@@ -176,16 +176,25 @@ class InCallActivity : ComponentActivity() {
                 if (l != null && !isFinishing && !app.afterCalls.handled(l.number, l.atMillis)) after = l else finish()
             }
         }
-        after?.let { a ->
-            // §189.32: never over a black window — the ended call in ERI's style behind the sheet
-            io.github.enricof64.eri.phone.ui.AfterCallBackdrop(a.name ?: a.number, a.number, lastPhoto,
-                if (a.atMillis > 0 && endedAt > a.atMillis) (endedAt - a.atMillis) / 1000 else 0)
-            AfterCallSheet(
-                who = a.name ?: a.number, connected = ui.connected,
-                canNoteContact = vm.brainOf(a.number)?.contact?.id?.isNotBlank() == true,
-                onAction = { act, note, done -> vm.afterCall(a, note, act, done) },
-                onDismiss = { app.afterCalls.mark(a.number); after = null; finish() },
-            )
+        // §189.34: the backdrop shows the instant the call ends, not only once the sheet is ready —
+        // the gap used to be a black window for the whole end-delay (G16: up to 5 s, usually 2 s)
+        val afterView = CallModel.afterCallView(
+            callsEmpty = calls.isEmpty(), hadACall = lastTitle != null, lostControl = CallsRegistry.lostControl, sheetReady = after != null,
+        )
+        if (afterView != CallModel.AfterCallView.ON_CALL) {
+            val l = lastTitle
+            if (afterView != CallModel.AfterCallView.NOTHING && l != null) {
+                io.github.enricof64.eri.phone.ui.AfterCallBackdrop(l.name ?: l.number, l.number, lastPhoto,
+                    if (l.atMillis > 0 && endedAt > l.atMillis) (endedAt - l.atMillis) / 1000 else 0)
+            }
+            if (afterView == CallModel.AfterCallView.BACKDROP_WITH_SHEET) after?.let { a ->
+                AfterCallSheet(
+                    who = a.name ?: a.number, connected = ui.connected,
+                    canNoteContact = vm.brainOf(a.number)?.contact?.id?.isNotBlank() == true,
+                    onAction = { act, note, done -> vm.afterCall(a, note, act, done) },
+                    onDismiss = { app.afterCalls.mark(a.number); after = null; finish() },
+                )
+            }
             return
         }
         if (p == null) return

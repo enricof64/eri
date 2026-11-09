@@ -175,4 +175,20 @@ object CallModel {
             record = active && !p.emergency,
         )
     }
+
+    /**
+     * §189.34: what the screen shows the instant Telecom drops the last call, while the
+     * end-delay ([endDelayMs]) and the once-per-call check still run in the background.
+     * `calls.isEmpty()` used to mean "render nothing" for that whole stretch (up to 5 s,
+     * typically 2 s) — a black window the owner saw on every hang-up. The backdrop must
+     * appear at once; the sheet joins it only once the check decides to offer it.
+     */
+    enum class AfterCallView { ON_CALL, BACKDROP, BACKDROP_WITH_SHEET, NOTHING }
+
+    fun afterCallView(callsEmpty: Boolean, hadACall: Boolean, lostControl: Boolean, sheetReady: Boolean): AfterCallView = when {
+        !callsEmpty -> AfterCallView.ON_CALL
+        lostControl || !hadACall -> AfterCallView.NOTHING
+        sheetReady -> AfterCallView.BACKDROP_WITH_SHEET
+        else -> AfterCallView.BACKDROP
+    }
 }

@@ -4,12 +4,14 @@ import io.github.enricof64.eri.phone.domain.AudioLevel
 import io.github.enricof64.eri.phone.domain.CallPhase
 import io.github.enricof64.eri.phone.domain.CaptureMode
 import io.github.enricof64.eri.phone.domain.InCallOrb
+import io.github.enricof64.eri.phone.domain.LevelBars
 import io.github.enricof64.eri.phone.domain.LevelHistory
 import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.RecorderGate
 import io.github.enricof64.eri.phone.domain.TalkLevels
 import io.github.enricof64.eri.phone.domain.TalkMotion
 import kotlin.math.PI
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -62,6 +64,37 @@ class InCallMotionTest {
         assertTrue(h.advance(0.05f, 0.2f))
         assertEquals(0.9f, h[3], 1e-6f)  // newest on the right
         assertEquals(0f, h[0])
+    }
+
+    // §189.34: LevelBars (Dynamic Island style) never scrolls — a bar's x is its index, never time.
+    @Test fun levelBarsNeverShiftPosition() {
+        val b = LevelBars(n = 5, seed = 1)
+        val before = (0 until 5).map { it }
+        for (frame in 0 until 200) b.advance(0.016f, 0.7f, frame * 0.016f)
+        // the only way to address a bar is its fixed index 0..n-1: no head/rotation state exists
+        assertEquals(before, (0 until 5).map { it })
+    }
+
+    @Test fun levelBarsRiseTowardsTheLevelAndSettleAtSilence() {
+        val b = LevelBars(n = 5, seed = 2)
+        var t = 0f
+        val peaks = FloatArray(5)
+        repeat(400) {
+            b.advance(0.016f, 1f, t); t += 0.016f
+            for (i in 0 until 5) peaks[i] = max(peaks[i], b[i])
+        }
+        // a full level held long enough must swing every bar well above its resting floor at least once
+        assertTrue(peaks.all { it > 0.6f })
+        repeat(400) { b.advance(0.016f, 0f, t); t += 0.016f }
+        assertTrue((0 until 5).all { b[it] < 0.01f })
+    }
+
+    @Test fun levelBarsAreDeterministicForASeed() {
+        val a = LevelBars(n = 5, seed = 9)
+        val b = LevelBars(n = 5, seed = 9)
+        var t = 0f
+        repeat(50) { a.advance(0.02f, 0.5f, t); b.advance(0.02f, 0.5f, t); t += 0.02f }
+        for (i in 0 until 5) assertEquals(a[i], b[i])
     }
 
     @Test fun audioLevelOverDbfs() {

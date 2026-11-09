@@ -78,4 +78,17 @@ class GapsTest {
         assertEquals(0, CallModel.endDelayMs(5))       // MISSED
         assertEquals(5_000, CallModel.endDelayMs(7))   // BUSY
     }
+
+    // §189.34: the screen must never go blank for the up-to-5s G16 window between the last
+    // call disconnecting and the after-call sheet being ready (the owner's "black screen" bug).
+    @Test fun afterCallViewIsNeverBlankOnceACallHappened() {
+        assertEquals(CallModel.AfterCallView.ON_CALL, CallModel.afterCallView(callsEmpty = false, hadACall = true, lostControl = false, sheetReady = false))
+        // the gap: calls just went empty, the end-delay/once-check have not decided yet
+        assertEquals(CallModel.AfterCallView.BACKDROP, CallModel.afterCallView(callsEmpty = true, hadACall = true, lostControl = false, sheetReady = false))
+        assertEquals(CallModel.AfterCallView.BACKDROP_WITH_SHEET, CallModel.afterCallView(callsEmpty = true, hadACall = true, lostControl = false, sheetReady = true))
+        // G17: Telecom took the call away (emergency) — close quietly, no backdrop to show
+        assertEquals(CallModel.AfterCallView.NOTHING, CallModel.afterCallView(callsEmpty = true, hadACall = true, lostControl = true, sheetReady = false))
+        // no call was ever placed/received in this activity instance: nothing to show a backdrop of
+        assertEquals(CallModel.AfterCallView.NOTHING, CallModel.afterCallView(callsEmpty = true, hadACall = false, lostControl = false, sheetReady = false))
+    }
 }
