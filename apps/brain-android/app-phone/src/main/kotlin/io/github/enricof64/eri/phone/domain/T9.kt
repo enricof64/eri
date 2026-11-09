@@ -1,6 +1,8 @@
 package io.github.enricof64.eri.phone.domain
 
 import java.text.Normalizer
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /** A contact as the dialer sees it: only what the phone's address book holds. */
 data class PhoneContact(
@@ -155,6 +157,34 @@ object T9 {
                 names.any { it.startsWith(p) } ||
                     (p.all { it.isDigit() } && c.numbers.any { it.filter(Char::isDigit).contains(p) })
             }
+        }
+    }
+}
+
+/**
+ * The keypad's search pipeline (SPEC §189.12): the index is built once per address book on
+ * [work], each [query] only writes a StateFlow, and `collectLatest` cancels the previous
+ * search. Kept out of the ViewModel so it is tested with a test dispatcher.
+ */
+class T9Search(
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val work: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
+) {
+    private val q = kotlinx.coroutines.flow.MutableStateFlow("")
+    private val ix = kotlinx.coroutines.flow.MutableStateFlow<List<T9.Indexed>>(emptyList())
+    private val _hits = kotlinx.coroutines.flow.MutableStateFlow<List<T9Hit>>(emptyList())
+    val hits: kotlinx.coroutines.flow.StateFlow<List<T9Hit>> = _hits
+    val hasIndex: Boolean get() = ix.value.isNotEmpty()
+
+    fun query(number: String) { q.value = number }
+
+    suspend fun index(contacts: List<PhoneContact>) {
+        ix.value = kotlinx.coroutines.withContext(work) { T9.index(contacts) }
+    }
+
+    fun start(): kotlinx.coroutines.Job = scope.launch {
+        kotlinx.coroutines.flow.combine(q, ix) { a, b -> a to b }.collectLatest { (query, index) ->
+            _hits.value = if (query.isEmpty()) emptyList() else kotlinx.coroutines.withContext(work) { T9.search(query, index) }
         }
     }
 }

@@ -7,10 +7,8 @@ import io.github.enricof64.eri.phone.data.CallWatch
 import io.github.enricof64.eri.phone.data.RoleGate
 import io.github.enricof64.eri.phone.domain.SimPicker
 import io.github.enricof64.eri.phone.domain.SimUi
-import io.github.enricof64.eri.phone.domain.T9
+import io.github.enricof64.eri.phone.domain.T9Search
 import io.github.enricof64.eri.phone.domain.T9Hit
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import io.github.enricof64.eri.phone.data.PhoneCalls
 import io.github.enricof64.eri.phone.domain.CaptureMode
 import io.github.enricof64.eri.phone.domain.AfterCall
@@ -59,12 +57,15 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     private val _live = MutableStateFlow<PlacedCall?>(null)
     val live: StateFlow<PlacedCall?> = _live.asStateFlow()
 
-    // Declared before init: Kotlin initialises properties in source order, and the
-    // T9 combine() in init reads them (a later declaration is still null there).
-    private val query = MutableStateFlow("")
-    private val _index = MutableStateFlow<List<T9.Indexed>>(emptyList())
-    private val _hits = MutableStateFlow<List<T9Hit>>(emptyList())
-    val hits: StateFlow<List<T9Hit>> = _hits.asStateFlow()
+    val sims = MutableStateFlow<List<SimUi>>(emptyList())
+    val simChoices = app.sims.choices
+    val isDefault = MutableStateFlow(false)
+
+    // T9 off the main thread (SPEC §189.12): declared before init, which starts it. Every
+    // property of this class is declared above the init block (InitOrderTest checks it):
+    // Kotlin initialises in source order, so a later one is still null when init runs.
+    private val t9 = T9Search(viewModelScope)
+    val hits: StateFlow<List<T9Hit>> = t9.hits
 
     init {
         app.callWatch.start()
@@ -83,25 +84,15 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
         viewModelScope.launch {
             app.messages.collect { m -> _ui.update { it.copy(message = m) } }
         }
-        // T9 off the main thread: the index is built once per address book, each key press
-        // only cancels the previous search and runs the new one on Default (SPEC §189.2)
-        viewModelScope.launch {
-            combine(query, _index) { q, ix -> q to ix }.collectLatest { (q, ix) ->
-                val r = if (q.isEmpty()) emptyList() else withContext(Dispatchers.Default) { T9.search(q, ix) }
-                _hits.value = r
-            }
-        }
+        t9.start()
     }
 
     /** The keypad's number changed: only a cheap state write on the main thread. */
-    fun setQuery(number: String) { query.value = number }
+    fun setQuery(number: String) = t9.query(number)
 
-    val sims = MutableStateFlow<List<SimUi>>(emptyList())
-    val simChoices = app.sims.choices
     fun simFor(numbers: List<String>): String? = app.sims.simFor(numbers)
     fun setSim(numbers: List<String>, simId: String?) = app.sims.set(numbers, simId)
 
-    val isDefault = MutableStateFlow(false)
     fun roleRequestIntent() = RoleGate.requestIntent(app.context)
     fun roleAvailable() = RoleGate.available(app.context)
 
@@ -134,7 +125,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun reload() {
         viewModelScope.launch {
             val (c, r) = withContext(Dispatchers.IO) { app.provider.contacts() to app.provider.recents() }
-            if (c != _ui.value.contacts || _index.value.isEmpty()) _index.value = withContext(Dispatchers.Default) { T9.index(c) }
+            if (c != _ui.value.contacts || !t9.hasIndex) t9.index(c)
             sims.value = withContext(Dispatchers.IO) { app.calls.sims() }
             isDefault.value = RoleGate.isDefault(app.context)
             _ui.update { it.copy(contacts = c, recents = r, loaded = true, connected = app.profiles.state.value.active != null) }

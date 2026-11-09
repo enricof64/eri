@@ -68,6 +68,14 @@ class CallRecorderClient(context: Context) {
         override fun onServiceDisconnected(name: ComponentName?) { service = null }
     }
 
+    private val listener = object : IRecorderListener.Stub() {
+        override fun onLevels(you: Float, them: Float) { _levels.value = TalkLevels(you, them) }
+        override fun onStopped(durationMs: Long, error: String?) {
+            _levels.value = null
+            _state.value = _state.value?.copy(finished = true, durationMs = durationMs, error = error)
+        }
+    }
+
     init {
         runCatching {
             Shizuku.addBinderReceivedListenerSticky { refresh() }
@@ -123,13 +131,6 @@ class CallRecorderClient(context: Context) {
         _state.value = null
     }
 
-    private val listener = object : IRecorderListener.Stub() {
-        override fun onLevels(you: Float, them: Float) { _levels.value = TalkLevels(you, them) }
-        override fun onStopped(durationMs: Long, error: String?) {
-            _levels.value = null
-            _state.value = _state.value?.copy(finished = true, durationMs = durationMs, error = error)
-        }
-    }
 
     private companion object {
         const val TAG = "EriRecorderClient"
