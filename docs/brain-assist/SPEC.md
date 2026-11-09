@@ -18330,8 +18330,8 @@ The contact sheet already shows a disabled «Video» button so the layout is fin
 **ERI's own recorder (EXPERIMENTAL, P1, off by default).** The owner already records with ShizuCallRecorder (GPL-3.0) through Shizuku, which is also how Obtainium installs. The mechanism, re-implemented clean-room (ERI is MIT; the approach is the one scrcpy, Apache-2.0, documents for its audio capture — nothing is copied from ShizuCallRecorder):
 
 1. **Shizuku** (`dev.rikka.shizuku:api` + `provider`, Apache-2.0) runs a **UserService** — `recording/CallRecorderService` — in its own process **as the `shell` user** (uid 2000; `root` if Shizuku was started with root). The service has a `(Context)` constructor (Shizuku API 13) and presents itself to the audio policy as `com.android.shell` (`AttributionSource` for its own uid), since AudioRecord checks the package against the uid.
-2. As shell it holds **CAPTURE_AUDIO_OUTPUT**, which (Android 11+) both allows the call sources and bypasses «other captures are silenced during a call». It opens **VOICE_UPLINK + VOICE_DOWNLINK** (two `AudioRecord`s, 16 kHz mono each → stereo, left = you, right = them, **real two-party levels**); if the modem refuses two concurrent call inputs, **VOICE_CALL** alone (mixed, one level for both). Encoding: AAC-LC in MP4 with MediaCodec + MediaMuxer, 32 kb/s per channel, into a file the app opens and passes as a `ParcelFileDescriptor` (AIDL `ICallRecorder` / `IRecorderListener`).
-3. When the recording stops (button, or the call goes idle), the app **uploads it straight to the Brain** — `POST /v1/calls` (P7b, multipart, `direction`, `number`, `timestamp`, `duration_s`), file name `eri-telefono-<ms>-<number>.m4a` (the server deduplicates by name) — so transcription, summary, commitments and the caller card's «l'ultima volta» follow exactly as for the folder import. A failed upload keeps the file in `no_backup/recordings/` for a retry.
+2. As shell it holds **CAPTURE_AUDIO_OUTPUT**, which (Android 11+) both allows the call sources and bypasses «other captures are silenced during a call». It opens **VOICE_UPLINK + VOICE_DOWNLINK** (two `AudioRecord`s, 16 kHz mono each → stereo, left = you, right = them, **real two-party levels**); if the modem refuses two concurrent call inputs, **VOICE_CALL** alone (mixed, one level for both). Encoding: AAC-LC with MediaCodec, 32 kb/s per channel, written as **ADTS frames** (crash-safe since §189.23 G12; it was MP4 before, unplayable after a kill), into a file the app opens and passes as a `ParcelFileDescriptor` (AIDL `ICallRecorder` / `IRecorderListener`).
+3. When the recording stops (button, or the call goes idle), the app **uploads it straight to the Brain** — `POST /v1/calls` (P7b, multipart, `direction`, `number`, `timestamp`, `duration_s`), file name `eri-telefono-<ms>-<number>.aac` (`.m4a` before §189.23) (the server deduplicates by name) — so transcription, summary, commitments and the caller card's «l'ultima volta» follow exactly as for the folder import. A failed upload keeps the file in `no_backup/recordings/` for a retry.
 4. **Gate** (`RecorderGate`, tested): switch off → «spenta»; Shizuku not running → «avvialo»; Shizuku < 11 → «aggiornalo»; not allowed → button «Consenti in Shizuku» (`Shizuku.requestPermission`); ready. No ERI profile → the button stays off (the recording would have nowhere to go). The record button is never hidden: disabled with the reason.
 5. **Where the button is.** P1: on the **live companion** screen — when a call placed from ERI goes off-hook, opening ERI Telefono shows the orb, the timer, the waves, **● Registra / Ferma**, «Schermata» (back to the system in-call screen via `TelecomManager.showInCallScreen`) and «Chiudi»; mute, speaker, hold and hang-up stay on the system screen. P2: in ERI's own in-call screen next to mute/speaker.
 6. **Legal.** Recording a call may require the other party's consent (France art. 226-1 c.p., as noted by P7): the switch's text says so; P2 adds the same one-time legal note as ERI Brain's import before the first recording.
@@ -18345,7 +18345,7 @@ Limits said plainly: vendor behaviour varies (some modems give silence on UPLINK
 | Role | `RoleManager.createRequestRoleIntent(ROLE_DIALER)`; the app must handle `ACTION_DIAL` with and without `tel:` (already in the P1 manifest) and ship an `InCallService` with `METADATA_IN_CALL_SERVICE_UI` (permission BIND_INCALL_SERVICE) | the user can give the role back to Samsung Phone in Settings → App predefinite at any time |
 | In-call UI | `InCallService` gets every `Call` (state, details, `Call.Callback`); ERI's in-call screen from the P1 preview becomes real | the preview's screens and `TalkMotion` stay |
 | ConnectionService | **not needed**: calls stay on the carrier's `ConnectionService` (Telecom); ERI is only the UI | a self-managed ConnectionService is only for ERI's own VoIP (not planned) |
-| Emergency calls | always placed by Telecom; if the default dialer's InCallService does not bind or crashes, Telecom binds the system dialer for emergency calls. ERI also keeps routing `isEmergencyNumber` to the system dialer from the keypad | to test on the Fold with 112 in the emulator / test mode only |
+| Emergency calls | always placed by Telecom; for an emergency call Telecom takes over: it unbinds the default dialer and binds the system dialer («takeControl», read in AOSP Telecom, §189.23). For ordinary calls there is **no** fallback to the system dialer: a crashed InCallService is restarted and gets the calls again (hence G1). ERI also keeps routing `isEmergencyNumber` to the system dialer from the keypad | to test on the Fold with 112 in the emulator / test mode only |
 | Dual SIM | `TelecomManager.getCallCapablePhoneAccounts` + `EXTRA_PHONE_ACCOUNT_HANDLE` in `placeCall`; per-contact default SIM next to «Chiama con»; the recents show the SIM | P1 lets the system ask / use its default SIM |
 | Call waiting, hold, swap, merge | `Call.hold/unhold`, `Call.conference`, `Call.mergeConference`, `swapConference`; second incoming call as a banner over the active one | |
 | DTMF | `Call.playDtmfTone/stopDtmfTone` from the in-call keypad | P1's in-call keypad is visual only |
@@ -18437,7 +18437,7 @@ Researched on 09/11:
   - `isEmergency` = the SIM's `isEmergencyNumber` **or** a built-in list (112, 911, 999, 15, 17, 18, 118…), so a telephony error never makes an emergency call ordinary.
   - As the default dialer, `placeCall` directly (ACTION_DIAL would come back to ERI), falling back to the system dialer.
   - The in-call screen never offers recording or «Aggiungi» on an emergency call.
-  - Telecom binds the system dialer's UI as well if ours does not come up.
+  - for an emergency call Telecom unbinds ERI and binds the system dialer (§189.23 G17: ERI then closes quietly).
 - **Role revoked:** checked at every resume; P1 (secondary dialer + live companion) comes back by itself.
 
 **Untested on a device** (no Telecom in unit tests): the first try on the Fold must cover an incoming call, call waiting, Bluetooth in the car (Android Auto keeps its own UI), an emergency-number dry run (only the code path to Telecom — never a real call), role revocation and the way back to Samsung.
@@ -18554,8 +18554,91 @@ The owner runs this on the Galaxy Z Fold after «Rendi ERI Telefono il telefono 
 **Fallback**
 
 21. «Torna a Samsung Telefono» → Samsung answers the next call (Text Call and its recorder back).
-22. Crash during a call: from Developer options or `adb shell am crash io.github.enricof64.eri.phone.debug`. The call must stay up: Telecom keeps the call, rebinds the in-call UI and, if ERI keeps failing, uses the system dialer's. The notification and audio continue.
+22. Crash during a call: the debug simulator's «Arresto anomalo» button, or `adb shell am crash io.github.enricof64.eri.phone.debug`. The call must stay up: Telecom keeps it, restarts ERI and hands the call back (there is no fallback to the system dialer for ordinary calls). Twice within 10 minutes → the plain safe screen and the «Torna a Samsung» notification (§189.23 G1).
 
 **Tests (readiness).**
 - Android `ReadinessTest`: codes vs numbers and their routing, never WhatsApp; emergency still first as default; auto-record rules incl. never emergency; reply templates.
 - brain-assist `phone_reply_templates` in `test_app_settings.py`.
+
+### 189.23 Gap list from the open-source dialers, reconciled (2026-11-09, branch `feat/eri-dialer-gaps`)
+
+A separate study compared app-phone with AOSP Dialer and Telecom, LineageOS and GrapheneOS Dialer (Apache-2.0), and Fossify Phone, Koler and BCR (GPL-3.0, ideas only). It was read on 73b228c7, before p2.3 (report kept outside the repository). Reconciled against main bf9d6856, then closed here. Nothing was copied; the ideas cited are AOSP incallui (ProximitySensor, InCallPresenter, AudioRouteSelector), AOSP dialer (MissedCallNotifier, SpecialCharSequenceMgr) and the AOSP/GrapheneOS simulator.
+
+**P0: both closed**
+- **G1, cold-start crash path:**
+  - the in-call path (InCallService, CallsRegistry, CallNotifications, InCallActivity) no longer needs the app container;
+  - Application.onCreate builds the container inside try/catch and otherwise enters safe mode (the app shows a plain screen with «Torna a Samsung»);
+  - `onCallAdded` runs each step on its own;
+  - every crash while a call is live is counted (`commit()` before the process dies). Two within 10 minutes = crash loop: a plain in-call screen with only Telecom's controls, plus a «si è interrotto durante una chiamata · Torna a Samsung Telefono» notification. The debug simulator has a crash button to test it.
+- **G2, SELECT_PHONE_ACCOUNT:** done in p2.3. It reads `Call.AVAILABLE_PHONE_ACCOUNTS` from the intent extras, as AOSP; «Termina» disconnects. The safe screen offers it too.
+
+**P1: all closed**
+- **G3, missed calls:**
+  - the name comes from the call log, read with `goAsync`;
+  - the delete intent is Telecom's `CLEAR_MISSED_CALLS_INTENT`, and «Richiama» uses Telecom's `CALL_BACK_INTENT` when given;
+  - «Messaggio» is an activity PendingIntent;
+  - marking read and cancelling on Recenti was already done in p2.3;
+  - the ERI page warns when READ_PHONE_STATE is missing.
+- **G4, full-screen intent:** without the full-screen permission or with notifications off, `onCallAdded` opens the screen directly; the ERI page has cards with deep links.
+- **G5:** the call notification is the InCallService's **foreground** notification (type `phoneCall`; FOREGROUND_SERVICE_PHONE_CALL): CallStyle `forIncomingCall` / `forOngoingCall`, `stopForeground` before a new alert.
+- **G6, conferences:** `parentId` keeps participants off the screen and out of waiting/held; «Conferenza · N persone» → Gestisci → Privata (`splitFromConference`) / Termina; `onParentChanged` / `onChildrenChanged`.
+- **G7, Bluetooth:** BLUETOOTH_CONNECT (manifest + request); the chooser lists each device (`supportedBluetoothDevices` → `requestBluetoothAudio`); earpiece/headset are asked as `ROUTE_WIRED_OR_EARPIECE`; ERI never touches SCO or the audio mode. (`requestCallEndpointChange` on Android 14+ is left for later; the old API still works.)
+- **G8, DTMF:** the tone plays on key-down and stops on key-up, at least 150 ms; only the 12 keys.
+- **G9:** `onPostDialWait` → «Inviare i toni …?» → `postDialContinue`.
+- **G10, call waiting:** «Rispondi e chiudi»; hold only with SUPPORT_HOLD **and** HOLD; Scambia replaces Attesa when a call is held.
+- **G11:** `onBringToForeground(showDialpad)` → the screen (with the keypad).
+- **G12, recorder:**
+  - `stop` and `setPaused` are oneway and `start` runs off the main thread;
+  - `linkToDeath` ends the recording when the shell process dies;
+  - the file is ADTS AAC, fsynced about every 2 s;
+  - reads use `READ_NON_BLOCKING`;
+  - a SPLIT capture with one side digitally silent for 8 s falls back to VOICE_CALL;
+  - a held call is not recorded;
+  - only the conference parent is recorded;
+  - a recording that ended with an error is still sent when it holds over 3 s.
+- **G13:** FLAG_KEEP_SCREEN_ON on the call screen; no proximity screen-off while the keypad is open.
+
+**P2: all closed**
+- **G14:** done in p2.3.
+- **G15:** «Gestisci i numeri bloccati» (`createManageBlockedNumbersIntent`); an emergency number is never blocked.
+- **G16:** «Chiamata terminata» stays by cause: local 200 ms, remote/error 2 s, missed 0, else 5 s.
+- **G17:** unbound with live calls (emergency takeover) → close quietly, the cut recording is dropped.
+- **G18:** done in p2.3.
+- **G19:** ERI never dismisses the keyguard. Recreating the activity for call waiting is not needed in Compose.
+
+**P3**
+- **G20:** the end button's description is localised. Announcements and custom actions are still open.
+- **G21:** in car mode (`UI_MODE_TYPE_CAR`) ERI does not start the phone screen; Android Auto keeps its own.
+- **G22:** the SIM shows in Recenti with two SIMs. «Ricorda la SIM» is still open.
+- **G23:** optional vibrations: open.
+- **G24:** SPEC drift fixed. §189.8 now says ADTS; §189.9 and §189.16 say no system-dialer fallback for ordinary calls and takeover for emergencies; checklist item 22 rewritten.
+- **G25, debug call simulator** (`src/debug`, not in release builds): a CALL_PROVIDER `ConnectionService` whose calls go through Telecom to ERI's InCallService. It covers ringing, call waiting, outgoing with `;1234#` post-dial, hold, merge (Conference with separate/disconnect), remote hang-up, «con quale SIM?» (outgoing without an account) and a crash button. Android asks to enable the account once. **Not run in CI:** the self-hosted runner has no emulator system image. Making it an instrumentation suite needs an AVD on the runner, and that is a next step.
+
+**Untested on a device.** Run the simulator first, then the §189.22 checklist.
+
+### 189.24 The contact editor, full field set
+
+The owner compared it with Samsung's editor. It now writes the standard ContactsContract rows Samsung writes, so DAVx⁵ carries them to Nextcloud and on to Monica:
+- **Name:** prefix, first, middle, last, suffix, phonetic first and last, nickname.
+- **Numbers:** with labels (cellulare, casa, lavoro, fax, altro).
+- **E-mail:** with labels.
+- **Informazioni lavoro:** company, department, job title.
+- **Postal addresses:** street, postcode, city, region, country, type.
+- **Date importanti:** birthday, anniversary, other.
+- **Websites.**
+- **Relazioni:** spouse, partner, child, mother, father, parent, brother, sister, friend, custom. Monica's relationships map onto these.
+- **Groups** of the account.
+- **Notes.**
+- **Ringtone per contact:** `RawContacts.CUSTOM_RINGTONE`, from the system picker.
+- **Photo:** gallery (photo picker) or camera, cropped to the centre square, 720 px JPEG, one Photo row (the vCard PHOTO). It replaces the old «per ora la foto dall'app Contatti» note.
+
+How it behaves:
+- **Short view:** name, numbers, e-mail and company. «Mostra di più» opens the rest, already open when the contact has something there.
+- **Draft model:** generic rows keyed by `data1…data14` (`DataRow`). Only the known mimetypes are loaded, so **rows of any other mimetype are never touched** and editing round-trips them.
+- **Diff:** updates only the columns the editor knows; tested.
+- **Account for a new contact:** the last one used, else the first **DAVx⁵** address book, shown by its own name as Samsung does (e.g. «Contacts (<account>)»).
+
+**Tests (round 4).**
+- `GapsTest`: G1 crash loop, G6 children, G7 routes, G8 DTMF, G10 hold and swap, G12 ADTS header, G16 delays.
+- `Round3Test`: generic-row diff, inserts without empty columns, draft helpers, DAVx⁵ default account and label.
+- `CallModelTest`: route bits updated.

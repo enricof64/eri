@@ -69,12 +69,32 @@ object AudioLevel {
 
 /** The name and metadata of a recording sent to the Brain (`POST /v1/calls`, P7b): the same contract as the folder import. */
 object RecordingUpload {
-    const val MIME = "audio/mp4"
+    /** ADTS AAC (crash-safe, §189.23 G12): the server's import knows `.aac`. */
+    const val MIME = "audio/aac"
 
     fun filename(number: String, startedAtMillis: Long): String {
         val digits = number.filter { it.isDigit() || it == '+' }.ifEmpty { "unknown" }
-        return "eri-telefono-$startedAtMillis-$digits.m4a"
+        return "eri-telefono-$startedAtMillis-$digits.aac"
     }
 
     fun direction(outgoing: Boolean): String = if (outgoing) "outgoing" else "incoming"
+}
+
+/** The 7-byte ADTS header of one AAC-LC frame (ISO 14496-3; no CRC). Pure, tested. */
+object Adts {
+    private val RATES = intArrayOf(96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350)
+
+    fun header(payload: Int, rate: Int, channels: Int, out: ByteArray = ByteArray(7)): ByteArray {
+        val len = payload + 7
+        val sf = RATES.indexOf(rate).also { require(it >= 0) { "rate $rate" } }
+        val profile = 1 // AAC LC (object type 2) − 1
+        out[0] = 0xFF.toByte()
+        out[1] = 0xF1.toByte() // MPEG-4, layer 0, no CRC
+        out[2] = ((profile shl 6) or (sf shl 2) or (channels shr 2)).toByte()
+        out[3] = (((channels and 3) shl 6) or (len shr 11)).toByte()
+        out[4] = ((len shr 3) and 0xFF).toByte()
+        out[5] = (((len and 7) shl 5) or 0x1F).toByte()
+        out[6] = 0xFC.toByte()
+        return out
+    }
 }

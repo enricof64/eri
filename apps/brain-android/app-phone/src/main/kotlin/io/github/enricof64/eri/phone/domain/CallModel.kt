@@ -28,6 +28,12 @@ data class CallUi(
     /** The SIM / account label when the phone has more than one. */
     val account: String? = null,
     val disconnectCause: String? = null,
+    /** android.telecom.DisconnectCause code (for the delay before «Dopo la chiamata», G16). */
+    val disconnectCode: Int = -1,
+    /** A participant of a conference: its parent's id (G6). Children never take the screen. */
+    val parentId: String? = null,
+    /** Post-dial tones waiting for «Invia» (`onPostDialWait`, G9), e.g. «;1234#». */
+    val postDialWait: String? = null,
 ) {
     val title: String get() = name?.takeIf { it.isNotBlank() } ?: number.ifBlank { "?" }
     val live: Boolean get() = state != CallState.DISCONNECTED
@@ -63,7 +69,8 @@ object CallModel {
     const val CAP_SWAP_CONFERENCE = 0x00000008
     const val CAP_MUTE = 0x00000040
 
-    fun canHold(caps: Int) = caps and CAP_HOLD != 0 || caps and CAP_SUPPORT_HOLD != 0
+    /** AOSP incallui: hold is offered only when the call SUPPORTS hold AND can be held now (G10). */
+    fun canHold(caps: Int) = caps and CAP_HOLD != 0 && caps and CAP_SUPPORT_HOLD != 0
 
     // android.telecom.CallAudioState.ROUTE_* bits
     fun route(bit: Int): AudioRoute = when (bit) {
@@ -73,10 +80,14 @@ object CallModel {
         else -> AudioRoute.EARPIECE
     }
 
+    /**
+     * Earpiece and wired headset are asked as ROUTE_WIRED_OR_EARPIECE (5), as AOSP does:
+     * Telecom picks the headset when one is plugged in (G7).
+     */
     fun routeBit(r: AudioRoute): Int = when (r) {
-        AudioRoute.EARPIECE -> 1
+        AudioRoute.EARPIECE -> 5
         AudioRoute.BLUETOOTH -> 2
-        AudioRoute.WIRED -> 4
+        AudioRoute.WIRED -> 5
         AudioRoute.SPEAKER -> 8
     }
 
@@ -94,7 +105,7 @@ object CallModel {
 
     /** The call on screen: ringing first (it needs an answer), then the live one, then dialling, then held. */
     fun primary(calls: List<CallUi>): CallUi? {
-        val live = calls.filter { it.live }
+        val live = calls.filter { it.live && it.parentId == null }
         return live.firstOrNull { it.state == CallState.RINGING && live.none { o -> o.id != it.id && o.state == CallState.ACTIVE } }
             ?: live.firstOrNull { it.state == CallState.ACTIVE }
             ?: live.firstOrNull { it.state in setOf(CallState.DIALING, CallState.CONNECTING, CallState.SELECT_ACCOUNT, CallState.NEW) }
@@ -106,13 +117,28 @@ object CallModel {
     /** Call waiting: a second call rings while one is active (shown as a banner over the call). */
     fun waiting(calls: List<CallUi>): CallUi? {
         val p = primary(calls) ?: return null
-        return calls.firstOrNull { it.live && it.id != p.id && it.state == CallState.RINGING }
+        return calls.firstOrNull { it.live && it.parentId == null && it.id != p.id && it.state == CallState.RINGING }
     }
 
     /** The other call that is not on screen and not ringing (held, for «Scambia» / «Unisci»). */
     fun background(calls: List<CallUi>): CallUi? {
         val p = primary(calls) ?: return null
-        return calls.firstOrNull { it.live && it.id != p.id && it.state == CallState.HOLDING }
+        return calls.firstOrNull { it.live && it.parentId == null && it.id != p.id && it.state == CallState.HOLDING }
+    }
+
+    /** The participants of a conference (for «Gestisci conferenza»). */
+    fun children(calls: List<CallUi>, parentId: String): List<CallUi> = calls.filter { it.live && it.parentId == parentId }
+
+    /**
+     * How long «Chiamata terminata» stays before the after-call sheet / closing (G16, AOSP
+     * InCallPresenter): hung up here 200 ms, by the other side or an error 2 s, missed 0,
+     * anything else (busy, rejected…) 5 s so the reason can be read.
+     */
+    fun endDelayMs(disconnectCode: Int): Long = when (disconnectCode) {
+        2 -> 200        // DisconnectCause.LOCAL
+        3, 1 -> 2_000   // REMOTE, ERROR
+        5 -> 0          // MISSED
+        else -> 5_000
     }
 
     fun phase(c: CallUi?): CallPhase = when (c?.state) {
@@ -136,7 +162,8 @@ object CallModel {
         val other = background(calls)
         return Actions(
             answer = ringing,
-            hold = (active || p.state == CallState.HOLDING) && p.canHold,
+            // SWAP replaces HOLD when another call is held (AOSP: never both)
+            hold = (active || p.state == CallState.HOLDING) && p.canHold && other == null,
             merge = active && other != null && (p.canMerge || other.canMerge),
             swap = active && other != null,
             addCall = active && other == null && !p.emergency,

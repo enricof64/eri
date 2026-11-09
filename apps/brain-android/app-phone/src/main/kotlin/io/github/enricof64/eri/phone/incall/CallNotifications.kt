@@ -70,8 +70,22 @@ object CallNotifications {
     @SuppressLint("MissingPermission") // can()
     fun update(context: Context, calls: List<CallUi>, recording: Boolean = false) {
         val nm = NotificationManagerCompat.from(context)
-        val p = CallModel.primary(calls)
-        if (p == null || !can(context)) { nm.cancel(ID_CALL); return }
+        val n = if (can(context)) build(context, calls, recording) else null
+        if (n == null) nm.cancel(ID_CALL) else nm.notify(ID_CALL, n)
+    }
+
+    const val ID_CALL_PUBLIC = ID_CALL
+
+    /** Is the call on screen ringing (an incoming alert, not an ongoing call)? */
+    fun alerting(calls: List<CallUi>): Boolean = CallModel.primary(calls)?.let { it.state == CallState.RINGING && it.incoming } == true
+
+    /**
+     * The call notification for [calls], null = none. Incoming: CallStyle.forIncomingCall with
+     * the full-screen intent; ongoing: CallStyle.forOngoingCall (the InCallService runs it as a
+     * phoneCall foreground service, which CallStyle requires — G5).
+     */
+    fun build(context: Context, calls: List<CallUi>, recording: Boolean = false): android.app.Notification? {
+        val p = CallModel.primary(calls) ?: return null
         val person = Person.Builder().setName(p.title).setImportant(true).build()
         val b = if (p.state == CallState.RINGING && p.incoming) {
             NotificationCompat.Builder(context, CH_INCOMING)
@@ -81,17 +95,16 @@ object CallNotifications {
                 .setPriority(NotificationCompat.PRIORITY_MAX)
         } else {
             NotificationCompat.Builder(context, CH_ONGOING)
-                .setContentTitle(p.title)
+                .setStyle(NotificationCompat.CallStyle.forOngoingCall(person, action(context, CallActionReceiver.END, p.id, 13)))
                 .setContentText(context.getString(when {
                     recording -> R.string.notif_recording
                     p.state == CallState.HOLDING -> R.string.phase_hold
                     else -> R.string.notif_ongoing
                 }))
                 .setUsesChronometer(p.connectedAtMillis > 0).setWhen(p.connectedAtMillis.takeIf { it > 0 } ?: System.currentTimeMillis())
-                .addAction(0, context.getString(R.string.ctl_end), action(context, CallActionReceiver.END, p.id, 13))
         }
-        nm.notify(ID_CALL, b.setSmallIcon(R.drawable.ic_stat_call).setCategory(NotificationCompat.CATEGORY_CALL)
-            .setOngoing(true).setContentIntent(screen(context)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build())
+        return b.setSmallIcon(R.drawable.ic_stat_call).setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true).setContentIntent(screen(context)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build()
     }
 
     /** Automatic recording could not start (Shizuku off, refused…): said once per call. */
@@ -107,7 +120,8 @@ object CallNotifications {
     fun cancelCall(context: Context) = NotificationManagerCompat.from(context).cancel(ID_CALL)
 
     @SuppressLint("MissingPermission")
-    fun missed(context: Context, count: Int, number: String?) {
+    fun missed(context: Context, count: Int, number: String?, name: String? = null,
+               clear: PendingIntent? = null, callBack: PendingIntent? = null) {
         if (!can(context)) return
         val nm = NotificationManagerCompat.from(context)
         if (count <= 0) { nm.cancel(ID_MISSED); return }
@@ -117,12 +131,15 @@ object CallNotifications {
         val b = NotificationCompat.Builder(context, CH_MISSED)
             .setSmallIcon(R.drawable.ic_stat_call)
             .setContentTitle(context.resources.getQuantityString(R.plurals.notif_missed, count, count))
-            .setContentText(number.orEmpty())
+            .setContentText(listOfNotNull(name?.takeIf { it.isNotBlank() }, number).joinToString(" · "))
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setContentIntent(open).setAutoCancel(true)
+            // G3: dismissing it tells Telecom the missed calls were seen
+            .apply { clear?.let { setDeleteIntent(it) } }
         // «Richiama» / «Messaggio»: activity PendingIntents (Android 12+ forbids receiver trampolines)
         number?.takeIf { it.isNotBlank() }?.let { n ->
-            b.addAction(0, context.getString(R.string.call_back), PendingIntent.getActivity(context, 3,
+            // G3: Telecom's own call-back intent when it gives one (right SIM, right account)
+            b.addAction(0, context.getString(R.string.call_back), callBack ?: PendingIntent.getActivity(context, 3,
                 Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_CALL_BACK).putExtra(MainActivity.EXTRA_NUMBER, n)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             b.addAction(0, context.getString(R.string.message), PendingIntent.getActivity(context, 4,
@@ -156,10 +173,27 @@ class CallActionReceiver : BroadcastReceiver() {
  * posts a notification, so an app spoofing it can do no more than that.
  */
 class MissedCallsReceiver : BroadcastReceiver() {
+    @Suppress("DEPRECATION")
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelecomManager.ACTION_SHOW_MISSED_CALLS_NOTIFICATION) return
-        CallNotifications.missed(context,
-            intent.getIntExtra(TelecomManager.EXTRA_NOTIFICATION_COUNT, 0),
-            intent.getStringExtra(TelecomManager.EXTRA_NOTIFICATION_PHONE_NUMBER))
+        val count = intent.getIntExtra(TelecomManager.EXTRA_NOTIFICATION_COUNT, 0)
+        val number = intent.getStringExtra(TelecomManager.EXTRA_NOTIFICATION_PHONE_NUMBER)
+        val clear = intent.getParcelableExtra<PendingIntent>("android.telecom.extra.CLEAR_MISSED_CALLS_INTENT") // TelecomManager names (system API constants)
+        val callBack = intent.getParcelableExtra<PendingIntent>("android.telecom.extra.CALL_BACK_INTENT")
+        // G3: the name from the call log (a query: off the main thread, goAsync)
+        val pending = goAsync()
+        kotlin.concurrent.thread(name = "eri-missed") {
+            try {
+                val name = if (count == 1) lastMissedName(context) else null
+                CallNotifications.missed(context, count, number, name, clear, callBack)
+            } finally { pending.finish() }
+        }
     }
+
+    private fun lastMissedName(context: Context): String? = runCatching {
+        context.contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI, arrayOf(android.provider.CallLog.Calls.CACHED_NAME),
+            "${android.provider.CallLog.Calls.TYPE} = ? AND ${android.provider.CallLog.Calls.NEW} = 1",
+            arrayOf(android.provider.CallLog.Calls.MISSED_TYPE.toString()), "${android.provider.CallLog.Calls.DATE} DESC")
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()
 }

@@ -30,6 +30,7 @@ import io.github.enricof64.eri.phone.data.SimStore
 import io.github.enricof64.eri.phone.data.SpamPrefs
 import io.github.enricof64.eri.phone.data.LookupCache
 import io.github.enricof64.eri.phone.incall.CallNotifications
+import io.github.enricof64.eri.phone.incall.SafeMode
 import io.github.enricof64.eri.phone.domain.RecordingUpload
 import io.github.enricof64.eri.phone.recording.RecordingState
 import java.time.Instant
@@ -76,7 +77,10 @@ class PhoneContainer(context: Context) {
 
     /** A finished recording goes straight to the Brain's call import (P7b): transcript, summary, caller card. */
     private suspend fun upload(r: RecordingState) {
-        val ok = r.error == null && runCatching {
+        if (r.discarded) { recorder.consume(deleteFile = true); return }
+        // a recording that stopped with an error is still sent when it holds audio: ADTS keeps
+        // everything up to the last frame (the call dropping mid-read is the common case)
+        val ok = (r.error == null || r.durationMs > 3_000) && runCatching {
             val api = brain() ?: error("no profile")
             val bytes = withContext(Dispatchers.IO) { r.file.readBytes() }
             val ts = Instant.ofEpochMilli(r.startedAtMillis).atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
@@ -108,16 +112,32 @@ class PhoneApplication : Application() {
     lateinit var container: PhoneContainer
         private set
 
+    /** Null when it could not be built (G1): calls still work, the rest shows a safe screen. */
+    var containerOrNull: PhoneContainer? = null
+        private set
+
     override fun onCreate() {
         super.onCreate()
+        // first: count crashes during calls, so a crash loop never prevents answering (G1)
+        SafeMode.install(this)
+        runCatching { CallNotifications.channels(this) }
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
-        container = PhoneContainer(this)
-        ThemeSettings.onUserChange = { container.appSettings.changed(AppSettingsFields.THEME) }
-        container.channels.onUserChange = { container.appSettings.changed(AppSettingsFields.PHONE_CONTACT_CHANNELS) }
-        container.spam.onUserChange = { container.appSettings.changed(AppSettingsFields.PHONE_SPAM_LOOKUP) }
-        container.replies.onUserChange = { container.appSettings.changed(AppSettingsFields.PHONE_REPLY_TEMPLATES) }
-        CallNotifications.channels(this)
+        try {
+            val c = PhoneContainer(this)
+            container = c
+            containerOrNull = c
+            ThemeSettings.onUserChange = { c.appSettings.changed(AppSettingsFields.THEME) }
+            c.channels.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_CONTACT_CHANNELS) }
+            c.spam.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_SPAM_LOOKUP) }
+            c.replies.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_REPLY_TEMPLATES) }
+        } catch (t: Throwable) {
+            android.util.Log.e("EriPhone", "container failed: safe mode", t)
+            SafeMode.containerError = t
+        }
     }
 }
 
 val Context.phoneContainer: PhoneContainer get() = (applicationContext as PhoneApplication).container
+
+/** The container if it was built (G1): the in-call path uses only this. */
+val Context.phoneContainerOrNull: PhoneContainer? get() = (applicationContext as? PhoneApplication)?.containerOrNull

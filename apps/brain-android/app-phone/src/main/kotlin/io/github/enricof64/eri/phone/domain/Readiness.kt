@@ -57,3 +57,18 @@ object ReplyTemplates {
     fun clean(raw: List<String>): List<String> =
         raw.map { it.trim().take(MAX_LEN) }.filter { it.isNotEmpty() }.distinct().take(MAX)
 }
+
+/** DTMF (G8, AOSP DialpadFragment): only the 12 keys; a tone lasts at least [MIN_MS] even on a short tap. */
+object Dtmf {
+    const val MIN_MS = 150L
+    fun is12Key(c: Char) = c in '0'..'9' || c == '*' || c == '#'
+}
+
+/** G1: two crashes during calls within [WINDOW_MS] = a crash loop. Pure, tested. */
+object CrashLoop {
+    const val WINDOW_MS = 10 * 60_000L
+
+    fun record(stamps: List<Long>, now: Long): List<Long> = (stamps.filter { now - it < WINDOW_MS } + now).takeLast(5)
+
+    fun looping(stamps: List<Long>, now: Long): Boolean = stamps.count { now - it < WINDOW_MS } >= 2
+}

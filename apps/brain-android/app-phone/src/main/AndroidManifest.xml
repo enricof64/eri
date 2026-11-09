@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- G5: the call notification is the InCallService's foreground notification (type phoneCall) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <!-- G7: Bluetooth device names and «route to this device» in the audio chooser -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- idle / ringing / off-hook: the live companion and «dopo la chiamata» -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- the Brain's caller card, «Chiama con» sync, after-call actions, recordings upload -->
@@ -89,6 +94,7 @@
         <service
             android:name=".incall.EriInCallService"
             android:exported="true"
+            android:foregroundServiceType="phoneCall"
             android:permission="android.permission.BIND_INCALL_SERVICE">
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />

@@ -9,7 +9,6 @@ import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
-import android.media.MediaMuxer
 import android.media.MediaRecorder
 import android.os.ParcelFileDescriptor
 import android.os.Process
@@ -17,6 +16,7 @@ import android.util.Log
 import io.github.enricof64.eri.phone.domain.AudioLevel
 import io.github.enricof64.eri.phone.domain.CaptureMode
 import io.github.enricof64.eri.phone.domain.ShellChat
+import io.github.enricof64.eri.phone.domain.Adts
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
@@ -86,6 +86,8 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         return CaptureMode.MIXED to listOf(mixed)
     }
 
+    @Volatile private var paused = false
+
     override fun start(file: ParcelFileDescriptor, listener: IRecorderListener): Int {
         val out = file
         stop()
@@ -96,15 +98,20 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         }
         val (mode, inputs) = opened
         running = true
+        paused = false
         worker = thread(name = "eri-call-recorder") { loop(mode, inputs, out, listener) }
         return mode.code
     }
 
+    /** Oneway (G12): never blocks the caller; the worker drains and closes the file. */
     override fun stop() {
         running = false
         worker?.join(3_000)
         worker = null
     }
+
+    /** G12: a held call is not recorded (its audio is the hold tone / silence of the other call). */
+    override fun setPaused(pause: Boolean) { paused = pause }
 
     override fun openChatInUser(uri: String, pkg: String, userId: Int): Int {
         if (!ShellChat.allowed(uri, pkg, userId)) return -1
@@ -119,35 +126,57 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         exitProcess(0)
     }
 
-    private fun loop(mode: CaptureMode, inputs: List<AudioRecord>, out: ParcelFileDescriptor, listener: IRecorderListener) {
-        val channels = inputs.size
+    /**
+     * Reads with READ_NON_BLOCKING (One UI's read() can block forever when the call drops),
+     * writes ADTS AAC frame by frame (a crash or a kill leaves a playable file up to the last
+     * frame, unlike MP4 whose index is written at the end), and falls back from SPLIT to
+     * MIXED when one direction stays digitally silent while the other has audio (some modems
+     * open both sources and feed only one).
+     */
+    private fun loop(startMode: CaptureMode, startInputs: List<AudioRecord>, out: ParcelFileDescriptor, listener: IRecorderListener) {
+        var inputs = startInputs
+        var mixed = startMode == CaptureMode.MIXED
         val frame = RATE / 50 // 20 ms
-        val mono = Array(channels) { ShortArray(frame) }
-        val pcm = ShortArray(frame * channels)
+        val mono = Array(2) { ShortArray(frame) }
+        val pcm = ShortArray(frame * 2) // always stereo out: mixed audio goes to both channels
         var frames = 0L
         var error: String? = null
-        var enc: AacWriter? = null
+        var enc: AdtsWriter? = null
+        val silence = SilenceWatch()
         try {
-            enc = AacWriter(out, channels)
+            enc = AdtsWriter(out, 2)
             var youPeak = 0f
             var themPeak = 0f
             while (running) {
-                for (k in 0 until channels) {
+                for (k in inputs.indices) {
                     var got = 0
+                    var idle = 0
                     while (got < frame && running) {
-                        val n = inputs[k].read(mono[k], got, frame - got)
+                        val n = inputs[k].read(mono[k], got, frame - got, AudioRecord.READ_NON_BLOCKING)
                         if (n < 0) throw IllegalStateException("read $n")
+                        if (n == 0) { if (++idle > 400) throw IllegalStateException("no audio for 2 s"); Thread.sleep(5) } else idle = 0
                         got += n
                     }
                 }
-                for (i in 0 until frame) for (k in 0 until channels) pcm[i * channels + k] = mono[k][i]
-                enc.write(pcm, pcm.size, eos = false)
+                if (!running) break
+                if (mixed) for (i in 0 until frame) { pcm[2 * i] = mono[0][i]; pcm[2 * i + 1] = mono[0][i] }
+                else for (i in 0 until frame) { pcm[2 * i] = mono[0][i]; pcm[2 * i + 1] = mono[1][i] }
+                if (!mixed && silence.feed(mono[0], mono[1], frame)) {
+                    // one side silent for 8 s while the other talks: reopen as VOICE_CALL
+                    Log.i(TAG, "split capture gives one silent side: falling back to mixed")
+                    inputs.forEach { runCatching { it.stop() }; it.release() }
+                    inputs = listOfNotNull(started(record(MediaRecorder.AudioSource.VOICE_CALL)))
+                    if (inputs.isEmpty()) throw IllegalStateException("mixed fallback refused")
+                    mixed = true
+                    continue
+                }
+                if (!paused) enc.write(pcm, pcm.size, eos = false)
                 frames++
-                val you = AudioLevel.of(pcm, 0, pcm.size, channels)
-                val them = if (channels == 2) AudioLevel.of(pcm, 1, pcm.size, 2) else you
+                val you = AudioLevel.of(pcm, 0, pcm.size, 2)
+                val them = if (!mixed) AudioLevel.of(pcm, 1, pcm.size, 2) else you
                 youPeak = maxOf(youPeak, you); themPeak = maxOf(themPeak, them)
                 if (frames % 3 == 0L) {
-                    runCatching { listener.onLevels(youPeak, themPeak) }
+                    runCatching { listener.onLevels(if (paused) 0f else youPeak, if (paused) 0f else themPeak) }
                     youPeak = 0f; themPeak = 0f
                 }
             }
@@ -164,13 +193,29 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         }
     }
 
-    /** PCM → AAC-LC → MP4 with MediaCodec + MediaMuxer (no third-party codec). */
-    private class AacWriter(out: ParcelFileDescriptor, private val channels: Int) {
+    /** G12: 8 s of exact zeros on one side while the other is not silent. */
+    private class SilenceWatch {
+        private var zeroUp = 0; private var zeroDown = 0; private var seen = 0
+        fun feed(up: ShortArray, down: ShortArray, n: Int): Boolean {
+            if (seen > 500) return false // decided after the first ~10 s
+            seen++
+            val u = (0 until n).all { up[it].toInt() == 0 }
+            val d = (0 until n).all { down[it].toInt() == 0 }
+            if (u && !d) zeroUp++ else if (d && !u) zeroDown++
+            return zeroUp >= 400 || zeroDown >= 400
+        }
+    }
+
+    /** PCM → AAC-LC with MediaCodec → ADTS frames appended to the file (crash-safe, G12). */
+    private class AdtsWriter(out: ParcelFileDescriptor, private val channels: Int) {
         private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        private val muxer = MediaMuxer(out.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        private val stream = java.io.FileOutputStream(out.fileDescriptor)
+        private val fd = out.fileDescriptor
         private val info = MediaCodec.BufferInfo()
-        private var track = -1
         private var ptsUs = 0L
+        private var sinceSync = 0
+        private val header = ByteArray(7)
+        private var chunk = ByteArray(4096)
 
         init {
             val f = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, channels).apply {
@@ -206,20 +251,29 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
                 val o = codec.dequeueOutputBuffer(info, if (eos) 10_000 else 0)
                 when {
                     o == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!eos || ++idle > 100) return
-                    o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> { track = muxer.addTrack(codec.outputFormat); muxer.start() }
                     o >= 0 -> {
-                        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
-                        if (info.size > 0 && track >= 0) muxer.writeSampleData(track, codec.getOutputBuffer(o)!!, info)
+                        val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+                        if (!config && info.size > 0) {
+                            val b = codec.getOutputBuffer(o)!!
+                            b.position(info.offset); b.limit(info.offset + info.size)
+                            if (chunk.size < info.size) chunk = ByteArray(info.size)
+                            b.get(chunk, 0, info.size)
+                            Adts.header(info.size, RATE, channels, header)
+                            stream.write(header); stream.write(chunk, 0, info.size)
+                            // fsync about every 2 s: what is written survives a kill
+                            if (++sinceSync >= 30) { runCatching { fd.sync() }; sinceSync = 0 }
+                        }
                         codec.releaseOutputBuffer(o, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
                     }
+                    else -> Unit // INFO_OUTPUT_FORMAT_CHANGED: nothing to do for ADTS
                 }
             }
         }
 
         fun close() {
             runCatching { codec.stop() }; codec.release()
-            runCatching { if (track >= 0) muxer.stop() }; muxer.release()
+            runCatching { stream.flush(); fd.sync() }
         }
     }
 

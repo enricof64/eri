@@ -48,8 +48,8 @@ class RecentsTest {
     }
 
     @Test fun recordingUploadNames() {
-        assertEquals("eri-telefono-1700-+33639980001.m4a", RecordingUpload.filename("+33 6 39 98 00 01", 1700))
-        assertEquals("eri-telefono-5-unknown.m4a", RecordingUpload.filename("", 5))
+        assertEquals("eri-telefono-1700-+33639980001.aac", RecordingUpload.filename("+33 6 39 98 00 01", 1700))
+        assertEquals("eri-telefono-5-unknown.aac", RecordingUpload.filename("", 5))
         assertEquals("outgoing", RecordingUpload.direction(true))
     }
 }

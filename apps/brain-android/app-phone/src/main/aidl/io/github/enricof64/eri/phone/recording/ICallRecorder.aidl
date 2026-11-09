@@ -7,13 +7,16 @@ import io.github.enricof64.eri.phone.recording.IRecorderListener;
 interface ICallRecorder {
     /** Records into [file] (AAC in MP4, opened read-write by the app). Returns 2 = split, 1 = mixed, -1 = failed. */
     int start(in ParcelFileDescriptor file, IRecorderListener listener) = 1;
-    void stop() = 2;
+    /** Oneway: never blocks the app (G12). */
+    oneway void stop() = 2;
     /**
      * SPEC §189.17: opens [uri] (only https://wa.me/<digits>) in [pkg] (only WhatsApp or
      * WhatsApp Business) as Android user [userId] — the Dual Messenger clone, which an app
      * cannot reach from its own user. Returns `am start`'s exit code, -1 = refused.
      */
     int openChatInUser(String uri, String pkg, int userId) = 3;
+    /** Oneway: a held call is not recorded (G12). */
+    oneway void setPaused(boolean pause) = 4;
     /** Shizuku's reserved transaction: the service process exits. */
     void destroy() = 16777114;
 }

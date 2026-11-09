@@ -26,6 +26,16 @@ import kotlinx.coroutines.flow.asStateFlow
 object CallsRegistry {
     private val calls = LinkedHashMap<String, Call>()
     private val connectedAt = HashMap<String, Long>()
+    private val postDial = HashMap<String, String>()
+    @Volatile private var btDevices: List<android.bluetooth.BluetoothDevice> = emptyList()
+
+    /**
+     * G17: Telecom took the calls away from ERI while they were live (an emergency call: it
+     * unbinds the default dialer and binds the system dialer). The screen then closes
+     * quietly — no «Dopo la chiamata», no recording upload of a cut call.
+     */
+    @Volatile var lostControl = false
+        private set
     private var service: InCallService? = null
 
     private val _calls = MutableStateFlow<List<CallUi>>(emptyList())
@@ -44,12 +54,21 @@ object CallsRegistry {
         override fun onDetailsChanged(call: Call, details: Call.Details) = publish()
         override fun onConferenceableCallsChanged(call: Call, conferenceableCalls: MutableList<Call>) = publish()
         override fun onCallDestroyed(call: Call) { remove(call) }
+        override fun onParentChanged(call: Call, parent: Call?) = publish()
+        override fun onChildrenChanged(call: Call, children: MutableList<Call>) = publish()
+        override fun onPostDialWait(call: Call, remainingPostDialSequence: String?) {
+            if (remainingPostDialSequence.isNullOrEmpty()) postDial.remove(id(call)) else postDial[id(call)] = remainingPostDialSequence
+            publish()
+        }
     }
 
     private fun id(c: Call): String = System.identityHashCode(c).toString()
 
-    internal fun attach(s: InCallService) { service = s }
-    internal fun detach() { service = null; calls.values.forEach { it.unregisterCallback(callback) }; calls.clear(); publish() }
+    internal fun attach(s: InCallService) { service = s; lostControl = false }
+    internal fun detach() {
+        lostControl = calls.values.any { CallModel.state(it.details.state) != CallState.DISCONNECTED }
+        service = null; calls.values.forEach { it.unregisterCallback(callback) }; calls.clear(); postDial.clear(); publish()
+    }
 
     internal fun add(c: Call) {
         calls[id(c)] = c
@@ -59,7 +78,7 @@ object CallsRegistry {
 
     internal fun remove(c: Call) {
         c.unregisterCallback(callback)
-        calls.remove(id(c)); connectedAt.remove(id(c))
+        calls.remove(id(c)); connectedAt.remove(id(c)); postDial.remove(id(c))
         publish()
     }
 
@@ -72,6 +91,7 @@ object CallsRegistry {
             muted = state.isMuted,
             bluetoothName = btName(state),
         )
+        btDevices = runCatching { state.supportedBluetoothDevices.toList() }.getOrDefault(emptyList())
     }
 
     /** The car's / earbuds' name, only with BLUETOOTH_CONNECT (otherwise «Bluetooth»). */
@@ -113,6 +133,9 @@ object CallsRegistry {
                 isEmergency(d.handle?.schemeSpecificPart.orEmpty()),
             account = d.accountHandle?.id,
             disconnectCause = d.disconnectCause?.label?.toString(),
+            disconnectCode = d.disconnectCause?.code ?: -1,
+            parentId = c.parent?.let { id(it) },
+            postDialWait = postDial[id],
         )
     }
 
@@ -140,7 +163,31 @@ object CallsRegistry {
     fun end(id: String) { call(id)?.let { if (CallModel.state(it.details.state) == CallState.RINGING) it.reject(false, null) else it.disconnect() } }
     fun hold(id: String) { call(id)?.hold() }
     fun unhold(id: String) { call(id)?.unhold() }
-    fun dtmf(id: String, c: Char) { call(id)?.let { it.playDtmfTone(c); it.stopDtmfTone() } }
+    /** G8: the tone starts on key-down and stops on key-up (the screen keeps it ≥ Dtmf.MIN_MS). */
+    fun dtmfStart(id: String, c: Char) { if (io.github.enricof64.eri.phone.domain.Dtmf.is12Key(c)) call(id)?.playDtmfTone(c) }
+    fun dtmfStop(id: String) { call(id)?.stopDtmfTone() }
+
+    /** G9: «Invia» the tones after a «;» (wait) in the dialled number. */
+    fun postDialContinue(id: String, go: Boolean) { call(id)?.postDialContinue(go); postDial.remove(id); publish() }
+
+    /** G10: answer the waiting call and END the active one (instead of holding it). */
+    fun answerAndEnd(waitingId: String, activeId: String) { call(activeId)?.disconnect(); call(waitingId)?.answer(VideoProfile.STATE_AUDIO_ONLY) }
+
+    /** G6: a participant out of the conference (private talk) — or hung up. */
+    fun split(id: String) { call(id)?.splitFromConference() }
+
+    /** G7: the Bluetooth devices Telecom offers, by name, and routing to one of them. */
+    @SuppressLint("MissingPermission")
+    fun bluetoothDevices(): List<Pair<String, String>> {
+        val s = service ?: return emptyList()
+        if (s.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        return btDevices.mapNotNull { d -> runCatching { d.address to (d.name ?: d.address) }.getOrNull() }
+    }
+
+    fun routeTo(address: String) {
+        val d = btDevices.firstOrNull { runCatching { it.address }.getOrNull() == address } ?: return
+        service?.requestBluetoothAudio(d)
+    }
 
     /** Merge the call on screen with a held one (operator conference). */
     fun merge(id: String) {

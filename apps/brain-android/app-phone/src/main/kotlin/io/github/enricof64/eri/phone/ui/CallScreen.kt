@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -86,7 +87,18 @@ class CallActions(
     val hold: (String, Boolean) -> Unit,
     val mute: (Boolean) -> Unit,
     val route: (AudioRoute) -> Unit,
-    val dtmf: (String, Char) -> Unit,
+    /** G8: tone on key-down, stop on key-up. */
+    val dtmfStart: (String, Char) -> Unit,
+    val dtmfStop: (String) -> Unit,
+    /** G9: send the tones after «;». */
+    val postDialContinue: (String) -> Unit = {},
+    /** G10: answer the waiting call ending the active one. */
+    val answerAndEnd: (waiting: String, active: String) -> Unit = { _, _ -> },
+    /** G6: a conference participant: split off / hang up. */
+    val split: (String) -> Unit = {},
+    /** G7: the Bluetooth devices (address, name) and routing to one. */
+    val bluetoothDevices: () -> List<Pair<String, String>> = { emptyList() },
+    val routeTo: (String) -> Unit = {},
     val merge: (String) -> Unit,
     val swap: (String, String) -> Unit,
     val addCall: () -> Unit,
@@ -119,6 +131,8 @@ fun CallScreen(
     sims: List<io.github.enricof64.eri.phone.domain.SimUi> = emptyList(),
     /** «Rifiuta con messaggio» texts (the person's; empty = the app's three). */
     replyTexts: List<String> = emptyList(),
+    initialKeypad: Boolean = false,
+    onKeypad: (Boolean) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val p = CallModel.primary(calls) ?: return
@@ -126,7 +140,8 @@ fun CallScreen(
     val acts = CallModel.actions(calls)
     val waiting = CallModel.waiting(calls)
     val held = CallModel.background(calls)
-    var keypad by remember { mutableStateOf(false) }
+    var keypad by remember { mutableStateOf(initialKeypad) }
+    LaunchedEffect(keypad) { onKeypad(keypad) }
     var dtmf by remember { mutableStateOf("") }
     var routes by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf(false) }
@@ -174,8 +189,25 @@ fun CallScreen(
         }
         waiting?.let { w -> Banner(stringResource(R.string.waiting_call, w.title)) {
             SmallAction(stringResource(R.string.answer)) { actions.answer(w.id) }
+            SmallAction(stringResource(R.string.answer_and_end)) { actions.answerAndEnd(w.id, p.id) }
             SmallAction(stringResource(R.string.decline)) { actions.reject(w.id) }
         } }
+        p.postDialWait?.let { tones -> Banner(stringResource(R.string.post_dial, tones)) {
+            SmallAction(stringResource(R.string.send)) { actions.postDialContinue(p.id) }
+        } }
+        if (p.conference) {
+            val kids = CallModel.children(calls, p.id)
+            var manage by remember { mutableStateOf(false) }
+            Banner(pluralStringResource(R.plurals.conference_n, kids.size, kids.size)) {
+                SmallAction(stringResource(if (manage) R.string.hide else R.string.manage)) { manage = !manage }
+            }
+            if (manage) kids.forEach { k ->
+                Banner(k.title) {
+                    SmallAction(stringResource(R.string.split)) { actions.split(k.id) }
+                    SmallAction(stringResource(R.string.ctl_end)) { actions.end(k.id) }
+                }
+            }
+        }
         held?.let { h -> Banner(stringResource(R.string.held_call, h.title)) {
             SmallAction(stringResource(R.string.ctl_swap)) { actions.swap(p.id, h.id) }
         } }
@@ -217,7 +249,8 @@ fun CallScreen(
         }
         // the keypad replaces orb, waves and controls; «Nascondi» brings them back
         if (keypad && phase != CallPhase.INCOMING) {
-            KeypadSheet(dtmf, { k -> dtmf += k; actions.dtmf(p.id, k) }, { keypad = false }, Modifier.weight(1f).fillMaxWidth())
+            KeypadSheet(dtmf, { k -> dtmf += k }, { keypad = false }, Modifier.weight(1f).fillMaxWidth(),
+                onDown = { k -> actions.dtmfStart(p.id, k) }, onUp = { actions.dtmfStop(p.id) })
             Spacer(Modifier.height(12.dp))
             RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
             Spacer(Modifier.height(24.dp))
@@ -266,8 +299,13 @@ fun CallScreen(
                         if (next == null) routes = true else actions.route(next)
                     }
                     DropdownMenu(routes, { routes = false }) {
-                        audio.available.forEach { r ->
+                        val bt = actions.bluetoothDevices()
+                        audio.available.filter { it != AudioRoute.BLUETOOTH || bt.isEmpty() }.forEach { r ->
                             DropdownMenuItem(text = { Text(routeName(r, audio)) }, onClick = { routes = false; actions.route(r) })
+                        }
+                        // one row per Bluetooth device (car, earbuds…), as AOSP's audio route chooser
+                        bt.forEach { (addr, name) ->
+                            DropdownMenuItem(text = { Text(name) }, onClick = { routes = false; actions.routeTo(addr) })
                         }
                     }
                 }

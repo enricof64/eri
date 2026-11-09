@@ -29,6 +29,8 @@ data class RecordingState(
     val durationMs: Long = 0,
     val finished: Boolean = false,
     val error: String? = null,
+    /** G17: a cut call (Telecom took over for an emergency): deleted, never uploaded. */
+    val discarded: Boolean = false,
 )
 
 /**
@@ -63,6 +65,8 @@ class CallRecorderClient(context: Context) {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = binder?.takeIf { it.pingBinder() }?.let { ICallRecorder.Stub.asInterface(it) }
+            // G12: the shell process dies (Shizuku stopped, killed) → the recording is over, said so
+            runCatching { binder?.linkToDeath({ died() }, 0) }
             pendingStart?.invoke(); pendingStart = null
         }
         override fun onServiceDisconnected(name: ComponentName?) { service = null }
@@ -119,12 +123,21 @@ class CallRecorderClient(context: Context) {
     /** Starts recording [number] (bind first if needed). [onStarted] gets the mode, FAILED included. */
     fun start(number: String, outgoing: Boolean, onStarted: (CaptureMode) -> Unit) {
         if (_availability.value != RecorderAvailability.READY) return onStarted(CaptureMode.FAILED)
-        val go = {
+        val go = { kotlin.concurrent.thread(name = "eri-rec-start") { startNow(number, outgoing, onStarted) }; Unit }
+        if (service != null) go() else {
+            pendingStart = go
+            runCatching { Shizuku.bindUserService(args, connection) }.onFailure { pendingStart = null; onStarted(CaptureMode.FAILED) }
+        }
+    }
+
+    /** The binder call of [start], on a worker thread (G12: never on the main thread). */
+    private fun startNow(number: String, outgoing: Boolean, onStarted: (CaptureMode) -> Unit) {
+        run {
             val s = service
             if (s == null) onStarted(CaptureMode.FAILED) else {
                 val now = System.currentTimeMillis()
                 val dir = File(app.noBackupFilesDir, "recordings").apply { mkdirs() }
-                val f = File(dir, "rec-$now.m4a")
+                val f = File(dir, "rec-$now.aac")
                 val mode = runCatching {
                     val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
                     CaptureMode.of(s.start(pfd, listener)).also { pfd.close() }
@@ -134,14 +147,26 @@ class CallRecorderClient(context: Context) {
                 onStarted(mode)
             }
         }
-        if (service != null) go() else {
-            pendingStart = go
-            runCatching { Shizuku.bindUserService(args, connection) }.onFailure { pendingStart = null; onStarted(CaptureMode.FAILED) }
-        }
     }
 
+    /** Oneway on the service side: safe from the main thread. */
     fun stop() {
         runCatching { service?.stop() }
+    }
+
+    /** The recording that is stopping now is dropped (G17). */
+    fun discardOnStop() { _state.value?.takeIf { !it.finished }?.let { _state.value = it.copy(discarded = true) } }
+
+    /** Held call: pause writing (oneway). */
+    fun setPaused(pause: Boolean) {
+        if (_state.value?.finished == false) runCatching { service?.setPaused(pause) }
+    }
+
+    private fun died() {
+        service = null
+        _levels.value = null
+        _state.value?.takeIf { !it.finished }?.let { _state.value = it.copy(finished = true, error = "recorder process died") }
+        refresh()
     }
 
     /** The finished recording has been handed to the Brain (or dropped): forget it. */

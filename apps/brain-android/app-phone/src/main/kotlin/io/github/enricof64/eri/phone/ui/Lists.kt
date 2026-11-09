@@ -145,6 +145,8 @@ fun RecentsScreen(
     /** Blocking (default dialer only, BlockedNumberContract): null = not available. */
     blocked: ((String) -> Boolean)? = null,
     onBlock: (String, Boolean) -> Unit = { _, _ -> },
+    /** G22: the SIM of each call, when the phone has two. */
+    simLabel: (String?) -> String? = { null },
     now: Long = System.currentTimeMillis(),
 ) {
     if (!granted) return PermissionEmpty(stringResource(R.string.perm_call_log), onGrant)
@@ -221,6 +223,7 @@ fun RecentsScreen(
                                 append(timeFmt.format(Date(g.first.atMillis)))
                                 if (g.first.durationSeconds > 0) append(" · ").append(Recents.duration(g.first.durationSeconds))
                                 if (g.first.name != null) append(" · ").append(g.first.number)
+                                simLabel(g.first.account)?.let { append(" · ").append(it) }
                             }
                             Text(meta, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

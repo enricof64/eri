@@ -39,7 +39,7 @@ class CallModelTest {
         assertEquals(Call.Details.CAPABILITY_MUTE, CallModel.CAP_MUTE)
         assertEquals(AudioRoute.SPEAKER, CallModel.route(CallAudioState.ROUTE_SPEAKER))
         assertEquals(AudioRoute.BLUETOOTH, CallModel.route(CallAudioState.ROUTE_BLUETOOTH))
-        assertEquals(CallAudioState.ROUTE_WIRED_HEADSET, CallModel.routeBit(AudioRoute.WIRED))
+        assertEquals(CallAudioState.ROUTE_WIRED_OR_EARPIECE, CallModel.routeBit(AudioRoute.WIRED))
         assertEquals(setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER), CallModel.routes(CallAudioState.ROUTE_EARPIECE or CallAudioState.ROUTE_SPEAKER))
     }
 

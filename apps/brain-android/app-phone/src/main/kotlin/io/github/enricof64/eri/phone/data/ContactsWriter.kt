@@ -4,35 +4,34 @@ import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.ContentResolver
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
-import android.provider.ContactsContract.CommonDataKinds.Email
-import android.provider.ContactsContract.CommonDataKinds.Note
-import android.provider.ContactsContract.CommonDataKinds.Organization
-import android.provider.ContactsContract.CommonDataKinds.Phone
-import android.provider.ContactsContract.CommonDataKinds.StructuredName
+import android.provider.ContactsContract.CommonDataKinds.Photo
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
+import androidx.core.content.edit
 import io.github.enricof64.eri.phone.domain.Change
 import io.github.enricof64.eri.phone.domain.ContactAccount
 import io.github.enricof64.eri.phone.domain.ContactAccounts
 import io.github.enricof64.eri.phone.domain.ContactDiff
 import io.github.enricof64.eri.phone.domain.ContactDraft
-import io.github.enricof64.eri.phone.domain.EmailField
-import io.github.enricof64.eri.phone.domain.Kind
-import io.github.enricof64.eri.phone.domain.PhoneField
-import io.github.enricof64.eri.phone.domain.PhoneLabel
+import io.github.enricof64.eri.phone.domain.DataRow
+import io.github.enricof64.eri.phone.domain.Mime
 
 /**
- * Writes the system address book (ContactsContract) for the in-app editor (SPEC §189.18),
- * instead of handing off to «App Manager / NovaDial / Rubrica». WRITE_CONTACTS is asked the
- * first time the editor saves. Whatever account the contact lives in (local, Google, DAVx⁵
- * for Nextcloud) syncs it as usual.
+ * Writes the system address book (ContactsContract) for the in-app editor (SPEC §189.18,
+ * §189.24): every standard data row (name parts, nickname, phones, e-mails, work, postal
+ * addresses, dates, websites, relations, notes, groups, photo), so DAVx⁵ syncs it to
+ * Nextcloud and Monica. Rows of other mimetypes are never touched. WRITE_CONTACTS is asked
+ * the first time the editor saves.
  */
 class ContactsWriter(context: Context) {
     private val app = context.applicationContext
     private val resolver: ContentResolver = app.contentResolver
+    private val prefs = app.getSharedPreferences("phone_contacts_editor", Context.MODE_PRIVATE)
+    private val cols = (1..14).map { "data$it" }
 
     fun canWrite() = app.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
@@ -52,34 +51,52 @@ class ContactsWriter(context: Context) {
         return ContactAccounts.writable(found.toList(), upload)
     }
 
-    /** The contact's first raw contact, as a draft with its Data row ids (for the diff). */
+    /** The account a new contact starts in: the last used, else DAVx⁵ (§189.24). */
+    fun defaultAccount(accounts: List<ContactAccount>): ContactAccount? {
+        val last = prefs.getString("last_type", null)?.let { ContactAccount(it.ifEmpty { null }, prefs.getString("last_name", null)) }
+        return ContactAccounts.default(accounts, last)
+    }
+
+    private fun remember(a: ContactAccount?) = prefs.edit { putString("last_type", a?.type.orEmpty()); putString("last_name", a?.name) }
+
+    /** The groups («etichette») of [account], (row id, title). */
+    fun groups(account: ContactAccount?): List<Pair<Long, String>> = runCatching {
+        val out = ArrayList<Pair<Long, String>>()
+        val (sel, args) = if (account?.type == null) "${ContactsContract.Groups.ACCOUNT_TYPE} IS NULL AND ${ContactsContract.Groups.DELETED} = 0" to null
+        else "${ContactsContract.Groups.ACCOUNT_TYPE} = ? AND ${ContactsContract.Groups.ACCOUNT_NAME} = ? AND ${ContactsContract.Groups.DELETED} = 0" to
+            arrayOf(account.type, account.name.orEmpty())
+        resolver.query(ContactsContract.Groups.CONTENT_URI, arrayOf(ContactsContract.Groups._ID, ContactsContract.Groups.TITLE), sel, args, null)?.use { c ->
+            while (c.moveToNext()) c.getString(1)?.takeIf { it.isNotBlank() }?.let { out += c.getLong(0) to it }
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    /** The contact's first editable raw contact, as rows of the known mimetypes (with their ids). */
     fun load(contactId: Long): ContactDraft? = runCatching {
         val raws = ArrayList<Triple<Long, String?, String?>>()
-        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME),
+        var ringtone: String? = null
+        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME, RawContacts.CUSTOM_RINGTONE),
             "${RawContacts.CONTACT_ID} = ? AND ${RawContacts.DELETED} = 0", arrayOf(contactId.toString()), null)?.use { c ->
-            while (c.moveToNext()) raws += Triple(c.getLong(0), c.getString(1), c.getString(2))
+            while (c.moveToNext()) { raws += Triple(c.getLong(0), c.getString(1), c.getString(2)); if (ringtone == null) ringtone = c.getString(3) }
         }
         // prefer a raw contact that WhatsApp & co. did not write (theirs are read-only)
-        val pick = raws.firstOrNull { it.second?.startsWith("com.whatsapp") != true } ?: raws.firstOrNull()
-        val rawId = pick?.first
-        val account = pick?.let { ContactAccount(it.second, it.third) }
-        val raw = rawId ?: return null
-        var d = ContactDraft(rawId = raw, account = account, phones = emptyList())
-        resolver.query(Data.CONTENT_URI, arrayOf(Data._ID, Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3),
-            "${Data.RAW_CONTACT_ID} = ?", arrayOf(raw.toString()), null)?.use { c ->
+        val pick = raws.firstOrNull { it.second?.startsWith("com.whatsapp") != true } ?: raws.firstOrNull() ?: return null
+        val rows = ArrayList<DataRow>()
+        var hasPhoto = false
+        var preview: ByteArray? = null
+        resolver.query(Data.CONTENT_URI, arrayOf(Data._ID, Data.MIMETYPE) + cols.toTypedArray() + arrayOf(Photo.PHOTO),
+            "${Data.RAW_CONTACT_ID} = ?", arrayOf(pick.first.toString()), null)?.use { c ->
             while (c.moveToNext()) {
-                val id = c.getLong(0)
-                when (c.getString(1)) {
-                    StructuredName.CONTENT_ITEM_TYPE -> d = d.copy(nameRowId = id, given = c.getString(3).orEmpty(), family = c.getString(4).orEmpty())
-                    Phone.CONTENT_ITEM_TYPE -> d = d.copy(phones = d.phones + PhoneField(c.getString(2).orEmpty(), PhoneLabel.of(c.getInt(3)), id))
-                    Email.CONTENT_ITEM_TYPE -> d = d.copy(emails = d.emails + EmailField(c.getString(2).orEmpty(), id))
-                    Organization.CONTENT_ITEM_TYPE -> d = d.copy(companyRowId = id, company = c.getString(2).orEmpty())
-                    Note.CONTENT_ITEM_TYPE -> d = d.copy(notesRowId = id, notes = c.getString(2).orEmpty())
-                }
+                val mime = c.getString(1)
+                if (mime == Photo.CONTENT_ITEM_TYPE) { hasPhoto = true; preview = runCatching { c.getBlob(2 + cols.size) }.getOrNull(); continue }
+                if (mime !in Mime.ALL) continue
+                val v = cols.mapIndexedNotNull { i, col -> runCatching { c.getString(2 + i) }.getOrNull()?.let { col to it } }.toMap()
+                rows += DataRow(mime, v, c.getLong(0))
             }
         }
-        if (d.phones.isEmpty()) d = d.copy(phones = listOf(PhoneField("")))
-        d
+        if (rows.none { it.mime == Mime.NAME }) rows.add(0, DataRow(Mime.NAME))
+        ContactDraft(rows, rawId = pick.first, contactId = contactId, account = ContactAccount(pick.second, pick.third),
+            hasPhoto = hasPhoto, photoPreview = preview, ringtone = ringtone)
     }.getOrNull()
 
     /** Saves [after] (a new contact when [before] is null). True on success. */
@@ -92,18 +109,32 @@ class ContactsWriter(context: Context) {
                 .withValue(RawContacts.ACCOUNT_NAME, after.account?.name)
                 .build()
         }
-        for (ch in ContactDiff.plan(before ?: ContactDraft(phones = emptyList()), after)) {
+        fun insert(): ContentProviderOperation.Builder {
+            val b = ContentProviderOperation.newInsert(Data.CONTENT_URI)
+            return if (raw == null) b.withValueBackReference(Data.RAW_CONTACT_ID, 0) else b.withValue(Data.RAW_CONTACT_ID, raw)
+        }
+        for (ch in ContactDiff.plan(before ?: ContactDraft(rows = emptyList()), after)) {
             ops += when (ch) {
                 is Change.Delete -> ContentProviderOperation.newDelete(ContentUris.withAppendedId(Data.CONTENT_URI, ch.rowId)).build()
-                is Change.Update -> values(ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Data.CONTENT_URI, ch.rowId)), ch.kind, ch.values).build()
-                is Change.Insert -> {
-                    val b = ContentProviderOperation.newInsert(Data.CONTENT_URI)
-                    if (raw == null) b.withValueBackReference(Data.RAW_CONTACT_ID, 0) else b.withValue(Data.RAW_CONTACT_ID, raw)
-                    values(b.withValue(Data.MIMETYPE, mime(ch.kind)), ch.kind, ch.values).build()
-                }
+                is Change.Update -> ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Data.CONTENT_URI, ch.rowId))
+                    .withValues(values(ch.values)).build()
+                is Change.Insert -> insert().withValue(Data.MIMETYPE, ch.mime).withValues(values(ch.values)).build()
             }
         }
-        if (ops.isNotEmpty()) resolver.applyBatch(ContactsContract.AUTHORITY, ops)
+        // photo: the old row goes, the new JPEG is one Photo row (DAVx⁵ uploads it as the vCard PHOTO)
+        if (after.photo != null || after.removePhoto) {
+            if (raw != null) ops += ContentProviderOperation.newDelete(Data.CONTENT_URI)
+                .withSelection("${Data.RAW_CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf(raw.toString(), Photo.CONTENT_ITEM_TYPE)).build()
+            after.photo?.let { ops += insert().withValue(Data.MIMETYPE, Photo.CONTENT_ITEM_TYPE).withValue(Photo.PHOTO, it).build() }
+        }
+        val res = if (ops.isNotEmpty()) resolver.applyBatch(ContactsContract.AUTHORITY, ops) else emptyArray()
+        val rawId = raw ?: res.firstOrNull()?.uri?.let { ContentUris.parseId(it) }
+        // the contact's ringtone (null = the phone's default)
+        if (after.ringtone != before?.ringtone) rawId?.let { id ->
+            resolver.update(ContentUris.withAppendedId(RawContacts.CONTENT_URI, id),
+                ContentValues().apply { after.ringtone?.let { put(RawContacts.CUSTOM_RINGTONE, it) } ?: putNull(RawContacts.CUSTOM_RINGTONE) }, null, null)
+        }
+        if (raw == null) remember(after.account)
         true
     }.getOrDefault(false)
 
@@ -112,20 +143,7 @@ class ContactsWriter(context: Context) {
         resolver.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId), null, null) > 0
     }.getOrDefault(false)
 
-    private fun mime(k: Kind) = when (k) {
-        Kind.NAME -> StructuredName.CONTENT_ITEM_TYPE
-        Kind.PHONE -> Phone.CONTENT_ITEM_TYPE
-        Kind.EMAIL -> Email.CONTENT_ITEM_TYPE
-        Kind.COMPANY -> Organization.CONTENT_ITEM_TYPE
-        Kind.NOTE -> Note.CONTENT_ITEM_TYPE
-    }
-
-    private fun values(b: ContentProviderOperation.Builder, k: Kind, v: Map<String, String>) = when (k) {
-        Kind.NAME -> b.withValue(StructuredName.GIVEN_NAME, v["given"]).withValue(StructuredName.FAMILY_NAME, v["family"])
-            .withValue(StructuredName.DISPLAY_NAME, listOfNotNull(v["given"], v["family"]).filter { it.isNotBlank() }.joinToString(" "))
-        Kind.PHONE -> b.withValue(Phone.NUMBER, v["number"]).withValue(Phone.TYPE, v["type"]?.toIntOrNull() ?: Phone.TYPE_MOBILE)
-        Kind.EMAIL -> b.withValue(Email.ADDRESS, v["address"]).withValue(Email.TYPE, Email.TYPE_OTHER)
-        Kind.COMPANY -> b.withValue(Organization.COMPANY, v["company"]).withValue(Organization.TYPE, Organization.TYPE_WORK)
-        Kind.NOTE -> b.withValue(Note.NOTE, v["note"])
+    private fun values(v: Map<String, String>) = ContentValues().apply {
+        v.forEach { (k, x) -> if (x.isEmpty()) putNull(k) else put(k, x) }
     }
 }
