@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -539,6 +540,30 @@ private fun EriScreen(
                     modes.indexOf(mode), { app.autoRecord.setMode(modes[it]) })
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(R.string.autorec_hint), style = BrainType.meta, color = c.t3)
+            }
+        }
+        // §189.27: record other apps' calls (Teams, WhatsApp…), a quiet notification, no overlay
+        BrainCard {
+            var voipOn by remember { mutableStateOf(app.voipPrefs.enabled) }
+            BrainCardHeader(stringResource(R.string.voip_title), trailing = {
+                BrainSwitch(voipOn, { voipOn = it; app.voipPrefs.enabled = it; io.github.enricof64.eri.phone.incall.VoipMonitorService.sync(ctx) })
+            })
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.voip_body), style = BrainType.bodySmall, color = c.t2)
+            if (voipOn) {
+                val voipMap by app.voipPrefs.map.collectAsStateWithLifecycle()
+                Spacer(Modifier.height(10.dp))
+                io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.voip_apps))
+                io.github.enricof64.eri.phone.domain.VoipApps.KNOWN.forEach { (pkg, label) ->
+                    val pref = io.github.enricof64.eri.phone.domain.VoipPref.of(voipMap[pkg])
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                        val prefs = io.github.enricof64.eri.phone.domain.VoipPref.entries
+                        io.github.enricof64.eri.ui.components.BrainSegmented(
+                            listOf(stringResource(R.string.voip_ask), stringResource(R.string.voip_always), stringResource(R.string.voip_never)),
+                            prefs.indexOf(pref), { app.voipPrefs.set(pkg, prefs[it]) }, modifier = Modifier.width(200.dp))
+                    }
+                }
             }
         }
         BrainCard {

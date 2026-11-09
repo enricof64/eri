@@ -147,3 +147,27 @@ class RecordPrefs(context: Context) {
 
     fun isChosen(numbers: List<String>) = numbers.mapNotNull { ChannelChoices.keyOf(it) }.any { it in _chosen.value }
 }
+
+/**
+ * Per-app choice for recording other apps' calls (SPEC §189.27): ask / always / never, by
+ * package. Device-bound (Shizuku is this phone's), off path by default (unknown apps = never).
+ */
+class VoipPrefs(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("phone_voip", Context.MODE_PRIVATE)
+    private val _map = MutableStateFlow(read())
+    val map: StateFlow<Map<String, String>> = _map.asStateFlow()
+
+    /** The VoIP monitor runs only when the person turned it on (default off: no notifications at all). */
+    var enabled: Boolean
+        get() = prefs.getBoolean("enabled", false)
+        set(v) { prefs.edit { putBoolean("enabled", v) } }
+
+    private fun read(): Map<String, String> =
+        prefs.getString("m", null)?.let { runCatching { ChannelStore.Codec.decode(it) }.getOrNull() } ?: emptyMap()
+
+    fun set(pkg: String, pref: io.github.enricof64.eri.phone.domain.VoipPref) {
+        val m = _map.value.toMutableMap()
+        if (pref == io.github.enricof64.eri.phone.domain.VoipPref.ASK && pkg !in io.github.enricof64.eri.phone.domain.VoipApps.KNOWN) m.remove(pkg) else m[pkg] = pref.wire
+        prefs.edit { putString("m", ChannelStore.Codec.encode(m)) }; _map.value = m
+    }
+}

@@ -31,6 +31,8 @@ data class RecordingState(
     val error: String? = null,
     /** G17: a cut call (Telecom took over for an emergency): deleted, never uploaded. */
     val discarded: Boolean = false,
+    /** Set when this is a VoIP call of another app (§189.27): its package. */
+    val voipPackage: String? = null,
 )
 
 /**
@@ -135,14 +137,24 @@ class CallRecorderClient(context: Context) {
         return runCatching { f(s) }.getOrNull()
     }
 
+    /** §189.27: the VoIP app on a call now, through the shell (null = none / Shizuku off). Blocking. */
+    fun activeVoipApp(): String? = withServiceBlocking { it.activeVoipApp() }
+
     fun requestPermission() {
         runCatching { Shizuku.requestPermission(REQUEST) }
     }
 
     /** Starts recording [number] (bind first if needed). [onStarted] gets the mode, FAILED included. */
-    fun start(number: String, outgoing: Boolean, onStarted: (CaptureMode) -> Unit) {
+    fun start(number: String, outgoing: Boolean, onStarted: (CaptureMode) -> Unit) =
+        startAny(number, outgoing, voipPackage = null, onStarted)
+
+    /** §189.27: record a VoIP call of [voipPackage] (Teams, WhatsApp…), not a cellular call. */
+    fun startVoip(voipPackage: String, onStarted: (CaptureMode) -> Unit) =
+        startAny(voipPackage, outgoing = false, voipPackage = voipPackage, onStarted)
+
+    private fun startAny(number: String, outgoing: Boolean, voipPackage: String?, onStarted: (CaptureMode) -> Unit) {
         if (_availability.value != RecorderAvailability.READY) return onStarted(CaptureMode.FAILED)
-        val go = { kotlin.concurrent.thread(name = "eri-rec-start") { startNow(number, outgoing, onStarted) }; Unit }
+        val go = { kotlin.concurrent.thread(name = "eri-rec-start") { startNow(number, outgoing, voipPackage, onStarted) }; Unit }
         if (service != null) go() else {
             pendingStart = go
             runCatching { Shizuku.bindUserService(args, connection) }.onFailure { pendingStart = null; onStarted(CaptureMode.FAILED) }
@@ -150,22 +162,19 @@ class CallRecorderClient(context: Context) {
     }
 
     /** The binder call of [start], on a worker thread (G12: never on the main thread). */
-    private fun startNow(number: String, outgoing: Boolean, onStarted: (CaptureMode) -> Unit) {
-        run {
-            val s = service
-            if (s == null) onStarted(CaptureMode.FAILED) else {
-                val now = System.currentTimeMillis()
-                val dir = File(app.noBackupFilesDir, "recordings").apply { mkdirs() }
-                val f = File(dir, "rec-$now.aac")
-                val mode = runCatching {
-                    val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
-                    CaptureMode.of(s.start(pfd, listener)).also { pfd.close() }
-                }.onFailure { Log.w(TAG, "start failed", it) }.getOrDefault(CaptureMode.FAILED)
-                if (mode != CaptureMode.FAILED) _state.value = RecordingState(number, outgoing, now, f, mode)
-                else f.delete()
-                onStarted(mode)
-            }
-        }
+    private fun startNow(number: String, outgoing: Boolean, voipPackage: String?, onStarted: (CaptureMode) -> Unit) {
+        val s = service
+        if (s == null) { onStarted(CaptureMode.FAILED); return }
+        val now = System.currentTimeMillis()
+        val dir = File(app.noBackupFilesDir, "recordings").apply { mkdirs() }
+        val f = File(dir, "rec-$now.aac")
+        val mode = runCatching {
+            val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
+            CaptureMode.of(if (voipPackage != null) s.startVoip(pfd, listener) else s.start(pfd, listener)).also { pfd.close() }
+        }.onFailure { Log.w(TAG, "start failed", it) }.getOrDefault(CaptureMode.FAILED)
+        if (mode != CaptureMode.FAILED) _state.value = RecordingState(number, outgoing, now, f, mode, voipPackage = voipPackage)
+        else f.delete()
+        onStarted(mode)
     }
 
     /** Oneway on the service side: safe from the main thread. */

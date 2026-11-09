@@ -103,6 +103,85 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         return mode.code
     }
 
+    /**
+     * VoIP of another app (§189.27). The shell holds CAPTURE_AUDIO_OUTPUT, so AudioPlaybackCapture
+     * on the voice-communication usage gets the remote side; VOICE_COMMUNICATION gets the own
+     * voice. Both are 16 kHz mono and mixed to one track (the two apps' streams have no fixed
+     * left/right meaning). Falls back to VOICE_COMMUNICATION alone (which on some devices already
+     * carries both sides for the shell), else MIC.
+     */
+    override fun startVoip(file: ParcelFileDescriptor, listener: IRecorderListener): Int {
+        stop()
+        val inputs = openVoip()
+        if (inputs.isEmpty()) { runCatching { file.close() }; return CaptureMode.FAILED.code }
+        running = true; paused = false
+        worker = thread(name = "eri-voip-recorder") { voipLoop(inputs, file, listener) }
+        return CaptureMode.MIXED.code
+    }
+
+    /**
+     * The sources for a VoIP call of another app (§189.27). The shell holds CAPTURE_AUDIO_OUTPUT,
+     * so REMOTE_SUBMIX captures everything the device plays — during a call that is the other
+     * side's voice — with no MediaProjection and no user consent; VOICE_COMMUNICATION captures
+     * the own voice. (AudioPlaybackCapture on USAGE_VOICE_COMMUNICATION would be more precise but
+     * needs a MediaProjection token; building one in the shell without consent is not done here.)
+     * Falls back to VOICE_COMMUNICATION alone, then MIC. The streams are SUMMED into one track.
+     */
+    @SuppressLint("MissingPermission")
+    private fun openVoip(): List<AudioRecord> {
+        val remote = started(record(MediaRecorder.AudioSource.REMOTE_SUBMIX))
+        val mine = started(record(MediaRecorder.AudioSource.VOICE_COMMUNICATION))
+        return when {
+            remote != null && mine != null -> listOf(remote, mine)
+            mine != null -> listOf(mine)
+            remote != null -> listOf(remote)
+            else -> listOfNotNull(started(record(MediaRecorder.AudioSource.MIC)))
+        }
+    }
+
+    /** Reads every VoIP input, sums them to mono, writes one track (crash-safe ADTS, G12). */
+    private fun voipLoop(inputs: List<AudioRecord>, out: ParcelFileDescriptor, listener: IRecorderListener) {
+        val frame = RATE / 50
+        val bufs = Array(inputs.size) { ShortArray(frame) }
+        val pcm = ShortArray(frame)
+        var frames = 0L
+        var error: String? = null
+        var enc: AdtsWriter? = null
+        try {
+            enc = AdtsWriter(out, 1)
+            var peak = 0f
+            while (running) {
+                for (k in inputs.indices) {
+                    var got = 0; var idle = 0
+                    while (got < frame && running) {
+                        val n = inputs[k].read(bufs[k], got, frame - got, AudioRecord.READ_NON_BLOCKING)
+                        if (n < 0) throw IllegalStateException("read $n")
+                        if (n == 0) { if (++idle > 400) throw IllegalStateException("no audio for 2 s"); Thread.sleep(5) } else idle = 0
+                        got += n
+                    }
+                }
+                if (!running) break
+                for (i in 0 until frame) {
+                    var sum = 0
+                    for (k in inputs.indices) sum += bufs[k][i]
+                    pcm[i] = sum.coerceIn(-32768, 32767).toShort()
+                }
+                if (!paused) enc.write(pcm, frame, eos = false)
+                frames++
+                peak = maxOf(peak, AudioLevel.of(pcm, 0, frame, 1))
+                if (frames % 3 == 0L) { runCatching { listener.onLevels(if (paused) 0f else peak, if (paused) 0f else peak) }; peak = 0f }
+            }
+            enc.write(pcm, 0, eos = true)
+        } catch (e: Exception) {
+            Log.w(TAG, "voip recording stopped", e); error = e.message ?: e.javaClass.simpleName
+        } finally {
+            inputs.forEach { runCatching { it.stop() }; it.release() }
+            runCatching { enc?.close() }; runCatching { out.close() }
+            running = false
+            runCatching { listener.onStopped(frames * 20, error) }
+        }
+    }
+
     /** Oneway (G12): never blocks the caller; the worker drains and closes the file. */
     override fun stop() {
         running = false
@@ -130,6 +209,23 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         val m = mmTel(subId)
         m.javaClass.getMethod("setVoWiFiSettingEnabled", Boolean::class.javaPrimitiveType).invoke(m, enabled); 0
     }.getOrElse { Log.w(TAG, "wfc set refused: ${it.message}"); -1 }
+
+    /**
+     * §189.27: which app is on a VoIP call now. Reads the active recording configurations from
+     * the system AudioManager (the shell sees other apps' client package, redacted for a normal
+     * app) and returns the first non-system one using a communication / mic source.
+     */
+    override fun activeVoipApp(): String? = runCatching {
+        val am = ctx.getSystemService(android.media.AudioManager::class.java)
+        am.activeRecordingConfigurations.firstNotNullOfOrNull { cfg ->
+            val src = cfg.clientAudioSource
+            if (src != MediaRecorder.AudioSource.VOICE_COMMUNICATION && src != MediaRecorder.AudioSource.MIC &&
+                src != MediaRecorder.AudioSource.VOICE_RECOGNITION) return@firstNotNullOfOrNull null
+            // getClientPackageName is @hide: read it reflectively
+            val pkg = runCatching { cfg.javaClass.getMethod("getClientPackageName").invoke(cfg) as? String }.getOrNull()
+            pkg?.takeIf { it.isNotBlank() && it != "com.android.shell" && !it.startsWith("android") }
+        }
+    }.onFailure { Log.w(TAG, "activeVoipApp refused: ${it.message}") }.getOrNull()
 
     override fun openChatInUser(uri: String, pkg: String, userId: Int): Int {
         if (!ShellChat.allowed(uri, pkg, userId)) return -1

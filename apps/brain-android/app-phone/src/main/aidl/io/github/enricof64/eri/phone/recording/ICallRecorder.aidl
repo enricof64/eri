@@ -24,6 +24,19 @@ interface ICallRecorder {
      */
     int getWifiCalling(int subId) = 5;
     int setWifiCalling(int subId, boolean enabled) = 6;
+    /**
+     * SPEC §189.27: record a VoIP call of ANOTHER app (Teams, WhatsApp, Meet, Signal…). The
+     * shell captures the other side with AudioPlaybackCapture on USAGE_VOICE_COMMUNICATION and
+     * the own voice with VOICE_COMMUNICATION, mixed to one track. Returns the CaptureMode code,
+     * -1 = failed.
+     */
+    int startVoip(in ParcelFileDescriptor file, IRecorderListener listener) = 7;
+    /**
+     * SPEC §189.27: the package of a non-system app recording from a voice-communication source
+     * right now (the app on a VoIP call), or null. The shell can read the client package of
+     * active recordings, which a normal app cannot.
+     */
+    String activeVoipApp() = 8;
     /** Shizuku's reserved transaction: the service process exits. */
     void destroy() = 16777114;
 }

@@ -277,4 +277,15 @@
     <string name="wifi_still_on">The call is still on Wi-Fi (the operator did not move it): not recorded.</string>
     <string name="wifi_auto_title">Mobile network for recorded calls</string>
     <string name="wifi_auto_body">Before an outgoing call that automatic recording will record, ERI switches Wi-Fi calling off (through Shizuku) so the call goes out on the mobile network, and switches it back on afterwards, also after a crash.</string>
+    <string name="ch_voip">Other apps\' calls</string>
+    <string name="voip_monitor">ERI is watching for calls to record</string>
+    <string name="voip_call">%1$s call</string>
+    <string name="voip_offer">Record this call?</string>
+    <string name="voip_need_shizuku">To record, start Shizuku</string>
+    <string name="voip_title">Record other apps\' calls</string>
+    <string name="voip_body">When a call starts in Teams, WhatsApp, Meet, Signal… ERI shows a quiet «Registra» notification, never an overlay. Recording goes through Shizuku. Off by default.</string>
+    <string name="voip_apps">Per app</string>
+    <string name="voip_ask">Ask</string>
+    <string name="voip_always">Always</string>
+    <string name="voip_never">Never</string>
 </resources>

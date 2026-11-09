@@ -21,6 +21,8 @@
     <!-- G5: the call notification is the InCallService's foreground notification (type phoneCall) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <!-- §189.27: the VoIP monitor foreground service (no overlay); it starts recording via Shizuku -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- G7: Bluetooth device names and «route to this device» in the audio chooser -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- idle / ringing / off-hook: the live companion and «dopo la chiamata» -->
@@ -91,6 +93,15 @@
 
         <!-- P2: bound by Telecom only while ERI Telefono holds ROLE_DIALER. Telecom plays the
              ringtone (RINGING = false): ERI never risks a silent incoming call. -->
+        <!-- §189.27: watches the audio mode to offer recording other apps' VoIP calls; silent notification, no overlay -->
+        <service
+            android:name=".incall.VoipMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Detects other apps' calls to offer recording (SPEC §189.27); no overlay, user opt-in." />
+        </service>
+
         <service
             android:name=".incall.EriInCallService"
             android:exported="true"

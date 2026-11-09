@@ -18706,3 +18706,31 @@ The device: SM-F971B, **Android 17 (SDK 37)**, One UI 9.0. The reading was taken
 
 Tests: `SimChipTest` (visibility with one unusable SIM, label, no duplicate of a subscription that has an account).
 
+
+### 189.27 Recording other apps' calls, without an overlay (2026-11-09, branch `feat/eri-dialer-voip`)
+
+The owner's pain with ShizuCallRecorder: it floats a button over **every** call (Teams, WhatsApp, cellular). **ERI never draws an overlay.** He will turn ShizuCallRecorder off. In ERI:
+
+- **Cellular calls** are recorded only from the «Registra» button in ERI's in-call screen and the auto-record rules of §189.21 — never a floating button.
+- **Other apps' VoIP calls** (Teams, WhatsApp, Meet, Signal, Telegram, Zoom, Skype…): a quiet notification, opt-in.
+
+**Detection** (`VoipMonitorService`, a foreground service — type `specialUse` — with a silent, `IMPORTANCE_LOW`, `PRIORITY_MIN` notification; runs only when the person turns the feature on):
+- It listens to `AudioManager.OnModeChangedListener`. `MODE_IN_COMMUNICATION` (3) is a VoIP call (as opposed to `MODE_IN_CALL`, a cellular one).
+- The app on the call is read through the **Shizuku shell**: `activeVoipApp()` iterates `AudioManager.getActiveRecordingConfigurations()` and returns the client package of a non-system recording from a communication / mic source. A normal app sees that package redacted to null; the shell sees it. This is ShizuCallRecorder's idea (it uses a NON_UI InCallService bound through the `MANAGE_ONGOING_CALLS` app-op); ERI reads the recording configs instead, which needs no extra role. Without Shizuku ERI never guesses an app.
+- ERI's own package and the dialers' are always ignored.
+
+**What it offers** (`VoipPolicy`, pure, tested), per the person's per-app choice (`VoipPrefs`: ask / always / never; unknown apps default to never):
+- **ask** → a quiet, non-heads-up, no-sound «Chiamata <app> · Registrare questa chiamata?» with a **Registra** action;
+- **always** → records at once when Shizuku is ready, else the same offer carrying the Shizuku hint;
+- **never** → nothing.
+- Tapping «Registra» turns the notification into «Chiamata <app> · ● Registrazione in corso» with **Ferma**. The notification is auto-dismissed when the call ends (the mode leaves IN_COMMUNICATION).
+
+**Capture** (`startVoip` on the shell UserService): the shell holds CAPTURE_AUDIO_OUTPUT, so **REMOTE_SUBMIX** captures the device output (the other side's voice) with no MediaProjection and no consent, and **VOICE_COMMUNICATION** captures the own voice; the two are summed to one mono track (ADTS AAC, as §189.23 G12). Falls back to VOICE_COMMUNICATION alone, then MIC. (AudioPlaybackCapture matching `USAGE_VOICE_COMMUNICATION` would isolate the remote side better but needs a MediaProjection token; building one in the shell without consent is not done here — a possible refinement.) The recording goes to `/v1/calls` named `eri-telefono-voip-<ms>-<app>.aac`, with no number.
+
+**Shizuku down** (it stops when USB is plugged/unplugged and at every reboot, §189.25): instead of «Registra», the quiet notification says «Per registrare avvia Shizuku» and opens Shizuku. ERI never nags more than once per call (one offer per IN_COMMUNICATION session). The same hint already shows on ERI's own in-call «Registra» button (§189.21).
+
+**Settings:** ERI page → «Registra le chiamate delle altre app» (off by default; the monitor runs only while on), with a per-app ask/always/never list for the known apps.
+
+**Honesty.** Nothing was tried on the owner's phone. Whether the shell can read the active recording configs' package, and whether REMOTE_SUBMIX carries a VoIP call's remote audio, is device-dependent and must be verified on the Fold (One UI 9 / SDK 37). If `activeVoipApp()` returns null, ERI simply offers nothing — it never draws an overlay and never guesses.
+
+**Tests:** `VoipTest` — own/dialers never offered, per-app ask/always/never (always needs Shizuku to record now, else offer), system dialer never even set to always, mode detection, app-of-recording picking the non-system package.
