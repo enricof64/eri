@@ -1,9 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug only: allows cleartext http:// for a development server on the LAN
-     (as in the other apps). Release builds speak https only. -->
+     (as in the other apps), and the call simulator of SPEC §189.23 (G25).
+     Release builds speak https only and have no simulator. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <application
         android:usesCleartextTraffic="true"
-        tools:ignore="UnusedAttribute" />
+        tools:ignore="UnusedAttribute">
+        <activity
+            android:name="io.github.enricof64.eri.phone.debug.SimulatorActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Phone" />
+        <service
+            android:name="io.github.enricof64.eri.phone.debug.SimConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+    </application>
 </manifest>

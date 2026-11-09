@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -53,7 +54,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             BrainAppTheme {
-                Surface(color = MaterialTheme.colorScheme.background) { Root(phoneContainer, dial, tab) }
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    // G1: the container failed (safe mode) — say so, calls still work through Telecom
+                    val c = phoneContainerOrNull
+                    if (c == null) SafeStart() else Root(c, dial, tab)
+                }
             }
         }
     }
@@ -68,7 +73,7 @@ class MainActivity : ComponentActivity() {
         when (intent.action) {
             // the missed-call notification's «Richiama»: the person asked for this call
             ACTION_CALL_BACK -> intent.getStringExtra(EXTRA_NUMBER)?.let { n ->
-                val c = phoneContainer.calls
+                val c = phoneContainerOrNull?.calls ?: return
                 c.execute(c.plan(n, io.github.enricof64.eri.phone.domain.CallChannel.CELLULAR))
             }
             ACTION_RECENTS -> tab.value = Tab.RECENTS
@@ -84,6 +89,18 @@ class MainActivity : ComponentActivity() {
         const val ACTION_ADD_CALL = "io.github.enricof64.eri.phone.ADD_CALL"
         const val ACTION_CALL_BACK = "io.github.enricof64.eri.phone.CALL_BACK"
         const val EXTRA_NUMBER = "io.github.enricof64.eri.phone.NUMBER"
+    }
+}
+
+@Composable
+private fun SafeStart() {
+    val ctx = LocalContext.current
+    androidx.compose.foundation.layout.Column(Modifier.padding(24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.safe_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.safe_start_body) + "\n\n" + (io.github.enricof64.eri.phone.incall.SafeMode.containerError?.toString() ?: ""))
+        OutlinedButton(onClick = { runCatching { ctx.startActivity(io.github.enricof64.eri.phone.data.RoleGate.manageDefaultsIntent()) } }) {
+            Text(stringResource(R.string.role_back))
+        }
     }
 }
 

@@ -1,8 +1,21 @@
 package io.github.enricof64.eri.phone.ui
 
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.RingtoneManager
+import android.net.Uri
+import androidx.core.net.toUri
+import androidx.core.graphics.scale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,7 +33,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -30,10 +46,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -41,28 +61,52 @@ import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.ContactAccount
 import io.github.enricof64.eri.phone.domain.ContactAccounts
 import io.github.enricof64.eri.phone.domain.ContactDraft
-import io.github.enricof64.eri.phone.domain.EmailField
-import io.github.enricof64.eri.phone.domain.PhoneField
-import io.github.enricof64.eri.phone.domain.PhoneLabel
+import io.github.enricof64.eri.phone.domain.DataRow
+import io.github.enricof64.eri.phone.domain.Mime
+import io.github.enricof64.eri.phone.domain.Types
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import java.io.ByteArrayOutputStream
 
 /**
- * The in-app contact editor (SPEC §189.18): name, numbers with labels, e-mails, company,
- * notes and — for a new contact with several — the account. No photo yet (the system's
- * editor still sets it). Saving writes ContactsContract directly.
+ * The in-app contact editor (SPEC §189.18, §189.24): the full set of Samsung's editor —
+ * photo, name with its parts and phonetic, nickname, phones, e-mails, work, postal
+ * addresses, important dates, websites, relations, groups, notes, ringtone — written as
+ * standard ContactsContract rows, so DAVx⁵ carries them to Nextcloud and Monica. The short
+ * view shows name, phones, e-mails and company; «Mostra di più» opens the rest (already
+ * open when the contact has something there).
  */
 @Composable
 fun ContactEditor(
     initial: ContactDraft,
     accounts: List<ContactAccount>,
+    groupsOf: (ContactAccount?) -> List<Pair<Long, String>>,
     onSave: (ContactDraft) -> Unit,
     onCancel: () -> Unit,
 ) {
     val c = BrainTheme.colors
-    var d by remember(initial) { mutableStateOf(if (initial.rawId == null && initial.account == null) initial.copy(account = accounts.firstOrNull()) else initial) }
+    val ctx = LocalContext.current
+    var d by remember(initial) { mutableStateOf(initial) }
+    val moreRows = setOf(Mime.NICKNAME, Mime.POSTAL, Mime.EVENT, Mime.WEBSITE, Mime.RELATION, Mime.NOTE, Mime.GROUP)
+    var more by rememberSaveable { mutableStateOf(initial.rows.any { it.mime in moreRows && !Mime.empty(it) } ||
+        listOf("data4", "data5", "data6", "data7", "data8", "data9").any { initial.name[it].isNotBlank() }) }
+    var photoMenu by remember { mutableStateOf(false) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        uri?.let { u -> PhotoCrop.fromUri(ctx, u)?.let { d = d.copy(photo = it, removePhoto = false) } }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
+        bmp?.let { d = d.copy(photo = PhotoCrop.square(it), removePhoto = false) }
+    }
+    val ringtonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val u = r.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            d = d.copy(ringtone = u?.toString())
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onCancel) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel), tint = c.t1) }
@@ -70,81 +114,236 @@ fun ContactEditor(
                 color = c.t1, modifier = Modifier.weight(1f))
             BrainButton(stringResource(R.string.save), { onSave(d) }, enabled = d.valid, modifier = Modifier.padding(end = 12.dp))
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // photo
+            Box(Modifier.align(Alignment.CenterHorizontally)) {
+                Box(Modifier.size(96.dp).clip(CircleShape).background(c.s2).clickable { photoMenu = true }, contentAlignment = Alignment.Center) {
+                    val bytes = d.photo ?: d.photoPreview.takeIf { !d.removePhoto }
+                    val bmp = remember(bytes) { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+                    if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Icon(Icons.Rounded.CameraAlt, stringResource(R.string.photo), tint = c.t2, modifier = Modifier.size(32.dp))
+                }
+                DropdownMenu(photoMenu, { photoMenu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.photo_gallery)) }, onClick = {
+                        photoMenu = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.photo_camera)) }, onClick = { photoMenu = false; camera.launch(null) })
+                    if (d.hasPhoto || d.photo != null) DropdownMenuItem(text = { Text(stringResource(R.string.photo_remove)) },
+                        onClick = { photoMenu = false; d = d.copy(photo = null, removePhoto = true) })
+                }
+            }
             if (initial.rawId == null && accounts.size > 1) {
                 Overline(stringResource(R.string.save_in))
                 AccountPicker(d.account, accounts) { d = d.copy(account = it) }
+            } else d.account?.let { a ->
+                Text(accountName(a), style = BrainType.meta, color = c.t3, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
-            OutlinedTextField(d.given, { d = d.copy(given = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.first_name)) }, singleLine = true)
-            OutlinedTextField(d.family, { d = d.copy(family = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.last_name)) }, singleLine = true)
-            Overline(stringResource(R.string.phones), Modifier.padding(top = 6.dp))
-            d.phones.forEachIndexed { i, p ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(p.number, { v -> d = d.copy(phones = d.phones.toMutableList().also { it[i] = p.copy(number = v) }) },
-                        Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-                    LabelPicker(p.label) { l -> d = d.copy(phones = d.phones.toMutableList().also { it[i] = p.copy(label = l) }) }
-                    IconButton(onClick = { d = d.copy(phones = d.phones.toMutableList().also { it.removeAt(i) }) }) {
-                        Icon(Icons.Rounded.Close, stringResource(R.string.delete), tint = c.t3)
-                    }
+
+            // name
+            val n = d.name
+            fun setName(col: String, v: String) { d = d.set(Mime.NAME, 0, n.with(col, v)) }
+            if (more) Field(n["data4"], stringResource(R.string.name_prefix)) { setName("data4", it) }
+            Field(n["data2"], stringResource(R.string.first_name)) { setName("data2", it) }
+            if (more) Field(n["data5"], stringResource(R.string.name_middle)) { setName("data5", it) }
+            Field(n["data3"], stringResource(R.string.last_name)) { setName("data3", it) }
+            if (more) {
+                Field(n["data6"], stringResource(R.string.name_suffix)) { setName("data6", it) }
+                Field(n["data7"], stringResource(R.string.phonetic_first)) { setName("data7", it) }
+                Field(n["data9"], stringResource(R.string.phonetic_last)) { setName("data9", it) }
+                Rows(d, Mime.NICKNAME, stringResource(R.string.nickname), single = true, onChange = { d = it }) { row, set ->
+                    Field(row["data1"], stringResource(R.string.nickname), Modifier.weight(1f)) { set(row.with("data1", it)) }
                 }
             }
-            AddRow(stringResource(R.string.add_phone)) { d = d.copy(phones = d.phones + PhoneField("")) }
-            Overline(stringResource(R.string.emails), Modifier.padding(top = 6.dp))
-            d.emails.forEachIndexed { i, e ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(e.address, { v -> d = d.copy(emails = d.emails.toMutableList().also { it[i] = e.copy(address = v) }) },
-                        Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
-                    IconButton(onClick = { d = d.copy(emails = d.emails.toMutableList().also { it.removeAt(i) }) }) {
-                        Icon(Icons.Rounded.Close, stringResource(R.string.delete), tint = c.t3)
+
+            // phones, e-mails
+            Rows(d, Mime.PHONE, stringResource(R.string.phones), onChange = { d = it }, blank = DataRow(Mime.PHONE, mapOf("data2" to "2"))) { row, set ->
+                Field(row["data1"], "", Modifier.weight(1f), KeyboardType.Phone) { set(row.with("data1", it)) }
+                TypePicker(Types.PHONE, row) { set(it) }
+            }
+            Rows(d, Mime.EMAIL, stringResource(R.string.emails), onChange = { d = it }, blank = DataRow(Mime.EMAIL, mapOf("data2" to "1"))) { row, set ->
+                Field(row["data1"], "", Modifier.weight(1f), KeyboardType.Email) { set(row.with("data1", it)) }
+                TypePicker(Types.EMAIL, row) { set(it) }
+            }
+
+            // work
+            Overline(stringResource(R.string.work_info), Modifier.padding(top = 6.dp))
+            val org = d.of(Mime.ORG).firstOrNull() ?: DataRow(Mime.ORG, mapOf("data2" to "1"))
+            fun setOrg(col: String, v: String) { d = d.set(Mime.ORG, 0, org.with(col, v)) }
+            Field(org["data1"], stringResource(R.string.company)) { setOrg("data1", it) }
+            if (more) {
+                Field(org["data5"], stringResource(R.string.department)) { setOrg("data5", it) }
+                Field(org["data4"], stringResource(R.string.job_title)) { setOrg("data4", it) }
+            }
+
+            if (more) {
+                Rows(d, Mime.POSTAL, stringResource(R.string.addresses), onChange = { d = it }, blank = DataRow(Mime.POSTAL, mapOf("data2" to "1"))) { row, set ->
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Field(row["data4"], stringResource(R.string.street)) { set(row.with("data4", it)) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Field(row["data9"], stringResource(R.string.postcode), Modifier.weight(0.4f)) { set(row.with("data9", it)) }
+                            Field(row["data7"], stringResource(R.string.city), Modifier.weight(0.6f)) { set(row.with("data7", it)) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Field(row["data8"], stringResource(R.string.region), Modifier.weight(0.5f)) { set(row.with("data8", it)) }
+                            Field(row["data10"], stringResource(R.string.country), Modifier.weight(0.5f)) { set(row.with("data10", it)) }
+                        }
+                        TypePicker(Types.POSTAL, row) { set(it) }
                     }
                 }
+                Rows(d, Mime.EVENT, stringResource(R.string.dates), onChange = { d = it }, blank = DataRow(Mime.EVENT, mapOf("data2" to "3"))) { row, set ->
+                    Field(row["data1"], stringResource(R.string.date_hint), Modifier.weight(1f), KeyboardType.Number) { set(row.with("data1", it)) }
+                    TypePicker(Types.EVENT, row) { set(it) }
+                }
+                Rows(d, Mime.WEBSITE, stringResource(R.string.websites), onChange = { d = it }, blank = DataRow(Mime.WEBSITE, mapOf("data2" to "7"))) { row, set ->
+                    Field(row["data1"], "", Modifier.weight(1f), KeyboardType.Uri) { set(row.with("data1", it)) }
+                }
+                Rows(d, Mime.RELATION, stringResource(R.string.relations), onChange = { d = it }, blank = DataRow(Mime.RELATION, mapOf("data2" to "14"))) { row, set ->
+                    Field(row["data1"], stringResource(R.string.relation_name), Modifier.weight(1f)) { set(row.with("data1", it)) }
+                    TypePicker(Types.RELATION, row) { set(it) }
+                }
+                // groups of the account
+                val groups = remember(d.account) { groupsOf(d.account) }
+                if (groups.isNotEmpty()) {
+                    Overline(stringResource(R.string.groups), Modifier.padding(top = 6.dp))
+                    groups.forEach { (id, title) ->
+                        val member = d.of(Mime.GROUP).any { it["data1"] == id.toString() }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                            d = if (member) d.copy(rows = d.rows.filterNot { it.mime == Mime.GROUP && it["data1"] == id.toString() })
+                            else d.add(DataRow(Mime.GROUP, mapOf("data1" to id.toString())))
+                        }) {
+                            Checkbox(member, null)
+                            Text(title, style = BrainType.body, color = c.t1)
+                        }
+                    }
+                }
+                val note = d.of(Mime.NOTE).firstOrNull() ?: DataRow(Mime.NOTE)
+                OutlinedTextField(note["data1"], { d = d.set(Mime.NOTE, 0, note.with("data1", it)) }, Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.notes)) }, minLines = 2)
+                // ringtone
+                Row(Modifier.fillMaxWidth().clip(CircleShape).clickable {
+                    ringtonePicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                        .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, d.ringtone?.toUri()))
+                }.padding(vertical = 12.dp, horizontal = 4.dp)) {
+                    Text(stringResource(R.string.ringtone), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                    val title = remember(d.ringtone) {
+                        d.ringtone?.let { runCatching { RingtoneManager.getRingtone(ctx, it.toUri())?.getTitle(ctx) }.getOrNull() }
+                    }
+                    Text(title ?: stringResource(R.string.ringtone_default), style = BrainType.meta, color = c.t3)
+                }
             }
-            AddRow(stringResource(R.string.add_email)) { d = d.copy(emails = d.emails + EmailField("")) }
-            OutlinedTextField(d.company, { d = d.copy(company = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.company)) }, singleLine = true)
-            OutlinedTextField(d.notes, { d = d.copy(notes = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.notes)) }, minLines = 2)
-            Text(stringResource(R.string.photo_later), style = BrainType.meta, color = c.t3)
+            Text(stringResource(if (more) R.string.show_less else R.string.show_more), style = BrainType.label, color = c.t2,
+                modifier = Modifier.align(Alignment.CenterHorizontally).clip(CircleShape).clickable { more = !more }.padding(horizontal = 18.dp, vertical = 10.dp))
             Spacer(Modifier.height(30.dp))
         }
     }
 }
 
 @Composable
-private fun AddRow(label: String, onClick: () -> Unit) {
+private fun Field(value: String, label: String, width: Modifier = Modifier.fillMaxWidth(), keyboard: KeyboardType = KeyboardType.Text, onChange: (String) -> Unit) {
+    OutlinedTextField(value, onChange, width, singleLine = true,
+        label = if (label.isNotEmpty()) ({ Text(label) }) else null, keyboardOptions = KeyboardOptions(keyboardType = keyboard))
+}
+
+/** A repeatable section (phones, e-mails…): its rows, «×» on each, «+ Aggiungi». */
+@Composable
+private fun Rows(
+    d: ContactDraft, mime: String, title: String, onChange: (ContactDraft) -> Unit, single: Boolean = false,
+    blank: DataRow = DataRow(mime),
+    content: @Composable androidx.compose.foundation.layout.RowScope.(DataRow, (DataRow) -> Unit) -> Unit,
+) {
     val c = BrainTheme.colors
-    Row(Modifier.clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 6.dp),
+    val rows = d.of(mime)
+    Overline(title, Modifier.padding(top = 6.dp))
+    rows.forEachIndexed { i, r ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            content(r) { nr -> onChange(d.set(mime, i, nr)) }
+            IconButton(onClick = { onChange(d.remove(mime, i)) }) { Icon(Icons.Rounded.Close, stringResource(R.string.delete), tint = c.t3) }
+        }
+    }
+    if (!single || rows.isEmpty()) Row(Modifier.clip(CircleShape).clickable { onChange(d.add(blank)) }.padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Rounded.Add, null, tint = c.t2)
-        Text(label, style = BrainType.label, color = c.t2)
+        Text(stringResource(R.string.add), style = BrainType.label, color = c.t2)
     }
 }
 
 @Composable
-private fun LabelPicker(l: PhoneLabel, onPick: (PhoneLabel) -> Unit) {
+private fun TypePicker(types: Map<Int, String>, row: DataRow, onPick: (DataRow) -> Unit) {
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(false) }
-    Text(stringResource(labelRes(l)), style = BrainType.label, color = c.t1,
-        modifier = Modifier.clip(CircleShape).background(c.s2).clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp))
-    DropdownMenu(open, { open = false }) {
-        PhoneLabel.entries.forEach { x -> DropdownMenuItem(text = { Text(stringResource(labelRes(x))) }, onClick = { open = false; onPick(x) }) }
+    val t = row["data2"].toIntOrNull()
+    val text = if (t == 0) row["data3"].ifBlank { stringResource(R.string.label_custom) } else typeLabel(types[t] ?: "other")
+    Box {
+        Text(text, style = BrainType.label, color = c.t1,
+            modifier = Modifier.clip(CircleShape).background(c.s2).clickable { open = true }.padding(horizontal = 10.dp, vertical = 8.dp))
+        DropdownMenu(open, { open = false }) {
+            types.forEach { (code, key) ->
+                DropdownMenuItem(text = { Text(typeLabel(key)) }, onClick = { open = false; onPick(row.with("data2", code.toString())) })
+            }
+        }
     }
 }
 
-private fun labelRes(l: PhoneLabel) = when (l) {
-    PhoneLabel.MOBILE -> R.string.label_mobile
-    PhoneLabel.HOME -> R.string.label_home
-    PhoneLabel.WORK -> R.string.label_work
-    PhoneLabel.OTHER -> R.string.label_other
+@Composable
+private fun typeLabel(key: String): String = stringResource(when (key) {
+    "mobile" -> R.string.label_mobile
+    "home" -> R.string.label_home
+    "work" -> R.string.label_work
+    "fax_work" -> R.string.label_fax
+    "birthday" -> R.string.label_birthday
+    "anniversary" -> R.string.label_anniversary
+    "spouse" -> R.string.rel_spouse
+    "partner" -> R.string.rel_partner
+    "child" -> R.string.rel_child
+    "mother" -> R.string.rel_mother
+    "father" -> R.string.rel_father
+    "parent" -> R.string.rel_parent
+    "brother" -> R.string.rel_brother
+    "sister" -> R.string.rel_sister
+    "friend" -> R.string.rel_friend
+    "custom" -> R.string.label_custom
+    else -> R.string.label_other
+})
+
+@Composable
+private fun accountName(a: ContactAccount?): String {
+    val local = stringResource(R.string.account_local)
+    return a?.let { ContactAccounts.label(it) }?.takeIf { it != "local" } ?: local
 }
 
 @Composable
 private fun AccountPicker(a: ContactAccount?, accounts: List<ContactAccount>, onPick: (ContactAccount) -> Unit) {
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(false) }
-    val local = stringResource(R.string.account_local)
-    fun name(x: ContactAccount?) = x?.let { ContactAccounts.label(it) }?.takeIf { it != "local" } ?: local
-    Text(name(a), style = BrainType.body, color = c.t1,
-        modifier = Modifier.fillMaxWidth().clip(CircleShape).background(c.s2).clickable { open = true }.padding(horizontal = 16.dp, vertical = 12.dp))
-    DropdownMenu(open, { open = false }) {
-        accounts.forEach { x -> DropdownMenuItem(text = { Text(name(x)) }, onClick = { open = false; onPick(x) }) }
+    val names = accounts.map { accountName(it) }
+    Box {
+        Text(accountName(a), style = BrainType.body, color = c.t1,
+            modifier = Modifier.fillMaxWidth().clip(CircleShape).background(c.s2).clickable { open = true }.padding(horizontal = 16.dp, vertical = 12.dp))
+        DropdownMenu(open, { open = false }) {
+            accounts.forEachIndexed { i, x -> DropdownMenuItem(text = { Text(names[i]) }, onClick = { open = false; onPick(x) }) }
+        }
+    }
+}
+
+/** The contact photo: centre square, 720 px, JPEG — what DAVx⁵ uploads as the vCard PHOTO. */
+object PhotoCrop {
+    private const val SIZE = 720
+
+    fun fromUri(ctx: android.content.Context, uri: Uri): ByteArray? = runCatching {
+        val src = android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)
+        square(android.graphics.ImageDecoder.decodeBitmap(src) { dec, info, _ ->
+            dec.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            val m = maxOf(info.size.width, info.size.height)
+            if (m > 2048) dec.setTargetSampleSize(m / 2048)
+        })
+    }.getOrNull()
+
+    fun square(b: Bitmap): ByteArray {
+        val side = minOf(b.width, b.height)
+        val crop = Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
+        val scaled = if (side > SIZE) crop.scale(SIZE, SIZE) else crop
+        return ByteArrayOutputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 85, it); it.toByteArray() }
     }
 }

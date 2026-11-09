@@ -17,7 +17,10 @@ class Blocker(context: Context) {
 
     fun isBlocked(number: String): Boolean = available() && runCatching { BlockedNumberContract.isBlocked(app, number) }.getOrDefault(false)
 
-    fun block(number: String): Boolean = available() && runCatching {
+    /** G15: an emergency number is never blocked. */
+    fun block(number: String): Boolean = available() && !io.github.enricof64.eri.phone.domain.EmergencyNumbers.known(number) &&
+        !runCatching { (app.getSystemService(Context.TELEPHONY_SERVICE) as android.telephony.TelephonyManager).isEmergencyNumber(number) }.getOrDefault(false) &&
+        runCatching {
         app.contentResolver.insert(BlockedNumberContract.BlockedNumbers.CONTENT_URI,
             ContentValues().apply { put(BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, number) }) != null
     }.getOrDefault(false)

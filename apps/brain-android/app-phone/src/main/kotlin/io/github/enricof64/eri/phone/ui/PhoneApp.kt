@@ -93,6 +93,7 @@ enum class Tab { FAVOURITES, RECENTS, KEYPAD, CONTACTS }
 private val PERMISSIONS = buildList {
     add(Manifest.permission.READ_CONTACTS); add(Manifest.permission.READ_CALL_LOG)
     add(Manifest.permission.CALL_PHONE); add(Manifest.permission.READ_PHONE_STATE)
+    add(Manifest.permission.BLUETOOTH_CONNECT)
     if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
 }.toTypedArray()
 
@@ -192,7 +193,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
     fun addContact(n: String) {
         accounts = writer.accounts()
-        editing = ContactDraft(phones = listOf(io.github.enricof64.eri.phone.domain.PhoneField(n))) to null
+        editing = ContactDraft(rows = listOf(io.github.enricof64.eri.phone.domain.DataRow(io.github.enricof64.eri.phone.domain.Mime.NAME),
+            io.github.enricof64.eri.phone.domain.DataRow(io.github.enricof64.eri.phone.domain.Mime.PHONE, mapOf("data1" to n, "data2" to "2"))),
+            account = writer.defaultAccount(accounts)) to null
     }
     fun nameOf(n: String): String? = ui.contacts.firstOrNull { ct -> ct.numbers.any { ChannelChoices.keyOf(it) != null && ChannelChoices.keyOf(it) == ChannelChoices.keyOf(n) } }?.name
 
@@ -231,7 +234,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
     editing?.let { (draft, _) ->
         BackHandler { editing = null }
-        ContactEditor(draft, accounts, onSave = { d ->
+        ContactEditor(draft, accounts, groupsOf = { writer.groups(it) }, onSave = { d ->
             if (writer.canWrite()) saveContact(d) else { pendingSave = d; askContacts.launch(Manifest.permission.WRITE_CONTACTS) }
         }, onCancel = { editing = null })
         return
@@ -304,7 +307,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                         onAddContact = { addContact(it) },
                         verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
                         blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
-                        onBlock = { n, b -> setBlocked(n, b) })
+                        onBlock = { n, b -> setBlocked(n, b) },
+                        simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null })
                     Tab.CONTACTS -> ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                         { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it })
                     Tab.FAVOURITES -> FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
@@ -433,6 +437,32 @@ private fun EriScreen(
             if (isDefault) BrainButton(stringResource(R.string.role_back), { runCatching { ctx.startActivity(RoleGate.manageDefaultsIntent()) } }, filled = false)
             else if (vm.roleAvailable()) BrainButton(stringResource(R.string.role_make), { confirmRole = true })
         }
+        // G4: what the default dialer needs to ring at all, each with its deep link
+        if (isDefault && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()) BrainCard {
+            BrainCardHeader(stringResource(R.string.notif_off_title))
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.notif_off_body), style = BrainType.bodySmall, color = c.t2)
+            Spacer(Modifier.height(10.dp))
+            BrainButton(stringResource(R.string.grant), { runCatching {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            } })
+        }
+        if (isDefault && !app.provider.has(Manifest.permission.READ_PHONE_STATE)) BrainCard {
+            BrainCardHeader(stringResource(R.string.phone_state_title))
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.phone_state_body), style = BrainType.bodySmall, color = c.t2)
+            Spacer(Modifier.height(10.dp))
+            BrainButton(stringResource(R.string.grant), onPermissions)
+        }
+        if (isDefault) BrainCard {
+            BrainCardHeader(stringResource(R.string.blocked_title))
+            Spacer(Modifier.height(6.dp))
+            BrainButton(stringResource(R.string.blocked_manage), { runCatching {
+                ctx.startActivity(ctx.getSystemService(android.telecom.TelecomManager::class.java).createManageBlockedNumbersIntent()
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            } }, filled = false)
+        }
         if (isDefault && !FullScreen.allowed(ctx)) BrainCard {
             BrainCardHeader(stringResource(R.string.fsi_title))
             Spacer(Modifier.height(6.dp))
@@ -491,6 +521,15 @@ private fun EriScreen(
             Text(stringResource(R.string.eri_preview_body), style = BrainType.bodySmall, color = c.t2)
             Spacer(Modifier.height(10.dp))
             BrainButton(stringResource(R.string.preview_incall), onPreview, filled = false)
+        }
+        if (BuildConfig.DEBUG) BrainCard {
+            // G25: the debug-only call simulator (src/debug)
+            BrainCardHeader("Simulatore chiamate (debug)")
+            Spacer(Modifier.height(10.dp))
+            BrainButton("Apri il simulatore", { runCatching {
+                ctx.startActivity(android.content.Intent().setClassName(ctx.packageName, "io.github.enricof64.eri.phone.debug.SimulatorActivity")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            } }, filled = false)
         }
         BrainCard {
             BrainCardHeader(stringResource(R.string.eri_limits_title))

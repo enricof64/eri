@@ -31,7 +31,8 @@ import io.github.enricof64.eri.phone.domain.CallPhase
 import io.github.enricof64.eri.phone.domain.CallState
 import io.github.enricof64.eri.phone.domain.CaptureMode
 import io.github.enricof64.eri.phone.domain.RecorderAvailability
-import io.github.enricof64.eri.phone.phoneContainer
+import io.github.enricof64.eri.phone.phoneContainerOrNull
+import io.github.enricof64.eri.phone.ui.SafeCallScreen
 import io.github.enricof64.eri.phone.ui.AfterCallSheet
 import io.github.enricof64.eri.phone.ui.CallActions
 import io.github.enricof64.eri.phone.ui.CallScreen
@@ -53,6 +54,8 @@ class InCallActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         enableEdgeToEdge()
+        // G13: the screen stays on during the call (the proximity sensor turns it off at the ear)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         answerFrom(intent)
         setContent { BrainAppTheme { Surface(color = MaterialTheme.colorScheme.background) { Screen() } } }
     }
@@ -67,7 +70,11 @@ class InCallActivity : ComponentActivity() {
         if (intent?.action == ACTION_ANSWER) intent.getStringExtra(CallActionReceiver.EXTRA_ID)?.let { CallsRegistry.answer(it) }
     }
 
-    companion object { const val ACTION_ANSWER = "io.github.enricof64.eri.phone.ANSWER" }
+    companion object {
+        const val ACTION_ANSWER = "io.github.enricof64.eri.phone.ANSWER"
+        /** G11: Telecom asked for the in-call UI with the dialpad open. */
+        const val EXTRA_DIALPAD = "io.github.enricof64.eri.phone.DIALPAD"
+    }
 
     /** The screen goes dark at the ear: active/dialling on the earpiece only. */
     internal fun proximity(on: Boolean) {
@@ -91,10 +98,28 @@ class InCallActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
-        val app = LocalContext.current.phoneContainer
-        val vm = viewModel(key = "incall") { PhoneViewModel(app) }
         val calls by CallsRegistry.ui.collectAsStateWithLifecycle()
         val audio by CallsRegistry.audio.collectAsStateWithLifecycle()
+        val ctx = LocalContext.current
+        val app = ctx.phoneContainerOrNull
+        // G1: no container, or a crash loop during calls → the plain screen: only Telecom's controls
+        if (app == null || SafeMode.active(ctx)) {
+            LaunchedEffect(calls.isEmpty()) { if (calls.isEmpty()) { proximity(false); finish() } }
+            val safeEarpiece = audio.route == AudioRoute.EARPIECE && CallModel.phase(CallModel.primary(calls)) == CallPhase.ACTIVE
+            DisposableEffect(safeEarpiece) { proximity(safeEarpiece); onDispose { } }
+            SafeCallScreen(calls, audio)
+            return
+        }
+        FullScreenInner(app, calls, audio)
+    }
+
+    @Composable
+    private fun FullScreenInner(app: io.github.enricof64.eri.phone.PhoneContainer, calls: List<io.github.enricof64.eri.phone.domain.CallUi>,
+                                audio: io.github.enricof64.eri.phone.domain.AudioUi) {
+        val vm = viewModel(key = "incall") { PhoneViewModel(app) }
+        var keypadOpen by remember { mutableStateOf(intent?.getBooleanExtra(EXTRA_DIALPAD, false) == true) }
+        var endCode by remember { mutableStateOf(-1) }
+        LaunchedEffect(calls) { calls.firstOrNull { it.state == CallState.DISCONNECTED }?.let { endCode = it.disconnectCode } }
         val recState by app.recorder.state.collectAsStateWithLifecycle()
         val recAvail by app.recorder.availability.collectAsStateWithLifecycle()
         val ui by vm.ui.collectAsStateWithLifecycle()
@@ -118,11 +143,16 @@ class InCallActivity : ComponentActivity() {
         LaunchedEffect(p?.id, p?.state) {
             if (p != null && p.state == CallState.ACTIVE) lastTitle = PlacedCall(p.number, p.name, CallChannel.CELLULAR, p.connectedAtMillis)
         }
-        val earpiece = audio.route == AudioRoute.EARPIECE && CallModel.phase(p) in setOf(CallPhase.ACTIVE, CallPhase.DIALING)
+        // G13: no proximity screen-off while the keypad is open (fingers near the sensor)
+        val earpiece = audio.route == AudioRoute.EARPIECE && !keypadOpen && CallModel.phase(p) in setOf(CallPhase.ACTIVE, CallPhase.DIALING)
         DisposableEffect(earpiece) { proximity(earpiece); onDispose { } }
         LaunchedEffect(calls.isEmpty()) {
             if (calls.isEmpty()) {
                 proximity(false)
+                // G17: Telecom took the call away (emergency): close quietly
+                if (CallsRegistry.lostControl) { finish(); return@LaunchedEffect }
+                // G16: let «Chiamata terminata» be read, by disconnect cause
+                kotlinx.coroutines.delay(CallModel.endDelayMs(endCode))
                 val l = lastTitle
                 if (l != null && !isFinishing) after = l else finish()
             }
@@ -150,7 +180,13 @@ class InCallActivity : ComponentActivity() {
                 hold = { id, on -> if (on) CallsRegistry.hold(id) else CallsRegistry.unhold(id) },
                 mute = CallsRegistry::mute,
                 route = CallsRegistry::route,
-                dtmf = CallsRegistry::dtmf,
+                dtmfStart = CallsRegistry::dtmfStart,
+                dtmfStop = CallsRegistry::dtmfStop,
+                postDialContinue = { id -> CallsRegistry.postDialContinue(id, true) },
+                answerAndEnd = CallsRegistry::answerAndEnd,
+                split = CallsRegistry::split,
+                bluetoothDevices = CallsRegistry::bluetoothDevices,
+                routeTo = CallsRegistry::routeTo,
                 merge = CallsRegistry::merge,
                 swap = CallsRegistry::swap,
                 addCall = {
@@ -170,6 +206,8 @@ class InCallActivity : ComponentActivity() {
                 },
             ),
             sims = simsFor(p.id),
+            initialKeypad = keypadOpen,
+            onKeypad = { keypadOpen = it },
             replyTexts = replies,
         )
     }

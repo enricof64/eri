@@ -47,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -231,10 +233,11 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
             }
         }
         Spacer(Modifier.height(22.dp))
+        val endLabel = stringResource(R.string.ctl_end)
         if (live == null) Box(
             Modifier.size(76.dp).clip(CircleShape).background(c.rose)
                 .clickable(role = Role.Button) { phase = CallPhase.ENDED; onEnd() }
-                .semantics { contentDescription = "end" },
+                .semantics { contentDescription = endLabel },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), tint = c.bg, modifier = Modifier.size(34.dp)) }
         Spacer(Modifier.height(26.dp))
@@ -270,7 +273,9 @@ internal fun Control(icon: ImageVector, label: String, on: Boolean, dim: Boolean
 
 /** The in-call keypad as a sheet over the lower half, with «Nascondi»: keys size to the space. */
 @Composable
-internal fun KeypadSheet(dtmf: String, onKey: (Char) -> Unit, onHide: () -> Unit, modifier: Modifier = Modifier) {
+internal fun KeypadSheet(dtmf: String, onKey: (Char) -> Unit, onHide: () -> Unit, modifier: Modifier = Modifier,
+                         /** G8: a real call plays the tone while the key is held (≥ Dtmf.MIN_MS). */
+                         onDown: ((Char) -> Unit)? = null, onUp: () -> Unit = {}) {
     val c = BrainTheme.colors
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val key = ((maxHeight - 120.dp) / 4 - 12.dp).coerceIn(44.dp, 72.dp)
@@ -279,7 +284,18 @@ internal fun KeypadSheet(dtmf: String, onKey: (Char) -> Unit, onHide: () -> Unit
             listOf("123", "456", "789", "*0#").forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     row.forEach { k ->
-                        Box(Modifier.size(key).clip(CircleShape).background(c.s2).clickable { onKey(k) }, contentAlignment = Alignment.Center) {
+                        val press = if (onDown == null) Modifier.clickable { onKey(k) } else Modifier.pointerInput(k) {
+                            detectTapGestures(onPress = {
+                                val t0 = System.currentTimeMillis()
+                                onKey(k); onDown(k)
+                                tryAwaitRelease()
+                                val held = System.currentTimeMillis() - t0
+                                if (held < io.github.enricof64.eri.phone.domain.Dtmf.MIN_MS) kotlinx.coroutines.delay(io.github.enricof64.eri.phone.domain.Dtmf.MIN_MS - held)
+                                onUp()
+                            })
+                        }
+                        Box(Modifier.size(key).clip(CircleShape).background(c.s2).then(press).semantics { contentDescription = k.toString() },
+                            contentAlignment = Alignment.Center) {
                             Text(k.toString(), style = BrainType.screenTitle, color = c.t1)
                         }
                     }

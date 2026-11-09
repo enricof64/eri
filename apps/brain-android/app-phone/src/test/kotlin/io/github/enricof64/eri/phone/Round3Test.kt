@@ -8,10 +8,8 @@ import io.github.enricof64.eri.phone.domain.ContactDiff
 import io.github.enricof64.eri.phone.domain.ContactDraft
 import io.github.enricof64.eri.phone.domain.DialAction
 import io.github.enricof64.eri.phone.domain.DialPlan
-import io.github.enricof64.eri.phone.domain.EmailField
-import io.github.enricof64.eri.phone.domain.Kind
-import io.github.enricof64.eri.phone.domain.PhoneField
-import io.github.enricof64.eri.phone.domain.PhoneLabel
+import io.github.enricof64.eri.phone.domain.DataRow
+import io.github.enricof64.eri.phone.domain.Mime
 import io.github.enricof64.eri.phone.domain.ShellChat
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,30 +42,54 @@ class Round3Test {
     }
 
     @Test fun aNewContactInsertsOnlyWhatIsFilled() {
-        val after = ContactDraft(given = "Alice", family = " Example ", phones = listOf(PhoneField("+1 555 0100"), PhoneField("  ")),
-            emails = listOf(EmailField("alice@example.com")), company = "Acme Care")
-        val p = ContactDiff.plan(ContactDraft(phones = emptyList()), after)
-        assertEquals(listOf(Kind.NAME, Kind.COMPANY, Kind.PHONE, Kind.EMAIL), p.map { (it as Change.Insert).kind })
-        assertEquals("Example", (p[0] as Change.Insert).values["family"])
-        assertEquals(PhoneLabel.MOBILE.type.toString(), (p[2] as Change.Insert).values["type"])
+        val after = ContactDraft(rows = listOf(
+            DataRow(Mime.NAME, mapOf("data2" to "Alice", "data3" to " Example ")),
+            DataRow(Mime.PHONE, mapOf("data1" to "+1 555 0100", "data2" to "2")),
+            DataRow(Mime.PHONE, mapOf("data1" to "  ", "data2" to "2")),
+            DataRow(Mime.EMAIL, mapOf("data1" to "alice@example.com", "data2" to "1")),
+            DataRow(Mime.ORG, mapOf("data1" to "Acme Care", "data4" to "", "data2" to "1")),
+            DataRow(Mime.RELATION, mapOf("data1" to "Bob", "data2" to "14")),
+            DataRow(Mime.EVENT, mapOf("data1" to "1980-05-12", "data2" to "3")),
+        ))
+        val p = ContactDiff.plan(ContactDraft(rows = emptyList()), after)
+        assertEquals(listOf(Mime.NAME, Mime.PHONE, Mime.EMAIL, Mime.ORG, Mime.RELATION, Mime.EVENT), p.map { (it as Change.Insert).mime })
+        assertEquals("Example", (p[0] as Change.Insert).values["data3"])
+        // empty columns are not written
+        assertEquals(setOf("data1", "data2"), (p[3] as Change.Insert).values.keys)
     }
 
-    @Test fun editingDiffsRowByRow() {
-        val before = ContactDraft(given = "Bob", nameRowId = 1, phones = listOf(PhoneField("0639980001", PhoneLabel.MOBILE, 10),
-            PhoneField("0639980002", PhoneLabel.HOME, 11)), emails = listOf(EmailField("bob@example.com", 20)),
-            notes = "old", notesRowId = 30, rawId = 5)
-        val after = before.copy(phones = listOf(PhoneField("0639980001", PhoneLabel.WORK, 10), PhoneField("0639980003")),
-            emails = emptyList(), notes = "")
-        val p = ContactDiff.plan(before, after).toSet()
+    @Test fun editingDiffsRowByRowAndKeepsTheRest() {
+        val before = ContactDraft(rawId = 5, rows = listOf(
+            DataRow(Mime.NAME, mapOf("data2" to "Bob"), 1),
+            DataRow(Mime.PHONE, mapOf("data1" to "0639980001", "data2" to "2"), 10),
+            DataRow(Mime.PHONE, mapOf("data1" to "0639980002", "data2" to "1"), 11),
+            DataRow(Mime.EMAIL, mapOf("data1" to "bob@example.com", "data2" to "1"), 20),
+            DataRow(Mime.NOTE, mapOf("data1" to "old"), 30),
+        ))
+        val after = before.copy(rows = listOf(
+            DataRow(Mime.NAME, mapOf("data2" to "Bob"), 1),
+            DataRow(Mime.PHONE, mapOf("data1" to "0639980001", "data2" to "3"), 10),
+            DataRow(Mime.PHONE, mapOf("data1" to "0639980003", "data2" to "2")),
+            DataRow(Mime.NOTE, mapOf("data1" to ""), 30),
+        ))
         assertEquals(setOf(
-            Change.Delete(30),                                     // notes emptied
-            Change.Delete(11),                                     // second phone removed
-            Change.Update(10, Kind.PHONE, mapOf("number" to "0639980001", "type" to "3")), // label changed
-            Change.Insert(Kind.PHONE, mapOf("number" to "0639980003", "type" to "2")),
-            Change.Delete(20),                                     // e-mail removed
-        ), p)
-        // nothing changed: nothing to write
+            Change.Delete(11), Change.Delete(20), Change.Delete(30),
+            Change.Update(10, mapOf("data1" to "0639980001", "data2" to "3")),
+            Change.Insert(Mime.PHONE, mapOf("data1" to "0639980003", "data2" to "2")),
+        ), ContactDiff.plan(before, after).toSet())
+        // nothing changed: nothing to write (and mimetypes the editor does not know are never in a draft)
         assertTrue(ContactDiff.plan(before, before).isEmpty())
+    }
+
+    @Test fun theDraftHelpers() {
+        var d = ContactDraft()
+        d = d.set(Mime.PHONE, 0, DataRow(Mime.PHONE, mapOf("data1" to "1")))
+        d = d.add(DataRow(Mime.PHONE, mapOf("data1" to "2"))).remove(Mime.PHONE, 0)
+        assertEquals(listOf("2"), d.of(Mime.PHONE).map { it["data1"] })
+        assertFalse(ContactDraft().valid)
+        assertTrue(d.set(Mime.NAME, 0, DataRow(Mime.NAME, mapOf("data2" to "Alice"))).valid)
+        assertEquals("Dr Alice B Example Jr", ContactDraft(rows = listOf(DataRow(Mime.NAME,
+            mapOf("data4" to "Dr", "data2" to "Alice", "data5" to "B", "data3" to "Example", "data6" to "Jr")))).displayName)
     }
 
     @Test fun onlyWritableAccounts() {
@@ -78,5 +100,9 @@ class Round3Test {
         // no local account seen: a device-local one (null) is offered first
         assertEquals(listOf<String?>(null, "com.google"), ContactAccounts.writable(listOf(ContactAccount("com.google", "a")), setOf("com.google")).map { it.type })
         assertEquals("Google · alice@example.com", ContactAccounts.label(found[1]))
+        // a new contact goes to the last account used, else the DAVx⁵ address book
+        assertEquals("at.bitfire.davdroid.address_book", ContactAccounts.default(w, null)?.type)
+        assertEquals("com.google", ContactAccounts.default(w, ContactAccount("com.google", "alice@example.com"))?.type)
+        assertEquals("Contacts (alice nc)", ContactAccounts.label(ContactAccount("at.bitfire.davdroid.address_book", "Contacts (alice nc)")))
     }
 }
