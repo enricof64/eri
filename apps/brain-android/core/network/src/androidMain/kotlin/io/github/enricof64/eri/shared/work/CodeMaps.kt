@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -35,8 +36,9 @@ import kotlinx.serialization.json.put
  * server API as the web's tab — `GET …/maps` (state), `POST …/maps/generate` («Genera /
  * Aggiorna» with the person's model and language), `GET …/maps/floorplan/view` (the map
  * as a self-contained page, shown in a locked WebView) and `PUT …/maps/settings` (the
- * project's «solo locale» override, owners and admins of the space). Parsing is pure and
- * unit-tested.
+ * project's «solo locale» override, owners and admins of the space), `PUT …/maps/auto` (the
+ * automatic refresh, code permission) and the month's spend on the project's budget
+ * (SPEC §181.16). Parsing is pure and unit-tested.
  */
 data class MapsView(
     /** none | active | ready | failed | unavailable (the web's `mapsState`). */
@@ -62,6 +64,12 @@ data class MapsView(
     val canManage: Boolean = false,
     /** The project's override: never a cloud model, whoever generates (`initial_model: local`). */
     val localOnly: Boolean = false,
+    /** The automatic refresh (SPEC §181.15) and whether the person may change it (§181.16). */
+    val auto: MapsAuto = MapsAuto(),
+    val canAuto: Boolean = false,
+    /** Why the map's cloud run went local (`meta.cloud_fallback`, "" = it did not). */
+    val fallback: String = "",
+    val budget: MapsBudget = MapsBudget(),
 ) {
     val stale: Boolean get() = (behind ?: 0) > 0
     val active: Boolean get() = phase == "active"
@@ -80,6 +88,34 @@ data class MapsChoices(
     /** The project's last language ("" = none yet). */
     val language: String = "",
 )
+
+/** The automatic refresh as the tab shows it (the web's `mapsAutoView`). */
+data class MapsAuto(
+    val enabled: Boolean = false,
+    /** local | cloud */
+    val model: String = "local",
+    val by: String = "",
+    /** Unix seconds of the next run, null = none scheduled. */
+    val dueAt: Long? = null,
+    /** merge | weekly | first | "" */
+    val last: String = "",
+    val error: String = "",
+)
+
+/** SPEC §181.16: what the maps cost the project this month (the web's `mapsBudgetView`). */
+data class MapsBudget(
+    val tokens: Long = 0,
+    val runs: Int = 0,
+    val seconds: Double = 0.0,
+    /** Paid models only, else null. */
+    val amount: Double? = null,
+    val currency: String = "",
+    /** budget.project_over | budget.project_paused | "" */
+    val blocked: String = "",
+) {
+    val show: Boolean get() = runs > 0 || blocked.isNotEmpty()
+    val paused: Boolean get() = blocked == "budget.project_paused"
+}
 
 /** The person's pick for the next run. */
 data class MapsPick(val model: String, val language: String)
@@ -123,7 +159,47 @@ object CodeMaps {
             choices = parseChoices(d.obj("choices")),
             canManage = d.bool("can_manage") == true,
             localOnly = d.obj("settings")?.str("initial_model") == "local",
+            auto = parseAuto(d.obj("auto")),
+            canAuto = d.bool("can_auto") == true,
+            fallback = meta?.str("cloud_fallback").orEmpty(),
+            budget = parseBudget(d.obj("budget")),
         )
+    }
+
+    fun parseAuto(a: JsonObject?): MapsAuto {
+        if (a == null) return MapsAuto()
+        val st = a.obj("state")
+        val last = st?.str("last_reason").orEmpty().removePrefix("auto:")
+        return MapsAuto(
+            enabled = a.bool("enabled") == true,
+            model = if (a.str("model") == "cloud") "cloud" else "local",
+            by = a.str("by").orEmpty(),
+            dueAt = st?.prim("due_at")?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it > 0 }?.toLong(),
+            last = last.takeIf { it in listOf("merge", "weekly", "first") }.orEmpty(),
+            error = st?.str("error").orEmpty(),
+        )
+    }
+
+    fun parseBudget(b: JsonObject?): MapsBudget {
+        if (b == null) return MapsBudget()
+        fun num(k: String) = b.prim(k)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it > 0 } ?: 0.0
+        val amount = num("amount")
+        val currency = b.str("currency").orEmpty()
+        val blocked = b.str("cloud_blocked").orEmpty()
+        return MapsBudget(
+            tokens = num("tokens").toLong(),
+            runs = num("runs").toInt(),
+            seconds = num("seconds"),
+            amount = amount.takeIf { it > 0 && currency.isNotEmpty() },
+            currency = if (amount > 0) currency else "",
+            blocked = blocked.takeIf { it == "budget.project_over" || it == "budget.project_paused" }.orEmpty(),
+        )
+    }
+
+    /** The body of `PUT …/maps/auto` (the web's `mapsAutoBody`): cloud only when asked. */
+    fun autoBody(enabled: Boolean, cloud: Boolean = false): JsonObject = buildJsonObject {
+        put("auto", enabled)
+        if (enabled) put("model", if (cloud) "cloud" else "local")
     }
 
     /** The body of the «solo locale» switch. */
@@ -207,6 +283,17 @@ class CodeMapsApi(serverUrl: String, private val token: String, private val http
                 auth()
                 contentType(ContentType.Application.Json)
                 setBody(CodeMaps.settingsBody(localOnly).toString())
+            }
+        }
+    }
+
+    /** The automatic refresh on/off (code permission on the project, the person's own client). */
+    suspend fun setAuto(projectId: String, enabled: Boolean, cloud: Boolean = false) {
+        call {
+            http.put("${p(projectId)}/auto") {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(CodeMaps.autoBody(enabled, cloud).toString())
             }
         }
     }

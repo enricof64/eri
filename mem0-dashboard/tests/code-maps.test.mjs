@@ -146,3 +146,36 @@ test('the tab wires the automatic refresh and nginx lets its route through', () 
   assert.match(it.tab.progetti.maps.auto.cloud, /Anthropic/);
   assert.match(it.tab.progetti.maps.auto.due, /\{when\}/);
 });
+
+// ── SPEC §181.16: the project's budget ──────────────────────────────────────
+test('mapsBudgetView: nothing yet, this month\'s runs, a paid amount, over budget', () => {
+  assert.equal(M.mapsBudgetView(null).show, false);
+  assert.equal(M.mapsBudgetView({ budget: { runs: 0, tokens: 0, cloud_blocked: null } }).show, false);
+  const b = M.mapsBudgetView({ budget: { runs: 2, tokens: 221100, seconds: 630, amount: 0, currency: null } });
+  assert.deepEqual(b, { show: true, tokens: 221100, runs: 2, seconds: 630, amount: null, currency: '', blocked: '', paused: false });
+  const paid = M.mapsBudgetView({ budget: { runs: 1, tokens: 10, amount: 0.5, currency: 'USD' } });
+  assert.equal(paid.amount, 0.5); assert.equal(paid.currency, 'USD');
+  const over = M.mapsBudgetView({ budget: { runs: 0, cloud_blocked: 'budget.project_over' } });
+  assert.equal(over.show, true); assert.equal(over.blocked, 'budget.project_over');
+  assert.equal(M.mapsBudgetView({ budget: { runs: 1, cloud_blocked: 'x' } }).blocked, '');
+});
+
+test('mapsFallback: known reasons, unknown ones, none', () => {
+  assert.equal(M.mapsFallback('budget.project_over'), 'budget.project_over');
+  assert.equal(M.mapsFallback('weird'), 'other');
+  assert.equal(M.mapsFallback(undefined), '');
+  for (const k of [...M.MAPS_FALLBACKS, 'other']) {
+    assert.ok(it.tab.progetti.maps.fallback[k], k); assert.ok(en.tab.progetti.maps.fallback[k], k);
+  }
+});
+
+test('the tab shows the maps\' spend and why a run went local', () => {
+  const src = read('../js/tabs/progetti.js');
+  assert.match(src, /M\.mapsBudgetView\(d\)/);
+  assert.match(src, /M\.mapsFallback\(meta\.cloud_fallback\)/);
+  assert.match(src, /queued_local_toast/);
+  for (const k of ['month', 'runs_one', 'runs_other', 'over', 'paused']) {
+    assert.ok(it.tab.progetti.maps.budget[k], k); assert.ok(en.tab.progetti.maps.budget[k], k);
+  }
+  assert.match(it.tab.progetti.maps.budget.month, /\{used\}/);
+});

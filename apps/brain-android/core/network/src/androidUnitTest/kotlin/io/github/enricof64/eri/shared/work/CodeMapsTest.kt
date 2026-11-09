@@ -80,4 +80,32 @@ class CodeMapsTest {
         assertEquals("""{"initial_model":"local"}""", CodeMaps.settingsBody(true).toString())
         assertEquals("""{"initial_model":"auto"}""", CodeMaps.settingsBody(false).toString())
     }
+
+    // SPEC §181.16: the automatic refresh and the budget, as on the web
+    @Test fun autoAndBudget() {
+        val v = CodeMaps.parse(j("""{"can_generate":true,"can_auto":true,
+            "auto":{"enabled":true,"model":"cloud","by":"alice","state":{"due_at":1700000000.5,"last_reason":"auto:merge","error":"maps.bad_repo"}},
+            "meta":{"commit":"abc","cloud_fallback":"budget.project_over"},
+            "budget":{"runs":2,"tokens":221100,"seconds":630,"amount":0,"currency":null,"cloud_blocked":"budget.project_over"}}"""))
+        assertTrue(v.canAuto)
+        assertEquals(MapsAuto(true, "cloud", "alice", 1700000000L, "merge", "maps.bad_repo"), v.auto)
+        assertEquals("budget.project_over", v.fallback)
+        assertEquals(MapsBudget(221100, 2, 630.0, null, "", "budget.project_over"), v.budget)
+        assertTrue(v.budget.show)
+        assertFalse(v.budget.paused)
+        val none = CodeMaps.parse(j("""{"auto":{"state":{"last_reason":"auto:other"}},"budget":{"runs":0,"cloud_blocked":"x"}}"""))
+        assertEquals("", none.auto.last)
+        assertFalse(none.auto.enabled)
+        assertFalse(none.budget.show)
+        assertFalse(none.canAuto)
+        val paid = CodeMaps.parseBudget(j("""{"runs":1,"tokens":10,"amount":0.5,"currency":"USD","cloud_blocked":"budget.project_paused"}"""))
+        assertEquals(0.5, paid.amount)
+        assertTrue(paid.paused)
+    }
+
+    @Test fun autoBody() {
+        assertEquals("""{"auto":false}""", CodeMaps.autoBody(false, true).toString())
+        assertEquals("""{"auto":true,"model":"local"}""", CodeMaps.autoBody(true).toString())
+        assertEquals("""{"auto":true,"model":"cloud"}""", CodeMaps.autoBody(true, true).toString())
+    }
 }

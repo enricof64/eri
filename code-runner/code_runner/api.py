@@ -924,6 +924,8 @@ class MapsJobIn(BaseModel):
     context_window: int = Field(0, ge=0, le=2_000_000)
     cloud: bool = False
     language: str = Field("", max_length=8)               # SPEC §181 decision 9; empty = the project's last
+    # SPEC §181.16: why a cloud run asked for runs on the local model (the project's budget)
+    cloud_fallback: str = Field("", max_length=40, pattern=r"^[a-z0-9_.]*$")
 
 
 @app.post("/maps/jobs", dependencies=[Depends(_auth)])
@@ -931,7 +933,7 @@ async def maps_submit(req: MapsJobIn):
     try:
         return {"job": maps.queue().submit(req.space_id, req.project_id, req.repo, req.tool,
                                            req.requested_by, req.reason, req.model, req.context_window,
-                                           req.cloud, req.language)}
+                                           req.cloud, req.language, req.cloud_fallback)}
     except maps.MapsError as e:
         return _err(e.status, e.code, str(e))
 

@@ -4,6 +4,7 @@ Tracks token and cost usage per project from three sources:
 - code: ERI Code sessions (cumulative deltas per session)
 - routine: scheduled routine runs
 - schedule: scheduled task templates
+- maps: code-map runs of the project (SPEC §181.16), local and cloud
 
 Local models: tokens only, no cost.
 Paid models: tokens + cost from the provider's registry (via paid_models).
@@ -85,7 +86,7 @@ def record(space_id: str, project_id: str, source: str, ref: str, model: str,
            person: Optional[str] = None) -> None:
     """Record token/cost usage for a project.
 
-    source: "code" | "routine" | "schedule"
+    source: "code" | "routine" | "schedule" | "maps"
     ref: session/run id or similar
     model: model id (checked against paid_models.model())
     input/output tokens: non-negative
@@ -163,6 +164,66 @@ def record_code_run(r: Dict[str, Any], usage_by_model: Dict[str, Any],
                person=r.get("driver") or r.get("author"))
 
 
+def recorded(source: str, ref: str) -> bool:
+    """A run (`ref`) of `source` is already recorded (any project): the
+    idempotence of runs recorded when a client or the runner next looks."""
+    try:
+        c = _db()
+        try:
+            return c.execute("SELECT 1 FROM project_usage WHERE source=? AND ref=? LIMIT 1",
+                             (source, ref)).fetchone() is not None
+        finally:
+            c.close()
+    except Exception:  # noqa: BLE001
+        log.exception("work_budget: recorded check failed")
+        return True                     # unknown: never record twice
+
+
+def source_month(space_id: str, project_id: str, source: str) -> Dict[str, Any]:
+    """This month's use of one source of a project: tokens (input + output),
+    amount (paid models only), currency, LLM seconds and runs."""
+    out: Dict[str, Any] = {"tokens": 0, "input": 0, "output": 0, "amount": 0.0, "currency": None,
+                           "seconds": 0.0, "runs": 0}
+    try:
+        c = _db()
+        try:
+            rows = c.execute("SELECT input, output, amount, currency, seconds, ref FROM project_usage "
+                             "WHERE space_id=? AND project_id=? AND source=? AND ts>=?",
+                             (space_id, project_id, source, paid_models.month_start())).fetchall()
+        finally:
+            c.close()
+    except Exception:  # noqa: BLE001
+        log.exception("work_budget: source_month failed")
+        return out
+    refs = set()
+    for u in rows:
+        out["input"] += int(u["input"] or 0)
+        out["output"] += int(u["output"] or 0)
+        out["amount"] += float(u["amount"] or 0)
+        out["seconds"] += float(u["seconds"] or 0)
+        if float(u["amount"] or 0) > 0:
+            out["currency"] = u["currency"] or "USD"
+        refs.add(u["ref"])
+    out["tokens"] = out["input"] + out["output"]
+    out["amount"] = round(out["amount"], 6)
+    out["seconds"] = round(out["seconds"], 1)
+    out["runs"] = len(refs)
+    return out
+
+
+def over(space_id: str, project_id: str) -> Optional[str]:
+    """`budget.project_paused` (hard stop holds) or `budget.project_over`
+    (over a monthly limit) when the project has spent its budget, else None:
+    a CLOUD code-map run is then refused and runs on the local model
+    (SPEC §181.16)."""
+    try:
+        st = summary(space_id, project_id).get("state")
+    except Exception:  # noqa: BLE001
+        log.exception("work_budget: over check failed")
+        return None
+    return {"paused": "budget.project_paused", "over": "budget.project_over"}.get(str(st))
+
+
 def blocked(space_id: str, project_id: str) -> Optional[str]:
     """A short Italian reason when the hard stop holds the project (over a
     limit, hard stop on, no override this month), else None."""
@@ -219,7 +280,7 @@ def summary(space_id: str, project_id: str, can_manage: bool = False
             total_amount = 0.0
             total_seconds = 0.0
             by_model: Dict[str, Any] = {}
-            by_source: Dict[str, int] = {"code": 0, "routine": 0, "schedule": 0}
+            by_source: Dict[str, int] = {"code": 0, "routine": 0, "schedule": 0, "maps": 0}
             run_count = 0
 
             for u in usage_rows:
@@ -292,7 +353,7 @@ def summary(space_id: str, project_id: str, can_manage: bool = False
                 "override": override_month == _current_month_str(),
                 "can_manage": can_manage,
                 "attribution": {
-                    "sources": ["code", "routine", "schedule"],
+                    "sources": ["code", "routine", "schedule", "maps"],
                     "complete": False,
                 },
             }

@@ -28,8 +28,15 @@ is the permission gate and the viewer in front of it:
     the local model unless they choose cloud explicitly.
 ``POST /v1/code/internal/maps``  ``{op: check|record, …}``
     code-runner only (its bearer): before an automatic cloud run, is the
-    model still the space's and within its monthly budget (`check`); after
-    it, its tokens on the space's key, once (`record`).
+    model still the space's and within its monthly budget, and the project
+    within its own (`check`); after a run, its tokens on the project's
+    budget and, for a cloud run, on the space's key, once (`record`).
+
+The project's budget (SPEC §106.3, §181.16): every finished run, local or
+cloud, is charged to the project (source `maps`); a project over its monthly
+budget gets no cloud run — «Genera» and the automatic refresh run on the
+local model instead, `cloud_fallback` says why — and the tab shows this
+month's spend.
 
 The model of a run (owner decisions 7, 8 and 9, 2026-11-08): the person
 chooses per run between the local model («Tutto in locale») and the work
@@ -208,6 +215,44 @@ def resolve_run(choice: Optional[str], meta: Optional[Dict[str, Any]], settings_
             "vendor": cloud["vendor"], "cloud": True, "context_window": cloud["context_window"]}
 
 
+def _record_project(space_id: str, project_id: str, meta: Optional[Dict[str, Any]]) -> None:
+    """SPEC §181.16: a finished run, local or cloud, on the project's budget
+    (§106.3, source `maps`, ref = job id), once. Tokens are input + output
+    without the prompt-cache reads (the run's own token cap counts the same:
+    a local run re-reads its conversation at every call, millions of cached
+    tokens that cost nothing); seconds = the run's wall time."""
+    from . import work_budget
+    if not isinstance(meta, dict) or not meta.get("job_id") or not meta.get("model"):
+        return
+    try:
+        if work_budget.recorded("maps", str(meta["job_id"])):
+            return
+        work_budget.record(space_id, project_id, "maps", str(meta["job_id"]), str(meta["model"]),
+                           int(meta.get("input_tokens") or 0), int(meta.get("output_tokens") or 0),
+                           seconds=float(meta.get("duration_s") or 0),
+                           person=str(meta.get("requested_by") or "") or None)
+    except Exception:  # noqa: BLE001 - accounting never breaks the tab
+        log.warning("maps: project usage of %s not recorded", meta.get("job_id"))
+
+
+def record_runs(space_id: str, project_id: str, metas: Any) -> None:
+    """Every finished run the runner still lists, on the project's budget
+    (and a cloud one on the space's key), once each."""
+    for m in metas or []:
+        if isinstance(m, dict):
+            _record_cloud(m)
+            _record_project(space_id, project_id, m)
+
+
+def budget_view(space_id: str, project_id: str) -> Dict[str, Any]:
+    """What the maps cost the project this month, and whether a cloud run
+    would be refused now (`cloud_blocked`: the project is over its budget)."""
+    from . import work_budget
+    use = work_budget.source_month(space_id, project_id, "maps")
+    blocked = work_budget.over(space_id, project_id)
+    return {**use, "month": time.strftime("%Y-%m"), "cloud_blocked": blocked}
+
+
 def _record_cloud(meta: Optional[Dict[str, Any]]) -> None:
     """Record a finished cloud run's tokens on the space's key, once."""
     from . import paid_models
@@ -243,7 +288,7 @@ async def project_maps(space_id: str, project_id: str, p: Principal = Depends(re
         return {**base, "available": bool(st.get("meta")), "reason": reason, "can_generate": False,
                 "status": st.get("status"), "meta": _public_meta(st.get("meta"), code)}
     st = await svc.runner("GET", f"/maps/{space_id}/{project_id}", params={"repo": folder})
-    _record_cloud(st.get("meta"))
+    record_runs(space_id, project_id, [st.get("meta"), *(st.get("history") or [])])
     settings_ = st.get("settings") or {"initial_model": "auto"}
     cloud = initial_cloud(p)
     nxt = next_run(st.get("meta"), settings_, cloud, str(st.get("local_model") or ""))
@@ -253,7 +298,7 @@ async def project_maps(space_id: str, project_id: str, p: Principal = Depends(re
             "auto": auto_view(settings_, st.get("auto_state")),
             "can_manage": bool(p.space.manager), "settings": _public_settings(settings_), "next_run": nxt,
             "status": st.get("status"), "meta": _public_meta(st.get("meta"), code),
-            "head": st.get("head"), "behind": st.get("behind"),
+            "head": st.get("head"), "behind": st.get("behind"), "budget": budget_view(space_id, project_id),
             "history": [_public_meta(m, code) for m in st.get("history") or []]}
 
 
@@ -291,6 +336,14 @@ async def project_maps_generate(space_id: str, project_id: str, body: GenerateIn
                               "requested_by": spaces.person(p), "reason": "manual"}
     if language:
         job_in["language"] = language
+    if nxt["cloud"]:
+        from . import work_budget
+        over = work_budget.over(space_id, project_id)
+        if over:
+            # SPEC §181.16: the project spent its budget: the run goes local, and says why
+            nxt = {"kind": nxt["kind"], "model": str(st.get("local_model") or ""), "cloud": False,
+                   "cloud_fallback": over}
+            job_in["cloud_fallback"] = over
     if nxt["cloud"]:
         from . import paid_models
         paid_models.ensure_budget(nxt["model"])        # 402 models.budget_exceeded
@@ -398,10 +451,14 @@ async def maps_internal(request: Request, body: Dict[str, Any] = Body(default={}
         if m is None or not m.get("enabled"):
             raise ApiError(422, "models.unavailable", "this model is no longer available")
         paid_models.ensure_budget(mid)                 # 402 models.budget_exceeded
+        from . import work_budget
+        over = work_budget.over(body["space_id"], body["project_id"])
+        if over:                                       # SPEC §181.16: the project's own budget
+            raise ApiError(402, over, "the project is over its monthly budget")
         return {"ok": True}
     if op == "record":
         meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
-        _record_cloud({**meta, "cloud": True})
+        record_runs(body["space_id"], body["project_id"], [meta])
         return {"ok": True}
     raise ApiError(422, "maps.bad_op", "op: check or record")
 

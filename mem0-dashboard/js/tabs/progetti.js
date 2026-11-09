@@ -664,6 +664,8 @@ async function tabMaps() {
     rows.push(`<p class="wk-row-meta">${escHtml(facts)}</p>`);
     if (made) rows.push(`<p class="wk-row-meta">${escHtml(made)}</p>`);
     if (cover) rows.push(`<p class="wk-row-meta">${escHtml(cover)}</p>`);
+    const fb = M.mapsFallback(meta.cloud_fallback);
+    if (fb) rows.push(note(t(`tab.progetti.maps.fallback.${fb}`, null, t('tab.progetti.maps.fallback.other', { code: meta.cloud_fallback }))));
     if (d.health && Number.isInteger(st.health_high)) rows.push(note(t('tab.progetti.maps.health', { count: st.health_high })));
     if (!d.health) rows.push(note(t('tab.progetti.maps.health_code_only')));
     const url = M.mapsViewUrl(S.sid, pid);
@@ -676,6 +678,8 @@ async function tabMaps() {
   if (m.action) rows.push(mapsChoiceHtml(d, pid));
   const autoHtml = mapsAutoHtml(d);
   if (autoHtml) rows.push(autoHtml);
+  const budgetHtml = mapsBudgetHtml(d);
+  if (budgetHtml) rows.push(budgetHtml);
   if (d.can_manage && d.settings) {
     const local = d.settings.initial_model === 'local';
     rows.push(`<label class="wk-check"><input type="checkbox" data-maps-local${local ? ' checked' : ''}>
@@ -755,6 +759,20 @@ function mapsAutoHtml(d) {
     </fieldset>`;
 }
 
+// SPEC §181.16: every run, local or cloud, is charged to the project's budget (§106.3)
+function mapsBudgetHtml(d) {
+  const b = M.mapsBudgetView(d);
+  if (!b.show) return '';
+  const used = [
+    t('tab.progetti.maps.budget.runs', { count: b.runs }),
+    b.tokens ? t('tab.progetti.maps.tokens', { tokens: M.mapsTokens(b.tokens, lang) }) : '',
+    M.mapsDuration(b.seconds),
+    b.amount !== null ? b.amount.toLocaleString(lang, { style: 'currency', currency: b.currency, maximumFractionDigits: 2 }) : '',
+  ].filter(Boolean).join(' · ');
+  return `<p class="wk-row-meta">${escHtml(t('tab.progetti.maps.budget.month', { used }))}</p>`
+    + (b.blocked ? note(t(`tab.progetti.maps.budget.${b.paused ? 'paused' : 'over'}`)) : '');
+}
+
 async function mapsSetAuto(on, cloud) {
   try {
     await W.mapsAuto(S.sid, S.pid, M.mapsAutoBody(on, cloud));
@@ -779,7 +797,9 @@ async function mapsGenerate(btn) {
     const pick = mapsPick(S.pid);
     const r = await W.mapsGenerate(S.sid, S.pid, M.mapsGenerateBody(M.mapsChoice(pick.choices, lang, pick)));
     const job = (r && r.job) || {};
-    toast(t('tab.progetti.maps.queued_toast', { position: job.position || 1 }));
+    const fb = M.mapsFallback(r && r.run && r.run.cloud_fallback);
+    toast(fb ? t('tab.progetti.maps.queued_local_toast', { position: job.position || 1 })
+      : t('tab.progetti.maps.queued_toast', { position: job.position || 1 }));
   } catch (e) {
     toast(t('tab.progetti.maps.generate_error', { message: errText(e) }));
   }

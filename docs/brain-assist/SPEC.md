@@ -12794,7 +12794,7 @@ in hard stop skips the run (`skipped`, notified).
 
 `work_budget.sqlite` (`WORK_BUDGET_STORE`, default next to the chat history) records the LLM use attributed to a
 project: ERI Code work sessions with a project (per-model deltas of each run, paid or local), routine runs and project
-schedules (tokens and LLM seconds). Paid models get their estimated cost from the registry price (§25.15); local models
+schedules (tokens and LLM seconds), and code-map runs (source `maps`, §181.16). Paid models get their estimated cost from the registry price (§25.15); local models
 count tokens (and seconds where the loop measures them). Chats are not attributed: the answer says so
 (`attribution.complete: false`).
 
@@ -17149,7 +17149,8 @@ docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-pac
 **Status (2026-11-08): P0 measured (§181.12) and P1 implemented (§181.13, branch `feat/code-maps-p1`), with
 the model and the language chosen per run (decision 9, §181.14, branch `feat/maps-model-lang`), and P2 — the
 automatic refresh, the «why» of the recent work, the map in ERI Code sessions — implemented (§181.15, branch
-`feat/code-maps-p2`); the owner's decisions are in §181.11; P3–P6 are still design.** Owner wish of 2026-11-08:
+`feat/code-maps-p2`), and the project's budget for maps runs plus the Android parity of P2 (§181.16, branch
+`feat/code-maps-p3`); the owner's decisions are in §181.11; P3–P6 are still design.** Owner wish of 2026-11-08:
 for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
 in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
 outputs and the code graph; ERI Code sessions on the project can read them too.
@@ -17686,6 +17687,57 @@ nginx lets `maps/auto` through.
 - The Android app's toggle (parity follow-up: the same route).
 - The project budget of §106.
 
+### 181.16 The project's budget, and the Android parity of P2 (branch `feat/code-maps-p3`)
+
+**The project's budget (§106.3) for maps runs.**
+- **Every finished run is charged to the project**, local or cloud: `work_budget` source `maps`, ref = the
+  job id, once (`work_budget.recorded`). Tokens = input + output **without the prompt-cache reads** (the run's
+  own token cap counts the same: a local run re-sends its conversation at every call — 7.56 M cached tokens in
+  P0 — which costs nothing); seconds = the run's wall time; person = `requested_by`. A cloud run still goes on
+  the space's key too (`paid_usage`, §181.13), and its amount comes from the registry price.
+- **Who records it.** brain-assist, whenever it sees a finished meta: `GET …/maps` records the last meta and
+  the history the runner lists; the runner's poll sends `{op: record, meta}` for **every** finished run of an
+  auto project (P2 sent only cloud ones; the meta now carries `cloud` and `duration_s`, and brain-assist
+  records on the key only when `cloud` is true).
+- **Over budget = no cloud run.** A project whose budget state is `over` or `paused` (§106.3: a monthly
+  limit reached, with or without the hard stop) gets no cloud run; the run goes to the local model instead:
+  - «Genera / Aggiorna» with `model: cloud` → the job is queued local with `cloud_fallback:
+    budget.project_over|budget.project_paused` (runner `POST /maps/jobs` takes `cloud_fallback`), and the
+    answer's `run` says so (`run.cloud_fallback`);
+  - the automatic refresh: the runner's `check` gets `402 budget.project_over|paused` and falls back with that
+    reason in `meta.cloud_fallback` (§181.15).
+  - A **local** run is never held back by the project's budget, hard stop included: it is the fallback, and
+    its use is still counted.
+- **`GET …/maps` adds `budget`**: `{tokens, input, output, amount, currency, seconds, runs, month,
+  cloud_blocked}` — this month's maps use of the project (`work_budget.source_month`), and the refusal code a
+  cloud run would get now (null = none). The project's «Budget» card (§106.3) counts `maps` in `by_source` and
+  in `attribution.sources`.
+
+**Web** (it/en): the Mappe tab shows «Mappe di questo mese, a carico del budget del progetto: N esecuzioni ·
+token · durata · importo» once a run is recorded, the note «il progetto ha superato il budget mensile: le
+esecuzioni cloud vanno sul modello locale» while `cloud_blocked`, why a map's cloud run went local
+(`meta.cloud_fallback`: the project's budget, the key's budget, the model gone, the local policy, the check
+unreachable), and a «in coda con il modello locale» toast when «Genera» fell back. `mapsBudgetView`,
+`mapsFallback` in `js/work/model.js`.
+
+**ERI Chat and ERI Brain (Android)**, parity with the web, in the shared pane of §188.5
+(`:core:onboarding` `ui/maps/CodeMapsPane`, parsing and client in `:core:network` `shared/work/CodeMaps.kt`):
+- «Aggiornamento automatico»: the switch (`PUT …/maps/auto`, only with `can_auto`, i.e. the code permission),
+  and, when on, «Con Claude Haiku (cloud)» while the space's key is available; the state below it (on with the
+  local / cloud model, the next run's time or «la prima mappa automatica si fa di notte», what started the
+  last run, a poll error) or, off, when it would run.
+- The project's «solo locale» for owners/admins is §188.5's switch (unchanged).
+- The month's spend and the over-budget note, and why the map went local, as on the web.
+- `CodeMaps.parseAuto`, `parseBudget`, `autoBody`; `CodeMapsApi.setAuto`.
+
+**Tests.** brain-assist `test_code_maps.py`: every finished run charged once (local, with the history; input +
+output without cache reads; seconds; person), the tab's `budget`; a project over its budget runs a cloud
+request locally with the reason, a local run is never refused; the runner's `check` gets `402
+budget.project_over`, a local run's `record` goes on the project and not on the key. code-runner: the poll
+records every finished run once; `POST /maps/jobs` keeps `cloud_fallback` into meta. Dashboard
+`code-maps.test.mjs`: `mapsBudgetView`, `mapsFallback`, the wiring, the strings. `:core:network`
+`CodeMapsTest`: auto and budget parsing, the auto body.
+
 ## 182. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
 
 ### 182.1 Cross-cutting rules (they hold for every section, earlier ones included)
@@ -17867,7 +17919,7 @@ A work project's page (`WorkProjectPage`) gains a **Mappe** tab between Chat and
 - **State:** phase (none, active, ready, failed, unavailable, with the reason), the job's position or model calls while it runs (polled every 6 s), commit, date, commits behind, model and language of the map, and the earlier maps.
 - **Apri la mappa:** `GET …/maps/floorplan/view` fetched with the token and shown full screen in the artifacts' locked WebView (`ArtifactWebView`, §18.3). JavaScript only, with no file or content access, no network and no navigation.
 - **Genera / Aggiorna** (only when the server says `can_generate`): «Tutto in locale» or the space's cloud model, disabled with the policy reason when unavailable, and the map's language. The server's default and the project's last language are used, as on the web.
-- The project's «solo locale» override (`PUT …/maps/settings`, owner or admin) stays on the web — in the apps since §188.5.
+- The project's «solo locale» override (`PUT …/maps/settings`, owner or admin) stays on the web — in the apps since §188.5; the automatic refresh and the month's spend since §181.16.
 
 **Tests.** app-notes `NotesPushLogicTest` (links, push actions, widget rows); app-chat `CodeMapsTest` (state, choices, generate body, work spaces only) and `WorkProjectModelTest` (tabs).
 

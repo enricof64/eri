@@ -363,8 +363,10 @@ def test_api_submit_state_and_file(world, monkeypatch):
     with TestClient(api.app) as c:
         assert c.post("/maps/jobs", json={"space_id": SP, "project_id": PR, "repo": "acme"}).status_code == 401
         r = c.post("/maps/jobs", headers=H, json={"space_id": SP, "project_id": PR, "repo": "acme",
-                                                  "requested_by": "alice"})
+                                                  "requested_by": "alice", "cloud_fallback": "budget.project_over"})
         assert r.status_code == 200 and r.json()["job"]["state"] == "queued", r.text
+        # SPEC §181.16: a cloud run refused for the project's budget runs local and says why
+        assert r.json()["job"]["cloud_fallback"] == "budget.project_over" and r.json()["job"]["cloud"] is False
         for _ in range(300):        # the worker runs on the app's loop
             d = c.get(f"/maps/{SP}/{PR}?repo=acme", headers=H).json()
             if (d.get("status") or {}).get("state") in ("done", "failed"):
@@ -372,6 +374,7 @@ def test_api_submit_state_and_file(world, monkeypatch):
             time.sleep(0.02)
         assert d["status"]["state"] == "done", d
         assert d["meta"]["commit"] == d["head"]["commit"] and d["behind"] == 0
+        assert d["meta"]["cloud_fallback"] == "budget.project_over"
         r = c.get(f"/maps/{SP}/{PR}/file", headers=H, params={"path": "floorplan/index.html"})
         assert r.status_code == 200 and "window.FLOORPLAN" in r.text
         assert r.headers["x-content-type-options"] == "nosniff"
