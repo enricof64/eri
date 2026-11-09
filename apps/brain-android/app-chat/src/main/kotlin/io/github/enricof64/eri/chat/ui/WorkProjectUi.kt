@@ -76,7 +76,7 @@ fun WorkProjectPage(
             tabs.forEach { t ->
                 val label = when (t) {
                     WorkTab.CHAT -> stringResource(R.string.work_project_tab_chat)
-                    WorkTab.MAPS -> stringResource(R.string.work_project_tab_maps)
+                    WorkTab.MAPS -> stringResource(io.github.enricof64.eri.core.onboarding.R.string.work_project_tab_maps)
                     WorkTab.SETTINGS -> stringResource(R.string.work_project_tab_settings)
                 }
                 Tab(selected = t == tab, onClick = { tab = t },

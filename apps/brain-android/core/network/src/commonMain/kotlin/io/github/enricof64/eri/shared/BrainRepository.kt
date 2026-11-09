@@ -85,8 +85,11 @@ class BrainRepository(
             ?: throw BrainApiException(0, "no_profile", "Profilo non più presente")
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
-        return NotesApi(p.serverUrl, token, http)
+        return NotesApi(p.serverUrl, token, http, notesPushDevice)
     }
+
+    /** ERI Note's push device id, sent with its note writes (SPEC brain-assist §188.2); null in the other apps. */
+    var notesPushDevice: String? = null
 
     /** Notes (SPEC §24) of the active profile: the user's Nextcloud Notes through the server. */
     suspend fun notes(): NotesApi {
@@ -94,7 +97,7 @@ class BrainRepository(
             ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
-        return NotesApi(p.serverUrl, token, http)
+        return NotesApi(p.serverUrl, token, http, notesPushDevice)
     }
 
     /** Custom agents (SPEC §17) of the active profile. */

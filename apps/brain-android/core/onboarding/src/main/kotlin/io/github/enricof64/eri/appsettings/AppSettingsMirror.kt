@@ -6,6 +6,7 @@ import androidx.core.content.edit
 import io.github.enricof64.eri.shared.appsettings.AppSettingsFields
 import io.github.enricof64.eri.shared.appsettings.AppSettingsPlan
 import io.github.enricof64.eri.shared.appsettings.AppSettingsValues
+import io.github.enricof64.eri.shared.appsettings.DeviceSettingsReport
 import io.github.enricof64.eri.shared.net.AppSettingsApi
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.profile.ProfileStore
@@ -44,6 +45,9 @@ class ThemeBinding(context: Context) : AppSettingsBinding {
  * [EVERY_MS], or after a change — does GET, pushes the dirty fields and, once, the local
  * values the server has never stored, then writes the server's values into the stores.
  * Only the active profile is synced: the stores are per phone, not per profile.
+ * After each sync the app's device-bound settings ([report]: this app's push device id
+ * and what only this phone decides) go to `PUT /v1/app/settings/devices/{id}`, as ERI
+ * Brain's do (SPEC §188.4): the web lists them read-only, per phone and app.
  */
 class AppSettingsMirror(
     context: Context,
@@ -51,6 +55,7 @@ class AppSettingsMirror(
     private val http: HttpClient,
     private val scope: CoroutineScope,
     private val bindings: List<AppSettingsBinding>,
+    private val report: (() -> Pair<String, DeviceSettingsReport>?)? = null,
 ) {
     private val prefs = context.applicationContext.getSharedPreferences("app_settings_sync", Context.MODE_PRIVATE)
     private val lock = Mutex()
@@ -97,6 +102,10 @@ class AppSettingsMirror(
         val values = AppSettingsPlan.apply(view, except = dirty())
         bindings.forEach { runCatching { it.apply(values) } }
         prefs.edit { putLong(KEY_SYNCED, System.currentTimeMillis()) }
+        report?.let { r ->
+            runCatching { r()?.let { (id, body) -> api.report(id, body) } }
+                .onFailure { Log.i(TAG, "app settings: device report skipped (${it.message})") }
+        }
     }
 
     companion object {

@@ -30,6 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chat.chatContainer
+import io.github.enricof64.eri.core.onboarding.R as CoreR
 import io.github.enricof64.eri.chat.settings.ChatSettings
 import io.github.enricof64.eri.chat.settings.ChatSettingsViewModel
 import io.github.enricof64.eri.shared.history.CodeModelList
@@ -71,7 +73,18 @@ fun ChatSettingsPage(
             "server" -> ServerFunctionsSubpage(state, onBack = { sub = null }, modifier)
             "notify" -> SettingsSubpage(title = stringResource(R.string.settings_notifications), onBack = { sub = null }, modifier) {
                 slots.notifications()
+                // SPEC brain-assist §188.1: the person's notification channels, the same as on the web
+                val app = LocalContext.current.chatContainer
+                io.github.enricof64.eri.ui.prefs.NotifyPrefsCard(app.profiles, app.http, Modifier.padding(vertical = Space.sm))
                 slots.location()
+            }
+            "proactive" -> SettingsSubpage(title = stringResource(CoreR.string.pp_proactive_title), onBack = { sub = null }, modifier) {
+                val app = LocalContext.current.chatContainer
+                io.github.enricof64.eri.ui.prefs.ProactivePrefsCard(app.profiles, app.http)
+            }
+            "account_pages" -> SettingsSubpage(title = stringResource(CoreR.string.pp_account_title), onBack = { sub = null }, modifier) {
+                val app = LocalContext.current.chatContainer
+                io.github.enricof64.eri.ui.prefs.AccountPagesCard(app.profiles, app.http)
             }
             "appearance" -> SettingsSubpage(title = stringResource(R.string.settings_appearance), onBack = { sub = null }, modifier) { slots.appearance() }
             "car" -> SettingsSubpage(title = stringResource(R.string.car_setup_title), onBack = { sub = null }, modifier) { CarSetupSection() }
@@ -113,6 +126,16 @@ private fun SettingsRootPage(
                 title = stringResource(R.string.settings_notifications),
                 summary = "",
                 onClick = { onSubpage("notify") }
+            )
+            SettingsRow(
+                title = stringResource(CoreR.string.pp_proactive_title),
+                summary = "",
+                onClick = { onSubpage("proactive") }
+            )
+            SettingsRow(
+                title = stringResource(CoreR.string.pp_account_title),
+                summary = "",
+                onClick = { onSubpage("account_pages") }
             )
             SettingsRow(
                 title = stringResource(R.string.settings_appearance),
