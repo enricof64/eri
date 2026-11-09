@@ -78,4 +78,5 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinx.coroutines.test)
 }
