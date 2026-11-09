@@ -37,6 +37,20 @@ interface ICallRecorder {
      * active recordings, which a normal app cannot.
      */
     String activeVoipApp() = 8;
+    /**
+     * SPEC §189.30: live levels only, for the orb — the same call sources as [start], read and
+     * measured, NEVER written anywhere (there is no file to write to). Refused (-1) while a
+     * recording runs (it already sends levels). Returns the CaptureMode code.
+     */
+    int startMeter(IRecorderListener listener) = 9;
+    /** Oneway: the meter stops (also stopped by [start]/[startVoip] and when the call ends). */
+    oneway void stopMeter() = 10;
+    /**
+     * SPEC §189.31: a WhatsApp voice call (VIEW on contacts data row [row], type [mime], in
+     * [pkg]) for a call asked from the car, where an app may not start an activity from the
+     * background. Only the shapes ShellChat.callAllowed accepts. `am start`'s exit code, -1 = refused.
+     */
+    int openWhatsAppCall(String row, String mime, String pkg) = 11;
     /** Shizuku's reserved transaction: the service process exits. */
     void destroy() = 16777114;
 }

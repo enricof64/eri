@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.phone.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -101,6 +102,8 @@ class LiveControls(
     val onRecorderHelp: () -> Unit,
     val onSystemScreen: () -> Unit,
     val onClose: () -> Unit,
+    /** §189.30: the real levels come from the meter (opt-in), nothing is recorded. */
+    val metering: Boolean = false,
 )
 
 /**
@@ -127,6 +130,7 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
     val talk = remember { Talk() }
     val motion = remember { TalkMotion(seed = number.hashCode()) }
     val liveNow by rememberUpdatedState(live)
+    val enter = rememberEntry(animate = true)
 
     if (live == null) LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(3_500)
@@ -167,6 +171,7 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
     ) {
         val badge = when {
             live == null -> R.string.preview_badge
+            real && live.metering && !live.recording -> R.string.live_badge_meter
             real -> R.string.live_badge_real
             else -> R.string.live_badge_stylised
         }
@@ -198,7 +203,10 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
         if (keypad) KeypadSheet(dtmf, { dtmf += it }, { keypad = false }, Modifier.weight(1f).fillMaxWidth())
         else {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                VoiceOrb(visuals, size = 260.dp, style = OrbStyle.VoiceMode)
+                // §189.30: the orb grows in on a spring (still with animations off)
+                Box(Modifier.graphicsLayer { val sc = mix(0.6f, 1f, enter.value); scaleX = sc; scaleY = sc; alpha = mix(0.3f, 1f, enter.value) }) {
+                    VoiceOrb(visuals, size = 260.dp, style = OrbStyle.VoiceMode)
+                }
             }
             DualWave(talk, Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp),
                 them = name.substringBefore(' '), you = stringResource(R.string.you))

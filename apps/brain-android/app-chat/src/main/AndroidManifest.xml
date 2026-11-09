@@ -36,6 +36,8 @@
          The signature permission that guards the exchange comes from core:onboarding. -->
     <queries>
         <package android:name="${secondBrainPackage}" />
+        <!-- SPEC §189.31: calls from the car go through ERI Telefono (channel and SIM per contact) -->
+        <package android:name="${phonePackage}" />
         <!-- photo capture -->
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />

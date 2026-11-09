@@ -117,6 +117,17 @@
         </service>
 
         <receiver android:name=".incall.CallActionReceiver" android:exported="false" />
+        <!-- §189.31: ERI Chat (car) / ERI Brain (pill) ask ERI Telefono to place a call with the
+             contact's channel and SIM. Family signature permission: only ERI apps can send it. -->
+        <receiver
+            android:name=".incall.PlaceCallReceiver"
+            android:exported="true"
+            android:permission="${brainSharePermission}">
+            <intent-filter>
+                <action android:name="io.github.enricof64.eri.action.PLACE_CALL" />
+            </intent-filter>
+        </receiver>
+
         <!-- Telecom asks the default dialer to show missed calls -->
         <receiver
             android:name=".incall.MissedCallsReceiver"

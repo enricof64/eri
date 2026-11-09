@@ -96,6 +96,11 @@ class CarCallTool(private val carContext: CarContext, private val base: DeviceTo
         if (ContextCompat.checkSelfPermission(carContext, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             return DeviceErrors.permissionRequired(DevicePermission.PHONE)
         }
+        // SPEC §189.31: ERI Telefono places it with the contact's channel and SIM; Android Auto shows it
+        (base as? io.github.enricof64.eri.assist.device.CallTool)?.viaPhoneApp(args)?.let { return it }
+        if (args.string("via")?.startsWith("whatsapp") == true) {
+            return DeviceErrors.result(DeviceErrors.UNAVAILABLE, "in auto le chiamate WhatsApp passano da ERI Telefono, non installato: proponi una chiamata normale")
+        }
         return withContext(Dispatchers.Main) {
             try {
                 carContext.startCarApp(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))

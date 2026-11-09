@@ -48,6 +48,8 @@ private fun JsonObjectBuilder.enumOf(name: String, values: List<String>) =
 
 object PhoneTools {
     const val ISO = "ISO-8601; senza fuso = Europe/Paris"
+    /** SPEC §189.31: the channels of `call.via` (the values of the server's `phone_contact_channels`). */
+    val CALL_VIA = listOf("cell", "whatsapp", "whatsapp_business", "whatsapp_clone")
 
     val CONTACTS_SEARCH = ToolDef(
         "contacts_search",
@@ -64,9 +66,12 @@ object PhoneTools {
     )
     val CALL = ToolDef(
         "call",
-        "Telefona (l'utente conferma). Dai il nome: con più numeri il telefono sceglie e lo dice. Se non riesci a chiamare, dillo: mai un SMS al suo posto.",
+        "Telefona (l'utente conferma). Dai il nome: con più numeri il telefono sceglie e lo dice. Se non riesci a chiamare, dillo: mai un SMS al suo posto. via solo se l'utente nomina il canale.",
         Risk.HIGH,
-        schema(listOf("to")) { str("to", "Nome in rubrica o numero") },
+        schema(listOf("to")) {
+            str("to", "Nome in rubrica o numero")
+            enumOf("via", CALL_VIA)
+        },
         alwaysConfirm = true,
     )
     val CALENDAR_EVENTS = ToolDef(

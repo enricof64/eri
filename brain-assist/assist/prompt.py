@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence
 from zoneinfo import ZoneInfo
 
-from . import brain, skills
+from . import brain, pill_profiles, skills
 from .auth import Principal
 from .config import settings
 from .untrusted import PROMPT_RULE as DATA_RULE, wrap_untrusted
@@ -411,6 +411,9 @@ def context_block(ctx: Optional[Dict[str, Any]], now: Optional[datetime] = None)
     # never in the system prompt: it changes every turn and would break the
     # cache. P9, channels: the channel's style, who writes, the OpenAI
     # client's instructions. All here, in the turn: the system prompt holds.
+    pill = pill_profiles.note(ctx)
+    if pill:
+        out += "\n" + pill
     if ctx.get("channel_note"):
         out += f"\n[Channel: {str(ctx['channel_note'])[:400]}]"
     if ctx.get("sender_name"):

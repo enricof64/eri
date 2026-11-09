@@ -91,6 +91,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
     override fun start(file: ParcelFileDescriptor, listener: IRecorderListener): Int {
         val out = file
         stop()
+        stopMeterNow()
         val opened = open()
         if (opened == null) {
             runCatching { out.close() }
@@ -112,6 +113,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
      */
     override fun startVoip(file: ParcelFileDescriptor, listener: IRecorderListener): Int {
         stop()
+        stopMeterNow()
         val inputs = openVoip()
         if (inputs.isEmpty()) { runCatching { file.close() }; return CaptureMode.FAILED.code }
         running = true; paused = false
@@ -189,6 +191,66 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         worker = null
     }
 
+    @Volatile private var metering = false
+    private var meterWorker: Thread? = null
+
+    override fun startMeter(listener: IRecorderListener): Int {
+        if (running) return CaptureMode.FAILED.code
+        stopMeterNow()
+        val (mode, inputs) = open() ?: return CaptureMode.FAILED.code
+        metering = true
+        meterWorker = thread(name = "eri-call-meter") { meterLoop(mode, inputs, listener) }
+        return mode.code
+    }
+
+    override fun stopMeter() { metering = false }
+
+    private fun stopMeterNow() {
+        metering = false
+        meterWorker?.join(1_000)
+        meterWorker = null
+    }
+
+    /** §189.30: read + measure only. No encoder, no file: nothing of the call is kept. */
+    private fun meterLoop(mode: CaptureMode, inputs: List<AudioRecord>, listener: IRecorderListener) {
+        val frame = RATE / 50
+        val buf = Array(inputs.size) { ShortArray(frame) }
+        var frames = 0L
+        var error: String? = null
+        var youPeak = 0f
+        var themPeak = 0f
+        var idleTicks = 0
+        try {
+            while (metering) {
+                for (k in inputs.indices) {
+                    var got = 0
+                    var idle = 0
+                    while (got < frame && metering) {
+                        val n = inputs[k].read(buf[k], got, frame - got, AudioRecord.READ_NON_BLOCKING)
+                        if (n < 0) throw IllegalStateException("read $n")
+                        if (n == 0) { if (++idle > 400) throw IllegalStateException("no audio for 2 s"); Thread.sleep(5) } else idle = 0
+                        got += n
+                    }
+                }
+                if (!metering) break
+                val you = AudioLevel.of(buf[0], 0, frame, 1)
+                val them = if (mode == CaptureMode.SPLIT && inputs.size > 1) AudioLevel.of(buf[1], 0, frame, 1) else you
+                youPeak = maxOf(youPeak, you); themPeak = maxOf(themPeak, them)
+                if (++frames % 3 == 0L) {
+                    runCatching { listener.onLevels(if (paused) 0f else youPeak, if (paused) 0f else themPeak) }
+                    youPeak = 0f; themPeak = 0f
+                }
+                if (frames % 50 == 0L) { idleTicks = if (callIdle()) idleTicks + 1 else 0; if (idleTicks >= 2) break }
+            }
+        } catch (e: Exception) {
+            error = e.message ?: e.javaClass.simpleName
+        } finally {
+            inputs.forEach { runCatching { it.stop() }; it.release() }
+            metering = false
+            runCatching { listener.onStopped(0, error) }
+        }
+    }
+
     /** G12: a held call is not recorded (its audio is the hold tone / silence of the other call). */
     override fun setPaused(pause: Boolean) { paused = pause }
 
@@ -235,8 +297,17 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         }.getOrDefault(-1)
     }
 
+    override fun openWhatsAppCall(row: String, mime: String, pkg: String): Int {
+        if (!ShellChat.callAllowed(row, mime, pkg)) return -1
+        return runCatching {
+            val p = ProcessBuilder(ShellChat.callCommand(row, mime, pkg)).redirectErrorStream(true).start()
+            if (p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) p.exitValue() else { p.destroy(); -1 }
+        }.getOrDefault(-1)
+    }
+
     override fun destroy() {
         stop()
+        stopMeterNow()
         exitProcess(0)
     }
 
@@ -257,6 +328,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         var error: String? = null
         var enc: AdtsWriter? = null
         val silence = SilenceWatch()
+        var idleChecks = 0
         try {
             enc = AdtsWriter(out, 2)
             var youPeak = 0f
@@ -286,6 +358,12 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
                 }
                 if (!paused) enc.write(pcm, pcm.size, eos = false)
                 frames++
+                // §189.31: the recording ends with the call even when ERI is not bound (Android
+                // Auto binds its own in-call UI instead): two idle checks a second apart
+                if (frames % 50 == 0L) {
+                    idleChecks = if (callIdle()) idleChecks + 1 else 0
+                    if (idleChecks >= 2) { Log.i(TAG, "call over (telephony idle): recording ends"); break }
+                }
                 val you = AudioLevel.of(pcm, 0, pcm.size, 2)
                 val them = if (!mixed) AudioLevel.of(pcm, 1, pcm.size, 2) else you
                 youPeak = maxOf(youPeak, you); themPeak = maxOf(themPeak, them)
@@ -306,6 +384,12 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
             runCatching { listener.onStopped(frames * 20, error) }
         }
     }
+
+    /** Telephony says no call at all (null/unknown = not idle: never cut a recording on doubt). */
+    @Suppress("DEPRECATION")
+    private fun callIdle(): Boolean = runCatching {
+        ctx.getSystemService(android.telephony.TelephonyManager::class.java)?.callState == android.telephony.TelephonyManager.CALL_STATE_IDLE
+    }.getOrDefault(false)
 
     /** G12: 8 s of exact zeros on one side while the other is not silent. */
     private class SilenceWatch {

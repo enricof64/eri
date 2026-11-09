@@ -13,4 +13,14 @@ object ShellChat {
 
     fun command(uri: String, pkg: String, userId: Int): List<String> =
         listOf("am", "start", "--user", userId.toString(), "-a", "android.intent.action.VIEW", "-d", uri, "-p", pkg)
+
+    // §189.31: a WhatsApp voice call from the car (no screen: an app may not start an activity
+    // from the background, the shell may) — only a contacts data row, only WhatsApp's call types
+    private val ROW = Regex("^content://com\\.android\\.contacts/data/[0-9]{1,12}$")
+    private val CALL_MIME = Regex("^vnd\\.android\\.cursor\\.item/vnd\\.com\\.whatsapp(\\.w4b)?\\.voip\\.call$")
+
+    fun callAllowed(row: String, mime: String, pkg: String): Boolean = ROW.matches(row) && CALL_MIME.matches(mime) && pkg in PACKAGES
+
+    fun callCommand(row: String, mime: String, pkg: String): List<String> =
+        listOf("am", "start", "--user", "current", "-a", "android.intent.action.VIEW", "-d", row, "-t", mime, "-p", pkg)
 }

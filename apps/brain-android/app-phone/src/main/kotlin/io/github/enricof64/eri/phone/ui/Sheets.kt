@@ -110,7 +110,7 @@ fun ContactSheet(
     ModalBottomSheet(onDismiss, sheetState = state, containerColor = c.bg, contentColor = c.t1) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            ContactAvatar(contact.name, 84.dp)
+            ContactAvatar(contact.name, 84.dp, photoUri = contact.photoUri, halo = true, originKey = contact.name)
             Spacer(Modifier.height(10.dp))
             Text(contact.name, style = BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             brain?.contact?.relation?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.meta, color = c.t3) }

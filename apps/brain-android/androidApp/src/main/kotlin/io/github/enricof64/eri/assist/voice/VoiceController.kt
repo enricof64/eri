@@ -38,6 +38,8 @@ class VoiceController(
     private val screenText: () -> String? = { null },
     /** P3: immagine da allegare al turno (schermo su richiesta, foto, fotocamera). */
     images: TurnImageProvider? = null,
+    /** SPEC §189.30: the tool profile of the pill being shown (ERI Telefono's), or null. */
+    private val pill: () -> io.github.enricof64.eri.assist.PillRequest.Active? = { null },
 ) {
     private val appContext = context.applicationContext
     private val app = appContext.container
@@ -172,6 +174,8 @@ class VoiceController(
             battery = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf { it in 0..100 },
             localTime = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
             timezone = ZoneId.systemDefault().id,
+            profile = pill()?.profile,
+            subjectNumber = pill()?.number,
         )
     }
 

@@ -21,6 +21,8 @@ fun setting(property: String, env: String): String? =
 val chatApplicationId = setting("brain.chat.applicationId", "BRAIN_CHAT_APPLICATION_ID") ?: "io.github.enricof64.eri.chat"
 /** Second Brain's id, to ask it for its profile (same suffix rule). */
 val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN_SECOND_BRAIN_APPLICATION_ID") ?: "io.github.enricof64.eri"
+// SPEC §189.31: the `call` tool hands calls to ERI Telefono of the same build type
+val phoneApplicationId = setting("brain.phone.applicationId", "BRAIN_PHONE_APPLICATION_ID") ?: "io.github.enricof64.eri.phone"
 /** Launcher name. */
 val chatAppName = setting("brain.chat.appName", "BRAIN_CHAT_APP_NAME") ?: "ERI Chat"
 /** Server pre-filled in onboarding; empty = the user types it or scans a QR. */
@@ -48,10 +50,14 @@ android {
         getByName("debug") {
             buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted("$secondBrainApplicationId.debug"))
             manifestPlaceholders["secondBrainPackage"] = "$secondBrainApplicationId.debug"
+            buildConfigField("String", "PHONE_PACKAGE", quoted("$phoneApplicationId.debug"))
+            manifestPlaceholders["phonePackage"] = "$phoneApplicationId.debug"
         }
         getByName("release") {
             buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted(secondBrainApplicationId))
             manifestPlaceholders["secondBrainPackage"] = secondBrainApplicationId
+            buildConfigField("String", "PHONE_PACKAGE", quoted(phoneApplicationId))
+            manifestPlaceholders["phonePackage"] = phoneApplicationId
         }
     }
 

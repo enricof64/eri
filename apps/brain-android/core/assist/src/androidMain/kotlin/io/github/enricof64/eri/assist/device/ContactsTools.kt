@@ -276,6 +276,15 @@ private fun who(r: Recipient.Ok): String = when {
     else -> "${r.name} (${r.number})"
 }
 
+/** «su WhatsApp» in the confirmation when the request named the channel (SPEC §189.31). */
+internal fun viaLabel(via: String?): String = when (via) {
+    "whatsapp" -> " su WhatsApp"
+    "whatsapp_business" -> " su WhatsApp Business"
+    "whatsapp_clone" -> " sul secondo WhatsApp"
+    "cell" -> " con il telefono"
+    else -> ""
+}
+
 /** What the spoken confirmation needs to say which number (SPEC §82). */
 private fun numberArgs(r: Recipient.Ok): Map<String, JsonPrimitive> = buildMap {
     put("number", JsonPrimitive(r.number))
@@ -372,7 +381,20 @@ class SendSmsTool(private val context: Context) : DefinedTool(PhoneTools.SEND_SM
     }
 }
 
-class CallTool(private val context: Context) : DefinedTool(PhoneTools.CALL) {
+/**
+ * [phonePackage] (SPEC §189.31): ERI Telefono of the same build type; when installed the call
+ * goes through it (the contact's channel and SIM), else ACTION_CALL as before.
+ */
+class CallTool(private val context: Context, private val phonePackage: String? = null) : DefinedTool(PhoneTools.CALL) {
+    /** Through ERI Telefono; null = not installed or no answer (then the caller decides). */
+    suspend fun viaPhoneApp(args: JsonObject): DeviceToolResult? {
+        val number = args.string("number") ?: return null
+        val a = PhoneHandoff.place(context, phonePackage, number, args.string("via")) ?: return null
+        val to = args.string("name") ?: number
+        return if (a.placed) DeviceToolResult.ok("chiamata a $to avviata: ${a.text}")
+        else DeviceErrors.result(DeviceErrors.UNAVAILABLE, "chiamata a $to non avviata: ${a.text}")
+    }
+
     override suspend fun prepare(args: JsonObject): Prepared {
         val to = args.string("to")?.trim()?.takeIf { it.isNotEmpty() } ?: return Prepared.Done(DeviceErrors.invalid("to mancante"))
         if (!DeviceAccess.granted(context, DevicePermission.PHONE)) return Prepared.Done(DeviceErrors.permissionRequired(DevicePermission.PHONE))
@@ -380,13 +402,18 @@ class CallTool(private val context: Context) : DefinedTool(PhoneTools.CALL) {
             is Recipient.Fail -> Prepared.Done(r.result)
             is Recipient.Ok -> Prepared.Ready(
                 JsonObject(args + numberArgs(r)),
-                "Chiamo ${who(r)}?",
+                "Chiamo ${who(r)}${viaLabel(args.string("via"))}?",
             )
         }
     }
 
     override suspend fun execute(args: JsonObject): DeviceToolResult {
         val number = args.string("number") ?: return DeviceErrors.invalid("numero non risolto")
+        viaPhoneApp(args)?.let { return it }
+        // without ERI Telefono only the phone's own calls: never a silent switch of channel
+        if (args.string("via")?.startsWith("whatsapp") == true) {
+            return DeviceErrors.result(DeviceErrors.UNAVAILABLE, "le chiamate WhatsApp passano da ERI Telefono, non installato: proponi una chiamata normale")
+        }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
             return DeviceErrors.permissionRequired(DevicePermission.PHONE)
         }

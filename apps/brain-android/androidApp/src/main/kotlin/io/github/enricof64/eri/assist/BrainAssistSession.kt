@@ -155,6 +155,8 @@ class BrainAssistSession(context: Context) :
     /** Motivo della chiusura chiesta da noi (null = l'ha chiusa il sistema). */
     private var endingReason: AssistEndReason? = null
     private var shownAt = 0L
+    /** SPEC §189.30: the tool profile this opening was asked with (ERI Telefono), until hidden. */
+    @Volatile private var pillProfile: PillRequest.Active? = null
     private var contentViewCreated = false
     private var composedShowId = 0
     private var renderedShowId = 0
@@ -435,6 +437,8 @@ class BrainAssistSession(context: Context) :
             endSession(AssistEndReason.LOCKED)
             return
         }
+        pillProfile = PillRequest.take(SystemClock.elapsedRealtime())
+        pillProfile?.let { log("show#$showId profilo ${it.profile} (numero=${it.number != null})") }
         // Una sessione aperta per riprendere una domanda fatta sopra il blocco.
         val pending = BrainVoiceInteractionService.takePendingQuestion()
         watch()
@@ -444,6 +448,7 @@ class BrainAssistSession(context: Context) :
             foregroundApp = { foregroundPackage },
             screenText = { v.screenTextForContext() },
             images = v,
+            pill = { pillProfile },
         ).also { controller = it }
         c.refreshPermission()
         if (pending != null) {
@@ -626,6 +631,7 @@ class BrainAssistSession(context: Context) :
 
     override fun onHide() {
         io.github.enricof64.eri.push.BrainFocus.pillShown(false)
+        pillProfile = null
         val d = window.window?.decorView
         val rendered = renderedShowId == showId || windowVisible()
         val facts = HideFacts(

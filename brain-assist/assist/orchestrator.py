@@ -411,6 +411,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                      t0: Optional[float] = None, extra_timings: Optional[dict] = None,
                      image: Optional["vision.TurnImage"] = None,
                      allowed_tools: Optional[Sequence[str]] = None,
+                     device_allowed: Optional[Sequence[str]] = None,
                      prompt_variant: str = "assistant",
                      channel: Optional[dict] = None,
                      files: Optional[List["attachments.Attachment"]] = None,
@@ -436,6 +437,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
       nell'ordine `CANONICAL`, quelli propri del canale (es. `leave_message`)
       vanno in coda: a parita' di profilo il prefisso e' identico byte per
       byte e resta in cache.
+    - `device_allowed` (SPEC §189.30): the phone tools a pill profile keeps
+      (None = all the hello announced).
     - `prompt_variant`: variante del prompt di sistema (prompt.VARIANTS).
     - `channel`: dati del canale per gli strumenti (mittente, chat...): NON
       entrano nel prompt.
@@ -632,6 +635,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             # OpenUI cards (#354): LAST, chat clients, only with OPENUI_ENABLED.
             r.server_tools = openui.offer(r.server_tools, history.channel_of(sess, channel))
         r.device_tools = timers.hide_device_timer(r.server_tools, r.device_tools, agent)
+        if device_allowed is not None:
+            r.device_tools = [n for n in r.device_tools if n in device_allowed]
         r.prefetch = [(n, a) for n, a in r.prefetch if n in r.server_tools
                       and spaces_mod.tool_allowed(p, n)]
         # SPEC §54.4: no space-wide memory for a project-scoped member (the fast
