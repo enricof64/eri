@@ -40,7 +40,7 @@ log = logging.getLogger("brain-assist.app_settings")
 # the first one is the default).
 WAKE_PHRASES = ("jarvis", "ehi-eri")
 MAX_EXCLUDED_APPS = 100
-MAX_DEVICES = 10
+MAX_DEVICES = 24          # 4 apps on a few phones (SPEC §188.4)
 MAX_DEVICE_KEYS = 30
 _PATTERN = re.compile(r"^[a-z0-9._*]{1,120}$")
 

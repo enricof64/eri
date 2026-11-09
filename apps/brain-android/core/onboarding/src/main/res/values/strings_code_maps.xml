@@ -30,6 +30,10 @@
     <string name="maps_next_cloud">With %1$s (cloud) the repository\'s code goes to Anthropic.</string>
     <string name="maps_history">Earlier maps</string>
     <string name="maps_error_load">Could not load the maps: %1$s</string>
+    <string name="maps_local_only">Local only for this project</string>
+    <string name="maps_local_only_body">Never a cloud model, whoever generates the map: no code leaves the server.</string>
+    <string name="maps_local_only_set">An administrator chose the local model only for this project.</string>
+    <string name="maps_close">Close</string>
     <string name="maps_auto_title">Automatic refresh</string>
     <string name="maps_auto_toggle">Refresh the map by itself when work lands on the default branch</string>
     <string name="maps_auto_cloud">With Claude Haiku (cloud): the repository\'s code goes to Anthropic at every refresh</string>
@@ -43,7 +47,6 @@
     <string name="maps_auto_last_weekly">The last refresh started from the weekly check.</string>
     <string name="maps_auto_last_first">The first map started by itself, at night.</string>
     <string name="maps_auto_error">Automatic check failed (%1$s).</string>
-    <string name="maps_force_local">Local model only for this project (no code to the cloud)</string>
     <string name="maps_budget_month">Maps this month, on the project\'s budget: %1$s.</string>
     <string name="maps_budget_runs">runs: %1$d</string>
     <string name="maps_budget_tokens">%1$s tokens</string>

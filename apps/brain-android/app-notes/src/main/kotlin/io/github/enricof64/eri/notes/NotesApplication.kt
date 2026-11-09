@@ -59,6 +59,17 @@ class NotesContainer(private val context: Context) {
     val appSettings = io.github.enricof64.eri.appsettings.AppSettingsMirror(
         context, profiles, http, scope,
         listOf(io.github.enricof64.eri.appsettings.ThemeBinding(context), NotesPrefs.Binding(context)),
+        // SPEC brain-assist §188.4: what only this phone decides in ERI Note, listed read-only on the web
+        report = {
+            deviceId to io.github.enricof64.eri.shared.appsettings.DeviceSettingsReport(
+                label = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim().take(60),
+                app = "notes",
+                local = mapOf(
+                    "push_enabled" to kotlinx.serialization.json.JsonPrimitive(io.github.enricof64.eri.notes.push.NotesPushManager.state.value.enabled),
+                    "notifications_allowed" to kotlinx.serialization.json.JsonPrimitive(io.github.enricof64.eri.core.push.AppNotifications.canNotify(context)),
+                ),
+            )
+        },
     )
 
     /** The notes of [profileId] (one database file per profile, in no_backup/). */
@@ -151,6 +162,8 @@ class NotesApplication : Application() {
         // Before anything reads the profiles: this deployment's default server (build setting).
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = NotesContainer(this)
+        // SPEC brain-assist §188.2: this phone is left out of the «refresh» its own edits trigger
+        container.repository.notesPushDevice = container.deviceId
         io.github.enricof64.eri.ui.theme.ThemeSettings.onUserChange = { container.appSettings.changed(io.github.enricof64.eri.shared.appsettings.AppSettingsFields.THEME) }
         NotesPrefs.onUserChange = { field -> container.appSettings.changed(field) }
         SyncScheduler.schedulePeriodic(this)

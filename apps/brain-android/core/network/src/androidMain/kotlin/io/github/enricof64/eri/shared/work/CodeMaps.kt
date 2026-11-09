@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.chat.projects
+package io.github.enricof64.eri.shared.work
 
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.BrainJson
@@ -33,12 +33,13 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
- * «Mappe» of a work project in ERI Chat (SPEC §181, §185): the same server API as the
- * web's tab — `GET …/maps` (state), `POST …/maps/generate` («Genera / Aggiorna» with the
- * person's model and language), `GET …/maps/floorplan/view` (the map as a self-contained
- * page, shown in the artifacts' locked WebView), `PUT …/maps/auto` (the automatic refresh,
- * code permission) and `PUT …/maps/settings` (the project's «solo locale», owner/admin),
- * as on the web (SPEC §181.16). Parsing is pure and unit-tested.
+ * «Mappe» of a work project in ERI Chat and ERI Brain (SPEC §181, §185, §188.5): the same
+ * server API as the web's tab — `GET …/maps` (state), `POST …/maps/generate` («Genera /
+ * Aggiorna» with the person's model and language), `GET …/maps/floorplan/view` (the map
+ * as a self-contained page, shown in a locked WebView) and `PUT …/maps/settings` (the
+ * project's «solo locale» override, owners and admins of the space), `PUT …/maps/auto` (the
+ * automatic refresh, code permission) and the month's spend on the project's budget
+ * (SPEC §181.16). Parsing is pure and unit-tested.
  */
 data class MapsView(
     /** none | active | ready | failed | unavailable (the web's `mapsState`). */
@@ -60,13 +61,13 @@ data class MapsView(
     val hasMap: Boolean = false,
     val history: List<MapsEntry> = emptyList(),
     val choices: MapsChoices = MapsChoices(),
-    /** The automatic refresh (SPEC §181.15) and whether the person may change it. */
+    /** Owner or admin of the space: may change [localOnly]. */
+    val canManage: Boolean = false,
+    /** The project's override: never a cloud model, whoever generates (`initial_model: local`). */
+    val localOnly: Boolean = false,
+    /** The automatic refresh (SPEC §181.15) and whether the person may change it (§181.16). */
     val auto: MapsAuto = MapsAuto(),
     val canAuto: Boolean = false,
-    /** Owner/admin of the space: may set the project's «solo locale». */
-    val canManage: Boolean = false,
-    /** The project's «solo locale» (`settings.initial_model == local`). */
-    val localOnly: Boolean = false,
     /** Why the map's cloud run went local (`meta.cloud_fallback`, "" = it did not). */
     val fallback: String = "",
     val budget: MapsBudget = MapsBudget(),
@@ -191,10 +192,10 @@ object CodeMaps {
                     h.str("language").orEmpty())
             },
             choices = parseChoices(d.obj("choices")),
-            auto = parseAuto(d.obj("auto")),
-            canAuto = d.bool("can_auto") == true,
             canManage = d.bool("can_manage") == true,
             localOnly = d.obj("settings")?.str("initial_model") == "local",
+            auto = parseAuto(d.obj("auto")),
+            canAuto = d.bool("can_auto") == true,
             fallback = meta?.str("cloud_fallback").orEmpty(),
             budget = parseBudget(d.obj("budget")),
             diagrams = parseDiagrams(d["diagrams"] as? JsonArray),
@@ -287,8 +288,8 @@ object CodeMaps {
         if (enabled) put("model", if (cloud) "cloud" else "local")
     }
 
-    /** The body of `PUT …/maps/settings`: «solo locale» on = never a cloud model for this project. */
-    fun localOnlyBody(on: Boolean): JsonObject = buildJsonObject { put("initial_model", if (on) "local" else "auto") }
+    /** The body of the «solo locale» switch. */
+    fun settingsBody(localOnly: Boolean): JsonObject = buildJsonObject { put("initial_model", if (localOnly) "local" else "auto") }
 
     fun parseChoices(c: JsonObject?): MapsChoices {
         if (c == null) return MapsChoices()
@@ -361,12 +362,13 @@ class CodeMapsApi(serverUrl: String, private val token: String, private val http
     /** The map page (self-contained HTML: inline script, no network). */
     suspend fun viewHtml(projectId: String): String = call { http.get("${p(projectId)}/floorplan/view") { auth() } }.bodyAsText()
 
-    suspend fun generate(projectId: String, pick: MapsPick) {
+    /** The project's «solo locale» override (owner or admin of the space, 403 otherwise). */
+    suspend fun setLocalOnly(projectId: String, localOnly: Boolean) {
         call {
-            http.post("${p(projectId)}/generate") {
+            http.put("${p(projectId)}/settings") {
                 auth()
                 contentType(ContentType.Application.Json)
-                setBody(CodeMaps.generateBody(pick).toString())
+                setBody(CodeMaps.settingsBody(localOnly).toString())
             }
         }
     }
@@ -401,13 +403,12 @@ class CodeMapsApi(serverUrl: String, private val token: String, private val http
         }
     }
 
-    /** The project's «solo locale» (owner/admin of the space). */
-    suspend fun setLocalOnly(projectId: String, on: Boolean) {
+    suspend fun generate(projectId: String, pick: MapsPick) {
         call {
-            http.put("${p(projectId)}/settings") {
+            http.post("${p(projectId)}/generate") {
                 auth()
                 contentType(ContentType.Application.Json)
-                setBody(CodeMaps.localOnlyBody(on).toString())
+                setBody(CodeMaps.generateBody(pick).toString())
             }
         }
     }
