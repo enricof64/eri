@@ -180,7 +180,7 @@ fun KeypadScreen(
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (sims.size >= 2) SimChip(sims, sim, onSim)
+                if (SimPicker.showChip(sims)) SimChip(sims, sim, onSim)
                 if (number.isNotEmpty()) {
                     SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_contact)) { onAddContact(number) }
                     if (hasWhatsApp) SmallChip(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.channel_wa)) {
@@ -252,19 +252,27 @@ object Paste {
 @Composable
 private fun SimChip(sims: List<SimUi>, sim: String?, onSim: (String?) -> Unit) {
     val c = BrainTheme.colors
-    val current = sims.firstOrNull { it.id == sim } ?: SimPicker.resolve(sims, null)?.let { id -> sims.firstOrNull { it.id == id } }
-    Row(
-        Modifier.height(30.dp).clip(CircleShape).background(c.s2).clickable { onSim(SimPicker.next(sims, sim)) }.padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(Icons.Rounded.SimCard, null, tint = c.t2, modifier = Modifier.size(15.dp))
-        Text(current?.let { SimPicker.short(it) + if (sim == null) " · auto" else "" } ?: stringResource(R.string.sim_default),
-            style = BrainType.label, color = c.t1)
-    }
-    // a SIM that cannot call now: shown, greyed, with the reason — never chosen (§189.25)
-    sims.filter { !it.usable }.forEach { bad ->
-        Text(SimPicker.short(bad) + " · " + stringResource(simStateLabel(bad.state)), style = BrainType.label, color = c.t3,
-            modifier = Modifier.height(30.dp).clip(CircleShape).border(1.dp, c.line, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp))
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.height(30.dp).clip(CircleShape).background(c.s2).clickable { open = true }.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Rounded.SimCard, null, tint = c.t2, modifier = Modifier.size(15.dp))
+            Text(SimPicker.chipLabel(sims, sim) ?: stringResource(R.string.sim_default), style = BrainType.label, color = c.t1)
+        }
+        // the picker: auto, each SIM; one that cannot call now is greyed with its reason (§189.25)
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.sim_default)) }, onClick = { open = false; onSim(null) })
+            sims.forEach { s ->
+                DropdownMenuItem(
+                    text = { Text(SimPicker.short(s) + if (!s.usable) " · " + stringResource(simStateLabel(s.state)) else if (s.isDefault) " ✓" else "",
+                        color = if (s.usable) c.t1 else c.t3) },
+                    enabled = s.usable,
+                    onClick = { open = false; onSim(s.id) },
+                )
+            }
+        }
     }
 }
 

@@ -32,3 +32,41 @@ class SimStateTest {
         assertNull(SimPicker.resolve(listOf(it), null))
     }
 }
+
+class WifiRecordTest {
+    @Test fun wifiCallsAskOrExplain() {
+        assertEquals(io.github.enricof64.eri.phone.domain.WifiRecord.Plan.RECORD, io.github.enricof64.eri.phone.domain.WifiRecord.plan(false, false))
+        assertEquals(io.github.enricof64.eri.phone.domain.WifiRecord.Plan.ASK_SWITCH, io.github.enricof64.eri.phone.domain.WifiRecord.plan(true, true))
+        assertEquals(io.github.enricof64.eri.phone.domain.WifiRecord.Plan.CANNOT, io.github.enricof64.eri.phone.domain.WifiRecord.plan(true, false))
+    }
+
+    @Test fun switchBeforeACallOnlyWhenAllAgree() {
+        val w = io.github.enricof64.eri.phone.domain.WifiRecord
+        kotlin.test.assertTrue(w.switchBeforeCall(willRecord = true, autoSwitch = true, wifiCallingOn = true))
+        kotlin.test.assertFalse(w.switchBeforeCall(true, true, false))   // already off: nothing to restore later
+        kotlin.test.assertFalse(w.switchBeforeCall(true, true, null))    // unknown (Shizuku off): never toggle blindly
+        kotlin.test.assertFalse(w.switchBeforeCall(true, false, true))   // the person's switch is off (default)
+        kotlin.test.assertFalse(w.switchBeforeCall(false, true, true))   // not a recorded call
+    }
+}
+
+class SimChipTest {
+    private val fr = SimUi("1", "FR", 1, SimState.OK, isDefault = true)
+    private val itNoAccount = SimUi("sub:2", "IT", 0, SimState.EMERGENCY_ONLY)
+
+    @Test fun theChipShowsWithTwoSimsEvenIfOneCannotCall() {
+        val sims = SimPicker.merge(listOf(fr), listOf(itNoAccount))
+        assertEquals(listOf("IT", "FR"), sims.map { it.label })   // by slot
+        kotlin.test.assertTrue(SimPicker.showChip(sims))
+        kotlin.test.assertFalse(SimPicker.showChip(listOf(fr)))
+        assertEquals("FR · auto", SimPicker.chipLabel(sims, null))
+        assertEquals("FR", SimPicker.chipLabel(sims, "1"))
+        // choosing the unusable one never sticks: the chip says what a call would use
+        assertEquals("FR · auto", SimPicker.chipLabel(sims, "sub:2"))
+        assertEquals("1", SimPicker.resolve(sims, "sub:2"))
+    }
+
+    @Test fun aSubscriptionWithAnAccountIsNotDuplicated() {
+        assertEquals(1, SimPicker.merge(listOf(fr), listOf(SimUi("sub:1", "FR", 1, SimState.EMERGENCY_ONLY))).size)
+    }
+}

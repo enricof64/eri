@@ -98,3 +98,18 @@ object Adts {
         return out
     }
 }
+
+/** What «Registra» does on a Wi-Fi call (SPEC §189.26). Pure, tested. */
+object WifiRecord {
+    enum class Plan { RECORD, ASK_SWITCH, CANNOT }
+
+    fun plan(onWifi: Boolean, canSwitch: Boolean): Plan = when {
+        !onWifi -> Plan.RECORD
+        canSwitch -> Plan.ASK_SWITCH
+        else -> Plan.CANNOT
+    }
+
+    /** Before dialling: switch off only for a call the auto-record rule will record, with the person's switch on. */
+    fun switchBeforeCall(willRecord: Boolean, autoSwitch: Boolean, wifiCallingOn: Boolean?): Boolean =
+        willRecord && autoSwitch && wifiCallingOn == true
+}

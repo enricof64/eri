@@ -149,7 +149,12 @@ class EriInCallService : InCallService() {
     /** The recording follows the call: paused while held (G12), stopped when it ends. */
     private fun recorderFollows(calls: List<CallUi>) {
         val r = phoneContainerOrNull?.recorder ?: return
-        if (calls.none { it.state == CallState.ACTIVE || it.state == CallState.HOLDING }) { r.stop(); return }
+        if (calls.none { it.state == CallState.ACTIVE || it.state == CallState.HOLDING }) {
+            r.stop()
+            // §189.26: Wi-Fi calling back on as soon as the calls are over
+            if (calls.isEmpty()) phoneContainerOrNull?.let { app -> if (app.wifiGuard.pendingRestore()) kotlin.concurrent.thread { app.wifiGuard.restoreAll() } }
+            return
+        }
         r.setPaused(CallModel.primary(calls)?.state == CallState.HOLDING)
     }
 

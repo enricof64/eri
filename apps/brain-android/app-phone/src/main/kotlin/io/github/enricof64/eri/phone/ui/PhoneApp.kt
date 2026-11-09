@@ -206,16 +206,23 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val sent = stringResource(R.string.recording_sent)
     val sendFailed = stringResource(R.string.recording_failed)
     val startFailed = stringResource(R.string.recording_failed_start)
+    val wifiSwitchFailed = stringResource(R.string.wifi_switch_failed)
+    val wifiStillOn = stringResource(R.string.wifi_still_on)
     LaunchedEffect(ui.message) {
         val m = when (ui.message) {
             "recording_sent" -> sent
             "recording_failed" -> sendFailed
             "recording_failed_start" -> startFailed
+            "wifi_switch_failed" -> wifiSwitchFailed
+            "wifi_still_on" -> wifiStillOn
             else -> null
         }
         if (m != null) { Toast.makeText(ctx, m, Toast.LENGTH_LONG).show(); vm.consumeMessage() }
     }
     // P1 companion only as a secondary dialer: as the default, InCallActivity is the real screen
+    val wifiPrompt by vm.wifiPrompt.collectAsStateWithLifecycle()
+    wifiPrompt?.let { w -> WifiRecordDialog(w.canSwitch, onSwitch = { vm.switchToCellularAndRecord { app.wifiGuard.voiceOnWifi() } },
+        onDismiss = { vm.dismissWifiPrompt() }) }
     val liveCall = live
     if (!isDefault && liveCall != null && callState == CallWatch.State.OFFHOOK) {
         LaunchedEffect(liveCall.number) { vm.brainFor(liveCall.number) }
@@ -501,6 +508,15 @@ private fun EriScreen(
             Text(stringResource(recorderReason(recorder)), style = BrainType.meta, color = c.t3)
             if (recorder == RecorderAvailability.NO_PERMISSION) {
                 Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.rec_allow), { app.recorder.requestPermission() }, filled = false)
+            }
+            if (on) {
+                var wifi by remember { mutableStateOf(app.wifiGuard.autoSwitch) }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.wifi_auto_title), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
+                    BrainSwitch(wifi, { wifi = it; app.wifiGuard.autoSwitch = it })
+                }
+                Text(stringResource(R.string.wifi_auto_body), style = BrainType.meta, color = c.t3)
             }
             // §189.25: Shizuku stops when USB is plugged/unplugged and at every reboot
             if (on && recorder == RecorderAvailability.NO_SHIZUKU) {

@@ -167,6 +167,10 @@ class InCallActivity : ComponentActivity() {
             return
         }
         if (p == null) return
+        val prompt by vm.wifiPrompt.collectAsStateWithLifecycle()
+        prompt?.let { w -> io.github.enricof64.eri.phone.ui.WifiRecordDialog(w.canSwitch, onSwitch = {
+            vm.switchToCellularAndRecord { CallsRegistry.ui.value.firstOrNull { it.id == p.id }?.onWifi == true }
+        }, onDismiss = { vm.dismissWifiPrompt() }) }
         CallScreen(
             calls = calls, audio = audio, brain = vm.brainOf(p.number), lookup = lookup,
             recording = recState?.finished == false,
@@ -195,9 +199,7 @@ class InCallActivity : ComponentActivity() {
                 },
                 record = {
                     if (recState?.finished == false) app.recorder.stop()
-                    else app.recorder.start(p.number, outgoing = !p.incoming) { m ->
-                        if (m == CaptureMode.FAILED) runOnUiThread { Toast.makeText(this, startFailed, Toast.LENGTH_SHORT).show() }
-                    }
+                    else vm.requestRecord(p.number, outgoing = !p.incoming, onWifi = p.onWifi, handle = CallsRegistry.handleOf(p.id))
                 },
                 recorderHelp = { if (recAvail == RecorderAvailability.NO_PERMISSION) app.recorder.requestPermission() },
                 pill = { n -> EriPill.intent(this, BuildConfig.SECOND_BRAIN_PACKAGE, n)?.let { startActivity(it) } },

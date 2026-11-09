@@ -113,6 +113,24 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
     /** G12: a held call is not recorded (its audio is the hold tone / silence of the other call). */
     override fun setPaused(pause: Boolean) { paused = pause }
 
+    private fun mmTel(subId: Int): android.telephony.ims.ImsMmTelManager =
+        ctx.getSystemService(android.telephony.ims.ImsManager::class.java)!!.getImsMmTelManager(subId)
+
+    @android.annotation.SuppressLint("MissingPermission") // the shell holds READ_PRIVILEGED_PHONE_STATE
+    override fun getWifiCalling(subId: Int): Int = runCatching {
+        if (mmTel(subId).isVoWiFiSettingEnabled) 1 else 0
+    }.getOrElse { Log.w(TAG, "wfc get refused: ${it.message}"); -1 }
+
+    /**
+     * `setVoWiFiSettingEnabled` is a system API (MODIFY_PHONE_STATE, which the shell holds): called
+     * by reflection, as scrcpy-style shell tools do — a process started by app_process is not
+     * subject to the app hidden-API checks. Any refusal = -1, and nothing was changed.
+     */
+    override fun setWifiCalling(subId: Int, enabled: Boolean): Int = runCatching {
+        val m = mmTel(subId)
+        m.javaClass.getMethod("setVoWiFiSettingEnabled", Boolean::class.javaPrimitiveType).invoke(m, enabled); 0
+    }.getOrElse { Log.w(TAG, "wfc set refused: ${it.message}"); -1 }
+
     override fun openChatInUser(uri: String, pkg: String, userId: Int): Int {
         if (!ShellChat.allowed(uri, pkg, userId)) return -1
         return runCatching {

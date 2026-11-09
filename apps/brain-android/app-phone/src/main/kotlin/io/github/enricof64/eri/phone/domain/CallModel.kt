@@ -34,6 +34,8 @@ data class CallUi(
     val parentId: String? = null,
     /** Post-dial tones waiting for «Invia» (`onPostDialWait`, G9), e.g. «;1234#». */
     val postDialWait: String? = null,
+    /** On Wi-Fi calling (Call.Details.PROPERTY_WIFI): its audio cannot be recorded (§189.26). */
+    val onWifi: Boolean = false,
 ) {
     val title: String get() = name?.takeIf { it.isNotBlank() } ?: number.ifBlank { "?" }
     val live: Boolean get() = state != CallState.DISCONNECTED
