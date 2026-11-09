@@ -755,3 +755,37 @@ export function mapsAutoView(d) {
 export function mapsAutoBody(enabled, cloud = false) {
   return enabled ? { auto: true, model: cloud ? 'cloud' : 'local' } : { auto: false };
 }
+
+/** SPEC §181.16: why a cloud run ran on the local model (`meta.cloud_fallback`, `run.cloud_fallback`). */
+export const MAPS_FALLBACKS = ['budget.project_over', 'budget.project_paused', 'models.budget_exceeded',
+  'models.unavailable', 'policy', 'assist_down'];
+
+/**
+ * SPEC §181.16: what the maps cost the project this month, from `GET …/maps`
+ * (`budget`): `show` once a run is recorded or the project is over budget,
+ * `tokens`, `runs`, `seconds`, `amount` with its `currency` (paid models
+ * only, else null), `blocked` (the project is over its budget: a cloud run
+ * goes local; '' otherwise), `paused` (over with the hard stop).
+ */
+export function mapsBudgetView(d) {
+  const b = (d && d.budget) || {};
+  const n = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+  const blocked = ['budget.project_over', 'budget.project_paused'].includes(b.cloud_blocked) ? b.cloud_blocked : '';
+  const runs = Math.round(n(b.runs));
+  const amount = n(b.amount);
+  return {
+    show: runs > 0 || !!blocked,
+    tokens: Math.round(n(b.tokens)),
+    runs,
+    seconds: n(b.seconds),
+    amount: amount && b.currency ? amount : null,
+    currency: amount && b.currency ? String(b.currency) : '',
+    blocked,
+    paused: blocked === 'budget.project_paused',
+  };
+}
+
+/** The known reason a cloud run went local ('' = none or unknown). */
+export function mapsFallback(code) {
+  return MAPS_FALLBACKS.includes(code) ? code : (code ? 'other' : '');
+}

@@ -268,7 +268,8 @@ def test_cloud_only_when_chosen_and_confirmed_else_the_local_model(world, monkey
     meta = maps.read_meta(SP, PR)
     assert meta["model"] == "eri-nothink" and meta["cloud"] is False
     assert meta["cloud_fallback"] == "models.budget_exceeded"
-    assert calls[0] == ("check", {"space_id": SP, "project_id": PR, "model": "p3f/claude-haiku-4-5"})
+    assert [c for c in calls if c[0] == "check"][0] == (
+        "check", {"space_id": SP, "project_id": PR, "model": "p3f/claude-haiku-4-5"})
     answers["check"] = (True, "")
     commit(repo, "c2 (#9)")
     clock.t += 10
@@ -279,9 +280,13 @@ def test_cloud_only_when_chosen_and_confirmed_else_the_local_model(world, monkey
     clock.t += 10
     tick(s)                                                    # the finished cloud run is recorded once
     tick(s)
-    rec = [b for op, b in calls if op == "record"]
-    assert len(rec) == 1 and rec[0]["meta"]["job_id"] == meta["job_id"]
+    rec = [b for op, b in calls if op == "record" and b["meta"]["job_id"] == meta["job_id"]]
+    assert len(rec) == 1 and rec[0]["meta"]["cloud"] is True
     assert rec[0]["meta"]["requested_by"] == "alice"
+    # SPEC §181.16: the local runs are recorded too (the project's budget), each once
+    local = [b["meta"] for op, b in calls if op == "record" and b["meta"]["job_id"] != meta["job_id"]]
+    assert local and all(m["cloud"] is False and "duration_s" in m for m in local)
+    assert len({m["job_id"] for m in local}) == len(local)
     maps.write_settings(SP, PR, {"initial_model": "local"})   # the project keeps everything local
     commit(repo, "c3 (#10)")
     clock.t += 10

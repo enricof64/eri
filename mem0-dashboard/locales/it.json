@@ -4763,6 +4763,24 @@
             "weekly": "L'ultimo aggiornamento è partito dal controllo settimanale.",
             "first": "La prima mappa è partita da sola, di notte."
           }
+        },
+        "queued_local_toast": "Mappa in coda con il modello locale (posizione {position}): il progetto ha superato il budget mensile, quindi niente va al cloud.",
+        "fallback": {
+          "budget.project_over": "Fatta con il modello locale invece che con quello cloud: il progetto aveva superato il budget mensile.",
+          "budget.project_paused": "Fatta con il modello locale invece che con quello cloud: il budget del progetto è in pausa per questo mese.",
+          "models.budget_exceeded": "Fatta con il modello locale invece che con quello cloud: il budget mensile della chiave Claude era finito.",
+          "models.unavailable": "Fatta con il modello locale invece che con quello cloud: il modello cloud non è più disponibile.",
+          "policy": "Fatta con il modello locale: questo progetto tiene le mappe in locale.",
+          "assist_down": "Fatta con il modello locale: il controllo per il cloud non ha risposto.",
+          "other": "Fatta con il modello locale invece che con quello cloud ({code})."
+        },
+        "budget": {
+          "month": "Mappe di questo mese, a carico del budget del progetto: {used}.",
+          "runs_one": "{count} esecuzione",
+          "runs_many": "{count} esecuzioni",
+          "runs_other": "{count} esecuzioni",
+          "over": "Il progetto ha superato il budget mensile: finché il limite non sale o il mese non finisce, le esecuzioni cloud vanno sul modello locale.",
+          "paused": "Il budget del progetto è in pausa per questo mese: le esecuzioni cloud vanno sul modello locale."
         }
       }
     },

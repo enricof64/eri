@@ -29,7 +29,8 @@ META = {"tool": "floorplan", "commit": "a" * 40, "generated_at": "2026-11-08T01:
 
 
 @pytest.fixture
-def maps_world(fake, world, monkeypatch):  # noqa: F811
+def maps_world(fake, world, monkeypatch, tmp_path):  # noqa: F811
+    monkeypatch.setenv("WORK_BUDGET_STORE", str(tmp_path / "work_budget.sqlite"))
     monkeypatch.setenv("CODE_RUNNER_URL", "http://runner")
     monkeypatch.setenv("CODE_RUNNER_TOKEN", "rt")
     box = {"calls": [], "jobs": [], "code": True, "status": {"state": "done", "id": "j1"}, "meta": META,
@@ -451,8 +452,8 @@ def test_the_internal_check_and_record_are_the_runners_only(client, fake, maps_w
     r = client.post("/v1/code/internal/maps", headers=RT, json={**body, "model": "p3f/nope"})
     assert r.status_code == 422 and r.json()["error"]["code"] == "models.unavailable"
     rec = {"op": "record", "space_id": WS, "project_id": PID,
-           "meta": {"job_id": "ja", "model": mid, "requested_by": "alice", "input_tokens": 1_000_000,
-                    "output_tokens": 0}}
+           "meta": {"job_id": "ja", "model": mid, "cloud": True, "requested_by": "alice",
+                    "input_tokens": 1_000_000, "output_tokens": 0}}
     for _ in range(2):
         assert client.post("/v1/code/internal/maps", headers=RT, json=rec).status_code == 200
     rows = paid_models._q("SELECT * FROM paid_usage WHERE source='maps'")
@@ -461,3 +462,77 @@ def test_the_internal_check_and_record_are_the_runners_only(client, fake, maps_w
     assert r.status_code == 402
     assert client.post("/v1/code/internal/maps", headers=RT, json={**body, "op": "x"}).status_code == 422
     assert client.post("/v1/code/internal/maps", headers=RT, json={**body, "space_id": "../x"}).status_code == 404
+
+
+# ── SPEC §181.16: the project's budget ──────────────────────────────────────
+
+def _over_budget(tokens=1000, used=5000):
+    from assist import work_budget
+    c = work_budget._db()
+    with c:
+        c.execute("INSERT INTO project_budget (space_id, project_id, monthly_tokens, alert_pct, hard_stop, updated)"
+                  " VALUES (?,?,?,?,?,?)", (WS, PID, tokens, 80, 0, 0))
+    c.close()
+    work_budget.record(WS, PID, "code", "s1", "eri-nothink", used, 0)
+
+
+def test_every_finished_run_is_charged_to_the_project_once(client, fake, maps_world):
+    from assist import work_budget
+    local = {**META, "job_id": "j5", "requested_by": "alice", "input_tokens": 200_000, "output_tokens": 20_000,
+             "cache_read_tokens": 7_000_000, "duration_s": 600}
+    older = {**local, "job_id": "j4", "input_tokens": 1000, "output_tokens": 100, "duration_s": 30}
+
+    def state(r):
+        return httpx.Response(200, json={"status": None, "meta": local, "history": [local, older],
+                                         "enabled": True, "settings": {"initial_model": "auto"},
+                                         "local_model": "eri-nothink", "head": {"commit": "b" * 40}})
+    fake.routes[f"GET {RUNNER_MAPS}"] = state
+    for _ in range(2):
+        d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    c = work_budget._db()
+    rows = c.execute("SELECT * FROM project_usage WHERE source='maps' ORDER BY ref").fetchall()
+    c.close()
+    assert [r["ref"] for r in rows] == ["j4", "j5"]
+    # input + output, never the prompt-cache reads; the run's wall time; the person who asked
+    assert rows[1]["input"] == 200_000 and rows[1]["output"] == 20_000 and rows[1]["seconds"] == 600
+    assert rows[1]["person"] == "alice" and rows[1]["paid"] == 0 and rows[1]["amount"] == 0
+    b = d["budget"]
+    assert b["runs"] == 2 and b["tokens"] == 221_100 and b["seconds"] == 630 and b["cloud_blocked"] is None
+    v = work_budget.summary(WS, PID)
+    assert v["by_source"]["maps"] == 221_100 and "maps" in v["attribution"]["sources"]
+
+
+def test_a_project_over_its_budget_runs_cloud_requests_locally(client, fake, maps_world, monkeypatch, tmp_path):
+    _byok(monkeypatch, tmp_path)
+    _state(maps_world, fake, META)
+    _over_budget()
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["budget"]["cloud_blocked"] == "budget.project_over"
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={"model": "cloud"})
+    assert r.status_code == 200, r.text
+    job = maps_world["jobs"][-1]
+    assert "model" not in job and "cloud" not in job and job["cloud_fallback"] == "budget.project_over"
+    assert r.json()["run"] == {"kind": "refresh", "model": "eri-nothink", "cloud": False,
+                               "cloud_fallback": "budget.project_over"}
+    # a local run is never held back by the project's budget
+    r = client.post(f"/v1/app/spaces/{WS}/projects/{PID}/maps/generate", headers=H, json={"model": "local"})
+    assert r.status_code == 200 and "cloud_fallback" not in maps_world["jobs"][-1]
+
+
+def test_the_runners_cloud_check_refuses_a_project_over_its_budget(client, fake, maps_world, monkeypatch,
+                                                                    tmp_path):
+    mid = _byok(monkeypatch, tmp_path)
+    RT = {"Authorization": "Bearer rt"}
+    body = {"op": "check", "space_id": WS, "project_id": PID, "model": mid}
+    assert client.post("/v1/code/internal/maps", headers=RT, json=body).status_code == 200
+    _over_budget()
+    r = client.post("/v1/code/internal/maps", headers=RT, json=body)
+    assert r.status_code == 402 and r.json()["error"]["code"] == "budget.project_over"
+    # a local run's record: on the project, not on the space's key
+    from assist import paid_models, work_budget
+    rec = {"op": "record", "space_id": WS, "project_id": PID,
+           "meta": {"job_id": "jl", "model": "eri-nothink", "cloud": False, "input_tokens": 10, "output_tokens": 5,
+                    "duration_s": 12}}
+    assert client.post("/v1/code/internal/maps", headers=RT, json=rec).status_code == 200
+    assert not paid_models._q("SELECT * FROM paid_usage WHERE source='maps'")
+    assert work_budget.recorded("maps", "jl")

@@ -4670,6 +4670,23 @@
             "weekly": "The last refresh started from the weekly check.",
             "first": "The first map started by itself, at night."
           }
+        },
+        "queued_local_toast": "Map queued on the local model (position {position}): the project is over its monthly budget, so nothing goes to the cloud.",
+        "fallback": {
+          "budget.project_over": "Made with the local model instead of the cloud one: the project was over its monthly budget.",
+          "budget.project_paused": "Made with the local model instead of the cloud one: the project's budget is paused for this month.",
+          "models.budget_exceeded": "Made with the local model instead of the cloud one: the Claude key's monthly budget was used up.",
+          "models.unavailable": "Made with the local model instead of the cloud one: the cloud model is no longer available.",
+          "policy": "Made with the local model: this project keeps its maps local.",
+          "assist_down": "Made with the local model: the cloud check could not be reached.",
+          "other": "Made with the local model instead of the cloud one ({code})."
+        },
+        "budget": {
+          "month": "Maps this month, charged to the project's budget: {used}.",
+          "runs_one": "{count} run",
+          "runs_other": "{count} runs",
+          "over": "The project is over its monthly budget: until the limit is raised or the month ends, cloud runs go to the local model.",
+          "paused": "The project's budget is paused for this month: cloud runs go to the local model."
         }
       }
     },

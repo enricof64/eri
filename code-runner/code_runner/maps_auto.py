@@ -361,12 +361,13 @@ class Scheduler:
         return c["model"], int(c.get("context_window") or 0), True, ""
 
     async def _record(self, sp: str, pr: str, meta: Optional[Dict[str, Any]], st: Dict[str, Any]) -> None:
-        """A finished cloud run's tokens, on the space's key, once."""
-        if not (meta and meta.get("cloud") and meta.get("job_id")) or st.get("recorded") == meta["job_id"]:
+        """A finished run's tokens on the project's budget (SPEC §181.16, local
+        runs too) and, for a cloud run, on the space's key, once."""
+        if not (meta and meta.get("job_id")) or st.get("recorded") == meta["job_id"]:
             return
         body = {"space_id": sp, "project_id": pr,
                 "meta": {k: meta.get(k) for k in ("job_id", "model", "cloud", "requested_by", "input_tokens",
-                                                  "output_tokens")}}
+                                                  "output_tokens", "duration_s")}}
         ok, _why = await self.assist("record", body)
         if ok:
             st["recorded"] = meta["job_id"]

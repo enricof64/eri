@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -40,10 +42,12 @@ import io.github.enricof64.eri.chat.artifacts.ArtifactWebView
 import io.github.enricof64.eri.chat.chatContainer
 import io.github.enricof64.eri.chat.projects.CodeMaps
 import io.github.enricof64.eri.chat.projects.CodeMapsApi
+import io.github.enricof64.eri.chat.projects.MapsBudget
 import io.github.enricof64.eri.chat.projects.MapsPick
 import io.github.enricof64.eri.chat.projects.MapsView
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainSegmented
+import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -56,7 +60,9 @@ import java.util.Locale
 /**
  * «Mappe» of a work project (SPEC §181, §185): the map's state, «Apri la mappa» (the
  * Floorplan page in the artifacts' locked WebView: JavaScript only, no file access, no
- * network), «Genera / Aggiorna» with the model and the language, as on the web.
+ * network), «Genera / Aggiorna» with the model and the language, the automatic refresh
+ * (code permission), this month's spend on the project's budget and, for owners/admins,
+ * the project's «solo locale» — as on the web (SPEC §181.16).
  */
 @Composable
 fun CodeMapsPane(spaceId: String, projectId: String, modifier: Modifier = Modifier) {
@@ -75,6 +81,16 @@ fun CodeMapsPane(spaceId: String, projectId: String, modifier: Modifier = Modifi
         val p = app.profiles.state.value.active ?: return null
         val token = app.profiles.token(p.id) ?: return null
         return CodeMapsApi(p.serverUrl, token, app.http, spaceId)
+    }
+
+    /** A change through the API, then a reload of the state (errors shown in the pane). */
+    fun act(block: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            runCatching { block() }.onFailure { e -> error = e.message ?: e::class.simpleName }
+            busy = false
+            reload++
+        }
     }
 
     LaunchedEffect(projectId, reload) {
@@ -101,6 +117,7 @@ fun CodeMapsPane(spaceId: String, projectId: String, modifier: Modifier = Modifi
             else -> {
                 item("phase") { Text(phaseText(v), style = BrainType.bodySmall, color = c.t1) }
                 if (v.hasMap) item("facts") { Muted(factsText(v)) }
+                if (v.hasMap && v.fallback.isNotBlank()) item("fallback") { Muted(fallbackText(v.fallback)) }
                 if (v.error.isNotBlank()) item("job-error") { Muted(stringResource(R.string.maps_last_failed, v.error)) }
                 if (v.hasMap) item("open") {
                     BrainButton(stringResource(R.string.maps_open), icon = Icons.Rounded.Map, height = 40.dp, enabled = !busy, onClick = {
@@ -149,6 +166,26 @@ fun CodeMapsPane(spaceId: String, projectId: String, modifier: Modifier = Modifi
                             })
                     }
                 }
+                if (v.canAuto || v.auto.enabled) {
+                    item("auto") { WpOverline(stringResource(R.string.maps_auto_title)) }
+                    item("auto-toggle") {
+                        ToggleRow(stringResource(R.string.maps_auto_toggle), v.auto.enabled, v.canAuto && !busy) { on ->
+                            act { api()?.setAuto(projectId, on) }
+                        }
+                    }
+                    if (v.auto.enabled && v.canAuto && (v.choices.cloudAvailable || v.auto.model == "cloud")) item("auto-cloud") {
+                        ToggleRow(stringResource(R.string.maps_auto_cloud), v.auto.model == "cloud", v.choices.cloudAvailable && !busy) { on ->
+                            act { api()?.setAuto(projectId, true, on) }
+                        }
+                    }
+                    item("auto-note") { Muted(autoText(v)) }
+                }
+                if (v.budget.show) item("budget") { Muted(budgetText(v.budget)) }
+                if (v.canManage) item("local-only") {
+                    ToggleRow(stringResource(R.string.maps_force_local), v.localOnly, !busy) { on ->
+                        act { api()?.setLocalOnly(projectId, on) }
+                    }
+                }
                 if (error != null) item("error-late") { Muted(stringResource(R.string.maps_error_load, error ?: "")) }
                 if (v.history.isNotEmpty()) {
                     item("history") { WpOverline(stringResource(R.string.maps_history)) }
@@ -157,7 +194,6 @@ fun CodeMapsPane(spaceId: String, projectId: String, modifier: Modifier = Modifi
                             h.language.uppercase().ifBlank { null }).joinToString(" · ")) }
                     }
                 }
-                item("web-note") { Muted(stringResource(R.string.maps_web_note)) }
             }
         }
     }
@@ -209,6 +245,61 @@ private fun factsText(v: MapsView): String = listOfNotNull(
     v.model.ifBlank { null },
     v.language.uppercase().ifBlank { null },
 ).joinToString(" · ")
+
+@Composable
+private fun autoText(v: MapsView): String {
+    val a = v.auto
+    if (!a.enabled) return stringResource(R.string.maps_auto_hint)
+    return listOfNotNull(
+        stringResource(if (a.model == "cloud") R.string.maps_auto_on_cloud else R.string.maps_auto_on_local),
+        when {
+            a.dueAt != null -> stringResource(if (v.hasMap) R.string.maps_auto_due else R.string.maps_auto_due_first,
+                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(a.dueAt * 1000)))
+            !v.hasMap -> stringResource(R.string.maps_auto_first_night)
+            else -> null
+        },
+        when (a.last) {
+            "merge" -> stringResource(R.string.maps_auto_last_merge)
+            "weekly" -> stringResource(R.string.maps_auto_last_weekly)
+            "first" -> stringResource(R.string.maps_auto_last_first)
+            else -> null
+        },
+        a.error.ifBlank { null }?.let { stringResource(R.string.maps_auto_error, it) },
+    ).joinToString("\n")
+}
+
+@Composable
+private fun budgetText(b: MapsBudget): String {
+    val used = listOfNotNull(
+        stringResource(R.string.maps_budget_runs, b.runs),
+        b.tokens.takeIf { it > 0 }?.let { stringResource(R.string.maps_budget_tokens, String.format(Locale.getDefault(), "%,d", it)) },
+        b.amount?.let { String.format(Locale.getDefault(), "%.2f %s", it, b.currency) },
+    ).joinToString(" · ")
+    val line = stringResource(R.string.maps_budget_month, used)
+    return when {
+        b.paused -> line + "\n" + stringResource(R.string.maps_budget_paused)
+        b.blocked.isNotEmpty() -> line + "\n" + stringResource(R.string.maps_budget_over)
+        else -> line
+    }
+}
+
+@Composable
+private fun fallbackText(code: String): String = when (code) {
+    "budget.project_over", "budget.project_paused" -> stringResource(R.string.maps_fallback_budget)
+    "models.budget_exceeded" -> stringResource(R.string.maps_fallback_key_budget)
+    "policy" -> stringResource(R.string.maps_fallback_policy)
+    else -> stringResource(R.string.maps_fallback_other, code)
+}
+
+@Composable
+private fun ToggleRow(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = BrainType.bodySmall, color = if (enabled) BrainTheme.colors.t1 else BrainTheme.colors.t3,
+            modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        BrainSwitch(checked, onChange, enabled = enabled)
+    }
+}
 
 private fun date(sec: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(sec * 1000))
