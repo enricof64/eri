@@ -185,6 +185,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     fun setBlocked(n: String, b: Boolean) { if (vm.setBlocked(n, b)) { blockTick++; if (b) Toast.makeText(ctx, blockedToast, Toast.LENGTH_SHORT).show() } }
     LaunchedEffect(tab, isDefault) { if (tab == Tab.RECENTS && isDefault) vm.markMissedSeen() }
     fun call(n: String, name: String?, ch: CallChannel?, numbers: List<String> = listOf(n)) {
+        // §189.30: the call screen grows out of the avatar the call was started from
+        io.github.enricof64.eri.phone.domain.CallOrigin.arm(name ?: n, System.currentTimeMillis())
         val out = vm.call(n, name, ch, numbers, simOverride)
         if (out is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, failed, Toast.LENGTH_SHORT).show()
     }
@@ -204,6 +206,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val callState by vm.callState.collectAsStateWithLifecycle()
     val recAvail by vm.recorder.availability.collectAsStateWithLifecycle()
     val recState by vm.recorder.state.collectAsStateWithLifecycle()
+    val meteringNow by vm.recorder.metering.collectAsStateWithLifecycle()
     val sent = stringResource(R.string.recording_sent)
     val sendFailed = stringResource(R.string.recording_failed)
     val startFailed = stringResource(R.string.recording_failed_start)
@@ -237,6 +240,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onRecorderHelp = { if (recAvail == RecorderAvailability.NO_PERMISSION) vm.recorder.requestPermission() },
             onSystemScreen = { vm.showSystemInCall() },
             onClose = { vm.closeLive() },
+            metering = meteringNow,
         ), brain = vm.brainOf(liveCall.number)) {}
         return
     }
@@ -540,6 +544,17 @@ private fun EriScreen(
                     modes.indexOf(mode), { app.autoRecord.setMode(modes[it]) })
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(R.string.autorec_hint), style = BrainType.meta, color = c.t3)
+            }
+        }
+        // §189.30: the orb with the real voices without recording (meter only, opt-in)
+        BrainCard {
+            var meter by remember { mutableStateOf(app.recorder.meterEnabled) }
+            BrainCardHeader(stringResource(R.string.meter_title), trailing = { BrainSwitch(meter, { meter = it; app.recorder.meterEnabled = it }) })
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.meter_body), style = BrainType.bodySmall, color = c.t2)
+            if (meter && !app.recorder.shellReady()) {
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.meter_needs_shizuku), style = BrainType.meta, color = c.t3)
             }
         }
         // §189.27: record other apps' calls (Teams, WhatsApp…), a quiet notification, no overlay

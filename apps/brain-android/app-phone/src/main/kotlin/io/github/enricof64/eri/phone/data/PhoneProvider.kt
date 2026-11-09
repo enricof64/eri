@@ -126,6 +126,15 @@ class PhoneProvider(context: Context) {
         }.getOrDefault(false)
     }
 
+    /** §189.30: the thumbnail of the contact with [number], or null (no permission, no photo). */
+    fun photoFor(number: String): String? {
+        if (!has(Manifest.permission.READ_CONTACTS) || number.isBlank()) return null
+        return runCatching {
+            resolver.query(android.net.Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number)),
+                arrayOf(ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull()
+    }
+
     /** Is [pkg] installed (and visible: the manifest's <queries> lists the WhatsApp packages)? */
     fun installed(pkg: String): Boolean = runCatching { app.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
 

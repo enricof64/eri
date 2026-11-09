@@ -1,5 +1,16 @@
 package io.github.enricof64.eri.phone.ui
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
+import io.github.enricof64.eri.phone.domain.CallOrigin
+import io.github.enricof64.eri.phone.domain.RingPulse
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,6 +144,12 @@ fun CallScreen(
     replyTexts: List<String> = emptyList(),
     initialKeypad: Boolean = false,
     onKeypad: (Boolean) -> Unit = {},
+    /** §189.30: the real levels come from the meter (opt-in), not from a recording. */
+    metering: Boolean = false,
+    /** §189.30: the contact's photo (thumbnail URI), shown in the orb-palette halo. */
+    photoUri: String? = null,
+    /** §189.30: where the call was started (keypad button, avatar): the screen grows out of it. */
+    entry: CallOrigin.Mark? = null,
 ) {
     val c = BrainTheme.colors
     val p = CallModel.primary(calls) ?: return
@@ -177,6 +194,29 @@ fun CallScreen(
         CallPhase.HOLD, CallPhase.ENDED -> OrbMode.IDLE
     }
     val visuals = rememberVoiceVisuals(mode, { talk.levels.you }, { talk.levels.them }, haptics = false)
+    // §189.30: haptics at the moments that matter (connected, ended), never per frame
+    val view = LocalView.current
+    var lastPhase by remember { mutableStateOf(phase) }
+    LaunchedEffect(phase) {
+        if (phase != lastPhase) when (phase) {
+            CallPhase.ACTIVE -> view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            CallPhase.ENDED -> view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            else -> {}
+        }
+        lastPhase = phase
+    }
+    // the incoming orb swells at the ring's rhythm (read in the draw phase only: no recomposition)
+    val reduce = rememberReduceMotion()
+    val ring = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(phase == CallPhase.INCOMING, reduce) {
+        ring.floatValue = 0f
+        if (phase != CallPhase.INCOMING || reduce) return@LaunchedEffect
+        val start = System.nanoTime()
+        while (true) withFrameNanos { now -> ring.floatValue = RingPulse.at((now - start) / 1_000_000) }
+    }
+    val enter = rememberEntry(animate = entry != null)
+    var orbCenter by remember { mutableStateOf(Offset.Unspecified) }
+    var avatarCenter by remember { mutableStateOf(Offset.Unspecified) }
 
     Column(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.bg, c.s1, c.bg))).statusBarsPadding().navigationBarsPadding(),
@@ -185,7 +225,11 @@ fun CallScreen(
         Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(c.s2).padding(horizontal = 12.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (recording) DataDotRec()
-            Text(stringResource(if (real) R.string.live_badge_real else R.string.live_badge_stylised), style = BrainType.overline, color = c.t2)
+            Text(stringResource(when {
+                real && metering && !recording -> R.string.live_badge_meter
+                real -> R.string.live_badge_real
+                else -> R.string.live_badge_stylised
+            }), style = BrainType.overline, color = c.t2)
         }
         waiting?.let { w -> Banner(stringResource(R.string.waiting_call, w.title)) {
             SmallAction(stringResource(R.string.answer)) { actions.answer(w.id) }
@@ -212,6 +256,22 @@ fun CallScreen(
             SmallAction(stringResource(R.string.ctl_swap)) { actions.swap(p.id, h.id) }
         } }
         Spacer(Modifier.height(14.dp))
+        if (p.name != null || photoUri != null) Box(
+            Modifier.onGloballyPositioned { avatarCenter = it.boundsInWindow().center }
+                .graphicsLayer {
+                    val t = enter.value
+                    val m = entry?.takeIf { it.kind == CallOrigin.Kind.AVATAR }
+                    if (m != null && avatarCenter.isSpecified) {
+                        translationX = (m.centerX - avatarCenter.x) * (1 - t)
+                        translationY = (m.centerY - avatarCenter.y) * (1 - t)
+                        val s0 = (m.sizePx / 76.dp.toPx()).coerceIn(0.3f, 2f)
+                        scaleX = mix(s0, 1f, t); scaleY = scaleX
+                    } else alpha = t
+                },
+        ) {
+            ContactAvatar(p.name ?: p.number, 76.dp, photoUri = photoUri, halo = true, pulse = { ring.floatValue })
+        }
+        Spacer(Modifier.height(8.dp))
         Text(p.title, style = BrainType.display, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
         if (p.name != null) Text(p.number, style = BrainType.mono, color = c.t3)
         // the Brain's caller card (compact, tap to expand); for an unknown number the online lookup
@@ -257,7 +317,20 @@ fun CallScreen(
             return@Column
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.clip(CircleShape).combinedOrb(onLong = { actions.pill(p.number) })) {
+            Box(Modifier.onGloballyPositioned { orbCenter = it.boundsInWindow().center }
+                .graphicsLayer {
+                    // §189.30: the orb grows out of the keypad's call button, then swells with the ring
+                    val t = enter.value
+                    val m = entry?.takeIf { it.kind == CallOrigin.Kind.BUTTON }
+                    var sc = if (m != null) mix(CallOrigin.startScale(m, 240.dp.toPx()), 1f, t) else mix(0.85f, 1f, t)
+                    if (m != null && orbCenter.isSpecified) {
+                        translationX = (m.centerX - orbCenter.x) * (1 - t)
+                        translationY = (m.centerY - orbCenter.y) * (1 - t)
+                    }
+                    sc *= 1f + 0.06f * ring.floatValue
+                    scaleX = sc; scaleY = sc
+                }
+                .clip(CircleShape).combinedOrb(onLong = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); actions.pill(p.number) })) {
                 VoiceOrb(visuals, size = 240.dp, style = OrbStyle.VoiceMode)
             }
         }
@@ -277,10 +350,9 @@ fun CallScreen(
             }
             Text(stringResource(R.string.reject_with_message), style = BrainType.label, color = c.t2,
                 modifier = Modifier.clip(CircleShape).clickable { replies = !replies }.padding(horizontal = 14.dp, vertical = 8.dp))
-            Row(Modifier.fillMaxWidth().padding(bottom = 30.dp, top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.decline), c.rose) { actions.reject(p.id) }
-                RoundButton(Icons.Rounded.Call, stringResource(R.string.answer), c.aqua) { actions.answer(p.id) }
-            }
+            // §189.30: swipe right to answer, left to decline (TalkBack: two actions)
+            SwipeToAnswer(onAnswer = { actions.answer(p.id) }, onDecline = { actions.reject(p.id) },
+                modifier = Modifier.padding(bottom = 30.dp, top = 8.dp), pulse = { ring.floatValue })
             return@Column
         }
 

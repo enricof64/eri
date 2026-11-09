@@ -53,8 +53,20 @@ class CallRecorderClient(context: Context) {
     private val _state = MutableStateFlow<RecordingState?>(null)
     val state: StateFlow<RecordingState?> = _state.asStateFlow()
 
+    private val _metering = MutableStateFlow(false)
+    /** §189.30: the orb's levels come from the call sources, measured only (nothing recorded). */
+    val metering: StateFlow<Boolean> = _metering.asStateFlow()
+
     private var service: ICallRecorder? = null
     private var pendingStart: (() -> Unit)? = null
+
+    /**
+     * §189.30 opt-in (off by default): during a call, the orb breathes with the real voices through
+     * Shizuku even when not recording. Only levels leave the shell service; no audio is kept.
+     */
+    var meterEnabled: Boolean
+        get() = prefs.getBoolean("meter", false)
+        set(v) { prefs.edit { putBoolean("meter", v) }; if (!v) stopMeter() }
 
     /** The «sperimentale» switch (off by default; device-bound, §182.1). */
     var enabled: Boolean
@@ -80,6 +92,50 @@ class CallRecorderClient(context: Context) {
             _levels.value = null
             _state.value = _state.value?.copy(finished = true, durationMs = durationMs, error = error)
         }
+    }
+
+    private val meterListener = object : IRecorderListener.Stub() {
+        override fun onLevels(you: Float, them: Float) {
+            if (_state.value?.finished != false) _levels.value = TalkLevels(you, them)
+        }
+        override fun onStopped(durationMs: Long, error: String?) {
+            _metering.value = false
+            if (_state.value?.finished != false) _levels.value = null
+        }
+    }
+
+    /**
+     * §189.30: the meter follows the call — on while a call is active and nothing records (a
+     * recording sends its own levels and takes the sources), off otherwise. Idempotent; never
+     * binds the shell when the opt-in is off or Shizuku is not ready.
+     */
+    fun meterFollows(callActive: Boolean) {
+        val want = callActive && meterEnabled && _state.value?.finished != false
+        if (!want) { if (_metering.value) stopMeter(); return }
+        if (_metering.value || meterStarting || !shellReady()) return
+        meterStarting = true
+        val go = {
+            kotlin.concurrent.thread(name = "eri-meter-start") {
+                val ok = runCatching { service?.startMeter(meterListener) }.getOrNull()
+                    ?.let { CaptureMode.of(it) != CaptureMode.FAILED } == true
+                _metering.value = ok
+                meterStarting = false
+            }
+            Unit
+        }
+        if (service != null) go() else {
+            pendingStart = go
+            runCatching { Shizuku.bindUserService(args, connection) }.onFailure { pendingStart = null; meterStarting = false }
+        }
+    }
+
+    @Volatile private var meterStarting = false
+
+    fun stopMeter() {
+        meterStarting = false
+        runCatching { service?.stopMeter() }
+        _metering.value = false
+        if (_state.value?.finished != false) _levels.value = null
     }
 
     init {
@@ -193,6 +249,7 @@ class CallRecorderClient(context: Context) {
     private fun died() {
         service = null
         _levels.value = null
+        _metering.value = false
         _state.value?.takeIf { !it.finished }?.let { _state.value = it.copy(finished = true, error = "recorder process died") }
         refresh()
     }

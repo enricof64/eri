@@ -18764,3 +18764,39 @@ p2.7 (1.0.1434) crashed at launch on the Fold. On SDK 37, `TelecomManager.getPho
 - **Test:** `SafetyTest` fakes the Fold's refusing SIM source (SecurityException «… READ_PHONE_NUMBERS»): the result is an empty list, logged once, no crash.
 
 **Onboarding as in the other apps.** On the first launch without a profile, the onboarding opens, as in ERI Chat, Note and Task. «Indietro» skips it once, since the phone works without a profile, and the ERI page keeps «Collega ERI». The «Usa il profilo di ERI Brain» button (core:onboarding `ImportSharedProfile`) shows only when the ERI Brain it can talk to is installed. A DEBUG ERI Telefono (`….phone.debug`, family debug key) cannot pair with the RELEASE ERI Brain the owner uses: different signature permission. The pair works with the **release** ERI Telefono, which the tag release already builds and signs with the release key (`eri-phone-<version>.apk`, alongside the other four apps).
+
+### 189.30 p2.8: the simulator page, the dialer's own pill, real orb levels, motion (2026-11-09, branch `feat/phone-p28`)
+
+**Simulator page (debug only).** Four fixes from the owner's screenshots:
+
+- **Readable text.** The page set no background and no text colours, so it showed Material's black text on the dark window. It now uses the design system (`BrainTheme` colours, `BrainCard`, `BrainButton`) in both themes.
+- **The account must be enabled first.** Android refuses every scenario («This PhoneAccountHandle is not enabled for this user!») until the person switches on «ERI simulatore» once. The page reads the flag at each resume (`getPhoneAccount`, else «is it call-capable»). While the account is off, it shows a step card (Impostazioni → Account per le chiamate → attiva «ERI simulatore») with a button to that page, and disables the scenarios. On builds that refuse to say whether the account is on, the buttons stay enabled, and the first «not enabled» refusal turns the card on instead of showing a toast.
+- **Why Samsung's screen appears.** Telecom shows every call on the in-call screen of the DEFAULT phone app, whoever created the call. The page says so. «Prova come telefono predefinito» asks for ROLE_DIALER through Android's own dialog.
+- **The way back.** While ERI holds the role, a card stays at the top: «anche le chiamate VERE ora passano da ERI», with «Torna a Samsung» (the system's «App predefinite» page). The rules live in `SimulatorGate` (pure, tested).
+
+**The dialer's own pill (server + ERI Brain + ERI Telefono).**
+
+- **ERI Telefono.** A long press on the orb (keypad, call screen) still starts ERI Brain's trampoline with `EXTRA_ASSIST_PROFILE = "phone"` and the number on screen. It now also gives a haptic.
+- **ERI Brain.** `AssistLaunchActivity` leaves a `PillRequest`. Only known profiles are accepted, the number keeps only dial characters, and the request is valid for 15 s, once. The next pill shown takes it and keeps it until it is hidden. Its turns send `context.profile = "phone"` and `subject_number`. The side key and the widgets find no request, so they get the normal pill.
+- **Server.** `assist/pill_profiles.py` defines a closed profile:
+  - **Server tools:** `ask_brain`, `remember`, `journal_note`, `contact_info`, `task_list`, `task_add`, `calendar_list`, `calendar_free`, `calendar_add`.
+  - **Phone tools:** `call`, `send_sms`, `contacts_search`, `read_notifications`, `calendar_events`, `calendar_create`. The new `start_turn(device_allowed=…)` filters them.
+  - **Context block:** a `[Pill: …]` line, with the number on screen.
+
+  It is a closed `allowed_tools` set (§180: no packs, no per-client offers), so the block stays small and first audio stays fast (§180.7). `profile` and `subject_number` belong to their `context` message: `ws.py` drops them before each update, so a later plain pill on the same connection is normal again. WhatsApp sending has no tool today; the pill can call or text.
+
+**The orb with the real voices, without recording (opt-in).**
+
+- **What it measures.** The Shizuku service gains `startMeter`/`stopMeter`. They open the same call sources as recording (uplink/downlink, else VOICE_CALL) and send only levels, about 16 a second. There is no encoder and no file in that path, so nothing of the call can be kept.
+- **When it runs.** Only during an active call, and only while nothing records (a recording takes the sources and sends its own levels). The default dialer follows Telecom; the secondary dialer follows the system call state.
+- **The switch and the label.** «Orb con le voci vere» in ERI's settings, off by default. The call screen's badge then says «IN CHIAMATA · VOCI VERE · NON REGISTRA». Without Shizuku the waves stay stylised, as before.
+
+**Motion, haptics, halo** (`ui/Motion.kt`; rules in `domain/CallMotion.kt`, tested):
+
+- **Entry.** The call screen is another activity, started by Telecom, so there is no shared composition. Instead, the keypad's call button and the contact avatars record their place on screen (`CallOrigin`), and placing a call arms it. On a spring, the call screen's orb grows out of the call button, and the header avatar flies in from the avatar the call came from. With no origin (an incoming call), the orb scales in. The secondary dialer's live screen scales its orb in too.
+- **Incoming call.** The orb, the avatar's glow and the swipe thumb swell at the ring's rhythm («drin-drin», pause; `RingPulse`). Answering is by swipe: right to answer, left to decline, firing past 60 % of the track. Below that the thumb springs back. Crossing a threshold gives one tick; answering gives CONFIRM and declining REJECT. TalkBack gets «Rispondi» and «Rifiuta» as actions.
+- **Keypad.** A press squeezes the key on a spring and lights it with the orb's lilac, with a lilac ripple; the call orb squeezes too. Haptics: CONFIRM when the call connects, REJECT when it ends, LONG_PRESS on the orb.
+- **Reduce motion.** With «Rimuovi animazioni» (animator scale 0) nothing moves: no pulse, the entry is immediate, the halo stands still and the swipe snaps back.
+- **Photo halo.** Contacts with a photo (lists, favourites, T9 hits, the contact sheet, the call screen through `PhoneLookup`) show it inside a thin ring in the orb's palette (amber → lilac → aqua). The ring uses the theme's accents: the darker light-theme ones meet contrast on white, and the glow is softer in the light theme. The big avatars (sheet, call screen) turn the ring slowly and glow. Contacts without a photo keep their initials.
+
+**Tests.** `SimulatorGateTest`, `CallMotionTest`, `PillRequestTest` (androidApp), `test_pill_profiles.py` (closed set declared, no stray tools, context line, the profile does not outlive its message).

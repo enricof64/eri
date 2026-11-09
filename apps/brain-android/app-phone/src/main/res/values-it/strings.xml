@@ -293,4 +293,12 @@
     <string name="voip_never">Mai</string>
     <string name="sim_diag_title">Diagnostica SIM (debug)</string>
     <string name="sim_diag_run">Leggi le SIM</string>
+    <!-- p2.8 (SPEC §189.30) -->
+    <string name="meter_title">Orb con le voci vere</string>
+    <string name="meter_body">In chiamata l\'orb respira con la tua voce e con la sua, misurate tramite Shizuku. Si legge solo il volume: niente viene registrato né salvato. Spento: onde stilizzate.</string>
+    <string name="meter_needs_shizuku">Serve Shizuku avviato e autorizzato (come per la registrazione).</string>
+    <string name="live_badge_meter">IN CHIAMATA · VOCI VERE · NON REGISTRA</string>
+    <string name="swipe_hint">Scorri a destra per rispondere, a sinistra per rifiutare</string>
+    <string name="swipe_answer">Rispondi</string>
+    <string name="swipe_decline">Rifiuta</string>
 </resources>

@@ -89,6 +89,8 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
             var was = app.callWatch.state.value
             app.callWatch.state.collect { s ->
                 if (s == CallWatch.State.OFFHOOK && was != CallWatch.State.OFFHOOK) pending?.let { _live.value = it }
+                // §189.30: as the secondary dialer, the meter follows the system's call state
+                if (!RoleGate.isDefault(app.context)) app.recorder.meterFollows(s == CallWatch.State.OFFHOOK)
                 if (s == CallWatch.State.IDLE && was != CallWatch.State.IDLE) {
                     app.recorder.stop()
                     _live.value?.let { p -> pending = null; _live.value = null; _ui.update { it.copy(afterCall = p) } }

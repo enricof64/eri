@@ -82,20 +82,6 @@ import java.util.Date
 fun initials(name: String): String =
     name.split(' ').filter { it.isNotBlank() && it[0].isLetter() }.take(2).joinToString("") { it.first().uppercase() }.ifBlank { "#" }
 
-/** The contact's avatar: initials on a soft tint derived from the name (a data colour, never a button colour). */
-@Composable
-fun ContactAvatar(name: String, size: Dp = 44.dp) {
-    val c = BrainTheme.colors
-    val tints = listOf(c.amber, c.lilac, c.aqua)
-    val tint = tints[(name.hashCode() and 0x7fffffff) % tints.size]
-    Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.32f), c.s2)))
-            .border(1.dp, c.line2, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { Text(initials(name), style = if (size >= 56.dp) BrainType.screenTitle else BrainType.label, color = c.t1) }
-}
-
 /** A small mark of how the contact is called when it is not the cellular network. */
 @Composable
 fun ChannelBadge(channel: CallChannel) {
@@ -213,7 +199,7 @@ fun RecentsScreen(
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    ContactAvatar(g.title, 42.dp)
+                    ContactAvatar(g.title, 42.dp, originKey = g.title)
                     Column(Modifier.weight(1f)) {
                         Text(g.title + if (g.count > 1) "  (${g.count})" else "", style = BrainType.body, color = if (missed) c.rose else c.t1,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -278,7 +264,7 @@ fun ContactsScreen(
                         Modifier.fillMaxWidth().clickable { onOpen(ct) }.padding(horizontal = 20.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        ContactAvatar(ct.name, 42.dp)
+                        ContactAvatar(ct.name, 42.dp, photoUri = ct.photoUri, originKey = ct.name)
                         Text(ct.name, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         ChannelBadge(channelOf(ct))
                     }
@@ -314,7 +300,7 @@ fun FavouritesScreen(
                     .combinedClickable(onClick = { onCall(ct) }, onLongClick = { onOpen(ct) }).padding(vertical = 14.dp, horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ContactAvatar(ct.name, 60.dp)
+                ContactAvatar(ct.name, 60.dp, photoUri = ct.photoUri, originKey = ct.name)
                 Text(ct.name.substringBefore(' '), style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(if (ch.isWhatsApp) Icons.AutoMirrored.Rounded.Chat else Icons.Rounded.Call, null,

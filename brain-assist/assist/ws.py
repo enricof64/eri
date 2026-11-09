@@ -25,6 +25,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from . import (__version__, attachments, config, earcons, live_stt, llm, longjob, memory_end, orchestrator, spaces,
                turns, vision, voice_rt)
 from . import share as share_mod
+from . import pill_profiles
 from .history import service as history
 from .auth import (PROXY_SECRET_HEADER, Principal, cross_site, principal_from_headers, proxy_secret,
                    verify_token)
@@ -521,9 +522,13 @@ class Conn:
         async def on_status(s: str) -> None:
             await run.emit({"type": "status", "turn_id": turn_id, "text": s})
 
+        # SPEC §189.30: the dialer's pill — closed server set, phone tools only
+        prof = pill_profiles.of(turn_ctx)
         async with self.sess.lock:
             res = await orchestrator.start_turn(
                 self.p, self.sess, text, turn_ctx, model=model, on_delta=on_delta,
+                allowed_tools=prof.server_tools if prof else None,
+                device_allowed=prof.device_tools if prof else None,
                 on_status=on_status, turn_id=turn_id, t0=t0,
                 extra_timings=_stt_timings(run, stt_ms), image=image,
                 files=files, conversation_id=self.conversation_id, parent_id=parent_id,
@@ -747,7 +752,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
     if t == "ping":
         await conn.send({"type": "pong"})
     elif t == "context":
-        conn.context.update({k: v for k, v in msg.items() if k != "type"})
+        # SPEC §189.30: a pill profile belongs to the context message that names it
+        pill_profiles.merge_context(conn.context, msg)
     elif t == "text":
         cid = str(msg.get("conversation_id") or "")
         if conn.p is not None and turns.seen(cid, turn_id, conn.p.user_id):

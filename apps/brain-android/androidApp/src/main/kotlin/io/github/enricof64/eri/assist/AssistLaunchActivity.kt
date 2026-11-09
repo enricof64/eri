@@ -16,6 +16,10 @@ import io.github.enricof64.eri.MainActivity
 class AssistLaunchActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // SPEC §189.30: ERI Telefono opens the pill with its calls/contacts profile
+        val forPhone = PillRequest.offer(intent?.getStringExtra(PillRequest.EXTRA_PROFILE),
+            intent?.getStringExtra(PillRequest.EXTRA_NUMBER), android.os.SystemClock.elapsedRealtime())
+        if (forPhone) Log.i(BrainVoiceInteractionService.TAG, "widget: pillola con profilo")
         if (BrainVoiceInteractionService.isActive()) {
             Log.i(BrainVoiceInteractionService.TAG, "widget: apro l'Assist")
             BrainVoiceInteractionService.reopen()

@@ -37,6 +37,14 @@ interface ICallRecorder {
      * active recordings, which a normal app cannot.
      */
     String activeVoipApp() = 8;
+    /**
+     * SPEC §189.30: live levels only, for the orb — the same call sources as [start], read and
+     * measured, NEVER written anywhere (there is no file to write to). Refused (-1) while a
+     * recording runs (it already sends levels). Returns the CaptureMode code.
+     */
+    int startMeter(IRecorderListener listener) = 9;
+    /** Oneway: the meter stops (also stopped by [start]/[startVoip] and when the call ends). */
+    oneway void stopMeter() = 10;
     /** Shizuku's reserved transaction: the service process exits. */
     void destroy() = 16777114;
 }

@@ -129,6 +129,14 @@ class InCallActivity : ComponentActivity() {
         var lookup by remember { mutableStateOf<CallerLookup?>(null) }
         val startFailed = stringResource(R.string.recording_failed_start)
         val replies by app.replies.list.collectAsStateWithLifecycle()
+        val metering by app.recorder.metering.collectAsStateWithLifecycle()
+        // §189.30: where the call was started (taken once, for the first call shown)
+        val entry = remember { io.github.enricof64.eri.phone.domain.CallOrigin.take(System.currentTimeMillis()) }
+        val photo by androidx.compose.runtime.produceState<String?>(null, p?.number) {
+            value = p?.number?.takeIf { it.isNotBlank() && !p.emergency }?.let { n ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.provider.photoFor(n) }
+            }
+        }
         fun simsFor(id: String): List<io.github.enricof64.eri.phone.domain.SimUi> {
             val offered = CallsRegistry.accountsFor(id).map { it.id }.toSet()
             val all = app.calls.sims()
@@ -211,6 +219,9 @@ class InCallActivity : ComponentActivity() {
             initialKeypad = keypadOpen,
             onKeypad = { keypadOpen = it },
             replyTexts = replies,
+            metering = metering,
+            photoUri = photo,
+            entry = entry,
         )
     }
 }

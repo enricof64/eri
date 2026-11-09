@@ -26,11 +26,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.phone.data.RoleGate
+import io.github.enricof64.eri.phone.domain.SimulatorGate
+import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.BrainCard
+import io.github.enricof64.eri.ui.components.BrainCardHeader
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
 
 /**
  * G25 (SPEC §189.23): a DEBUG-ONLY call simulator, the idea of AOSP/GrapheneOS Dialer's
@@ -54,9 +70,16 @@ object Sim {
             .setSupportedUriSchemes(listOf(PhoneAccount.SCHEME_TEL)).build())
     }
 
-    fun enabled(ctx: Context): Boolean = runCatching {
-        ctx.getSystemService(TelecomManager::class.java).getPhoneAccount(handle(ctx))?.isEnabled == true
-    }.getOrDefault(false)
+    /**
+     * true/false when Android tells; null when it refuses to (reading an account can need
+     * READ_PHONE_NUMBERS on some builds). Second source: enabled accounts are call-capable.
+     */
+    @SuppressLint("MissingPermission")
+    fun enabledOrNull(ctx: Context): Boolean? {
+        val tm = ctx.getSystemService(TelecomManager::class.java) ?: return null
+        runCatching { tm.getPhoneAccount(handle(ctx)) }.getOrNull()?.let { return it.isEnabled }
+        return runCatching { tm.callCapablePhoneAccounts.contains(handle(ctx)) }.getOrNull()?.takeIf { it }
+    }
 
     fun incoming(ctx: Context, number: String) {
         ctx.getSystemService(TelecomManager::class.java).addNewIncomingCall(handle(ctx),
@@ -132,34 +155,115 @@ class SimConnectionService : ConnectionService() {
 }
 
 class SimulatorActivity : ComponentActivity() {
+    // p2.8 (SPEC §189.30): re-read at every resume — the person comes back from Settings
+    private var enabled by mutableStateOf<Boolean?>(null)
+    private var refused by mutableStateOf(false)
+    private var isDefault by mutableStateOf(false)
+    private var roleAvailable by mutableStateOf(false)
+    private val askRole = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refresh() }
+
+    private fun refresh() {
+        enabled = Sim.enabledOrNull(this)
+        if (enabled == true) refused = false
+        isDefault = RoleGate.isDefault(this)
+        roleAvailable = RoleGate.available(this)
+    }
+
+    override fun onResume() { super.onResume(); refresh() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         runCatching { Sim.register(this) }
+        refresh()
         setContent {
             BrainAppTheme {
-                Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Simulatore chiamate (debug, SPEC §189.23 G25)")
-                    Text(if (Sim.enabled(this@SimulatorActivity)) "Account «ERI simulatore» attivo" else "Attiva «ERI simulatore» in Account per le chiamate")
-                    B("Apri Account per le chiamate") { startActivity(Intent(TelecomManager.ACTION_CHANGE_PHONE_ACCOUNTS)) }
-                    B("Chiamata in arrivo") { Sim.incoming(this@SimulatorActivity, "+15550101") }
-                    B("Seconda chiamata in arrivo (avviso di chiamata)") { Sim.incoming(this@SimulatorActivity, "+15550102") }
-                    B("Chiamata in uscita con toni (;1234#)") { Sim.outgoing(this@SimulatorActivity, "+15550103;1234#", true) }
-                    B("Chiamata in uscita «con quale SIM?»") { Sim.outgoing(this@SimulatorActivity, "+15550104", false) }
-                    B("Chiusura dall'altra parte") { Sim.remoteHangUp() }
-                    B("Arresto anomalo dell'app (prova di sicurezza G1)") { throw RuntimeException("ERI simulator crash test") }
+                val c = BrainTheme.colors
+                val v = SimulatorGate.view(enabled, refused, isDefault, roleAvailable)
+                // explicit background + colours: the page used to inherit Material's black text on the dark window
+                Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Simulatore chiamate", style = BrainType.screenTitle, color = c.t1)
+                    Text("Solo nelle build di prova (SPEC §189.23). Chiamate finte che passano da Android come quelle vere: nessuna SIM, nessun costo.",
+                        style = BrainType.bodySmall, color = c.t2)
+                    if (v.showBackToSamsung) BrainCard {
+                        BrainCardHeader("ERI è il telefono predefinito")
+                        Spacer(Modifier.height(6.dp))
+                        Text("Anche le chiamate VERE ora passano da ERI Telefono. Finita la prova, torna a Samsung: Impostazioni → App predefinite → App telefono → Telefono.",
+                            style = BrainType.bodySmall, color = c.rose)
+                        Spacer(Modifier.height(10.dp))
+                        BrainButton("Torna a Samsung", { runCatching { startActivity(RoleGate.manageDefaultsIntent()) } })
+                    }
+                    if (v.showEnableSteps) BrainCard {
+                        BrainCardHeader("Prima attiva l'account «ERI simulatore»")
+                        Spacer(Modifier.height(6.dp))
+                        listOf(
+                            "1. Tocca «Apri Account per le chiamate» qui sotto",
+                            "2. Su Samsung: «Account per le chiamate» o «Tutti gli account per le chiamate»",
+                            "3. Attiva l'interruttore di «ERI simulatore»",
+                            "4. Torna qui: i pulsanti si accendono da soli",
+                        ).forEach { Text(it, style = BrainType.bodySmall, color = c.t1) }
+                        Spacer(Modifier.height(10.dp))
+                        BrainButton("Apri Account per le chiamate", ::openAccounts)
+                    } else if (enabled == true) {
+                        Text("Account «ERI simulatore» attivo", style = BrainType.meta, color = c.aqua)
+                    }
+                    BrainCard {
+                        BrainCardHeader("Quale schermata vedrai")
+                        Spacer(Modifier.height(6.dp))
+                        Text(if (isDefault) "ERI è il predefinito: le chiamate simulate si aprono sulla schermata di ERI."
+                            else "Android mostra ogni chiamata sulla schermata dell'app telefono PREDEFINITA, chiunque l'abbia creata. Finché il predefinito è Samsung, vedrai la schermata di Samsung.",
+                            style = BrainType.bodySmall, color = c.t2)
+                        if (v.showTryAsDefault) {
+                            Spacer(Modifier.height(10.dp))
+                            BrainButton("Prova come telefono predefinito", {
+                                RoleGate.requestIntent(this@SimulatorActivity)?.let { runCatching { askRole.launch(it) } }
+                            }, filled = false)
+                            Spacer(Modifier.height(4.dp))
+                            Text("Durante la prova anche le chiamate vere arrivano su ERI. Per tornare indietro c'è «Torna a Samsung».",
+                                style = BrainType.meta, color = c.t3)
+                        }
+                    }
+                    BrainCard {
+                        BrainCardHeader("Scenari")
+                        Spacer(Modifier.height(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            B("Chiamata in arrivo", v.scenariosEnabled) { Sim.incoming(this@SimulatorActivity, "+15550101") }
+                            B("Seconda chiamata (avviso di chiamata)", v.scenariosEnabled) { Sim.incoming(this@SimulatorActivity, "+15550102") }
+                            B("In uscita con toni (;1234#)", v.scenariosEnabled) { Sim.outgoing(this@SimulatorActivity, "+15550103;1234#", true) }
+                            B("In uscita «con quale SIM?»", v.scenariosEnabled) { Sim.outgoing(this@SimulatorActivity, "+15550104", false) }
+                            B("Chiusura dall'altra parte", true) { Sim.remoteHangUp() }
+                        }
+                        if (!v.scenariosEnabled) {
+                            Spacer(Modifier.height(6.dp))
+                            Text("Disattivati finché l'account non è attivo.", style = BrainType.meta, color = c.t3)
+                        }
+                    }
+                    BrainCard {
+                        BrainCardHeader("Prova di sicurezza")
+                        Spacer(Modifier.height(10.dp))
+                        B("Arresto anomalo dell'app (G1)", true) { throw RuntimeException(CRASH) }
+                    }
                 }
             }
         }
     }
 
-    @androidx.compose.runtime.Composable
-    private fun B(label: String, onClick: () -> Unit) {
-        OutlinedButton(onClick = {
-            runCatching(onClick).onFailure {
-                if (it is RuntimeException && it.message == "ERI simulator crash test") throw it
-                Toast.makeText(this, it.message ?: it.javaClass.simpleName, Toast.LENGTH_LONG).show()
-            }
-        }) { Text(label) }
+    private fun openAccounts() {
+        runCatching { startActivity(Intent(TelecomManager.ACTION_CHANGE_PHONE_ACCOUNTS)) }
+            .onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) } }
     }
+
+    @Composable
+    private fun B(label: String, enabled: Boolean, onClick: () -> Unit) {
+        BrainButton(label, {
+            runCatching(onClick).onFailure {
+                if (it is RuntimeException && it.message == CRASH) throw it
+                if (SimulatorGate.isNotEnabled(it)) { refused = true; refresh() }
+                else Toast.makeText(this, it.message ?: it.javaClass.simpleName, Toast.LENGTH_LONG).show()
+            }
+        }, filled = false, enabled = enabled, modifier = Modifier.fillMaxWidth())
+    }
+
+    private companion object { const val CRASH = "ERI simulator crash test" }
 }

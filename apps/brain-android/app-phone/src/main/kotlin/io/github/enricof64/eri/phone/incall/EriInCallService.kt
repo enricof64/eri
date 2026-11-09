@@ -149,6 +149,8 @@ class EriInCallService : InCallService() {
     /** The recording follows the call: paused while held (G12), stopped when it ends. */
     private fun recorderFollows(calls: List<CallUi>) {
         val r = phoneContainerOrNull?.recorder ?: return
+        // §189.30: the orb's real levels without recording (opt-in), only on an active call
+        r.meterFollows(CallModel.primary(calls)?.state == CallState.ACTIVE)
         if (calls.none { it.state == CallState.ACTIVE || it.state == CallState.HOLDING }) {
             r.stop()
             // §189.26: Wi-Fi calling back on as soon as the calls are over

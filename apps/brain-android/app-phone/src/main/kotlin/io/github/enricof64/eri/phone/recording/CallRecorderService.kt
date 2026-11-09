@@ -91,6 +91,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
     override fun start(file: ParcelFileDescriptor, listener: IRecorderListener): Int {
         val out = file
         stop()
+        stopMeterNow()
         val opened = open()
         if (opened == null) {
             runCatching { out.close() }
@@ -112,6 +113,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
      */
     override fun startVoip(file: ParcelFileDescriptor, listener: IRecorderListener): Int {
         stop()
+        stopMeterNow()
         val inputs = openVoip()
         if (inputs.isEmpty()) { runCatching { file.close() }; return CaptureMode.FAILED.code }
         running = true; paused = false
@@ -189,6 +191,64 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         worker = null
     }
 
+    @Volatile private var metering = false
+    private var meterWorker: Thread? = null
+
+    override fun startMeter(listener: IRecorderListener): Int {
+        if (running) return CaptureMode.FAILED.code
+        stopMeterNow()
+        val (mode, inputs) = open() ?: return CaptureMode.FAILED.code
+        metering = true
+        meterWorker = thread(name = "eri-call-meter") { meterLoop(mode, inputs, listener) }
+        return mode.code
+    }
+
+    override fun stopMeter() { metering = false }
+
+    private fun stopMeterNow() {
+        metering = false
+        meterWorker?.join(1_000)
+        meterWorker = null
+    }
+
+    /** §189.30: read + measure only. No encoder, no file: nothing of the call is kept. */
+    private fun meterLoop(mode: CaptureMode, inputs: List<AudioRecord>, listener: IRecorderListener) {
+        val frame = RATE / 50
+        val buf = Array(inputs.size) { ShortArray(frame) }
+        var frames = 0L
+        var error: String? = null
+        var youPeak = 0f
+        var themPeak = 0f
+        try {
+            while (metering) {
+                for (k in inputs.indices) {
+                    var got = 0
+                    var idle = 0
+                    while (got < frame && metering) {
+                        val n = inputs[k].read(buf[k], got, frame - got, AudioRecord.READ_NON_BLOCKING)
+                        if (n < 0) throw IllegalStateException("read $n")
+                        if (n == 0) { if (++idle > 400) throw IllegalStateException("no audio for 2 s"); Thread.sleep(5) } else idle = 0
+                        got += n
+                    }
+                }
+                if (!metering) break
+                val you = AudioLevel.of(buf[0], 0, frame, 1)
+                val them = if (mode == CaptureMode.SPLIT && inputs.size > 1) AudioLevel.of(buf[1], 0, frame, 1) else you
+                youPeak = maxOf(youPeak, you); themPeak = maxOf(themPeak, them)
+                if (++frames % 3 == 0L) {
+                    runCatching { listener.onLevels(if (paused) 0f else youPeak, if (paused) 0f else themPeak) }
+                    youPeak = 0f; themPeak = 0f
+                }
+            }
+        } catch (e: Exception) {
+            error = e.message ?: e.javaClass.simpleName
+        } finally {
+            inputs.forEach { runCatching { it.stop() }; it.release() }
+            metering = false
+            runCatching { listener.onStopped(0, error) }
+        }
+    }
+
     /** G12: a held call is not recorded (its audio is the hold tone / silence of the other call). */
     override fun setPaused(pause: Boolean) { paused = pause }
 
@@ -237,6 +297,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
 
     override fun destroy() {
         stop()
+        stopMeterNow()
         exitProcess(0)
     }
 

@@ -99,6 +99,14 @@ sealed class ClientMessage {
          * sono un lavoro del server, non ancora fatto.
          */
         val mode: String? = null,
+        /**
+         * SPEC §189.30: the pill's tool profile, e.g. `phone` when ERI Telefono opened
+         * it (long press on its orb). Belongs to this message only: the server drops it
+         * from the connection's context at the next `context`. Null = the normal pill.
+         */
+        val profile: String? = null,
+        /** SPEC §189.30: the number on the opener's screen (the dialer's keypad, a contact). */
+        @SerialName("subject_number") val subjectNumber: String? = null,
     ) : ClientMessage()
 
     @Serializable @SerialName("audio_start")

@@ -17,6 +17,13 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ripple
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -222,8 +229,12 @@ fun KeypadScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 // v2 (§189.7): video calls; the place is kept so the row never moves
                 SideButton(Icons.Rounded.Videocam, stringResource(R.string.video_soon), enabled = false) {}
-                OrbCallButton(stringResource(R.string.call), enabled = number.isNotEmpty(), onLongClick = onOrbLongPress) {
+                OrbCallButton(stringResource(R.string.call), enabled = number.isNotEmpty(), onLongClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onOrbLongPress()
+                }) {
                     onCall(number, null, CallChannel.CELLULAR)
+                    // §189.30: the in-call orb grows out of this button
+                    io.github.enricof64.eri.phone.domain.CallOrigin.arm(io.github.enricof64.eri.phone.domain.CallOrigin.KEYPAD, System.currentTimeMillis())
                 }
                 SideButton(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.delete), enabled = number.isNotEmpty(),
                     onLongClick = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onNumber("") }) { onNumber(latest.dropLast(1)) }
@@ -297,9 +308,16 @@ private fun DialKey(k: Char, onClick: () -> Unit, onLongClick: (() -> Unit)?, si
         '1' -> " "
         else -> T9.letters(k).uppercase()
     }
+    // §189.30: a press squeezes the key on a spring and lights it with the orb's lilac
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val reduce = rememberReduceMotion()
+    val squeeze by animateFloatAsState(if (pressed && !reduce) 0.9f else 1f, spring(dampingRatio = 0.5f, stiffness = 1_200f), label = "keyPress")
+    val glow by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 40 else 260), label = "keyGlow")
     Column(
-        Modifier.size(size).clip(CircleShape).background(c.s1)
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+        Modifier.size(size).graphicsLayer { scaleX = squeeze; scaleY = squeeze }.clip(CircleShape)
+            .background(Brush.radialGradient(listOf(lerp(c.s1, c.lilac.copy(alpha = 0.55f), glow), c.s1)))
+            .combinedClickable(interactionSource = press, indication = ripple(color = c.lilac), role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = k.toString() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -328,9 +346,14 @@ private fun SideButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 fun OrbCallButton(label: String, enabled: Boolean, size: Dp = 84.dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     // the orb GROWS into the call button when there is a number to call
     val scale by animateFloatAsState(if (enabled) 1f else 0.82f, Motion.soft(), label = "orbCall")
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val squeeze by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.55f, stiffness = 900f), label = "orbPress")
     Box(
-        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape)
-            .combinedClickable(role = Role.Button, onClick = { if (enabled) onClick() }, onLongClick = onLongClick)
+        Modifier.size(size).callOrigin(io.github.enricof64.eri.phone.domain.CallOrigin.KEYPAD, io.github.enricof64.eri.phone.domain.CallOrigin.Kind.BUTTON)
+            .graphicsLayer { scaleX = scale * squeeze; scaleY = scale * squeeze }.clip(CircleShape)
+            .combinedClickable(interactionSource = press, indication = ripple(color = BrainTheme.colors.bg),
+                role = Role.Button, onClick = { if (enabled) onClick() }, onLongClick = onLongClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -371,7 +394,7 @@ private fun HitRow(h: T9Hit, channel: CallChannel, onClick: () -> Unit, onCall: 
         Modifier.fillMaxWidth().clip(CircleShape).combinedClickableCompat(true, onClick).padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ContactAvatar(h.contact.name, 36.dp)
+        ContactAvatar(h.contact.name, 36.dp, photoUri = h.contact.photoUri, originKey = h.contact.name)
         Column(Modifier.weight(1f)) {
             Text(name, style = BrainType.bodySmall, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(number, style = BrainType.mono, color = c.t3, maxLines = 1)
