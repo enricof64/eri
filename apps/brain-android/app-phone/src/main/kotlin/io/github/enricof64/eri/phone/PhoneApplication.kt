@@ -49,7 +49,9 @@ class PhoneContainer(context: Context) {
     val http = brainHttpClient(observer = session::observe)
     val repository = BrainRepository(profiles, http)
     val sections = SectionsRepository(profiles, http)
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** App-wide work (uploads, settings sync): an uncaught error is logged, never a crash (p2.7). */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default +
+        kotlinx.coroutines.CoroutineExceptionHandler { _, e -> android.util.Log.w("EriPhone", "background coroutine failed", e) })
 
     val provider = PhoneProvider(context)
     val calls = PhoneCalls(context, provider)

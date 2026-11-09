@@ -18752,3 +18752,15 @@ After p2.6 the chip was still missing on the owner's Fold. Samsung's dialer show
 
 **Tests:** `SimChipTest` (one SIM is enough, no SIM no chip), `SimSlotsTest` (a deactivated slot listed as off, never picked, label).
 
+
+### 189.29 No platform refusal crashes the app; first-launch onboarding (2026-11-09, branch `fix/phone-security-audit`)
+
+p2.7 (1.0.1434) crashed at launch on the Fold. On SDK 37, `TelecomManager.getPhoneAccount` threw a SecurityException because READ_PHONE_NUMBERS was missing, and the exception escaped the reload coroutine. #186 declared READ_PHONE_NUMBERS and requested it at runtime. This audit makes the whole class of bug harmless:
+
+- **One guard for platform reads** (`Safety.orElse`): a SecurityException or any RuntimeException becomes a fallback value and a log line. It covers the SIM list (`sims()`), the contacts and the call log (`PhoneProvider.contacts/recents`), and WhatsApp's contact row. The other platform reads were already inside `runCatching`: RoleGate, Blocker, CallWatch, the Telecom handles, WifiCallingGuard, ContactsWriter, the SafeCallScreen labels.
+- **Calls:** `PhoneCalls.execute` turns any RuntimeException into «Impossibile avviare la chiamata»; it never crashes.
+- **Emergency fallback:** the system dialer first, then Telecom. Each attempt is guarded; if both are refused, it logs the error.
+- **Coroutines:** every PhoneViewModel coroutine and the T9 pipeline run under a `CoroutineExceptionHandler`, which logs and degrades the screen (it shows what it has). The container's background scope has one too.
+- **Test:** `SafetyTest` fakes the Fold's refusing SIM source (SecurityException «… READ_PHONE_NUMBERS»): the result is an empty list, logged once, no crash.
+
+**Onboarding as in the other apps.** On the first launch without a profile, the onboarding opens, as in ERI Chat, Note and Task. «Indietro» skips it once, since the phone works without a profile, and the ERI page keeps «Collega ERI». The «Usa il profilo di ERI Brain» button (core:onboarding `ImportSharedProfile`) shows only when the ERI Brain it can talk to is installed. A DEBUG ERI Telefono (`….phone.debug`, family debug key) cannot pair with the RELEASE ERI Brain the owner uses: different signature permission. The pair works with the **release** ERI Telefono, which the tag release already builds and signs with the release key (`eri-phone-<version>.apk`, alongside the other four apps).

@@ -25,7 +25,10 @@ class PhoneProvider(context: Context) {
         app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     /** Every contact with at least one number, starred flag included. */
-    fun contacts(): List<PhoneContact> {
+    fun contacts(): List<PhoneContact> = io.github.enricof64.eri.phone.domain.Safety.orElse(emptyList(),
+        { android.util.Log.w("EriPhone", "contacts refused", it) }) { contactsUnsafe() }
+
+    private fun contactsUnsafe(): List<PhoneContact> {
         if (!has(Manifest.permission.READ_CONTACTS)) return emptyList()
         val byId = LinkedHashMap<Long, PhoneContact>()
         resolver.query(
@@ -48,7 +51,10 @@ class PhoneProvider(context: Context) {
         return byId.values.toList()
     }
 
-    fun recents(limit: Int = 300): List<RecentCall> {
+    fun recents(limit: Int = 300): List<RecentCall> = io.github.enricof64.eri.phone.domain.Safety.orElse(emptyList(),
+        { android.util.Log.w("EriPhone", "call log refused", it) }) { recentsUnsafe(limit) }
+
+    private fun recentsUnsafe(limit: Int): List<RecentCall> {
         if (!has(Manifest.permission.READ_CALL_LOG)) return emptyList()
         val out = ArrayList<RecentCall>()
         resolver.query(
@@ -131,7 +137,10 @@ class PhoneProvider(context: Context) {
      * (`…voip.call`) instead of hard-coding one, since WhatsApp Business uses
      * its own prefix. Null without the permission or if WhatsApp did not sync it.
      */
-    fun whatsAppVoipRow(pkg: String, number: String): Long? {
+    fun whatsAppVoipRow(pkg: String, number: String): Long? =
+        io.github.enricof64.eri.phone.domain.Safety.orElse(null) { voipRowUnsafe(pkg, number) }
+
+    private fun voipRowUnsafe(pkg: String, number: String): Long? {
         if (!has(Manifest.permission.READ_CONTACTS)) return null
         val key = PhoneNumbers.matchKey(number) ?: return null
         resolver.query(
