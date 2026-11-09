@@ -46,9 +46,8 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
 
     /** Call-capable SIMs (READ_PHONE_STATE); empty without the permission or with one SIM's worth of info. */
     @SuppressLint("MissingPermission") // checked
-    fun sims(): List<SimUi> = runCatching { simSources().merged }.getOrElse {
-        android.util.Log.w("EriSim", "SIM list failed", it); emptyList()
-    }
+    fun sims(): List<SimUi> = io.github.enricof64.eri.phone.domain.Safety.orElse(emptyList(),
+        { android.util.Log.w("EriSim", "SIM list refused", it) }) { simSources().merged }
 
     /**
      * The SIMs, from every source Android offers (§189.28): a deactivated or emergency-only SIM
@@ -183,6 +182,9 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
         Log.w(TAG, "no app for ${action::class.simpleName}", e); Outcome.Failed("no_app")
     } catch (e: SecurityException) {
         Log.w(TAG, "call refused", e); Outcome.Failed("permission")
+    } catch (e: RuntimeException) {
+        // anything else the platform throws (IllegalArgument, UnsupportedOperation…): a message, not a crash
+        Log.w(TAG, "call failed", e); Outcome.Failed("error")
     }
 
     /** Long press on 1: the voicemail of the (default) SIM, through Telecom. */
@@ -205,11 +207,9 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
             val ok = runCatching { telecom.placeCall(tel(a.number), Bundle()) }.isSuccess
             if (ok) return
         }
-        try {
-            start(Intent(Intent.ACTION_DIAL, tel(a.number)))
-        } catch (e: ActivityNotFoundException) {
-            telecom.placeCall(tel(a.number), Bundle())
-        }
+        // the system dialer pre-filled; failing that, Telecom directly — each attempt guarded, never a crash
+        if (runCatching { start(Intent(Intent.ACTION_DIAL, tel(a.number))) }.isSuccess) return
+        runCatching { telecom.placeCall(tel(a.number), Bundle()) }.onFailure { Log.e(TAG, "emergency: both paths refused", it) }
     }
 
     private fun tel(number: String): Uri = Uri.fromParts("tel", number, null)

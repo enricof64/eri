@@ -45,6 +45,17 @@ data class PhoneUi(
 
 class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     private val _ui = MutableStateFlow(PhoneUi())
+
+    /**
+     * Every coroutine of this ViewModel runs under this handler (p2.7: a SecurityException in the
+     * reload coroutine crashed the app at launch). An uncaught error is logged and the screen
+     * degrades — shows what it has — instead of the process dying.
+     */
+    private val guard = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        android.util.Log.w("EriPhone", "coroutine failed, degrading", e)
+        _ui.update { it.copy(loaded = true) }
+    }
+    private val safeScope = kotlinx.coroutines.CoroutineScope(viewModelScope.coroutineContext + guard)
     val ui: StateFlow<PhoneUi> = _ui.asStateFlow()
     val channels = app.channels.choices
 
@@ -64,7 +75,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     // T9 off the main thread (SPEC §189.12): declared before init, which starts it. Every
     // property of this class is declared above the init block (InitOrderTest checks it):
     // Kotlin initialises in source order, so a later one is still null when init runs.
-    private val t9 = T9Search(viewModelScope)
+    private val t9 = T9Search(safeScope)
     /** §189.26: the Wi-Fi question waiting for the person (number, outgoing, handle). */
     data class WifiPrompt(val number: String, val outgoing: Boolean, val handle: android.telecom.PhoneAccountHandle?, val canSwitch: Boolean)
     private val _wifiPrompt = MutableStateFlow<WifiPrompt?>(null)
@@ -74,7 +85,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     init {
         app.callWatch.start()
         app.recorder.refresh()
-        viewModelScope.launch {
+        safeScope.launch {
             var was = app.callWatch.state.value
             app.callWatch.state.collect { s ->
                 if (s == CallWatch.State.OFFHOOK && was != CallWatch.State.OFFHOOK) pending?.let { _live.value = it }
@@ -85,7 +96,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
                 was = s
             }
         }
-        viewModelScope.launch {
+        safeScope.launch {
             app.messages.collect { m -> _ui.update { it.copy(message = m) } }
         }
         t9.start()
@@ -115,7 +126,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
 
     fun addContactIntent(number: String) = app.provider.addContactIntent(number)
 
-    fun markMissedSeen() { viewModelScope.launch(Dispatchers.IO) { app.provider.markMissedSeen() } }
+    fun markMissedSeen() { safeScope.launch(Dispatchers.IO) { app.provider.markMissedSeen() } }
 
     fun voicemail(): PhoneCalls.Outcome = app.calls.voicemail()
 
@@ -133,7 +144,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     /** «Registra»: straight away, or — on Wi-Fi calling — ask to move the call to cellular (or say it cannot). */
     fun requestRecord(number: String, outgoing: Boolean, onWifi: Boolean, handle: android.telecom.PhoneAccountHandle?) {
         if (!onWifi) { startRecording(number, outgoing); return }
-        viewModelScope.launch(Dispatchers.IO) {
+        safeScope.launch(Dispatchers.IO) {
             val can = app.wifiGuard.canSwitch(app.wifiGuard.subFor(handle))
             _wifiPrompt.value = WifiPrompt(number, outgoing, handle, can)
         }
@@ -145,7 +156,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun switchToCellularAndRecord(isOnWifi: () -> Boolean) {
         val p = _wifiPrompt.value ?: return
         _wifiPrompt.value = null
-        viewModelScope.launch(Dispatchers.IO) {
+        safeScope.launch(Dispatchers.IO) {
             if (!app.wifiGuard.switchOff(app.wifiGuard.subFor(p.handle))) { _ui.update { it.copy(message = "wifi_switch_failed") }; return@launch }
             var waited = 0
             while (isOnWifi() && waited < 12_000) { kotlinx.coroutines.delay(500); waited += 500 }
@@ -163,7 +174,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun closeLive() { _live.value = null }
 
     fun reload() {
-        viewModelScope.launch {
+        safeScope.launch {
             val (c, r) = withContext(Dispatchers.IO) { app.provider.contacts() to app.provider.recents() }
             if (c != _ui.value.contacts || !t9.hasIndex) t9.index(c)
             sims.value = withContext(Dispatchers.IO) { app.calls.sims() }
@@ -203,7 +214,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
         // §189.26: a call the auto-record rule will record goes out on cellular, if the person allowed switching
         if (action is DialAction.Cellular && !action.prefillOnly && app.wifiGuard.autoSwitch && app.recorder.enabled &&
             io.github.enricof64.eri.phone.domain.AutoRecord.should(app.autoRecord.mode.value, number, app.provider.isContact(number), false, app.autoRecord.chosen.value)) {
-            viewModelScope.launch(Dispatchers.IO) {
+            safeScope.launch(Dispatchers.IO) {
                 val sub = app.wifiGuard.subFor(app.calls.handles().firstOrNull { it.id == simId })
                 if (io.github.enricof64.eri.phone.domain.WifiRecord.switchBeforeCall(true, true, app.recorder.wifiCalling(sub))) {
                     app.wifiGuard.switchOff(sub)
@@ -225,7 +236,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun brainFor(number: String) {
         val key = PhoneNumbers.matchKey(number) ?: return
         if (!asked.add(key)) return
-        viewModelScope.launch {
+        safeScope.launch {
             val api = app.brain() ?: return@launch
             val info = runCatching { api.caller(number, timeoutMs = 4_000) }.getOrNull() ?: return@launch
             _ui.update { it.copy(brain = it.brain + (key to info)) }
@@ -241,7 +252,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     enum class AfterAction { REMEMBER, TASK, CONTACT_NOTE }
 
     fun afterCall(p: PlacedCall, note: String, action: AfterAction, done: (Boolean) -> Unit) {
-        viewModelScope.launch {
+        safeScope.launch {
             val ok = runCatching {
                 val api = app.brain() ?: error("no profile")
                 val who = p.name ?: p.number
