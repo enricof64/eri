@@ -7,8 +7,12 @@ package io.github.enricof64.eri.phone.domain
  * The owner's pain with ShizuCallRecorder was its floating button on every call.
  */
 
-/** What ERI offers for a given app's VoIP call. */
-enum class VoipPref(val wire: String) { ASK("ask"), ALWAYS("always"), NEVER("never");
+/**
+ * What ERI offers for a given app's VoIP call. Owner's choice (09/11, option A): VoIP calls are
+ * recorded ONLY when he taps «Registra» in the quiet notification — no «always» for VoIP.
+ * (Automatic rules stay for cellular calls, per contact, §189.21.)
+ */
+enum class VoipPref(val wire: String) { ASK("ask"), NEVER("never");
     companion object { fun of(s: String?) = entries.firstOrNull { it.wire == s } ?: ASK }
 }
 
@@ -36,18 +40,18 @@ object VoipPolicy {
         pkg == ownPackage || pkg.startsWith("com.android.") || pkg.startsWith("com.samsung.android.") || pkg.startsWith("com.google.android.dialer")
 
     /**
-     * What to do when [pkg] starts a VoIP call: NEVER = nothing; ALWAYS = start recording at
-     * once (Shizuku ready); ASK = the quiet «Registra» notification. An unknown app defaults to
-     * NEVER unless the person set it to ask/always.
+     * What to do when [pkg] starts a VoIP call: NEVER = nothing; ASK = the quiet «Registra»
+     * notification (never recording by itself). An unknown app defaults to NEVER unless the
+     * person set it to ask.
      */
-    enum class Action { NOTHING, RECORD_NOW, OFFER }
+    enum class Action { NOTHING, OFFER }
 
     fun onCall(pkg: String, ownPackage: String, prefs: Map<String, String>, shizukuReady: Boolean): Action {
         if (ignored(pkg, ownPackage)) return Action.NOTHING
         val pref = prefs[pkg]?.let { VoipPref.of(it) } ?: if (VoipApps.known(pkg)) VoipPref.ASK else VoipPref.NEVER
+        // [shizukuReady] only decides what the offer says («Registra» or «avvia Shizuku»)
         return when (pref) {
             VoipPref.NEVER -> Action.NOTHING
-            VoipPref.ALWAYS -> if (shizukuReady) Action.RECORD_NOW else Action.OFFER // offer shows the Shizuku hint
             VoipPref.ASK -> Action.OFFER
         }
     }

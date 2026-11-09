@@ -286,6 +286,7 @@
     <string name="voip_body">When a call starts in Teams, WhatsApp, Meet, Signal… ERI shows a quiet «Registra» notification, never an overlay. Recording goes through Shizuku. Off by default.</string>
     <string name="voip_apps">Per app</string>
     <string name="voip_ask">Ask</string>
-    <string name="voip_always">Always</string>
     <string name="voip_never">Never</string>
+    <string name="sim_diag_title">SIM diagnostics (debug)</string>
+    <string name="sim_diag_run">Read the SIMs</string>
 </resources>

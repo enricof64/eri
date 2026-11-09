@@ -29,11 +29,11 @@ class VoipTest {
         assertEquals(VoipPolicy.Action.OFFER, VoipPolicy.onCall("com.random.app", own, mapOf("com.random.app" to "ask"), true))
         // never
         assertEquals(VoipPolicy.Action.NOTHING, VoipPolicy.onCall("com.whatsapp", own, mapOf("com.whatsapp" to "never"), true))
-        // always: record now when Shizuku is ready, else offer (which shows the hint)
-        assertEquals(VoipPolicy.Action.RECORD_NOW, VoipPolicy.onCall("com.microsoft.teams", own, mapOf("com.microsoft.teams" to "always"), true))
-        assertEquals(VoipPolicy.Action.OFFER, VoipPolicy.onCall("com.microsoft.teams", own, mapOf("com.microsoft.teams" to "always"), shizukuReady = false))
-        // the system dialer never, even set to always
-        assertEquals(VoipPolicy.Action.NOTHING, VoipPolicy.onCall("com.android.phone", own, mapOf("com.android.phone" to "always"), true))
+        // option A: never records by itself — a stale «always» is read as ask, Shizuku or not
+        assertEquals(VoipPolicy.Action.OFFER, VoipPolicy.onCall("com.microsoft.teams", own, mapOf("com.microsoft.teams" to "always"), true))
+        assertEquals(VoipPolicy.Action.OFFER, VoipPolicy.onCall("com.microsoft.teams", own, emptyMap(), shizukuReady = false))
+        // the system dialer never, whatever is stored
+        assertEquals(VoipPolicy.Action.NOTHING, VoipPolicy.onCall("com.android.phone", own, mapOf("com.android.phone" to "ask"), true))
     }
 
     @Test fun detection() {

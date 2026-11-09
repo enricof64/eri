@@ -290,6 +290,7 @@
     <string name="voip_body">Quando parte una chiamata in Teams, WhatsApp, Meet, Signal… ERI mostra una notifica silenziosa «Registra», mai un riquadro sopra lo schermo. La registrazione passa da Shizuku. Spento di default.</string>
     <string name="voip_apps">Per app</string>
     <string name="voip_ask">Chiedi</string>
-    <string name="voip_always">Sempre</string>
     <string name="voip_never">Mai</string>
+    <string name="sim_diag_title">Diagnostica SIM (debug)</string>
+    <string name="sim_diag_run">Leggi le SIM</string>
 </resources>

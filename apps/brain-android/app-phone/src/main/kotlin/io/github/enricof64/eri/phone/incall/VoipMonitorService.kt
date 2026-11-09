@@ -66,10 +66,6 @@ class VoipMonitorService : Service() {
         offered = pkg
         when (VoipPolicy.onCall(pkg, own, app.voipPrefs.map.value, shizuku)) {
             VoipPolicy.Action.NOTHING -> Unit
-            VoipPolicy.Action.RECORD_NOW -> app.recorder.startVoip(pkg) { mode ->
-                if (mode == io.github.enricof64.eri.phone.domain.CaptureMode.FAILED) CallNotifications.voipOffer(this, pkg, shizuku = true, failed = true)
-                else CallNotifications.voipRecording(this, pkg)
-            }
             VoipPolicy.Action.OFFER -> CallNotifications.voipOffer(this, pkg, shizuku = shizuku, failed = false)
         }
     }

@@ -560,7 +560,7 @@ private fun EriScreen(
                         Text(label, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
                         val prefs = io.github.enricof64.eri.phone.domain.VoipPref.entries
                         io.github.enricof64.eri.ui.components.BrainSegmented(
-                            listOf(stringResource(R.string.voip_ask), stringResource(R.string.voip_always), stringResource(R.string.voip_never)),
+                            listOf(stringResource(R.string.voip_ask), stringResource(R.string.voip_never)),
                             prefs.indexOf(pref), { app.voipPrefs.set(pkg, prefs[it]) }, modifier = Modifier.width(200.dp))
                     }
                 }
@@ -572,6 +572,19 @@ private fun EriScreen(
             Text(stringResource(R.string.eri_preview_body), style = BrainType.bodySmall, color = c.t2)
             Spacer(Modifier.height(10.dp))
             BrainButton(stringResource(R.string.preview_incall), onPreview, filled = false)
+        }
+        if (BuildConfig.DEBUG) BrainCard {
+            // §189.28: what each Android SIM source returns (ids masked) — for a screenshot when the chip misbehaves
+            var diag by remember { mutableStateOf<List<String>?>(null) }
+            BrainCardHeader(stringResource(R.string.sim_diag_title))
+            Spacer(Modifier.height(8.dp))
+            BrainButton(stringResource(R.string.sim_diag_run), {
+                diag = runCatching { app.calls.simSources().log }.getOrElse { listOf("error: ${it.message}") }
+            }, filled = false)
+            diag?.let { lines ->
+                Spacer(Modifier.height(8.dp))
+                Text(lines.joinToString("\n"), style = BrainType.mono, color = c.t2)
+            }
         }
         if (BuildConfig.DEBUG) BrainCard {
             // G25: the debug-only call simulator (src/debug)
