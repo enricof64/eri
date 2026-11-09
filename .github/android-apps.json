@@ -82,6 +82,6 @@
     ],
     "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":app-phone:testDebugUnitTest"],
     "lint": [":app-phone:lintDebug", ":core:onboarding:lintDebug", ":core:designsystem:lintDebug", ":core:model:lintDebug", ":core:network:lintDebug"],
-    "release": false
+    "release": true
   }
 ]

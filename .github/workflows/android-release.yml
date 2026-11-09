@@ -10,6 +10,7 @@
 #   eri-chat-<versionName>.apk    (:app-chat)
 #   eri-note-<versionName>.apk    (:app-notes)
 #   eri-task-<versionName>.apk    (:app-tasks)
+#   eri-phone-<versionName>.apk   (:app-phone, ERI Telefono)
 #   SHA256SUMS
 #   mapping-<app>-<versionName>.txt  (R8 mapping of each APK, for retrace)
 #
@@ -273,7 +274,7 @@ jobs:
           {
             echo "Android apps **$NOME** (versionCode $CODICE), built from \`${GITHUB_SHA:0:7}\`."
             echo
-            echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL once per app, with *Filter APKs by regular expression* set to \`^eri-brain-\`, \`^eri-chat-\`, \`^eri-note-\` or \`^eri-task-\`."
+            echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL once per app, with *Filter APKs by regular expression* set to \`^eri-brain-\`, \`^eri-chat-\`, \`^eri-note-\`, \`^eri-task-\` or \`^eri-phone-\`."
             echo
             echo "Check the downloads against \`SHA256SUMS\`. All four APKs are signed with the same release certificate."
             echo
