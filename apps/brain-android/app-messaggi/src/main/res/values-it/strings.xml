@@ -11,4 +11,14 @@
     <string name="back">Indietro</string>
     <string name="send">Invia</string>
     <string name="message_hint">Messaggio</string>
+    <string name="syncing">Sincronizzazione…</string>
+    <string name="category_all">Tutte</string>
+    <string name="categories_open">Categorie</string>
+    <string name="search_placeholder">Cerca</string>
+    <string name="media_photo">📷 Foto</string>
+    <string name="media_video">🎥 Video</string>
+    <string name="media_voice">🎤 Vocale</string>
+    <string name="media_file">📎 File</string>
+    <string name="edited_suffix">(modificato)</string>
+    <string name="select_chat_hint">Seleziona una chat</string>
 </resources>

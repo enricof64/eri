@@ -12,4 +12,14 @@
     <string name="back">Back</string>
     <string name="send">Send</string>
     <string name="message_hint">Message</string>
+    <string name="syncing">Syncing…</string>
+    <string name="category_all">All</string>
+    <string name="categories_open">Categories</string>
+    <string name="search_placeholder">Search</string>
+    <string name="media_photo">📷 Photo</string>
+    <string name="media_video">🎥 Video</string>
+    <string name="media_voice">🎤 Voice note</string>
+    <string name="media_file">📎 File</string>
+    <string name="edited_suffix">(edited)</string>
+    <string name="select_chat_hint">Select a chat</string>
 </resources>

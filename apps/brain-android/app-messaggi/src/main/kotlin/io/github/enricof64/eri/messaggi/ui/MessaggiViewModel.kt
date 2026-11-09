@@ -17,7 +17,9 @@ data class LoginUi(val loading: Boolean = false, val error: String? = null)
 class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     val signInState = app.engine.signIn
     val rooms: StateFlow<List<ChatRoom>> = app.engine.rooms
+    val categories: StateFlow<List<String>> = app.engine.categories
     val syncError = app.engine.syncError
+    val hasSyncedOnce: StateFlow<Boolean> = app.engine.hasSyncedOnce
 
     private val _login = MutableStateFlow(LoginUi())
     val login: StateFlow<LoginUi> = _login.asStateFlow()

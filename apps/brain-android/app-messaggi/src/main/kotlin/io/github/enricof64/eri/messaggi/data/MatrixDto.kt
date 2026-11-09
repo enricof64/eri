@@ -69,7 +69,12 @@ data class MatrixEvent(
     @SerialName("origin_server_ts") val originServerTs: Long = 0,
     @SerialName("state_key") val stateKey: String? = null,
     val content: JsonObject = JsonObject(emptyMap()),
+    /** Top-level `redacts` (room version <= 10); version 11+ moved it into [content]. */
+    val redacts: String? = null,
 )
+
+/** This event's redaction target under either convention (room version <=10 vs >=11). */
+val MatrixEvent.redactedEventId: String? get() = redacts ?: content.str("redacts")
 
 /** `GET /rooms/{id}/messages?dir=b` reply, used to back-fill older history. */
 @Serializable
@@ -94,3 +99,12 @@ data class MatrixError(val errcode: String? = null, val error: String? = null)
 fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 fun JsonElement.asObjectOrNull(): JsonObject? = this as? JsonObject
+
+/** `m.relates_to.rel_type`, e.g. `"m.replace"` for an edit. */
+fun JsonObject.relType(): String? = obj("m.relates_to")?.str("rel_type")
+
+/** `m.relates_to.event_id`: for an edit, the id of the original event this one replaces. */
+fun JsonObject.relatesToEventId(): String? = obj("m.relates_to")?.str("event_id")
+
+/** `m.new_content`: the replacement content of an `m.replace` edit. */
+fun JsonObject.newContent(): JsonObject? = obj("m.new_content")

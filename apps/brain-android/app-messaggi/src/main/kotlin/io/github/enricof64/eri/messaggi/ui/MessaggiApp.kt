@@ -1,27 +1,54 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.messaggi.BuildConfig
 import io.github.enricof64.eri.messaggi.MessaggiContainer
+import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.SignInState
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.ui.theme.BrainTheme
 
-/** Root navigation: sign-in → chat list → conversation. State-based, like the other ERI apps
- * (no Navigation library — see PhoneApp.kt / Tab for the same pattern). */
+/** Below this width there is no room for a permanent category rail + list + conversation side by
+ * side (Fold cover screen, a phone in portrait): standard Material medium-width-class cutoff. */
+private val WIDE_LAYOUT_BREAKPOINT = 600.dp
+
+/** Root navigation: sign-in → chat list (+ category panel) → conversation. State-based, like the
+ * other ERI apps (no Navigation library — see PhoneApp.kt / Tab for the same pattern).
+ *
+ * Adaptive to the available width (Fold-friendly without pulling in a new dependency): wide
+ * (book-open Fold, tablet) shows the category rail, the chat list and an open conversation side
+ * by side (list-detail); narrow (Fold cover screen, a phone) keeps the original one-pane
+ * push-navigation, with the categories as a horizontal chip row instead of a rail. */
 @Composable
 fun MessaggiApp(app: MessaggiContainer) {
     val vm = viewModel(key = "messaggi") { MessaggiViewModel(app) }
     val signIn by vm.signInState.collectAsStateWithLifecycle()
     val login by vm.login.collectAsStateWithLifecycle()
     val rooms by vm.rooms.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     val syncError by vm.syncError.collectAsStateWithLifecycle()
-    var openRoom by rememberSaveable { mutableStateOf<String?>(null) }
+    val hasSyncedOnce by vm.hasSyncedOnce.collectAsStateWithLifecycle()
+    var openRoomId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
 
     when (signIn) {
         SignInState.SignedOut, SignInState.Expired -> {
@@ -33,11 +60,62 @@ fun MessaggiApp(app: MessaggiContainer) {
             )
         }
         SignInState.SignedIn -> {
-            val room = rooms.firstOrNull { it.roomId == openRoom }
-            if (room == null) {
-                ChatListScreen(rooms = rooms, syncError = syncError, onOpen = { openRoom = it.roomId }, onSignOut = vm::signOut)
+            val openRoom = rooms.firstOrNull { it.roomId == openRoomId }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                if (maxWidth >= WIDE_LAYOUT_BREAKPOINT) {
+                    WideLayout(
+                        app = app, rooms = rooms, categories = categories, selectedCategory = selectedCategory,
+                        onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
+                        openRoom = openRoom, onOpen = { openRoomId = it.roomId }, onCloseConversation = { openRoomId = null },
+                        onSignOut = vm::signOut,
+                    )
+                } else if (openRoom == null) {
+                    ChatListScreen(
+                        rooms = rooms, categories = categories, selectedCategory = selectedCategory,
+                        onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
+                        showCategoryChips = true, onOpen = { openRoomId = it.roomId }, onSignOut = vm::signOut,
+                    )
+                } else {
+                    ConversationHost(app, openRoom, onBack = { openRoomId = null })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WideLayout(
+    app: MessaggiContainer,
+    rooms: List<ChatRoom>,
+    categories: List<String>,
+    selectedCategory: String?,
+    onSelectCategory: (String?) -> Unit,
+    syncError: String?,
+    hasSyncedOnce: Boolean,
+    openRoom: ChatRoom?,
+    onOpen: (ChatRoom) -> Unit,
+    onCloseConversation: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    Row(Modifier.fillMaxSize()) {
+        CategoryList(
+            categories = categories, selected = selectedCategory, onSelect = onSelectCategory,
+            modifier = Modifier.width(140.dp).fillMaxHeight(),
+        )
+        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        ChatListScreen(
+            rooms = rooms, categories = categories, selectedCategory = selectedCategory,
+            onSelectCategory = onSelectCategory, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
+            showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut,
+            modifier = Modifier.width(360.dp).fillMaxHeight(),
+        )
+        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+            if (openRoom != null) {
+                ConversationHost(app, openRoom, onBack = onCloseConversation)
             } else {
-                ConversationHost(app, room, onBack = { openRoom = null })
+                Text(stringResource(R.string.select_chat_hint), color = c.t3, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

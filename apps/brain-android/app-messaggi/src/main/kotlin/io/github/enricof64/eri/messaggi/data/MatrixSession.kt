@@ -28,6 +28,10 @@ class MatrixSession(private val kv: KeyValueStorage, private val secrets: Secret
         kv.putString(KEY_USER_ID, login.userId)
         kv.putString(KEY_DEVICE_ID, login.deviceId)
         secrets.put(KEY_TOKEN, login.accessToken)
+        // A fresh login must start from a full sync: a `since` token left over from a previous
+        // sign-in on this device would otherwise make the very first sync incremental against a
+        // brand-new, empty in-memory accumulator — see MatrixSyncEngine.start().
+        kv.putString(KEY_SINCE, null)
     }
 
     fun clear() {
