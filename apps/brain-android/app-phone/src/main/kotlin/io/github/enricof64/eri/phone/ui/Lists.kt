@@ -142,6 +142,9 @@ fun RecentsScreen(
     /** Rows swiped away and waiting for the undo snackbar to go. */
     hidden: Set<Long> = emptySet(),
     onSwipeDelete: (List<Long>) -> Unit = {},
+    /** Blocking (default dialer only, BlockedNumberContract): null = not available. */
+    blocked: ((String) -> Boolean)? = null,
+    onBlock: (String, Boolean) -> Unit = { _, _ -> },
     now: Long = System.currentTimeMillis(),
 ) {
     if (!granted) return PermissionEmpty(stringResource(R.string.perm_call_log), onGrant)
@@ -197,6 +200,11 @@ fun RecentsScreen(
                     if (g.first.name == null) DropdownMenuItem(text = { Text(stringResource(R.string.add_contact)) },
                         onClick = { menu = false; onAddContact(g.first.number) })
                     DropdownMenuItem(text = { Text(stringResource(R.string.details)) }, onClick = { menu = false; onOpen(g.first) })
+                    blocked?.let { isB ->
+                        val b = isB(g.first.number)
+                        DropdownMenuItem(text = { Text(stringResource(if (b) R.string.unblock else R.string.block)) },
+                            onClick = { menu = false; onBlock(g.first.number, !b) })
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth().combinedClickable(onClick = { onCall(g.first) }, onLongClick = { menu = true })

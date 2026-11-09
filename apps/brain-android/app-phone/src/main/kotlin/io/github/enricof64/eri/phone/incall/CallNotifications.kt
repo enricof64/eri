@@ -30,10 +30,9 @@ object CallNotifications {
     const val CH_INCOMING = "calls_incoming"
     const val CH_ONGOING = "calls_ongoing"
     const val CH_MISSED = "calls_missed"
-    const val CH_SCREENING = "calls_screening"
     private const val ID_CALL = 4101
     private const val ID_MISSED = 4102
-    const val ID_SCREENING = 4103
+    private const val ID_RECORDING = 4104
 
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -43,9 +42,6 @@ object CallNotifications {
             },
             NotificationChannel(CH_ONGOING, context.getString(R.string.ch_ongoing), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(CH_MISSED, context.getString(R.string.ch_missed), NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(CH_SCREENING, context.getString(R.string.ch_screening), NotificationManager.IMPORTANCE_HIGH).apply {
-                setSound(null, null)
-            },
         ))
     }
 
@@ -58,6 +54,13 @@ object CallNotifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** «Rispondi» opens the screen directly (an activity PendingIntent: no notification trampoline). */
+    private fun answer(context: Context, id: String): PendingIntent = PendingIntent.getActivity(
+        context, 14, Intent(context, InCallActivity::class.java).setAction(InCallActivity.ACTION_ANSWER).putExtra(CallActionReceiver.EXTRA_ID, id)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     private fun action(context: Context, what: String, id: String, req: Int): PendingIntent = PendingIntent.getBroadcast(
         context, req, Intent(context, CallActionReceiver::class.java).setAction(what).putExtra(CallActionReceiver.EXTRA_ID, id),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -65,7 +68,7 @@ object CallNotifications {
 
     /** The notification follows the call on screen; none when there is no call. */
     @SuppressLint("MissingPermission") // can()
-    fun update(context: Context, calls: List<CallUi>) {
+    fun update(context: Context, calls: List<CallUi>, recording: Boolean = false) {
         val nm = NotificationManagerCompat.from(context)
         val p = CallModel.primary(calls)
         if (p == null || !can(context)) { nm.cancel(ID_CALL); return }
@@ -73,18 +76,32 @@ object CallNotifications {
         val b = if (p.state == CallState.RINGING && p.incoming) {
             NotificationCompat.Builder(context, CH_INCOMING)
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(person,
-                    action(context, CallActionReceiver.REJECT, p.id, 11), action(context, CallActionReceiver.ANSWER, p.id, 12)))
+                    action(context, CallActionReceiver.REJECT, p.id, 11), answer(context, p.id)))
                 .setFullScreenIntent(screen(context), true)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
         } else {
             NotificationCompat.Builder(context, CH_ONGOING)
                 .setContentTitle(p.title)
-                .setContentText(context.getString(if (p.state == CallState.HOLDING) R.string.phase_hold else R.string.notif_ongoing))
+                .setContentText(context.getString(when {
+                    recording -> R.string.notif_recording
+                    p.state == CallState.HOLDING -> R.string.phase_hold
+                    else -> R.string.notif_ongoing
+                }))
                 .setUsesChronometer(p.connectedAtMillis > 0).setWhen(p.connectedAtMillis.takeIf { it > 0 } ?: System.currentTimeMillis())
                 .addAction(0, context.getString(R.string.ctl_end), action(context, CallActionReceiver.END, p.id, 13))
         }
         nm.notify(ID_CALL, b.setSmallIcon(R.drawable.ic_stat_call).setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true).setContentIntent(screen(context)).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).build())
+    }
+
+    /** Automatic recording could not start (Shizuku off, refused…): said once per call. */
+    @SuppressLint("MissingPermission")
+    fun recordingFailed(context: Context, reason: String) {
+        if (!can(context)) return
+        NotificationManagerCompat.from(context).notify(ID_RECORDING, NotificationCompat.Builder(context, CH_ONGOING)
+            .setSmallIcon(R.drawable.ic_stat_call).setContentTitle(context.getString(R.string.autorec_failed))
+            .setContentText(reason).setStyle(NotificationCompat.BigTextStyle().bigText(reason))
+            .setTimeoutAfter(10 * 60_000L).setAutoCancel(true).build())
     }
 
     fun cancelCall(context: Context) = NotificationManagerCompat.from(context).cancel(ID_CALL)
@@ -97,22 +114,22 @@ object CallNotifications {
         val open = PendingIntent.getActivity(context, 2,
             Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_RECENTS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        nm.notify(ID_MISSED, NotificationCompat.Builder(context, CH_MISSED)
+        val b = NotificationCompat.Builder(context, CH_MISSED)
             .setSmallIcon(R.drawable.ic_stat_call)
             .setContentTitle(context.resources.getQuantityString(R.plurals.notif_missed, count, count))
             .setContentText(number.orEmpty())
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
-            .setContentIntent(open).setAutoCancel(true).build())
-    }
-
-    /** The screening's verdict on an unknown incoming number (hybrid mode, §189.12). */
-    @SuppressLint("MissingPermission")
-    fun screening(context: Context, title: String, text: String) {
-        if (!can(context)) return
-        NotificationManagerCompat.from(context).notify(ID_SCREENING, NotificationCompat.Builder(context, CH_SCREENING)
-            .setSmallIcon(R.drawable.ic_stat_call).setContentTitle(title).setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setCategory(NotificationCompat.CATEGORY_STATUS).setTimeoutAfter(90_000).setAutoCancel(true).build())
+            .setContentIntent(open).setAutoCancel(true)
+        // «Richiama» / «Messaggio»: activity PendingIntents (Android 12+ forbids receiver trampolines)
+        number?.takeIf { it.isNotBlank() }?.let { n ->
+            b.addAction(0, context.getString(R.string.call_back), PendingIntent.getActivity(context, 3,
+                Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_CALL_BACK).putExtra(MainActivity.EXTRA_NUMBER, n)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            b.addAction(0, context.getString(R.string.message), PendingIntent.getActivity(context, 4,
+                Intent(Intent.ACTION_SENDTO, android.net.Uri.fromParts("smsto", n, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
+        nm.notify(ID_MISSED, b.build())
     }
 }
 
@@ -121,17 +138,12 @@ class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(EXTRA_ID) ?: return
         when (intent.action) {
-            ANSWER -> {
-                CallsRegistry.answer(id)
-                context.startActivity(Intent(context, InCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
             REJECT -> CallsRegistry.reject(id)
             END -> CallsRegistry.end(id)
         }
     }
 
     companion object {
-        const val ANSWER = "io.github.enricof64.eri.phone.ANSWER"
         const val REJECT = "io.github.enricof64.eri.phone.REJECT"
         const val END = "io.github.enricof64.eri.phone.END"
         const val EXTRA_ID = "id"

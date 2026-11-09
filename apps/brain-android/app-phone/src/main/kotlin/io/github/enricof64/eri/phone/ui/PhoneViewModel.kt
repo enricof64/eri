@@ -111,6 +111,14 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
 
     fun addContactIntent(number: String) = app.provider.addContactIntent(number)
 
+    fun markMissedSeen() { viewModelScope.launch(Dispatchers.IO) { app.provider.markMissedSeen() } }
+
+    fun voicemail(): PhoneCalls.Outcome = app.calls.voicemail()
+
+    fun canBlock() = app.blocker.available()
+    fun isBlocked(number: String) = app.blocker.isBlocked(number)
+    fun setBlocked(number: String, block: Boolean): Boolean = if (block) app.blocker.block(number) else app.blocker.unblock(number)
+
     fun toggleRecording() {
         val p = _live.value ?: return
         if (app.recorder.state.value?.finished == false) app.recorder.stop()

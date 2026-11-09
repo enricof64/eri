@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.PsychologyAlt
@@ -97,6 +98,12 @@ fun ContactSheet(
     hasClone: Boolean = false,
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
+    /** Blocking (default dialer only): null = not available. */
+    blocked: Boolean? = null,
+    onBlock: (Boolean) -> Unit = {},
+    /** «Registra sempre» for this contact (auto-recording rule «chosen»): null = recorder off. */
+    alwaysRecord: Boolean? = null,
+    onAlwaysRecord: (Boolean) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -141,6 +148,18 @@ fun ContactSheet(
             }
             onAddContact?.let { add ->
                 BrainButton(stringResource(R.string.add_contact), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+            }
+            alwaysRecord?.let { on ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.always_record), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
+                    io.github.enricof64.eri.ui.components.BrainSwitch(on, onAlwaysRecord)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            blocked?.let { b ->
+                BrainButton(stringResource(if (b) R.string.unblock else R.string.block), { onBlock(!b) }, filled = false,
+                    icon = Icons.Rounded.Block, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
             }
             if (onEdit != null || onDelete != null) {

@@ -25,16 +25,21 @@ object RoleGate {
         context.getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_DIALER)
     }.getOrNull()
 
-    /** Hybrid mode (§189.12): «App ID chiamante e spam» = ROLE_CALL_SCREENING, Samsung stays the dialer. */
-    fun isScreening(context: Context): Boolean = runCatching {
-        context.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
-    }.getOrDefault(false)
-
-    fun screeningRequestIntent(context: Context): Intent? = runCatching {
-        val rm = context.getSystemService(RoleManager::class.java)
-        if (rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING) else null
-    }.getOrNull()
-
     /** The system page where the person picks the default phone app again (Samsung Phone). */
     fun manageDefaultsIntent(): Intent = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+}
+
+/**
+ * Android 14+ lets an app show the incoming-call screen over the lock screen only with the
+ * full-screen-intent permission; the calling role normally grants it, but the person can
+ * revoke it (SPEC §189.20). Before Android 14 it is always granted.
+ */
+object FullScreen {
+    fun allowed(context: Context): Boolean = android.os.Build.VERSION.SDK_INT < 34 ||
+        runCatching { context.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent() }.getOrDefault(true)
+
+    @android.annotation.SuppressLint("InlinedApi") // only used from API 34 (allowed() is true below)
+    fun settings(context: Context): Intent =
+        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.fromParts("package", context.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

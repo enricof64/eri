@@ -66,6 +66,11 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         intent ?: return
         when (intent.action) {
+            // the missed-call notification's «Richiama»: the person asked for this call
+            ACTION_CALL_BACK -> intent.getStringExtra(EXTRA_NUMBER)?.let { n ->
+                val c = phoneContainer.calls
+                c.execute(c.plan(n, io.github.enricof64.eri.phone.domain.CallChannel.CELLULAR))
+            }
             ACTION_RECENTS -> tab.value = Tab.RECENTS
             ACTION_ADD_CALL -> tab.value = Tab.KEYPAD
         }
@@ -77,6 +82,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_RECENTS = "io.github.enricof64.eri.phone.RECENTS"
         const val ACTION_ADD_CALL = "io.github.enricof64.eri.phone.ADD_CALL"
+        const val ACTION_CALL_BACK = "io.github.enricof64.eri.phone.CALL_BACK"
+        const val EXTRA_NUMBER = "io.github.enricof64.eri.phone.NUMBER"
     }
 }
 

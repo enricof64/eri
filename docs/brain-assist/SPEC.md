@@ -18484,3 +18484,78 @@ For an unknown number, the online lookup line (§189.15) takes its place.
 **Tests (round 3).**
 - Android `Round3Test`: clone plan and fallbacks, `ShellChat` refusals (injection, foreign host, other package, user 0), new-contact inserts, row-by-row edit diff, unchanged = no writes, writable accounts and labels.
 - brain-assist `whatsapp_clone` in `test_app_settings.py`.
+
+### 189.20 Default-dialer readiness (2026-11-09, branch `feat/eri-dialer-dd`)
+
+Owner's decision, 09/11: ERI Telefono becomes his **default phone app**. Call screening (a bot answering for him) is dropped: no call forwarding, and Shizuku cannot inject audio into the uplink. The hybrid ROLE_CALL_SCREENING service of §189.14 is removed. Only the opt-in online lookup stays, shown on ERI's incoming screen and in Recenti. What was added to make P2 a daily driver:
+
+- **Incoming «Rispondi» from the notification** opens the in-call screen with the call id (an activity PendingIntent). Android 12+ forbids starting an activity from a notification's broadcast receiver.
+- **Missed calls:** the notification Telecom asks for gets **«Richiama»** (placed at once) and **«Messaggio»** (SMS app, number filled). Opening Recenti marks missed calls read and clears the system notification (`cancelMissedCallsNotification`, default dialer only).
+- **Full-screen intent:** on Android 14+, if the person revoked it, the ERI page shows a card that opens the system setting. Without it, a call with the screen off would only be a notification.
+- **A call waiting for its SIM** (`STATE_SELECT_PHONE_ACCOUNT`: «chiedi ogni volta», or a call started by another app or the car) shows «Con quale SIM?» and `phoneAccountSelected`. Without it such calls would hang.
+- **Codes:**
+  - `*#*#…#*#*` → `sendDialerSpecialCode`;
+  - `*#06#` → the system's device info (apps cannot read the IMEI);
+  - other MMI/USSD (`*21#`, `*#21#`, `##002#`, `*123#`) → placed through Telecom, so the telephony stack shows its own result;
+  - never through WhatsApp or a contact's channel.
+- **Voicemail:** long press on 1 → `voicemail:` through Telecom.
+- **Blocking:** «Blocca numero / Sblocca» in Recenti and in the contact sheet, on the system's BlockedNumberContract (shared with Messages and Samsung). Only as the default dialer.
+- **«Rifiuta con messaggio»:** up to 5 texts, editable on the ERI page. They are the person's choice, so they are synced (`phone_reply_templates` in `/v1/app/settings`, strict validation). Empty = the app's three.
+- **Recording (still experimental, opt-in), §189.21.**
+
+### 189.21 Recording as the default dialer
+
+Samsung's recorder does not run while ERI is the default, so the Shizuku recorder must hold up:
+
+- **Automatic recording:** off / all / unknown numbers / chosen contacts («Registra sempre» in the contact sheet). It is device-bound (Shizuku is this phone's), so the setting is local.
+- **When it starts:** once per call, when the call first becomes active; never on an emergency call.
+- **Indicator:** the ongoing-call notification says «● Registrazione in corso», and the screen shows the red dot and «VOCI VERE».
+- **When it cannot start** (Shizuku off, not allowed, not connected, the modem refuses): a notification says «Questa chiamata non viene registrata» with the reason. A silent miss is the worst failure.
+- **Upload:** straight to `/v1/calls`, with a retry on failure (§189.8).
+
+### 189.22 Test checklist for the Fold (run before relying on it)
+
+The owner runs this on the Galaxy Z Fold after «Rendi ERI Telefono il telefono predefinito». Mark each ✓/✗; any ✗ on emergency or incoming → «Torna a Samsung Telefono» and report.
+
+**Incoming**
+1. Screen off, phone locked → full-screen ERI incoming screen; answer, talk, hang up.
+2. App killed (swipe it from recents), phone locked → same as 1.
+3. Phone in use (another app open) → heads-up with Rispondi / Rifiuta; both work.
+4. Rifiuta con messaggio → the SMS arrives (own templates from the ERI page too).
+5. Ringtone and vibration follow the system's sound settings; with Non disturbare it stays silent (Telecom rings, not ERI).
+6. Call waiting: a second call during a call → banner «In arrivo»; Rispondi holds the first; Scambia; end one, the other continues.
+7. Missed call → notification with Richiama and Messaggio; opening Recenti clears it.
+
+**Outgoing and in call**
+
+8. Mute, Altoparlante, Bluetooth earbuds; in the car with Android Auto: the call goes through, audio in the car, Auto shows its own UI.
+9. Attesa / riprendi, Aggiungi chiamata, Unisci (operator conference), Scambia.
+10. DTMF: call a voice menu and press keys (the keypad sheet, «Nascondi»).
+11. Proximity: the screen goes dark at the ear, back on when moved away.
+12. Duration counts; hanging up from the screen and from the notification always ends the call.
+13. Dual SIM: the chip on the keypad, the per-contact SIM; with «chiedi ogni volta» the in-call screen asks «Con quale SIM?».
+
+**Special numbers**
+
+14. Emergency: dial 112 only on an emergency-test number or with the SIM's test mode — **never a real emergency call for testing**. Check only that ERI hands it to Telecom without asking anything. On the lock screen the system's emergency dialer stays available.
+15. Voicemail: long press on 1.
+16. `*#06#` opens Info sul telefono; `*21#` / `*#21#` (forwarding status) shows the operator's answer.
+
+**Recording (if Shizuku is on)**
+
+17. Manual ● Registra; auto mode «Tutte»; with Shizuku stopped, the «non viene registrata» notification; the recording arrives in ERI (transcript, summary, card).
+
+**Call log, contacts, blocking**
+
+18. Recenti shows calls made with ERI and with other apps; swipe-delete and undo; Cancella tutto with confirmation.
+19. New contact / edit / delete in the app (Google or Nextcloud account) and it syncs.
+20. Blocca numero: calls from that number are rejected (and it shows in Samsung's block list).
+
+**Fallback**
+
+21. «Torna a Samsung Telefono» → Samsung answers the next call (Text Call and its recorder back).
+22. Crash during a call: from Developer options or `adb shell am crash io.github.enricof64.eri.phone.debug`. The call must stay up: Telecom keeps the call, rebinds the in-call UI and, if ERI keeps failing, uses the system dialer's. The notification and audio continue.
+
+**Tests (readiness).**
+- Android `ReadinessTest`: codes vs numbers and their routing, never WhatsApp; emergency still first as default; auto-record rules incl. never emergency; reply templates.
+- brain-assist `phone_reply_templates` in `test_app_settings.py`.

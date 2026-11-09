@@ -1,0 +1,59 @@
+package io.github.enricof64.eri.phone.domain
+
+/**
+ * Codes typed on the keypad that are not phone numbers (SPEC §189.20). As the default
+ * dialer ERI must handle them like Samsung Phone does:
+ * - `*#*#<digits>#*#*` secret codes → `TelephonyManager.sendDialerSpecialCode` (default dialer only);
+ * - `*#06#` (IMEI) → not readable by an app: the system's «Info sul telefono» page;
+ * - other MMI / USSD (`*21#`, `*#21#`, `##002#`, `*123#`) → placed through Telecom like a call:
+ *   the telephony stack runs them and shows its own result dialog. Always cellular, never WhatsApp.
+ */
+object Mmi {
+    enum class Kind { NONE, SECRET, IMEI, MMI }
+
+    private val SECRET = Regex("^\\*#\\*#([0-9]+)#\\*#\\*$")
+    private val MMI = Regex("^[*#]{1,3}[0-9*#]*#$")
+
+    fun kind(raw: String): Kind {
+        val n = raw.trim().replace(" ", "")
+        return when {
+            SECRET.matches(n) -> Kind.SECRET
+            n == "*#06#" -> Kind.IMEI
+            MMI.matches(n) -> Kind.MMI
+            else -> Kind.NONE
+        }
+    }
+
+    /** The digits of a secret code (`*#*#4636#*#*` → `4636`). */
+    fun secretCode(raw: String): String? = SECRET.find(raw.trim().replace(" ", ""))?.groupValues?.get(1)
+}
+
+/** Automatic recording (SPEC §189.21, experimental, device-bound). */
+enum class AutoRecordMode(val wire: String) { OFF("off"), ALL("all"), UNKNOWN("unknown"), CHOSEN("chosen");
+    companion object { fun of(s: String?) = entries.firstOrNull { it.wire == s } ?: OFF }
+}
+
+object AutoRecord {
+    /**
+     * Start recording this call by itself? Never an emergency call; [chosen] = the match keys
+     * of the contacts marked «Registra sempre».
+     */
+    fun should(mode: AutoRecordMode, number: String, isContact: Boolean, emergency: Boolean, chosen: Set<String>): Boolean {
+        if (emergency || number.isBlank()) return false
+        return when (mode) {
+            AutoRecordMode.OFF -> false
+            AutoRecordMode.ALL -> true
+            AutoRecordMode.UNKNOWN -> !isContact
+            AutoRecordMode.CHOSEN -> ChannelChoices.keyOf(number)?.let { it in chosen } == true
+        }
+    }
+}
+
+/** «Rifiuta con messaggio» templates (SPEC §189.20): the person's, synced; at most 5, 160 characters each. */
+object ReplyTemplates {
+    const val MAX = 5
+    const val MAX_LEN = 160
+
+    fun clean(raw: List<String>): List<String> =
+        raw.map { it.trim().take(MAX_LEN) }.filter { it.isNotEmpty() }.distinct().take(MAX)
+}

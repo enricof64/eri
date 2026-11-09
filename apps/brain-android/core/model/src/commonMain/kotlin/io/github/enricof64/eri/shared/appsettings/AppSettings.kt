@@ -39,6 +39,8 @@ data class AppSettingsValues(
     @SerialName("phone_contact_channels") val phoneContactChannels: Map<String, String>? = null,
     /** ERI Telefono (§189.12): look unknown numbers up online (opt-in). */
     @SerialName("phone_spam_lookup") val phoneSpamLookup: Boolean? = null,
+    /** ERI Telefono (§189.20): «Rifiuta con messaggio» texts, ≤ 5; empty = the app's own. */
+    @SerialName("phone_reply_templates") val phoneReplyTemplates: List<String>? = null,
 )
 
 /** `GET /v1/app/settings`. */
@@ -75,11 +77,12 @@ object AppSettingsFields {
     const val NOTES_LIST_HIDDEN = "notes_list_hidden"
     const val PHONE_CONTACT_CHANNELS = "phone_contact_channels"
     const val PHONE_SPAM_LOOKUP = "phone_spam_lookup"
+    const val PHONE_REPLY_TEMPLATES = "phone_reply_templates"
     val ALL = setOf(
         WAKE_PHRASE, EARCON_VOLUME, EARCON_MUTE_IN_DND, CALLS_WIFI_ONLY, SCREEN_EXCLUDED_APPS,
         THEME, VOICE_OFFLINE_MODE, VOICE_OFFLINE_LANG, VOICE_OFFLINE_WIFI_ONLY,
         CHAT_FOCUS_PORTRAIT, CHAT_FOCUS_LANDSCAPE, CHAT_GALLERY_RESUME_LAST,
-        NOTES_TEXT_SIZE, NOTES_ERI_READS, NOTES_LIST_HIDDEN, PHONE_CONTACT_CHANNELS, PHONE_SPAM_LOOKUP,
+        NOTES_TEXT_SIZE, NOTES_ERI_READS, NOTES_LIST_HIDDEN, PHONE_CONTACT_CHANNELS, PHONE_SPAM_LOOKUP, PHONE_REPLY_TEMPLATES,
     )
 }
 
@@ -124,6 +127,7 @@ object AppSettingsPlan {
             notesListHidden = v.notesListHidden.ifIn(AppSettingsFields.NOTES_LIST_HIDDEN),
             phoneContactChannels = v.phoneContactChannels.ifIn(AppSettingsFields.PHONE_CONTACT_CHANNELS),
             phoneSpamLookup = v.phoneSpamLookup.ifIn(AppSettingsFields.PHONE_SPAM_LOOKUP),
+            phoneReplyTemplates = v.phoneReplyTemplates.ifIn(AppSettingsFields.PHONE_REPLY_TEMPLATES),
         )
     }
 }

@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ERI Telefono (SPEC brain-assist §189). By default a SECONDARY dialer: it places calls
      through the system (Telecom). P2, opt-in: the default phone app (ROLE_DIALER) with its own
-     InCallService (calls stay on the carrier's ConnectionService). Hybrid: only the call
-     screening role (ROLE_CALL_SCREENING) while Samsung Phone stays the default. -->
+     InCallService (calls stay on the carrier's ConnectionService). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -95,16 +94,6 @@
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
-            </intent-filter>
-        </service>
-
-        <!-- Hybrid / P2: told about incoming calls before they ring (ROLE_CALL_SCREENING). Always allows. -->
-        <service
-            android:name=".incall.EriScreeningService"
-            android:exported="true"
-            android:permission="android.permission.BIND_SCREENING_SERVICE">
-            <intent-filter>
-                <action android:name="android.telecom.CallScreeningService" />
             </intent-filter>
         </service>
 

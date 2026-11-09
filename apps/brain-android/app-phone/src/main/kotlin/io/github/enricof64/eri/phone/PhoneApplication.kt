@@ -58,13 +58,16 @@ class PhoneContainer(context: Context) {
     val sims = SimStore(context)
     val spam = SpamPrefs(context)
     val lookups = LookupCache(context)
+    val replies = io.github.enricof64.eri.phone.data.ReplyStore(context)
+    val autoRecord = io.github.enricof64.eri.phone.data.RecordPrefs(context)
+    val blocker = io.github.enricof64.eri.phone.data.Blocker(context)
     /** One-line results for whichever screen is open (keys of PhoneViewModel's messages). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** §189.8, experimental: off until the person turns it on and Shizuku allows it. */
     val recorder = CallRecorderClient(context).also { calls.shell = it }
 
     /** SPEC §182: theme + `phone_contact_channels`, the same mirror as ERI Chat/Note/Task. */
-    val appSettings = AppSettingsMirror(context, profiles, http, scope, listOf(ThemeBinding(context), channels.binding, spam.binding))
+    val appSettings = AppSettingsMirror(context, profiles, http, scope, listOf(ThemeBinding(context), channels.binding, spam.binding, replies.binding))
 
     init {
         // one uploader for the whole process: the main screen and the in-call screen both record
@@ -112,6 +115,7 @@ class PhoneApplication : Application() {
         ThemeSettings.onUserChange = { container.appSettings.changed(AppSettingsFields.THEME) }
         container.channels.onUserChange = { container.appSettings.changed(AppSettingsFields.PHONE_CONTACT_CHANNELS) }
         container.spam.onUserChange = { container.appSettings.changed(AppSettingsFields.PHONE_SPAM_LOOKUP) }
+        container.replies.onUserChange = { container.appSettings.changed(AppSettingsFields.PHONE_REPLY_TEMPLATES) }
         CallNotifications.channels(this)
     }
 }

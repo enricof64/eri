@@ -24,7 +24,8 @@ def test_defaults_and_nothing_stored(client, users):
                              "voice_offline_wifi_only": True, "chat_focus_portrait": False,
                              "chat_focus_landscape": False, "chat_gallery_resume_last": False,
                              "notes_text_size": "normal", "notes_eri_reads": True, "notes_list_hidden": False,
-                             "phone_contact_channels": {}, "phone_spam_lookup": False}
+                             "phone_contact_channels": {}, "phone_spam_lookup": False,
+                             "phone_reply_templates": []}
     assert d["stored"] == [] and d["devices"] == []
     assert d["choices"]["wake_phrase"] == ["jarvis", "ehi-eri"]
     assert d["defaults"] == d["settings"]
@@ -170,3 +171,11 @@ def test_phone_contact_channels(client, users):
 ])
 def test_phone_contact_channels_validation(client, users, value):
     assert client.put(URL, json={"phone_contact_channels": value}, headers=A).status_code == 422
+
+
+def test_phone_reply_templates(client, users):
+    d = client.put(URL, json={"phone_reply_templates": [" Ti richiamo ", "Ti richiamo", "In riunione"]}, headers=A).json()
+    assert d["settings"]["phone_reply_templates"] == ["Ti richiamo", "In riunione"]
+    assert client.put(URL, json={"phone_reply_templates": ["x"] * 6}, headers=A).status_code == 422
+    assert client.put(URL, json={"phone_reply_templates": ["y" * 161]}, headers=A).status_code == 422
+    assert client.put(URL, json={"phone_reply_templates": [""]}, headers=A).status_code == 422

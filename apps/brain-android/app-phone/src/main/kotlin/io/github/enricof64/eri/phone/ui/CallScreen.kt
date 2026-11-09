@@ -93,6 +93,8 @@ class CallActions(
     val record: () -> Unit,
     val recorderHelp: () -> Unit,
     val pill: (String) -> Unit,
+    /** Telecom waits for a SIM (STATE_SELECT_PHONE_ACCOUNT): the chosen account id. */
+    val selectAccount: (String, String) -> Unit = { _, _ -> },
 )
 
 /**
@@ -113,6 +115,10 @@ fun CallScreen(
     recorder: RecorderAvailability,
     realLevels: () -> TalkLevels?,
     actions: CallActions,
+    /** SIMs to offer when the call waits for one. */
+    sims: List<io.github.enricof64.eri.phone.domain.SimUi> = emptyList(),
+    /** «Rifiuta con messaggio» texts (the person's; empty = the app's three). */
+    replyTexts: List<String> = emptyList(),
 ) {
     val c = BrainTheme.colors
     val p = CallModel.primary(calls) ?: return
@@ -192,6 +198,23 @@ fun CallScreen(
             },
             style = BrainType.label, color = if (phase == CallPhase.HOLD) c.amber else c.t2,
         )
+        // a call waiting for its SIM («chiedi ogni volta», or placed by another app): pick one, or end it
+        if (p.state == CallState.SELECT_ACCOUNT) {
+            Spacer(Modifier.weight(1f))
+            Text(stringResource(R.string.pick_sim), style = BrainType.cardTitle, color = c.t1)
+            Spacer(Modifier.height(12.dp))
+            Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                sims.forEach { sim ->
+                    Text(io.github.enricof64.eri.phone.domain.SimPicker.short(sim).ifBlank { sim.label }, style = BrainType.body, color = c.t1,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(CircleShape).background(c.s2)
+                            .clickable { actions.selectAccount(p.id, sim.id) }.padding(vertical = 14.dp))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
+            Spacer(Modifier.height(24.dp))
+            return@Column
+        }
         // the keypad replaces orb, waves and controls; «Nascondi» brings them back
         if (keypad && phase != CallPhase.INCOMING) {
             KeypadSheet(dtmf, { k -> dtmf += k; actions.dtmf(p.id, k) }, { keypad = false }, Modifier.weight(1f).fillMaxWidth())
@@ -212,8 +235,8 @@ fun CallScreen(
         if (phase == CallPhase.INCOMING) {
             AnimatedVisibility(replies) {
                 Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(R.string.reply_busy, R.string.reply_later, R.string.reply_driving).forEach { r ->
-                        val text = stringResource(r)
+                    val defaults = listOf(stringResource(R.string.reply_busy), stringResource(R.string.reply_later), stringResource(R.string.reply_driving))
+                    replyTexts.ifEmpty { defaults }.forEach { text ->
                         Text(text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(c.s2).clickable { actions.rejectWithMessage(p.id, text) }.padding(horizontal = 14.dp, vertical = 10.dp))
                     }

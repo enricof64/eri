@@ -118,6 +118,21 @@ object CallsRegistry {
 
     private fun call(id: String?): Call? = id?.let { calls[it] }
 
+    /**
+     * A call waiting for its SIM (STATE_SELECT_PHONE_ACCOUNT: «chiedi ogni volta», or a call from
+     * another app): the accounts Telecom offers, else every call-capable one.
+     */
+    @Suppress("DEPRECATION")
+    fun accountsFor(id: String): List<android.telecom.PhoneAccountHandle> {
+        val c = call(id) ?: return emptyList()
+        val offered = runCatching {
+            c.details.intentExtras?.getParcelableArrayList<android.telecom.PhoneAccountHandle>(Call.AVAILABLE_PHONE_ACCOUNTS)
+        }.getOrNull()
+        return offered?.takeIf { it.isNotEmpty() } ?: emptyList()
+    }
+
+    fun selectAccount(id: String, handle: android.telecom.PhoneAccountHandle) { call(id)?.phoneAccountSelected(handle, false) }
+
     fun answer(id: String) { call(id)?.answer(VideoProfile.STATE_AUDIO_ONLY) }
     fun reject(id: String) { call(id)?.reject(false, null) }
     /** «Rifiuta con messaggio»: Telecom sends the SMS (respond-via-message of the carrier). */

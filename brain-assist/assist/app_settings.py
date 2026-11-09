@@ -53,6 +53,8 @@ NOTES_TEXT_SIZES = ("normal", "small", "large")          # ERI Note (TextSize)
 # 9 digits, PhoneNumbers.matchKey), value = the channel; a missing key = the cellular network.
 PHONE_CHANNELS = ("cell", "whatsapp", "whatsapp_business", "whatsapp_ask", "whatsapp_clone")
 MAX_PHONE_CHANNELS = 500
+MAX_REPLY_TEMPLATES = 5
+MAX_REPLY_LEN = 160
 _MATCH_KEY = re.compile(r"^[0-9]{9}$")
 CHOICES: Dict[str, tuple] = {
     "wake_phrase": WAKE_PHRASES,
@@ -83,6 +85,8 @@ DEFAULTS: Dict[str, Any] = {
     "phone_contact_channels": {},
     # ERI Telefono: look unknown numbers up online (SPEC §189.12), opt-in
     "phone_spam_lookup": False,
+    # ERI Telefono: «Rifiuta con messaggio» texts (SPEC §189.20); empty = the app's own three
+    "phone_reply_templates": [],
 }
 
 _LOCK = asyncio.Lock()
@@ -141,6 +145,9 @@ def _valid(name: str, value: Any) -> bool:
         return isinstance(value, list) and all(isinstance(x, str) for x in value)
     if name == "phone_contact_channels":
         return _valid_channels(value)
+    if name == "phone_reply_templates":
+        return isinstance(value, list) and len(value) <= MAX_REPLY_TEMPLATES and \
+            all(isinstance(x, str) and 0 < len(x) <= MAX_REPLY_LEN for x in value)
     return False
 
 
@@ -243,6 +250,21 @@ class SettingsIn(BaseModel):
     # the whole map: a PUT replaces it (the phone sends every contact it has a choice for)
     phone_contact_channels: Optional[Dict[str, str]] = None
     phone_spam_lookup: Optional[bool] = None
+    phone_reply_templates: Optional[List[str]] = Field(None, max_length=MAX_REPLY_TEMPLATES)
+
+    @field_validator("phone_reply_templates")
+    @classmethod
+    def _replies(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return None
+        out = []
+        for x in v:
+            t = x.strip()
+            if not t or len(t) > MAX_REPLY_LEN:
+                raise ValueError(f"each reply 1..{MAX_REPLY_LEN} characters")
+            if t not in out:
+                out.append(t)
+        return out
 
     @field_validator("phone_contact_channels")
     @classmethod
