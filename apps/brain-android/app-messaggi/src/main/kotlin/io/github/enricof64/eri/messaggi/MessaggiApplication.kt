@@ -3,6 +3,7 @@ package io.github.enricof64.eri.messaggi
 import android.app.Application
 import android.content.Context
 import io.github.enricof64.eri.messaggi.data.AndroidContactNameResolver
+import io.github.enricof64.eri.messaggi.data.AvatarLoader
 import io.github.enricof64.eri.messaggi.data.MatrixApi
 import io.github.enricof64.eri.messaggi.data.MatrixSession
 import io.github.enricof64.eri.messaggi.data.MatrixSyncEngine
@@ -22,6 +23,7 @@ class MessaggiContainer(context: Context) {
     private val contacts = AndroidContactNameResolver(context)
     val session = MatrixSession(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
     val engine = MatrixSyncEngine(api, session, scope, resolveContact = contacts::nameFor)
+    val avatars = AvatarLoader(api, session)
 
     /** Runs the contacts query ahead of time, off `Dispatchers.Default`/off `MatrixSyncEngine`'s
      * own lock (see [AndroidContactNameResolver]'s doc) — called once at startup (covers

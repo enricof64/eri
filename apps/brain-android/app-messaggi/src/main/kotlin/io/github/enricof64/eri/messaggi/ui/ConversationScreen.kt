@@ -1,6 +1,9 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,14 +52,22 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+/** The bridge's own WhatsApp edit window (verified in `mautrix-whatsapp`'s `capabilities.go`:
+ * `EditMaxAge = 15 * time.Minute`) — a client-side mirror of it, just to stop offering "Modifica"
+ * on a message the bridge would reject anyway; the actual send can still fail server-side near
+ * the edge of the window (clock skew, a slow tap), surfaced as the normal [onEdit] error. */
+private const val EDIT_MAX_AGE_MILLIS = 15 * 60 * 1000L
+
 /**
  * One conversation: history (oldest first), a «load older» trigger when the
  * list is scrolled to the top, and a composer that sends plain text. New
  * messages arrive on their own from the sync loop (ERI Messaggi's single
  * source of truth — see MatrixSyncEngine).
  *
- * [ChatMessage.mine] drives which side a bubble sits on, and is correct for current messages —
- * see [ChatMessage]'s own doc on double-puppeting. A day separator is inserted between any two
+ * [ChatMessage.mine] drives which side a bubble sits on — for DISPLAY only, see [ChatMessage]'s
+ * own doc: editability ([editable]/[myUserId] below) deliberately does NOT reuse it, since a
+ * ghost-attributed message must never become editable just because it is shown on the right. A
+ * day separator is inserted between any two
  * consecutive messages on different calendar days; a group chat (more than one non-mine sender
  * seen in [messages]) also colours each sender's name consistently (P3 punch list point 6).
  *
@@ -76,13 +89,27 @@ fun ConversationScreen(
     messages: List<ChatMessage>,
     sending: Boolean,
     error: String?,
+    /** Enrico's TRUE Matrix identity (never [ChatMessage.mine]) — a message is only ever
+     * offered for editing when `message.sender == myUserId`. */
+    myUserId: String?,
+    /** Whether this ROOM supports editing at all (P3 feedback point 4: WhatsApp only, never
+     * SMS/RCS) — combined per-message with [myUserId] and [EDIT_MAX_AGE_MILLIS] below. */
+    editable: Boolean,
     onBack: () -> Unit,
     onSend: (String) -> Unit,
     onLoadOlder: () -> Unit,
+    onEdit: (eventId: String, newBody: String) -> Unit,
+    /** `null` = the title is not tappable (no phone-shaped contact candidate for this room — see
+     * [io.github.enricof64.eri.messaggi.domain.ChatRoom.contactPhoneCandidate]'s doc). */
+    onTitleClick: (() -> Unit)?,
 ) {
     val c = BrainTheme.colors
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
+    // Non-null while editing an existing message (P3 feedback point 4): the composer below
+    // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
+    // Enrico can tell he is not about to post a brand new message.
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     // A bridge/system notice (see msgtype == "m.notice" below) is never rendered as a named
     // bubble, but its sender would still inflate this count if it were included — excluded so a
     // stray notice never misclassifies a real 1:1 DM as a group.
@@ -139,7 +166,11 @@ fun ConversationScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = c.t1)
             }
-            Text(title, style = MaterialTheme.typography.titleMedium, color = c.t1, modifier = Modifier.padding(start = 4.dp))
+            Text(
+                title, style = MaterialTheme.typography.titleMedium, color = c.t1,
+                modifier = Modifier.padding(start = 4.dp)
+                    .clickable(enabled = onTitleClick != null) { onTitleClick?.invoke() },
+            )
         }
 
         LazyColumn(
@@ -149,13 +180,36 @@ fun ConversationScreen(
             items(reversedTimelineItems, key = { it.key }) { item ->
                 when (item) {
                     is TimelineItem.DaySeparator -> DaySeparatorLine(item.label)
-                    is TimelineItem.Message -> MessageBubble(item.message, showSenderColor = isGroup)
+                    is TimelineItem.Message -> {
+                        val msg = item.message
+                        val canEdit = editable && myUserId != null && msg.sender == myUserId &&
+                            msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
+                        MessageBubble(msg, showSenderColor = isGroup, canEdit = canEdit, onStartEdit = {
+                            editingMessage = msg
+                            draft = msg.body
+                        })
+                    }
                 }
             }
         }
 
         if (error != null) {
             Text(error, color = c.rose, style = BrainType.meta, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+
+        if (editingMessage != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.editing_message), color = c.t3, style = BrainType.meta,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = { editingMessage = null; draft = "" }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
+                }
+            }
         }
 
         Row(
@@ -170,7 +224,13 @@ fun ConversationScreen(
                 maxLines = 4,
             )
             IconButton(
-                onClick = { if (draft.isNotBlank() && !sending) { onSend(draft); draft = "" } },
+                onClick = {
+                    if (draft.isBlank() || sending) return@IconButton
+                    val editing = editingMessage
+                    if (editing != null) onEdit(editing.eventId, draft) else onSend(draft)
+                    editingMessage = null
+                    draft = ""
+                },
                 enabled = draft.isNotBlank() && !sending,
             ) {
                 Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.send), tint = c.aqua)
@@ -179,8 +239,9 @@ fun ConversationScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageBubble(msg: ChatMessage, showSenderColor: Boolean) {
+private fun MessageBubble(msg: ChatMessage, showSenderColor: Boolean, canEdit: Boolean, onStartEdit: () -> Unit) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
         return
@@ -196,6 +257,10 @@ private fun MessageBubble(msg: ChatMessage, showSenderColor: Boolean) {
         }
         Box(
             Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(16.dp)).background(bg)
+                // Long-press to edit (P3 feedback point 4) — only ever wired live when [canEdit];
+                // `combinedClickable` still needs an `onClick` even when there is nothing to do
+                // with a plain tap on a bubble.
+                .combinedClickable(onClick = {}, onLongClick = if (canEdit) onStartEdit else null)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Column {
