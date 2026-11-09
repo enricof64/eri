@@ -59,6 +59,13 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     private val _live = MutableStateFlow<PlacedCall?>(null)
     val live: StateFlow<PlacedCall?> = _live.asStateFlow()
 
+    // Declared before init: Kotlin initialises properties in source order, and the
+    // T9 combine() in init reads them (a later declaration is still null there).
+    private val query = MutableStateFlow("")
+    private val _index = MutableStateFlow<List<T9.Indexed>>(emptyList())
+    private val _hits = MutableStateFlow<List<T9Hit>>(emptyList())
+    val hits: StateFlow<List<T9Hit>> = _hits.asStateFlow()
+
     init {
         app.callWatch.start()
         app.recorder.refresh()
@@ -85,11 +92,6 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
             }
         }
     }
-
-    private val query = MutableStateFlow("")
-    private val _index = MutableStateFlow<List<T9.Indexed>>(emptyList())
-    private val _hits = MutableStateFlow<List<T9Hit>>(emptyList())
-    val hits: StateFlow<List<T9Hit>> = _hits.asStateFlow()
 
     /** The keypad's number changed: only a cheap state write on the main thread. */
     fun setQuery(number: String) { query.value = number }
