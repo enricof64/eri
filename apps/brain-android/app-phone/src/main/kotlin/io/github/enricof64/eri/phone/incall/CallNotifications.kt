@@ -32,6 +32,8 @@ object CallNotifications {
     const val CH_ONGOING = "calls_ongoing"
     const val CH_MISSED = "calls_missed"
     const val CH_VOIP = "calls_voip"
+    /** §189.31: an incoming call while in car mode: on the phone only quietly (the car shows it). */
+    const val CH_INCOMING_CAR = "calls_incoming_car"
     private const val ID_CALL = 4101
     private const val ID_MISSED = 4102
     private const val ID_RECORDING = 4104
@@ -45,6 +47,9 @@ object CallNotifications {
             },
             NotificationChannel(CH_ONGOING, context.getString(R.string.ch_ongoing), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(CH_MISSED, context.getString(R.string.ch_missed), NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CH_INCOMING_CAR, context.getString(R.string.ch_incoming_car), NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null); enableVibration(false)
+            },
             // §189.27: quiet, no sound/vibration, never heads-up (IMPORTANCE_LOW)
             NotificationChannel(CH_VOIP, context.getString(R.string.ch_voip), NotificationManager.IMPORTANCE_LOW).apply {
                 setSound(null, null); enableVibration(false)
@@ -91,10 +96,17 @@ object CallNotifications {
      * the full-screen intent; ongoing: CallStyle.forOngoingCall (the InCallService runs it as a
      * phoneCall foreground service, which CallStyle requires — G5).
      */
-    fun build(context: Context, calls: List<CallUi>, recording: Boolean = false): android.app.Notification? {
+    fun build(context: Context, calls: List<CallUi>, recording: Boolean = false,
+              car: Boolean = io.github.enricof64.eri.phone.data.CarMode.active(context)): android.app.Notification? {
         val p = CallModel.primary(calls) ?: return null
         val person = Person.Builder().setName(p.title).setImportant(true).build()
-        val b = if (p.state == CallState.RINGING && p.incoming) {
+        val b = if (p.state == CallState.RINGING && p.incoming && car) {
+            // §189.31: the car shows the call; the phone gets no full-screen activity and no heads-up
+            NotificationCompat.Builder(context, CH_INCOMING_CAR)
+                .setStyle(NotificationCompat.CallStyle.forIncomingCall(person,
+                    action(context, CallActionReceiver.REJECT, p.id, 11), answer(context, p.id)))
+                .setPriority(NotificationCompat.PRIORITY_LOW).setSilent(true)
+        } else if (p.state == CallState.RINGING && p.incoming) {
             NotificationCompat.Builder(context, CH_INCOMING)
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(person,
                     action(context, CallActionReceiver.REJECT, p.id, 11), answer(context, p.id)))

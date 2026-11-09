@@ -174,6 +174,10 @@ class CallRecorderClient(context: Context) {
         }
     }
 
+    /** §189.31: a WhatsApp call through the shell (from the car). Blocking: call off the main thread. */
+    fun openWhatsAppCall(row: String, mime: String, pkg: String): Boolean =
+        withServiceBlocking { it.openWhatsAppCall(row, mime, pkg) == 0 } == true
+
     /** §189.26: Wi-Fi calling of [subId] through the shell (null = unknown / Shizuku off). Blocking: call off the main thread. */
     fun wifiCalling(subId: Int): Boolean? = withServiceBlocking { s -> s.getWifiCalling(subId).takeIf { it >= 0 }?.let { it == 1 } }
 

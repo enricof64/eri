@@ -60,7 +60,7 @@ fun chatCarAgent(
             CarTimerTool(ctx, timerScope, onTimerEnd),
             ContactsSearchTool(ctx),
             SendSmsTool(ctx),
-            CarCallTool(carContext, CallTool(ctx)),
+            CarCallTool(carContext, CallTool(ctx, io.github.enricof64.eri.chat.BuildConfig.PHONE_PACKAGE)),
             CalendarEventsTool(ctx),
             CalendarCreateTool(ctx),
             CarNavigateTool(carContext, NavigateTool(ctx, CHAT_PLACES_HINT), { places.all() }, CHAT_PLACES_HINT),

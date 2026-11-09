@@ -80,6 +80,8 @@
         </intent>
         <!-- navigate: Waze se installato, altrimenti una qualunque app che apre geo: -->
         <package android:name="com.waze" />
+        <!-- SPEC §189.31: the pill's calls go through ERI Telefono (channel and SIM per contact) -->
+        <package android:name="${phonePackage}" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="geo" />

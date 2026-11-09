@@ -84,10 +84,21 @@ class PhoneToolsTest {
             ),
             names,
         )
-        // Il blocco va al server a OGNI turno: resta piccolo (oggi ≈ 3.000 caratteri, ≈ 800 token).
-        assertTrue(a.length < 3400, "blocco strumenti P2 troppo grande: ${a.length} caratteri")
+        // Il blocco va al server a OGNI turno: resta piccolo (≈ 3.500 caratteri, ≈ 900 token;
+        // +≈130 dal §189.31: `call.via`, il canale WhatsApp nominato).
+        assertTrue(a.length < 3550, "blocco strumenti P2 troppo grande: ${a.length} caratteri")
         // Niente date/ore nelle descrizioni (cache del prompt).
         assertFalse(Regex("\\d{4}-\\d{2}-\\d{2}").containsMatchIn(a))
+    }
+
+    /** SPEC §189.31: `call.via` is optional and lists exactly the server's channel values. */
+    @Test fun callNamesItsChannelOnlyWhenAsked() {
+        val p = PhoneTools.CALL.parameters
+        val required = (p["required"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
+        assertEquals(listOf("to"), required)
+        val via = (p["properties"] as JsonObject)["via"] as JsonObject
+        val values = (via["enum"] as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content }
+        assertEquals(listOf("cell", "whatsapp", "whatsapp_business", "whatsapp_clone"), values)
     }
 
     @Test fun risksMatchTheSpec() {

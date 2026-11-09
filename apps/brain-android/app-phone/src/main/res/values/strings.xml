@@ -297,4 +297,5 @@
     <string name="swipe_hint">Swipe right to answer, left to decline</string>
     <string name="swipe_answer">Answer</string>
     <string name="swipe_decline">Decline</string>
+    <string name="ch_incoming_car">Incoming calls in the car (quiet)</string>
 </resources>

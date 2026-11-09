@@ -35,7 +35,7 @@ import io.github.enricof64.eri.shared.device.PhoneTools
  */
 fun androidDeviceAgent(context: Context): DeviceAgent {
     val p2: Map<String, DeviceTool> = listOf(
-        ContactsSearchTool(context), SendSmsTool(context), CallTool(context),
+        ContactsSearchTool(context), SendSmsTool(context), CallTool(context, io.github.enricof64.eri.BuildConfig.PHONE_PACKAGE),
         CalendarEventsTool(context) { AgendaSettings.get(context).calendarIds.mapNotNull { it.toLongOrNull() } },
         CalendarCreateTool(context), NavigateTool(context),
         MediaControlTool(context), SetVolumeTool(context), DndTool(context), FlashlightTool(context),

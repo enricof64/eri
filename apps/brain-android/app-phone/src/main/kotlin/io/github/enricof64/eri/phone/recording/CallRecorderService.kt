@@ -219,6 +219,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         var error: String? = null
         var youPeak = 0f
         var themPeak = 0f
+        var idleTicks = 0
         try {
             while (metering) {
                 for (k in inputs.indices) {
@@ -239,6 +240,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
                     runCatching { listener.onLevels(if (paused) 0f else youPeak, if (paused) 0f else themPeak) }
                     youPeak = 0f; themPeak = 0f
                 }
+                if (frames % 50 == 0L) { idleTicks = if (callIdle()) idleTicks + 1 else 0; if (idleTicks >= 2) break }
             }
         } catch (e: Exception) {
             error = e.message ?: e.javaClass.simpleName
@@ -295,6 +297,14 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         }.getOrDefault(-1)
     }
 
+    override fun openWhatsAppCall(row: String, mime: String, pkg: String): Int {
+        if (!ShellChat.callAllowed(row, mime, pkg)) return -1
+        return runCatching {
+            val p = ProcessBuilder(ShellChat.callCommand(row, mime, pkg)).redirectErrorStream(true).start()
+            if (p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) p.exitValue() else { p.destroy(); -1 }
+        }.getOrDefault(-1)
+    }
+
     override fun destroy() {
         stop()
         stopMeterNow()
@@ -318,6 +328,7 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         var error: String? = null
         var enc: AdtsWriter? = null
         val silence = SilenceWatch()
+        var idleChecks = 0
         try {
             enc = AdtsWriter(out, 2)
             var youPeak = 0f
@@ -347,6 +358,12 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
                 }
                 if (!paused) enc.write(pcm, pcm.size, eos = false)
                 frames++
+                // §189.31: the recording ends with the call even when ERI is not bound (Android
+                // Auto binds its own in-call UI instead): two idle checks a second apart
+                if (frames % 50 == 0L) {
+                    idleChecks = if (callIdle()) idleChecks + 1 else 0
+                    if (idleChecks >= 2) { Log.i(TAG, "call over (telephony idle): recording ends"); break }
+                }
                 val you = AudioLevel.of(pcm, 0, pcm.size, 2)
                 val them = if (!mixed) AudioLevel.of(pcm, 1, pcm.size, 2) else you
                 youPeak = maxOf(youPeak, you); themPeak = maxOf(themPeak, them)
@@ -367,6 +384,12 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
             runCatching { listener.onStopped(frames * 20, error) }
         }
     }
+
+    /** Telephony says no call at all (null/unknown = not idle: never cut a recording on doubt). */
+    @Suppress("DEPRECATION")
+    private fun callIdle(): Boolean = runCatching {
+        ctx.getSystemService(android.telephony.TelephonyManager::class.java)?.callState == android.telephony.TelephonyManager.CALL_STATE_IDLE
+    }.getOrDefault(false)
 
     /** G12: 8 s of exact zeros on one side while the other is not silent. */
     private class SilenceWatch {

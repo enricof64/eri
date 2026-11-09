@@ -301,4 +301,5 @@
     <string name="swipe_hint">Scorri a destra per rispondere, a sinistra per rifiutare</string>
     <string name="swipe_answer">Rispondi</string>
     <string name="swipe_decline">Rifiuta</string>
+    <string name="ch_incoming_car">Chiamate in arrivo in auto (silenziose)</string>
 </resources>

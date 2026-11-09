@@ -66,6 +66,8 @@ fun setting(property: String, env: String): String? =
         ?: System.getenv(env)?.takeIf { it.isNotBlank() }
 
 val chatApplicationId = setting("brain.chat.applicationId", "BRAIN_CHAT_APPLICATION_ID") ?: "io.github.enricof64.eri.chat"
+// SPEC §189.31: the `call` tool hands calls to ERI Telefono of the same build type
+val phoneApplicationId = setting("brain.phone.applicationId", "BRAIN_PHONE_APPLICATION_ID") ?: "io.github.enricof64.eri.phone"
 val chatAppName = setting("brain.chat.appName", "BRAIN_CHAT_APP_NAME") ?: "ERI Chat"
 /** Server pre-filled in onboarding and used by invites without one; empty = the user types it or scans a QR. */
 val defaultServerUrl = setting("brain.defaultServerUrl", "BRAIN_DEFAULT_SERVER_URL") ?: ""
@@ -101,10 +103,14 @@ android {
         getByName("debug") {
             buildConfigField("String", "CHAT_PACKAGE", quoted("$chatApplicationId.debug"))
             manifestPlaceholders["chatPackage"] = "$chatApplicationId.debug"
+            buildConfigField("String", "PHONE_PACKAGE", quoted("$phoneApplicationId.debug"))
+            manifestPlaceholders["phonePackage"] = "$phoneApplicationId.debug"
         }
         getByName("release") {
             buildConfigField("String", "CHAT_PACKAGE", quoted(chatApplicationId))
             manifestPlaceholders["chatPackage"] = chatApplicationId
+            buildConfigField("String", "PHONE_PACKAGE", quoted(phoneApplicationId))
+            manifestPlaceholders["phonePackage"] = phoneApplicationId
         }
     }
 

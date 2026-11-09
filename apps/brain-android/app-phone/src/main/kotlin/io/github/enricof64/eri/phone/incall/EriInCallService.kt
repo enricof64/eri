@@ -9,7 +9,6 @@ import io.github.enricof64.eri.phone.domain.CallModel
 import io.github.enricof64.eri.phone.domain.CallState
 import io.github.enricof64.eri.phone.domain.CallUi
 import android.content.pm.ServiceInfo
-import android.content.res.Configuration
 import io.github.enricof64.eri.phone.data.FullScreen
 import io.github.enricof64.eri.phone.phoneContainerOrNull
 
@@ -83,10 +82,7 @@ class EriInCallService : InCallService() {
 
     /** G21: in Android Auto / car mode the car shows its own call UI: no phone screen on top. */
     private fun openScreen(dialpad: Boolean) {
-        val car = runCatching {
-            (getSystemService(android.app.UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR)
-        }.getOrDefault(false)
-        if (car) return
+        if (io.github.enricof64.eri.phone.data.CarMode.active(this)) return
         runCatching {
             startActivity(Intent(this, InCallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(InCallActivity.EXTRA_DIALPAD, dialpad))
@@ -112,8 +108,13 @@ class EriInCallService : InCallService() {
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         CallNotifications.cancelCall(this)
         // G17: unbound with live calls (an emergency call: Telecom took over) → the recording
-        // of a cut call is dropped, not uploaded as if it were whole
-        phoneContainerOrNull?.recorder?.let { r -> if (CallsRegistry.lostControl) r.discardOnStop() ; r.stop() }
+        // of a cut call is dropped, not uploaded as if it were whole. §189.31: in car mode the
+        // unbinding is Android Auto taking the call UI — the call goes on, and so does its
+        // recording (the shell ends it with the call); the meter stops (no screen to show it).
+        phoneContainerOrNull?.recorder?.let { r ->
+            if (CallsRegistry.lostControl && io.github.enricof64.eri.phone.data.CarMode.active(this)) r.stopMeter()
+            else { if (CallsRegistry.lostControl) r.discardOnStop(); r.stop(); r.stopMeter() }
+        }
         super.onDestroy()
     }
 
