@@ -53,8 +53,11 @@ object SimPicker {
     fun merge(accounts: List<SimUi>, subscriptionsWithoutAccount: List<SimUi>): List<SimUi> =
         (accounts + subscriptionsWithoutAccount.filter { s -> accounts.none { it.slot == s.slot && it.label == s.label } }).sortedBy { it.slot }
 
-    /** The chip is shown whenever the phone has two SIMs, even if one cannot call now (§189.26). */
-    fun showChip(sims: List<SimUi>): Boolean = sims.size >= 2
+    /**
+     * The chip is shown whenever the phone has a SIM at all, like Samsung's dialer (§189.28: «FR»
+     * under the keypad even with the IT SIM deactivated) — not only with two usable ones.
+     */
+    fun showChip(sims: List<SimUi>): Boolean = sims.isNotEmpty()
 
     /** The chip's text: the chosen SIM, else the one a call would use («· auto»). */
     fun chipLabel(sims: List<SimUi>, chosen: String?): String? {

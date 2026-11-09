@@ -25,6 +25,9 @@ import io.github.enricof64.eri.phone.domain.DialPlan
  * its recorder). Cellular = TelecomManager.placeCall (same as ACTION_CALL);
  * emergency numbers always go to the system dialer pre-filled.
  */
+/** The SIM list and what each Android source returned (§189.28 «Diagnostica SIM»). */
+data class SimSources(val merged: List<SimUi>, val log: List<String>)
+
 class PhoneCalls(context: Context, private val provider: PhoneProvider) {
     private val app = context.applicationContext
 
@@ -43,42 +46,81 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
 
     /** Call-capable SIMs (READ_PHONE_STATE); empty without the permission or with one SIM's worth of info. */
     @SuppressLint("MissingPermission") // checked
-    fun sims(): List<SimUi> {
-        if (!provider.has(Manifest.permission.READ_PHONE_STATE)) return emptyList()
-        return runCatching {
-            val def = runCatching { telecom.getDefaultOutgoingPhoneAccount(android.telecom.PhoneAccount.SCHEME_TEL)?.id }.getOrNull()
-            val tmBase = app.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-            val accounts = telecom.callCapablePhoneAccounts
-            val fromAccounts = accounts.mapIndexed { i, h ->
-                val acct = telecom.getPhoneAccount(h)
-                // «Solo chiamate di emergenza» / no service / off, per SIM (§189.25)
-                val state = runCatching {
-                    when (tmBase.createForPhoneAccountHandle(h)?.serviceState?.state) {
-                        android.telephony.ServiceState.STATE_EMERGENCY_ONLY -> SimState.EMERGENCY_ONLY
-                        android.telephony.ServiceState.STATE_OUT_OF_SERVICE -> SimState.NO_SERVICE
-                        android.telephony.ServiceState.STATE_POWER_OFF -> SimState.OFF
-                        else -> SimState.OK
-                    }
-                }.getOrDefault(SimState.OK)
-                SimUi(h.id, acct?.label?.toString().orEmpty(), i, if (acct?.isEnabled == false) SimState.OFF else state, isDefault = h.id == def)
+    fun sims(): List<SimUi> = simSources().merged
+
+    /**
+     * The SIMs, from every source Android offers (§189.28): a deactivated or emergency-only SIM
+     * is missing from some of them on the owner's Fold, so each is read on its own and merged by
+     * subscription id / slot. What each returned is kept for the «Diagnostica SIM» page and the log.
+     */
+    @SuppressLint("MissingPermission")
+    fun simSources(): SimSources {
+        val log = ArrayList<String>()
+        if (!provider.has(Manifest.permission.READ_PHONE_STATE)) return SimSources(emptyList(), listOf("READ_PHONE_STATE: not granted"))
+        val tmBase = app.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+        val sm = app.getSystemService(android.telephony.SubscriptionManager::class.java)
+        fun stateOf(tm: TelephonyManager?): SimState = runCatching {
+            when (tm?.serviceState?.state) {
+                android.telephony.ServiceState.STATE_EMERGENCY_ONLY -> SimState.EMERGENCY_ONLY
+                android.telephony.ServiceState.STATE_OUT_OF_SERVICE -> SimState.NO_SERVICE
+                android.telephony.ServiceState.STATE_POWER_OFF -> SimState.OFF
+                null -> SimState.OK
+                else -> SimState.OK
             }
-            // §189.26 (owner's Fold): Telecom leaves out the SIM that is «solo emergenze», so the
-            // chip vanished. The active subscriptions fill the list: a SIM without a call-capable
-            // account is shown as unusable, never chosen.
-            val subIdsWithAccount = accounts.mapNotNull { h -> runCatching { tmBase.getSubscriptionId(h) }.getOrNull() }.toSet()
-            val extra = runCatching {
-                app.getSystemService(android.telephony.SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
-                    .filter { it.subscriptionId !in subIdsWithAccount }
-                    .map { si ->
-                        val st = runCatching { tmBase.createForSubscriptionId(si.subscriptionId).serviceState?.state }.getOrNull()
-                        SimUi("sub:${si.subscriptionId}", si.displayName?.toString().orEmpty(), si.simSlotIndex,
-                            if (st == android.telephony.ServiceState.STATE_POWER_OFF) SimState.OFF
-                            else if (st == android.telephony.ServiceState.STATE_OUT_OF_SERVICE) SimState.NO_SERVICE else SimState.EMERGENCY_ONLY)
-                    }
-            }.getOrDefault(emptyList())
-            io.github.enricof64.eri.phone.domain.SimPicker.merge(fromAccounts, extra)
-        }.getOrDefault(emptyList())
+        }.getOrDefault(SimState.OK)
+        val def = runCatching { telecom.getDefaultOutgoingPhoneAccount(android.telecom.PhoneAccount.SCHEME_TEL)?.id }.getOrNull()
+        log += "defaultOutgoing: ${def ?: "none"}"
+        val modems = runCatching { tmBase.activeModemCount }.getOrDefault(-1)
+        log += "activeModemCount: $modems"
+
+        // 1. call-capable PhoneAccounts (what Telecom can dial with)
+        val accounts = runCatching { telecom.callCapablePhoneAccounts }.getOrElse { log += "callCapablePhoneAccounts: ${it.javaClass.simpleName}"; emptyList() }
+        log += "callCapablePhoneAccounts: ${accounts.size}"
+        val bySub = LinkedHashMap<Int, SimUi>()
+        val noSub = ArrayList<SimUi>()
+        accounts.forEachIndexed { i, h ->
+            val acct = telecom.getPhoneAccount(h)
+            val sub = runCatching { tmBase.getSubscriptionId(h) }.getOrDefault(-1)
+            val tm = runCatching { tmBase.createForPhoneAccountHandle(h) }.getOrNull()
+            val slot = runCatching { sm.getActiveSubscriptionInfo(sub)?.simSlotIndex }.getOrNull() ?: i
+            val st = if (acct?.isEnabled == false) SimState.OFF else stateOf(tm)
+            val ui = SimUi(h.id, acct?.label?.toString().orEmpty(), slot, st, isDefault = h.id == def)
+            log += "  account ${mask(h.id)} sub=$sub slot=$slot label=«${ui.label}» state=$st default=${ui.isDefault}"
+            if (sub >= 0) bySub[sub] = ui else noSub += ui
+        }
+        // 2. all PhoneAccounts (system API: usually refused, tried anyway)
+        runCatching { telecom.javaClass.getMethod("getAllPhoneAccountHandles").invoke(telecom) as? List<*> }
+            .onSuccess { log += "getAllPhoneAccountHandles: ${it?.size ?: 0}" }.onFailure { log += "getAllPhoneAccountHandles: refused" }
+        // 3. subscriptions: active, then available / accessible (privileged, tried)
+        fun addSubs(name: String, list: List<android.telephony.SubscriptionInfo>?) {
+            log += "$name: ${list?.size ?: "refused"}"
+            list.orEmpty().forEach { si ->
+                log += "  sub ${si.subscriptionId} slot=${si.simSlotIndex} name=«${si.displayName}» carrier=«${si.carrierName}»"
+                if (si.subscriptionId !in bySub) {
+                    val tm = runCatching { tmBase.createForSubscriptionId(si.subscriptionId) }.getOrNull()
+                    val st = stateOf(tm).let { if (it == SimState.OK) SimState.EMERGENCY_ONLY else it } // no call account = cannot call
+                    bySub[si.subscriptionId] = SimUi("sub:${si.subscriptionId}", si.displayName?.toString().orEmpty(), si.simSlotIndex, st)
+                }
+            }
+        }
+        addSubs("activeSubscriptionInfoList", runCatching { sm.activeSubscriptionInfoList }.getOrNull())
+        // getAvailableSubscriptionInfoList is a system API: by reflection, usually refused
+        addSubs("availableSubscriptionInfoList", runCatching {
+            @Suppress("UNCHECKED_CAST")
+            sm.javaClass.getMethod("getAvailableSubscriptionInfoList").invoke(sm) as? List<android.telephony.SubscriptionInfo>
+        }.getOrNull())
+        addSubs("accessibleSubscriptionInfoList", runCatching { sm.accessibleSubscriptionInfoList }.getOrNull())
+        // 4. slots without any subscription (a deactivated SIM): shown as off
+        val known = (bySub.values + noSub).map { it.slot }.toSet()
+        val empty = (0 until maxOf(modems, 0)).filter { it !in known }.map { SimUi("slot:$it", "", it, SimState.OFF) }
+        val merged = io.github.enricof64.eri.phone.domain.SimPicker.merge(bySub.values.toList() + noSub, empty)
+        log += "merged: " + merged.joinToString { "${it.slot}:${io.github.enricof64.eri.phone.domain.SimPicker.short(it)}/${it.state}" }
+        android.util.Log.i("EriSim", log.joinToString("\n"))
+        return SimSources(merged, log)
     }
+
+    /** Ids and numbers are masked on the diagnostic page (screenshots get shared). */
+    private fun mask(s: String): String = if (s.length <= 4) s else "…" + s.takeLast(4)
 
     /** Every call-capable account (for a call waiting for its SIM). */
     @SuppressLint("MissingPermission")

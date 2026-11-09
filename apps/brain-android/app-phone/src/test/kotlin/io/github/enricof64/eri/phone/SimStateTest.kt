@@ -58,7 +58,9 @@ class SimChipTest {
         val sims = SimPicker.merge(listOf(fr), listOf(itNoAccount))
         assertEquals(listOf("IT", "FR"), sims.map { it.label })   // by slot
         kotlin.test.assertTrue(SimPicker.showChip(sims))
-        kotlin.test.assertFalse(SimPicker.showChip(listOf(fr)))
+        // like Samsung: one SIM is enough for the chip; no SIM, no chip
+        kotlin.test.assertTrue(SimPicker.showChip(listOf(fr)))
+        kotlin.test.assertFalse(SimPicker.showChip(emptyList()))
         assertEquals("FR · auto", SimPicker.chipLabel(sims, null))
         assertEquals("FR", SimPicker.chipLabel(sims, "1"))
         // choosing the unusable one never sticks: the chip says what a call would use
@@ -68,5 +70,17 @@ class SimChipTest {
 
     @Test fun aSubscriptionWithAnAccountIsNotDuplicated() {
         assertEquals(1, SimPicker.merge(listOf(fr), listOf(SimUi("sub:1", "FR", 1, SimState.EMERGENCY_ONLY))).size)
+    }
+}
+
+
+class SimSlotsTest {
+    @Test fun aDeactivatedSlotIsListedAsOffAndNeverPicked() {
+        val fr = SimUi("1", "FR", 1, SimState.OK, isDefault = true)
+        val slot0 = SimUi("slot:0", "", 0, SimState.OFF)
+        val sims = SimPicker.merge(listOf(fr), listOf(slot0))
+        assertEquals(listOf("SIM 1", "FR"), sims.map { SimPicker.short(it) })
+        assertEquals("1", SimPicker.resolve(sims, "slot:0"))
+        assertEquals("FR · auto", SimPicker.chipLabel(sims, null))
     }
 }

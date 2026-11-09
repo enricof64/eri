@@ -77,6 +77,10 @@ object RecordingUpload {
         return "eri-telefono-$startedAtMillis-$digits.aac"
     }
 
+    /** §189.27: a VoIP recording names its app, not a number. */
+    fun voipFilename(pkg: String, startedAtMillis: Long): String =
+        "eri-telefono-voip-$startedAtMillis-${pkg.replace(Regex("[^a-zA-Z0-9]"), "_")}.aac"
+
     fun direction(outgoing: Boolean): String = if (outgoing) "outgoing" else "incoming"
 }
 

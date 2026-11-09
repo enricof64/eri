@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -541,12 +542,49 @@ private fun EriScreen(
                 Text(stringResource(R.string.autorec_hint), style = BrainType.meta, color = c.t3)
             }
         }
+        // §189.27: record other apps' calls (Teams, WhatsApp…), a quiet notification, no overlay
+        BrainCard {
+            var voipOn by remember { mutableStateOf(app.voipPrefs.enabled) }
+            BrainCardHeader(stringResource(R.string.voip_title), trailing = {
+                BrainSwitch(voipOn, { voipOn = it; app.voipPrefs.enabled = it; io.github.enricof64.eri.phone.incall.VoipMonitorService.sync(ctx) })
+            })
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.voip_body), style = BrainType.bodySmall, color = c.t2)
+            if (voipOn) {
+                val voipMap by app.voipPrefs.map.collectAsStateWithLifecycle()
+                Spacer(Modifier.height(10.dp))
+                io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.voip_apps))
+                io.github.enricof64.eri.phone.domain.VoipApps.KNOWN.forEach { (pkg, label) ->
+                    val pref = io.github.enricof64.eri.phone.domain.VoipPref.of(voipMap[pkg])
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+                        val prefs = io.github.enricof64.eri.phone.domain.VoipPref.entries
+                        io.github.enricof64.eri.ui.components.BrainSegmented(
+                            listOf(stringResource(R.string.voip_ask), stringResource(R.string.voip_never)),
+                            prefs.indexOf(pref), { app.voipPrefs.set(pkg, prefs[it]) }, modifier = Modifier.width(200.dp))
+                    }
+                }
+            }
+        }
         BrainCard {
             BrainCardHeader(stringResource(R.string.eri_preview_title))
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.eri_preview_body), style = BrainType.bodySmall, color = c.t2)
             Spacer(Modifier.height(10.dp))
             BrainButton(stringResource(R.string.preview_incall), onPreview, filled = false)
+        }
+        if (BuildConfig.DEBUG) BrainCard {
+            // §189.28: what each Android SIM source returns (ids masked) — for a screenshot when the chip misbehaves
+            var diag by remember { mutableStateOf<List<String>?>(null) }
+            BrainCardHeader(stringResource(R.string.sim_diag_title))
+            Spacer(Modifier.height(8.dp))
+            BrainButton(stringResource(R.string.sim_diag_run), {
+                diag = runCatching { app.calls.simSources().log }.getOrElse { listOf("error: ${it.message}") }
+            }, filled = false)
+            diag?.let { lines ->
+                Spacer(Modifier.height(8.dp))
+                Text(lines.joinToString("\n"), style = BrainType.mono, color = c.t2)
+            }
         }
         if (BuildConfig.DEBUG) BrainCard {
             // G25: the debug-only call simulator (src/debug)

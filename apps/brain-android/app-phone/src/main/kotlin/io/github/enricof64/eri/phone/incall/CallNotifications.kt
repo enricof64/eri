@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import io.github.enricof64.eri.phone.MainActivity
 import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.phoneContainerOrNull
 import io.github.enricof64.eri.phone.domain.CallModel
 import io.github.enricof64.eri.phone.domain.CallState
 import io.github.enricof64.eri.phone.domain.CallUi
@@ -30,9 +31,11 @@ object CallNotifications {
     const val CH_INCOMING = "calls_incoming"
     const val CH_ONGOING = "calls_ongoing"
     const val CH_MISSED = "calls_missed"
+    const val CH_VOIP = "calls_voip"
     private const val ID_CALL = 4101
     private const val ID_MISSED = 4102
     private const val ID_RECORDING = 4104
+    private const val ID_VOIP = 4107
 
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -42,6 +45,10 @@ object CallNotifications {
             },
             NotificationChannel(CH_ONGOING, context.getString(R.string.ch_ongoing), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(CH_MISSED, context.getString(R.string.ch_missed), NotificationManager.IMPORTANCE_DEFAULT),
+            // §189.27: quiet, no sound/vibration, never heads-up (IMPORTANCE_LOW)
+            NotificationChannel(CH_VOIP, context.getString(R.string.ch_voip), NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null); enableVibration(false)
+            },
         ))
     }
 
@@ -154,22 +161,79 @@ object CallNotifications {
         }
         nm.notify(ID_MISSED, b.build())
     }
+
+        /** §189.27: the silent foreground notification of the VoIP monitor (no call in progress yet). */
+        fun monitor(context: Context): android.app.Notification = NotificationCompat.Builder(context, CH_VOIP)
+            .setSmallIcon(R.drawable.ic_stat_call).setContentTitle(context.getString(R.string.voip_monitor))
+            .setPriority(NotificationCompat.PRIORITY_MIN).setSilent(true).setOngoing(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).build()
+    
+        private fun voipAction(context: Context, what: String, pkg: String, req: Int): PendingIntent = PendingIntent.getBroadcast(
+            context, req, Intent(context, CallActionReceiver::class.java).setAction(what).putExtra(CallActionReceiver.EXTRA_PACKAGE, pkg),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    
+        /** The quiet «Registra» offer for a VoIP call of [pkg] (or the Shizuku hint when it is down). */
+        @SuppressLint("MissingPermission")
+        fun voipOffer(context: Context, pkg: String, shizuku: Boolean, failed: Boolean) {
+            if (!can(context)) return
+            val name = io.github.enricof64.eri.phone.domain.VoipApps.name(pkg)
+            val b = NotificationCompat.Builder(context, CH_VOIP).setSmallIcon(R.drawable.ic_stat_call)
+                .setPriority(NotificationCompat.PRIORITY_LOW).setSilent(true).setOnlyAlertOnce(true).setAutoCancel(false)
+                .setContentTitle(context.getString(R.string.voip_call, name))
+            if (shizuku && !failed) {
+                b.setContentText(context.getString(R.string.voip_offer)).addAction(0, context.getString(R.string.ctl_record), voipAction(context, CallActionReceiver.VOIP_RECORD, pkg, 20))
+            } else if (failed) {
+                b.setContentText(context.getString(R.string.recording_failed_start))
+            } else {
+                b.setContentText(context.getString(R.string.voip_need_shizuku))
+                context.packageManager.getLaunchIntentForPackage(io.github.enricof64.eri.phone.recording.ShizukuApp.PACKAGE)?.let {
+                    b.setContentIntent(PendingIntent.getActivity(context, 21, it, PendingIntent.FLAG_IMMUTABLE))
+                }
+            }
+            NotificationManagerCompat.from(context).notify(ID_VOIP, b.build())
+        }
+    
+        /** The ongoing «● Registrazione in corso — Ferma» for a VoIP call. */
+        @SuppressLint("MissingPermission")
+        fun voipRecording(context: Context, pkg: String) {
+            if (!can(context)) return
+            val name = io.github.enricof64.eri.phone.domain.VoipApps.name(pkg)
+            NotificationManagerCompat.from(context).notify(ID_VOIP, NotificationCompat.Builder(context, CH_VOIP)
+                .setSmallIcon(R.drawable.ic_stat_call).setPriority(NotificationCompat.PRIORITY_LOW).setSilent(true).setOngoing(true)
+                .setContentTitle(context.getString(R.string.voip_call, name)).setContentText(context.getString(R.string.notif_recording))
+                .addAction(0, context.getString(R.string.ctl_record_stop), voipAction(context, CallActionReceiver.VOIP_STOP, pkg, 22)).build())
+        }
+    
+        fun cancelVoip(context: Context) = NotificationManagerCompat.from(context).cancel(ID_VOIP)
 }
+
 
 /** «Rispondi» / «Rifiuta» / «Termina» from a notification. Not exported. */
 class CallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getStringExtra(EXTRA_ID) ?: return
+        val id = intent.getStringExtra(EXTRA_ID)
         when (intent.action) {
-            REJECT -> CallsRegistry.reject(id)
-            END -> CallsRegistry.end(id)
+            REJECT -> CallsRegistry.reject(id ?: return)
+            END -> CallsRegistry.end(id ?: return)
+            VOIP_RECORD -> {
+                val pkg = intent.getStringExtra(EXTRA_PACKAGE) ?: return
+                context.phoneContainerOrNull?.recorder?.startVoip(pkg) { mode ->
+                    if (mode == io.github.enricof64.eri.phone.domain.CaptureMode.FAILED) CallNotifications.voipOffer(context, pkg, shizuku = true, failed = true)
+                    else CallNotifications.voipRecording(context, pkg)
+                }
+            }
+            VOIP_STOP -> { context.phoneContainerOrNull?.recorder?.stop(); CallNotifications.cancelVoip(context) }
         }
     }
 
     companion object {
         const val REJECT = "io.github.enricof64.eri.phone.REJECT"
         const val END = "io.github.enricof64.eri.phone.END"
+        const val VOIP_RECORD = "io.github.enricof64.eri.phone.VOIP_RECORD"
+        const val VOIP_STOP = "io.github.enricof64.eri.phone.VOIP_STOP"
         const val EXTRA_ID = "id"
+        const val EXTRA_PACKAGE = "pkg"
     }
 }
 

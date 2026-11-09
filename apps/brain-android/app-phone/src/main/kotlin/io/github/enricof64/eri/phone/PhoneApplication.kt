@@ -68,6 +68,8 @@ class PhoneContainer(context: Context) {
     val recorder = CallRecorderClient(context).also { calls.shell = it }
     /** §189.26: Wi-Fi calling switched off to record, always put back. */
     val wifiGuard = io.github.enricof64.eri.phone.data.WifiCallingGuard(context, recorder)
+    /** §189.27: record other apps' VoIP calls, per-app choice, no overlay. */
+    val voipPrefs = io.github.enricof64.eri.phone.data.VoipPrefs(context)
 
     /** SPEC §182: theme + `phone_contact_channels`, the same mirror as ERI Chat/Note/Task. */
     val appSettings = AppSettingsMirror(context, profiles, http, scope, listOf(ThemeBinding(context), channels.binding, spam.binding, replies.binding))
@@ -93,8 +95,13 @@ class PhoneContainer(context: Context) {
             val api = brain() ?: error("no profile")
             val bytes = withContext(Dispatchers.IO) { r.file.readBytes() }
             val ts = Instant.ofEpochMilli(r.startedAtMillis).atZone(ZoneId.systemDefault()).toOffsetDateTime().toString()
-            api.uploadCall(bytes, RecordingUpload.filename(r.number, r.startedAtMillis), RecordingUpload.MIME,
-                RecordingUpload.direction(r.outgoing), r.number, ts, r.durationMs / 1000.0)
+            // a VoIP recording goes up without a number, named by its app (§189.27)
+            if (r.voipPackage != null)
+                api.uploadCall(bytes, RecordingUpload.voipFilename(r.voipPackage, r.startedAtMillis), RecordingUpload.MIME,
+                    "in", null, ts, r.durationMs / 1000.0)
+            else
+                api.uploadCall(bytes, RecordingUpload.filename(r.number, r.startedAtMillis), RecordingUpload.MIME,
+                    RecordingUpload.direction(r.outgoing), r.number, ts, r.durationMs / 1000.0)
         }.isSuccess
         // a failed upload keeps the file for the next attempt (the server dedups by file name)
         recorder.consume(deleteFile = ok)
@@ -139,6 +146,8 @@ class PhoneApplication : Application() {
             c.channels.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_CONTACT_CHANNELS) }
             c.spam.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_SPAM_LOOKUP) }
             c.replies.onUserChange = { c.appSettings.changed(AppSettingsFields.PHONE_REPLY_TEMPLATES) }
+            // §189.27: start/stop the VoIP monitor per the person's choice
+            io.github.enricof64.eri.phone.incall.VoipMonitorService.sync(this)
         } catch (t: Throwable) {
             android.util.Log.e("EriPhone", "container failed: safe mode", t)
             SafeMode.containerError = t

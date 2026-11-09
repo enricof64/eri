@@ -281,4 +281,16 @@
     <string name="wifi_still_on">La chiamata è ancora via Wi-Fi (l\'operatore non l\'ha spostata): non registrata.</string>
     <string name="wifi_auto_title">Rete cellulare per le chiamate registrate</string>
     <string name="wifi_auto_body">Prima di una chiamata in uscita che la registrazione automatica registrerà, ERI spegne le chiamate Wi-Fi (tramite Shizuku) così la chiamata parte sulla rete cellulare, e le riaccende dopo, anche dopo un crash.</string>
+    <string name="ch_voip">Chiamate di altre app</string>
+    <string name="voip_monitor">ERI è pronto a registrare le chiamate</string>
+    <string name="voip_call">Chiamata %1$s</string>
+    <string name="voip_offer">Registrare questa chiamata?</string>
+    <string name="voip_need_shizuku">Per registrare avvia Shizuku</string>
+    <string name="voip_title">Registra le chiamate delle altre app</string>
+    <string name="voip_body">Quando parte una chiamata in Teams, WhatsApp, Meet, Signal… ERI mostra una notifica silenziosa «Registra», mai un riquadro sopra lo schermo. La registrazione passa da Shizuku. Spento di default.</string>
+    <string name="voip_apps">Per app</string>
+    <string name="voip_ask">Chiedi</string>
+    <string name="voip_never">Mai</string>
+    <string name="sim_diag_title">Diagnostica SIM (debug)</string>
+    <string name="sim_diag_run">Leggi le SIM</string>
 </resources>

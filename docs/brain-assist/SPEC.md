@@ -18706,3 +18706,49 @@ The device: SM-F971B, **Android 17 (SDK 37)**, One UI 9.0. The reading was taken
 
 Tests: `SimChipTest` (visibility with one unusable SIM, label, no duplicate of a subscription that has an account).
 
+
+### 189.27 Recording other apps' calls, without an overlay (2026-11-09, branch `feat/eri-dialer-voip`)
+
+The owner's pain with ShizuCallRecorder: it floats a button over **every** call (Teams, WhatsApp, cellular). **ERI never draws an overlay.** He will turn ShizuCallRecorder off. In ERI:
+
+- **Cellular calls** are recorded only from the «Registra» button in ERI's in-call screen and the auto-record rules of §189.21 — never a floating button.
+- **Other apps' VoIP calls** (Teams, WhatsApp, Meet, Signal, Telegram, Zoom, Skype…): a quiet notification, opt-in.
+
+**Detection** (`VoipMonitorService`, a foreground service — type `specialUse` — with a silent, `IMPORTANCE_LOW`, `PRIORITY_MIN` notification; runs only when the person turns the feature on):
+- It listens to `AudioManager.OnModeChangedListener`. `MODE_IN_COMMUNICATION` (3) is a VoIP call (as opposed to `MODE_IN_CALL`, a cellular one).
+- The app on the call is read through the **Shizuku shell**: `activeVoipApp()` iterates `AudioManager.getActiveRecordingConfigurations()` and returns the client package of a non-system recording from a communication / mic source. A normal app sees that package redacted to null; the shell sees it. This is ShizuCallRecorder's idea (it uses a NON_UI InCallService bound through the `MANAGE_ONGOING_CALLS` app-op); ERI reads the recording configs instead, which needs no extra role. Without Shizuku ERI never guesses an app.
+- ERI's own package and the dialers' are always ignored.
+
+**What it offers** (`VoipPolicy`, pure, tested), per the person's per-app choice (`VoipPrefs`: ask / never; unknown apps default to never):
+- **ask** → a quiet, non-heads-up, no-sound «Chiamata <app> · Registrare questa chiamata?» with a **Registra** action;
+- **never** → nothing.
+- **No «always» for VoIP** (owner's option A, 09/11): another app's call is recorded only when he taps «Registra». Automatic rules stay for cellular calls, per contact (§189.21).
+- Tapping «Registra» turns the notification into «Chiamata <app> · ● Registrazione in corso» with **Ferma**. The notification is auto-dismissed when the call ends (the mode leaves IN_COMMUNICATION).
+
+**Capture** (`startVoip` on the shell UserService): the shell holds CAPTURE_AUDIO_OUTPUT, so **REMOTE_SUBMIX** captures the device output (the other side's voice) with no MediaProjection and no consent, and **VOICE_COMMUNICATION** captures the own voice; the two are summed to one mono track (ADTS AAC, as §189.23 G12). Falls back to VOICE_COMMUNICATION alone, then MIC. (AudioPlaybackCapture matching `USAGE_VOICE_COMMUNICATION` would isolate the remote side better but needs a MediaProjection token; building one in the shell without consent is not done here — a possible refinement.) The recording goes to `/v1/calls` named `eri-telefono-voip-<ms>-<app>.aac`, with no number.
+
+**Shizuku down** (it stops when USB is plugged/unplugged and at every reboot, §189.25): instead of «Registra», the quiet notification says «Per registrare avvia Shizuku» and opens Shizuku. ERI never nags more than once per call (one offer per IN_COMMUNICATION session). The same hint already shows on ERI's own in-call «Registra» button (§189.21).
+
+**Settings:** ERI page → «Registra le chiamate delle altre app» (off by default; the monitor runs only while on), with a per-app ask/never list for the known apps.
+
+**Honesty.** Nothing was tried on the owner's phone. Whether the shell can read the active recording configs' package, and whether REMOTE_SUBMIX carries a VoIP call's remote audio, is device-dependent and must be verified on the Fold (One UI 9 / SDK 37). If `activeVoipApp()` returns null, ERI simply offers nothing — it never draws an overlay and never guesses.
+
+**Tests:** `VoipTest` — own/dialers never offered, per-app ask/never, a stale «always» read as ask (never records by itself), system dialer never, mode detection, app-of-recording picking the non-system package.
+
+### 189.28 The SIM chip, again: like Samsung, from every source (2026-11-09)
+
+After p2.6 the chip was still missing on the owner's Fold. Samsung's dialer shows «FR» under the keypad even with the IT SIM deactivated. Two causes, both fixed without guessing:
+- **Rule:** the chip was shown only with two SIMs. With IT deactivated, Telecom lists only FR's call-capable account, and a deactivated SIM is not in the *active* subscriptions either, so ERI saw one SIM. Now the chip shows **whenever the phone has a SIM** (`SimPicker.showChip` = non-empty), labelled with the SIM a call will use («FR · auto») or the chosen one.
+- **Sources, merged by subscription id / slot** (`PhoneCalls.simSources`):
+  - `TelecomManager.getCallCapablePhoneAccounts`;
+  - `getAllPhoneAccountHandles` (system API: tried, usually refused);
+  - `SubscriptionManager.getActiveSubscriptionInfoList`;
+  - `getAvailableSubscriptionInfoList` (system API: tried) and `getAccessibleSubscriptionInfoList`;
+  - `TelephonyManager.getActiveModemCount`: each slot with no subscription at all is shown as «SIM n · disattivata».
+  - An entry without a call-capable account is never pickable.
+- **Picker:** auto, then every slot; inactive / emergency-only ones greyed with their reason.
+- **Diagnostica SIM** (ERI page, debug builds): prints what each source returned, ids masked, for a screenshot if the chip still misbehaves. The same lines go to logcat (tag `EriSim`).
+- The chip sits in the chips row under the number, outside the suggestions list, so it is visible whether the suggestions are open or collapsed.
+
+**Tests:** `SimChipTest` (one SIM is enough, no SIM no chip), `SimSlotsTest` (a deactivated slot listed as off, never picked, label).
+
