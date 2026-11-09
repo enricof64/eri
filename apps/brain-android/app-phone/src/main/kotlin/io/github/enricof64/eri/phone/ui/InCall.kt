@@ -75,7 +75,7 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
 /** The live state of the preview's animation: plain fields, a frame counter for the Canvas. */
-private class Talk {
+internal class Talk {
     var levels = TalkLevels(0f, 0f)
     var remote = true
     val you = LevelHistory()
@@ -246,12 +246,12 @@ fun recorderReason(a: RecorderAvailability): Int = when (a) {
 }
 
 @Composable
-private fun DataDotRec() {
+internal fun DataDotRec() {
     Box(Modifier.size(8.dp).clip(CircleShape).background(BrainTheme.colors.rose))
 }
 
 @Composable
-private fun Control(icon: ImageVector, label: String, on: Boolean, dim: Boolean = false, tint: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
+internal fun Control(icon: ImageVector, label: String, on: Boolean, dim: Boolean = false, tint: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
     val c = BrainTheme.colors
     val bg by animateColorAsState(if (on) c.t1 else c.s2, tween(180), label = "ctl")
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -264,7 +264,7 @@ private fun Control(icon: ImageVector, label: String, on: Boolean, dim: Boolean 
 }
 
 @Composable
-private fun InCallPad(dtmf: String, onKey: (Char) -> Unit) {
+internal fun InCallPad(dtmf: String, onKey: (Char) -> Unit) {
     val c = BrainTheme.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(dtmf.ifEmpty { " " }, style = BrainType.screenTitle, color = c.t1)
@@ -282,7 +282,7 @@ private fun InCallPad(dtmf: String, onKey: (Char) -> Unit) {
 
 /** Their voice above the line (lilac → aqua), yours below (amber): the newest bar on the right, older ones fade. */
 @Composable
-private fun DualWave(talk: Talk, modifier: Modifier, them: String, you: String) {
+internal fun DualWave(talk: Talk, modifier: Modifier, them: String, you: String) {
     val c = BrainTheme.colors
     val lilac = c.lilac
     val aqua = c.aqua

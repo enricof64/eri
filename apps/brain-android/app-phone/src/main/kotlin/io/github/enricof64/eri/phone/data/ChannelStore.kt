@@ -60,3 +60,46 @@ class ChannelStore(context: Context) {
 
     private companion object { const val KEY = "choices" }
 }
+
+/**
+ * «Cerca online i numeri sconosciuti» (SPEC §189.12): the person's choice, so on the server
+ * (`phone_spam_lookup`, §182.1), with this offline copy. Off by default.
+ */
+class SpamPrefs(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("phone_spam", Context.MODE_PRIVATE)
+    private val _on = MutableStateFlow(prefs.getBoolean(KEY, false))
+    val on: StateFlow<Boolean> = _on.asStateFlow()
+    var onUserChange: (() -> Unit)? = null
+
+    fun set(v: Boolean) { write(v); onUserChange?.invoke() }
+    private fun write(v: Boolean) { prefs.edit { putBoolean(KEY, v) }; _on.value = v }
+
+    val binding = object : AppSettingsBinding {
+        override fun local(into: AppSettingsValues) = into.copy(phoneSpamLookup = _on.value)
+        override fun localSet() = if (prefs.contains(KEY)) setOf(AppSettingsFields.PHONE_SPAM_LOOKUP) else emptySet()
+        override fun apply(v: AppSettingsValues) { v.phoneSpamLookup?.let { write(it) } }
+    }
+
+    private companion object { const val KEY = "on" }
+}
+
+/** The last lookups, per number key, so Recenti can show «probabile spam» without asking again. */
+class LookupCache(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("phone_lookups", Context.MODE_PRIVATE)
+    private val _map = MutableStateFlow(read())
+    val map: StateFlow<Map<String, String>> = _map.asStateFlow()
+
+    private fun read(): Map<String, String> =
+        prefs.getString("m", null)?.let { runCatching { ChannelStore.Codec.decode(it) }.getOrNull() } ?: emptyMap()
+
+    /** [verdict] of [number]; at most 300 numbers kept (oldest dropped by insertion order). */
+    fun put(number: String, verdict: String) {
+        val k = ChannelChoices.keyOf(number) ?: return
+        val m = LinkedHashMap(_map.value); m.remove(k); m[k] = verdict
+        while (m.size > 300) m.remove(m.keys.first())
+        prefs.edit { putString("m", ChannelStore.Codec.encode(m)) }
+        _map.value = m
+    }
+
+    fun of(number: String): String? = ChannelChoices.keyOf(number)?.let { _map.value[it] }
+}

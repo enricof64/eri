@@ -6,6 +6,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.telecom.PhoneAccountHandle
+import io.github.enricof64.eri.phone.domain.EmergencyNumbers
+import io.github.enricof64.eri.phone.domain.SimUi
 import androidx.core.net.toUri
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
@@ -29,26 +33,48 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
         data class Failed(val reason: String) : Outcome
     }
 
-    fun isEmergency(number: String): Boolean = runCatching {
+    /** The SIM's answer OR the built-in list: a failure of the first never makes an emergency call ordinary. */
+    fun isEmergency(number: String): Boolean = EmergencyNumbers.known(number) || runCatching {
         (app.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).isEmergencyNumber(number)
     }.getOrDefault(false)
 
-    fun plan(number: String, channel: CallChannel): DialAction = DialPlan.plan(
+    private val telecom get() = app.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+
+    /** Call-capable SIMs (READ_PHONE_STATE); empty without the permission or with one SIM's worth of info. */
+    @SuppressLint("MissingPermission") // checked
+    fun sims(): List<SimUi> {
+        if (!provider.has(Manifest.permission.READ_PHONE_STATE)) return emptyList()
+        return runCatching {
+            telecom.callCapablePhoneAccounts.mapIndexed { i, h ->
+                SimUi(h.id, telecom.getPhoneAccount(h)?.label?.toString().orEmpty(), i)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun handle(simId: String?): PhoneAccountHandle? =
+        simId?.let { id -> runCatching { telecom.callCapablePhoneAccounts.firstOrNull { it.id == id } }.getOrNull() }
+
+    fun plan(number: String, channel: CallChannel, simId: String? = null): DialAction = DialPlan.plan(
         number = number,
         channel = channel,
         isEmergency = isEmergency(number),
         canCall = provider.has(Manifest.permission.CALL_PHONE),
         installed = provider.installedWhatsApps(),
         voipRow = { pkg -> provider.whatsAppVoipRow(pkg, number) },
+        defaultDialer = RoleGate.isDefault(app),
+        simId = simId,
     )
 
     @SuppressLint("MissingPermission") // checked by the plan (prefillOnly = no CALL_PHONE)
     fun execute(action: DialAction): Outcome = try {
         when (action) {
-            is DialAction.Emergency -> start(Intent(Intent.ACTION_DIAL, tel(action.number)))
+            is DialAction.Emergency -> emergency(action)
             is DialAction.Cellular ->
                 if (action.prefillOnly) start(Intent(Intent.ACTION_DIAL, tel(action.number)))
-                else (app.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).placeCall(tel(action.number), null)
+                else telecom.placeCall(tel(action.number), Bundle().apply {
+                    handle(action.simId)?.let { putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
+                })
             is DialAction.WhatsAppVoip -> start(
                 Intent(Intent.ACTION_VIEW).setDataAndType(provider.voipRowUri(action.dataId), provider.mimeOf(action.dataId))
                     .setPackage(action.packageName),
@@ -63,6 +89,24 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
         Log.w(TAG, "no app for ${action::class.simpleName}", e); Outcome.Failed("no_app")
     } catch (e: SecurityException) {
         Log.w(TAG, "call refused", e); Outcome.Failed("permission")
+    }
+
+    /**
+     * Emergency: as the default dialer, Telecom places it (and binds the system dialer's
+     * in-call UI too if ours fails); any error falls back to the system's dialer pre-filled.
+     * This path never returns «failed» without having tried both.
+     */
+    @SuppressLint("MissingPermission")
+    private fun emergency(a: DialAction.Emergency) {
+        if (a.viaTelecom) {
+            val ok = runCatching { telecom.placeCall(tel(a.number), Bundle()) }.isSuccess
+            if (ok) return
+        }
+        try {
+            start(Intent(Intent.ACTION_DIAL, tel(a.number)))
+        } catch (e: ActivityNotFoundException) {
+            telecom.placeCall(tel(a.number), Bundle())
+        }
     }
 
     private fun tel(number: String): Uri = Uri.fromParts("tel", number, null)

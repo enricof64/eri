@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.PsychologyAlt
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
@@ -77,6 +78,12 @@ fun ContactSheet(
     onCall: (number: String, channel: CallChannel) -> Unit,
     onPreview: () -> Unit,
     onDismiss: () -> Unit,
+    sims: List<io.github.enricof64.eri.phone.domain.SimUi> = emptyList(),
+    sim: String? = null,
+    onSim: (String?) -> Unit = {},
+    /** Set for a number that is not a contact yet (a recent): «Aggiungi ai contatti». */
+    onAddContact: (() -> Unit)? = null,
+    onPill: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -110,6 +117,17 @@ fun ContactSheet(
                     color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
                 Spacer(Modifier.height(16.dp))
             }
+            if (sims.size >= 2) {
+                Overline(stringResource(R.string.sim_for_contact), Modifier.fillMaxWidth().padding(bottom = 6.dp))
+                val opts = listOf<String?>(null) + sims.map { it.id }
+                BrainSegmented(opts.map { id -> sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) }
+                    ?: stringResource(R.string.sim_default) }, opts.indexOf(sim).coerceAtLeast(0), { onSim(opts[it]) })
+                Spacer(Modifier.height(16.dp))
+            }
+            onAddContact?.let { add ->
+                BrainButton(stringResource(R.string.add_contact), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+            }
             contact.numbers.forEach { n ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(n, style = BrainType.mono.copy(fontSize = BrainType.body.fontSize), color = c.t1, modifier = Modifier.weight(1f))
@@ -119,6 +137,9 @@ fun ContactSheet(
             Spacer(Modifier.height(14.dp))
             BrainBrief(brain, connected)
             Spacer(Modifier.height(10.dp))
+            BrainButton(stringResource(R.string.ask_eri_about), onPill, filled = false, icon = Icons.Rounded.PsychologyAlt,
+                modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
             BrainButton(stringResource(R.string.preview_incall), onPreview, filled = false, icon = Icons.Rounded.PlayCircleOutline,
                 modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(24.dp))

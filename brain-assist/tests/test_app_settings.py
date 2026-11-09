@@ -24,7 +24,7 @@ def test_defaults_and_nothing_stored(client, users):
                              "voice_offline_wifi_only": True, "chat_focus_portrait": False,
                              "chat_focus_landscape": False, "chat_gallery_resume_last": False,
                              "notes_text_size": "normal", "notes_eri_reads": True, "notes_list_hidden": False,
-                             "phone_contact_channels": {}}
+                             "phone_contact_channels": {}, "phone_spam_lookup": False}
     assert d["stored"] == [] and d["devices"] == []
     assert d["choices"]["wake_phrase"] == ["jarvis", "ehi-eri"]
     assert d["defaults"] == d["settings"]

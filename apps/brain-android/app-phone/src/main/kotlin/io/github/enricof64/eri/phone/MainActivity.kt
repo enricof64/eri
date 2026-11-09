@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.phone.ui.PhoneApp
 import io.github.enricof64.eri.phone.ui.PhoneViewModel
+import io.github.enricof64.eri.phone.ui.Tab
 import io.github.enricof64.eri.profileshare.ImportSharedProfile
 import io.github.enricof64.eri.profileshare.ProfileSharePlatform
 import io.github.enricof64.eri.shared.profile.InviteParse
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : ComponentActivity() {
     /** A number from a `tel:` link or another app's «Componi» (ACTION_DIAL): pre-filled, never dialled by itself. */
     private val dial = MutableStateFlow<String?>(null)
+    /** A tab to open (the missed-calls notification → Recenti; «Aggiungi chiamata» → Tastiera). */
+    private val tab = MutableStateFlow<Tab?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,7 +53,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             BrainAppTheme {
-                Surface(color = MaterialTheme.colorScheme.background) { Root(phoneContainer, dial) }
+                Surface(color = MaterialTheme.colorScheme.background) { Root(phoneContainer, dial, tab) }
             }
         }
     }
@@ -62,17 +65,27 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(intent: Intent?) {
         intent ?: return
+        when (intent.action) {
+            ACTION_RECENTS -> tab.value = Tab.RECENTS
+            ACTION_ADD_CALL -> tab.value = Tab.KEYPAD
+        }
         if (intent.action == Intent.ACTION_DIAL || intent.action == Intent.ACTION_VIEW) {
             intent.data?.takeIf { it.scheme == "tel" }?.schemeSpecificPart?.let { dial.value = it }
         }
     }
+
+    companion object {
+        const val ACTION_RECENTS = "io.github.enricof64.eri.phone.RECENTS"
+        const val ACTION_ADD_CALL = "io.github.enricof64.eri.phone.ADD_CALL"
+    }
 }
 
 @Composable
-private fun Root(app: PhoneContainer, dial: MutableStateFlow<String?>) {
+private fun Root(app: PhoneContainer, dial: MutableStateFlow<String?>, tab: MutableStateFlow<Tab?>) {
     val profiles by app.profiles.state.collectAsStateWithLifecycle()
     val vm = viewModel(key = "phone") { PhoneViewModel(app) }
     val request by dial.collectAsStateWithLifecycle()
+    val tabRequest by tab.collectAsStateWithLifecycle()
     var connecting by remember { mutableStateOf(false) }
     LaunchedEffect(profiles.active?.id) { if (profiles.active != null) { connecting = false; vm.reload() } }
     if (connecting && profiles.active == null) {
@@ -80,7 +93,8 @@ private fun Root(app: PhoneContainer, dial: MutableStateFlow<String?>) {
         Onboarding(app) { connecting = false }
         return
     }
-    PhoneApp(app, vm, request, onDialHandled = { dial.value = null }, onConnect = { connecting = true })
+    PhoneApp(app, vm, request, onDialHandled = { dial.value = null }, onConnect = { connecting = true },
+        tabRequest = tabRequest, onTabHandled = { tab.value = null })
 }
 
 /** Optional: the dialer works without it. Same flow as ERI Task (token / QR / ERI Brain's profile). */

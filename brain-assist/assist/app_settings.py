@@ -62,7 +62,7 @@ CHOICES: Dict[str, tuple] = {
     "notes_text_size": NOTES_TEXT_SIZES,
 }
 BOOLS = ("earcon_mute_in_dnd", "calls_wifi_only", "voice_offline_wifi_only", "chat_focus_portrait",
-         "chat_focus_landscape", "chat_gallery_resume_last", "notes_eri_reads", "notes_list_hidden")
+         "chat_focus_landscape", "chat_gallery_resume_last", "notes_eri_reads", "notes_list_hidden", "phone_spam_lookup")
 
 DEFAULTS: Dict[str, Any] = {
     "wake_phrase": WAKE_PHRASES[0],
@@ -81,6 +81,8 @@ DEFAULTS: Dict[str, Any] = {
     "notes_eri_reads": True,
     "notes_list_hidden": False,
     "phone_contact_channels": {},
+    # ERI Telefono: look unknown numbers up online (SPEC §189.12), opt-in
+    "phone_spam_lookup": False,
 }
 
 _LOCK = asyncio.Lock()
@@ -240,6 +242,7 @@ class SettingsIn(BaseModel):
     notes_list_hidden: Optional[bool] = None
     # the whole map: a PUT replaces it (the phone sends every contact it has a choice for)
     phone_contact_channels: Optional[Dict[str, str]] = None
+    phone_spam_lookup: Optional[bool] = None
 
     @field_validator("phone_contact_channels")
     @classmethod

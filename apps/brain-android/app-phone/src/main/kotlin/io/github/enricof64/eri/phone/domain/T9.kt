@@ -36,19 +36,24 @@ object T9 {
     fun fold(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
+    /** ASCII fast path: the key of 'a'..'z' without Normalizer (this runs for every character of every contact). */
+    private val ASCII = CharArray(128).also { t -> LETTER_TO_KEY.forEach { (l, k) -> t[l.code] = k; t[l.uppercaseChar().code] = k } }
+
     /** The key of one character: letters → 2..9, digits stay, anything else → null. */
     fun key(c: Char): Char? = when {
         c in '0'..'9' -> c
+        c.code < 128 -> ASCII[c.code].takeIf { it != '\u0000' }
+        !c.isLetter() -> null
         else -> LETTER_TO_KEY[fold(c.toString()).firstOrNull() ?: return null]
     }
 
     /** The keypad letters under a digit, for the keys' captions. */
     fun letters(digit: Char): String = KEYS[digit].orEmpty()
 
-    private data class Word(val start: Int, val keys: String)
+    internal data class Word(val start: Int, val keys: String)
 
     /** The words of [name] with their start offset and key sequence (one key per char, so offsets line up). */
-    private fun words(name: String): List<Word> {
+    internal fun words(name: String): List<Word> {
         val out = ArrayList<Word>()
         var i = 0
         while (i < name.length) {
@@ -71,10 +76,24 @@ object T9 {
      * (400) > a number contains it (200). Single-digit queries only match word
      * starts and numbers, so «2» does not list every contact with an «a».
      */
-    fun match(query: String, c: PhoneContact): T9Hit? {
-        val q = query.filter { it in '0'..'9' }
+    fun match(query: String, c: PhoneContact): T9Hit? = match(query.filter { it in '0'..'9' }, Indexed.of(c))
+
+    /** A contact with its keys computed once (when the address book loads), so a key press only compares strings. */
+    class Indexed private constructor(val contact: PhoneContact, internal val words: List<Word>, internal val initials: String, internal val digits: List<String>) {
+        companion object {
+            fun of(c: PhoneContact): Indexed {
+                val ws = words(c.name)
+                return Indexed(c, ws, ws.joinToString("") { it.keys.take(1) }, c.numbers.map { n -> n.filter { it in '0'..'9' } })
+            }
+        }
+    }
+
+    fun index(contacts: List<PhoneContact>): List<Indexed> = contacts.map { Indexed.of(it) }
+
+    internal fun match(q: String, ix: Indexed): T9Hit? {
         if (q.isEmpty()) return null
-        val ws = words(c.name)
+        val c = ix.contact
+        val ws = ix.words
         ws.forEachIndexed { i, w ->
             if (w.keys.startsWith(q)) return T9Hit(c, 1000 - i, w.start until w.start + q.length)
         }
@@ -95,13 +114,11 @@ object T9 {
                 }
                 if (rest.isEmpty() && j > i) return T9Hit(c, 800 - i, ws[i].start until end)
             }
-            val initials = ws.joinToString("") { it.keys.take(1) }
-            if (initials.startsWith(q)) return T9Hit(c, 600)
+            if (ix.initials.startsWith(q)) return T9Hit(c, 600)
         }
         var best: T9Hit? = null
-        for (n in c.numbers) {
-            val d = n.filter { it in '0'..'9' }
-            val at = d.indexOf(q)
+        for ((k, n) in c.numbers.withIndex()) {
+            val at = ix.digits[k].indexOf(q)
             if (at < 0) continue
             val score = if (at == 0) 400 else 200
             if (best == null || score > best.score) best = T9Hit(c, score, number = n, numberRange = at until at + q.length)
@@ -116,10 +133,17 @@ object T9 {
     }
 
     /** Every contact that matches, best first, then by name. */
-    fun search(query: String, contacts: List<PhoneContact>, limit: Int = 30): List<T9Hit> =
-        contacts.mapNotNull { match(query, it) }
-            .sortedWith(compareByDescending<T9Hit> { it.score }.thenBy { fold(it.contact.name) })
+    fun search(query: String, contacts: List<PhoneContact>, limit: Int = 30): List<T9Hit> = search(query, index(contacts), limit)
+
+    /** On a prebuilt [index]: what the keypad runs, off the main thread, at every key press. */
+    @JvmName("searchIndexed")
+    fun search(query: String, index: List<Indexed>, limit: Int = 30): List<T9Hit> {
+        val q = query.filter { it in '0'..'9' }
+        if (q.isEmpty()) return emptyList()
+        return index.mapNotNull { match(q, it) }
+            .sortedWith(compareByDescending<T9Hit> { it.score }.thenBy { it.contact.name.lowercase() })
             .take(limit)
+    }
 
     /** The Contacts tab's text search: every word of [query] is the prefix of some word of the name, or digits in a number. */
     fun textSearch(query: String, contacts: List<PhoneContact>): List<PhoneContact> {

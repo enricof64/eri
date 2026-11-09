@@ -1,0 +1,152 @@
+package io.github.enricof64.eri.phone.incall
+
+import android.content.Intent
+import android.os.Bundle
+import android.os.PowerManager
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.enricof64.eri.phone.BuildConfig
+import io.github.enricof64.eri.phone.MainActivity
+import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.data.EriPill
+import io.github.enricof64.eri.phone.domain.AudioRoute
+import io.github.enricof64.eri.phone.domain.CallChannel
+import io.github.enricof64.eri.phone.domain.CallModel
+import io.github.enricof64.eri.phone.domain.CallPhase
+import io.github.enricof64.eri.phone.domain.CallState
+import io.github.enricof64.eri.phone.domain.CaptureMode
+import io.github.enricof64.eri.phone.domain.RecorderAvailability
+import io.github.enricof64.eri.phone.phoneContainer
+import io.github.enricof64.eri.phone.ui.AfterCallSheet
+import io.github.enricof64.eri.phone.ui.CallActions
+import io.github.enricof64.eri.phone.ui.CallScreen
+import io.github.enricof64.eri.phone.ui.PhoneViewModel
+import io.github.enricof64.eri.phone.ui.PlacedCall
+import io.github.enricof64.eri.shared.model.CallerLookup
+import io.github.enricof64.eri.ui.theme.BrainAppTheme
+
+/**
+ * The in-call screen of the default dialer (P2): over the lock screen, turning the screen
+ * on for an incoming call, the proximity sensor switching it off at the ear. When the
+ * last call ends it shows «Dopo la chiamata», then closes.
+ */
+class InCallActivity : ComponentActivity() {
+    private var proximity: PowerManager.WakeLock? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        enableEdgeToEdge()
+        setContent { BrainAppTheme { Surface(color = MaterialTheme.colorScheme.background) { Screen() } } }
+    }
+
+    /** The screen goes dark at the ear: active/dialling on the earpiece only. */
+    internal fun proximity(on: Boolean) {
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        if (on) {
+            if (proximity == null && pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) {
+                proximity = pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "eri:incall").also {
+                    it.setReferenceCounted(false); it.acquire(3 * 60 * 60 * 1000L)
+                }
+            }
+        } else {
+            proximity?.let { if (it.isHeld) it.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY) }
+            proximity = null
+        }
+    }
+
+    override fun onDestroy() {
+        proximity(false)
+        super.onDestroy()
+    }
+
+    @Composable
+    private fun Screen() {
+        val app = LocalContext.current.phoneContainer
+        val vm = viewModel(key = "incall") { PhoneViewModel(app) }
+        val calls by CallsRegistry.ui.collectAsStateWithLifecycle()
+        val audio by CallsRegistry.audio.collectAsStateWithLifecycle()
+        val recState by app.recorder.state.collectAsStateWithLifecycle()
+        val recAvail by app.recorder.availability.collectAsStateWithLifecycle()
+        val ui by vm.ui.collectAsStateWithLifecycle()
+        var after by remember { mutableStateOf<PlacedCall?>(null) }
+        var lastTitle by remember { mutableStateOf<PlacedCall?>(null) }
+        val p = CallModel.primary(calls)
+        var lookup by remember { mutableStateOf<CallerLookup?>(null) }
+        val startFailed = stringResource(R.string.recording_failed_start)
+
+        LaunchedEffect(p?.number) {
+            val n = p?.number?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+            vm.brainFor(n)
+            lookup = if (p.emergency || app.provider.isContact(n)) null else app.lookup(n)
+        }
+        LaunchedEffect(p?.id, p?.state) {
+            if (p != null && p.state == CallState.ACTIVE) lastTitle = PlacedCall(p.number, p.name, CallChannel.CELLULAR, p.connectedAtMillis)
+        }
+        val earpiece = audio.route == AudioRoute.EARPIECE && CallModel.phase(p) in setOf(CallPhase.ACTIVE, CallPhase.DIALING)
+        DisposableEffect(earpiece) { proximity(earpiece); onDispose { } }
+        LaunchedEffect(calls.isEmpty()) {
+            if (calls.isEmpty()) {
+                proximity(false)
+                val l = lastTitle
+                if (l != null && !isFinishing) after = l else finish()
+            }
+        }
+        after?.let { a ->
+            AfterCallSheet(
+                who = a.name ?: a.number, connected = ui.connected,
+                canNoteContact = vm.brainOf(a.number)?.contact?.id?.isNotBlank() == true,
+                onAction = { act, note, done -> vm.afterCall(a, note, act, done) },
+                onDismiss = { after = null; finish() },
+            )
+            return
+        }
+        if (p == null) return
+        CallScreen(
+            calls = calls, audio = audio, brain = vm.brainOf(p.number), lookup = lookup,
+            recording = recState?.finished == false,
+            recorder = if (!ui.connected && recAvail == RecorderAvailability.READY) RecorderAvailability.OFF else recAvail,
+            realLevels = { app.recorder.levels.value },
+            actions = CallActions(
+                answer = CallsRegistry::answer,
+                reject = CallsRegistry::reject,
+                rejectWithMessage = CallsRegistry::rejectWithMessage,
+                end = CallsRegistry::end,
+                hold = { id, on -> if (on) CallsRegistry.hold(id) else CallsRegistry.unhold(id) },
+                mute = CallsRegistry::mute,
+                route = CallsRegistry::route,
+                dtmf = CallsRegistry::dtmf,
+                merge = CallsRegistry::merge,
+                swap = CallsRegistry::swap,
+                addCall = {
+                    startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_ADD_CALL)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                },
+                record = {
+                    if (recState?.finished == false) app.recorder.stop()
+                    else app.recorder.start(p.number, outgoing = !p.incoming) { m ->
+                        if (m == CaptureMode.FAILED) runOnUiThread { Toast.makeText(this, startFailed, Toast.LENGTH_SHORT).show() }
+                    }
+                },
+                recorderHelp = { if (recAvail == RecorderAvailability.NO_PERMISSION) app.recorder.requestPermission() },
+                pill = { n -> EriPill.intent(this, BuildConfig.SECOND_BRAIN_PACKAGE, n)?.let { startActivity(it) } },
+            ),
+        )
+    }
+}

@@ -18368,3 +18368,80 @@ Limits said plainly: vendor behaviour varies (some modems give silence on UPLINK
 - brain-assist `tests/test_app_settings.py`: `phone_contact_channels` round trip, replaced as a whole, per person, validation (bad key, bad channel, wrong type, > 500).
 - Android `core:model` `AppSettingsPlanTest.phoneChannelsTravelAsOneMap`.
 - Android `app-phone`: `T9Test` (accent folding, word prefix, across words, initials, digits inside numbers with the range, single digit, ordering, text search), `DialPlanTest` (emergency always to the system dialer, CALL_PHONE missing, WhatsApp voip row, chat fallback with international digits, not installed → cellular, «Chiedi», choices keyed by the last 9 digits), `InCallMotionTest` (range and determinism, mute, hold/end, ringback cadence, turn-taking, orb hysteresis, bar history, dBFS level incl. stereo split, recorder gate, capture modes), `RecentsTest` (grouping across number formats, day headers, durations, after-call texts, channel codec, upload names).
+
+### 189.12 Round 2 (2026-11-09, branch `feat/eri-dialer-p2`): the owner's test on the Fold
+
+The owner installed P1 and compared it with Samsung Phone. What changed:
+
+- **No visible call button** while typing: the action row slid under the nav bar on the cover screen (fixed 78 dp keys + a 132 dp suggestions block did not fit). Now the keys **size themselves to the height** (52–78 dp) and the bottom row is always there, like Samsung's: **[video «presto»] [the orb as the call button] [⌫]**. The orb **grows** (0.82 → 1) when a number is typed. The nav bar is plain — **Preferiti · Recenti · Tastiera · Contatti** — and is never a call trigger; ERI's page (profile, roles, recording, preview) moved to the **orb at the top right** of every screen.
+- **Typing was «super lento»**: every key press ran the T9 search on the main thread, and the search folded each character of each contact with `Normalizer` + a regex. Now `T9.index` is built once per address book (on `Default`), the key press only writes the query, and `collectLatest` runs the search off the main thread (cancelling the previous one); ASCII letters take a lookup table. `KeypadSpeedTest`: < 40 ms per key over 3,000 contacts on the CI runner, same results as the old search.
+- **⌫** tap = one digit, long press = all (with a haptic). **Paste**: long press on the number → «Incolla» (only digits, `+`, `*`, `#` are kept: «Tel: +1 555-0100» works).
+- **Recenti**: long press a row → Elimina / Aggiungi ai contatti / Dettagli; «Cancella tutto» in the header. `WRITE_CALL_LOG` is asked when first used. It is a **hard-restricted** permission: a sideloaded app gets it only as the default dialer (the role grants it), so if Android refuses, a dialog says so and offers the role or Samsung Phone.
+- **«Aggiungi ai contatti»** on the keypad and for unknown numbers: `ACTION_INSERT_OR_EDIT` with the number pre-filled (new contact or add to an existing one).
+- **SIM**: with 2+ call-capable `PhoneAccount`s, a chip on the keypad (the SIM's label, short: «FR», «Free M», else «SIM n»; tap cycles auto → SIM 1 → SIM 2) and a per-contact default in the contact sheet; the call goes out with `EXTRA_PHONE_ACCOUNT_HANDLE`. Per-call beats per-contact; a removed SIM is ignored. The per-contact SIM is **device-bound** (an account id means nothing on another phone, §182.1): it stays on the phone (`SimStore`), unlike «Chiama con».
+
+### 189.13 The orb's four roles, and the ERI pill for calls
+
+1. **The call button** (§189.12). Long press = the pill.
+2. **The in-call centrepiece**: breathes with the voices — swells with yours (amber, `LISTENING`), changes colour with theirs (lilac, `SPEAKING`); stylised unless the Shizuku recorder gives the real levels. On an incoming probable-spam number it turns `ERROR` (rose).
+3. **Long press, anywhere** (the top-right orb, the call button, the in-call orb, «Chiedi a ERI di questa persona» in a contact sheet) = **ERI's voice pill** — ERI Brain's, through its trampoline `assist.AssistLaunchActivity` (`START_ASSIST`, family signature permission), with `EXTRA_ASSIST_PROFILE = "phone"` and the number on screen as `EXTRA_ASSIST_NUMBER`. **Not done yet (next step, ERI Brain + server):** the `phone` profile itself. That is ERI Brain reading the extra into the session, and the orchestrator preloading a small `phone` pack for `surface=assist/phone` (§180.7). The pack holds `contact_info`, the call log and «call X on WhatsApp/SIM» phone tools, `remember`, `task_add` and `follow_up`, with a one-line prompt hint: «calls and contacts first, answer in one sentence». Until then the long press opens the normal pill, which can already «chiama mamma» through its phone tools.
+4. **On an incoming call** (ERI's own screen, P2): under the name, what ERI knows — the caller card's line (relation, «l'ultima volta», an open task) or, for an unknown number, the online lookup («Probabile spam · <source>», the company, «nessuna segnalazione online»). In the hybrid (§189.14) the same comes from ERI Brain's caller-card overlay plus the screening notification.
+
+### 189.14 Samsung's own screening vs ours: the recommendation (hybrid)
+
+Researched on 09/11:
+
+- **Bixby Text Call** («Chiamata con testo») is part of Samsung Phone's in-call UI: **no public intent, API or SDK**, nothing can trigger it or read its transcript from another app. It exists only while **Samsung Phone is the default dialer**. If ERI takes ROLE_DIALER it is gone, together with Samsung's automatic recording and the Smart Call (Hiya) caller ID shown in Samsung's screen.
+- **ROLE_CALL_SCREENING** is a role of its own (Settings → App predefinite → «App ID chiamante e spam»). A third-party app can hold it while Samsung stays the default dialer. Its `CallScreeningService` gets every incoming number before it rings and may only allow, block, silence or hide the call — no audio, no UI beyond a notification. **To verify on the Fold:** on One UI the same slot may belong to Smart Call; giving it to ERI could turn off Hiya's spam identification.
+- **A «bot answers for you» (Google Call Screen style)** needs TTS into the uplink and the downlink as text. Not reliably possible:
+  - InCallService gets no call audio.
+  - Shizuku can capture the downlink (§189.8), but playing into the uplink depends on the modem and vendor (VOICE_CALL playback / `MODE_IN_CALL` are not honoured on most devices).
+  - CallScreeningService has no audio at all (`setShouldScreenCallViaAudioProcessing` is system-only).
+  So ERI's call screening stays **design only (P3)**, blocked on uplink injection. What is built instead: the **online lookup** and **«Rifiuta con messaggio»** (P2: `Call.reject(true, text)` — the carrier's SMS).
+
+| | (a) ERI default dialer | **(b) Hybrid — recommended** | (c) Both, P2 as opt-in |
+|---|---|---|---|
+| Incoming calls | ERI's screen | Samsung's (Text Call, Smart Call/Hiya, recorder) | the person's choice |
+| Caller card on incoming | in ERI's screen | ERI Brain's overlay (as today) + ERI's screening notification | both |
+| Spam lookup | ERI (§189.15) | ERI via ROLE_CALL_SCREENING (opt-in; check Hiya stays on) | both |
+| Recording | Shizuku only (experimental) | Samsung's automatic + ERI import (P7b); Shizuku from the companion | — |
+| Outgoing, T9, WhatsApp, SIM, after-call, orb pill | ERI | ERI (secondary dialer) | ERI |
+| Risk | Samsung features lost; ERI on the emergency path | none new | (a) only for who opts in |
+
+**Decision:** (b) is the default; (a) stays an explicit opt-in, «Rendi ERI Telefono il telefono predefinito», with the warning and the one-tap way back (c).
+
+### 189.15 Online lookup of unknown numbers
+
+`GET /v1/app/caller/lookup?number=` (brain-assist `assist/call_lookup.py`; under the caller-card prefix because `/v1/calls/{cid}` would swallow `/v1/calls/lookup`):
+
+- **Opt-in:** the person's `phone_spam_lookup` (`/v1/app/settings`, bool, default false). Without it the endpoint answers 403 `caller.lookup_off`.
+- **The person's own contacts are never searched:** the caller index answers `verdict: contact` and nothing leaves the server.
+- **Only the number goes out**, in its usual forms (`+33…`, `06…`), to **ERI's own SearXNG** (the `web_search` engine). Closed services (Truecaller, Hiya, Google) have no API that allows this; tellows' partner API is paid and not used.
+- **Verdict** (pure `classify`, tested): a heuristic over titles and snippets that name the number — spam-report sites (tellows, Should I Answer, chi-chiama…) and it/fr/en words («truffa», «démarchage», «scam»…). Values: `spam` (two mentions, or a report site plus a mention), `likely_spam`, `business` (a company page names it), `unknown`.
+- **Cache:** 7 days per person, keyed by a hash of the number (`CALL_LOOKUP_STORE`).
+- **It never blocks a call.**
+
+**Phone:** ERI page → «Cerca i numeri sconosciuti» (synced switch, explains what is sent where). The verdict shows:
+- on ERI's incoming/in-call screen (P2);
+- as a notification from `EriScreeningService` (hybrid: ROLE_CALL_SCREENING, which always lets the call through first, then looks up within 6 s);
+- in Recenti («Possibile spam», from a local cache of the last 300 verdicts).
+
+### 189.16 P2 as built (opt-in default dialer)
+
+- `incall/EriInCallService` (BIND_INCALL_SERVICE; `IN_CALL_SERVICE_UI = true`, `IN_CALL_SERVICE_RINGING = false`: **Telecom keeps playing the ringtone**, ERI can never make an incoming call silent).
+- `CallsRegistry`: `Call` → `CallUi`, audio state, actions: answer, reject, reject with message, end, hold/unhold, mute, route earpiece/speaker/BT/wired, DTMF, merge (conference), swap.
+- `CallModel` (pure, tested against the `android.telecom` constants): which call is on screen (call waiting = a banner over the active call), which buttons exist, the speaker button (toggle, or chooser when Bluetooth is there).
+- `InCallActivity`: over the lock screen, turns the screen on, proximity wake lock at the ear. «Dopo la chiamata» when the last call ends.
+- `CallNotifications`: incoming CallStyle with a full-screen intent, ongoing with «Termina», missed calls (Telecom's `ACTION_SHOW_MISSED_CALLS_NOTIFICATION` to the default dialer).
+- **Emergency:**
+  - `isEmergency` = the SIM's `isEmergencyNumber` **or** a built-in list (112, 911, 999, 15, 17, 18, 118…), so a telephony error never makes an emergency call ordinary.
+  - As the default dialer, `placeCall` directly (ACTION_DIAL would come back to ERI), falling back to the system dialer.
+  - The in-call screen never offers recording or «Aggiungi» on an emergency call.
+  - Telecom binds the system dialer's UI as well if ours does not come up.
+- **Role revoked:** checked at every resume; P1 (secondary dialer + live companion) comes back by itself.
+
+**Untested on a device** (no Telecom in unit tests): the first try on the Fold must cover an incoming call, call waiting, Bluetooth in the car (Android Auto keeps its own UI), an emergency-number dry run (only the code path to Telecom — never a real call), role revocation and the way back to Samsung.
+
+**Tests (round 2).**
+- Android: `CallModelTest` (Telecom constants, primary/waiting/background, actions incl. emergency, speaker button, SIM picker, emergency list) and `KeypadSpeedTest` (search budget, same results, paste, emergency via Telecom as default, SIM carried, group ids for delete).
+- brain-assist: `tests/test_call_lookup.py` (off by default, contacts never searched, spam verdict + cache, bad number, pure classifier) and `phone_spam_lookup` in `test_app_settings.py`.
