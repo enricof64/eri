@@ -42,7 +42,7 @@ class PhoneContainer(context: Context) {
     val calls = PhoneCalls(context, provider)
     val channels = ChannelStore(context)
     val callWatch = CallWatch(context)
-    /** §188.8, experimental: off until the person turns it on and Shizuku allows it. */
+    /** §189.8, experimental: off until the person turns it on and Shizuku allows it. */
     val recorder = CallRecorderClient(context)
 
     /** SPEC §182: theme + `phone_contact_channels`, the same mirror as ERI Chat/Note/Task. */

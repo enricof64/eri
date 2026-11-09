@@ -636,7 +636,14 @@ class ModelPatch(BaseModel):
 
 @router.patch("/models/{mid:path}")
 async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_principal)):
-    _web_only(p)
+    if req.label is None and req.cost is None and req.enabled is not None and not _is_web(p):
+        # SPEC §188.3: the apps may switch a model on/off (no key, no price, no label)
+        _require_paid(p)
+        from . import spaces
+        if p.space is not None and not spaces.manager(p):
+            raise ApiError(403, "models.space_manager", "only an owner or admin of the space manages its models")
+    else:
+        _web_only(p)
     m = _own_model(p, mid)
     prov = _own_provider(p, m["provider_id"])
     if req.label is not None:

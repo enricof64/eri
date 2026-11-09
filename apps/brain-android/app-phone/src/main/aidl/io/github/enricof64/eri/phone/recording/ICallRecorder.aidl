@@ -1,4 +1,4 @@
-// ERI Telefono, experimental call recording (SPEC §188.8): a Shizuku UserService that runs
+// ERI Telefono, experimental call recording (SPEC §189.8): a Shizuku UserService that runs
 // as the shell user, the only non-root identity Android lets capture call audio.
 package io.github.enricof64.eri.phone.recording;
 

@@ -9,7 +9,7 @@ Una build Gradle, **più app su un core comune** (vedi «Architettura» sotto):
 - **ERI Note** (`app-notes`): note offline-first sul Nextcloud Notes dell'utente
   (SPEC §24) — vedi «ERI Note» sotto;
 - **ERI Task** (`app-tasks`): attività offline-first — vedi «ERI Task» sotto.
-- **ERI Telefono** (`app-phone`, prototipo P1, non pubblicata): compositore secondario con T9, recenti, contatti, «Chiama con» WhatsApp per contatto, scheda del Brain, registrazione sperimentale via Shizuku — SPEC brain-assist §188.
+- **ERI Telefono** (`app-phone`, prototipo P1, non pubblicata): compositore secondario con T9, recenti, contatti, «Chiama con» WhatsApp per contatto, scheda del Brain, registrazione sperimentale via Shizuku — SPEC brain-assist §189.
 
 Android Auto: solo **ERI Chat** (SPEC §179); ERI Brain non compare nell'auto.
 Contratto con il server: [`docs/brain-assist/SPEC.md`](../../docs/brain-assist/SPEC.md).

@@ -30,5 +30,8 @@
     <string name="maps_next_cloud">With %1$s (cloud) the repository\'s code goes to Anthropic.</string>
     <string name="maps_history">Earlier maps</string>
     <string name="maps_error_load">Could not load the maps: %1$s</string>
-    <string name="maps_web_note">The project\'s «local only» setting is changed on the web (Projects → Maps).</string>
+    <string name="maps_local_only">Local only for this project</string>
+    <string name="maps_local_only_body">Never a cloud model, whoever generates the map: no code leaves the server.</string>
+    <string name="maps_local_only_set">An administrator chose the local model only for this project.</string>
+    <string name="maps_close">Close</string>
 </resources>

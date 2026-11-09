@@ -15,7 +15,7 @@ import io.github.enricof64.eri.shared.calls.PhoneNumbers
 /**
  * The phone's own address book and call log (ContactsContract, CallLog).
  * Nothing leaves the phone from here: the Brain is asked about ONE number, the
- * one on screen, through the caller-card API (§188.5).
+ * one on screen, through the caller-card API (§189.5).
  */
 class PhoneProvider(context: Context) {
     private val app = context.applicationContext

@@ -35,7 +35,7 @@ private class ShellContext(base: Context) : ContextWrapper(base) {
 }
 
 /**
- * ERI Telefono's call recorder (SPEC §188.8, EXPERIMENTAL), a Shizuku
+ * ERI Telefono's call recorder (SPEC §189.8, EXPERIMENTAL), a Shizuku
  * UserService: Shizuku starts this class in its own process as the shell user,
  * which holds CAPTURE_AUDIO_OUTPUT — the permission that lets AudioRecord read
  * VOICE_UPLINK / VOICE_DOWNLINK / VOICE_CALL and bypass the «silence other

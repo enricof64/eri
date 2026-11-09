@@ -50,6 +50,8 @@ class NotesApi(
     serverUrl: String,
     private val token: String,
     private val http: HttpClient,
+    /** This app's push device id (SPEC brain-assist §188.2): the server leaves it out of the «refresh» of the other phones. */
+    private val pushDevice: String? = null,
 ) {
     val baseUrl: String = normalizeServerUrl(serverUrl)
 
@@ -173,7 +175,10 @@ class NotesApi(
     suspend fun drawing(id: Long, path: String): String =
         call { http.get("$baseUrl/v1/notes/$id/drawing") { auth(); parameter("path", path) } }.bodyAsText()
 
-    private fun HttpRequestBuilder.auth() = bearerAuth(token)
+    private fun HttpRequestBuilder.auth() {
+        bearerAuth(token)
+        pushDevice?.let { header("X-Push-Device", it) }
+    }
 
     private fun HttpRequestBuilder.json(note: NoteWrite) {
         contentType(ContentType.Application.Json)

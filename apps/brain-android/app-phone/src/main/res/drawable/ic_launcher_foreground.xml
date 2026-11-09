@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Prototype icon (SPEC §188): ERI's orb with a handset, hand-made from the ERI Task tile.
+<!-- Prototype icon (SPEC §189): ERI's orb with a handset, hand-made from the ERI Task tile.
      Replace with the owner's artwork through design/icons/build_launcher_icons.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"

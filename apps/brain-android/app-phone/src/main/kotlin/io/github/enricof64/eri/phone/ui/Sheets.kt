@@ -52,7 +52,7 @@ import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
-/** The options of «Chiama con» this phone can actually use (SPEC §188.4). */
+/** The options of «Chiama con» this phone can actually use (SPEC §189.4). */
 fun channelOptions(installed: Set<String>): List<CallChannel> = buildList {
     add(CallChannel.CELLULAR)
     if ("com.whatsapp" in installed) add(CallChannel.WHATSAPP)
@@ -96,7 +96,7 @@ fun ContactSheet(
                     BrainButton(stringResource(channelShort(wa)), { onCall(main, wa) }, filled = false,
                         icon = Icons.AutoMirrored.Rounded.Chat, height = 44.dp)
                 }
-                // v2 (§188.7): Meet / Nextcloud Talk; shown disabled so the layout is the final one
+                // v2 (§189.7): Meet / Nextcloud Talk; shown disabled so the layout is the final one
                 BrainButton(stringResource(R.string.video), {}, filled = false, icon = Icons.Rounded.Videocam, height = 44.dp, enabled = false)
             }
             Spacer(Modifier.height(18.dp))
@@ -156,7 +156,7 @@ fun BrainBrief(info: CallerInfo?, connected: Boolean) {
 }
 
 /**
- * «Dopo la chiamata» (SPEC §188.6): a note, and three ERI actions on it. The
+ * «Dopo la chiamata» (SPEC §189.6): a note, and three ERI actions on it. The
  * summary of the call itself comes later, from the recording ERI Brain
  * imports (P7b): the dialer does not record.
  */

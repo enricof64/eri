@@ -106,7 +106,13 @@ fun SettingsScreen(
         onTheme = { ThemeSettings.set(ctx, it) },
         onTextSize = { NotesPrefs.setTextSize(ctx, it) },
         onEri = { NotesPrefs.setEriReadsNotes(ctx, it) },
-        notifications = { NotificationsSection() },
+        notifications = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                NotificationsSection()
+                // SPEC brain-assist §188.1: the person's notification channels, the same as on the web
+                io.github.enricof64.eri.ui.prefs.NotifyPrefsCard(app.profiles, app.http)
+            }
+        },
         account = {
             // Profile, server, token prefix, connection; change token, log out (core:onboarding, shared with ERI Chat).
             AccountSection(account, online, lastSyncAt = status.lastSyncAt?.let { it * 1000 })

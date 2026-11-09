@@ -11,7 +11,7 @@ enum class CallPhase { DIALING, INCOMING, ACTIVE, HOLD, ENDED }
 data class TalkLevels(val you: Float, val them: Float)
 
 /**
- * The in-call waveforms (SPEC §188.3) are a STYLISED animation, said so on
+ * The in-call waveforms (SPEC §189.3) are a STYLISED animation, said so on
  * screen: Android gives no app the audio of a cellular call — not the uplink
  * (an AudioRecord during a call records silence for a normal app, the
  * VOICE_CALL source needs CAPTURE_AUDIO_OUTPUT, signature|privileged), not the

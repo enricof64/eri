@@ -15,7 +15,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 /**
- * «Chiama con» per contact (SPEC §188.4): the person's choice, so it lives on the
+ * «Chiama con» per contact (SPEC §189.4): the person's choice, so it lives on the
  * server (`phone_contact_channels` in `/v1/app/settings`, §182.1 web first) and
  * this is the offline copy. Without a profile it simply stays on the phone.
  */

@@ -1,4 +1,4 @@
-// :app-phone — "ERI Telefono": the phone dialer of the ERI family (SPEC brain-assist §188).
+// :app-phone — "ERI Telefono": the phone dialer of the ERI family (SPEC brain-assist §189).
 // P1 = a secondary dialer: keypad with T9, favourites, recents, contacts, «Chiama con»
 // (cellular / WhatsApp / WhatsApp Business / ask) per contact synced through
 // /v1/app/settings, the Brain's caller card, an in-call preview and live companion,

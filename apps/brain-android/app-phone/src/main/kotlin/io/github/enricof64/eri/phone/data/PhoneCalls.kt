@@ -15,7 +15,7 @@ import io.github.enricof64.eri.phone.domain.DialAction
 import io.github.enricof64.eri.phone.domain.DialPlan
 
 /**
- * Places calls THROUGH THE SYSTEM (SPEC §188, P1): ERI Telefono is a secondary
+ * Places calls THROUGH THE SYSTEM (SPEC §189, P1): ERI Telefono is a secondary
  * dialer, the in-call screen stays the phone's own (Samsung's on the Fold, with
  * its recorder). Cellular = TelecomManager.placeCall (same as ACTION_CALL);
  * emergency numbers always go to the system dialer pre-filled.

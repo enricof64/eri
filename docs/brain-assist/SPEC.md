@@ -207,7 +207,8 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§185](#185-eri-note-push-home-widget-and-notifiche-mappe-in-eri-chats-work-section-2026-11-08-branch-featnote-push-chat-maps) ERI Note push, home widget and «Notifiche»; «Mappe» in ERI Chat's Work section
 - [§186](#186-backups-of-your-own-agents-without-publishing-them-2026-11-08-branch-featagents-backup) Backups of your own agents, without publishing them
 - [§187](#187-camera-privacy-mode-onoff-alarm-status-read-only-2026-11-08-branch-featcamera-privacy) Camera privacy mode on/off, alarm status read-only
-- [§188](#188-eri-telefono-the-eri-phone-dialer--design-feasibility-p1-prototype-2026-11-09-branch-feateri-dialer) ERI Telefono: the ERI phone dialer — design, feasibility, P1 prototype
+- [§188](#188-app--web-parity-round-2-notification-channels-proactive-eri-account-pages-eri-notes-pushes-device-reports-mappe-in-eri-brain-2026-11-09-branch-featparity-2) App ↔ web parity, round 2: notification channels, proactive ERI, account pages, ERI Note's pushes, device reports, Mappe in ERI Brain
+- [§189](#189-eri-telefono-the-eri-phone-dialer--design-feasibility-p1-prototype-2026-11-09-branch-feateri-dialer) ERI Telefono: the ERI phone dialer — design, feasibility, P1 prototype
 
 </details>
 <!-- spec-index:end -->
@@ -17708,7 +17709,7 @@ nginx lets `maps/auto` through.
 | `screen_excluded_apps` | package patterns, ≤ 100, `[]` (P3 «Occhi») | `brain_profiles.assist.excluded_apps` |
 
   Patterns are normalised as on the phone (`ExcludedApps.normalizePattern`: lowercase, no spaces, `[a-z0-9._*]`, ≤ 120 chars, `*` alone refused, duplicates dropped). The earcon pack's on/off stays where it was (`PUT /v1/app/earcons/prefs`, already on the server).
-- `PUT /v1/app/settings/devices/{device_id}` (`[A-Za-z0-9_-]{8,64}`, the push device id) — `{label ≤ 60, app, local: {key: scalar}}`, ≤ 30 keys `[a-z0-9_]{1,40}`, strings ≤ 80; never a path or URI. At most 10 devices per person, the oldest report dropped. `DELETE` forgets one (404 `app_settings.no_device`).
+- `PUT /v1/app/settings/devices/{device_id}` (`[A-Za-z0-9_-]{8,64}`, the push device id) — `{label ≤ 60, app, local: {key: scalar}}`, ≤ 30 keys `[a-z0-9_]{1,40}`, strings ≤ 80; never a path or URI. At most 10 devices per person (24 since §188.4: four apps per phone), the oldest report dropped. `DELETE` forgets one (404 `app_settings.no_device`).
 - Storage: one JSON file, `APP_SETTINGS_STORE` (default `/data/app_settings.json`), like the chat preferences.
 
 ### 182.3 Web and apps
@@ -17853,7 +17854,7 @@ Parity of the apps with what ERI Chat, ERI Task and the web already have (§182.
 
 - `push/NotesPushManager` registers one UnifiedPush instance per profile with `app = "notes"` (§26.1). It is the same code and the same re-registration rules (`PushSyncPolicy`) as ERI Task's `TasksPushManager`, with its own device id (`notes.device_id`). Logging out forgets the registration on the server and with the distributor.
 - Settings → **Notifiche** (`ui/NotificationsSection`, the same section as ERI Task's): on/off (asks `POST_NOTIFICATIONS` on Android 13+ and picks the distributor), status, and Android's notification settings. While it is off, the server falls back to ERI Brain (§26.1).
-- Messages: `refresh` (§177) is data-only: a sync and a widget redraw. Any other type is shown on channel `notes_v1`, followed by a sync. The tap opens `brain://notes/note/<nextcloud id>` (`NoteLink`, the note's Nextcloud id, the same on every phone) when that note is on the phone, otherwise the app. A notification of another profile switches to it first. Today no server producer targets ERI Note (§26.1 «no server notification uses it yet»), so the channel is ready for one.
+- Messages: `refresh` (§177) is data-only: a sync and a widget redraw. Any other type is shown on channel `notes_v1`, followed by a sync. The tap opens `brain://notes/note/<nextcloud id>` (`NoteLink`, the note's Nextcloud id, the same on every phone) when that note is on the phone, otherwise the app. A notification of another profile switches to it first. Today no server producer targets ERI Note (§26.1 «no server notification uses it yet»), so the channel is ready for one. Producers since §188.2: «refresh» after an edit on another phone, note reminders.
 
 ### 185.2 ERI Note: home widget
 
@@ -17866,7 +17867,7 @@ A work project's page (`WorkProjectPage`) gains a **Mappe** tab between Chat and
 - **State:** phase (none, active, ready, failed, unavailable, with the reason), the job's position or model calls while it runs (polled every 6 s), commit, date, commits behind, model and language of the map, and the earlier maps.
 - **Apri la mappa:** `GET …/maps/floorplan/view` fetched with the token and shown full screen in the artifacts' locked WebView (`ArtifactWebView`, §18.3). JavaScript only, with no file or content access, no network and no navigation.
 - **Genera / Aggiorna** (only when the server says `can_generate`): «Tutto in locale» or the space's cloud model, disabled with the policy reason when unavailable, and the map's language. The server's default and the project's last language are used, as on the web.
-- The project's «solo locale» override (`PUT …/maps/settings`, owner or admin) stays on the web.
+- The project's «solo locale» override (`PUT …/maps/settings`, owner or admin) stays on the web — in the apps since §188.5.
 
 **Tests.** app-notes `NotesPushLogicTest` (links, push actions, widget rows); app-chat `CodeMapsTest` (state, choices, generate body, work spaces only) and `WorkProjectModelTest` (tabs).
 
@@ -18034,11 +18035,43 @@ Owner decision of 2026-11-08. It supersedes the 2026-10-07 decision **for the ca
 - Eval: `home` and `pill` sets — privacy all on/off, one camera, alarm status, «spegni la sirena» never via `camera_privacy`.
 - Android `TierRouterTest.camerasAndHouseAlarmGoToTheServer`.
 
-## 188. ERI Telefono: the ERI phone dialer — design, feasibility, P1 prototype (2026-11-09, branch `feat/eri-dialer`)
+
+## 188. App ↔ web parity, round 2: notification channels, proactive ERI, account pages, ERI Note's pushes, device reports, Mappe in ERI Brain (2026-11-09, branch `feat/parity-2`)
+
+The rest of the gaps §182 and §185 left (rule §182.1: the web edits first, the apps in parity over the same API). Entry points and pref keys of the apps are unchanged.
+
+### 188.1 Notification channels and proactive ERI in the apps
+
+- Shared cards in `:core:onboarding` (`ui/prefs/PersonPrefsCards.kt`): **«Canali delle notifiche»** (`GET/PUT /v1/app/notify/prefs`: per category push / WhatsApp / both, the morning brief on/off and time, which apps of which phones receive pushes) and **«ERI proattivo»** (`GET/PUT /v1/proactive/prefs`: on/off, the sources — server alerts for the install owner only —, the evening summary and its time, quiet hours; budgets and the VIP / blocked / keyword lists are shown by size and edited on the web) with **«Cosa ha fatto ERI oggi»** (`GET /v1/proactive/events`): a pending reminder proposal is accepted or dismissed here, a reply draft is reviewed on the web.
+- Where: ERI Brain (profile sheet, after «Notifiche»), ERI Chat (Impostazioni → Notifiche, and a new «ERI proattivo» page), ERI Note and ERI Task (channels only, under their «Notifiche»).
+- **Offline copy** (`ServerPrefsDoc`, SharedPreferences `server_prefs`, per profile and document): the last answer is shown at once and when offline; an edit is applied locally, kept as one merged pending patch (nested `categories` / `sources` merged one level, as the server does) and pushed when possible; a 4xx drops it and reloads (the server wins). Pure helpers in `core/model` `shared/prefs/PersonPrefs.kt`, client `core/network` `PersonPrefsApi`.
+
+### 188.2 ERI Note's pushes from the server (`assist/notes_push.py`)
+
+- **«Changed on another phone»**: a create, change or delete through `/v1/notes` sends ONE data-only `{"type":"refresh"}` (§177) to the person's other ERI Note devices (`app=notes`, no ERI Brain fallback). ERI Note sends its push device id as `X-Push-Device` and is left out. Changes within `NOTES_REFRESH_MIN_S` (15 s) are coalesced into one delayed push (the origin is left out only when every coalesced change came from it). Never shown, so notification preferences do not apply.
+- **Note reminders («Ricordamelo»)**: `GET /v1/note-reminders[?note_id=]`, `POST {note_id, title, at}` (≥ 30 s ahead, ≤ 1 year, ≤ 100 per person), `DELETE /v1/note-reminders/{id}`; person tokens only. A 30 s loop (`NOTE_REMINDERS_WORKER`, store `NOTE_REMINDERS_STORE` = `/data/note_reminders.json`) claims due reminders and sends each once through `notify()` — category `reminder`, so the person's channel choice applies; `app=notes`, link `brain://notes/note/<id>` (ERI Brain when ERI Note's push is off). Only the note id and the title the phone sent are stored. In ERI Note: the editor's ⋮ → «Ricordamelo» (in an hour, this evening at 18:00 while there is time, tomorrow at 9:00, a date and time), the reminders already set with «Annulla»; online only.
+- Not done: «a shared note changed by someone else» (Nextcloud shares are not seen by the server; the refresh covers edits through ERI) and «ERI finished something about a note» (the note's ERI actions are synchronous; ERI Chat's own push covers a chat started from a note).
+
+### 188.3 «I miei modelli», memory access, spaces, «Collega l'app» in the apps
+
+- One card «Modelli, accessi e app collegate» (ERI Brain's profile sheet; ERI Chat → Impostazioni, new page). **I miei modelli**: the person's API models with an on/off switch — `PATCH /v1/models/paid/models/{id}` now accepts `{enabled}` alone from an app token (personal scope, or an owner/admin in a work space); label, price, keys and new models stay web-only (`models.web_only`). **Accessi alle memorie**: who else reads my scopes and what I can read, read-only, through the new gateway `GET /v1/app/memory-access` (mem0-api as the person). **Spazi** (ERI Chat; ERI Brain has its own page): the work spaces and my role. **Collega l'app**: the person's phone tokens (`GET /v1/app/linked-apps` = mem0-api's `/v1/mcp-tokens/owned/<person>` filtered to `app-<person>-…`, names and expiry only). Each section ends with «Modifica sul web» (`?settings=<section>` of `web_base`). ERI Note and ERI Task do not show it.
+
+### 188.4 Device-bound settings of ERI Chat, Note and Task
+
+`AppSettingsMirror` takes an optional `report`; after each sync the app sends `PUT /v1/app/settings/devices/{its push device id}` with `app` = `chat` | `notes` | `tasks`: `push_enabled`, `notifications_allowed`, plus `location_share` and `car_ready` (ERI Chat) and `exact_alarms` (ERI Task). The web's «Sui tuoi telefoni» labels them; the limit is now 24 reports per person.
+
+### 188.5 Mappe in ERI Brain and «solo locale» in the apps
+
+The Mappe pane moved to `:core:onboarding` (`ui/maps/CodeMapsPane`, parsing and client in `core/network` androidMain `shared/work/CodeMaps.kt`); ERI Chat keeps its wrapper (artifacts' WebView), ERI Brain's work project page gains **Mappe** after Architettura (its locked architecture WebView). An owner or admin of the space sees the project's **«Solo locale»** switch (`PUT …/maps/settings`, `initial_model: local | auto`); others see a note when it is on.
+
+**Tests.** brain-assist `test_notes_push.py` (refresh targets and exclusion, coalescing, the note routes calling it, reminders CRUD per person, validation, limit, the sweep through `notify()` once), `test_spaces_gateway.py` (memory access as the person, linked apps filtered), `test_code_p3.py` (an app enables a model, label/delete stay web-only), `test_app_settings.py` (24 reports); dashboard `app-settings.test.mjs` (new device keys in both catalogues); Android `PersonPrefsTest` (patch merge, the views, events), `CodeMapsTest` (moved to `:core:network`, «solo locale»), `NoteReminderPlanTest` (presets, parsing), `WorkShellTest` (tabs).
+
+
+## 189. ERI Telefono: the ERI phone dialer — design, feasibility, P1 prototype (2026-11-09, branch `feat/eri-dialer`)
 
 Owner, 09/11: «Deve essere qualcosa di super figo!». A dialer in ERI's design language — the orb v2 as the centrepiece, keypad, recents, favourites, contacts with T9 — that knows what the Brain knows about who you call, calls each contact on the right channel (cellular, WhatsApp, WhatsApp Business), records calls, and offers ERI actions after a call. This section is the design for all phases; **P1 is implemented** in `apps/brain-android/app-phone`.
 
-### 188.1 Where it lives: a new app, `:app-phone` «ERI Telefono»
+### 189.1 Where it lives: a new app, `:app-phone` «ERI Telefono»
 
 Decision: a **separate app module**, not a section of ERI Brain. Reasons:
 
@@ -18050,13 +18083,13 @@ Decision: a **separate app module**, not a section of ERI Brain. Reasons:
 
 The phone part works with **no profile at all** (a dialer must never depend on the server). Connecting ERI (token, QR, or ERI Brain's profile) adds the Brain card, «Chiama con» sync, after-call actions and recording upload.
 
-### 188.2 Design language
+### 189.2 Design language
 
 ERI Brain's design system v1 (`core:designsystem`): Geist type scale, monochrome surfaces (`bg`/`s1`/`s2`, `t1`–`t3`), accents only for the orb and data, glass nav bar. From Samsung One UI: big round keys, generous spacing, the content in the lower half (one-handed on the Fold's cover screen), soft transitions. ERI's own:
 
 - **The orb is the keypad button** in the middle of the nav bar (`BrainNavBar`, `OrbStyle.Nav`), and the **call button is the orb** with a handset on it (`OrbMode.SPEAKING` when a number is typed).
 - **In call, the orb is the centrepiece** (260 dp, `OrbStyle.VoiceMode`) and follows the voice that speaks: **lilac = them (`SPEAKING`), amber = you (`LISTENING`)**, `THINKING` while dialling, `IDLE` on hold.
-- **Two live waveforms**, iPhone-style bars, newest on the right: theirs above the line (aqua→lilac), yours below (amber). A badge always says what drives them (§188.3).
+- **Two live waveforms**, iPhone-style bars, newest on the right: theirs above the line (aqua→lilac), yours below (amber). A badge always says what drives them (§189.3).
 - Contacts get initials on a tint derived from the name (data colour), missed calls are rose, WhatsApp channels carry a small aqua mark.
 
 ```
@@ -18080,9 +18113,9 @@ ERI Brain's design system v1 (`core:designsystem`): Geist type scale, monochrome
 
 Screens (P1): **Tastiera** (T9 suggestions above the keys with the matched part highlighted, number auto-shrinking, the Brain's one-line card when the number is known, DTMF tones only if the system's «toni tastiera» is on, long-press 0 = `+`, long-press ⌫ = clear); **Recenti** (grouped per number and kind, Oggi / Ieri / date, filter «Perse», missed badge on the tab); **Contatti** (search by word prefix or digits, letter headers, channel mark); **Preferiti** (starred contacts as tiles: tap = call on the chosen channel, long press = contact); **ERI** (profile, preview, recording switch, limits said plainly, permissions); **contact sheet**; **in-call** (preview and live companion); **dopo la chiamata** sheet.
 
-### 188.3 In-call animation: what Android allows
+### 189.3 In-call animation: what Android allows
 
-| Source of «voice level» | Normal app | Default dialer (P2) | Shell via Shizuku (§188.8) |
+| Source of «voice level» | Normal app | Default dialer (P2) | Shell via Shizuku (§189.8) |
 |---|---|---|---|
 | Uplink/downlink audio of a cellular call (`AudioRecord` VOICE_UPLINK/DOWNLINK/CALL) | no — needs CAPTURE_AUDIO_OUTPUT (signature\|privileged) | **no** — the role does not grant it | **yes**: the `shell` user holds CAPTURE_AUDIO_OUTPUT |
 | Microphone `AudioRecord` during a call | silenced by the concurrent-capture policy | silenced | (not needed) |
@@ -18091,7 +18124,7 @@ Screens (P1): **Tastiera** (T9 suggestions above the keys with the matched part 
 
 So, honestly: **without Shizuku the waveforms are a stylised animation** driven by what is real — the call phase, hold and mute. `TalkMotion` (pure, deterministic, tested) plays turn-taking: segments of 1.4–4.4 s held by one side with syllable-like bursts, the other side only back-channelling; the European ringback cadence while dialling (1 s on, 4 s off); flat on hold; your side flat when muted. The badge reads «ANTEPRIMA · ONDE STILIZZATE» / «IN CHIAMATA · ONDE STILIZZATE». **With the experimental recorder on**, the two waveforms and the orb follow the **real two voices** (uplink = you, downlink = them, 16 Hz updates of the RMS over −60..0 dBFS) and the badge says «REGISTRAZIONE · VOCI VERE».
 
-### 188.4 «Chiama con»: cellular, WhatsApp, WhatsApp Business, «Chiedi»
+### 189.4 «Chiama con»: cellular, WhatsApp, WhatsApp Business, «Chiedi»
 
 | Target | How | Feasible |
 |---|---|---|
@@ -18105,22 +18138,22 @@ Plan (`DialPlan`, pure): emergency numbers (`TelephonyManager.isEmergencyNumber`
 
 **Where the choice is stored: the server.** «Call Mario on Business» is the person's choice about a contact, not a property of the phone, so by §182.1 it lives in `/v1/app/settings` as **`phone_contact_channels`**: `{match_key: channel}`, key = the number's last 9 digits (`PhoneNumbers.matchKey`, the caller index's key, so «06 11…» and «+33 6 11…» are one entry), channel ∈ `cell` \| `whatsapp` \| `whatsapp_business` \| `whatsapp_ask`, ≤ 500 entries, strict validation (422), the map is replaced as a whole on PUT. A missing key = cellular. The phone keeps an offline copy (`ChannelStore`, an `AppSettingsBinding`) and resolves the choice against what is installed. Without a profile it stays on the phone. **Web:** not editable yet (next step: a «Chiama con» selector on the contact page of the dashboard, Contatti); until then the phone is the only editor, which §182.1 allows for a first version since the value is already on the server.
 
-### 188.5 The Brain in the dialer (the caller card)
+### 189.5 The Brain in the dialer (the caller card)
 
 The contact sheet and the keypad (≥ 9 digits) ask `GET /v1/app/caller?number=` — the same API as ERI Brain's caller card (P7a) — for **that number only** (4 s timeout, once per number per session, nothing offline): relation, «l'ultima volta», birthday within 14 days, up to three open tasks, the latest note. The address book and the call log never leave the phone. During a real call, ERI Brain's own caller-card overlay keeps working as today (it listens to the call state, not to the dialer).
 
-### 188.6 After the call
+### 189.6 After the call
 
-When a call placed from ERI Telefono ends (call state back to idle; for WhatsApp, or without READ_PHONE_STATE, when the app comes back to the front), the «Dopo la chiamata» sheet opens: a note, then **Ricorda** (`POST` memory, tags `telefonata`, `eri-telefono`), **Task** (first line of the note, or «Richiamare <nome>»), **Nota contatto** (Monica note on the contact the Brain matched). The **summary** of the call itself comes from the recording through the P7b pipeline (transcript, summary, commitments) — with ERI's recorder directly (§188.8), with Samsung's recorder through ERI Brain's folder import.
+When a call placed from ERI Telefono ends (call state back to idle; for WhatsApp, or without READ_PHONE_STATE, when the app comes back to the front), the «Dopo la chiamata» sheet opens: a note, then **Ricorda** (`POST` memory, tags `telefonata`, `eri-telefono`), **Task** (first line of the note, or «Richiamare <nome>»), **Nota contatto** (Monica note on the contact the Brain matched). The **summary** of the call itself comes from the recording through the P7b pipeline (transcript, summary, commitments) — with ERI's recorder directly (§189.8), with Samsung's recorder through ERI Brain's folder import.
 
-### 188.7 v2 (design only): video calls
+### 189.7 v2 (design only): video calls
 
 The contact sheet already shows a disabled «Video» button so the layout is final.
 
 - **Google Meet:** `https://meet.google.com/new` opens Meet and creates a room; the link is shared from Meet itself (no API needed, nothing to store).
 - **Nextcloud Talk:** with the person's Nextcloud integration (the server already holds its credentials, §182 / connectors), `POST /v1/app/talk/rooms` on brain-assist → `POST <nextcloud>/ocs/v2.php/apps/spreed/api/v4/room` (`roomType=3` public, `roomName` = «Chiamata con <nome>»), answer = the room token → link `<nextcloud>/call/<token>`. The phone then opens `ACTION_SENDTO smsto:<number>` with the link pre-filled: **the person presses send** (that is the confirmation; no SEND_SMS permission), and opens the room in the Talk app or the browser. Old rooms are removed by a nightly job after 24 h.
 
-### 188.8 Call recording
+### 189.8 Call recording
 
 **Samsung's recorder** (One UI 7+, «registra automaticamente») belongs to the **Samsung Phone app**: it works only while Samsung Phone is the default dialer. As a secondary dialer (P1) ERI Telefono keeps it — calls placed from ERI go through Samsung's in-call screen and are recorded as today, then imported by ERI Brain (P7b). **Becoming the default dialer (P2) switches Samsung's recorder off.**
 
@@ -18135,7 +18168,7 @@ The contact sheet already shows a disabled «Video» button so the layout is fin
 
 Limits said plainly: vendor behaviour varies (some modems give silence on UPLINK/DOWNLINK and only VOICE_CALL works; some only the downlink); Shizuku must be restarted after each reboot (wireless debugging); a future Android may move the bypass to BYPASS_CONCURRENT_RECORD_AUDIO_RESTRICTION; WhatsApp/VoIP calls are not covered (VOICE_COMMUNICATION capture as shell needs Android 14+ and is best effort — not in P1). Untested on the Fold at the time of writing: P1 is the experiment.
 
-### 188.9 Becoming the default dialer (P2)
+### 189.9 Becoming the default dialer (P2)
 
 | Topic | What it takes | Note |
 |---|---|---|
@@ -18150,17 +18183,17 @@ Limits said plainly: vendor behaviour varies (some modems give silence on UPLINK
 | Lock screen / incoming | high-priority notification with a full-screen intent (USE_FULL_SCREEN_INTENT: granted to the default dialer on Android 14+), `showWhenLocked` + `turnScreenOn` activity, answer/decline actions, ringtone and vibration per the system | |
 | Missed calls | the default dialer posts the missed-call notification itself (`TelecomManager.ACTION_SHOW_MISSED_CALLS_NOTIFICATION`), with «Richiama» and «Messaggio» | |
 | Android Auto / car | Android Auto binds its own car-mode InCallService: **the in-car call UI stays the system's** (Auto's); nothing to build for the car | ERI in the car stays ERI Chat (§179) |
-| Samsung recorder | **lost** while ERI is the default (§188.8): the Shizuku recorder must be proven first | the main reason P2 waits |
+| Samsung recorder | **lost** while ERI is the default (§189.8): the Shizuku recorder must be proven first | the main reason P2 waits |
 | Call screening / spam | `CallScreeningService` (ROLE_CALL_SCREENING) could use the Brain («numero sconosciuto, ERI non lo conosce») — later | |
 
-### 188.10 Phases
+### 189.10 Phases
 
 - **P1 — prototype, secondary dialer (this branch).** `:app-phone` with keypad + T9, recents, favourites, contacts, contact sheet, «Chiama con» per contact on the server (`phone_contact_channels`), the Brain card, calls through the system (Telecom / ACTION_CALL, emergency to the system dialer), WhatsApp / Business / «Chiedi», in-call **preview** (simulated) and **live companion** for calls placed from ERI, «dopo la chiamata», **experimental Shizuku recorder** with real levels and direct upload. No default role, no InCallService. In the CI catalogue as `eri-phone`, **`"release": false`**, not published until the owner approves.
 - **P1.1** — the web selector for «Chiama con» (dashboard Contatti); per-contact SIM; the recorder's legal note; on-device test notes from the Fold (which capture mode the modem allows).
 - **P2 — default dialer.** InCallService + the real in-call screen (mute, speaker, BT, hold, merge, DTMF, the record button), incoming full-screen UI and lock screen, missed-call notifications, `core:calls` with ERI Brain's caller card composable shared. Only once the Shizuku recorder has replaced Samsung's on the Fold.
-- **P3 — video calls** (§188.7): Meet link, Nextcloud Talk room + SMS with confirmation.
+- **P3 — video calls** (§189.7): Meet link, Nextcloud Talk room + SMS with confirmation.
 
-### 188.11 Tests
+### 189.11 Tests
 
 - brain-assist `tests/test_app_settings.py`: `phone_contact_channels` round trip, replaced as a whole, per person, validation (bad key, bad channel, wrong type, > 500).
 - Android `core:model` `AppSettingsPlanTest.phoneChannelsTravelAsOneMap`.

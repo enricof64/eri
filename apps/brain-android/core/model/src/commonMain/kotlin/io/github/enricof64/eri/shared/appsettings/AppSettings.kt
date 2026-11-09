@@ -35,7 +35,7 @@ data class AppSettingsValues(
     @SerialName("notes_text_size") val notesTextSize: String? = null,
     @SerialName("notes_eri_reads") val notesEriReads: Boolean? = null,
     @SerialName("notes_list_hidden") val notesListHidden: Boolean? = null,
-    /** ERI Telefono (§188): number match key (last 9 digits) → `cell` | `whatsapp` | `whatsapp_business` | `whatsapp_ask`. Sent whole. */
+    /** ERI Telefono (§189): number match key (last 9 digits) → `cell` | `whatsapp` | `whatsapp_business` | `whatsapp_ask`. Sent whole. */
     @SerialName("phone_contact_channels") val phoneContactChannels: Map<String, String>? = null,
 )
 

@@ -32,7 +32,7 @@ data class RecordingState(
 )
 
 /**
- * The app side of the experimental recorder (SPEC §188.8): Shizuku's state and
+ * The app side of the experimental recorder (SPEC §189.8): Shizuku's state and
  * permission, binding [CallRecorderService] as a UserService, the file, the
  * live levels. Everything degrades to «not available» — never a crash — when
  * Shizuku is absent, stopped, or refuses.

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ERI Telefono, P1 (SPEC brain-assist §188): a SECONDARY dialer. It places calls through the
+<!-- ERI Telefono, P1 (SPEC brain-assist §189): a SECONDARY dialer. It places calls through the
      system (Telecom) and does not ask for the default-dialer role: no InCallService, no
      ConnectionService yet (P2). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -20,10 +20,10 @@
 
     <queries>
         <package android:name="${secondBrainPackage}" />
-        <!-- «Chiama con»: WhatsApp and WhatsApp Business (SPEC §188.4) -->
+        <!-- «Chiama con»: WhatsApp and WhatsApp Business (SPEC §189.4) -->
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
-        <!-- experimental recording: Shizuku (SPEC §188.8) -->
+        <!-- experimental recording: Shizuku (SPEC §189.8) -->
         <package android:name="moe.shizuku.privileged.api" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -65,7 +65,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Shizuku hands its binder to the app through this provider (SPEC §188.8). The
+        <!-- Shizuku hands its binder to the app through this provider (SPEC §189.8). The
              permission is the one Shizuku's own documentation asks for: only the system
              (and Shizuku, which runs as shell/root) can call it. -->
         <provider

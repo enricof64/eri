@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * The phone's call state as any app may read it (READ_PHONE_STATE): idle,
  * ringing, off-hook. It is all a secondary dialer knows about a call — no
  * mute, no speaker, no hold — and it is enough for the live companion screen
- * (§188.3) and to stop a recording when the call ends.
+ * (§189.3) and to stop a recording when the call ends.
  */
 class CallWatch(context: Context) {
     private val app = context.applicationContext

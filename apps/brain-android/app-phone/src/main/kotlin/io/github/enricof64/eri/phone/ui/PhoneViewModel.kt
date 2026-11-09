@@ -34,7 +34,7 @@ data class PhoneUi(
     val recents: List<RecentCall> = emptyList(),
     val loaded: Boolean = false,
     val connected: Boolean = false,
-    /** Brain's card per match key (§188.5): fetched for the number on screen only. */
+    /** Brain's card per match key (§189.5): fetched for the number on screen only. */
     val brain: Map<String, CallerInfo> = emptyMap(),
     val afterCall: PlacedCall? = null,
     val message: String? = null,

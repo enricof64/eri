@@ -124,6 +124,21 @@ class ChatContainer(private val context: Context) {
     val appSettings = io.github.enricof64.eri.appsettings.AppSettingsMirror(
         context, profiles, http, appScope,
         listOf(io.github.enricof64.eri.appsettings.ThemeBinding(context), io.github.enricof64.eri.chat.settings.ChatUiPrefs.Binding(context)),
+        report = { deviceId to deviceReport() },
+    )
+
+    /** SPEC brain-assist §188.4: what only this phone decides in ERI Chat, listed read-only on the web. */
+    private fun deviceReport() = io.github.enricof64.eri.shared.appsettings.DeviceSettingsReport(
+        label = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim().take(60),
+        app = "chat",
+        local = mapOf(
+            "push_enabled" to kotlinx.serialization.json.JsonPrimitive(io.github.enricof64.eri.chat.push.ChatPushManager.state.value.enabled),
+            "notifications_allowed" to kotlinx.serialization.json.JsonPrimitive(io.github.enricof64.eri.core.push.AppNotifications.canNotify(context)),
+            "location_share" to kotlinx.serialization.json.JsonPrimitive(
+                profiles.state.value.active?.let { io.github.enricof64.eri.assist.location.LocationSharePrefs(context).enabled(it.id) } == true),
+            "car_ready" to kotlinx.serialization.json.JsonPrimitive(
+                io.github.enricof64.eri.chat.ui.CarSetup.missing(context).isEmpty() && io.github.enricof64.eri.chat.ui.CarSetup.micGranted(context)),
+        ),
     )
 
     /** Stable per-install id for `hello.device_id`. */

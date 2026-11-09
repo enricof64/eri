@@ -78,7 +78,7 @@ enum class Tab { FAVOURITES, RECENTS, KEYPAD, CONTACTS, ERI }
 private val PERMISSIONS = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
 
 /**
- * ERI Telefono, P1 (SPEC §188): a secondary dialer. Keypad behind the orb in
+ * ERI Telefono, P1 (SPEC §189): a secondary dialer. Keypad behind the orb in
  * the middle of the nav bar, favourites, recents, contacts; «Chiama con» per
  * contact; the Brain's card; an in-call PREVIEW; «dopo la chiamata».
  */

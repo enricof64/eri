@@ -84,7 +84,7 @@ private class Talk {
 }
 
 /**
- * The live companion of a REAL call placed from ERI (P1, SPEC §188.3): the
+ * The live companion of a REAL call placed from ERI (P1, SPEC §189.3): the
  * system's in-call screen still owns mute, speaker, hold and hang-up; this one
  * adds the orb, the waves, ERI's record button (Shizuku, experimental) and the
  * way back to the system screen.

@@ -3,7 +3,7 @@ package io.github.enricof64.eri.phone.domain
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 
 /**
- * How a contact is called (SPEC §188.4). The choice is the person's and syncs
+ * How a contact is called (SPEC §189.4). The choice is the person's and syncs
  * through `/v1/app/settings` (`phone_contact_channels`); what is installed is
  * the phone's, so the plan falls back to the cellular network when the chosen
  * app is missing here.

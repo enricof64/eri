@@ -40,7 +40,7 @@ log = logging.getLogger("brain-assist.app_settings")
 # the first one is the default).
 WAKE_PHRASES = ("jarvis", "ehi-eri")
 MAX_EXCLUDED_APPS = 100
-MAX_DEVICES = 10
+MAX_DEVICES = 24          # 4 apps on a few phones (SPEC §188.4)
 MAX_DEVICE_KEYS = 30
 _PATTERN = re.compile(r"^[a-z0-9._*]{1,120}$")
 
@@ -49,7 +49,7 @@ THEMES = ("system", "light", "dark")                     # every app (core:desig
 VOICE_MODES = ("auto", "private")                        # ERI Brain offline voice (VoicePreference)
 VOICE_LANGS = ("auto", "it", "fr", "en")                 # auto = the phone's language (VoiceLang)
 NOTES_TEXT_SIZES = ("normal", "small", "large")          # ERI Note (TextSize)
-# ERI Telefono (SPEC §188): how to call each contact. Key = the number's match key (its last
+# ERI Telefono (SPEC §189): how to call each contact. Key = the number's match key (its last
 # 9 digits, PhoneNumbers.matchKey), value = the channel; a missing key = the cellular network.
 PHONE_CHANNELS = ("cell", "whatsapp", "whatsapp_business", "whatsapp_ask")
 MAX_PHONE_CHANNELS = 500
