@@ -128,6 +128,7 @@ object CallsRegistry {
             canSwap = caps and CallModel.CAP_SWAP_CONFERENCE != 0,
             canMute = caps and CallModel.CAP_MUTE != 0,
             conference = d.hasProperty(Call.Details.PROPERTY_CONFERENCE),
+            onWifi = d.hasProperty(Call.Details.PROPERTY_WIFI),
             emergency = d.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALLBACK_MODE) ||
                 d.hasProperty(Call.Details.PROPERTY_NETWORK_IDENTIFIED_EMERGENCY_CALL) ||
                 isEmergency(d.handle?.schemeSpecificPart.orEmpty()),
@@ -155,6 +156,9 @@ object CallsRegistry {
     }
 
     fun selectAccount(id: String, handle: android.telecom.PhoneAccountHandle) { call(id)?.phoneAccountSelected(handle, false) }
+
+    /** The account of a call (for its subscription, §189.26). */
+    fun handleOf(id: String): android.telecom.PhoneAccountHandle? = call(id)?.details?.accountHandle
 
     fun answer(id: String) { call(id)?.answer(VideoProfile.STATE_AUDIO_ONLY) }
     fun reject(id: String) { call(id)?.reject(false, null) }

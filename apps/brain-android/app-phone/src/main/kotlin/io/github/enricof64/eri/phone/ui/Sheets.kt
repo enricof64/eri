@@ -302,3 +302,22 @@ fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/**
+ * «Registra» on a Wi-Fi call (SPEC §189.26): the audio of Wi-Fi calling cannot be captured.
+ * [canSwitch] = ERI can switch Wi-Fi calling off through Shizuku — with the warning that the
+ * call may drop if the network cannot hand it over to LTE; otherwise only the explanation.
+ */
+@Composable
+fun WifiRecordDialog(canSwitch: Boolean, onSwitch: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.wifi_rec_title)) },
+        text = { Text(stringResource(if (canSwitch) R.string.wifi_rec_ask else R.string.wifi_rec_cannot)) },
+        confirmButton = {
+            if (canSwitch) androidx.compose.material3.TextButton(onSwitch) { Text(stringResource(R.string.wifi_rec_switch)) }
+            else androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = if (canSwitch) ({ androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } }) else null,
+    )
+}

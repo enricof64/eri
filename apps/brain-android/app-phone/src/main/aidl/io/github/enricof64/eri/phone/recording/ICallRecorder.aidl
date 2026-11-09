@@ -17,6 +17,13 @@ interface ICallRecorder {
     int openChatInUser(String uri, String pkg, int userId) = 3;
     /** Oneway: a held call is not recorded (G12). */
     oneway void setPaused(boolean pause) = 4;
+    /**
+     * SPEC §189.26: Wi-Fi calling of subscription [subId] (ImsMmTelManager, which the shell may
+     * use: MODIFY_PHONE_STATE / READ_PRIVILEGED_PHONE_STATE). get: 1 on, 0 off, -1 unknown;
+     * set: 0 done, -1 refused.
+     */
+    int getWifiCalling(int subId) = 5;
+    int setWifiCalling(int subId, boolean enabled) = 6;
     /** Shizuku's reserved transaction: the service process exits. */
     void destroy() = 16777114;
 }

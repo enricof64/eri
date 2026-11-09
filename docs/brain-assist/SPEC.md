@@ -18675,3 +18675,26 @@ The device: SM-F971B, **Android 17 (SDK 37)**, One UI 9.0. The reading was taken
 - **Contacts:** the DAVx⁵ account `at.bitfire.davdroid.address_book` holds 628 contacts and is the default for new contacts (§189.24). Google ×3 and the SIM are offered as well. WhatsApp, Telegram and Signal are read-only sync adapters and are left out of «Salva in».
 
 **Tests:** `SimStateTest` — an emergency-only SIM never picked even when chosen, the chip skips it, default and single SIM explicit, Telecom asks only when two usable SIMs have no default.
+
+### 189.26 Recording: what ShizuCallRecorder teaches, and Wi-Fi calls (2026-11-09, branch `feat/eri-dialer-vowifi`)
+
+**ShizuCallRecorder** (github.com/kitsumed/ShizuCallRecorder) works on the owner's Fold today. Its licence is **GPL-3.0** with Section 7 terms, so ERI (MIT) takes **ideas only, no code**. What its sources show:
+- **Call detection without being the dialer.** It runs an InCallService that Telecom binds as **NON_UI**: since Android 12, Telecom also binds the non-UI InCallServices of apps holding the `MANAGE_ONGOING_CALLS` app-op, which the shell can grant. It gets real `Call` objects and states while Samsung Phone stays the default. To check the binding during a call: `adb shell telecom is-non-ui-in-call-service-bound <package>`. It tracks one call at a time. *For ERI:* a possible next step for secondary-dialer mode is to grant the app-op through Shizuku. ERI's own P1 companion would then get real call state and the record trigger without ROLE_DIALER. Not done here.
+- **Capture in the shell process.** It runs through app_process with scrcpy-style workarounds: a fake ActivityThread and ApplicationInfo for `com.android.shell`. It creates AudioRecord by reflection and offers plans that combine sources: VOICE_CALL; UPLINK; DOWNLINK; UPLINK+DOWNLINK; VOICE_COMMUNICATION or VOICE_RECOGNITION + DOWNLINK; REMOTE_SUBMIX; AudioPlaybackCapture. CAPTURE_AUDIO_OUTPUT is what lets the shell bypass «other captures are silenced during a call»; Android 17 is moving that bypass to BYPASS_CONCURRENT_RECORD_AUDIO_RESTRICTION. VoIP needs VOICE_COMMUNICATION capture, which only the shell can do since Android 14 (CAPTURE_VOICE_COMMUNICATION_OUTPUT); support is best effort. Codecs: Opus, AAC, HE-AAC.
+- **Samsung quirks it notes:** OEMs have broken `onCallRemoved` before (BCR), and some set the PhoneAccountHandle to null in some states. ERI's registry does not depend on either: it stops on «no active or held call».
+- ERI already follows the same route (§189.8): a Shizuku UserService as shell with UPLINK+DOWNLINK and VOICE_CALL fallback. Its source plans stay smaller on purpose.
+
+**Wi-Fi calling cannot be recorded.** The owner confirmed it: on VoWiFi (IMS over IWLAN) the call audio does not go through the capture path. Detection: `Call.Details.PROPERTY_WIFI` for ERI's calls as the default dialer, and `TelephonyManager.voiceNetworkType == NETWORK_TYPE_IWLAN` in secondary-dialer mode. The only way to record is to **move the call to the mobile network**:
+
+- **How:** switch Wi-Fi calling off for the call's subscription through the Shizuku shell. `ImsMmTelManager.isVoWiFiSettingEnabled` is public. `setVoWiFiSettingEnabled` is a system API (MODIFY_PHONE_STATE, held by the shell), called by reflection in the app_process. IMS then hands the call over to LTE. **This works only if the operator supports IWLAN→LTE handover; otherwise the call drops.**
+- **During a call:** «Registra» on a Wi-Fi call shows «La chiamata è via Wi-Fi»:
+  - **Shizuku can switch:** the dialog warns that the call may drop and offers «Passa alla rete cellulare». ERI then waits up to 12 s for the call to leave Wi-Fi and starts recording, or says «ancora via Wi-Fi: non registrata».
+  - **Shizuku off or refused:** only the explanation, «spegni le chiamate Wi-Fi nelle impostazioni prima delle chiamate da registrare».
+- **Before an outgoing call** (setting «Rete cellulare per le chiamate registrate», off by default, device-bound): if the auto-record rule will record the call and Wi-Fi calling is on, ERI switches it off, waits 1.5 s for IMS to re-register, then dials. If the state is unknown (Shizuku off), it never toggles blindly. Incoming calls arrive already on Wi-Fi, so for them only the mid-call question applies.
+- **Restore, reliably:**
+  - the subscriptions switched off are persisted with `commit()` **before** switching;
+  - they are switched back on when the calls end (InCallService);
+  - and again at the next app start (3 s after Shizuku's binder arrives), so a crash or a kill never leaves Wi-Fi calling off.
+- **Not exercised on the owner's phone.** Nothing was toggled during development. Whether the shell may call `setVoWiFiSettingEnabled` on One UI 9 / SDK 37 is unknown until tried. If it is refused, ERI shows the «non registrabile» explanation and changes nothing.
+
+**Tests:** `WifiRecordTest` covers record / ask / cannot, and «switch before the call only when all agree». In particular: never when the state is unknown, never when it is already off, never with the person's switch off.

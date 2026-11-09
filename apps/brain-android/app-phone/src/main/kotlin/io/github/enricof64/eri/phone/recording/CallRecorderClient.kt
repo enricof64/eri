@@ -116,6 +116,25 @@ class CallRecorderClient(context: Context) {
         }
     }
 
+    /** §189.26: Wi-Fi calling of [subId] through the shell (null = unknown / Shizuku off). Blocking: call off the main thread. */
+    fun wifiCalling(subId: Int): Boolean? = withServiceBlocking { s -> s.getWifiCalling(subId).takeIf { it >= 0 }?.let { it == 1 } }
+
+    /** True when the shell switched it. Blocking: call off the main thread. */
+    fun setWifiCalling(subId: Int, enabled: Boolean): Boolean = withServiceBlocking { s -> s.setWifiCalling(subId, enabled) == 0 } == true
+
+    /** Binds the shell service if needed (≤ 5 s) and runs [f] there; null when Shizuku is not ready. */
+    private fun <T> withServiceBlocking(f: (ICallRecorder) -> T?): T? {
+        if (!shellReady()) return null
+        if (service == null) {
+            val latch = java.util.concurrent.CountDownLatch(1)
+            pendingStart = { latch.countDown() }
+            runCatching { Shizuku.bindUserService(args, connection) }.onFailure { pendingStart = null; return null }
+            latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        val s = service ?: return null
+        return runCatching { f(s) }.getOrNull()
+    }
+
     fun requestPermission() {
         runCatching { Shizuku.requestPermission(REQUEST) }
     }

@@ -66,6 +66,8 @@ class PhoneContainer(context: Context) {
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** §189.8, experimental: off until the person turns it on and Shizuku allows it. */
     val recorder = CallRecorderClient(context).also { calls.shell = it }
+    /** §189.26: Wi-Fi calling switched off to record, always put back. */
+    val wifiGuard = io.github.enricof64.eri.phone.data.WifiCallingGuard(context, recorder)
 
     /** SPEC §182: theme + `phone_contact_channels`, the same mirror as ERI Chat/Note/Task. */
     val appSettings = AppSettingsMirror(context, profiles, http, scope, listOf(ThemeBinding(context), channels.binding, spam.binding, replies.binding))
@@ -73,6 +75,13 @@ class PhoneContainer(context: Context) {
     init {
         // one uploader for the whole process: the main screen and the in-call screen both record
         scope.launch { recorder.state.collect { r -> if (r != null && r.finished) upload(r) } }
+        // a Wi-Fi calling switched off by ERI and not put back (crash, kill): put it back now
+        scope.launch(Dispatchers.IO) {
+            if (wifiGuard.pendingRestore() && io.github.enricof64.eri.phone.incall.CallsRegistry.ui.value.isEmpty()) {
+                kotlinx.coroutines.delay(3_000) // Shizuku's binder arrives a moment after start
+                wifiGuard.restoreAll()
+            }
+        }
     }
 
     /** A finished recording goes straight to the Brain's call import (P7b): transcript, summary, caller card. */

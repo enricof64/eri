@@ -65,6 +65,10 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     // property of this class is declared above the init block (InitOrderTest checks it):
     // Kotlin initialises in source order, so a later one is still null when init runs.
     private val t9 = T9Search(viewModelScope)
+    /** §189.26: the Wi-Fi question waiting for the person (number, outgoing, handle). */
+    data class WifiPrompt(val number: String, val outgoing: Boolean, val handle: android.telecom.PhoneAccountHandle?, val canSwitch: Boolean)
+    private val _wifiPrompt = MutableStateFlow<WifiPrompt?>(null)
+    val wifiPrompt: StateFlow<WifiPrompt?> = _wifiPrompt.asStateFlow()
     val hits: StateFlow<List<T9Hit>> = t9.hits
 
     init {
@@ -122,7 +126,35 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun toggleRecording() {
         val p = _live.value ?: return
         if (app.recorder.state.value?.finished == false) app.recorder.stop()
-        else app.recorder.start(p.number, outgoing = true) { mode ->
+        else requestRecord(p.number, outgoing = true, onWifi = app.wifiGuard.voiceOnWifi(), handle = null)
+    }
+
+
+    /** «Registra»: straight away, or — on Wi-Fi calling — ask to move the call to cellular (or say it cannot). */
+    fun requestRecord(number: String, outgoing: Boolean, onWifi: Boolean, handle: android.telecom.PhoneAccountHandle?) {
+        if (!onWifi) { startRecording(number, outgoing); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val can = app.wifiGuard.canSwitch(app.wifiGuard.subFor(handle))
+            _wifiPrompt.value = WifiPrompt(number, outgoing, handle, can)
+        }
+    }
+
+    fun dismissWifiPrompt() { _wifiPrompt.value = null }
+
+    /** Confirmed: Wi-Fi calling off, wait (≤ 12 s) for the call to leave Wi-Fi, then record. */
+    fun switchToCellularAndRecord(isOnWifi: () -> Boolean) {
+        val p = _wifiPrompt.value ?: return
+        _wifiPrompt.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!app.wifiGuard.switchOff(app.wifiGuard.subFor(p.handle))) { _ui.update { it.copy(message = "wifi_switch_failed") }; return@launch }
+            var waited = 0
+            while (isOnWifi() && waited < 12_000) { kotlinx.coroutines.delay(500); waited += 500 }
+            if (isOnWifi()) _ui.update { it.copy(message = "wifi_still_on") } else startRecording(p.number, p.outgoing)
+        }
+    }
+
+    private fun startRecording(number: String, outgoing: Boolean) {
+        app.recorder.start(number, outgoing) { mode ->
             if (mode == CaptureMode.FAILED) _ui.update { it.copy(message = "recording_failed_start") }
         }
     }
@@ -166,7 +198,22 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun call(number: String, name: String?, channel: CallChannel? = null, numbers: List<String> = listOf(number), simOverride: String? = null): PhoneCalls.Outcome {
         val ch = channel ?: app.channels.channelFor(numbers)
         // always an explicit SIM when one is known (§189.25), never an emergency-only one
-        val action = app.calls.plan(number, ch, SimPicker.resolve(sims.value, SimPicker.choose(sims.value, simOverride, app.sims.simFor(numbers))))
+        val simId = SimPicker.resolve(sims.value, SimPicker.choose(sims.value, simOverride, app.sims.simFor(numbers)))
+        val action = app.calls.plan(number, ch, simId)
+        // §189.26: a call the auto-record rule will record goes out on cellular, if the person allowed switching
+        if (action is DialAction.Cellular && !action.prefillOnly && app.wifiGuard.autoSwitch && app.recorder.enabled &&
+            io.github.enricof64.eri.phone.domain.AutoRecord.should(app.autoRecord.mode.value, number, app.provider.isContact(number), false, app.autoRecord.chosen.value)) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val sub = app.wifiGuard.subFor(app.calls.handles().firstOrNull { it.id == simId })
+                if (io.github.enricof64.eri.phone.domain.WifiRecord.switchBeforeCall(true, true, app.recorder.wifiCalling(sub))) {
+                    app.wifiGuard.switchOff(sub)
+                    kotlinx.coroutines.delay(1_500) // IMS re-registers on LTE
+                }
+                withContext(Dispatchers.Main) { app.calls.execute(action) }
+            }
+            pending = PlacedCall(number, name, CallChannel.CELLULAR, System.currentTimeMillis())
+            return PhoneCalls.Outcome.Placed(action)
+        }
         val out = app.calls.execute(action)
         if (out is PhoneCalls.Outcome.Placed && action !is DialAction.Emergency) {
             pending = PlacedCall(number, name, if (action is DialAction.Cellular) CallChannel.CELLULAR else ch, System.currentTimeMillis())

@@ -269,4 +269,12 @@
     <string name="sim_off">off</string>
     <string name="shizuku_guide">Shizuku is not running: it stops when the phone is plugged into or unplugged from USB, and at every reboot. Open Shizuku and start it with «Wireless debugging» (no computer needed); if your Shizuku version offers it, turn on starting automatically.</string>
     <string name="shizuku_open">Open Shizuku</string>
+    <string name="wifi_rec_title">This call is on Wi-Fi</string>
+    <string name="wifi_rec_ask">A Wi-Fi call cannot be recorded. ERI can switch Wi-Fi calling off so the call moves to the mobile network (VoLTE) and can be recorded. If your operator cannot hand the call over, it may DROP. Wi-Fi calling comes back on when the call ends.</string>
+    <string name="wifi_rec_cannot">A Wi-Fi call cannot be recorded, and ERI cannot switch Wi-Fi calling off here (Shizuku off or not allowed). Turn Wi-Fi calling off in the phone settings before calls you want to record.</string>
+    <string name="wifi_rec_switch">Switch to mobile network</string>
+    <string name="wifi_switch_failed">Wi-Fi calling could not be switched off: the call stays on Wi-Fi and is not recorded.</string>
+    <string name="wifi_still_on">The call is still on Wi-Fi (the operator did not move it): not recorded.</string>
+    <string name="wifi_auto_title">Mobile network for recorded calls</string>
+    <string name="wifi_auto_body">Before an outgoing call that automatic recording will record, ERI switches Wi-Fi calling off (through Shizuku) so the call goes out on the mobile network, and switches it back on afterwards, also after a crash.</string>
 </resources>

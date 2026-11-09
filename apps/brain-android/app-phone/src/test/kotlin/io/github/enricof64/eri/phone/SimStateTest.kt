@@ -32,3 +32,20 @@ class SimStateTest {
         assertNull(SimPicker.resolve(listOf(it), null))
     }
 }
+
+class WifiRecordTest {
+    @Test fun wifiCallsAskOrExplain() {
+        assertEquals(io.github.enricof64.eri.phone.domain.WifiRecord.Plan.RECORD, io.github.enricof64.eri.phone.domain.WifiRecord.plan(false, false))
+        assertEquals(io.github.enricof64.eri.phone.domain.WifiRecord.Plan.ASK_SWITCH, io.github.enricof64.eri.phone.domain.WifiRecord.plan(true, true))
+        assertEquals(io.github.enricof64.eri.phone.domain.WifiRecord.Plan.CANNOT, io.github.enricof64.eri.phone.domain.WifiRecord.plan(true, false))
+    }
+
+    @Test fun switchBeforeACallOnlyWhenAllAgree() {
+        val w = io.github.enricof64.eri.phone.domain.WifiRecord
+        kotlin.test.assertTrue(w.switchBeforeCall(willRecord = true, autoSwitch = true, wifiCallingOn = true))
+        kotlin.test.assertFalse(w.switchBeforeCall(true, true, false))   // already off: nothing to restore later
+        kotlin.test.assertFalse(w.switchBeforeCall(true, true, null))    // unknown (Shizuku off): never toggle blindly
+        kotlin.test.assertFalse(w.switchBeforeCall(true, false, true))   // the person's switch is off (default)
+        kotlin.test.assertFalse(w.switchBeforeCall(false, true, true))   // not a recorded call
+    }
+}

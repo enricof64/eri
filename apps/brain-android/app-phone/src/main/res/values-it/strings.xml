@@ -273,4 +273,12 @@
     <string name="sim_off">disattivata</string>
     <string name="shizuku_guide">Shizuku non è attivo: si ferma quando colleghi o scolleghi il telefono via USB e a ogni riavvio. Apri Shizuku e avvialo con «Debug wireless» (non serve il computer); se la tua versione di Shizuku lo offre, attiva l\'avvio automatico.</string>
     <string name="shizuku_open">Apri Shizuku</string>
+    <string name="wifi_rec_title">La chiamata è via Wi-Fi</string>
+    <string name="wifi_rec_ask">Una chiamata via Wi-Fi non si può registrare. ERI può spegnere le chiamate Wi-Fi così la chiamata passa alla rete cellulare (VoLTE) e si può registrare. Se l\'operatore non riesce a spostarla, la chiamata potrebbe CADERE. Le chiamate Wi-Fi si riaccendono alla fine della chiamata.</string>
+    <string name="wifi_rec_cannot">Una chiamata via Wi-Fi non si può registrare, e qui ERI non può spegnere le chiamate Wi-Fi (Shizuku spento o non autorizzato). Spegni le chiamate Wi-Fi nelle impostazioni prima delle chiamate da registrare.</string>
+    <string name="wifi_rec_switch">Passa alla rete cellulare</string>
+    <string name="wifi_switch_failed">Non è stato possibile spegnere le chiamate Wi-Fi: la chiamata resta via Wi-Fi e non viene registrata.</string>
+    <string name="wifi_still_on">La chiamata è ancora via Wi-Fi (l\'operatore non l\'ha spostata): non registrata.</string>
+    <string name="wifi_auto_title">Rete cellulare per le chiamate registrate</string>
+    <string name="wifi_auto_body">Prima di una chiamata in uscita che la registrazione automatica registrerà, ERI spegne le chiamate Wi-Fi (tramite Shizuku) così la chiamata parte sulla rete cellulare, e le riaccende dopo, anche dopo un crash.</string>
 </resources>
