@@ -130,6 +130,9 @@ class InCallActivity : ComponentActivity() {
         val startFailed = stringResource(R.string.recording_failed_start)
         val replies by app.replies.list.collectAsStateWithLifecycle()
         val metering by app.recorder.metering.collectAsStateWithLifecycle()
+        val meterStatus by app.recorder.meterStatus.collectAsStateWithLifecycle()
+        var contactOpen by remember { mutableStateOf(false) }
+        var lastPhoto by remember { mutableStateOf<String?>(null) }
         // §189.30: where the call was started (taken once, for the first call shown)
         val entry = remember { io.github.enricof64.eri.phone.domain.CallOrigin.take(System.currentTimeMillis()) }
         val photo by androidx.compose.runtime.produceState<String?>(null, p?.number) {
@@ -137,6 +140,7 @@ class InCallActivity : ComponentActivity() {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.provider.photoFor(n) }
             }
         }
+        LaunchedEffect(photo) { if (photo != null) lastPhoto = photo }
         fun simsFor(id: String): List<io.github.enricof64.eri.phone.domain.SimUi> {
             val offered = CallsRegistry.accountsFor(id).map { it.id }.toSet()
             val all = app.calls.sims()
@@ -162,19 +166,35 @@ class InCallActivity : ComponentActivity() {
                 // G16: let «Chiamata terminata» be read, by disconnect cause
                 kotlinx.coroutines.delay(CallModel.endDelayMs(endCode))
                 val l = lastTitle
-                if (l != null && !isFinishing) after = l else finish()
+                // §189.32: once per call (the main screen will not offer it again)
+                if (l != null && !isFinishing && !app.afterCalls.handled(l.number, l.atMillis)) after = l else finish()
             }
         }
         after?.let { a ->
+            // §189.32: never over a black window — the ended call in ERI's style behind the sheet
+            io.github.enricof64.eri.phone.ui.AfterCallBackdrop(a.name ?: a.number, a.number, lastPhoto,
+                if (a.atMillis > 0) (System.currentTimeMillis() - a.atMillis) / 1000 else 0)
             AfterCallSheet(
                 who = a.name ?: a.number, connected = ui.connected,
                 canNoteContact = vm.brainOf(a.number)?.contact?.id?.isNotBlank() == true,
                 onAction = { act, note, done -> vm.afterCall(a, note, act, done) },
-                onDismiss = { after = null; finish() },
+                onDismiss = { app.afterCalls.mark(a.number); after = null; finish() },
             )
             return
         }
         if (p == null) return
+        // §189.32: «Scheda contatto» over the call; back returns to it (the call goes on)
+        if (contactOpen) {
+            val local by androidx.compose.runtime.produceState<io.github.enricof64.eri.phone.data.PhoneProvider.LocalDetails?>(null, p.number) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.provider.detailsFor(p.number) }
+            }
+            io.github.enricof64.eri.phone.ui.ContactDetailScreen(
+                name = p.name ?: p.number, number = p.number, info = vm.brainOf(p.number), local = local,
+                onBack = { contactOpen = false },
+                onEdit = local?.let { l -> { runCatching { startActivity(Intent(Intent.ACTION_EDIT, l.editUri)) }; Unit } },
+            )
+            return
+        }
         val prompt by vm.wifiPrompt.collectAsStateWithLifecycle()
         prompt?.let { w -> io.github.enricof64.eri.phone.ui.WifiRecordDialog(w.canSwitch, onSwitch = {
             vm.switchToCellularAndRecord { CallsRegistry.ui.value.firstOrNull { it.id == p.id }?.onWifi == true }
@@ -222,6 +242,8 @@ class InCallActivity : ComponentActivity() {
             metering = metering,
             photoUri = photo,
             entry = entry,
+            onOpenContact = { contactOpen = true },
+            meterStatus = meterStatus,
         )
     }
 }

@@ -255,7 +255,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         BackHandler { preview = null }
         InCallScreen(name, n, brain = vm.brainOf(n)) {
             preview = null
-            vm.showAfterCall(PlacedCall(n, name, CallChannel.CELLULAR, System.currentTimeMillis()))
+            vm.showAfterCall(PlacedCall(n, name, CallChannel.CELLULAR, System.currentTimeMillis()), fromCallScreen = true)
         }
         return
     }

@@ -18845,3 +18845,59 @@ p2.7 (1.0.1434) crashed at launch on the Fold. On SDK 37, `TelecomManager.getPho
 - the shell allowlist and its exact command.
 
 `PhoneToolsTest.callNamesItsChannelOnlyWhenAsked` checks the optional enum and its values. `specsAreDeterministicAndOrdered` checks the new cap.
+
+### 189.32 p2.9: calibrated waves, a once-only after-call sheet, a clean caller brief, the contact page, the ring (2026-11-09, branch `feat/phone-p29`)
+
+The owner's first real call with v1.0.40 drove this round.
+
+**The waves.**
+- **Which mode was active.** The badge said «ONDE STILIZZATE», so the waves were the stylised animation, with no real level at all. Either the meter was off (it was opt-in and off by default), or Shizuku was not running or not allowed at the start of the call. The movement of «Tu» was the animation's turn-taking, not his microphone.
+- **The meter is on by default for recording users.** It now also runs when call recording is on, since that person already allowed Shizuku capture.
+- **Why stylised, on screen.** The client keeps a `MeterStatus` (OFF / NO_SHIZUKU / STARTING / LIVE / FAILED / RECORDING), logs it, and shows the reason under the badge while the waves are stylised.
+- **A stalled meter retries.** If the modem gives no audio for 2 s, the meter tries again up to 3 times per call.
+- **Per-channel calibration** (`LevelCalibrator`, for both meter and recording levels). The downlink reaches the shell far quieter than the microphone, often 15–25 dB, so raw dBFS left the other side flat. Each channel gets:
+  - a noise floor that rises slowly and falls at once;
+  - a peak with fast attack and slow decay;
+  - the level normalised between the two;
+  - a VAD with a minimum visible height (0.28) while that side speaks.
+- **Stylised waves** keep the listener's back-channel always visible (0.08–0.26, was 0.12 on half the turns).
+
+**After the call.**
+- **Never over black.** The sheet shows over an ERI backdrop: the ended ring, the name, the number, «Chiamata terminata · durata».
+- **One «Salva».** Pick Ricorda / Task / Nota contatto, then press «Salva»; the keyboard's Done saves too. On success a toast confirms and the sheet closes. «Non ora» closes it.
+- **Once per call.** `AfterCallLedger` marks the number when the sheet closes. As the default phone app, the main screen no longer offers its own sheet, and no sheet is offered for a call that was already handled.
+- **«Collega ERI» was wrong.** The call screen's ViewModel set `connected` only in `reload()`, which it never ran, so the buttons were disabled. `connected` now follows the profile store.
+
+**The caller brief (server).**
+- **What it is.** `caller_card` adds `contact.brief` (`assist/caller_brief.py`, no model call): at most 3 short Italian lines.
+  - The last interaction with a relative date: «Sentiti un mese fa: …».
+  - «Da fare: …», at most 2 titles plus the count of the rest.
+  - One fact: the description, else the first clean sentence of a note.
+- **Cleaning.** It strips HTML, `[tag …]` prefixes, «Fatti dalla cronologia …» headers and provenance sentences («Estratti … fusi il …, approvati …»).
+- **On the app side.** It shows the brief. For an older server it applies the same cleaning (`BriefText`), so raw Brain text never reaches the call screen.
+
+**The contact page.** «Scheda contatto» on the expanded card opens a full page over the call:
+- the brief and its numbers and e-mail;
+- open tasks, what ERI knows (cleaned notes) and the last interactions;
+- reminders and tags;
+- «Modifica», which opens the contact's editor.
+
+Back returns to the call with keypad and controls as they were. The call never stops.
+
+**The ring instead of the big orb** (`CallRingAvatar`, `CallRing`). The contact's photo (or initials, 200 dp) sits inside a ring in the orb's palette:
+- an arc sweeping round while dialling or ringing, swelling with the ring rhythm;
+- a pop (spring) when answered, then a full ring breathing with the voices (thickness and glow);
+- amber and still on hold;
+- red when the call failed (busy, error/unreachable, restricted, «other») and for a likely-spam caller;
+- fading on hang-up.
+
+A long press still opens the pill, and the entry still grows out of the call button or avatar. The secondary dialer's live screen uses the same ring. «Rimuovi animazioni»: no sweep, no pop, no spin.
+
+**Tests.**
+- `P29Test`:
+  - a quiet downlink shows when it speaks; silence stays low; speech has a minimum height;
+  - the stylised listener is never flat;
+  - the ring states;
+  - the sheet is offered once;
+  - raw Brain text is cleaned, and the server brief is preferred.
+- `test_caller_brief.py`: cleaning, relative dates, three clean lines, empty data, cut on a word.

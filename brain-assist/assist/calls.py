@@ -540,6 +540,9 @@ async def caller_card(p: Principal, uid: str, number: str) -> Dict[str, Any]:
             "last_talk": _last_talk(uid, key, d)}
     card.update(_birthday_info(c) if c else {"birthday": entry.get("birthday"),
                                              "birthday_in_days": None, "age": None})
+    # SPEC §189.32: ≤3 clean Italian lines for the call screen (no tags, no provenance)
+    from . import caller_brief
+    card["brief"] = caller_brief.build(card, datetime.now(ZoneInfo(settings().timezone)).date())
     out.update({"known": True, "contact": card})
     return out
 

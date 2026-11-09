@@ -86,52 +86,97 @@ class CallRecorderClient(context: Context) {
         override fun onServiceDisconnected(name: ComponentName?) { service = null }
     }
 
+    // §189.32: the two directions arrive at very different loudness: calibrated per channel
+    private var calibration = io.github.enricof64.eri.phone.domain.TalkCalibration()
+    private var lastLevelAt = 0L
+    private fun publishLevels(you: Float, them: Float) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val dt = if (lastLevelAt == 0L) 0.06f else ((now - lastLevelAt) / 1000f).coerceIn(0.01f, 0.5f)
+        lastLevelAt = now
+        _levels.value = calibration.feed(TalkLevels(you, them), dt)
+    }
+    private fun resetCalibration() { calibration = io.github.enricof64.eri.phone.domain.TalkCalibration(); lastLevelAt = 0L }
+
     private val listener = object : IRecorderListener.Stub() {
-        override fun onLevels(you: Float, them: Float) { _levels.value = TalkLevels(you, them) }
+        override fun onLevels(you: Float, them: Float) { publishLevels(you, them) }
         override fun onStopped(durationMs: Long, error: String?) {
             _levels.value = null
             _state.value = _state.value?.copy(finished = true, durationMs = durationMs, error = error)
         }
     }
 
+    private val _meterStatus = MutableStateFlow(MeterStatus.OFF)
+    /** §189.32: why the waves are (or are not) the real voices — shown under the badge. */
+    val meterStatus: StateFlow<MeterStatus> = _meterStatus.asStateFlow()
+    @Volatile private var wantMeter = false
+    @Volatile private var meterRetries = 0
+
     private val meterListener = object : IRecorderListener.Stub() {
         override fun onLevels(you: Float, them: Float) {
-            if (_state.value?.finished != false) _levels.value = TalkLevels(you, them)
+            if (_state.value?.finished != false) publishLevels(you, them)
         }
         override fun onStopped(durationMs: Long, error: String?) {
             _metering.value = false
             if (_state.value?.finished != false) _levels.value = null
+            if (error != null) Log.w(TAG, "meter stopped: $error")
+            // a modem that gave no audio for a moment: try again (3 times per call)
+            if (error != null && wantMeter && meterRetries < 3) {
+                meterRetries++
+                _meterStatus.value = MeterStatus.STARTING
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (wantMeter) meterFollows(true) }, 1_500)
+            } else if (error != null) _meterStatus.value = MeterStatus.FAILED
         }
     }
 
     /**
      * §189.30: the meter follows the call — on while a call is active and nothing records (a
      * recording sends its own levels and takes the sources), off otherwise. Idempotent; never
-     * binds the shell when the opt-in is off or Shizuku is not ready.
+     * binds the shell when the opt-in is off or Shizuku is not ready. §189.32: the reason is
+     * kept in [meterStatus] and logged, so «onde stilizzate» always says why.
      */
     fun meterFollows(callActive: Boolean) {
-        val want = callActive && meterEnabled && _state.value?.finished != false
-        if (!want) { if (_metering.value) stopMeter(); return }
-        if (_metering.value || meterStarting || !shellReady()) return
+        val recording = _state.value?.finished == false
+        // §189.32: whoever turned on recording (Shizuku capture) gets the real waves too
+        val opted = meterEnabled || enabled
+        wantMeter = callActive && opted && !recording
+        if (!callActive) meterRetries = 0
+        if (!wantMeter) {
+            if (_metering.value) stopMeter()
+            _meterStatus.value = when {
+                recording -> MeterStatus.RECORDING
+                !opted -> MeterStatus.OFF
+                else -> MeterStatus.IDLE
+            }
+            return
+        }
+        if (_metering.value || meterStarting) return
+        if (!shellReady()) { _meterStatus.value = MeterStatus.NO_SHIZUKU; Log.i(TAG, "meter: Shizuku not ready"); return }
         meterStarting = true
+        _meterStatus.value = MeterStatus.STARTING
         val go = {
             kotlin.concurrent.thread(name = "eri-meter-start") {
-                val ok = runCatching { service?.startMeter(meterListener) }.getOrNull()
-                    ?.let { CaptureMode.of(it) != CaptureMode.FAILED } == true
+                resetCalibration()
+                val code = runCatching { service?.startMeter(meterListener) }.onFailure { Log.w(TAG, "startMeter", it) }.getOrNull()
+                val ok = code?.let { CaptureMode.of(it) != CaptureMode.FAILED } == true
+                Log.i(TAG, "meter start: code=$code ok=$ok")
                 _metering.value = ok
+                _meterStatus.value = if (ok) MeterStatus.LIVE else MeterStatus.FAILED
                 meterStarting = false
             }
             Unit
         }
         if (service != null) go() else {
             pendingStart = go
-            runCatching { Shizuku.bindUserService(args, connection) }.onFailure { pendingStart = null; meterStarting = false }
+            runCatching { Shizuku.bindUserService(args, connection) }.onFailure {
+                pendingStart = null; meterStarting = false; _meterStatus.value = MeterStatus.FAILED
+            }
         }
     }
 
     @Volatile private var meterStarting = false
 
     fun stopMeter() {
+        wantMeter = false
         meterStarting = false
         runCatching { service?.stopMeter() }
         _metering.value = false
@@ -228,6 +273,7 @@ class CallRecorderClient(context: Context) {
         val now = System.currentTimeMillis()
         val dir = File(app.noBackupFilesDir, "recordings").apply { mkdirs() }
         val f = File(dir, "rec-$now.aac")
+        resetCalibration()
         val mode = runCatching {
             val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
             CaptureMode.of(if (voipPackage != null) s.startVoip(pfd, listener) else s.start(pfd, listener)).also { pfd.close() }
@@ -271,6 +317,9 @@ class CallRecorderClient(context: Context) {
     }
 }
 
+
+/** §189.32: the state of the real-levels meter, said under the in-call badge. */
+enum class MeterStatus { OFF, IDLE, NO_SHIZUKU, STARTING, LIVE, FAILED, RECORDING }
 
 /** Shizuku's own app (manager), to start it again («Avvia» via wireless debugging). */
 object ShizukuApp { const val PACKAGE = "moe.shizuku.privileged.api" }

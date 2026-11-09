@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -255,3 +257,104 @@ fun rememberEntry(animate: Boolean): Animatable<Float, *> {
 
 /** Linear interpolation for the entry. */
 internal fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+/**
+ * p2.9 (SPEC §189.32): the call's centrepiece — the contact's photo (or initials) inside a ring
+ * that carries the orb's identity and palette and says the call's state ([RingState]):
+ * an arc sweeping round while dialling/ringing, a little pop when answered, then a full ring
+ * breathing with the voices ([breath] 0..1), still and amber on hold, red when the call failed
+ * (busy, unreachable), fading out on hang-up. [pulse] = the ringing rhythm. Still with
+ * «Rimuovi animazioni» (no sweep, no pop, no spin).
+ */
+@Composable
+fun CallRingAvatar(
+    name: String,
+    photoUri: String?,
+    size: Dp,
+    state: io.github.enricof64.eri.phone.domain.RingState,
+    breath: () -> Float,
+    pulse: () -> Float = { 0f },
+) {
+    val c = BrainTheme.colors
+    val reduce = rememberReduceMotion()
+    val photo = rememberThumb(photoUri)
+    val t = rememberInfiniteTransition(label = "callRing")
+    val sweep = if (reduce) null else t.animateFloat(0f, 360f, infiniteRepeatable(tween(1_400, easing = LinearEasing)), label = "sweep")
+    val spin = if (reduce) null else t.animateFloat(0f, 360f, infiniteRepeatable(tween(16_000, easing = LinearEasing)), label = "spin")
+    val pop = remember { Animatable(1f) }
+    val fade = remember { Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(state) {
+        when (state) {
+            io.github.enricof64.eri.phone.domain.RingState.LIVE -> if (!reduce) {
+                pop.snapTo(0.9f); pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 500f))
+            }
+            io.github.enricof64.eri.phone.domain.RingState.ENDED -> fade.animateTo(0.25f, tween(if (reduce) 0 else 700))
+            else -> fade.snapTo(1f)
+        }
+    }
+    val palette = listOf(c.amber, c.lilac, c.aqua, c.amber)
+    val glow = if (c.isDark) 0.38f else 0.22f
+    Box(
+        Modifier.size(size).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = fade.value }
+            .drawBehind {
+                val r = this.size.minDimension / 2f
+                val b = breath().coerceIn(0f, 1f)
+                val p = pulse().coerceIn(0f, 1f)
+                val stroke = 3.dp.toPx()
+                when (state) {
+                    io.github.enricof64.eri.phone.domain.RingState.SEEKING -> {
+                        drawCircle(c.line2, radius = r - stroke, style = Stroke(stroke))
+                        rotate(sweep?.value ?: 0f) {
+                            drawArc(Brush.sweepGradient(palette, center), startAngle = 0f, sweepAngle = 120f, useCenter = false,
+                                topLeft = androidx.compose.ui.geometry.Offset(stroke, stroke),
+                                size = androidx.compose.ui.geometry.Size(this.size.width - 2 * stroke, this.size.height - 2 * stroke),
+                                style = Stroke((4.dp.toPx()) * (1f + 0.5f * p), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                        }
+                    }
+                    io.github.enricof64.eri.phone.domain.RingState.LIVE -> {
+                        drawCircle(Brush.radialGradient(listOf(c.lilac.copy(alpha = glow * (0.4f + b)), c.lilac.copy(alpha = 0f)),
+                            center = center, radius = r * (1.08f + 0.18f * b)), radius = r * (1.08f + 0.18f * b))
+                        rotate(spin?.value ?: 0f) {
+                            drawCircle(Brush.sweepGradient(palette, center), radius = r - stroke, style = Stroke(stroke + 5.dp.toPx() * b))
+                        }
+                    }
+                    io.github.enricof64.eri.phone.domain.RingState.HELD ->
+                        drawCircle(c.amber.copy(alpha = 0.55f), radius = r - stroke, style = Stroke(stroke))
+                    io.github.enricof64.eri.phone.domain.RingState.FAILED -> {
+                        drawCircle(Brush.radialGradient(listOf(c.rose.copy(alpha = glow), c.rose.copy(alpha = 0f)), center = center, radius = r * 1.2f), radius = r * 1.2f)
+                        drawCircle(c.rose, radius = r - stroke, style = Stroke(stroke * 1.6f))
+                    }
+                    io.github.enricof64.eri.phone.domain.RingState.ENDED ->
+                        drawCircle(Brush.sweepGradient(palette, center), radius = r - stroke, style = Stroke(stroke))
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val inner = size - 22.dp
+        if (photo != null) {
+            Image(photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(inner).clip(CircleShape))
+        } else {
+            Box(Modifier.size(inner).clip(CircleShape).background(Brush.linearGradient(listOf(c.lilac.copy(alpha = 0.30f), c.s2))),
+                contentAlignment = Alignment.Center) {
+                Text(initials(name), style = BrainType.display, color = c.t1)
+            }
+        }
+    }
+}
+
+/** §189.32: behind «Dopo la chiamata» — the ended call in ERI's style, never a black window. */
+@Composable
+fun AfterCallBackdrop(name: String, number: String, photoUri: String?, seconds: Long) {
+    val c = BrainTheme.colors
+    androidx.compose.foundation.layout.Column(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.bg, c.s1, c.bg))).padding(top = 96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CallRingAvatar(name, photoUri, 140.dp, io.github.enricof64.eri.phone.domain.RingState.ENDED, breath = { 0f })
+        androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
+        Text(name, style = BrainType.screenTitle, color = c.t1, maxLines = 1)
+        if (name != number) Text(number, style = BrainType.mono, color = c.t3)
+        Text(stringResource(R.string.phase_ended) + if (seconds > 0) " · " + io.github.enricof64.eri.phone.domain.Recents.duration(seconds) else "",
+            style = BrainType.label, color = c.t2)
+    }
+}

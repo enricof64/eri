@@ -11,6 +11,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import io.github.enricof64.eri.phone.domain.CallOrigin
 import io.github.enricof64.eri.phone.domain.RingPulse
+import io.github.enricof64.eri.phone.domain.CallRing
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,10 +83,6 @@ import io.github.enricof64.eri.phone.domain.TalkLevels
 import io.github.enricof64.eri.phone.domain.TalkMotion
 import io.github.enricof64.eri.shared.model.CallerInfo
 import io.github.enricof64.eri.shared.model.CallerLookup
-import io.github.enricof64.eri.ui.components.OrbMode
-import io.github.enricof64.eri.ui.components.OrbStyle
-import io.github.enricof64.eri.ui.components.VoiceOrb
-import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
@@ -150,6 +147,10 @@ fun CallScreen(
     photoUri: String? = null,
     /** §189.30: where the call was started (keypad button, avatar): the screen grows out of it. */
     entry: CallOrigin.Mark? = null,
+    /** §189.32: «Scheda contatto» on the caller card (null = not offered). */
+    onOpenContact: (() -> Unit)? = null,
+    /** §189.32: why the waves are stylised (Shizuku off, meter off…), under the badge. */
+    meterStatus: io.github.enricof64.eri.phone.recording.MeterStatus? = null,
 ) {
     val c = BrainTheme.colors
     val p = CallModel.primary(calls) ?: return
@@ -187,13 +188,10 @@ fun CallScreen(
         }
     }
     @Suppress("UNUSED_VARIABLE") val tick = talk.frame
-    val mode = when (phase) {
-        CallPhase.DIALING -> OrbMode.THINKING
-        CallPhase.INCOMING -> if (lookup?.verdict == "spam" || lookup?.verdict == "likely_spam") OrbMode.ERROR else OrbMode.THINKING
-        CallPhase.ACTIVE -> if (talk.remote) OrbMode.SPEAKING else OrbMode.LISTENING
-        CallPhase.HOLD, CallPhase.ENDED -> OrbMode.IDLE
-    }
-    val visuals = rememberVoiceVisuals(mode, { talk.levels.you }, { talk.levels.them }, haptics = false)
+    // §189.32: a likely-spam caller rings with a red ring
+    val spam = lookup?.verdict == "spam" || lookup?.verdict == "likely_spam"
+    val ringState = if (phase == CallPhase.INCOMING && spam) io.github.enricof64.eri.phone.domain.RingState.FAILED
+        else CallRing.state(phase, p.disconnectCode)
     // §189.30: haptics at the moments that matter (connected, ended), never per frame
     val view = LocalView.current
     var lastPhase by remember { mutableStateOf(phase) }
@@ -216,7 +214,6 @@ fun CallScreen(
     }
     val enter = rememberEntry(animate = entry != null)
     var orbCenter by remember { mutableStateOf(Offset.Unspecified) }
-    var avatarCenter by remember { mutableStateOf(Offset.Unspecified) }
 
     Column(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.bg, c.s1, c.bg))).statusBarsPadding().navigationBarsPadding(),
@@ -231,6 +228,9 @@ fun CallScreen(
                 else -> R.string.live_badge_stylised
             }), style = BrainType.overline, color = c.t2)
         }
+        if (!real && phase == CallPhase.ACTIVE) meterStatus?.let { ms -> meterReason(ms)?.let { r ->
+            Text(stringResource(r), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 2.dp))
+        } }
         waiting?.let { w -> Banner(stringResource(R.string.waiting_call, w.title)) {
             SmallAction(stringResource(R.string.answer)) { actions.answer(w.id) }
             SmallAction(stringResource(R.string.answer_and_end)) { actions.answerAndEnd(w.id, p.id) }
@@ -256,26 +256,11 @@ fun CallScreen(
             SmallAction(stringResource(R.string.ctl_swap)) { actions.swap(p.id, h.id) }
         } }
         Spacer(Modifier.height(14.dp))
-        if (p.name != null || photoUri != null) Box(
-            Modifier.onGloballyPositioned { avatarCenter = it.boundsInWindow().center }
-                .graphicsLayer {
-                    val t = enter.value
-                    val m = entry?.takeIf { it.kind == CallOrigin.Kind.AVATAR }
-                    if (m != null && avatarCenter.isSpecified) {
-                        translationX = (m.centerX - avatarCenter.x) * (1 - t)
-                        translationY = (m.centerY - avatarCenter.y) * (1 - t)
-                        val s0 = (m.sizePx / 76.dp.toPx()).coerceIn(0.3f, 2f)
-                        scaleX = mix(s0, 1f, t); scaleY = scaleX
-                    } else alpha = t
-                },
-        ) {
-            ContactAvatar(p.name ?: p.number, 76.dp, photoUri = photoUri, halo = true, pulse = { ring.floatValue })
-        }
         Spacer(Modifier.height(8.dp))
         Text(p.title, style = BrainType.display, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
         if (p.name != null) Text(p.number, style = BrainType.mono, color = c.t3)
         // the Brain's caller card (compact, tap to expand); for an unknown number the online lookup
-        if (brain?.contact != null && !p.emergency) CallerCardCompact(brain, Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        if (brain?.contact != null && !p.emergency) CallerCardCompact(brain, Modifier.padding(horizontal = 24.dp, vertical = 4.dp), onOpenContact)
         else knowledge(brain, lookup, p.emergency)?.let { line ->
             Text(line, style = BrainType.bodySmall, color = if (lookup?.verdict?.contains("spam") == true) c.rose else c.t2,
                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp))
@@ -319,19 +304,20 @@ fun CallScreen(
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.onGloballyPositioned { orbCenter = it.boundsInWindow().center }
                 .graphicsLayer {
-                    // §189.30: the orb grows out of the keypad's call button, then swells with the ring
+                    // §189.30/§189.32: the ring grows out of the call button or the avatar the call came from
                     val t = enter.value
-                    val m = entry?.takeIf { it.kind == CallOrigin.Kind.BUTTON }
-                    var sc = if (m != null) mix(CallOrigin.startScale(m, 240.dp.toPx()), 1f, t) else mix(0.85f, 1f, t)
+                    val m = entry
+                    var sc = if (m != null) mix(CallOrigin.startScale(m, 200.dp.toPx()), 1f, t) else mix(0.85f, 1f, t)
                     if (m != null && orbCenter.isSpecified) {
                         translationX = (m.centerX - orbCenter.x) * (1 - t)
                         translationY = (m.centerY - orbCenter.y) * (1 - t)
                     }
-                    sc *= 1f + 0.06f * ring.floatValue
+                    sc *= 1f + 0.05f * ring.floatValue
                     scaleX = sc; scaleY = sc
                 }
                 .clip(CircleShape).combinedOrb(onLong = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); actions.pill(p.number) })) {
-                VoiceOrb(visuals, size = 240.dp, style = OrbStyle.VoiceMode)
+                CallRingAvatar(p.name ?: p.number, photoUri, 200.dp, ringState,
+                    breath = { CallRing.breath(talk.levels) }, pulse = { ring.floatValue })
             }
         }
         if (phase != CallPhase.INCOMING) DualWave(talk, Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 28.dp),
@@ -474,3 +460,12 @@ private fun RoundButton(icon: ImageVector, label: String, color: androidx.compos
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun Modifier.combinedOrb(onLong: () -> Unit): Modifier =
     this.then(Modifier.combinedClickable(onClick = {}, onLongClick = onLong))
+
+/** §189.32: the reason the waves are stylised, under the badge (null = say nothing). */
+fun meterReason(s: io.github.enricof64.eri.phone.recording.MeterStatus): Int? = when (s) {
+    io.github.enricof64.eri.phone.recording.MeterStatus.OFF -> R.string.meter_why_off
+    io.github.enricof64.eri.phone.recording.MeterStatus.NO_SHIZUKU -> R.string.meter_why_shizuku
+    io.github.enricof64.eri.phone.recording.MeterStatus.STARTING -> R.string.meter_why_starting
+    io.github.enricof64.eri.phone.recording.MeterStatus.FAILED -> R.string.meter_why_failed
+    else -> null
+}

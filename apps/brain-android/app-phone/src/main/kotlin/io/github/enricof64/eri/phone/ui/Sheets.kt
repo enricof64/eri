@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -231,13 +232,30 @@ fun AfterCallSheet(
     onAction: (PhoneViewModel.AfterAction, String, (Boolean) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // §189.32: pick what to do with the note, then ONE «Salva» (also the keyboard's Done); on
+    // success a confirmation and the sheet closes — closing marks the call handled (no re-show)
     val c = BrainTheme.colors
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var note by remember { mutableStateOf("") }
+    var action by remember { mutableStateOf(PhoneViewModel.AfterAction.REMEMBER) }
+    var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     val saved = stringResource(R.string.after_saved)
     val failed = stringResource(R.string.after_failed)
+    val actions = listOfNotNull(PhoneViewModel.AfterAction.REMEMBER, PhoneViewModel.AfterAction.TASK,
+        PhoneViewModel.AfterAction.CONTACT_NOTE.takeIf { canNoteContact })
+    val canSave = connected && !busy && (note.isNotBlank() || action == PhoneViewModel.AfterAction.TASK)
+    fun save() {
+        if (!canSave) return
+        busy = true
+        onAction(action, note) { ok ->
+            busy = false
+            if (ok) { android.widget.Toast.makeText(ctx, saved, android.widget.Toast.LENGTH_SHORT).show(); onDismiss() }
+            else status = failed
+        }
+    }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bg, contentColor = c.t1) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 EriOrb(size = 36.dp, style = OrbStyle.Status)
                 Column {
@@ -245,22 +263,29 @@ fun AfterCallSheet(
                     Text(who, style = BrainType.meta, color = c.t3)
                 }
             }
+            io.github.enricof64.eri.ui.components.BrainSegmented(
+                actions.map { stringResource(when (it) {
+                    PhoneViewModel.AfterAction.REMEMBER -> R.string.after_remember
+                    PhoneViewModel.AfterAction.TASK -> R.string.after_task
+                    PhoneViewModel.AfterAction.CONTACT_NOTE -> R.string.after_contact_note
+                }) }, actions.indexOf(action).coerceAtLeast(0), { action = actions[it] })
             OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth().heightIn(min = 110.dp),
-                placeholder = { Text(stringResource(R.string.after_hint)) })
+                placeholder = { Text(stringResource(R.string.after_hint)) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }))
             if (!connected) Text(stringResource(R.string.brain_not_connected), style = BrainType.meta, color = c.t3)
-            fun run(a: PhoneViewModel.AfterAction) = onAction(a, note) { ok -> status = if (ok) saved else failed }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BrainButton(stringResource(R.string.after_remember), { run(PhoneViewModel.AfterAction.REMEMBER) }, icon = Icons.Rounded.PsychologyAlt,
-                    enabled = connected && note.isNotBlank())
-                BrainButton(stringResource(R.string.after_task), { run(PhoneViewModel.AfterAction.TASK) }, filled = false, icon = Icons.Rounded.Checklist,
-                    enabled = connected)
-                BrainButton(stringResource(R.string.after_contact_note), { run(PhoneViewModel.AfterAction.CONTACT_NOTE) }, filled = false,
-                    icon = Icons.AutoMirrored.Rounded.StickyNote2, enabled = connected && canNoteContact && note.isNotBlank())
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BrainButton(stringResource(R.string.after_save), ::save, icon = when (action) {
+                    PhoneViewModel.AfterAction.REMEMBER -> Icons.Rounded.PsychologyAlt
+                    PhoneViewModel.AfterAction.TASK -> Icons.Rounded.Checklist
+                    PhoneViewModel.AfterAction.CONTACT_NOTE -> Icons.AutoMirrored.Rounded.StickyNote2
+                }, enabled = canSave, height = 44.dp)
+                BrainButton(stringResource(R.string.after_skip), onDismiss, filled = false, height = 44.dp)
             }
             Text(stringResource(R.string.after_summary_hint), style = BrainType.meta, color = c.t3)
             status?.let { s ->
                 LaunchedEffect(s) { kotlinx.coroutines.delay(2500); status = null }
-                Text(s, style = BrainType.label, color = c.t2)
+                Text(s, style = BrainType.label, color = c.rose)
             }
             Spacer(Modifier.size(12.dp))
         }
@@ -268,35 +293,38 @@ fun AfterCallSheet(
 }
 
 /**
- * The Brain's caller card in the call screens (SPEC §189.19): one line (relation · last talk ·
- * birthday) that expands on tap into the last talk, open tasks and the latest note — the
- * same data as ERI Brain's overlay. Nothing when the Brain does not know the number.
+ * The Brain's caller card in the call screens (SPEC §189.19, §189.32): one clean line (the
+ * server's brief: «Sentiti un mese fa: la caldaia»), on tap the brief's lines (≤3: last talk,
+ * open tasks, one fact — never raw Brain text with tags or provenance) and «Scheda contatto»,
+ * which opens the full contact page over the call. Nothing when the Brain does not know the number.
  */
 @Composable
-fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier) {
+fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenContact: (() -> Unit)? = null) {
     val ct = info?.contact ?: return
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(false) }
-    val summary = listOfNotNull(
+    val lines = remember(ct) { io.github.enricof64.eri.phone.domain.BriefText.lines(ct) }
+    val head = lines.firstOrNull() ?: listOfNotNull(
         ct.relation?.takeIf { it.isNotBlank() },
-        ct.lastTalk?.date?.let { stringResource(R.string.brain_last, it) },
         ct.birthdayInDays?.takeIf { it in 0..14 }?.let { pluralStringResource(R.plurals.brain_birthday, it, it) },
-        ct.openTasks.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.open_tasks, it, it) },
-    ).joinToString(" · ")
+    ).joinToString(" · ").ifBlank { stringResource(R.string.brain_card_title) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.s2.copy(alpha = 0.7f)).clickable { open = !open }
         .padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EriOrb(size = 18.dp, style = OrbStyle.Avatar, animate = false)
-            Text(summary.ifBlank { stringResource(R.string.brain_card_title) }, style = BrainType.bodySmall, color = c.t1,
-                maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(head, style = BrainType.bodySmall, color = c.t1,
+                maxLines = if (open) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = c.t3, modifier = Modifier.size(18.dp))
         }
         AnimatedVisibility(open) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ct.lastTalk?.let { lt -> Text(stringResource(R.string.brain_last_talk, lt.date.orEmpty(), lt.text.orEmpty().take(200)), style = BrainType.meta, color = c.t2) }
-                ct.openTasks.take(3).forEach { t -> Text("• " + t.title, style = BrainType.meta, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                ct.notes.firstOrNull()?.body?.replace(Regex("<[^>]+>"), "")?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                    Text(it.take(200), style = BrainType.meta, color = c.t3, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                lines.drop(1).forEach { l -> Text(l, style = BrainType.meta, color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
+                    Text(pluralStringResource(R.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
+                }
+                if (onOpenContact != null) {
+                    Spacer(Modifier.size(4.dp))
+                    BrainButton(stringResource(R.string.contact_card_open), onOpenContact, filled = false, height = 32.dp)
                 }
             }
         }

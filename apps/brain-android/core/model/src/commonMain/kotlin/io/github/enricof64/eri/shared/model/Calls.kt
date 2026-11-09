@@ -73,6 +73,18 @@ data class CallerContact(
     @SerialName("open_tasks") val openTasks: List<CallerTask> = emptyList(),
     @SerialName("last_talk") val lastTalk: LastTalk? = null,
     val excluded: Boolean = false,
+    /** SPEC §189.32: ≤3 clean Italian lines for the call screen (server-built; null = older server). */
+    val brief: CallerBrief? = null,
+)
+
+/** SPEC §189.32: the caller brief — no tag prefixes, no provenance, a relative date. */
+@Serializable
+data class CallerBrief(
+    val last: String? = null,
+    val tasks: List<String> = emptyList(),
+    @SerialName("more_tasks") val moreTasks: Int = 0,
+    val fact: String? = null,
+    val lines: List<String> = emptyList(),
 )
 
 @Serializable

@@ -64,6 +64,8 @@ class PhoneContainer(context: Context) {
     val replies = io.github.enricof64.eri.phone.data.ReplyStore(context)
     val autoRecord = io.github.enricof64.eri.phone.data.RecordPrefs(context)
     val blocker = io.github.enricof64.eri.phone.data.Blocker(context)
+    /** §189.32: «Dopo la chiamata» once per call. */
+    val afterCalls = io.github.enricof64.eri.phone.data.AfterCallStore(context)
     /** One-line results for whichever screen is open (keys of PhoneViewModel's messages). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** §189.8, experimental: off until the person turns it on and Shizuku allows it. */

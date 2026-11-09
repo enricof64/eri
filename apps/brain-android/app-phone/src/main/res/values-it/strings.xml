@@ -294,12 +294,27 @@
     <string name="sim_diag_title">Diagnostica SIM (debug)</string>
     <string name="sim_diag_run">Leggi le SIM</string>
     <!-- p2.8 (SPEC §189.30) -->
-    <string name="meter_title">Orb con le voci vere</string>
-    <string name="meter_body">In chiamata l\'orb respira con la tua voce e con la sua, misurate tramite Shizuku. Si legge solo il volume: niente viene registrato né salvato. Spento: onde stilizzate.</string>
+    <string name="meter_title">Onde con le voci vere</string>
+    <string name="meter_body">In chiamata le onde e l\'anello seguono la tua voce e la sua, misurate tramite Shizuku (ogni lato calibrato a sé). Si legge solo il volume: niente viene registrato né salvato. Attivo anche con la registrazione accesa. Spento: onde stilizzate.</string>
     <string name="meter_needs_shizuku">Serve Shizuku avviato e autorizzato (come per la registrazione).</string>
     <string name="live_badge_meter">IN CHIAMATA · VOCI VERE · NON REGISTRA</string>
     <string name="swipe_hint">Scorri a destra per rispondere, a sinistra per rifiutare</string>
     <string name="swipe_answer">Rispondi</string>
     <string name="swipe_decline">Rifiuta</string>
     <string name="ch_incoming_car">Chiamate in arrivo in auto (silenziose)</string>
+    <!-- p2.9 (SPEC §189.32) -->
+    <string name="contact_card_open">Scheda contatto</string>
+    <string name="back_to_call">Torna alla chiamata</string>
+    <string name="contact_numbers">Numeri ed e-mail</string>
+    <string name="contact_facts">Cosa sa ERI</string>
+    <string name="contact_last_interactions">Ultime interazioni</string>
+    <string name="contact_reminders">Promemoria</string>
+    <string name="contact_tags">Etichette</string>
+    <string name="after_save">Salva</string>
+    <string name="after_skip">Non ora</string>
+    <string name="meter_why_off">Voci vere: attiva «Onde con le voci vere» (pagina ERI)</string>
+    <string name="meter_why_shizuku">Voci vere: Shizuku non è avviato o non autorizzato</string>
+    <string name="meter_why_starting">Voci vere: avvio…</string>
+    <string name="meter_why_failed">Voci vere: il telefono non ha dato l\'audio della chiamata</string>
+    <string name="edit">Modifica</string>
 </resources>

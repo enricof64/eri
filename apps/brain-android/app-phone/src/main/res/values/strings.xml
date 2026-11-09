@@ -290,12 +290,27 @@
     <string name="sim_diag_title">SIM diagnostics (debug)</string>
     <string name="sim_diag_run">Read the SIMs</string>
     <!-- p2.8 (SPEC §189.30) -->
-    <string name="meter_title">Orb with the real voices</string>
-    <string name="meter_body">During a call the orb breathes with your voice and theirs, measured through Shizuku. Only the volume is read: nothing is recorded or saved. Off: stylised waves.</string>
+    <string name="meter_title">Waves with the real voices</string>
+    <string name="meter_body">During a call the waves and the ring follow your voice and theirs, measured through Shizuku (each side calibrated on its own). Only the volume is read: nothing is recorded or saved. Also on when call recording is on. Off: stylised waves.</string>
     <string name="meter_needs_shizuku">Needs Shizuku running and allowed (as for recording).</string>
     <string name="live_badge_meter">LIVE · REAL VOICES · NOT RECORDING</string>
     <string name="swipe_hint">Swipe right to answer, left to decline</string>
     <string name="swipe_answer">Answer</string>
     <string name="swipe_decline">Decline</string>
     <string name="ch_incoming_car">Incoming calls in the car (quiet)</string>
+    <!-- p2.9 (SPEC §189.32) -->
+    <string name="contact_card_open">Contact card</string>
+    <string name="back_to_call">Back to the call</string>
+    <string name="contact_numbers">Numbers and e-mail</string>
+    <string name="contact_facts">What ERI knows</string>
+    <string name="contact_last_interactions">Last interactions</string>
+    <string name="contact_reminders">Reminders</string>
+    <string name="contact_tags">Tags</string>
+    <string name="after_save">Save</string>
+    <string name="after_skip">Not now</string>
+    <string name="meter_why_off">Real voices: turn on «Waves with the real voices» (ERI page)</string>
+    <string name="meter_why_shizuku">Real voices: Shizuku is not running or not allowed</string>
+    <string name="meter_why_starting">Real voices: starting…</string>
+    <string name="meter_why_failed">Real voices: the phone gave no call audio</string>
+    <string name="edit">Edit</string>
 </resources>

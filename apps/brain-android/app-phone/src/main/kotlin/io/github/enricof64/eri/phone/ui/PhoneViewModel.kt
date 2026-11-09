@@ -83,6 +83,8 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     val hits: StateFlow<List<T9Hit>> = t9.hits
 
     init {
+        // §189.32: the linked profile is known at once (the call screen's VM never reloads)
+        safeScope.launch { app.profiles.state.collect { st -> _ui.update { it.copy(connected = st.active != null) } } }
         app.callWatch.start()
         app.recorder.refresh()
         safeScope.launch {
@@ -93,7 +95,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
                 if (!RoleGate.isDefault(app.context)) app.recorder.meterFollows(s == CallWatch.State.OFFHOOK)
                 if (s == CallWatch.State.IDLE && was != CallWatch.State.IDLE) {
                     app.recorder.stop()
-                    _live.value?.let { p -> pending = null; _live.value = null; _ui.update { it.copy(afterCall = p) } }
+                    _live.value?.let { p -> pending = null; _live.value = null; showAfterCall(p) }
                 }
                 was = s
             }
@@ -196,7 +198,7 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
         pending?.let { p ->
             if ((!app.callWatch.granted() || p.channel.isWhatsApp) && System.currentTimeMillis() - p.atMillis > 3_000) {
                 pending = null
-                _ui.update { it.copy(afterCall = p) }
+                showAfterCall(p)
             }
         }
     }
@@ -247,8 +249,19 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
 
     fun brainOf(number: String): CallerInfo? = PhoneNumbers.matchKey(number)?.let { _ui.value.brain[it] }
 
-    fun showAfterCall(p: PlacedCall) = _ui.update { it.copy(afterCall = p) }
-    fun dismissAfterCall() = _ui.update { it.copy(afterCall = null) }
+    /**
+     * §189.32: offered once per call — not when ERI is the default phone app (its call screen
+     * offers it), not when already handled there or here.
+     */
+    fun showAfterCall(p: PlacedCall, fromCallScreen: Boolean = false) {
+        if (!fromCallScreen && RoleGate.isDefault(app.context)) return
+        if (app.afterCalls.handled(p.number, p.atMillis)) return
+        _ui.update { it.copy(afterCall = p) }
+    }
+    fun dismissAfterCall() {
+        _ui.value.afterCall?.let { app.afterCalls.mark(it.number) }
+        _ui.update { it.copy(afterCall = null) }
+    }
     fun consumeMessage() = _ui.update { it.copy(message = null) }
 
     enum class AfterAction { REMEMBER, TASK, CONTACT_NOTE }
