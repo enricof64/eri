@@ -1,0 +1,121 @@
+package io.github.enricof64.eri.phone
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.enricof64.eri.phone.ui.PhoneApp
+import io.github.enricof64.eri.phone.ui.PhoneViewModel
+import io.github.enricof64.eri.profileshare.ImportSharedProfile
+import io.github.enricof64.eri.profileshare.ProfileSharePlatform
+import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.shared.profile.ProfileInvite
+import io.github.enricof64.eri.ui.OnboardingViewModel
+import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
+import io.github.enricof64.eri.ui.onboarding.QrScanResult
+import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
+import io.github.enricof64.eri.ui.theme.BrainAppTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+
+class MainActivity : ComponentActivity() {
+    /** A number from a `tel:` link or another app's «Componi» (ACTION_DIAL): pre-filled, never dialled by itself. */
+    private val dial = MutableStateFlow<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null) handle(intent)
+        setContent {
+            BrainAppTheme {
+                Surface(color = MaterialTheme.colorScheme.background) { Root(phoneContainer, dial) }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        intent ?: return
+        if (intent.action == Intent.ACTION_DIAL || intent.action == Intent.ACTION_VIEW) {
+            intent.data?.takeIf { it.scheme == "tel" }?.schemeSpecificPart?.let { dial.value = it }
+        }
+    }
+}
+
+@Composable
+private fun Root(app: PhoneContainer, dial: MutableStateFlow<String?>) {
+    val profiles by app.profiles.state.collectAsStateWithLifecycle()
+    val vm = viewModel(key = "phone") { PhoneViewModel(app) }
+    val request by dial.collectAsStateWithLifecycle()
+    var connecting by remember { mutableStateOf(false) }
+    LaunchedEffect(profiles.active?.id) { if (profiles.active != null) { connecting = false; vm.reload() } }
+    if (connecting && profiles.active == null) {
+        BackHandler { connecting = false }
+        Onboarding(app) { connecting = false }
+        return
+    }
+    PhoneApp(app, vm, request, onDialHandled = { dial.value = null }, onConnect = { connecting = true })
+}
+
+/** Optional: the dialer works without it. Same flow as ERI Task (token / QR / ERI Brain's profile). */
+@Composable
+private fun Onboarding(app: PhoneContainer, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val res = LocalResources.current
+    val vm = viewModel(key = "onboarding") { OnboardingViewModel(app.repository) }
+    var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+    val notShared = stringResource(R.string.second_brain_profile_not_shared)
+    val cameraDenied = stringResource(R.string.qr_camera_denied)
+    val importProfile = rememberLauncherForActivityResult(ImportSharedProfile(BuildConfig.SECOND_BRAIN_PACKAGE)) { shared ->
+        if (shared != null) invite = shared else Toast.makeText(ctx, notShared, Toast.LENGTH_SHORT).show()
+    }
+    val canImport = remember { ProfileSharePlatform.canShare(ctx, BuildConfig.SECOND_BRAIN_PACKAGE) }
+    val scanQr = rememberQrScanner { r ->
+        when (r) {
+            is QrScanResult.Read -> when (val p = r.parse) {
+                is InviteParse.Ok -> invite = p.invite
+                is InviteParse.Invalid -> Toast.makeText(ctx, res.getString(R.string.qr_invalid, p.reason), Toast.LENGTH_LONG).show()
+            }
+            QrScanResult.CameraDenied -> Toast.makeText(ctx, cameraDenied, Toast.LENGTH_LONG).show()
+            QrScanResult.Cancelled -> Unit
+        }
+    }
+    OnboardingScreen(
+        vm = vm, isFirstProfile = true, onDone = { invite = null }, onBack = onBack, onScanQr = scanQr, invite = invite,
+        firstProfileTitle = stringResource(R.string.app_name),
+        firstProfileSubtitle = stringResource(R.string.onboarding_subtitle),
+        defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
+        extraAction = if (canImport) {
+            {
+                OutlinedButton(onClick = { importProfile.launch(Unit) }, shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(stringResource(R.string.use_second_brain_profile)) }
+            }
+        } else null,
+    )
+}

@@ -27,6 +27,7 @@ on:
       - '!apps/brain-android/androidApp/**'
       - '!apps/brain-android/app-chat/**'
       - '!apps/brain-android/app-tasks/**'
+      - '!apps/brain-android/app-phone/**'
       - '!apps/brain-android/**/*.md'
       - '.github/workflows/android-notes-apk.yml'
       - '.github/workflows/_android-app.yml'

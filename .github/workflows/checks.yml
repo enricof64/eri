@@ -89,6 +89,7 @@ jobs:
             :(exclude).github/workflows/android-chat-apk.yml
             :(exclude).github/workflows/android-notes-apk.yml
             :(exclude).github/workflows/android-tasks-apk.yml
+            :(exclude).github/workflows/android-phone-apk.yml
             :(exclude).github/workflows/_android-app.yml
             :(exclude).github/android-apps.json
             :(exclude).github/gradle

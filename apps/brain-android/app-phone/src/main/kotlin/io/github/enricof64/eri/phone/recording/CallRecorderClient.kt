@@ -1,0 +1,138 @@
+package io.github.enricof64.eri.phone.recording
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import androidx.core.content.edit
+import io.github.enricof64.eri.phone.BuildConfig
+import io.github.enricof64.eri.phone.domain.CaptureMode
+import io.github.enricof64.eri.phone.domain.RecorderAvailability
+import io.github.enricof64.eri.phone.domain.RecorderGate
+import io.github.enricof64.eri.phone.domain.TalkLevels
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import rikka.shizuku.Shizuku
+import java.io.File
+
+/** A recording in progress or just finished. */
+data class RecordingState(
+    val number: String,
+    val outgoing: Boolean,
+    val startedAtMillis: Long,
+    val file: File,
+    val mode: CaptureMode,
+    val durationMs: Long = 0,
+    val finished: Boolean = false,
+    val error: String? = null,
+)
+
+/**
+ * The app side of the experimental recorder (SPEC §189.8): Shizuku's state and
+ * permission, binding [CallRecorderService] as a UserService, the file, the
+ * live levels. Everything degrades to «not available» — never a crash — when
+ * Shizuku is absent, stopped, or refuses.
+ */
+class CallRecorderClient(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("phone_recorder", Context.MODE_PRIVATE)
+
+    private val _availability = MutableStateFlow(RecorderAvailability.OFF)
+    val availability: StateFlow<RecorderAvailability> = _availability.asStateFlow()
+    private val _levels = MutableStateFlow<TalkLevels?>(null)
+    /** Real levels while recording (null otherwise): the waveforms prefer them to the stylised ones. */
+    val levels: StateFlow<TalkLevels?> = _levels.asStateFlow()
+    private val _state = MutableStateFlow<RecordingState?>(null)
+    val state: StateFlow<RecordingState?> = _state.asStateFlow()
+
+    private var service: ICallRecorder? = null
+    private var pendingStart: (() -> Unit)? = null
+
+    /** The «sperimentale» switch (off by default; device-bound, §182.1). */
+    var enabled: Boolean
+        get() = prefs.getBoolean("enabled", false)
+        set(v) { prefs.edit { putBoolean("enabled", v) }; refresh() }
+
+    private val args = Shizuku.UserServiceArgs(ComponentName(app.packageName, CallRecorderService::class.java.name))
+        .daemon(false).processNameSuffix("rec").debuggable(BuildConfig.DEBUG).version(BuildConfig.VERSION_CODE)
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            service = binder?.takeIf { it.pingBinder() }?.let { ICallRecorder.Stub.asInterface(it) }
+            pendingStart?.invoke(); pendingStart = null
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { service = null }
+    }
+
+    init {
+        runCatching {
+            Shizuku.addBinderReceivedListenerSticky { refresh() }
+            Shizuku.addBinderDeadListener { service = null; refresh() }
+            Shizuku.addRequestPermissionResultListener { _, _ -> refresh() }
+        }
+    }
+
+    fun refresh() {
+        _availability.value = runCatching {
+            val alive = Shizuku.pingBinder()
+            val version = if (alive && !Shizuku.isPreV11()) Shizuku.getVersion() else 0
+            val granted = alive && version >= 11 && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            RecorderGate.availability(enabled, alive, version, granted)
+        }.getOrDefault(if (enabled) RecorderAvailability.NO_SHIZUKU else RecorderAvailability.OFF)
+    }
+
+    fun requestPermission() {
+        runCatching { Shizuku.requestPermission(REQUEST) }
+    }
+
+    /** Starts recording [number] (bind first if needed). [onStarted] gets the mode, FAILED included. */
+    fun start(number: String, outgoing: Boolean, onStarted: (CaptureMode) -> Unit) {
+        if (_availability.value != RecorderAvailability.READY) return onStarted(CaptureMode.FAILED)
+        val go = {
+            val s = service
+            if (s == null) onStarted(CaptureMode.FAILED) else {
+                val now = System.currentTimeMillis()
+                val dir = File(app.noBackupFilesDir, "recordings").apply { mkdirs() }
+                val f = File(dir, "rec-$now.m4a")
+                val mode = runCatching {
+                    val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_TRUNCATE)
+                    CaptureMode.of(s.start(pfd, listener)).also { pfd.close() }
+                }.onFailure { Log.w(TAG, "start failed", it) }.getOrDefault(CaptureMode.FAILED)
+                if (mode != CaptureMode.FAILED) _state.value = RecordingState(number, outgoing, now, f, mode)
+                else f.delete()
+                onStarted(mode)
+            }
+        }
+        if (service != null) go() else {
+            pendingStart = go
+            runCatching { Shizuku.bindUserService(args, connection) }.onFailure { pendingStart = null; onStarted(CaptureMode.FAILED) }
+        }
+    }
+
+    fun stop() {
+        runCatching { service?.stop() }
+    }
+
+    /** The finished recording has been handed to the Brain (or dropped): forget it. */
+    fun consume(deleteFile: Boolean) {
+        _state.value?.takeIf { deleteFile }?.file?.delete()
+        _state.value = null
+    }
+
+    private val listener = object : IRecorderListener.Stub() {
+        override fun onLevels(you: Float, them: Float) { _levels.value = TalkLevels(you, them) }
+        override fun onStopped(durationMs: Long, error: String?) {
+            _levels.value = null
+            _state.value = _state.value?.copy(finished = true, durationMs = durationMs, error = error)
+        }
+    }
+
+    private companion object {
+        const val TAG = "EriRecorderClient"
+        const val REQUEST = 4188
+    }
+}

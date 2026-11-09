@@ -6,6 +6,7 @@
 # .github/android-apps.json:
 #   second-brain (:androidApp)  ERI Chat (:app-chat)  ERI Note (:app-notes)
 #   ERI Task (:app-tasks)
+#   ERI Telefono (:app-phone)
 # Callers:
 #   - pr.yml, `apps: auto`: only the apps the PR touches (a change in one app
 #     builds that app; core/, build-logic/, gradle/ and root Gradle files
@@ -481,6 +482,17 @@ jobs:
         with:
           name: eri-task-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
           path: ${{ runner.temp }}/apk/eri-task/*.apk
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          overwrite: true
+
+      - name: Upload APK — ERI Telefono
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-phone ')
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eri-phone-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
+          path: ${{ runner.temp }}/apk/eri-phone/*.apk
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
           overwrite: true

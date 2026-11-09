@@ -273,6 +273,7 @@ All Apache-2.0 unless noted.
 | `org.unifiedpush.android:connector` ([UnifiedPush](https://unifiedpush.org/)) | Apache-2.0 |
 | `com.journeyapps:zxing-android-embedded` (with ZXing core) | Apache-2.0 |
 | `org.osmdroid:osmdroid-android` | Apache-2.0 |
+| `dev.rikka.shizuku:api`, `dev.rikka.shizuku:provider` ([Shizuku-API](https://github.com/RikkaApps/Shizuku-API), ERI Telefono's experimental call recording) | Apache-2.0 |
 | `com.google.ai.edge.litertlm:litertlm-android` ([LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM)) | Apache-2.0 |
 | `com.github.gkonovalov.android-vad:silero` ([android-vad](https://github.com/gkonovalov/android-vad)), with ONNX Runtime | MIT |
 | sherpa-onnx AAR, downloaded and checksum-verified at build time ([k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)), with ONNX Runtime statically linked | Apache-2.0 (sherpa-onnx), MIT (ONNX Runtime) |

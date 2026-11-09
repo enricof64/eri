@@ -208,6 +208,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§186](#186-backups-of-your-own-agents-without-publishing-them-2026-11-08-branch-featagents-backup) Backups of your own agents, without publishing them
 - [§187](#187-camera-privacy-mode-onoff-alarm-status-read-only-2026-11-08-branch-featcamera-privacy) Camera privacy mode on/off, alarm status read-only
 - [§188](#188-app--web-parity-round-2-notification-channels-proactive-eri-account-pages-eri-notes-pushes-device-reports-mappe-in-eri-brain-2026-11-09-branch-featparity-2) App ↔ web parity, round 2: notification channels, proactive ERI, account pages, ERI Note's pushes, device reports, Mappe in ERI Brain
+- [§189](#189-eri-telefono-the-eri-phone-dialer--design-feasibility-p1-prototype-2026-11-09-branch-feateri-dialer) ERI Telefono: the ERI phone dialer — design, feasibility, P1 prototype
 
 </details>
 <!-- spec-index:end -->
@@ -18065,3 +18066,135 @@ The Mappe pane moved to `:core:onboarding` (`ui/maps/CodeMapsPane`, parsing and 
 
 **Tests.** brain-assist `test_notes_push.py` (refresh targets and exclusion, coalescing, the note routes calling it, reminders CRUD per person, validation, limit, the sweep through `notify()` once), `test_spaces_gateway.py` (memory access as the person, linked apps filtered), `test_code_p3.py` (an app enables a model, label/delete stay web-only), `test_app_settings.py` (24 reports); dashboard `app-settings.test.mjs` (new device keys in both catalogues); Android `PersonPrefsTest` (patch merge, the views, events), `CodeMapsTest` (moved to `:core:network`, «solo locale»), `NoteReminderPlanTest` (presets, parsing), `WorkShellTest` (tabs).
 
+
+## 189. ERI Telefono: the ERI phone dialer — design, feasibility, P1 prototype (2026-11-09, branch `feat/eri-dialer`)
+
+Owner, 09/11: «Deve essere qualcosa di super figo!». A dialer in ERI's design language — the orb v2 as the centrepiece, keypad, recents, favourites, contacts with T9 — that knows what the Brain knows about who you call, calls each contact on the right channel (cellular, WhatsApp, WhatsApp Business), records calls, and offers ERI actions after a call. This section is the design for all phases; **P1 is implemented** in `apps/brain-android/app-phone`.
+
+### 189.1 Where it lives: a new app, `:app-phone` «ERI Telefono»
+
+Decision: a **separate app module**, not a section of ERI Brain. Reasons:
+
+- **Blast radius.** A dialer that becomes the default (P2) is on the emergency path: a crash, an ANR or a bad release of a big app (ERI Brain carries the Assist, voice models, car, push, calls import) must not take calls down with it. A small APK with its own release cadence can be rolled back alone.
+- **Roles and permissions are per package.** ROLE_DIALER, READ_CALL_LOG, CALL_PHONE, the InCallService binding and full-screen intents belong to the dialer; ERI Brain should not have to hold them (nor the user be asked for them) to keep its Assist.
+- **It is the family's pattern.** ERI Chat, Note and Task are separate apps on the same core (`core:onboarding`, `core:designsystem`, `core:network`); profile sharing from ERI Brain (`ImportSharedProfile`), `/v1/app/settings` mirroring (`AppSettingsMirror`) and the CI catalogue (`.github/android-apps.json`) already work per app.
+- **What ERI Brain keeps.** The caller card overlay, the Samsung-recordings folder import and the per-call screens stay in ERI Brain (P7): they work whatever dialer is in use, so nothing is lost while ERI Telefono is a secondary dialer. The dialer reads the same server data (`GET /v1/app/caller`) instead of moving that code; when P2 needs the card inside its own in-call screen, the composable moves to a shared module (`core:calls`), not before.
+- **Shared code moved now:** `PhoneNumbers` (`matchKey`, `toE164`) from `core:assist` to `core:model` (same package), so the dialer gets the caller-index key without the Assist's ONNX runtime.
+
+The phone part works with **no profile at all** (a dialer must never depend on the server). Connecting ERI (token, QR, or ERI Brain's profile) adds the Brain card, «Chiama con» sync, after-call actions and recording upload.
+
+### 189.2 Design language
+
+ERI Brain's design system v1 (`core:designsystem`): Geist type scale, monochrome surfaces (`bg`/`s1`/`s2`, `t1`–`t3`), accents only for the orb and data, glass nav bar. From Samsung One UI: big round keys, generous spacing, the content in the lower half (one-handed on the Fold's cover screen), soft transitions. ERI's own:
+
+- **The orb is the keypad button** in the middle of the nav bar (`BrainNavBar`, `OrbStyle.Nav`), and the **call button is the orb** with a handset on it (`OrbMode.SPEAKING` when a number is typed).
+- **In call, the orb is the centrepiece** (260 dp, `OrbStyle.VoiceMode`) and follows the voice that speaks: **lilac = them (`SPEAKING`), amber = you (`LISTENING`)**, `THINKING` while dialling, `IDLE` on hold.
+- **Two live waveforms**, iPhone-style bars, newest on the right: theirs above the line (aqua→lilac), yours below (amber). A badge always says what drives them (§189.3).
+- Contacts get initials on a tint derived from the name (data colour), missed calls are rose, WhatsApp channels carry a small aqua mark.
+
+```
+ Tastiera                         In chiamata (preview / live)        Contatto
+┌──────────────────────────┐    ┌──────────────────────────┐    ┌──────────────────────────┐
+│ Telefono                 │    │ [ANTEPRIMA · ONDE STIL.] │    │          (MR)            │
+│  (MR) Ma·ri·o Rossi  ☏   │    │        Mario Rossi       │    │       Mario Rossi        │
+│  (MR) Maria Rinaldi  ☏   │    │      +39 333 …   02:41   │    │         amico            │
+│                          │    │                          │    │ [Chiama][WA Business][▶] │
+│      06 11 22 33         │    │          ( ◉ )           │    │ CHIAMA CON               │
+│  ◉ Mario · amico · 3/11  │    │      orb 260 dp,         │    │ [Rete|WhatsApp|Business| │
+│   (1)   (2)   (3)        │    │   lilac=loro amber=tu    │    │  Chiedi]                 │
+│         ABC   DEF        │    │ ▁▃▇▅▂ ▁▆▇▃  ← loro       │    │ +39 333 …     [Chiama]   │
+│   (4)   (5)   (6)        │    │ ───────────────────────  │    │ ┌ Cosa sa ERI ──── ◉ ┐  │
+│   (7)   (8)   (9)        │    │ ▂▅▃     ▃▆▂ ← tu         │    │ │ L'ultima volta …   │  │
+│   (*)   (0)   (#)        │    │ (muto)(tastiera)(altop.) │    │ │ • task aperto      │  │
+│  [WA]   (◉☏)   [⌫]       │    │ (attesa)(● reg)(aggiungi)│    │ └────────────────────┘  │
+│ ☆ Pref ◷ Rec (◉) 👤 ✦ERI │    │          (⊗ rosso)       │    │ [Anteprima in chiamata]  │
+└──────────────────────────┘    └──────────────────────────┘    └──────────────────────────┘
+```
+
+Screens (P1): **Tastiera** (T9 suggestions above the keys with the matched part highlighted, number auto-shrinking, the Brain's one-line card when the number is known, DTMF tones only if the system's «toni tastiera» is on, long-press 0 = `+`, long-press ⌫ = clear); **Recenti** (grouped per number and kind, Oggi / Ieri / date, filter «Perse», missed badge on the tab); **Contatti** (search by word prefix or digits, letter headers, channel mark); **Preferiti** (starred contacts as tiles: tap = call on the chosen channel, long press = contact); **ERI** (profile, preview, recording switch, limits said plainly, permissions); **contact sheet**; **in-call** (preview and live companion); **dopo la chiamata** sheet.
+
+### 189.3 In-call animation: what Android allows
+
+| Source of «voice level» | Normal app | Default dialer (P2) | Shell via Shizuku (§189.8) |
+|---|---|---|---|
+| Uplink/downlink audio of a cellular call (`AudioRecord` VOICE_UPLINK/DOWNLINK/CALL) | no — needs CAPTURE_AUDIO_OUTPUT (signature\|privileged) | **no** — the role does not grant it | **yes**: the `shell` user holds CAPTURE_AUDIO_OUTPUT |
+| Microphone `AudioRecord` during a call | silenced by the concurrent-capture policy | silenced | (not needed) |
+| `Visualizer` on the output mix | call audio does not pass through the app mixer (modem/DSP path): nothing to see | same | — |
+| Call state (idle / ringing / off-hook) | yes, READ_PHONE_STATE | yes, plus active / hold / dialling / mute per `Call` (InCallService) | — |
+
+So, honestly: **without Shizuku the waveforms are a stylised animation** driven by what is real — the call phase, hold and mute. `TalkMotion` (pure, deterministic, tested) plays turn-taking: segments of 1.4–4.4 s held by one side with syllable-like bursts, the other side only back-channelling; the European ringback cadence while dialling (1 s on, 4 s off); flat on hold; your side flat when muted. The badge reads «ANTEPRIMA · ONDE STILIZZATE» / «IN CHIAMATA · ONDE STILIZZATE». **With the experimental recorder on**, the two waveforms and the orb follow the **real two voices** (uplink = you, downlink = them, 16 Hz updates of the RMS over −60..0 dBFS) and the badge says «REGISTRAZIONE · VOCI VERE».
+
+### 189.4 «Chiama con»: cellular, WhatsApp, WhatsApp Business, «Chiedi»
+
+| Target | How | Feasible |
+|---|---|---|
+| Cellular | `TelecomManager.placeCall` (CALL_PHONE); without the permission `ACTION_DIAL` pre-filled | yes |
+| WhatsApp (`com.whatsapp`) voice call | WhatsApp's own «voice call» data row of the contact (raw contact with account type = the package, mimetype `…voip.call`): `ACTION_VIEW` on `Data/<id>` with that mimetype, package pinned — what the system Contacts app does | yes, when WhatsApp has synced the contact (needs READ_CONTACTS) |
+| WhatsApp Business (`com.whatsapp.w4b`) | the same, account type `com.whatsapp.w4b` (the mimetype is matched by suffix, not hard-coded) | yes, same condition |
+| Fallback, any WhatsApp | `https://wa.me/<international digits>` with the package pinned: the chat opens, one tap on the handset | yes (no public «call this number» intent exists) |
+| Samsung **Dual Messenger** copy (Android user 95) | an app cannot start an activity in another Android user (INTERACT_ACROSS_USERS is signature-only; CrossProfileApps only covers work profiles where the app is installed): **«Chiedi»** fires the wa.me intent with no package, and Samsung's chooser offers both WhatsApp copies | only through the chooser |
+
+Plan (`DialPlan`, pure): emergency numbers (`TelephonyManager.isEmergencyNumber`) **always** go to the system dialer pre-filled, whatever the channel; a WhatsApp choice whose app is not installed **on this phone** falls back to cellular and says so; a number WhatsApp cannot address (no international form) falls back to cellular.
+
+**Where the choice is stored: the server.** «Call Mario on Business» is the person's choice about a contact, not a property of the phone, so by §182.1 it lives in `/v1/app/settings` as **`phone_contact_channels`**: `{match_key: channel}`, key = the number's last 9 digits (`PhoneNumbers.matchKey`, the caller index's key, so «06 11…» and «+33 6 11…» are one entry), channel ∈ `cell` \| `whatsapp` \| `whatsapp_business` \| `whatsapp_ask`, ≤ 500 entries, strict validation (422), the map is replaced as a whole on PUT. A missing key = cellular. The phone keeps an offline copy (`ChannelStore`, an `AppSettingsBinding`) and resolves the choice against what is installed. Without a profile it stays on the phone. **Web:** not editable yet (next step: a «Chiama con» selector on the contact page of the dashboard, Contatti); until then the phone is the only editor, which §182.1 allows for a first version since the value is already on the server.
+
+### 189.5 The Brain in the dialer (the caller card)
+
+The contact sheet and the keypad (≥ 9 digits) ask `GET /v1/app/caller?number=` — the same API as ERI Brain's caller card (P7a) — for **that number only** (4 s timeout, once per number per session, nothing offline): relation, «l'ultima volta», birthday within 14 days, up to three open tasks, the latest note. The address book and the call log never leave the phone. During a real call, ERI Brain's own caller-card overlay keeps working as today (it listens to the call state, not to the dialer).
+
+### 189.6 After the call
+
+When a call placed from ERI Telefono ends (call state back to idle; for WhatsApp, or without READ_PHONE_STATE, when the app comes back to the front), the «Dopo la chiamata» sheet opens: a note, then **Ricorda** (`POST` memory, tags `telefonata`, `eri-telefono`), **Task** (first line of the note, or «Richiamare <nome>»), **Nota contatto** (Monica note on the contact the Brain matched). The **summary** of the call itself comes from the recording through the P7b pipeline (transcript, summary, commitments) — with ERI's recorder directly (§189.8), with Samsung's recorder through ERI Brain's folder import.
+
+### 189.7 v2 (design only): video calls
+
+The contact sheet already shows a disabled «Video» button so the layout is final.
+
+- **Google Meet:** `https://meet.google.com/new` opens Meet and creates a room; the link is shared from Meet itself (no API needed, nothing to store).
+- **Nextcloud Talk:** with the person's Nextcloud integration (the server already holds its credentials, §182 / connectors), `POST /v1/app/talk/rooms` on brain-assist → `POST <nextcloud>/ocs/v2.php/apps/spreed/api/v4/room` (`roomType=3` public, `roomName` = «Chiamata con <nome>»), answer = the room token → link `<nextcloud>/call/<token>`. The phone then opens `ACTION_SENDTO smsto:<number>` with the link pre-filled: **the person presses send** (that is the confirmation; no SEND_SMS permission), and opens the room in the Talk app or the browser. Old rooms are removed by a nightly job after 24 h.
+
+### 189.8 Call recording
+
+**Samsung's recorder** (One UI 7+, «registra automaticamente») belongs to the **Samsung Phone app**: it works only while Samsung Phone is the default dialer. As a secondary dialer (P1) ERI Telefono keeps it — calls placed from ERI go through Samsung's in-call screen and are recorded as today, then imported by ERI Brain (P7b). **Becoming the default dialer (P2) switches Samsung's recorder off.**
+
+**ERI's own recorder (EXPERIMENTAL, P1, off by default).** The owner already records with ShizuCallRecorder (GPL-3.0) through Shizuku, which is also how Obtainium installs. The mechanism, re-implemented clean-room (ERI is MIT; the approach is the one scrcpy, Apache-2.0, documents for its audio capture — nothing is copied from ShizuCallRecorder):
+
+1. **Shizuku** (`dev.rikka.shizuku:api` + `provider`, Apache-2.0) runs a **UserService** — `recording/CallRecorderService` — in its own process **as the `shell` user** (uid 2000; `root` if Shizuku was started with root). The service has a `(Context)` constructor (Shizuku API 13) and presents itself to the audio policy as `com.android.shell` (`AttributionSource` for its own uid), since AudioRecord checks the package against the uid.
+2. As shell it holds **CAPTURE_AUDIO_OUTPUT**, which (Android 11+) both allows the call sources and bypasses «other captures are silenced during a call». It opens **VOICE_UPLINK + VOICE_DOWNLINK** (two `AudioRecord`s, 16 kHz mono each → stereo, left = you, right = them, **real two-party levels**); if the modem refuses two concurrent call inputs, **VOICE_CALL** alone (mixed, one level for both). Encoding: AAC-LC in MP4 with MediaCodec + MediaMuxer, 32 kb/s per channel, into a file the app opens and passes as a `ParcelFileDescriptor` (AIDL `ICallRecorder` / `IRecorderListener`).
+3. When the recording stops (button, or the call goes idle), the app **uploads it straight to the Brain** — `POST /v1/calls` (P7b, multipart, `direction`, `number`, `timestamp`, `duration_s`), file name `eri-telefono-<ms>-<number>.m4a` (the server deduplicates by name) — so transcription, summary, commitments and the caller card's «l'ultima volta» follow exactly as for the folder import. A failed upload keeps the file in `no_backup/recordings/` for a retry.
+4. **Gate** (`RecorderGate`, tested): switch off → «spenta»; Shizuku not running → «avvialo»; Shizuku < 11 → «aggiornalo»; not allowed → button «Consenti in Shizuku» (`Shizuku.requestPermission`); ready. No ERI profile → the button stays off (the recording would have nowhere to go). The record button is never hidden: disabled with the reason.
+5. **Where the button is.** P1: on the **live companion** screen — when a call placed from ERI goes off-hook, opening ERI Telefono shows the orb, the timer, the waves, **● Registra / Ferma**, «Schermata» (back to the system in-call screen via `TelecomManager.showInCallScreen`) and «Chiudi»; mute, speaker, hold and hang-up stay on the system screen. P2: in ERI's own in-call screen next to mute/speaker.
+6. **Legal.** Recording a call may require the other party's consent (France art. 226-1 c.p., as noted by P7): the switch's text says so; P2 adds the same one-time legal note as ERI Brain's import before the first recording.
+
+Limits said plainly: vendor behaviour varies (some modems give silence on UPLINK/DOWNLINK and only VOICE_CALL works; some only the downlink); Shizuku must be restarted after each reboot (wireless debugging); a future Android may move the bypass to BYPASS_CONCURRENT_RECORD_AUDIO_RESTRICTION; WhatsApp/VoIP calls are not covered (VOICE_COMMUNICATION capture as shell needs Android 14+ and is best effort — not in P1). Untested on the Fold at the time of writing: P1 is the experiment.
+
+### 189.9 Becoming the default dialer (P2)
+
+| Topic | What it takes | Note |
+|---|---|---|
+| Role | `RoleManager.createRequestRoleIntent(ROLE_DIALER)`; the app must handle `ACTION_DIAL` with and without `tel:` (already in the P1 manifest) and ship an `InCallService` with `METADATA_IN_CALL_SERVICE_UI` (permission BIND_INCALL_SERVICE) | the user can give the role back to Samsung Phone in Settings → App predefinite at any time |
+| In-call UI | `InCallService` gets every `Call` (state, details, `Call.Callback`); ERI's in-call screen from the P1 preview becomes real | the preview's screens and `TalkMotion` stay |
+| ConnectionService | **not needed**: calls stay on the carrier's `ConnectionService` (Telecom); ERI is only the UI | a self-managed ConnectionService is only for ERI's own VoIP (not planned) |
+| Emergency calls | always placed by Telecom; if the default dialer's InCallService does not bind or crashes, Telecom binds the system dialer for emergency calls. ERI also keeps routing `isEmergencyNumber` to the system dialer from the keypad | to test on the Fold with 112 in the emulator / test mode only |
+| Dual SIM | `TelecomManager.getCallCapablePhoneAccounts` + `EXTRA_PHONE_ACCOUNT_HANDLE` in `placeCall`; per-contact default SIM next to «Chiama con»; the recents show the SIM | P1 lets the system ask / use its default SIM |
+| Call waiting, hold, swap, merge | `Call.hold/unhold`, `Call.conference`, `Call.mergeConference`, `swapConference`; second incoming call as a banner over the active one | |
+| DTMF | `Call.playDtmfTone/stopDtmfTone` from the in-call keypad | P1's in-call keypad is visual only |
+| Audio routing | `InCallService.setMuted`, `setAudioRoute` (earpiece / speaker / wired), `requestBluetoothAudio` / `CallEndpoint` (Android 14+) | |
+| Lock screen / incoming | high-priority notification with a full-screen intent (USE_FULL_SCREEN_INTENT: granted to the default dialer on Android 14+), `showWhenLocked` + `turnScreenOn` activity, answer/decline actions, ringtone and vibration per the system | |
+| Missed calls | the default dialer posts the missed-call notification itself (`TelecomManager.ACTION_SHOW_MISSED_CALLS_NOTIFICATION`), with «Richiama» and «Messaggio» | |
+| Android Auto / car | Android Auto binds its own car-mode InCallService: **the in-car call UI stays the system's** (Auto's); nothing to build for the car | ERI in the car stays ERI Chat (§179) |
+| Samsung recorder | **lost** while ERI is the default (§189.8): the Shizuku recorder must be proven first | the main reason P2 waits |
+| Call screening / spam | `CallScreeningService` (ROLE_CALL_SCREENING) could use the Brain («numero sconosciuto, ERI non lo conosce») — later | |
+
+### 189.10 Phases
+
+- **P1 — prototype, secondary dialer (this branch).** `:app-phone` with keypad + T9, recents, favourites, contacts, contact sheet, «Chiama con» per contact on the server (`phone_contact_channels`), the Brain card, calls through the system (Telecom / ACTION_CALL, emergency to the system dialer), WhatsApp / Business / «Chiedi», in-call **preview** (simulated) and **live companion** for calls placed from ERI, «dopo la chiamata», **experimental Shizuku recorder** with real levels and direct upload. No default role, no InCallService. In the CI catalogue as `eri-phone`, **`"release": false`**, not published until the owner approves.
+- **P1.1** — the web selector for «Chiama con» (dashboard Contatti); per-contact SIM; the recorder's legal note; on-device test notes from the Fold (which capture mode the modem allows).
+- **P2 — default dialer.** InCallService + the real in-call screen (mute, speaker, BT, hold, merge, DTMF, the record button), incoming full-screen UI and lock screen, missed-call notifications, `core:calls` with ERI Brain's caller card composable shared. Only once the Shizuku recorder has replaced Samsung's on the Fold.
+- **P3 — video calls** (§189.7): Meet link, Nextcloud Talk room + SMS with confirmation.
+
+### 189.11 Tests
+
+- brain-assist `tests/test_app_settings.py`: `phone_contact_channels` round trip, replaced as a whole, per person, validation (bad key, bad channel, wrong type, > 500).
+- Android `core:model` `AppSettingsPlanTest.phoneChannelsTravelAsOneMap`.
+- Android `app-phone`: `T9Test` (accent folding, word prefix, across words, initials, digits inside numbers with the range, single digit, ordering, text search), `DialPlanTest` (emergency always to the system dialer, CALL_PHONE missing, WhatsApp voip row, chat fallback with international digits, not installed → cellular, «Chiedi», choices keyed by the last 9 digits), `InCallMotionTest` (range and determinism, mute, hold/end, ringback cadence, turn-taking, orb hysteresis, bar history, dBFS level incl. stereo split, recorder gate, capture modes), `RecentsTest` (grouping across number formats, day headers, durations, after-call texts, channel codec, upload names).

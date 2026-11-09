@@ -1,0 +1,136 @@
+package io.github.enricof64.eri.phone.domain
+
+import java.text.Normalizer
+
+/** A contact as the dialer sees it: only what the phone's address book holds. */
+data class PhoneContact(
+    val id: Long,
+    val name: String,
+    val numbers: List<String>,
+    val starred: Boolean = false,
+    val photoUri: String? = null,
+)
+
+/** Where a T9 query matched, for the highlight: [nameRange] in the name, or [number] + [numberRange]. */
+data class T9Hit(
+    val contact: PhoneContact,
+    val score: Int,
+    val nameRange: IntRange? = null,
+    val number: String? = null,
+    val numberRange: IntRange? = null,
+)
+
+/**
+ * Smart dialling (T9) on the keypad: «627» finds «Marco», «MR» (6 7) finds
+ * «Mario Rossi», and digits also match inside the numbers. Accents are folded
+ * (é → e, ç → c), as the Italian/French address books need. Pure, unit-tested.
+ */
+object T9 {
+    private val KEYS = mapOf(
+        '2' to "abc", '3' to "def", '4' to "ghi", '5' to "jkl",
+        '6' to "mno", '7' to "pqrs", '8' to "tuv", '9' to "wxyz",
+    )
+    private val LETTER_TO_KEY: Map<Char, Char> = KEYS.flatMap { (k, v) -> v.map { it to k } }.toMap()
+
+    /** Lowercase, accents and other marks removed. */
+    fun fold(s: String): String =
+        Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+
+    /** The key of one character: letters → 2..9, digits stay, anything else → null. */
+    fun key(c: Char): Char? = when {
+        c in '0'..'9' -> c
+        else -> LETTER_TO_KEY[fold(c.toString()).firstOrNull() ?: return null]
+    }
+
+    /** The keypad letters under a digit, for the keys' captions. */
+    fun letters(digit: Char): String = KEYS[digit].orEmpty()
+
+    private data class Word(val start: Int, val keys: String)
+
+    /** The words of [name] with their start offset and key sequence (one key per char, so offsets line up). */
+    private fun words(name: String): List<Word> {
+        val out = ArrayList<Word>()
+        var i = 0
+        while (i < name.length) {
+            while (i < name.length && key(name[i]) == null) i++
+            val start = i
+            val sb = StringBuilder()
+            while (i < name.length) {
+                val k = key(name[i]) ?: break
+                sb.append(k); i++
+            }
+            if (sb.isNotEmpty()) out += Word(start, sb.toString())
+        }
+        return out
+    }
+
+    /**
+     * How well [query] (digits) matches [c], or null. Best first:
+     * a word starts with it (1000, earlier words higher) > it spans consecutive
+     * words from a word start (800) > initials (600) > a number starts with it
+     * (400) > a number contains it (200). Single-digit queries only match word
+     * starts and numbers, so «2» does not list every contact with an «a».
+     */
+    fun match(query: String, c: PhoneContact): T9Hit? {
+        val q = query.filter { it in '0'..'9' }
+        if (q.isEmpty()) return null
+        val ws = words(c.name)
+        ws.forEachIndexed { i, w ->
+            if (w.keys.startsWith(q)) return T9Hit(c, 1000 - i, w.start until w.start + q.length)
+        }
+        if (q.length > 1) {
+            // across words: «mariar» = «Maria R…» (the dialer's «joined» match)
+            for (i in ws.indices) {
+                var rest = q
+                var j = i
+                var end = ws[i].start
+                while (rest.isNotEmpty() && j < ws.size) {
+                    val w = ws[j]
+                    val n = commonPrefix(w.keys, rest)
+                    if (n == 0) break
+                    end = w.start + n
+                    rest = rest.drop(n)
+                    if (n < w.keys.length) break
+                    j++
+                }
+                if (rest.isEmpty() && j > i) return T9Hit(c, 800 - i, ws[i].start until end)
+            }
+            val initials = ws.joinToString("") { it.keys.take(1) }
+            if (initials.startsWith(q)) return T9Hit(c, 600)
+        }
+        var best: T9Hit? = null
+        for (n in c.numbers) {
+            val d = n.filter { it in '0'..'9' }
+            val at = d.indexOf(q)
+            if (at < 0) continue
+            val score = if (at == 0) 400 else 200
+            if (best == null || score > best.score) best = T9Hit(c, score, number = n, numberRange = at until at + q.length)
+        }
+        return best
+    }
+
+    private fun commonPrefix(a: String, b: String): Int {
+        var n = 0
+        while (n < a.length && n < b.length && a[n] == b[n]) n++
+        return n
+    }
+
+    /** Every contact that matches, best first, then by name. */
+    fun search(query: String, contacts: List<PhoneContact>, limit: Int = 30): List<T9Hit> =
+        contacts.mapNotNull { match(query, it) }
+            .sortedWith(compareByDescending<T9Hit> { it.score }.thenBy { fold(it.contact.name) })
+            .take(limit)
+
+    /** The Contacts tab's text search: every word of [query] is the prefix of some word of the name, or digits in a number. */
+    fun textSearch(query: String, contacts: List<PhoneContact>): List<PhoneContact> {
+        val parts = fold(query).split(' ').filter { it.isNotBlank() }
+        if (parts.isEmpty()) return contacts
+        return contacts.filter { c ->
+            val names = fold(c.name).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+            parts.all { p ->
+                names.any { it.startsWith(p) } ||
+                    (p.all { it.isDigit() } && c.numbers.any { it.filter(Char::isDigit).contains(p) })
+            }
+        }
+    }
+}

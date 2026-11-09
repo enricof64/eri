@@ -78,4 +78,13 @@ class AppSettingsPlanTest {
             setOf(F.THEME, F.VOICE_OFFLINE_WIFI_ONLY))
         assertEquals("""{"theme":"light","voice_offline_wifi_only":false}""", BrainJson.encodeToString(AppSettingsValues.serializer(), p))
     }
+
+    @Test fun phoneChannelsTravelAsOneMap() {
+        val local = AppSettingsValues(theme = "dark", phoneContactChannels = mapOf("612345678" to "whatsapp_business"))
+        val p = AppSettingsPlan.patch(local, setOf(F.PHONE_CONTACT_CHANNELS))
+        assertEquals("""{"phone_contact_channels":{"612345678":"whatsapp_business"}}""", BrainJson.encodeToString(AppSettingsValues.serializer(), p))
+        val view = BrainJson.decodeFromString(AppSettingsView.serializer(),
+            """{"settings":{"phone_contact_channels":{"311234567":"whatsapp"}},"stored":["phone_contact_channels"]}""")
+        assertEquals(mapOf("311234567" to "whatsapp"), AppSettingsPlan.apply(view).phoneContactChannels)
+    }
 }
