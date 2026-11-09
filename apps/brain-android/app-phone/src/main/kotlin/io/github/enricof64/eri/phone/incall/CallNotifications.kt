@@ -114,6 +114,12 @@ object CallNotifications {
         NotificationManagerCompat.from(context).notify(ID_RECORDING, NotificationCompat.Builder(context, CH_ONGOING)
             .setSmallIcon(R.drawable.ic_stat_call).setContentTitle(context.getString(R.string.autorec_failed))
             .setContentText(reason).setStyle(NotificationCompat.BigTextStyle().bigText(reason))
+            // §189.25: one tap to Shizuku («avvia con il debug wireless»)
+            .apply {
+                context.packageManager.getLaunchIntentForPackage(io.github.enricof64.eri.phone.recording.ShizukuApp.PACKAGE)?.let {
+                    setContentIntent(PendingIntent.getActivity(context, 5, it, PendingIntent.FLAG_IMMUTABLE))
+                }
+            }
             .setTimeoutAfter(10 * 60_000L).setAutoCancel(true).build())
     }
 

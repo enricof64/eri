@@ -252,13 +252,19 @@ object Paste {
 @Composable
 private fun SimChip(sims: List<SimUi>, sim: String?, onSim: (String?) -> Unit) {
     val c = BrainTheme.colors
-    val current = sims.firstOrNull { it.id == sim }
+    val current = sims.firstOrNull { it.id == sim } ?: SimPicker.resolve(sims, null)?.let { id -> sims.firstOrNull { it.id == id } }
     Row(
         Modifier.height(30.dp).clip(CircleShape).background(c.s2).clickable { onSim(SimPicker.next(sims, sim)) }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(Icons.Rounded.SimCard, null, tint = c.t2, modifier = Modifier.size(15.dp))
-        Text(current?.let { SimPicker.short(it) } ?: stringResource(R.string.sim_default), style = BrainType.label, color = c.t1)
+        Text(current?.let { SimPicker.short(it) + if (sim == null) " · auto" else "" } ?: stringResource(R.string.sim_default),
+            style = BrainType.label, color = c.t1)
+    }
+    // a SIM that cannot call now: shown, greyed, with the reason — never chosen (§189.25)
+    sims.filter { !it.usable }.forEach { bad ->
+        Text(SimPicker.short(bad) + " · " + stringResource(simStateLabel(bad.state)), style = BrainType.label, color = c.t3,
+            modifier = Modifier.height(30.dp).clip(CircleShape).border(1.dp, c.line, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp))
     }
 }
 
@@ -367,4 +373,12 @@ private fun HitRow(h: T9Hit, channel: CallChannel, onClick: () -> Unit, onCall: 
             Icon(Icons.Rounded.Call, stringResource(R.string.call), tint = c.t1, modifier = Modifier.size(20.dp))
         }
     }
+}
+
+
+fun simStateLabel(s: io.github.enricof64.eri.phone.domain.SimState): Int = when (s) {
+    io.github.enricof64.eri.phone.domain.SimState.EMERGENCY_ONLY -> R.string.sim_emergency_only
+    io.github.enricof64.eri.phone.domain.SimState.NO_SERVICE -> R.string.sim_no_service
+    io.github.enricof64.eri.phone.domain.SimState.OFF -> R.string.sim_off
+    io.github.enricof64.eri.phone.domain.SimState.OK -> R.string.sim_default
 }

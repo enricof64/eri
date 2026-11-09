@@ -268,4 +268,9 @@
     <string name="photo_gallery">Scegli dalla galleria</string>
     <string name="photo_camera">Scatta una foto</string>
     <string name="photo_remove">Rimuovi la foto</string>
+    <string name="sim_emergency_only">solo emergenze</string>
+    <string name="sim_no_service">nessun servizio</string>
+    <string name="sim_off">disattivata</string>
+    <string name="shizuku_guide">Shizuku non è attivo: si ferma quando colleghi o scolleghi il telefono via USB e a ogni riavvio. Apri Shizuku e avvialo con «Debug wireless» (non serve il computer); se la tua versione di Shizuku lo offre, attiva l\'avvio automatico.</string>
+    <string name="shizuku_open">Apri Shizuku</string>
 </resources>
