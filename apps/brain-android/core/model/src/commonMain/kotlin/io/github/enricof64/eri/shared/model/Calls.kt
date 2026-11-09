@@ -114,6 +114,23 @@ data class CallerContactCreated(
     val name: String? = null,
 )
 
+// ── ERI Telefono: who is this unknown number (SPEC §189.12) ────────────────
+
+@Serializable
+data class CallerLookupSource(val title: String = "", val url: String = "", val host: String = "", val snippet: String = "")
+
+@Serializable
+data class CallerLookup(
+    val number: String? = null,
+    val e164: String? = null,
+    /** `contact` | `spam` | `likely_spam` | `business` | `unknown` */
+    val verdict: String = "unknown",
+    val label: String? = null,
+    val reports: Int = 0,
+    val sources: List<CallerLookupSource> = emptyList(),
+    val cached: Boolean = false,
+)
+
 // ── Chiamate registrate ─────────────────────────────────────────────────────
 
 @Serializable

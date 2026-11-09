@@ -49,7 +49,7 @@ from .agents import router as agents_router
 from .browser.routes import router as browser_router
 from .importers.owi import router as owi_router
 from . import checkins, followups, mcp_client, notes_push, schedules, timers, turns
-from . import app_settings, chat_prefs
+from . import app_settings, call_lookup, chat_prefs
 from . import earcons
 from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
@@ -234,6 +234,7 @@ app.include_router(bgtasks.router)      # P9/P5: lavori in background
 app.include_router(internal.router)     # P9: push compatibile Hermes, job, stato
 app.include_router(openai_router)      # P9: /v1/chat/completions, /v1/models
 app.include_router(channels_router)    # P9: /v1/channels/* (stato WhatsApp, messaggi del segretario)
+app.include_router(call_lookup.router)  # SPEC §189.12: online lookup of unknown numbers (opt-in)
 app.include_router(calls.caller_router)  # P7a: /v1/app/caller (scheda del chiamante, indice dei numeri)
 app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> trascrizione -> Monica)
 app.include_router(location.router)     # consenso alla condivisione della posizione

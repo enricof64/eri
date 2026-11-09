@@ -31,9 +31,14 @@ enum class CallChannel(val wire: String, val packageName: String?) {
 /** What pressing «Chiama» does. Executed by `PhoneCalls`; decided here, without Android. */
 sealed interface DialAction {
     /** Through Telecom (`placeCall` / ACTION_CALL). [prefillOnly] = no CALL_PHONE: the system dialer opens with the number. */
-    data class Cellular(val number: String, val prefillOnly: Boolean, val fellBackFrom: CallChannel? = null) : DialAction
-    /** Emergency numbers ALWAYS go to the system dialer (ACTION_DIAL): never through an app's choice. */
-    data class Emergency(val number: String) : DialAction
+    data class Cellular(val number: String, val prefillOnly: Boolean, val fellBackFrom: CallChannel? = null, val simId: String? = null) : DialAction
+    /**
+     * Emergency numbers never go through an app's choice (no WhatsApp, no SIM preference).
+     * As a secondary dialer: the system dialer pre-filled (ACTION_DIAL; ACTION_CALL cannot
+     * place them). As the DEFAULT dialer ([viaTelecom]): `placeCall` directly — Telecom
+     * lets the default dialer place emergency calls, and ACTION_DIAL would come back to us.
+     */
+    data class Emergency(val number: String, val viaTelecom: Boolean = false) : DialAction
     /** WhatsApp's own «voice call» row of the contact (what the system Contacts app fires). */
     data class WhatsAppVoip(val packageName: String, val dataId: Long) : DialAction
     /** The chat (`https://wa.me/<digits>`) in [packageName] or, null, in the chooser: one tap on the phone icon from there. */
@@ -55,11 +60,15 @@ object DialPlan {
         installed: Set<String>,
         voipRow: (String) -> Long? = { null },
         defaultCc: String = PhoneNumbers.DEFAULT_CC,
+        /** ERI Telefono holds ROLE_DIALER (P2). */
+        defaultDialer: Boolean = false,
+        /** The SIM (PhoneAccountHandle id) chosen for this call or contact; null = the system's. */
+        simId: String? = null,
     ): DialAction {
         val n = number.trim()
-        if (isEmergency) return DialAction.Emergency(n)
+        if (isEmergency) return DialAction.Emergency(n, viaTelecom = defaultDialer)
         if (n.isEmpty() || n.none { it.isDigit() }) return DialAction.Invalid(n)
-        fun cell(from: CallChannel? = null) = DialAction.Cellular(n, prefillOnly = !canCall, fellBackFrom = from)
+        fun cell(from: CallChannel? = null) = DialAction.Cellular(n, prefillOnly = !canCall, fellBackFrom = from, simId = simId)
         if (!channel.isWhatsApp) return cell()
         // wa.me wants the international digits without + or 00
         val e164 = PhoneNumbers.toE164(n, defaultCc) ?: return cell(channel)

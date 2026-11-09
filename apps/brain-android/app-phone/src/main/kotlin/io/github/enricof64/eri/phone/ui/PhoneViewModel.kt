@@ -4,10 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.phone.PhoneContainer
 import io.github.enricof64.eri.phone.data.CallWatch
+import io.github.enricof64.eri.phone.data.RoleGate
+import io.github.enricof64.eri.phone.domain.SimPicker
+import io.github.enricof64.eri.phone.domain.SimUi
+import io.github.enricof64.eri.phone.domain.T9
+import io.github.enricof64.eri.phone.domain.T9Hit
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import io.github.enricof64.eri.phone.data.PhoneCalls
 import io.github.enricof64.eri.phone.domain.CaptureMode
-import io.github.enricof64.eri.phone.domain.RecordingUpload
-import io.github.enricof64.eri.phone.recording.RecordingState
 import io.github.enricof64.eri.phone.domain.AfterCall
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.DialAction
@@ -69,24 +74,49 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
             }
         }
         viewModelScope.launch {
-            app.recorder.state.collect { r -> if (r != null && r.finished) upload(r) }
+            app.messages.collect { m -> _ui.update { it.copy(message = m) } }
+        }
+        // T9 off the main thread: the index is built once per address book, each key press
+        // only cancels the previous search and runs the new one on Default (SPEC §189.2)
+        viewModelScope.launch {
+            combine(query, _index) { q, ix -> q to ix }.collectLatest { (q, ix) ->
+                val r = if (q.isEmpty()) emptyList() else withContext(Dispatchers.Default) { T9.search(q, ix) }
+                _hits.value = r
+            }
         }
     }
 
-    /** A finished recording goes straight to the Brain's call import (P7b): transcript, summary, caller card. */
-    private suspend fun upload(r: RecordingState) {
-        val ok = r.error == null && runCatching {
-            val api = app.brain() ?: error("no profile")
-            val bytes = withContext(Dispatchers.IO) { r.file.readBytes() }
-            val ts = java.time.Instant.ofEpochMilli(r.startedAtMillis).atZone(java.time.ZoneId.systemDefault())
-                .toOffsetDateTime().toString()
-            api.uploadCall(bytes, RecordingUpload.filename(r.number, r.startedAtMillis), RecordingUpload.MIME,
-                RecordingUpload.direction(r.outgoing), r.number, ts, r.durationMs / 1000.0)
-        }.isSuccess
-        // a failed upload keeps the file for the next attempt (the server dedups by file name)
-        app.recorder.consume(deleteFile = ok)
-        _ui.update { it.copy(message = if (ok) "recording_sent" else "recording_failed") }
+    private val query = MutableStateFlow("")
+    private val _index = MutableStateFlow<List<T9.Indexed>>(emptyList())
+    private val _hits = MutableStateFlow<List<T9Hit>>(emptyList())
+    val hits: StateFlow<List<T9Hit>> = _hits.asStateFlow()
+
+    /** The keypad's number changed: only a cheap state write on the main thread. */
+    fun setQuery(number: String) { query.value = number }
+
+    val sims = MutableStateFlow<List<SimUi>>(emptyList())
+    val simChoices = app.sims.choices
+    fun simFor(numbers: List<String>): String? = app.sims.simFor(numbers)
+    fun setSim(numbers: List<String>, simId: String?) = app.sims.set(numbers, simId)
+
+    val isDefault = MutableStateFlow(false)
+    fun roleRequestIntent() = RoleGate.requestIntent(app.context)
+    fun roleAvailable() = RoleGate.available(app.context)
+
+    /** Deletes call-log rows; false = no WRITE_CALL_LOG (only the default dialer can get it on a sideloaded app). */
+    fun deleteCalls(ids: List<Long>): Boolean {
+        val n = app.provider.deleteCalls(ids)
+        if (n >= 0) reload()
+        return n >= 0
     }
+
+    fun deleteAllCalls(): Boolean {
+        val n = app.provider.deleteAllCalls()
+        if (n >= 0) reload()
+        return n >= 0
+    }
+
+    fun addContactIntent(number: String) = app.provider.addContactIntent(number)
 
     fun toggleRecording() {
         val p = _live.value ?: return
@@ -102,6 +132,9 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun reload() {
         viewModelScope.launch {
             val (c, r) = withContext(Dispatchers.IO) { app.provider.contacts() to app.provider.recents() }
+            if (c != _ui.value.contacts || _index.value.isEmpty()) _index.value = withContext(Dispatchers.Default) { T9.index(c) }
+            sims.value = withContext(Dispatchers.IO) { app.calls.sims() }
+            isDefault.value = RoleGate.isDefault(app.context)
             _ui.update { it.copy(contacts = c, recents = r, loaded = true, connected = app.profiles.state.value.active != null) }
         }
     }
@@ -129,9 +162,9 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     fun installedWhatsApps(): Set<String> = app.provider.installedWhatsApps()
 
     /** Places the call (or opens WhatsApp); [channel] null = the contact's choice. */
-    fun call(number: String, name: String?, channel: CallChannel? = null, numbers: List<String> = listOf(number)): PhoneCalls.Outcome {
+    fun call(number: String, name: String?, channel: CallChannel? = null, numbers: List<String> = listOf(number), simOverride: String? = null): PhoneCalls.Outcome {
         val ch = channel ?: app.channels.channelFor(numbers)
-        val action = app.calls.plan(number, ch)
+        val action = app.calls.plan(number, ch, SimPicker.choose(sims.value, simOverride, app.sims.simFor(numbers)))
         val out = app.calls.execute(action)
         if (out is PhoneCalls.Outcome.Placed && action !is DialAction.Emergency) {
             pending = PlacedCall(number, name, if (action is DialAction.Cellular) CallChannel.CELLULAR else ch, System.currentTimeMillis())

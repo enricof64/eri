@@ -71,6 +71,40 @@ class PhoneProvider(context: Context) {
         return out
     }
 
+    /**
+     * Deletes call-log rows (WRITE_CALL_LOG). The call-log permissions are «hard
+     * restricted» since Android 10: a sideloaded app may never get them unless it holds
+     * the default-dialer role, which grants them. Returns the rows deleted, -1 = refused.
+     */
+    fun deleteCalls(ids: List<Long>): Int {
+        if (!has(Manifest.permission.WRITE_CALL_LOG)) return -1
+        return runCatching {
+            if (ids.isEmpty()) 0 else resolver.delete(CallLog.Calls.CONTENT_URI,
+                "${CallLog.Calls._ID} IN (${ids.joinToString(",") { "?" }})", ids.map { it.toString() }.toTypedArray())
+        }.getOrDefault(-1)
+    }
+
+    fun deleteAllCalls(): Int {
+        if (!has(Manifest.permission.WRITE_CALL_LOG)) return -1
+        return runCatching { resolver.delete(CallLog.Calls.CONTENT_URI, null, null) }.getOrDefault(-1)
+    }
+
+    /** «Aggiungi ai contatti»: the system's «new contact or add to an existing one», number pre-filled. */
+    fun addContactIntent(number: String): android.content.Intent =
+        android.content.Intent(android.content.Intent.ACTION_INSERT_OR_EDIT)
+            .setType(ContactsContract.Contacts.CONTENT_ITEM_TYPE)
+            .putExtra(ContactsContract.Intents.Insert.PHONE, number)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Is [number] in the address book? (PhoneLookup; false without the permission.) */
+    fun isContact(number: String): Boolean {
+        if (!has(Manifest.permission.READ_CONTACTS) || number.isBlank()) return false
+        return runCatching {
+            resolver.query(android.net.Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number)),
+                arrayOf(ContactsContract.PhoneLookup._ID), null, null, null)?.use { it.moveToFirst() } ?: false
+        }.getOrDefault(false)
+    }
+
     /** Is [pkg] installed (and visible: the manifest's <queries> lists the WhatsApp packages)? */
     fun installed(pkg: String): Boolean = runCatching { app.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
 

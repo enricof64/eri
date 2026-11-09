@@ -29,9 +29,19 @@ import androidx.compose.material.icons.automirrored.rounded.CallMissed
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -120,6 +130,9 @@ fun RecentsScreen(
     onGrant: () -> Unit,
     onCall: (RecentCall) -> Unit,
     onOpen: (RecentCall) -> Unit,
+    onDelete: (List<Long>) -> Unit = {},
+    onAddContact: (String) -> Unit = {},
+    verdictOf: (String) -> String? = { null },
     now: Long = System.currentTimeMillis(),
 ) {
     if (!granted) return PermissionEmpty(stringResource(R.string.perm_call_log), onGrant)
@@ -153,8 +166,18 @@ fun RecentsScreen(
             }
             item(key = g.first.id) {
                 val missed = g.first.kind == RecentKind.MISSED || g.first.kind == RecentKind.REJECTED
+                var menu by remember { mutableStateOf(false) }
+                val verdict = if (g.first.name == null) verdictOf(g.first.number) else null
+                Box {
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_call)) }, onClick = { menu = false; onDelete(g.ids) })
+                    if (g.first.name == null) DropdownMenuItem(text = { Text(stringResource(R.string.add_contact)) },
+                        onClick = { menu = false; onAddContact(g.first.number) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.details)) }, onClick = { menu = false; onOpen(g.first) })
+                }
                 Row(
-                    Modifier.fillMaxWidth().clickable { onCall(g.first) }.padding(horizontal = 20.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().combinedClickable(onClick = { onCall(g.first) }, onLongClick = { menu = true })
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     ContactAvatar(g.title, 42.dp)
@@ -170,10 +193,13 @@ fun RecentsScreen(
                             }
                             Text(meta, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        if (verdict == "spam" || verdict == "likely_spam") Text(stringResource(R.string.screen_likely_spam),
+                            style = BrainType.meta, color = c.rose)
                     }
                     Box(Modifier.size(40.dp).clip(CircleShape).clickable { onOpen(g.first) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Info, stringResource(R.string.details), tint = c.t2, modifier = Modifier.size(22.dp))
                     }
+                }
                 }
             }
         }
@@ -262,5 +288,36 @@ fun FavouritesScreen(
                 }
             }
         }
+    }
+}
+
+
+/** The plain bottom bar (SPEC §189.2): Preferiti · Recenti · Tastiera · Contatti — the orb is the call button, not a tab. */
+@Composable
+fun PhoneNavBar(selected: Int, missed: Int, onSelect: (Int) -> Unit, bottomInset: Dp, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    val items = listOf(
+        Triple(R.string.tab_favourites, Icons.Rounded.StarBorder, Icons.Rounded.Star),
+        Triple(R.string.tab_recents, Icons.Outlined.AccessTime, Icons.Rounded.AccessTime),
+        Triple(R.string.tab_keypad, Icons.Outlined.Dialpad, Icons.Rounded.Dialpad),
+        Triple(R.string.tab_contacts, Icons.Rounded.PersonOutline, Icons.Rounded.Person),
+    )
+    Column(modifier.fillMaxWidth().background(c.glass)) {
+        androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = c.line)
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            items.forEachIndexed { i, (label, icon, on) ->
+                val sel = i == selected
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onSelect(i) }.padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Box {
+                        Icon(if (sel) on else icon, null, tint = if (sel) c.t1 else c.t3, modifier = Modifier.size(23.dp))
+                        if (i == 1 && missed > 0) io.github.enricof64.eri.ui.components.BrainBadge(missed,
+                            Modifier.align(Alignment.TopEnd).padding(start = 14.dp), height = 15.dp)
+                    }
+                    Text(stringResource(label), style = BrainType.navLabel, color = if (sel) c.t1 else c.t3, maxLines = 1)
+                }
+            }
+        }
+        Spacer(Modifier.height(bottomInset))
     }
 }

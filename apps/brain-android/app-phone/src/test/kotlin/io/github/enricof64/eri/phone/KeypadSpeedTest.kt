@@ -1,0 +1,60 @@
+package io.github.enricof64.eri.phone
+
+import io.github.enricof64.eri.phone.domain.DialAction
+import io.github.enricof64.eri.phone.domain.CallChannel
+import io.github.enricof64.eri.phone.domain.DialPlan
+import io.github.enricof64.eri.phone.domain.PhoneContact
+import io.github.enricof64.eri.phone.domain.RecentCall
+import io.github.enricof64.eri.phone.domain.RecentKind
+import io.github.enricof64.eri.phone.domain.Recents
+import io.github.enricof64.eri.phone.domain.T9
+import io.github.enricof64.eri.phone.ui.Paste
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class KeypadSpeedTest {
+    private val names = listOf("Alice", "Bob", "Élodie", "Chloé", "Mario", "Maria", "Zoë", "François", "Ngozi", "Søren")
+    private val book = (0 until 3000).map { i ->
+        PhoneContact(i.toLong(), "${names[i % names.size]} ${names[(i / 7) % names.size]}-$i", listOf("+1 555 01${i % 100} ${1000 + i}"))
+    }
+
+    /**
+     * The owner's «digitare è super lento» (09/11): the old search folded every character
+     * with Normalizer + Regex at every key press, on the main thread. Now the index is built
+     * once and a key press is string compares, off the main thread. Budget per key press
+     * over a 3000-contact book, generous for a slow CI runner.
+     */
+    @Test fun aKeyPressSearchIsFast() {
+        val ix = T9.index(book)
+        val keys = "62742"
+        T9.search(keys, ix) // warm-up (JIT)
+        val t0 = System.nanoTime()
+        for (k in 1..keys.length) T9.search(keys.take(k), ix)
+        val perKeyMs = (System.nanoTime() - t0) / 1e6 / keys.length
+        assertTrue(perKeyMs < 40, "search per key press: $perKeyMs ms")
+        assertEquals(T9.search(keys, book).map { it.contact.id }, T9.search(keys, ix).map { it.contact.id })
+    }
+
+    @Test fun pasteKeepsOnlyANumber() {
+        assertEquals("+15550100", Paste.clean("Tel: +1 555-0100"))
+        assertEquals("0639980001", Paste.clean("06 39 98 00 01"))
+        assertEquals("*31#", Paste.clean("*31#"))
+        assertNull(Paste.clean("hello"))
+        assertNull(Paste.clean(null))
+    }
+
+    @Test fun emergencyAsDefaultDialerGoesThroughTelecomAndSimIsCarried() {
+        assertEquals(DialAction.Emergency("112", viaTelecom = true),
+            DialPlan.plan("112", CallChannel.WHATSAPP, isEmergency = true, canCall = true, installed = emptySet(), defaultDialer = true, simId = "a"))
+        assertEquals(DialAction.Cellular("0639980001", false, simId = "b"),
+            DialPlan.plan("0639980001", CallChannel.CELLULAR, false, true, emptySet(), simId = "b"))
+    }
+
+    @Test fun groupsKeepEveryIdForDelete() {
+        val g = Recents.group(listOf(RecentCall(1, "0639980001", null, RecentKind.MISSED, 20, 0),
+            RecentCall(2, "0639980001", null, RecentKind.MISSED, 10, 0)))
+        assertEquals(listOf(1L, 2L), g.single().ids)
+    }
+}

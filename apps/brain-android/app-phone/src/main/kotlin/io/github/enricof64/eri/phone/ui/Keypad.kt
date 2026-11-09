@@ -1,6 +1,23 @@
 package io.github.enricof64.eri.phone.ui
 
 import android.content.Context
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import io.github.enricof64.eri.phone.domain.SimPicker
+import io.github.enricof64.eri.phone.domain.SimUi
+import io.github.enricof64.eri.ui.theme.Motion
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.provider.Settings
@@ -81,10 +98,15 @@ private class KeyTones(context: Context) {
 }
 
 /**
- * The keypad (One UI's big round keys, ERI's monochrome surfaces): number on
- * top that shrinks as it grows, T9 suggestions just above the keys, and the
- * call button — the ERI orb with a handset — between WhatsApp and delete.
+ * The keypad (One UI's big round keys, ERI's monochrome surfaces). Top: T9
+ * suggestions, the number (shrinks as it grows; long press = paste), the Brain's
+ * line, the SIM chip and «+ contatto». Bottom, ALWAYS visible like Samsung's:
+ * [video, «presto»] [the ERI orb as the call button] [⌫ tap = one digit, long
+ * press = all]. Keys size themselves to the height (cover screen and inner
+ * screen of a Fold). A key press only appends a character: tone and haptic are
+ * fire-and-forget, the T9 search runs off the main thread in the ViewModel.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun KeypadScreen(
     number: String,
@@ -95,6 +117,11 @@ fun KeypadScreen(
     onOpenHit: (T9Hit) -> Unit,
     brainLine: String?,
     hasWhatsApp: Boolean,
+    sims: List<SimUi>,
+    sim: String?,
+    onSim: (String?) -> Unit,
+    onAddContact: (String) -> Unit,
+    onOrbLongPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
@@ -102,58 +129,125 @@ fun KeypadScreen(
     val view = LocalView.current
     val tones = remember { KeyTones(ctx) }
     DisposableEffect(Unit) { onDispose { tones.release() } }
+    val latest by rememberUpdatedState(number)
     fun press(ch: Char) {
+        onNumber(latest + ch)
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         tones.play(ch)
-        onNumber(number + ch)
     }
+    val pasteLabel = stringResource(R.string.paste)
+    var menu by remember { mutableStateOf(false) }
 
-    Column(modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(1f))
-        // suggestions: the best three, highlighted where the keys matched
-        Column(Modifier.fillMaxWidth().heightIn(min = 132.dp), verticalArrangement = Arrangement.Bottom) {
-            hits.take(3).forEach { h -> HitRow(h, channelOfHit(h), onClick = { onOpenHit(h) }, onCall = {
-                onCall(h.number ?: h.contact.numbers.first(), h.contact.name, null)
-            }) }
-        }
-        val size = when {
-            number.length <= 11 -> 38.sp
-            number.length <= 15 -> 30.sp
-            else -> 24.sp
-        }
-        Text(
-            number.ifEmpty { " " }, style = BrainType.display.copy(fontSize = size, fontWeight = FontWeight.Medium),
-            color = c.t1, maxLines = 1, overflow = TextOverflow.StartEllipsis, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        )
-        AnimatedVisibility(brainLine != null, enter = fadeIn(), exit = fadeOut()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 4.dp)) {
-                EriOrb(size = 16.dp, style = OrbStyle.Avatar, animate = false)
-                Text(brainLine.orEmpty(), style = BrainType.meta, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        ROWS.forEach { row ->
-            Row(Modifier.fillMaxWidth().widthIn(max = 360.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                row.forEach { k ->
-                    DialKey(k, onClick = { press(k) }, onLongClick = when (k) {
-                        '0' -> ({ view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onNumber(number + '+') })
-                        else -> null
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // keys: 4 rows + gaps must fit with ~170 dp of number area and the 92 dp action row
+        val key = ((maxHeight - 170.dp - 92.dp) / 4 - 10.dp).coerceIn(52.dp, 78.dp)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Bottom) {
+                hits.take(if (key < 64.dp) 1 else 3).forEach { h ->
+                    HitRow(h, channelOfHit(h), onClick = { onOpenHit(h) }, onCall = {
+                        onCall(h.number ?: h.contact.numbers.first(), h.contact.name, null)
                     })
                 }
+                val size = when {
+                    number.length <= 11 -> 38.sp
+                    number.length <= 15 -> 30.sp
+                    else -> 24.sp
+                }
+                Box(Modifier.fillMaxWidth()) {
+                    Text(
+                        number.ifEmpty { " " }, style = BrainType.display.copy(fontSize = size, fontWeight = FontWeight.Medium),
+                        color = c.t1, maxLines = 1, overflow = TextOverflow.StartEllipsis, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                            .combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = pasteLabel),
+                    )
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text(pasteLabel) }, onClick = {
+                            menu = false
+                            Paste.number(ctx)?.let { onNumber(it) }
+                        })
+                    }
+                }
+                AnimatedVisibility(brainLine != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EriOrb(size = 16.dp, style = OrbStyle.Avatar, animate = false)
+                        Text(brainLine.orEmpty(), style = BrainType.meta, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (sims.size >= 2) SimChip(sims, sim, onSim)
+                    if (number.isNotEmpty()) {
+                        SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_contact)) { onAddContact(number) }
+                        if (hasWhatsApp) SmallChip(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.channel_wa)) {
+                            onCall(number, null, CallChannel.WHATSAPP_ASK)
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.height(12.dp))
-        }
-        Row(Modifier.fillMaxWidth().widthIn(max = 360.dp).padding(top = 4.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            SideButton(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.call_whatsapp), enabled = hasWhatsApp && number.isNotEmpty()) {
-                onCall(number, null, CallChannel.WHATSAPP_ASK)
+            ROWS.forEach { row ->
+                Row(Modifier.fillMaxWidth().widthIn(max = 360.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    row.forEach { k ->
+                        DialKey(k, onClick = { press(k) }, onLongClick = when (k) {
+                            '0' -> ({ view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onNumber(latest + '+') })
+                            else -> null
+                        }, size = key)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
-            OrbCallButton(stringResource(R.string.call), enabled = number.isNotEmpty()) { onCall(number, null, CallChannel.CELLULAR) }
-            SideButton(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.delete), enabled = number.isNotEmpty(),
-                onLongClick = { onNumber("") }) { onNumber(number.dropLast(1)) }
+            Row(Modifier.fillMaxWidth().widthIn(max = 360.dp).height(92.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                // v2 (§189.7): video calls; the place is kept so the row never moves
+                SideButton(Icons.Rounded.Videocam, stringResource(R.string.video_soon), enabled = false) {}
+                OrbCallButton(stringResource(R.string.call), enabled = number.isNotEmpty(), onLongClick = onOrbLongPress) {
+                    onCall(number, null, CallChannel.CELLULAR)
+                }
+                SideButton(Icons.AutoMirrored.Rounded.Backspace, stringResource(R.string.delete), enabled = number.isNotEmpty(),
+                    onLongClick = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onNumber("") }) { onNumber(latest.dropLast(1)) }
+            }
         }
+    }
+}
+
+/** A number from the clipboard: digits, +, *, # and nothing else (a pasted «Tel: 06 …» works). */
+object Paste {
+    fun clean(raw: String?): String? {
+        val t = raw?.trim().orEmpty()
+        if (t.isEmpty()) return null
+        val plus = t.dropWhile { !it.isDigit() && it != '+' }.startsWith("+")
+        val body = t.filter { it.isDigit() || it == '*' || it == '#' }
+        return body.takeIf { it.count(Char::isDigit) >= 2 }?.let { if (plus) "+$it" else it }
+    }
+
+    fun number(ctx: Context): String? {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return null
+        val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return null
+        return clean(item.coerceToText(ctx)?.toString())
+    }
+}
+
+@Composable
+private fun SimChip(sims: List<SimUi>, sim: String?, onSim: (String?) -> Unit) {
+    val c = BrainTheme.colors
+    val current = sims.firstOrNull { it.id == sim }
+    Row(
+        Modifier.height(30.dp).clip(CircleShape).background(c.s2).clickable { onSim(SimPicker.next(sims, sim)) }.padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Rounded.SimCard, null, tint = c.t2, modifier = Modifier.size(15.dp))
+        Text(current?.let { SimPicker.short(it) } ?: stringResource(R.string.sim_default), style = BrainType.label, color = c.t1)
+    }
+}
+
+@Composable
+private fun SmallChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.height(30.dp).clip(CircleShape).border(1.dp, c.line2, CircleShape).clickable(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(icon, null, tint = c.t2, modifier = Modifier.size(15.dp))
+        Text(label, style = BrainType.label, color = c.t1, maxLines = 1)
     }
 }
 
@@ -192,16 +286,19 @@ private fun SideButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 }
 
 /** The call button: ERI's orb, alive, with a handset on top. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun OrbCallButton(label: String, enabled: Boolean, size: Dp = 84.dp, onClick: () -> Unit) {
+fun OrbCallButton(label: String, enabled: Boolean, size: Dp = 84.dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+    // the orb GROWS into the call button when there is a number to call
+    val scale by animateFloatAsState(if (enabled) 1f else 0.82f, Motion.soft(), label = "orbCall")
     Box(
-        Modifier.size(size).clip(CircleShape)
-            .combinedClickableCompat(enabled, onClick)
+        Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape)
+            .combinedClickable(role = Role.Button, onClick = { if (enabled) onClick() }, onLongClick = onLongClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         EriOrb(size = size, mode = if (enabled) OrbMode.SPEAKING else OrbMode.IDLE, style = OrbStyle.ComposerButton)
-        Icon(Icons.Rounded.Call, null, tint = BrainTheme.colors.bg.copy(alpha = if (enabled) 0.92f else 0.5f), modifier = Modifier.size(32.dp))
+        Icon(Icons.Rounded.Call, null, tint = BrainTheme.colors.bg.copy(alpha = if (enabled) 0.92f else 0.55f), modifier = Modifier.size(32.dp))
     }
 }
 

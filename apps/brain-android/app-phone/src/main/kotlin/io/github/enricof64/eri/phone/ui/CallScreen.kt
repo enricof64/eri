@@ -1,0 +1,334 @@
+package io.github.enricof64.eri.phone.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMerge
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AddIcCall
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.Headset
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhoneInTalk
+import androidx.compose.material.icons.rounded.SwapCalls
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.domain.AudioRoute
+import io.github.enricof64.eri.phone.domain.AudioUi
+import io.github.enricof64.eri.phone.domain.CallModel
+import io.github.enricof64.eri.phone.domain.CallPhase
+import io.github.enricof64.eri.phone.domain.CallState
+import io.github.enricof64.eri.phone.domain.CallUi
+import io.github.enricof64.eri.phone.domain.InCallOrb
+import io.github.enricof64.eri.phone.domain.RecorderAvailability
+import io.github.enricof64.eri.phone.domain.Recents
+import io.github.enricof64.eri.phone.domain.TalkLevels
+import io.github.enricof64.eri.phone.domain.TalkMotion
+import io.github.enricof64.eri.shared.model.CallerInfo
+import io.github.enricof64.eri.shared.model.CallerLookup
+import io.github.enricof64.eri.ui.components.OrbMode
+import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.ui.components.VoiceOrb
+import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+
+/** What the real in-call screen can do (P2): every lambda goes to CallsRegistry or the recorder. */
+class CallActions(
+    val answer: (String) -> Unit,
+    val reject: (String) -> Unit,
+    val rejectWithMessage: (String, String) -> Unit,
+    val end: (String) -> Unit,
+    val hold: (String, Boolean) -> Unit,
+    val mute: (Boolean) -> Unit,
+    val route: (AudioRoute) -> Unit,
+    val dtmf: (String, Char) -> Unit,
+    val merge: (String) -> Unit,
+    val swap: (String, String) -> Unit,
+    val addCall: () -> Unit,
+    val record: () -> Unit,
+    val recorderHelp: () -> Unit,
+    val pill: (String) -> Unit,
+)
+
+/**
+ * ERI Telefono's own in-call screen, when it is the default dialer (SPEC §189.9). The orb
+ * is the centrepiece and breathes with the voices (bigger when you speak, lilac when they
+ * do; stylised unless the Shizuku recorder gives the real levels). Under the name, what ERI
+ * knows: the caller card's line, or the online lookup for an unknown number («probabile
+ * spam»). Ringing: answer / decline / decline with a message. Long press on the orb = the
+ * ERI pill with the number as context.
+ */
+@Composable
+fun CallScreen(
+    calls: List<CallUi>,
+    audio: AudioUi,
+    brain: CallerInfo?,
+    lookup: CallerLookup?,
+    recording: Boolean,
+    recorder: RecorderAvailability,
+    realLevels: () -> TalkLevels?,
+    actions: CallActions,
+) {
+    val c = BrainTheme.colors
+    val p = CallModel.primary(calls) ?: return
+    val phase = CallModel.phase(p)
+    val acts = CallModel.actions(calls)
+    val waiting = CallModel.waiting(calls)
+    val held = CallModel.background(calls)
+    var keypad by remember { mutableStateOf(false) }
+    var dtmf by remember { mutableStateOf("") }
+    var routes by remember { mutableStateOf(false) }
+    var replies by remember { mutableStateOf(false) }
+    var seconds by remember { mutableLongStateOf(0L) }
+    var real by remember { mutableStateOf(false) }
+    val talk = remember { Talk() }
+    val motion = remember(p.id) { TalkMotion(seed = p.number.hashCode()) }
+    val phaseNow by rememberUpdatedState(phase)
+    val mutedNow by rememberUpdatedState(audio.muted)
+    val connectedAt by rememberUpdatedState(p.connectedAtMillis)
+
+    LaunchedEffect(Unit) {
+        var last = 0L
+        var t = 0f
+        while (true) withFrameNanos { now ->
+            val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(0.1f)
+            last = now; t += dt
+            val measured = realLevels()
+            real = measured != null
+            val l = measured ?: motion.levels(phaseNow, t, mutedNow)
+            talk.levels = l
+            talk.remote = InCallOrb.remoteDominant(l, talk.remote)
+            val a = talk.you.advance(dt, l.you); val b = talk.them.advance(dt, l.them)
+            seconds = if (connectedAt > 0) (System.currentTimeMillis() - connectedAt) / 1000 else 0
+            if (a || b) talk.frame = now
+        }
+    }
+    @Suppress("UNUSED_VARIABLE") val tick = talk.frame
+    val mode = when (phase) {
+        CallPhase.DIALING -> OrbMode.THINKING
+        CallPhase.INCOMING -> if (lookup?.verdict == "spam" || lookup?.verdict == "likely_spam") OrbMode.ERROR else OrbMode.THINKING
+        CallPhase.ACTIVE -> if (talk.remote) OrbMode.SPEAKING else OrbMode.LISTENING
+        CallPhase.HOLD, CallPhase.ENDED -> OrbMode.IDLE
+    }
+    val visuals = rememberVoiceVisuals(mode, { talk.levels.you }, { talk.levels.them }, haptics = false)
+
+    Column(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.bg, c.s1, c.bg))).statusBarsPadding().navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(c.s2).padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (recording) DataDotRec()
+            Text(stringResource(if (real) R.string.live_badge_real else R.string.live_badge_stylised), style = BrainType.overline, color = c.t2)
+        }
+        waiting?.let { w -> Banner(stringResource(R.string.waiting_call, w.title)) {
+            SmallAction(stringResource(R.string.answer)) { actions.answer(w.id) }
+            SmallAction(stringResource(R.string.decline)) { actions.reject(w.id) }
+        } }
+        held?.let { h -> Banner(stringResource(R.string.held_call, h.title)) {
+            SmallAction(stringResource(R.string.ctl_swap)) { actions.swap(p.id, h.id) }
+        } }
+        Spacer(Modifier.height(14.dp))
+        Text(p.title, style = BrainType.display, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
+        if (p.name != null) Text(p.number, style = BrainType.mono, color = c.t3)
+        knowledge(brain, lookup, p.emergency)?.let { line ->
+            Text(line, style = BrainType.bodySmall, color = if (lookup?.verdict?.contains("spam") == true) c.rose else c.t2,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp))
+        }
+        Text(
+            when (phase) {
+                CallPhase.INCOMING -> stringResource(R.string.phase_incoming)
+                CallPhase.DIALING -> stringResource(R.string.phase_dialing)
+                CallPhase.ACTIVE -> Recents.duration(seconds)
+                CallPhase.HOLD -> stringResource(R.string.phase_hold)
+                CallPhase.ENDED -> p.disconnectCause ?: stringResource(R.string.phase_ended)
+            },
+            style = BrainType.label, color = if (phase == CallPhase.HOLD) c.amber else c.t2,
+        )
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (keypad) InCallPad(dtmf) { k -> dtmf += k; actions.dtmf(p.id, k) }
+            else Box(Modifier.clip(CircleShape).combinedOrb(onLong = { actions.pill(p.number) })) {
+                VoiceOrb(visuals, size = 240.dp, style = OrbStyle.VoiceMode)
+            }
+        }
+        if (phase != CallPhase.INCOMING) DualWave(talk, Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 28.dp),
+            them = p.title.substringBefore(' '), you = stringResource(R.string.you))
+        Spacer(Modifier.height(14.dp))
+
+        if (phase == CallPhase.INCOMING) {
+            AnimatedVisibility(replies) {
+                Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(R.string.reply_busy, R.string.reply_later, R.string.reply_driving).forEach { r ->
+                        val text = stringResource(r)
+                        Text(text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(c.s2).clickable { actions.rejectWithMessage(p.id, text) }.padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
+                }
+            }
+            Text(stringResource(R.string.reject_with_message), style = BrainType.label, color = c.t2,
+                modifier = Modifier.clip(CircleShape).clickable { replies = !replies }.padding(horizontal = 14.dp, vertical = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(bottom = 30.dp, top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.decline), c.rose) { actions.reject(p.id) }
+                RoundButton(Icons.Rounded.Call, stringResource(R.string.answer), c.aqua) { actions.answer(p.id) }
+            }
+            return@Column
+        }
+
+        Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Control(Icons.Rounded.MicOff, stringResource(R.string.ctl_mute), audio.muted, dim = !acts.mute) { if (acts.mute) actions.mute(!audio.muted) }
+                Control(Icons.Rounded.Dialpad, stringResource(R.string.ctl_keypad), keypad, dim = !acts.keypad) { if (acts.keypad) keypad = !keypad }
+                Box {
+                    val icon = when (audio.route) {
+                        AudioRoute.BLUETOOTH -> Icons.Rounded.Bluetooth
+                        AudioRoute.WIRED -> Icons.Rounded.Headset
+                        else -> Icons.AutoMirrored.Rounded.VolumeUp
+                    }
+                    Control(icon, routeLabel(audio), audio.route == AudioRoute.SPEAKER || audio.route == AudioRoute.BLUETOOTH) {
+                        val next = CallModel.speakerTap(audio)
+                        if (next == null) routes = true else actions.route(next)
+                    }
+                    DropdownMenu(routes, { routes = false }) {
+                        audio.available.forEach { r ->
+                            DropdownMenuItem(text = { Text(routeName(r, audio)) }, onClick = { routes = false; actions.route(r) })
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Control(Icons.Rounded.Pause, stringResource(R.string.ctl_hold), p.state == CallState.HOLDING, dim = !acts.hold) {
+                    if (acts.hold) actions.hold(p.id, p.state != CallState.HOLDING)
+                }
+                val canRecord = acts.record && recorder == RecorderAvailability.READY
+                Control(Icons.Rounded.FiberManualRecord, stringResource(if (recording) R.string.ctl_record_stop else R.string.ctl_record),
+                    recording, dim = !canRecord, tint = if (!recording && canRecord) c.rose else null) {
+                    if (canRecord || recording) actions.record() else actions.recorderHelp()
+                }
+                when {
+                    acts.merge -> Control(Icons.AutoMirrored.Rounded.CallMerge, stringResource(R.string.ctl_merge), false) { actions.merge(p.id) }
+                    acts.swap && held != null -> Control(Icons.Rounded.SwapCalls, stringResource(R.string.ctl_swap), false) { actions.swap(p.id, held.id) }
+                    else -> Control(Icons.Rounded.AddIcCall, stringResource(R.string.ctl_add), false, dim = !acts.addCall) { if (acts.addCall) actions.addCall() }
+                }
+            }
+            if (!acts.record || recorder != RecorderAvailability.READY) {
+                if (!recording && !p.emergency) Text(stringResource(recorderReason(recorder)), style = BrainType.meta, color = c.t3,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** The one line of ERI's knowledge under the name (incoming and in call). */
+@Composable
+private fun knowledge(brain: CallerInfo?, lookup: CallerLookup?, emergency: Boolean): String? {
+    if (emergency) return stringResource(R.string.emergency_call)
+    brain?.contact?.let { ct ->
+        val parts = listOfNotNull(ct.relation?.takeIf { it.isNotBlank() },
+            ct.lastTalk?.date?.let { stringResource(R.string.brain_last, it) },
+            ct.openTasks.firstOrNull()?.title)
+        if (parts.isNotEmpty()) return parts.joinToString(" · ")
+    }
+    return when (lookup?.verdict) {
+        "spam" -> stringResource(R.string.screen_spam) + (lookup.label?.let { " · $it" } ?: "")
+        "likely_spam" -> stringResource(R.string.screen_likely_spam)
+        "business" -> lookup.label ?: stringResource(R.string.screen_business)
+        "unknown" -> stringResource(R.string.screen_unknown)
+        else -> null
+    }
+}
+
+@Composable
+private fun routeLabel(a: AudioUi): String = when (a.route) {
+    AudioRoute.BLUETOOTH -> a.bluetoothName ?: stringResource(R.string.route_bt)
+    AudioRoute.WIRED -> stringResource(R.string.route_wired)
+    else -> stringResource(R.string.ctl_speaker)
+}
+
+@Composable
+private fun routeName(r: AudioRoute, a: AudioUi): String = when (r) {
+    AudioRoute.EARPIECE -> stringResource(R.string.route_earpiece)
+    AudioRoute.SPEAKER -> stringResource(R.string.ctl_speaker)
+    AudioRoute.BLUETOOTH -> a.bluetoothName ?: stringResource(R.string.route_bt)
+    AudioRoute.WIRED -> stringResource(R.string.route_wired)
+}
+
+@Composable
+private fun Banner(text: String, actions: @Composable () -> Unit) {
+    val c = BrainTheme.colors
+    Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.s2)
+        .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Rounded.PhoneInTalk, null, tint = c.t2, modifier = Modifier.size(18.dp))
+        Text(text, style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        actions()
+    }
+}
+
+@Composable
+private fun SmallAction(label: String, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    Text(label, style = BrainType.label, color = c.bg, modifier = Modifier.clip(CircleShape).background(c.t1).clickable(onClick = onClick)
+        .padding(horizontal = 12.dp, vertical = 6.dp))
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(76.dp).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(icon, label, tint = c.bg, modifier = Modifier.size(34.dp))
+        }
+        Text(label, style = BrainType.navLabel, color = c.t2)
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.combinedOrb(onLong: () -> Unit): Modifier =
+    this.then(Modifier.combinedClickable(onClick = {}, onLongClick = onLong))

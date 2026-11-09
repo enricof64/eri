@@ -20,7 +20,7 @@ data class RecentCall(
 )
 
 /** Consecutive calls with the same number and kind collapse into one row with a count, as every dialer does. */
-data class RecentGroup(val first: RecentCall, val count: Int) {
+data class RecentGroup(val first: RecentCall, val count: Int, val ids: List<Long> = listOf(first.id)) {
     val title: String get() = first.name?.takeIf { it.isNotBlank() } ?: first.number
 }
 
@@ -32,7 +32,7 @@ object Recents {
             if (last != null && last.first.kind == c.kind &&
                 (last.first.number == c.number || PhoneNumbers.same(last.first.number, c.number))
             ) {
-                out[out.lastIndex] = last.copy(count = last.count + 1)
+                out[out.lastIndex] = last.copy(count = last.count + 1, ids = last.ids + c.id)
             } else out += RecentGroup(c, 1)
         }
         return out

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ERI Telefono, P1 (SPEC brain-assist §189): a SECONDARY dialer. It places calls through the
-     system (Telecom) and does not ask for the default-dialer role: no InCallService, no
-     ConnectionService yet (P2). -->
+<!-- ERI Telefono (SPEC brain-assist §189). By default a SECONDARY dialer: it places calls
+     through the system (Telecom). P2, opt-in: the default phone app (ROLE_DIALER) with its own
+     InCallService (calls stay on the carrier's ConnectionService). Hybrid: only the call
+     screening role (ROLE_CALL_SCREENING) while Samsung Phone stays the default. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
@@ -10,6 +11,12 @@
     <!-- the address book and the call log, read on the phone only -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- «Elimina» / «Cancella tutto» in Recenti: asked only when used (hard-restricted, see SPEC §189.9) -->
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+    <!-- P2: incoming call over the lock screen, ongoing and missed-call notifications, proximity -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- idle / ringing / off-hook: the live companion and «dopo la chiamata» -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- the Brain's caller card, «Chiama con» sync, after-call actions, recordings upload -->
@@ -64,6 +71,51 @@
                 <data android:scheme="tel" />
             </intent-filter>
         </activity>
+
+        <!-- P2: the in-call screen (over the lock screen, its own task) -->
+        <activity
+            android:name=".incall.InCallActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="io.github.enricof64.eri.phone.incall"
+            android:theme="@style/Theme.Phone" />
+
+        <!-- P2: bound by Telecom only while ERI Telefono holds ROLE_DIALER. Telecom plays the
+             ringtone (RINGING = false): ERI never risks a silent incoming call. -->
+        <service
+            android:name=".incall.EriInCallService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INCALL_SERVICE">
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
+
+        <!-- Hybrid / P2: told about incoming calls before they ring (ROLE_CALL_SCREENING). Always allows. -->
+        <service
+            android:name=".incall.EriScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".incall.CallActionReceiver" android:exported="false" />
+        <!-- Telecom asks the default dialer to show missed calls -->
+        <receiver
+            android:name=".incall.MissedCallsReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="android.telecom.action.SHOW_MISSED_CALLS_NOTIFICATION" />
+            </intent-filter>
+        </receiver>
 
         <!-- Shizuku hands its binder to the app through this provider (SPEC §189.8). The
              permission is the one Shizuku's own documentation asks for: only the system

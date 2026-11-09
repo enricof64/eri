@@ -1,6 +1,8 @@
 package io.github.enricof64.eri.phone.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,10 +12,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,19 +27,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PersonOutline
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,55 +49,84 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.enricof64.eri.phone.BuildConfig
 import io.github.enricof64.eri.phone.PhoneContainer
 import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.data.CallWatch
+import io.github.enricof64.eri.phone.data.EriPill
 import io.github.enricof64.eri.phone.data.PhoneCalls
+import io.github.enricof64.eri.phone.data.RoleGate
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.ChannelChoices
 import io.github.enricof64.eri.phone.domain.PhoneContact
-import io.github.enricof64.eri.phone.domain.T9
+import io.github.enricof64.eri.phone.domain.RecorderAvailability
+import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainCardHeader
-import io.github.enricof64.eri.ui.components.BrainNavBar
+import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.components.EriOrb
-import io.github.enricof64.eri.ui.components.NavSlot
-import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
-enum class Tab { FAVOURITES, RECENTS, KEYPAD, CONTACTS, ERI }
+enum class Tab { FAVOURITES, RECENTS, KEYPAD, CONTACTS }
 
-private val PERMISSIONS = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG, Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
+private val PERMISSIONS = buildList {
+    add(Manifest.permission.READ_CONTACTS); add(Manifest.permission.READ_CALL_LOG)
+    add(Manifest.permission.CALL_PHONE); add(Manifest.permission.READ_PHONE_STATE)
+    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+}.toTypedArray()
 
 /**
- * ERI Telefono, P1 (SPEC §189): a secondary dialer. Keypad behind the orb in
- * the middle of the nav bar, favourites, recents, contacts; «Chiama con» per
- * contact; the Brain's card; an in-call PREVIEW; «dopo la chiamata».
+ * ERI Telefono (SPEC §189). Bottom bar: Preferiti · Recenti · Tastiera · Contatti. The orb
+ * is the call button on the keypad and, at the top right of every screen, the way to ERI:
+ * tap = ERI's page (profile, default phone, screening, recording), long press = the ERI
+ * pill with the calls profile.
  */
 @Composable
-fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDialHandled: () -> Unit, onConnect: () -> Unit) {
+fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDialHandled: () -> Unit, onConnect: () -> Unit,
+             tabRequest: Tab? = null, onTabHandled: () -> Unit = {}) {
     val c = BrainTheme.colors
     val ctx = LocalContext.current
     val ui by vm.ui.collectAsStateWithLifecycle()
     val choices by vm.channels.collectAsStateWithLifecycle()
+    val hits by vm.hits.collectAsStateWithLifecycle()
+    val sims by vm.sims.collectAsStateWithLifecycle()
+    val isDefault by vm.isDefault.collectAsStateWithLifecycle()
+    val lookups by app.lookups.map.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.KEYPAD) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     var number by rememberSaveable { mutableStateOf("") }
+    var simOverride by rememberSaveable { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<PhoneContact?>(null) }
     var preview by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var callLogHelp by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var installed by remember { mutableStateOf(vm.installedWhatsApps()) }
     var granted by remember { mutableStateOf(PERMISSIONS.associateWith { app.provider.has(it) }) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = PERMISSIONS.associateWith { p -> app.provider.has(p) }
         vm.reload()
+    }
+    // WRITE_CALL_LOG only when the person deletes something (hard-restricted: may be refused)
+    val askWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val run = pendingDelete; pendingDelete = null
+        if (!ok || run?.invoke() != true) callLogHelp = true
+    }
+    fun delete(run: () -> Boolean) {
+        if (app.provider.has(Manifest.permission.WRITE_CALL_LOG)) { if (!run()) callLogHelp = true }
+        else { pendingDelete = run; askWrite.launch(Manifest.permission.WRITE_CALL_LOG) }
     }
     LaunchedEffect(Unit) { if (granted.values.any { !it }) ask.launch(PERMISSIONS) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -104,15 +134,20 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         granted = PERMISSIONS.associateWith { app.provider.has(it) }
         vm.onResume()
     }
-    LaunchedEffect(dialRequest) {
-        dialRequest?.let { number = it; tab = Tab.KEYPAD; onDialHandled() }
-    }
+    LaunchedEffect(dialRequest) { dialRequest?.let { number = it; vm.setQuery(it); tab = Tab.KEYPAD; settings = false; onDialHandled() } }
+    LaunchedEffect(tabRequest) { tabRequest?.let { tab = it; settings = false; onTabHandled() } }
     val failed = stringResource(R.string.call_failed)
     val previewName = stringResource(R.string.preview_name)
+    val noPill = stringResource(R.string.pill_missing)
     fun call(n: String, name: String?, ch: CallChannel?, numbers: List<String> = listOf(n)) {
-        val out = vm.call(n, name, ch, numbers)
+        val out = vm.call(n, name, ch, numbers, simOverride)
         if (out is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, failed, Toast.LENGTH_SHORT).show()
     }
+    fun pill(n: String? = null) {
+        val i = EriPill.intent(ctx, BuildConfig.SECOND_BRAIN_PACKAGE, n)
+        if (i == null) Toast.makeText(ctx, noPill, Toast.LENGTH_SHORT).show() else runCatching { ctx.startActivity(i) }
+    }
+    fun addContact(n: String) { try { ctx.startActivity(vm.addContactIntent(n)) } catch (_: ActivityNotFoundException) { } }
     fun nameOf(n: String): String? = ui.contacts.firstOrNull { ct -> ct.numbers.any { ChannelChoices.keyOf(it) != null && ChannelChoices.keyOf(it) == ChannelChoices.keyOf(n) } }?.name
 
     val live by vm.live.collectAsStateWithLifecycle()
@@ -131,25 +166,22 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         }
         if (m != null) { Toast.makeText(ctx, m, Toast.LENGTH_LONG).show(); vm.consumeMessage() }
     }
+    // P1 companion only as a secondary dialer: as the default, InCallActivity is the real screen
     val liveCall = live
-    if (liveCall != null && callState == io.github.enricof64.eri.phone.data.CallWatch.State.OFFHOOK) {
+    if (!isDefault && liveCall != null && callState == CallWatch.State.OFFHOOK) {
         BackHandler { vm.closeLive() }
         InCallScreen(liveCall.name ?: liveCall.number, liveCall.number, LiveControls(
             sinceMillis = app.callWatch.offHookSince.takeIf { it > 0 } ?: liveCall.atMillis,
             realLevels = { vm.recorder.levels.value },
             recording = recState?.finished == false,
-            recorder = if (!ui.connected && recAvail == io.github.enricof64.eri.phone.domain.RecorderAvailability.READY)
-                io.github.enricof64.eri.phone.domain.RecorderAvailability.OFF else recAvail,
+            recorder = if (!ui.connected && recAvail == RecorderAvailability.READY) RecorderAvailability.OFF else recAvail,
             onRecord = { vm.toggleRecording() },
-            onRecorderHelp = {
-                if (recAvail == io.github.enricof64.eri.phone.domain.RecorderAvailability.NO_PERMISSION) vm.recorder.requestPermission()
-            },
+            onRecorderHelp = { if (recAvail == RecorderAvailability.NO_PERMISSION) vm.recorder.requestPermission() },
             onSystemScreen = { vm.showSystemInCall() },
             onClose = { vm.closeLive() },
         )) {}
         return
     }
-
     preview?.let { (name, n) ->
         BackHandler { preview = null }
         InCallScreen(name, n) {
@@ -159,65 +191,66 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         return
     }
 
-    val hits = remember(number, ui.contacts) { if (number.isEmpty()) emptyList() else T9.search(number, ui.contacts) }
     LaunchedEffect(number) { if (number.count(Char::isDigit) >= 9) vm.brainFor(number) }
     val brainLine = vm.brainOf(number)?.contact?.let { ct ->
         listOfNotNull(ct.name.takeIf { it.isNotBlank() }, ct.relation?.takeIf { it.isNotBlank() }, ct.lastTalk?.date?.let { stringResource(R.string.brain_last, it) })
             .joinToString(" · ").ifBlank { null }
     }
-
     val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() }
+
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Header(tab)
+            if (settings) {
+                BackHandler { settings = false }
+                Header(stringResource(R.string.tab_eri), onOrb = {}, onOrbLong = { pill() }, onBack = { settings = false })
+                EriScreen(app, vm, ui.connected, isDefault, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
+                    onPermissions = { ask.launch(PERMISSIONS) })
+                return@Column
+            }
+            Header(stringResource(when (tab) {
+                Tab.KEYPAD -> R.string.app_title; Tab.RECENTS -> R.string.tab_recents
+                Tab.CONTACTS -> R.string.tab_contacts; Tab.FAVOURITES -> R.string.tab_favourites
+            }), onOrb = { settings = true }, onOrbLong = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
+                extra = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({
+                    IconButton(onClick = { delete { vm.deleteAllCalls() } }) {
+                        Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.delete_all_calls), tint = c.t2)
+                    }
+                }) else null)
             AnimatedContent(tab, Modifier.weight(1f), transitionSpec = {
                 (fadeIn() + slideInVertically { it / 24 }) togetherWith fadeOut()
             }, label = "tab") { t ->
                 when (t) {
                     Tab.KEYPAD -> KeypadScreen(
-                        number, { number = it }, hits, { h -> vm.channelFor(h.contact.numbers) },
+                        number, { number = it; vm.setQuery(it) }, if (number.isEmpty()) emptyList() else hits,
+                        { h -> ChannelChoices.channelFor(choices, h.contact.numbers) },
                         onCall = { n, name, ch -> call(n, name ?: nameOf(n), ch) },
                         onOpenHit = { open = it.contact },
                         brainLine = brainLine, hasWhatsApp = installed.isNotEmpty(),
-                        modifier = Modifier.padding(bottom = 108.dp + navBottom),
+                        sims = sims, sim = simOverride, onSim = { simOverride = it },
+                        onAddContact = { addContact(it) }, onOrbLongPress = { pill(number) },
+                        modifier = Modifier.padding(bottom = 66.dp + navBottom),
                     )
                     Tab.RECENTS -> RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
                         onCall = { r -> call(r.number, r.name, null) },
                         onOpen = { r ->
                             open = ui.contacts.firstOrNull { ct -> ct.numbers.any { ChannelChoices.keyOf(it) == ChannelChoices.keyOf(r.number) } }
                                 ?: PhoneContact(-r.id, r.name ?: r.number, listOf(r.number))
-                        })
+                        },
+                        onDelete = { ids -> delete { vm.deleteCalls(ids) } },
+                        onAddContact = { addContact(it) },
+                        verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } })
                     Tab.CONTACTS -> ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                         { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it })
                     Tab.FAVOURITES -> FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                         { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
                         onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it })
-                    Tab.ERI -> EriScreen(ui.connected, onConnect, onPreview = { preview = (previewName to "+00 000 000 000") },
-                        onPermissions = { ask.launch(PERMISSIONS) },
-                        recorder = recAvail, recorderEnabled = vm.recorder.enabled,
-                        onRecorderEnabled = { vm.recorder.enabled = it }, onRecorderPermission = { vm.recorder.requestPermission() })
                 }
             }
         }
-        BrainNavBar(
-            left = listOf(
-                NavSlot(stringResource(R.string.tab_favourites), Icons.Rounded.StarBorder, Icons.Rounded.Star),
-                NavSlot(stringResource(R.string.tab_recents), Icons.Outlined.AccessTime, Icons.Rounded.AccessTime,
-                    badge = io.github.enricof64.eri.phone.domain.Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L)),
-            ),
-            right = listOf(
-                NavSlot(stringResource(R.string.tab_contacts), Icons.Rounded.PersonOutline, Icons.Rounded.Person),
-                NavSlot(stringResource(R.string.tab_eri), Icons.Outlined.AutoAwesome, Icons.Rounded.AutoAwesome),
-            ),
-            selected = when (tab) { Tab.FAVOURITES -> 0; Tab.RECENTS -> 1; Tab.CONTACTS -> 2; Tab.ERI -> 3; Tab.KEYPAD -> null },
-            onSelect = { tab = listOf(Tab.FAVOURITES, Tab.RECENTS, Tab.CONTACTS, Tab.ERI)[it] },
-            centerLabel = stringResource(R.string.tab_keypad), centerSelected = tab == Tab.KEYPAD,
-            modifier = Modifier.align(Alignment.BottomCenter), bottomInset = navBottom,
-        ) {
-            Box(Modifier.padding(top = 2.dp)) {
-                Box(Modifier.clip(CircleShape).clickable { tab = Tab.KEYPAD }) { EriOrb(size = 84.dp, mode = if (tab == Tab.KEYPAD) OrbMode.LISTENING else OrbMode.IDLE, style = OrbStyle.Nav) }
-            }
-        }
+        if (!settings) PhoneNavBar(
+            selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
+            onSelect = { tab = Tab.entries[it] }, bottomInset = navBottom, modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 
     open?.let { ct ->
@@ -229,6 +262,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onCall = { n, ch -> open = null; call(n, ct.name, ch, ct.numbers) },
             onPreview = { open = null; preview = ct.name to ct.numbers.first() },
             onDismiss = { open = null },
+            sims = sims, sim = vm.simFor(ct.numbers), onSim = { vm.setSim(ct.numbers, it) },
+            onAddContact = if (ct.id < 0) ({ open = null; addContact(ct.numbers.first()) }) else null,
+            onPill = { pill(ct.numbers.first()) },
         )
     }
     ui.afterCall?.let { p ->
@@ -239,59 +275,100 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onDismiss = { vm.dismissAfterCall() },
         )
     }
+    if (callLogHelp) AlertDialog(
+        onDismissRequest = { callLogHelp = false },
+        confirmButton = { TextButton({ callLogHelp = false }) { Text(stringResource(R.string.ok)) } },
+        title = { Text(stringResource(R.string.call_log_write_title)) },
+        text = { Text(stringResource(R.string.call_log_write_body)) },
+    )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Header(tab: Tab) {
+private fun Header(title: String, onOrb: () -> Unit, onOrbLong: () -> Unit, onBack: (() -> Unit)? = null,
+                   extra: (@Composable () -> Unit)? = null) {
     val c = BrainTheme.colors
-    val title = when (tab) {
-        Tab.KEYPAD -> R.string.app_title
-        Tab.RECENTS -> R.string.tab_recents
-        Tab.CONTACTS -> R.string.tab_contacts
-        Tab.FAVOURITES -> R.string.tab_favourites
-        Tab.ERI -> R.string.tab_eri
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(title), style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
+    val eri = stringResource(R.string.tab_eri)
+    Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.close), tint = c.t1) }
+        Text(title, style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
+        extra?.invoke()
+        Box(Modifier.size(44.dp).clip(CircleShape).combinedClickable(onClick = onOrb, onLongClick = onOrbLong)
+            .semantics { contentDescription = eri }, contentAlignment = Alignment.Center) {
+            EriOrb(size = 34.dp, style = OrbStyle.TopBar)
+        }
     }
 }
 
-/** ERI's tab: the profile, the permissions, the preview, and what is (not) possible — said plainly. */
+/**
+ * ERI's page (the orb at the top right): profile, «telefono predefinito» (P2 opt-in, with the
+ * way back), «ID chiamante e spam» (screening role + online lookup), recording, preview,
+ * limits, permissions.
+ */
 @Composable
 private fun EriScreen(
-    connected: Boolean, onConnect: () -> Unit, onPreview: () -> Unit, onPermissions: () -> Unit,
-    recorder: io.github.enricof64.eri.phone.domain.RecorderAvailability, recorderEnabled: Boolean,
-    onRecorderEnabled: (Boolean) -> Unit, onRecorderPermission: () -> Unit,
+    app: PhoneContainer, vm: PhoneViewModel, connected: Boolean, isDefault: Boolean,
+    onConnect: () -> Unit, onPreview: () -> Unit, onPermissions: () -> Unit,
 ) {
     val c = BrainTheme.colors
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 140.dp),
+    val ctx = LocalContext.current
+    var confirmRole by remember { mutableStateOf(false) }
+    var screening by remember { mutableStateOf(RoleGate.isScreening(ctx)) }
+    val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.reload() }
+    val screeningLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { screening = RoleGate.isScreening(ctx) }
+    val spamOn by app.spam.on.collectAsStateWithLifecycle()
+    val recorder by app.recorder.availability.collectAsStateWithLifecycle()
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BrainCard {
             BrainCardHeader(stringResource(R.string.eri_profile_title), trailing = { EriOrb(size = 28.dp, style = OrbStyle.TopBar) })
             Spacer(Modifier.height(6.dp))
             Text(stringResource(if (connected) R.string.eri_connected else R.string.eri_not_connected), style = BrainType.bodySmall, color = c.t2)
             if (!connected) { Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.eri_connect), onConnect) }
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.pill_hint), style = BrainType.meta, color = c.t3)
+        }
+        BrainCard {
+            BrainCardHeader(stringResource(R.string.role_title))
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(if (isDefault) R.string.role_on else R.string.role_off), style = BrainType.bodySmall, color = c.t2)
+            Spacer(Modifier.height(10.dp))
+            if (isDefault) BrainButton(stringResource(R.string.role_back), { runCatching { ctx.startActivity(RoleGate.manageDefaultsIntent()) } }, filled = false)
+            else if (vm.roleAvailable()) BrainButton(stringResource(R.string.role_make), { confirmRole = true })
+        }
+        BrainCard {
+            BrainCardHeader(stringResource(R.string.spam_title), trailing = { BrainSwitch(spamOn, { app.spam.set(it) }, enabled = connected) })
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.spam_body), style = BrainType.bodySmall, color = c.t2)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(if (screening) R.string.screening_on else R.string.screening_off), style = BrainType.meta, color = c.t3)
+            if (!screening && !isDefault) {
+                Spacer(Modifier.height(8.dp))
+                BrainButton(stringResource(R.string.screening_make), {
+                    RoleGate.screeningRequestIntent(ctx)?.let { screeningLauncher.launch(it) }
+                }, filled = false)
+            }
+        }
+        BrainCard {
+            var on by remember { mutableStateOf(app.recorder.enabled) }
+            BrainCardHeader(stringResource(R.string.rec_title), trailing = { BrainSwitch(on, { on = it; app.recorder.enabled = it }) })
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.rec_body), style = BrainType.bodySmall, color = c.t2)
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(recorderReason(recorder)), style = BrainType.meta, color = c.t3)
+            if (recorder == RecorderAvailability.NO_PERMISSION) {
+                Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.rec_allow), { app.recorder.requestPermission() }, filled = false)
+            }
+            if (!connected && on) Text(stringResource(R.string.rec_needs_profile), style = BrainType.meta, color = c.t3)
         }
         BrainCard {
             BrainCardHeader(stringResource(R.string.eri_preview_title))
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.eri_preview_body), style = BrainType.bodySmall, color = c.t2)
             Spacer(Modifier.height(10.dp))
-            BrainButton(stringResource(R.string.preview_incall), onPreview)
-        }
-        BrainCard {
-            var on by remember { mutableStateOf(recorderEnabled) }
-            BrainCardHeader(stringResource(R.string.rec_title), trailing = {
-                io.github.enricof64.eri.ui.components.BrainSwitch(on, { on = it; onRecorderEnabled(it) })
-            })
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.rec_body), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(recorderReason(recorder)), style = BrainType.meta, color = c.t3)
-            if (recorder == io.github.enricof64.eri.phone.domain.RecorderAvailability.NO_PERMISSION) {
-                Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.rec_allow), onRecorderPermission, filled = false)
-            }
-            if (!connected && on) Text(stringResource(R.string.rec_needs_profile), style = BrainType.meta, color = c.t3)
+            BrainButton(stringResource(R.string.preview_incall), onPreview, filled = false)
         }
         BrainCard {
             BrainCardHeader(stringResource(R.string.eri_limits_title))
@@ -306,4 +383,11 @@ private fun EriScreen(
             BrainButton(stringResource(R.string.grant), onPermissions, filled = false)
         }
     }
+    if (confirmRole) AlertDialog(
+        onDismissRequest = { confirmRole = false },
+        confirmButton = { TextButton({ confirmRole = false; vm.roleRequestIntent()?.let { roleLauncher.launch(it) } }) { Text(stringResource(R.string.role_make_short)) } },
+        dismissButton = { TextButton({ confirmRole = false }) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.role_warn_title)) },
+        text = { Text(stringResource(R.string.role_warn_body)) },
+    )
 }

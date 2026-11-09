@@ -316,6 +316,13 @@ class SectionsApi(
             timeoutMs?.let { t -> timeout { requestTimeoutMillis = t; connectTimeoutMillis = t } }
         }
 
+    /** ERI Telefono (SPEC §189.12): online lookup of an unknown number; 403 `caller.lookup_off` when the setting is off. */
+    suspend fun callerLookup(number: String, timeoutMs: Long? = null): io.github.enricof64.eri.shared.model.CallerLookup =
+        getJson("/v1/app/caller/lookup", io.github.enricof64.eri.shared.model.CallerLookup.serializer()) {
+            parameter("number", number)
+            timeoutMs?.let { t -> timeout { requestTimeoutMillis = t; connectTimeoutMillis = t } }
+        }
+
     suspend fun createCallerContact(body: CallerContactCreate): CallerContactCreated =
         send("/v1/app/caller/contact", Verb.POST, body, CallerContactCreate.serializer(), CallerContactCreated.serializer())
 
