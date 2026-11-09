@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -110,11 +111,17 @@ private fun Root(app: PhoneContainer, dial: MutableStateFlow<String?>, tab: Muta
     val vm = viewModel(key = "phone") { PhoneViewModel(app) }
     val request by dial.collectAsStateWithLifecycle()
     val tabRequest by tab.collectAsStateWithLifecycle()
-    var connecting by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    // §189.29: like ERI Chat / Note / Task, the first launch opens the onboarding with «Usa il
+    // profilo di ERI Brain»; «indietro» skips it once (the phone works without a profile) and the
+    // ERI page keeps «Collega ERI».
+    val firstRun = remember { ctx.getSharedPreferences("phone_onboarding", android.content.Context.MODE_PRIVATE) }
+    var connecting by remember { mutableStateOf(profiles.active == null && !firstRun.getBoolean("skipped", false)) }
+    fun skip() { connecting = false; firstRun.edit { putBoolean("skipped", true) } }
     LaunchedEffect(profiles.active?.id) { if (profiles.active != null) { connecting = false; vm.reload() } }
     if (connecting && profiles.active == null) {
-        BackHandler { connecting = false }
-        Onboarding(app) { connecting = false }
+        BackHandler { skip() }
+        Onboarding(app) { skip() }
         return
     }
     PhoneApp(app, vm, request, onDialHandled = { dial.value = null }, onConnect = { connecting = true },
