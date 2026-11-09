@@ -45,7 +45,9 @@ export const BOOLS = Object.freeze(['earcon_mute_in_dnd', 'calls_wifi_only', 'vo
 
 /** The device-bound keys a phone reports, in display order (unknown keys follow, as sent). */
 export const DEVICE_KEYS = ['wake_word_on', 'calls_card', 'calls_import', 'calls_folder_set',
-  'agenda_phone_upload', 'places_enabled', 'push_enabled'];
+  'agenda_phone_upload', 'places_enabled', 'push_enabled',
+  // SPEC brain-assist §188.4: ERI Chat, Note and Task report theirs too
+  'notifications_allowed', 'location_share', 'car_ready', 'exact_alarms'];
 
 /** GET /v1/app/settings → a tolerant view (missing keys = defaults). */
 export function normalizeSettings(raw) {

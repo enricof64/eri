@@ -474,3 +474,32 @@ async def app_admin_settings(request: Request, _p: Principal = Depends(require_p
 @router.patch("/admin/settings/spaces")
 async def app_admin_settings_patch(request: Request, _p: Principal = Depends(require_principal)):
     return await _go(request, "PATCH", lambda: "/v1/admin/settings/spaces", with_body=True)
+
+
+# ── the person's account pages, read-only in the apps (SPEC §188.3) ─────────
+# «Accessi alle memorie» and «Collega l'app» are edited on the web; the apps
+# show them. As the person, like everything above: mem0-api decides.
+
+@router.get("/memory-access")
+async def app_memory_access(request: Request, _p: Principal = Depends(require_principal)):
+    return await _go(request, "GET", lambda: "/v1/memory-access")
+
+
+@router.get("/linked-apps")
+async def app_linked_apps(request: Request, p: Principal = Depends(require_principal)):
+    """The person's phone tokens (`app-<person>-<device>`): names and expiry, never a hash."""
+    from . import spaces
+    import json as _json
+    uid = spaces.person(p)
+    res = await _go(request, "GET", lambda u: f"/v1/mcp-tokens/owned/{u}", uid)
+    if not isinstance(res, JSONResponse) or res.status_code != 200:
+        return res
+    try:
+        d = _json.loads(bytes(res.body))
+    except ValueError:
+        return _error(502, "upstream.error", "unreadable token list")
+    prefix = f"app-{uid}-"
+    rows = [{"id": t.get("id"), "name": t.get("name"), "device": str(t.get("name") or "")[len(prefix):],
+             "expires_at": t.get("expires_at")}
+            for t in (d.get("tokens") or []) if str(t.get("name") or "").startswith(prefix)]
+    return {"user_id": uid, "apps": rows}

@@ -362,6 +362,14 @@ def test_catalog_with_openrouter_prices(client, code_env, paid_env):  # noqa: F8
                         json={"enabled": False}).json()["enabled"] is False
     ids = [m["id"] for m in client.get("/v1/code/models", headers=APP).json()["results"]]
     assert mid not in ids
+    # SPEC §188.3: the app switches it back on; label and price stay web-only
+    assert client.patch(f"/v1/models/paid/models/{mid}", headers=APP,
+                        json={"enabled": True}).json()["enabled"] is True
+    r = client.patch(f"/v1/models/paid/models/{mid}", headers=APP, json={"enabled": True, "label": "x"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "models.web_only"
+    assert client.patch(f"/v1/models/paid/models/{mid}", headers=bearer("sbmcp_cleo"),
+                        json={"enabled": False}).status_code in (403, 404)
+    assert client.delete(f"/v1/models/paid/models/{mid}", headers=APP).status_code == 403
     assert client.delete(f"/v1/models/paid/models/{mid}", headers=WEB).json() == {"deleted": True}
     assert paid_env["deleted"]
 

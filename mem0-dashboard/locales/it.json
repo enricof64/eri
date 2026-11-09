@@ -1374,7 +1374,11 @@
             "calls_folder_set": "Cartella delle registrazioni scelta",
             "agenda_phone_upload": "Invio del calendario del telefono",
             "places_enabled": "Controllo dei luoghi",
-            "push_enabled": "Notifiche push"
+            "push_enabled": "Notifiche push",
+            "notifications_allowed": "Notifiche permesse da Android",
+            "location_share": "Posizione condivisa con ERI",
+            "car_ready": "Pronta per Android Auto",
+            "exact_alarms": "Promemoria all'ora esatta"
           }
         },
         "theme": {

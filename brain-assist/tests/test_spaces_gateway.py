@@ -142,3 +142,37 @@ def test_proxied_web_identity_is_refused(client, fake, monkeypatch):
                                               "X-Forwarded-Email": "erin@example.org"})
     assert r.status_code == 403 and r.json()["error"]["code"] == "spaces.bearer_only"
     assert not any(c.url.path == "/v1/spaces" for c in fake.calls)
+
+
+# ── SPEC §188.3: the account pages the apps show read-only ────────────────────
+
+def test_memory_access_is_forwarded_as_the_person(client, fake):
+    _people(fake)
+    seen = []
+    _route(fake, "GET mem0/v1/memory-access", lambda req: (seen.append(req), httpx.Response(
+        200, json={"is_admin": False, "user_id": _who(req), "scopes": [], "can_read": []}))[1])
+    r = client.get("/v1/app/memory-access", headers=bearer("sbmcp_cleo"))
+    assert r.status_code == 200 and r.json()["user_id"] == "cleo"
+    assert seen[-1].headers["authorization"] == "Bearer sbmcp_cleo"
+
+
+def test_linked_apps_lists_only_the_persons_phone_tokens(client, fake):
+    _people(fake)
+    seen = []
+
+    def owned(req):
+        seen.append(req.url.path)
+        return httpx.Response(200, json={"user_id": "cleo", "tokens": [
+            {"id": 3, "name": "app-cleo-pixel", "user_scope": "cleo", "expires_at": "2027-01-01T00:00:00"},
+            {"id": 4, "name": "agent-cleo-x", "user_scope": "cleo-agents", "expires_at": None},
+            {"id": 5, "name": "app-cleopatra-x", "user_scope": "cleopatra", "expires_at": None}]})
+    _route(fake, "GET mem0/v1/mcp-tokens/owned/cleo", owned)
+    r = client.get("/v1/app/linked-apps", headers=bearer("sbmcp_cleo"))
+    assert r.status_code == 200, r.text
+    assert r.json() == {"user_id": "cleo", "apps": [
+        {"id": 3, "name": "app-cleo-pixel", "device": "pixel", "expires_at": "2027-01-01T00:00:00"}]}
+    assert seen == ["/v1/mcp-tokens/owned/cleo"]
+    _route(fake, "GET mem0/v1/mcp-tokens/owned/cleo", lambda req: httpx.Response(
+        403, json={"detail": "no"}, headers={"X-Error-Code": "token.not_owner"}))
+    r = client.get("/v1/app/linked-apps", headers=bearer("sbmcp_cleo"))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "token.not_owner"
