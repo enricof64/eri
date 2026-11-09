@@ -165,7 +165,8 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
     /** Places the call (or opens WhatsApp); [channel] null = the contact's choice. */
     fun call(number: String, name: String?, channel: CallChannel? = null, numbers: List<String> = listOf(number), simOverride: String? = null): PhoneCalls.Outcome {
         val ch = channel ?: app.channels.channelFor(numbers)
-        val action = app.calls.plan(number, ch, SimPicker.choose(sims.value, simOverride, app.sims.simFor(numbers)))
+        // always an explicit SIM when one is known (§189.25), never an emergency-only one
+        val action = app.calls.plan(number, ch, SimPicker.resolve(sims.value, SimPicker.choose(sims.value, simOverride, app.sims.simFor(numbers))))
         val out = app.calls.execute(action)
         if (out is PhoneCalls.Outcome.Placed && action !is DialAction.Emergency) {
             pending = PlacedCall(number, name, if (action is DialAction.Cellular) CallChannel.CELLULAR else ch, System.currentTimeMillis())

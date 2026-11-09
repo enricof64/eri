@@ -141,7 +141,7 @@ fun ContactSheet(
             }
             if (sims.size >= 2) {
                 Overline(stringResource(R.string.sim_for_contact), Modifier.fillMaxWidth().padding(bottom = 6.dp))
-                val opts = listOf<String?>(null) + sims.map { it.id }
+                val opts = listOf<String?>(null) + sims.filter { it.usable }.map { it.id }
                 BrainSegmented(opts.map { id -> sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) }
                     ?: stringResource(R.string.sim_default) }, opts.indexOf(sim).coerceAtLeast(0), { onSim(opts[it]) })
                 Spacer(Modifier.height(16.dp))

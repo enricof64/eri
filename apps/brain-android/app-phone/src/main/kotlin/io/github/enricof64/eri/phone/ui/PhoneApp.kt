@@ -463,7 +463,8 @@ private fun EriScreen(
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             } }, filled = false)
         }
-        if (isDefault && !FullScreen.allowed(ctx)) BrainCard {
+        // checked before AND after the switch: the owner's Fold had the appop on «deny» (§189.25)
+        if (!FullScreen.allowed(ctx)) BrainCard {
             BrainCardHeader(stringResource(R.string.fsi_title))
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.fsi_body), style = BrainType.bodySmall, color = c.t2)
@@ -500,6 +501,15 @@ private fun EriScreen(
             Text(stringResource(recorderReason(recorder)), style = BrainType.meta, color = c.t3)
             if (recorder == RecorderAvailability.NO_PERMISSION) {
                 Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.rec_allow), { app.recorder.requestPermission() }, filled = false)
+            }
+            // §189.25: Shizuku stops when USB is plugged/unplugged and at every reboot
+            if (on && recorder == RecorderAvailability.NO_SHIZUKU) {
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.shizuku_guide), style = BrainType.meta, color = c.t2)
+                Spacer(Modifier.height(8.dp))
+                BrainButton(stringResource(R.string.shizuku_open), {
+                    ctx.packageManager.getLaunchIntentForPackage(io.github.enricof64.eri.phone.recording.ShizukuApp.PACKAGE)?.let { runCatching { ctx.startActivity(it) } }
+                }, filled = false)
             }
             if (!connected && on) Text(stringResource(R.string.rec_needs_profile), style = BrainType.meta, color = c.t3)
             if (on) {

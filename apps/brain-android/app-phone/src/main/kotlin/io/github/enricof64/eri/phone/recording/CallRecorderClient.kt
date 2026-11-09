@@ -181,3 +181,7 @@ class CallRecorderClient(context: Context) {
         const val REQUEST = 4188
     }
 }
+
+
+/** Shizuku's own app (manager), to start it again («Avvia» via wireless debugging). */
+object ShizukuApp { const val PACKAGE = "moe.shizuku.privileged.api" }

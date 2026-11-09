@@ -1,7 +1,12 @@
 package io.github.enricof64.eri.phone.domain
 
+/** Why a SIM cannot place an ordinary call now (SPEC §189.25). */
+enum class SimState { OK, EMERGENCY_ONLY, NO_SERVICE, OFF }
+
 /** A SIM (or any call-capable PhoneAccount) as the keypad shows it. */
-data class SimUi(val id: String, val label: String, val slot: Int)
+data class SimUi(val id: String, val label: String, val slot: Int, val state: SimState = SimState.OK, val isDefault: Boolean = false) {
+    val usable: Boolean get() = state == SimState.OK
+}
 
 /**
  * SIM choice (SPEC §189.9): a chip on the keypad when the phone has 2+ SIMs, a
@@ -31,11 +36,26 @@ object SimPicker {
         return perCall?.takeIf { it in ids } ?: contactDefault?.takeIf { it in ids }
     }
 
+    /**
+     * The account actually passed to `placeCall` (§189.25; the Fold's log showed
+     * `requestedAcct: none`): the chosen SIM if it can call, else the system's default if it
+     * can, else the only usable one; null (= Telecom decides / asks) only when nothing better
+     * is known. A SIM that is emergency-only or without service is never picked.
+     */
+    fun resolve(sims: List<SimUi>, chosen: String?): String? {
+        val usable = sims.filter { it.usable }
+        chosen?.let { id -> usable.firstOrNull { it.id == id }?.let { return it.id } }
+        usable.firstOrNull { it.isDefault }?.let { return it.id }
+        return usable.singleOrNull()?.id
+    }
+
     /** Tap on the chip: system default → SIM 1 → SIM 2 → … → system default. */
     fun next(sims: List<SimUi>, current: String?): String? {
         if (sims.size < 2) return null
-        val i = sims.indexOfFirst { it.id == current }
-        return if (i == sims.lastIndex) null else sims[i + 1].id
+        // a SIM that cannot call is shown, but the chip never lands on it
+        val usable = sims.filter { it.usable }
+        val i = usable.indexOfFirst { it.id == current }
+        return if (i == usable.lastIndex) null else usable[i + 1].id
     }
 }
 

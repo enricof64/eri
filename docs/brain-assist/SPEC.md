@@ -18642,3 +18642,36 @@ How it behaves:
 - `GapsTest`: G1 crash loop, G6 children, G7 routes, G8 DTMF, G10 hold and swap, G12 ADTS header, G16 delays.
 - `Round3Test`: generic-row diff, inserts without empty columns, draft helpers, DAVx⁵ default account and label.
 - `CallModelTest`: route bits updated.
+
+### 189.25 The owner's Fold, read through Shizuku (2026-11-09, branch `fix/eri-dialer-p25`)
+
+The device: SM-F971B, **Android 17 (SDK 37)**, One UI 9.0. The reading was taken on 1.0.1423 (p2.3).
+
+**Roles and settings found**
+- **Default phone app:** still Samsung Phone. Telecom logs «Skipping binding to EriInCallService» (expected).
+- **Call screening:** held by a third-party app (SpamBlocker). ERI does **not** ask for that role (§189.20 dropped it) and coexists.
+- **Samsung's Smart Call / Hiya:** disabled.
+- **Full-screen intent:** the appop is **deny** for ERI Telefono. The ERI page now shows the full-screen card **before and after** the switch, with the deep link to «Notifiche a schermo intero». Whether holding ROLE_DIALER grants it on SDK 37 is checked live (`canUseFullScreenIntent`), not assumed. Without it, `onCallAdded` opens the screen directly (§189.23 G4).
+- **Manifest:** p2.3 lacked BLUETOOTH_CONNECT and the phoneCall foreground service; both came with p2.4. RECORD_AUDIO is not needed: the shell records. MANAGE_OWN_CALLS is only in the debug build, for the simulator. WRITE_CONTACTS is asked when the editor first saves or deletes.
+
+**Fixed here**
+- **The SIM of a call.** The log showed `requestedAcct: none` for calls placed by ERI. Now every call carries an explicit account, chosen in this order:
+  1. the chip's or the contact's SIM, if it can call;
+  2. otherwise the system's default outgoing SIM;
+  3. otherwise the only usable one.
+
+  Only when two SIMs work and none is the default does Telecom ask.
+- **A SIM that cannot call** (IT: «Solo chiamate di emergenza» since 08/11):
+  - its state comes from `TelephonyManager.createForPhoneAccountHandle(h).serviceState` (emergency only / no service / off), or from a disabled account;
+  - it is shown greyed on the keypad with the reason («IT · solo emergenze»);
+  - it is left out of the contact sheet's SIM choice;
+  - the chip never lands on it and `resolve` never picks it;
+  - an emergency number is unaffected: it goes to Telecom, which uses any SIM.
+- **Shizuku** runs as shell, v13.6.0. The shell holds CAPTURE_AUDIO_OUTPUT and CAPTURE_VOICE_COMMUNICATION_OUTPUT, so the recorder route is viable. But Shizuku **stops when USB is plugged or unplugged, and at every reboot**:
+  - the recorder is checked at the call's start (§189.21);
+  - the «Questa chiamata non viene registrata» notification now opens Shizuku;
+  - the recorder card explains starting it with «Debug wireless» (Android 11+, no computer) and the auto-start option where Shizuku offers it.
+- **WhatsApp:** user 0 has `com.whatsapp` and `com.whatsapp.w4b`; user 95 (DUAL_APP) has `com.whatsapp`. This confirms §189.17.
+- **Contacts:** the DAVx⁵ account `at.bitfire.davdroid.address_book` holds 628 contacts and is the default for new contacts (§189.24). Google ×3 and the SIM are offered as well. WhatsApp, Telegram and Signal are read-only sync adapters and are left out of «Salva in».
+
+**Tests:** `SimStateTest` — an emergency-only SIM never picked even when chosen, the chip skips it, default and single SIM explicit, Telecom asks only when two usable SIMs have no default.

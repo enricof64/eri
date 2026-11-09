@@ -264,4 +264,9 @@
     <string name="photo_gallery">Choose from the gallery</string>
     <string name="photo_camera">Take a photo</string>
     <string name="photo_remove">Remove photo</string>
+    <string name="sim_emergency_only">emergency only</string>
+    <string name="sim_no_service">no service</string>
+    <string name="sim_off">off</string>
+    <string name="shizuku_guide">Shizuku is not running: it stops when the phone is plugged into or unplugged from USB, and at every reboot. Open Shizuku and start it with «Wireless debugging» (no computer needed); if your Shizuku version offers it, turn on starting automatically.</string>
+    <string name="shizuku_open">Open Shizuku</string>
 </resources>

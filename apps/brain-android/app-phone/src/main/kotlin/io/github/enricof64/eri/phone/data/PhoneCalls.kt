@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.telecom.PhoneAccountHandle
 import io.github.enricof64.eri.phone.domain.EmergencyNumbers
 import io.github.enricof64.eri.phone.domain.SimUi
+import io.github.enricof64.eri.phone.domain.SimState
 import androidx.core.net.toUri
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
@@ -45,8 +46,20 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
     fun sims(): List<SimUi> {
         if (!provider.has(Manifest.permission.READ_PHONE_STATE)) return emptyList()
         return runCatching {
+            val def = runCatching { telecom.getDefaultOutgoingPhoneAccount(android.telecom.PhoneAccount.SCHEME_TEL)?.id }.getOrNull()
+            val tmBase = app.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
             telecom.callCapablePhoneAccounts.mapIndexed { i, h ->
-                SimUi(h.id, telecom.getPhoneAccount(h)?.label?.toString().orEmpty(), i)
+                val acct = telecom.getPhoneAccount(h)
+                // «Solo chiamate di emergenza» / no service / off, per SIM (§189.25)
+                val state = runCatching {
+                    when (tmBase.createForPhoneAccountHandle(h)?.serviceState?.state) {
+                        android.telephony.ServiceState.STATE_EMERGENCY_ONLY -> SimState.EMERGENCY_ONLY
+                        android.telephony.ServiceState.STATE_OUT_OF_SERVICE -> SimState.NO_SERVICE
+                        android.telephony.ServiceState.STATE_POWER_OFF -> SimState.OFF
+                        else -> SimState.OK
+                    }
+                }.getOrDefault(SimState.OK)
+                SimUi(h.id, acct?.label?.toString().orEmpty(), i, if (acct?.isEnabled == false) SimState.OFF else state, isDefault = h.id == def)
             }
         }.getOrDefault(emptyList())
     }
