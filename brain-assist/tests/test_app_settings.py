@@ -104,15 +104,15 @@ def test_bad_device_id(client, users):
     assert client.put(f"{URL}/devices/short", json={}, headers=A).status_code == 422
 
 
-def test_at_most_ten_devices(client, users, monkeypatch):
+def test_at_most_twenty_four_devices(client, users, monkeypatch):
     import assist.app_settings as mod
     clock = iter(range(1000, 2000))
     monkeypatch.setattr(mod.time, "time", lambda: next(clock))
-    for i in range(12):
+    for i in range(26):
         client.put(f"{URL}/devices/device-{i:04d}", json={"label": str(i)}, headers=A)
     ids = [x["id"] for x in client.get(URL, headers=A).json()["devices"]]
-    assert len(ids) == 10 and "device-0000" not in ids and "device-0001" not in ids
-    assert ids[0] == "device-0011"      # newest first
+    assert len(ids) == 24 and "device-0000" not in ids and "device-0001" not in ids
+    assert ids[0] == "device-0025"      # newest first
 
 
 def test_corrupt_store_falls_back_to_defaults(client, users, tmp_path):

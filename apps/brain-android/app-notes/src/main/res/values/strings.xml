@@ -218,4 +218,16 @@
     <string name="widget_empty">No notes yet</string>
     <string name="widget_no_profile">Open ERI Note to connect a profile</string>
     <string name="widget_new_note">New note</string>
+    <!-- SPEC brain-assist §188.2: «Ricordamelo» -->
+    <string name="remind_me">Remind me</string>
+    <string name="remind_offline">Reminders are set on the server: connect to set one.</string>
+    <string name="remind_body">ERI sends a notification at that time, on the channel chosen for reminders.</string>
+    <string name="remind_in_an_hour">In an hour</string>
+    <string name="remind_this_evening">This evening at 18:00</string>
+    <string name="remind_tomorrow">Tomorrow at 9:00</string>
+    <string name="remind_pick">Pick date and time…</string>
+    <string name="remind_set">Already set</string>
+    <string name="remind_cancel">Cancel</string>
+    <string name="remind_error">Error: %1$s</string>
+    <string name="remind_close">Close</string>
 </resources>

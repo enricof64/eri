@@ -175,6 +175,7 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
                 ProjectTab.CODICE -> ProjectCodeTab(vm, ui, space, pid)
                 ProjectTab.FILE -> ProjectFilesTab(vm, pid, ui.projects.data?.firstOrNull { it.id == pid }?.name.orEmpty())
                 ProjectTab.ARCHITETTURA -> ProjectArchitectureTab(vm, ui, pid)
+                ProjectTab.MAPPE -> ProjectMapsTab(space.id, pid)
                 ProjectTab.NOTE -> ProjectFolderTab(vm, ui, space, pid, "note_folder")
                 ProjectTab.DOCUMENTI -> ProjectFolderTab(vm, ui, space, pid, "nextcloud_folder")
                 ProjectTab.CHAT -> ProjectChats(ui, space, pid)
@@ -192,6 +193,7 @@ private fun projectTabLabel(t: ProjectTab): String = stringResource(
         ProjectTab.CODICE -> R.string.work_ptab_code
         ProjectTab.FILE -> R.string.work_ptab_files
         ProjectTab.ARCHITETTURA -> R.string.work_ptab_architecture
+        ProjectTab.MAPPE -> io.github.enricof64.eri.core.onboarding.R.string.work_project_tab_maps
         ProjectTab.NOTE -> R.string.work_ptab_notes
         ProjectTab.DOCUMENTI -> R.string.work_ptab_docs
         ProjectTab.CHAT -> R.string.work_ptab_chat

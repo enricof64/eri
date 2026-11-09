@@ -114,6 +114,8 @@ os.environ.update({
     "SCHEDULES_STORE": os.path.join(_P9_DIR, "schedules.sqlite"), "SCHEDULES_WORKER": "0",
     # In-chat timers (SPEC §33): temporary store, end loop off (tests call sweep())
     "TIMERS_STORE": os.path.join(_P9_DIR, "timers.sqlite"), "TIMERS_WORKER": "0",
+    # ERI Note reminders (SPEC §188.2): temporary store, loop off (tests call sweep())
+    "NOTE_REMINDERS_STORE": os.path.join(_P9_DIR, "note_reminders.json"), "NOTE_REMINDERS_WORKER": "0",
     # Follow-ups (SPEC §48): temporary store, loop off (tests call tick())
     "FOLLOWUPS_STORE": os.path.join(_P9_DIR, "followups.sqlite"), "FOLLOWUPS_WORKER": "0",
     # Check-ins (ERI Health therapies): temporary store, loop off (tests call sweep())

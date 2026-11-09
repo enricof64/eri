@@ -3,8 +3,8 @@ package io.github.enricof64.eri.ui.work
 /** The five slots of the Lavoro bar: Oggi · Progetti · [ERI orb] · Ticket · Altro. */
 enum class WorkTab { OGGI, PROGETTI, ERI, TICKET, ALTRO }
 
-/** The tabs of a project page (mockup «Lavoro»): Panoramica · Ticket · Codice · Architettura · Note · Documenti · Chat · Membri. */
-enum class ProjectTab { PANORAMICA, TICKET, CODICE, FILE, ARCHITETTURA, NOTE, DOCUMENTI, CHAT, MEMBRI }
+/** The tabs of a project page (mockup «Lavoro»): Panoramica · Ticket · Codice · Architettura · Mappe (SPEC §188.5) · Note · Documenti · Chat · Membri. */
+enum class ProjectTab { PANORAMICA, TICKET, CODICE, FILE, ARCHITETTURA, MAPPE, NOTE, DOCUMENTI, CHAT, MEMBRI }
 
 /** Where the Lavoro shell is: a tab, an open project (and its tab), an open ticket, a personal section. */
 data class WorkState(

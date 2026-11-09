@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.chat.projects
+package io.github.enricof64.eri.shared.work
 
 import io.github.enricof64.eri.shared.model.BrainJson
 import kotlinx.serialization.json.JsonObject
@@ -8,7 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// Fictional data only (SPEC §185: the web's mapsState / mapsChoice, in ERI Chat).
+// Fictional data only (SPEC §185, §188.5: the web's mapsState / mapsChoice, in ERI Chat and ERI Brain).
 class CodeMapsTest {
     private fun j(s: String) = BrainJson.parseToJsonElement(s) as JsonObject
 
@@ -70,16 +70,24 @@ class CodeMapsTest {
         assertFalse(CodeMaps.available(null))
     }
 
-    // SPEC §181.16: the automatic refresh, the «solo locale» override and the budget, as on the web
-    @Test fun autoOverrideAndBudget() {
-        val v = CodeMaps.parse(j("""{"can_generate":true,"can_auto":true,"can_manage":true,
-            "settings":{"initial_model":"local"},
+    @Test fun localOnlyOverride() {
+        val v = CodeMaps.parse(j("""{"available":true,"can_manage":true,"settings":{"initial_model":"local"}}"""))
+        assertTrue(v.canManage)
+        assertTrue(v.localOnly)
+        val w = CodeMaps.parse(j("""{"available":true,"settings":{"initial_model":"auto"}}"""))
+        assertFalse(w.canManage)
+        assertFalse(w.localOnly)
+        assertEquals("""{"initial_model":"local"}""", CodeMaps.settingsBody(true).toString())
+        assertEquals("""{"initial_model":"auto"}""", CodeMaps.settingsBody(false).toString())
+    }
+
+    // SPEC §181.16: the automatic refresh and the budget, as on the web
+    @Test fun autoAndBudget() {
+        val v = CodeMaps.parse(j("""{"can_generate":true,"can_auto":true,
             "auto":{"enabled":true,"model":"cloud","by":"alice","state":{"due_at":1700000000.5,"last_reason":"auto:merge","error":"maps.bad_repo"}},
             "meta":{"commit":"abc","cloud_fallback":"budget.project_over"},
             "budget":{"runs":2,"tokens":221100,"seconds":630,"amount":0,"currency":null,"cloud_blocked":"budget.project_over"}}"""))
         assertTrue(v.canAuto)
-        assertTrue(v.canManage)
-        assertTrue(v.localOnly)
         assertEquals(MapsAuto(true, "cloud", "alice", 1700000000L, "merge", "maps.bad_repo"), v.auto)
         assertEquals("budget.project_over", v.fallback)
         assertEquals(MapsBudget(221100, 2, 630.0, null, "", "budget.project_over"), v.budget)
@@ -95,11 +103,9 @@ class CodeMapsTest {
         assertTrue(paid.paused)
     }
 
-    @Test fun autoAndSettingsBodies() {
+    @Test fun autoBody() {
         assertEquals("""{"auto":false}""", CodeMaps.autoBody(false, true).toString())
         assertEquals("""{"auto":true,"model":"local"}""", CodeMaps.autoBody(true).toString())
         assertEquals("""{"auto":true,"model":"cloud"}""", CodeMaps.autoBody(true, true).toString())
-        assertEquals("""{"initial_model":"local"}""", CodeMaps.localOnlyBody(true).toString())
-        assertEquals("""{"initial_model":"auto"}""", CodeMaps.localOnlyBody(false).toString())
     }
 }

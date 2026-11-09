@@ -29,6 +29,10 @@
     <string name="maps_next_cloud">Con %1$s (cloud) il codice del repository va ad Anthropic.</string>
     <string name="maps_history">Mappe precedenti</string>
     <string name="maps_error_load">Impossibile caricare le mappe: %1$s</string>
+    <string name="maps_local_only">Solo locale per questo progetto</string>
+    <string name="maps_local_only_body">Mai un modello cloud, chiunque generi la mappa: il codice non lascia il server.</string>
+    <string name="maps_local_only_set">Per questo progetto un amministratore ha scelto solo il modello locale.</string>
+    <string name="maps_close">Chiudi</string>
     <string name="maps_auto_title">Aggiornamento automatico</string>
     <string name="maps_auto_toggle">Aggiorna la mappa da sola quando il lavoro arriva sul ramo principale</string>
     <string name="maps_auto_cloud">Con Claude Haiku (cloud): il codice del repository va ad Anthropic a ogni aggiornamento</string>
@@ -42,7 +46,6 @@
     <string name="maps_auto_last_weekly">L’ultimo aggiornamento è partito dal controllo settimanale.</string>
     <string name="maps_auto_last_first">La prima mappa è partita da sola, di notte.</string>
     <string name="maps_auto_error">Controllo automatico non riuscito (%1$s).</string>
-    <string name="maps_force_local">Solo modello locale per questo progetto (niente codice al cloud)</string>
     <string name="maps_budget_month">Mappe di questo mese, sul budget del progetto: %1$s.</string>
     <string name="maps_budget_runs">esecuzioni: %1$d</string>
     <string name="maps_budget_tokens">%1$s token</string>

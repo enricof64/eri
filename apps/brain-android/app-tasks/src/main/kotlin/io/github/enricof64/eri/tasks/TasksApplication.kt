@@ -59,6 +59,18 @@ class TasksContainer(private val context: Context) {
     /** SPEC brain-assist §182.5: the apps' theme synced with the server (edited on the web too). */
     val appSettings = io.github.enricof64.eri.appsettings.AppSettingsMirror(
         context, profiles, http, scope, listOf(io.github.enricof64.eri.appsettings.ThemeBinding(context)),
+        // SPEC brain-assist §188.4: what only this phone decides in ERI Task, listed read-only on the web
+        report = {
+            deviceId to io.github.enricof64.eri.shared.appsettings.DeviceSettingsReport(
+                label = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim().take(60),
+                app = "tasks",
+                local = mapOf(
+                    "push_enabled" to kotlinx.serialization.json.JsonPrimitive(io.github.enricof64.eri.tasks.push.TasksPushManager.state.value.enabled),
+                    "notifications_allowed" to kotlinx.serialization.json.JsonPrimitive(io.github.enricof64.eri.core.push.AppNotifications.canNotify(context)),
+                    "exact_alarms" to kotlinx.serialization.json.JsonPrimitive(io.github.enricof64.eri.tasks.reminders.ReminderScheduler.canExact(context)),
+                ),
+            )
+        },
     )
     private var sideEffects: Job? = null
 

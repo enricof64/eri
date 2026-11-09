@@ -208,6 +208,9 @@ fun SettingsScreen(
 
             NotificationsSection()
 
+            // SPEC brain-assist §188.1: the person's notification channels, the same as on the web
+            io.github.enricof64.eri.ui.prefs.NotifyPrefsCard(app.profiles, app.http)
+
             SectionCard(title = stringResource(R.string.reminders_settings), icon = Icons.Rounded.Alarm, accent = BrainColors.Amber) {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
