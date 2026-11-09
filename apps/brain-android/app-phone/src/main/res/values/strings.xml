@@ -313,4 +313,26 @@
     <string name="meter_why_starting">Real voices: starting…</string>
     <string name="meter_why_failed">Real voices: the phone gave no call audio</string>
     <string name="edit">Edit</string>
+    <!-- p2.9 contact page (SPEC §189.33) -->
+    <string name="sec_phone">Phone</string>
+    <string name="sec_linked">Linked apps</string>
+    <string name="sec_email">E-mail</string>
+    <string name="sec_address">Addresses</string>
+    <string name="sec_dates">Important dates</string>
+    <string name="sec_work">Work</string>
+    <string name="sec_web">Websites</string>
+    <string name="sec_relations">Relations</string>
+    <string name="sec_groups">Groups</string>
+    <string name="sec_notes">Notes</string>
+    <string name="sec_accounts">Saved in</string>
+    <string name="sms">SMS</string>
+    <string name="email">E-mail</string>
+    <string name="map">Map</string>
+    <string name="open">Open</string>
+    <string name="whatsapp_clone_row">WhatsApp 2 (Dual Messenger)</string>
+    <string name="whatsapp_clone_hint">Chat only, with Shizuku; Android does not show its contacts here</string>
+    <string name="star">Add to favourites</string>
+    <string name="unstar">Remove from favourites</string>
+    <string name="share_contact">Share contact</string>
+    <string name="video_failed">The video call could not start</string>
 </resources>

@@ -287,7 +287,7 @@ private fun TypePicker(types: Map<Int, String>, row: DataRow, onPick: (DataRow) 
 }
 
 @Composable
-private fun typeLabel(key: String): String = stringResource(when (key) {
+internal fun typeLabel(key: String): String = stringResource(when (key) {
     "mobile" -> R.string.label_mobile
     "home" -> R.string.label_home
     "work" -> R.string.label_work
@@ -308,7 +308,7 @@ private fun typeLabel(key: String): String = stringResource(when (key) {
 })
 
 @Composable
-private fun accountName(a: ContactAccount?): String {
+internal fun accountName(a: ContactAccount?): String {
     val local = stringResource(R.string.account_local)
     return a?.let { ContactAccounts.label(it) }?.takeIf { it != "local" } ?: local
 }

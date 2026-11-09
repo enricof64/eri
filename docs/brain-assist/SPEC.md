@@ -18901,3 +18901,29 @@ A long press still opens the pill, and the entry still grows out of the call but
   - the sheet is offered once;
   - raw Brain text is cleaned, and the server brief is preferred.
 - `test_caller_brief.py`: cleaning, relative dates, three clean lines, empty data, cut on a word.
+
+### 189.33 p2.9: the whole contact on the contact page, linked apps, the SIM segment (2026-11-09, branch `feat/phone-p29`)
+
+The owner compared our «Mamma» sheet with Samsung's contact detail: ours was too thin.
+
+- **Every field of the aggregated contact.** `ContactReader.read` reads the data rows of ALL its raw contacts (Google, DAVx⁵, WhatsApp, SIM…), the favourite flag, the photo, the group titles and the accounts. `ContactViews.from` (pure, tested) turns them into sections:
+  - numbers with label (custom labels too), each with call / SMS / video call (Telecom, `EXTRA_START_CALL_WITH_VIDEO_STATE`); the same number from several accounts is shown once;
+  - e-mail (compose), addresses (maps), important dates (birthday, anniversary…);
+  - work (title · department · company), websites, relations, groups, notes;
+  - «Salvato in» (the accounts of origin).
+
+  Empty sections are hidden. The header keeps the photo in the halo, with nickname and work under the name.
+- **Linked apps** (like Samsung's connected profiles). They come from the WhatsApp sync adapters' data rows:
+  - one row per variant where the contact is registered: `vnd.com.whatsapp.{profile, voip.call, video.call}` and the same with `.w4b`;
+  - «WhatsApp» / «WhatsApp Business» with Messaggio · Chiamata · Videochiamata, each opening that exact app on that row (VIEW on the row URI with its mimetype and package), only the actions whose row exists;
+  - no row for an app where the contact is not registered.
+- **The Dual Messenger clone (decision).** Its contacts live in Android user 95, invisible to user 0's provider. A «WhatsApp 2» row is shown only when a clone exists AND the contact is on main WhatsApp (most often the same number). It offers chat only: Shizuku opens wa.me in user 95 (§189.17), else the clone's main screen. A call needs its row, which ERI cannot see.
+- **Page actions.** Preferiti on/off (`Contacts.STARRED`), «Condividi contatto» (the system's vCard of the lookup key: every account's data), Modifica / Elimina / Blocca as before. «Cosa sa ERI» shows the clean brief (§189.32), never raw Brain text.
+- **The SIM segment followed the tap only after reopening.** The sheet read `SimStore.simFor` once. It now observes `SimStore.choices`, so the segment changes at once. «Chiama con» was already observed (`ChannelStore.choices`).
+
+**Tests.** `ContactViewTest`, with an invented contact:
+- each field once with its label (custom label, birthday, work, composed address, groups, accounts);
+- the Google and WhatsApp copies of a number shown once;
+- linked apps only where registered, with their exact rows;
+- Business with chat only;
+- the clone row only next to main WhatsApp.

@@ -317,4 +317,26 @@
     <string name="meter_why_starting">Voci vere: avvio…</string>
     <string name="meter_why_failed">Voci vere: il telefono non ha dato l\'audio della chiamata</string>
     <string name="edit">Modifica</string>
+    <!-- p2.9 contact page (SPEC §189.33) -->
+    <string name="sec_phone">Telefono</string>
+    <string name="sec_linked">App collegate</string>
+    <string name="sec_email">E-mail</string>
+    <string name="sec_address">Indirizzi</string>
+    <string name="sec_dates">Date importanti</string>
+    <string name="sec_work">Lavoro</string>
+    <string name="sec_web">Siti web</string>
+    <string name="sec_relations">Relazioni</string>
+    <string name="sec_groups">Gruppi</string>
+    <string name="sec_notes">Note</string>
+    <string name="sec_accounts">Salvato in</string>
+    <string name="sms">SMS</string>
+    <string name="email">E-mail</string>
+    <string name="map">Mappa</string>
+    <string name="open">Apri</string>
+    <string name="whatsapp_clone_row">WhatsApp 2 (Dual Messenger)</string>
+    <string name="whatsapp_clone_hint">Solo chat, con Shizuku; Android non mostra qui i suoi contatti</string>
+    <string name="star">Aggiungi ai preferiti</string>
+    <string name="unstar">Togli dai preferiti</string>
+    <string name="share_contact">Condividi contatto</string>
+    <string name="video_failed">Impossibile avviare la videochiamata</string>
 </resources>

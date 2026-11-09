@@ -84,3 +84,53 @@ class P29Test {
         assertEquals(listOf("Sentiti un mese fa: la caldaia"), BriefText.lines(server))
     }
 }
+
+/** p2.9 (SPEC §189.33): the contact page's data. Invented contact, no real data. */
+class ContactViewTest {
+    private val wa = "vnd.android.cursor.item/vnd.com.whatsapp"
+    private fun row(id: Long, mime: String, acc: String?, vararg kv: Pair<String, String>) =
+        io.github.enricof64.eri.phone.domain.RawRow(id, mime, kv.toMap(), acc)
+
+    private val rows = listOf(
+        row(1, io.github.enricof64.eri.phone.domain.Mime.PHONE, "com.google", "data1" to "+1 555 0100", "data2" to "2"),
+        row(2, io.github.enricof64.eri.phone.domain.Mime.PHONE, "com.whatsapp", "data1" to "+15550100", "data2" to "2"),
+        row(3, io.github.enricof64.eri.phone.domain.Mime.PHONE, "com.google", "data1" to "+1 555 0199", "data2" to "0", "data3" to "Studio"),
+        row(4, io.github.enricof64.eri.phone.domain.Mime.EMAIL, "com.google", "data1" to "anna@example.org", "data2" to "1"),
+        row(5, io.github.enricof64.eri.phone.domain.Mime.EVENT, "com.google", "data1" to "--03-14", "data2" to "3"),
+        row(6, io.github.enricof64.eri.phone.domain.Mime.ORG, "com.google", "data1" to "Example Srl", "data4" to "Architetta"),
+        row(7, io.github.enricof64.eri.phone.domain.Mime.POSTAL, "com.google", "data4" to "Via Esempio 1", "data7" to "Torino"),
+        row(8, io.github.enricof64.eri.phone.domain.Mime.GROUP, "com.google", "data1" to "12"),
+        row(9, "$wa.profile", "com.whatsapp", "data3" to "Messaggio"),
+        row(10, "$wa.voip.call", "com.whatsapp"),
+        row(11, "$wa.video.call", "com.whatsapp"),
+        row(12, "vnd.android.cursor.item/vnd.com.whatsapp.w4b.profile", "com.whatsapp.w4b"),
+    )
+
+    @Test fun everyFieldOnceWithItsLabel() {
+        val v = io.github.enricof64.eri.phone.domain.ContactViews.from(1, "k", "Anna Example", rows,
+            listOf("com.google" to "a@example.org", "com.whatsapp" to "WhatsApp"), mapOf("12" to "Famiglia"))
+        assertEquals(2, v.phones.size)                       // Google + WhatsApp copy of the same number = one
+        assertEquals("mobile", v.phones[0].typeKey)
+        assertEquals("Studio", v.phones[1].customLabel)
+        assertEquals("birthday", v.events.single().typeKey)
+        assertEquals("Architetta", v.jobTitle); assertEquals("Example Srl", v.company)
+        assertEquals("Via Esempio 1, Torino", v.addresses.single().value)
+        assertEquals(listOf("Famiglia"), v.groups)
+        assertEquals(listOf("Google · a@example.org", "WhatsApp"), v.accounts)
+    }
+
+    @Test fun linkedAppsOnlyWhereRegistered() {
+        val v = io.github.enricof64.eri.phone.domain.ContactViews.from(1, "k", "Anna", rows, emptyList())
+        assertEquals(listOf("com.whatsapp", "com.whatsapp.w4b"), v.linked.map { it.packageName })
+        val main = v.linked[0]
+        assertEquals(9L, main.messageRow); assertEquals(10L, main.voiceRow); assertEquals(11L, main.videoRow)
+        val business = v.linked[1]
+        assertEquals(12L, business.messageRow); assertEquals(null, business.voiceRow)
+        // no WhatsApp rows → no linked apps, and no clone row either
+        val none = io.github.enricof64.eri.phone.domain.ContactViews.from(1, "k", "B", rows.take(8), emptyList(), cloneAvailable = true)
+        assertTrue(none.linked.isEmpty())
+        // the clone only next to a main-WhatsApp registration
+        val clone = io.github.enricof64.eri.phone.domain.ContactViews.from(1, "k", "Anna", rows, emptyList(), cloneAvailable = true)
+        assertEquals(io.github.enricof64.eri.phone.domain.LinkedApp.CLONE, clone.linked.last().packageName)
+    }
+}

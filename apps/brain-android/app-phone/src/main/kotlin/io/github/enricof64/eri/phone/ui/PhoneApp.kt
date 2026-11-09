@@ -111,6 +111,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val ctx = LocalContext.current
     val ui by vm.ui.collectAsStateWithLifecycle()
     val choices by vm.channels.collectAsStateWithLifecycle()
+    val simChoices by app.sims.choices.collectAsStateWithLifecycle()
     val hits by vm.hits.collectAsStateWithLifecycle()
     val sims by vm.sims.collectAsStateWithLifecycle()
     val isDefault by vm.isDefault.collectAsStateWithLifecycle()
@@ -338,6 +339,11 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
 
     open?.let { ct ->
         LaunchedEffect(ct.id) { ct.numbers.firstOrNull()?.let { vm.brainFor(it) } }
+        // §189.33: every field of the aggregated contact; reloaded after a favourite change
+        var viewTick by remember(ct.id) { mutableStateOf(0) }
+        val view by androidx.compose.runtime.produceState<io.github.enricof64.eri.phone.domain.ContactView?>(null, ct.id, viewTick) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.contactReader.read(ct.id) }
+        }
         ContactSheet(
             contact = ct, channel = ChannelChoices.channelFor(choices, ct.numbers), installed = installed,
             brain = vm.brainOf(ct.numbers.first()), connected = ui.connected,
@@ -345,7 +351,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onCall = { n, ch -> open = null; call(n, ct.name, ch, ct.numbers) },
             onPreview = { open = null; preview = ct.name to ct.numbers.first() },
             onDismiss = { open = null },
-            sims = sims, sim = vm.simFor(ct.numbers), onSim = { vm.setSim(ct.numbers, it) },
+            // §189.33: observed, so the segment follows the tap at once
+            sims = sims, sim = simChoices.let { vm.simFor(ct.numbers) }, onSim = { vm.setSim(ct.numbers, it) },
             onAddContact = if (ct.id < 0) ({ open = null; addContact(ct.numbers.first()) }) else null,
             onPill = { pill(ct.numbers.first()) },
             hasClone = hasClone,
@@ -358,6 +365,12 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onBlock = { b -> setBlocked(ct.numbers.first(), b) },
             alwaysRecord = if (app.recorder.enabled) autoChosen.let { app.autoRecord.isChosen(ct.numbers) } else null,
             onAlwaysRecord = { on -> app.autoRecord.setChosen(ct.numbers, on) },
+            view = view,
+            onVideo = { n -> if (!app.calls.video(n, vm.simFor(ct.numbers))) Toast.makeText(ctx, R.string.video_failed, Toast.LENGTH_SHORT).show() },
+            onLinked = { a, row -> app.contactReader.linkedIntent(a, row)?.let { runCatching { ctx.startActivity(it) } } },
+            onCloneChat = { open = null; call(ct.numbers.first(), ct.name, CallChannel.WHATSAPP_CLONE, ct.numbers) },
+            onStar = if (ct.id >= 0) ({ on -> if (app.contactReader.setStarred(ct.id, on)) { viewTick++; vm.reload() } }) else null,
+            onShare = view?.let { v -> { app.contactReader.shareIntent(v)?.let { runCatching { ctx.startActivity(it) } }; Unit } },
         )
     }
     ui.afterCall?.let { p ->

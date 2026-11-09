@@ -1,6 +1,9 @@
 package io.github.enricof64.eri.phone.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.ui.draw.clip
@@ -105,6 +108,13 @@ fun ContactSheet(
     /** «Registra sempre» for this contact (auto-recording rule «chosen»): null = recorder off. */
     alwaysRecord: Boolean? = null,
     onAlwaysRecord: (Boolean) -> Unit = {},
+    /** §189.33: every address-book field of the aggregated contact (null = still loading / not a contact). */
+    view: io.github.enricof64.eri.phone.domain.ContactView? = null,
+    onVideo: (String) -> Unit = {},
+    onLinked: (io.github.enricof64.eri.phone.domain.LinkedApp, Long) -> Unit = { _, _ -> },
+    onCloneChat: () -> Unit = {},
+    onStar: ((Boolean) -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -114,6 +124,8 @@ fun ContactSheet(
             ContactAvatar(contact.name, 84.dp, photoUri = contact.photoUri, halo = true, originKey = contact.name)
             Spacer(Modifier.height(10.dp))
             Text(contact.name, style = BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            view?.let { v -> listOfNotNull(v.nickname, listOfNotNull(v.jobTitle, v.company).joinToString(" · ").takeIf { it.isNotEmpty() })
+                .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, style = BrainType.meta, color = c.t3) } }
             brain?.contact?.relation?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.meta, color = c.t3) }
             Spacer(Modifier.height(18.dp))
             val main = contact.numbers.first()
@@ -170,10 +182,24 @@ fun ContactSheet(
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            contact.numbers.forEach { n ->
+            // §189.33: the whole contact, section by section; the plain numbers while it loads
+            if (view != null) ContactSections(view, onCall = { n -> onCall(n, CallChannel.CELLULAR) }, onVideo = onVideo,
+                onLinked = onLinked, onCloneChat = onCloneChat)
+            else contact.numbers.forEach { n ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(n, style = BrainType.mono.copy(fontSize = BrainType.body.fontSize), color = c.t1, modifier = Modifier.weight(1f))
                     BrainButton(stringResource(R.string.call), { onCall(n, channel) }, filled = false, height = 34.dp)
+                }
+            }
+            if (onStar != null || onShare != null) {
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    onStar?.let { star ->
+                        val on = view?.starred ?: contact.starred
+                        BrainButton(stringResource(if (on) R.string.unstar else R.string.star), { star(!on) }, filled = false,
+                            icon = if (on) Icons.Rounded.Star else Icons.Rounded.StarBorder, modifier = Modifier.weight(1f))
+                    }
+                    onShare?.let { BrainButton(stringResource(R.string.share_contact), it, filled = false, icon = Icons.Rounded.Share, modifier = Modifier.weight(1f)) }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -202,16 +228,12 @@ fun BrainBrief(info: CallerInfo?, connected: Boolean) {
             info == null -> Text(stringResource(R.string.brain_loading), style = BrainType.bodySmall, color = c.t3)
             ct == null -> Text(stringResource(R.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
             else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ct.lastTalk?.let { lt ->
-                    Text(stringResource(R.string.brain_last_talk, lt.date.orEmpty(), lt.text.orEmpty().take(160)),
-                        style = BrainType.bodySmall, color = c.t2)
-                }
+                // §189.32: the clean brief, never raw Brain text
+                val lines = io.github.enricof64.eri.phone.domain.BriefText.lines(ct)
+                if (lines.isEmpty()) Text(stringResource(R.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
+                lines.forEach { Text(it, style = BrainType.bodySmall, color = c.t2) }
                 ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
                     Text(pluralStringResource(R.plurals.brain_birthday, it, it), style = BrainType.bodySmall, color = c.amber)
-                }
-                ct.openTasks.take(3).forEach { t -> Text("• " + t.title, style = BrainType.bodySmall, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                ct.notes.firstOrNull()?.let { n ->
-                    Text(n.body.orEmpty().replace(Regex("<[^>]+>"), "").trim().take(160), style = BrainType.meta, color = c.t3, maxLines = 3)
                 }
             }
         }
