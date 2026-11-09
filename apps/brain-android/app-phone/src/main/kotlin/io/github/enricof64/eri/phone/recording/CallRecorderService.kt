@@ -16,6 +16,7 @@ import android.os.Process
 import android.util.Log
 import io.github.enricof64.eri.phone.domain.AudioLevel
 import io.github.enricof64.eri.phone.domain.CaptureMode
+import io.github.enricof64.eri.phone.domain.ShellChat
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
@@ -103,6 +104,14 @@ class CallRecorderService(context: Context) : ICallRecorder.Stub() {
         running = false
         worker?.join(3_000)
         worker = null
+    }
+
+    override fun openChatInUser(uri: String, pkg: String, userId: Int): Int {
+        if (!ShellChat.allowed(uri, pkg, userId)) return -1
+        return runCatching {
+            val p = ProcessBuilder(ShellChat.command(uri, pkg, userId)).redirectErrorStream(true).start()
+            if (p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) p.exitValue() else { p.destroy(); -1 }
+        }.getOrDefault(-1)
     }
 
     override fun destroy() {

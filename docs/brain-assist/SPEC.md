@@ -18445,3 +18445,42 @@ Researched on 09/11:
 **Tests (round 2).**
 - Android: `CallModelTest` (Telecom constants, primary/waiting/background, actions incl. emergency, speaker button, SIM picker, emergency list) and `KeypadSpeedTest` (search budget, same results, paste, emergency via Telecom as default, SIM carried, group ids for delete).
 - brain-assist: `tests/test_call_lookup.py` (off by default, contacts never searched, spam verdict + cache, bad number, pure classifier) and `phone_spam_lookup` in `test_app_settings.py`.
+
+### 189.17 Round 3 (2026-11-09, branch `feat/eri-dialer-r3`): layout, Recenti, three WhatsApps
+
+- **Keypad:** the number is always at the top. Below it are the Brain's line and the chips. Below those is a compact, scrollable suggestions list (≤ 3 rows, «N contatti ▾» collapses it), then the keys. Before this, the suggestions pushed the number off-screen while typing.
+- **Recenti:**
+  - «Cancella tutto» asks for confirmation.
+  - Swipe left on a row = iPhone-style delete: the red «Elimina» shows under the row, then a snackbar with «Annulla». The row is hidden at once and really deleted only when the snackbar goes away, since the call log has no undo of its own.
+- **Three WhatsApps.** The owner has WhatsApp, a **Samsung Dual Messenger copy** (badge, Android user 95) and WhatsApp Business. The system chooser for wa.me links offers only the first and the last. New channel **`whatsapp_clone`** («WhatsApp 2»; server validation updated):
+  - **Detection:** `LauncherApps.getProfiles()` and the `com.whatsapp` activities of the other profile — the API launchers use to show the badged icon.
+  - **With Shizuku:** the shell service (the recorder's UserService) runs `am start --user <id> -a VIEW -d https://wa.me/<digits> -p com.whatsapp`. The shell may start activities in other users. The command is an argument list and `ShellChat` accepts only a wa.me link, only the two WhatsApp packages, only a user id in 1..999.
+  - **Without Shizuku:** `LauncherApps.startMainActivity` opens the clone on its chat list. There is no public way to reach its chat directly.
+  - **No clone on this phone:** the chooser, else the network.
+  - **«Chiama con» options:** Rete · WhatsApp · WhatsApp 2 · Business · Chiedi. Calls inside the clone, as opposed to its chat, are not reachable: its contact rows live in user 95's contacts provider.
+
+### 189.18 The in-app contact editor
+
+«Aggiungi ai contatti» and «Modifica» no longer hand off to other apps (the chooser showed «App Manager / NovaDial / Rubrica»).
+
+- **The editor:** name, numbers with labels (cellulare, casa, lavoro, altro), e-mails, company and notes. No photo yet: the Contacts app still sets it.
+- **Writing:** directly to ContactsContract with `ContentProviderOperation`s. `ContactDiff` (pure, tested) computes the row-by-row inserts, updates and deletes against the loaded raw contact.
+- **Account for a new contact:** picked when several exist. Offered are the accounts that already hold contacts **and** whose sync adapter uploads contacts (`ContentResolver.getSyncAdapterTypes()`: Google, DAVx⁵ for Nextcloud…). The phone's local account comes first. Read-only publishers (WhatsApp, Telegram…) are left out.
+- **Raw contact to edit:** the first one that WhatsApp & co. did not write.
+- **Delete:** with a confirmation saying it also goes from the synced account.
+- **Permission:** WRITE_CONTACTS is asked on first save or delete.
+
+### 189.19 The caller card in the call screens
+
+A compact card under the name: relation, «l'ultima volta», birthday soon, number of open tasks. Tap to expand it to the last talk, up to three open tasks and the latest note. It is the same `/v1/app/caller` data as ERI Brain's overlay. Where it appears:
+- the P1 live companion, for calls placed from ERI;
+- the preview;
+- the P2 in-call and incoming screens.
+
+For an unknown number, the online lookup line (§189.15) takes its place.
+
+**Keypad in a call:** it now replaces the orb, the waves and the controls with a sheet that sizes its keys to the space, plus «Nascondi». It used to slide under the waves and cut the 4–6 row.
+
+**Tests (round 3).**
+- Android `Round3Test`: clone plan and fallbacks, `ShellChat` refusals (injection, foreign host, other package, user 0), new-contact inserts, row-by-row edit diff, unchanged = no writes, writable accounts and labels.
+- brain-assist `whatsapp_clone` in `test_app_settings.py`.

@@ -41,6 +41,11 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -110,6 +115,7 @@ fun channelShort(ch: CallChannel): Int = when (ch) {
     CallChannel.WHATSAPP -> R.string.channel_wa
     CallChannel.WHATSAPP_BUSINESS -> R.string.channel_wa_business
     CallChannel.WHATSAPP_ASK -> R.string.channel_wa_ask
+    CallChannel.WHATSAPP_CLONE -> R.string.channel_wa_clone
 }
 
 @Composable
@@ -133,12 +139,17 @@ fun RecentsScreen(
     onDelete: (List<Long>) -> Unit = {},
     onAddContact: (String) -> Unit = {},
     verdictOf: (String) -> String? = { null },
+    /** Rows swiped away and waiting for the undo snackbar to go. */
+    hidden: Set<Long> = emptySet(),
+    onSwipeDelete: (List<Long>) -> Unit = {},
     now: Long = System.currentTimeMillis(),
 ) {
     if (!granted) return PermissionEmpty(stringResource(R.string.perm_call_log), onGrant)
     val c = BrainTheme.colors
     var missedOnly by remember { mutableStateOf(false) }
-    val groups = remember(calls, missedOnly) { Recents.group(if (missedOnly) calls.filter { it.kind == RecentKind.MISSED } else calls) }
+    val groups = remember(calls, missedOnly, hidden) {
+        Recents.group((if (missedOnly) calls.filter { it.kind == RecentKind.MISSED } else calls).filter { it.id !in hidden })
+    }
     val timeFmt = remember { DateFormat.getTimeInstance(DateFormat.SHORT) }
     val dateFmt = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 140.dp)) {
@@ -168,7 +179,19 @@ fun RecentsScreen(
                 val missed = g.first.kind == RecentKind.MISSED || g.first.kind == RecentKind.REJECTED
                 var menu by remember { mutableStateOf(false) }
                 val verdict = if (g.first.name == null) verdictOf(g.first.number) else null
-                Box {
+                val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+                    if (v == SwipeToDismissBoxValue.EndToStart) { onSwipeDelete(g.ids); true } else false
+                })
+                SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, backgroundContent = {
+                    // iPhone-style: red behind the row, «Elimina» on the right
+                    Row(Modifier.fillMaxSize().background(c.rose).padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.DeleteOutline, null, tint = c.bg)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.delete_call), style = BrainType.label, color = c.bg)
+                    }
+                }) {
+                Box(Modifier.background(c.bg)) {
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.delete_call)) }, onClick = { menu = false; onDelete(g.ids) })
                     if (g.first.name == null) DropdownMenuItem(text = { Text(stringResource(R.string.add_contact)) },
@@ -199,6 +222,7 @@ fun RecentsScreen(
                     Box(Modifier.size(40.dp).clip(CircleShape).clickable { onOpen(g.first) }, contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.Info, stringResource(R.string.details), tint = c.t2, modifier = Modifier.size(22.dp))
                     }
+                }
                 }
                 }
             }

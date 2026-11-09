@@ -150,7 +150,7 @@ def test_stored_value_of_a_new_field_validated_on_read(client, users, tmp_path):
 
 def test_phone_contact_channels(client, users):
     """§189: ERI Telefono's per-contact channel, keyed by the number's last 9 digits."""
-    body = {"phone_contact_channels": {"612345678": "whatsapp_business", "311234567": "whatsapp"}}
+    body = {"phone_contact_channels": {"612345678": "whatsapp_business", "311234567": "whatsapp", "399980001": "whatsapp_clone"}}
     d = client.put(URL, json=body, headers=A).json()
     assert d["settings"]["phone_contact_channels"] == body["phone_contact_channels"]
     assert "phone_contact_channels" in d["stored"]

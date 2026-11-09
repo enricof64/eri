@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <!-- the address book and the call log, read on the phone only -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- the in-app contact editor (SPEC §189.18): asked the first time it saves or deletes -->
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <!-- «Elimina» / «Cancella tutto» in Recenti: asked only when used (hard-restricted, see SPEC §189.9) -->
     <uses-permission android:name="android.permission.WRITE_CALL_LOG" />

@@ -53,6 +53,7 @@ class PhoneContainer(context: Context) {
     val provider = PhoneProvider(context)
     val calls = PhoneCalls(context, provider)
     val channels = ChannelStore(context)
+    val contactsWriter = io.github.enricof64.eri.phone.data.ContactsWriter(context)
     val callWatch = CallWatch(context)
     val sims = SimStore(context)
     val spam = SpamPrefs(context)
@@ -60,7 +61,7 @@ class PhoneContainer(context: Context) {
     /** One-line results for whichever screen is open (keys of PhoneViewModel's messages). */
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** §189.8, experimental: off until the person turns it on and Shizuku allows it. */
-    val recorder = CallRecorderClient(context)
+    val recorder = CallRecorderClient(context).also { calls.shell = it }
 
     /** SPEC §182: theme + `phone_contact_channels`, the same mirror as ERI Chat/Note/Task. */
     val appSettings = AppSettingsMirror(context, profiles, http, scope, listOf(ThemeBinding(context), channels.binding, spam.binding))

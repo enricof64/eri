@@ -176,7 +176,9 @@ fun CallScreen(
         Spacer(Modifier.height(14.dp))
         Text(p.title, style = BrainType.display, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
         if (p.name != null) Text(p.number, style = BrainType.mono, color = c.t3)
-        knowledge(brain, lookup, p.emergency)?.let { line ->
+        // the Brain's caller card (compact, tap to expand); for an unknown number the online lookup
+        if (brain?.contact != null && !p.emergency) CallerCardCompact(brain, Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
+        else knowledge(brain, lookup, p.emergency)?.let { line ->
             Text(line, style = BrainType.bodySmall, color = if (lookup?.verdict?.contains("spam") == true) c.rose else c.t2,
                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp))
         }
@@ -190,9 +192,16 @@ fun CallScreen(
             },
             style = BrainType.label, color = if (phase == CallPhase.HOLD) c.amber else c.t2,
         )
+        // the keypad replaces orb, waves and controls; «Nascondi» brings them back
+        if (keypad && phase != CallPhase.INCOMING) {
+            KeypadSheet(dtmf, { k -> dtmf += k; actions.dtmf(p.id, k) }, { keypad = false }, Modifier.weight(1f).fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+            RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
+            Spacer(Modifier.height(24.dp))
+            return@Column
+        }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (keypad) InCallPad(dtmf) { k -> dtmf += k; actions.dtmf(p.id, k) }
-            else Box(Modifier.clip(CircleShape).combinedOrb(onLong = { actions.pill(p.number) })) {
+            Box(Modifier.clip(CircleShape).combinedOrb(onLong = { actions.pill(p.number) })) {
                 VoiceOrb(visuals, size = 240.dp, style = OrbStyle.VoiceMode)
             }
         }

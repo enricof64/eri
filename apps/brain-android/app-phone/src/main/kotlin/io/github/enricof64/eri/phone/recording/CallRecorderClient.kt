@@ -93,6 +93,25 @@ class CallRecorderClient(context: Context) {
         }.getOrDefault(if (enabled) RecorderAvailability.NO_SHIZUKU else RecorderAvailability.OFF)
     }
 
+    /** Shizuku up and allowing ERI, whatever the recording switch says (the clone's chat needs only this). */
+    fun shellReady(): Boolean = runCatching {
+        Shizuku.pingBinder() && !Shizuku.isPreV11() && Shizuku.getVersion() >= 11 &&
+            Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
+
+    /** Opens a wa.me chat in another Android user through the shell service; [done] gets true on success. */
+    fun openChatInUser(uri: String, pkg: String, userId: Int, done: (Boolean) -> Unit) {
+        if (!shellReady()) return done(false)
+        val go = {
+            val ok = runCatching { service?.openChatInUser(uri, pkg, userId) == 0 }.getOrDefault(false)
+            done(ok)
+        }
+        if (service != null) go() else {
+            pendingStart = go
+            runCatching { Shizuku.bindUserService(args, connection) }.onFailure { pendingStart = null; done(false) }
+        }
+    }
+
     fun requestPermission() {
         runCatching { Shizuku.requestPermission(REQUEST) }
     }

@@ -1,7 +1,6 @@
 package io.github.enricof64.eri.phone.ui
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -36,6 +35,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import io.github.enricof64.eri.phone.domain.ContactAccount
+import io.github.enricof64.eri.phone.domain.ContactDraft
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -114,6 +121,18 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var callLogHelp by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var installed by remember { mutableStateOf(vm.installedWhatsApps()) }
+    var hasClone by remember { mutableStateOf(false) }
+    // contact editor (§189.18): (the loaded contact or a blank one, its contact id)
+    var editing by remember { mutableStateOf<Pair<ContactDraft, Long?>?>(null) }
+    var accounts by remember { mutableStateOf(emptyList<ContactAccount>()) }
+    var pendingSave by remember { mutableStateOf<ContactDraft?>(null) }
+    var confirmDeleteContact by remember { mutableStateOf<PhoneContact?>(null) }
+    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
+    var confirmClearAll by remember { mutableStateOf(false) }
+    // swipe-to-delete with undo: rows hidden now, deleted when the snackbar goes away
+    var hidden by remember { mutableStateOf(emptySet<Long>()) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(PERMISSIONS.associateWith { app.provider.has(it) }) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = PERMISSIONS.associateWith { p -> app.provider.has(p) }
@@ -128,9 +147,26 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         if (app.provider.has(Manifest.permission.WRITE_CALL_LOG)) { if (!run()) callLogHelp = true }
         else { pendingDelete = run; askWrite.launch(Manifest.permission.WRITE_CALL_LOG) }
     }
+    val writer = app.contactsWriter
+    val saveFailed = stringResource(R.string.contact_save_failed)
+    val writeDenied = stringResource(R.string.contact_write_denied)
+    val callDeleted = stringResource(R.string.call_deleted)
+    val undoLabel = stringResource(R.string.undo)
+    fun saveContact(d: ContactDraft) {
+        val before = editing?.first?.takeIf { it.rawId != null }
+        val ok = writer.save(before, d)
+        if (ok) { editing = null; vm.reload() } else Toast.makeText(ctx, saveFailed, Toast.LENGTH_SHORT).show()
+    }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val d = pendingSave; pendingSave = null
+        val del = pendingDeleteId; pendingDeleteId = null
+        if (ok && del != null && writer.delete(del)) vm.reload()
+        if (ok && d != null) saveContact(d) else if (!ok) Toast.makeText(ctx, writeDenied, Toast.LENGTH_LONG).show()
+    }
     LaunchedEffect(Unit) { if (granted.values.any { !it }) ask.launch(PERMISSIONS) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         installed = vm.installedWhatsApps()
+        hasClone = io.github.enricof64.eri.phone.data.WhatsAppClone.find(ctx) != null
         granted = PERMISSIONS.associateWith { app.provider.has(it) }
         vm.onResume()
     }
@@ -147,7 +183,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         val i = EriPill.intent(ctx, BuildConfig.SECOND_BRAIN_PACKAGE, n)
         if (i == null) Toast.makeText(ctx, noPill, Toast.LENGTH_SHORT).show() else runCatching { ctx.startActivity(i) }
     }
-    fun addContact(n: String) { try { ctx.startActivity(vm.addContactIntent(n)) } catch (_: ActivityNotFoundException) { } }
+    fun addContact(n: String) {
+        accounts = writer.accounts()
+        editing = ContactDraft(phones = listOf(io.github.enricof64.eri.phone.domain.PhoneField(n))) to null
+    }
     fun nameOf(n: String): String? = ui.contacts.firstOrNull { ct -> ct.numbers.any { ChannelChoices.keyOf(it) != null && ChannelChoices.keyOf(it) == ChannelChoices.keyOf(n) } }?.name
 
     val live by vm.live.collectAsStateWithLifecycle()
@@ -169,6 +208,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     // P1 companion only as a secondary dialer: as the default, InCallActivity is the real screen
     val liveCall = live
     if (!isDefault && liveCall != null && callState == CallWatch.State.OFFHOOK) {
+        LaunchedEffect(liveCall.number) { vm.brainFor(liveCall.number) }
         BackHandler { vm.closeLive() }
         InCallScreen(liveCall.name ?: liveCall.number, liveCall.number, LiveControls(
             sinceMillis = app.callWatch.offHookSince.takeIf { it > 0 } ?: liveCall.atMillis,
@@ -179,12 +219,19 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onRecorderHelp = { if (recAvail == RecorderAvailability.NO_PERMISSION) vm.recorder.requestPermission() },
             onSystemScreen = { vm.showSystemInCall() },
             onClose = { vm.closeLive() },
-        )) {}
+        ), brain = vm.brainOf(liveCall.number)) {}
+        return
+    }
+    editing?.let { (draft, _) ->
+        BackHandler { editing = null }
+        ContactEditor(draft, accounts, onSave = { d ->
+            if (writer.canWrite()) saveContact(d) else { pendingSave = d; askContacts.launch(Manifest.permission.WRITE_CONTACTS) }
+        }, onCancel = { editing = null })
         return
     }
     preview?.let { (name, n) ->
         BackHandler { preview = null }
-        InCallScreen(name, n) {
+        InCallScreen(name, n, brain = vm.brainOf(n)) {
             preview = null
             vm.showAfterCall(PlacedCall(n, name, CallChannel.CELLULAR, System.currentTimeMillis()))
         }
@@ -212,7 +259,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 Tab.CONTACTS -> R.string.tab_contacts; Tab.FAVOURITES -> R.string.tab_favourites
             }), onOrb = { settings = true }, onOrbLong = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
                 extra = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({
-                    IconButton(onClick = { delete { vm.deleteAllCalls() } }) {
+                    IconButton(onClick = { confirmClearAll = true }) {
                         Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.delete_all_calls), tint = c.t2)
                     }
                 }) else null)
@@ -237,6 +284,15 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                 ?: PhoneContact(-r.id, r.name ?: r.number, listOf(r.number))
                         },
                         onDelete = { ids -> delete { vm.deleteCalls(ids) } },
+                        hidden = hidden,
+                        onSwipeDelete = { ids ->
+                            hidden = hidden + ids
+                            scope.launch {
+                                val r = snackbar.showSnackbar(callDeleted, undoLabel, duration = SnackbarDuration.Short)
+                                if (r == SnackbarResult.ActionPerformed) hidden = hidden - ids.toSet()
+                                else delete { vm.deleteCalls(ids).also { ok -> if (!ok) hidden = hidden - ids.toSet() } }
+                            }
+                        },
                         onAddContact = { addContact(it) },
                         verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } })
                     Tab.CONTACTS -> ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
@@ -247,6 +303,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp + navBottom))
         if (!settings) PhoneNavBar(
             selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
             onSelect = { tab = Tab.entries[it] }, bottomInset = navBottom, modifier = Modifier.align(Alignment.BottomCenter),
@@ -265,6 +322,12 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             sims = sims, sim = vm.simFor(ct.numbers), onSim = { vm.setSim(ct.numbers, it) },
             onAddContact = if (ct.id < 0) ({ open = null; addContact(ct.numbers.first()) }) else null,
             onPill = { pill(ct.numbers.first()) },
+            hasClone = hasClone,
+            onEdit = if (ct.id >= 0) ({
+                val d = writer.load(ct.id)
+                if (d != null) { open = null; accounts = writer.accounts(); editing = d to ct.id }
+            }) else null,
+            onDelete = if (ct.id >= 0) ({ confirmDeleteContact = ct }) else null,
         )
     }
     ui.afterCall?.let { p ->
@@ -273,6 +336,26 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             canNoteContact = vm.brainOf(p.number)?.contact?.id?.isNotBlank() == true,
             onAction = { a, note, done -> vm.afterCall(p, note, a, done) },
             onDismiss = { vm.dismissAfterCall() },
+        )
+    }
+    if (confirmClearAll) AlertDialog(
+        onDismissRequest = { confirmClearAll = false },
+        confirmButton = { TextButton({ confirmClearAll = false; delete { vm.deleteAllCalls() } }) { Text(stringResource(R.string.delete_all_calls)) } },
+        dismissButton = { TextButton({ confirmClearAll = false }) { Text(stringResource(R.string.cancel)) } },
+        title = { Text(stringResource(R.string.clear_all_title)) },
+        text = { Text(stringResource(R.string.clear_all_body)) },
+    )
+    confirmDeleteContact?.let { ct ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteContact = null },
+            confirmButton = { TextButton({
+                confirmDeleteContact = null; open = null
+                val run = { if (writer.delete(ct.id)) vm.reload() }
+                if (writer.canWrite()) run() else { pendingDeleteId = ct.id; askContacts.launch(Manifest.permission.WRITE_CONTACTS) }
+            }) { Text(stringResource(R.string.delete_contact)) } },
+            dismissButton = { TextButton({ confirmDeleteContact = null }) { Text(stringResource(R.string.cancel)) } },
+            title = { Text(stringResource(R.string.delete_contact_title, ct.name)) },
+            text = { Text(stringResource(R.string.delete_contact_body)) },
         )
     }
     if (callLogHelp) AlertDialog(

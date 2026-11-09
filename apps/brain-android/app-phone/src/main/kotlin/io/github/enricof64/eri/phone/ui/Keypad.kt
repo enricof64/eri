@@ -6,6 +6,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.DropdownMenu
@@ -137,49 +143,63 @@ fun KeypadScreen(
     }
     val pasteLabel = stringResource(R.string.paste)
     var menu by remember { mutableStateOf(false) }
+    var showHits by rememberSaveable { mutableStateOf(true) }
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        // keys: 4 rows + gaps must fit with ~170 dp of number area and the 92 dp action row
-        val key = ((maxHeight - 170.dp - 92.dp) / 4 - 10.dp).coerceIn(52.dp, 78.dp)
+        // keys: 4 rows + gaps must fit under the number (~100 dp), at least one suggestion row
+        // (~60 dp) and the 92 dp action row
+        val key = ((maxHeight - 160.dp - 92.dp) / 4 - 10.dp).coerceIn(50.dp, 76.dp)
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.Bottom) {
-                hits.take(if (key < 64.dp) 1 else 3).forEach { h ->
-                    HitRow(h, channelOfHit(h), onClick = { onOpenHit(h) }, onCall = {
-                        onCall(h.number ?: h.contact.numbers.first(), h.contact.name, null)
+            // the number is ALWAYS on top (owner, 09/11: the suggestions used to push it off-screen)
+            val size = when {
+                number.length <= 11 -> 38.sp
+                number.length <= 15 -> 30.sp
+                else -> 24.sp
+            }
+            Box(Modifier.fillMaxWidth()) {
+                Text(
+                    number.ifEmpty { " " }, style = BrainType.display.copy(fontSize = size, fontWeight = FontWeight.Medium),
+                    color = c.t1, maxLines = 1, overflow = TextOverflow.StartEllipsis, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                        .combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = pasteLabel),
+                )
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text(pasteLabel) }, onClick = {
+                        menu = false
+                        Paste.number(ctx)?.let { onNumber(it) }
                     })
                 }
-                val size = when {
-                    number.length <= 11 -> 38.sp
-                    number.length <= 15 -> 30.sp
-                    else -> 24.sp
+            }
+            AnimatedVisibility(brainLine != null, enter = fadeIn(), exit = fadeOut()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EriOrb(size = 16.dp, style = OrbStyle.Avatar, animate = false)
+                    Text(brainLine.orEmpty(), style = BrainType.meta, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Box(Modifier.fillMaxWidth()) {
-                    Text(
-                        number.ifEmpty { " " }, style = BrainType.display.copy(fontSize = size, fontWeight = FontWeight.Medium),
-                        color = c.t1, maxLines = 1, overflow = TextOverflow.StartEllipsis, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-                            .combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = pasteLabel),
-                    )
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text(pasteLabel) }, onClick = {
-                            menu = false
-                            Paste.number(ctx)?.let { onNumber(it) }
-                        })
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (sims.size >= 2) SimChip(sims, sim, onSim)
+                if (number.isNotEmpty()) {
+                    SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_contact)) { onAddContact(number) }
+                    if (hasWhatsApp) SmallChip(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.channel_wa)) {
+                        onCall(number, null, CallChannel.WHATSAPP_ASK)
                     }
                 }
-                AnimatedVisibility(brainLine != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        EriOrb(size = 16.dp, style = OrbStyle.Avatar, animate = false)
-                        Text(brainLine.orEmpty(), style = BrainType.meta, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            // suggestions UNDER the number: a compact scrollable list (≈3 rows), collapsible
+            Column(Modifier.fillMaxWidth().weight(1f)) {
+                if (hits.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().clip(CircleShape).clickable { showHits = !showHits }.padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(pluralStringResource(R.plurals.t9_matches, hits.size, hits.size), style = BrainType.meta, color = c.t3, modifier = Modifier.weight(1f))
+                        Icon(if (showHits) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            stringResource(if (showHits) R.string.hide else R.string.show), tint = c.t3, modifier = Modifier.size(18.dp))
                     }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (sims.size >= 2) SimChip(sims, sim, onSim)
-                    if (number.isNotEmpty()) {
-                        SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_contact)) { onAddContact(number) }
-                        if (hasWhatsApp) SmallChip(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.channel_wa)) {
-                            onCall(number, null, CallChannel.WHATSAPP_ASK)
+                    if (showHits) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 156.dp)) {
+                        items(hits, key = { it.contact.id }) { h ->
+                            HitRow(h, channelOfHit(h), onClick = { onOpenHit(h) }, onCall = {
+                                onCall(h.number ?: h.contact.numbers.first(), h.contact.name, null)
+                            })
                         }
                     }
                 }

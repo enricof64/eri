@@ -152,4 +152,45 @@
         <item quantity="many">%1$d chiamate perse</item>
         <item quantity="other">%1$d chiamate perse</item>
     </plurals>
+    <string name="channel_wa_clone">WhatsApp 2</string>
+    <string name="call_with_clone_hint">La copia del Dual Messenger: con Shizuku ERI apre direttamente la chat; senza, la copia si apre sull\'elenco delle chat.</string>
+    <string name="hide">Nascondi</string>
+    <string name="show">Mostra</string>
+    <string name="clear_all_title">Cancellare tutte le chiamate?</string>
+    <string name="clear_all_body">Tutto il registro chiamate di questo telefono viene cancellato. Non si può annullare.</string>
+    <string name="call_deleted">Chiamata eliminata</string>
+    <string name="undo">Annulla</string>
+    <string name="new_contact">Nuovo contatto</string>
+    <string name="edit_contact">Modifica</string>
+    <string name="delete_contact">Elimina</string>
+    <string name="delete_contact_title">Eliminare %1$s?</string>
+    <string name="delete_contact_body">Il contatto viene eliminato da questo telefono e dall\'account con cui si sincronizza (Google, Nextcloud…).</string>
+    <string name="save">Salva</string>
+    <string name="save_in">Salva in</string>
+    <string name="first_name">Nome</string>
+    <string name="last_name">Cognome</string>
+    <string name="phones">Numeri</string>
+    <string name="add_phone">Aggiungi un numero</string>
+    <string name="emails">E-mail</string>
+    <string name="add_email">Aggiungi un\'e-mail</string>
+    <string name="company">Azienda</string>
+    <string name="notes">Note</string>
+    <string name="photo_later">Per ora la foto si imposta dall\'app Contatti.</string>
+    <string name="label_mobile">Cellulare</string>
+    <string name="label_home">Casa</string>
+    <string name="label_work">Lavoro</string>
+    <string name="label_other">Altro</string>
+    <string name="account_local">Questo telefono</string>
+    <string name="contact_save_failed">Il contatto non è stato salvato.</string>
+    <string name="contact_write_denied">ERI Telefono ha bisogno del permesso di modificare i contatti.</string>
+    <plurals name="t9_matches">
+        <item quantity="one">%1$d contatto</item>
+        <item quantity="many">%1$d contatti</item>
+        <item quantity="other">%1$d contatti</item>
+    </plurals>
+    <plurals name="open_tasks">
+        <item quantity="one">%1$d task aperto</item>
+        <item quantity="many">%1$d task aperti</item>
+        <item quantity="other">%1$d task aperti</item>
+    </plurals>
 </resources>
