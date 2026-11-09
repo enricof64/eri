@@ -126,6 +126,34 @@ class PhoneProvider(context: Context) {
         }.getOrDefault(false)
     }
 
+    /** §189.32: the address-book side of the contact page opened from a call (null = not a contact). */
+    data class LocalDetails(val contactId: Long, val lookupKey: String?, val name: String, val numbers: List<String>,
+                            val emails: List<String>, val photoUri: String?) {
+        val editUri: android.net.Uri get() = ContactsContract.Contacts.getLookupUri(contactId, lookupKey)
+            ?: android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contactId)
+    }
+
+    fun detailsFor(number: String): LocalDetails? {
+        if (!has(Manifest.permission.READ_CONTACTS) || number.isBlank()) return null
+        return runCatching {
+            val head = resolver.query(android.net.Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number)),
+                arrayOf(ContactsContract.PhoneLookup._ID, ContactsContract.PhoneLookup.LOOKUP_KEY, ContactsContract.PhoneLookup.DISPLAY_NAME,
+                    ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI), null, null, null)?.use {
+                if (it.moveToFirst()) arrayOf(it.getLong(0).toString(), it.getString(1), it.getString(2), it.getString(3)) else null
+            } ?: return null
+            val id = head[0]!!.toLong()
+            fun list(uri: android.net.Uri, col: String, idCol: String): List<String> =
+                resolver.query(uri, arrayOf(col), "$idCol=?", arrayOf(id.toString()), null)?.use { c ->
+                    buildList { while (c.moveToNext()) c.getString(0)?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) } }
+                }.orEmpty().distinct()
+            LocalDetails(id, head[1], head[2].orEmpty(),
+                list(Phone.CONTENT_URI, Phone.NUMBER, Phone.CONTACT_ID),
+                list(ContactsContract.CommonDataKinds.Email.CONTENT_URI, ContactsContract.CommonDataKinds.Email.ADDRESS,
+                    ContactsContract.CommonDataKinds.Email.CONTACT_ID),
+                head[3])
+        }.getOrNull()
+    }
+
     /** §189.30: the thumbnail of the contact with [number], or null (no permission, no photo). */
     fun photoFor(number: String): String? {
         if (!has(Manifest.permission.READ_CONTACTS) || number.isBlank()) return null

@@ -69,7 +69,8 @@ class TalkMotion(private val seed: Int = 7) {
             val (i, start, len) = segment(t)
             val local = t - start
             val main = voice(t, local, len, i)
-            val back = 0.12f * voice(t * 0.6f, local, len, i + 999) * (if (hash(i + 7) > 0.5f) 1f else 0f)
+            // §189.32: the listener's «mh», «sì» stay visible (was 0.12, half the turns flat)
+            val back = 0.08f + 0.18f * voice(t * 0.6f, local, len, i + 999)
             val remote = remoteSpeaks(i)
             val you = if (remote) back else main
             val them = if (remote) main else back

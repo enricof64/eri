@@ -146,6 +146,16 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
         shell = channel == CallChannel.WHATSAPP_CLONE && shell?.shellReady() == true,
     )
 
+    /** §189.33: a video call (the carrier's ViLTE) through Telecom, on [simId]'s account when known. */
+    @SuppressLint("MissingPermission")
+    fun video(number: String, simId: String? = null): Boolean = provider.has(Manifest.permission.CALL_PHONE) && runCatching {
+        telecom.placeCall(tel(number), Bundle().apply {
+            putInt(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, android.telecom.VideoProfile.STATE_BIDIRECTIONAL)
+            handle(simId)?.let { putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
+        })
+        true
+    }.getOrDefault(false)
+
     /** The Shizuku shell (set by the container): opens the clone's chat. */
     var shell: io.github.enricof64.eri.phone.recording.CallRecorderClient? = null
 

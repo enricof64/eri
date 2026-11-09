@@ -18845,3 +18845,85 @@ p2.7 (1.0.1434) crashed at launch on the Fold. On SDK 37, `TelecomManager.getPho
 - the shell allowlist and its exact command.
 
 `PhoneToolsTest.callNamesItsChannelOnlyWhenAsked` checks the optional enum and its values. `specsAreDeterministicAndOrdered` checks the new cap.
+
+### 189.32 p2.9: calibrated waves, a once-only after-call sheet, a clean caller brief, the contact page, the ring (2026-11-09, branch `feat/phone-p29`)
+
+The owner's first real call with v1.0.40 drove this round.
+
+**The waves.**
+- **Which mode was active.** The badge said «ONDE STILIZZATE», so the waves were the stylised animation, with no real level at all. Either the meter was off (it was opt-in and off by default), or Shizuku was not running or not allowed at the start of the call. The movement of «Tu» was the animation's turn-taking, not his microphone.
+- **The meter is on by default for recording users.** It now also runs when call recording is on, since that person already allowed Shizuku capture.
+- **Why stylised, on screen.** The client keeps a `MeterStatus` (OFF / NO_SHIZUKU / STARTING / LIVE / FAILED / RECORDING), logs it, and shows the reason under the badge while the waves are stylised.
+- **A stalled meter retries.** If the modem gives no audio for 2 s, the meter tries again up to 3 times per call.
+- **Per-channel calibration** (`LevelCalibrator`, for both meter and recording levels). The downlink reaches the shell far quieter than the microphone, often 15–25 dB, so raw dBFS left the other side flat. Each channel gets:
+  - a noise floor that rises slowly and falls at once;
+  - a peak with fast attack and slow decay;
+  - the level normalised between the two;
+  - a VAD with a minimum visible height (0.28) while that side speaks.
+- **Stylised waves** keep the listener's back-channel always visible (0.08–0.26, was 0.12 on half the turns).
+
+**After the call.**
+- **Never over black.** The sheet shows over an ERI backdrop: the ended ring, the name, the number, «Chiamata terminata · durata».
+- **One «Salva».** Pick Ricorda / Task / Nota contatto, then press «Salva»; the keyboard's Done saves too. On success a toast confirms and the sheet closes. «Non ora» closes it.
+- **Once per call.** `AfterCallLedger` marks the number when the sheet closes, which is after the call's start, so a quick callback still gets its own sheet. As the default phone app, the main screen no longer offers its own sheet for calls that go through Telecom (WhatsApp calls never do, so their sheet stays on the main screen). No sheet is offered for a call that was already handled. The backdrop's duration is fixed at the end of the call.
+- **«Collega ERI» was wrong.** The call screen's ViewModel set `connected` only in `reload()`, which it never ran, so the buttons were disabled. `connected` now follows the profile store.
+
+**The caller brief (server).**
+- **What it is.** `caller_card` adds `contact.brief` (`assist/caller_brief.py`, no model call): at most 3 short Italian lines.
+  - The last interaction with a relative date: «Sentiti un mese fa: …».
+  - «Da fare: …», at most 2 titles plus the count of the rest.
+  - One fact: the description, else the first clean sentence of a note.
+- **Cleaning.** It strips HTML, `[tag …]` prefixes, «Fatti dalla cronologia …» headers and provenance sentences («Estratti … fusi il …, approvati …»).
+- **On the app side.** It shows the brief. For an older server it applies the same cleaning (`BriefText`), so raw Brain text never reaches the call screen.
+
+**The contact page.** «Scheda contatto» on the expanded card opens a full page over the call:
+- the brief and its numbers and e-mail;
+- open tasks, what ERI knows (cleaned notes) and the last interactions;
+- reminders and tags;
+- «Modifica», which opens the contact's editor.
+
+Back returns to the call with keypad and controls as they were. The call never stops. The page closes by itself when a call waits, a post-dial or SIM prompt appears, or the call's state changes, and the proximity sensor stays off while it is open.
+
+**The ring instead of the big orb** (`CallRingAvatar`, `CallRing`). The contact's photo (or initials, 200 dp) sits inside a ring in the orb's palette:
+- an arc sweeping round while dialling or ringing, swelling with the ring rhythm;
+- a pop (spring) when answered, then a full ring breathing with the voices (thickness and glow);
+- amber and still on hold;
+- red when the call failed (busy, error/unreachable, restricted, «other») and for a likely-spam caller;
+- fading on hang-up.
+
+A long press still opens the pill, and the entry still grows out of the call button or avatar. The secondary dialer's live screen uses the same ring. «Rimuovi animazioni»: no sweep, no pop, no spin.
+
+**Tests.**
+- `P29Test`:
+  - a quiet downlink shows when it speaks; silence stays low; speech has a minimum height;
+  - the stylised listener is never flat;
+  - the ring states;
+  - the sheet is offered once;
+  - raw Brain text is cleaned, and the server brief is preferred.
+- `test_caller_brief.py`: cleaning, relative dates, three clean lines, empty data, cut on a word.
+
+### 189.33 p2.9: the whole contact on the contact page, linked apps, the SIM segment (2026-11-09, branch `feat/phone-p29`)
+
+The owner compared our «Mamma» sheet with Samsung's contact detail: ours was too thin.
+
+- **Every field of the aggregated contact.** `ContactReader.read` reads the data rows of ALL its raw contacts (Google, DAVx⁵, WhatsApp, SIM…), the favourite flag, the photo, the group titles and the accounts. `ContactViews.from` (pure, tested) turns them into sections:
+  - numbers with label (custom labels too), each with call / SMS / video call (Telecom, `EXTRA_START_CALL_WITH_VIDEO_STATE`); the same number from several accounts is shown once;
+  - e-mail (compose), addresses (maps), important dates (birthday, anniversary…);
+  - work (title · department · company), websites, relations, groups, notes;
+  - «Salvato in» (the accounts of origin).
+
+  Empty sections are hidden. The header keeps the photo in the halo, with nickname and work under the name.
+- **Linked apps** (like Samsung's connected profiles). They come from the WhatsApp sync adapters' data rows:
+  - one row per variant where the contact is registered: `vnd.com.whatsapp.{profile, voip.call, video.call}` and the same with `.w4b`;
+  - «WhatsApp» / «WhatsApp Business» with Messaggio · Chiamata · Videochiamata, each opening that exact app on that row (VIEW on the row URI with its mimetype and package), only the actions whose row exists;
+  - no row for an app where the contact is not registered.
+- **The Dual Messenger clone (decision).** Its contacts live in Android user 95, invisible to user 0's provider. A «WhatsApp 2» row is shown only when a clone exists AND the contact is on main WhatsApp (most often the same number). It offers chat only: Shizuku opens wa.me in user 95 (§189.17), else the clone's main screen. A call needs its row, which ERI cannot see.
+- **Page actions.** Preferiti on/off (`Contacts.STARRED`), «Condividi contatto» (the system's vCard of the lookup key: every account's data), Modifica / Elimina / Blocca as before. «Cosa sa ERI» shows the clean brief (§189.32), never raw Brain text.
+- **The SIM segment followed the tap only after reopening.** The sheet read `SimStore.simFor` once. It now observes `SimStore.choices`, so the segment changes at once. «Chiama con» was already observed (`ChannelStore.choices`).
+
+**Tests.** `ContactViewTest`, with an invented contact:
+- each field once with its label (custom label, birthday, work, composed address, groups, accounts);
+- the Google and WhatsApp copies of a number shown once;
+- linked apps only where registered, with their exact rows;
+- Business with chat only;
+- the clone row only next to main WhatsApp.

@@ -70,10 +70,6 @@ import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.phone.domain.TalkLevels
 import io.github.enricof64.eri.phone.domain.TalkMotion
-import io.github.enricof64.eri.ui.components.OrbMode
-import io.github.enricof64.eri.ui.components.OrbStyle
-import io.github.enricof64.eri.ui.components.VoiceOrb
-import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
@@ -156,14 +152,8 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
             if (a || b) talk.frame = now
         }
     }
-    val mode = when (phase) {
-        CallPhase.DIALING, CallPhase.INCOMING -> OrbMode.THINKING
-        CallPhase.ACTIVE -> if (talk.remote) OrbMode.SPEAKING else OrbMode.LISTENING
-        CallPhase.HOLD, CallPhase.ENDED -> OrbMode.IDLE
-    }
-    // read the frame so the mode follows the dominant voice
+    // read the frame so the ring follows the voices
     @Suppress("UNUSED_VARIABLE") val tick = talk.frame
-    val visuals = rememberVoiceVisuals(mode, { talk.levels.you }, { talk.levels.them }, haptics = false)
 
     Column(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.bg, c.s1, c.bg))).statusBarsPadding().navigationBarsPadding(),
@@ -205,7 +195,9 @@ fun InCallScreen(name: String, number: String, live: LiveControls? = null, brain
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 // §189.30: the orb grows in on a spring (still with animations off)
                 Box(Modifier.graphicsLayer { val sc = mix(0.6f, 1f, enter.value); scaleX = sc; scaleY = sc; alpha = mix(0.3f, 1f, enter.value) }) {
-                    VoiceOrb(visuals, size = 260.dp, style = OrbStyle.VoiceMode)
+                    // §189.32: the ring around the contact replaces the big orb
+                    CallRingAvatar(name, null, 220.dp, io.github.enricof64.eri.phone.domain.CallRing.state(phase),
+                        breath = { io.github.enricof64.eri.phone.domain.CallRing.breath(talk.levels) })
                 }
             }
             DualWave(talk, Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 28.dp),
