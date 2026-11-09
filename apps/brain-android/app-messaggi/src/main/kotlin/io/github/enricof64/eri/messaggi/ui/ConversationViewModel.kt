@@ -43,10 +43,18 @@ class ConversationViewModel(private val app: MessaggiContainer, private val room
 
     fun loadOlder() {
         if (_ui.value.loadingOlder) return
-        _ui.value = _ui.value.copy(loadingOlder = true)
+        _ui.value = _ui.value.copy(loadingOlder = true, error = null)
         viewModelScope.launch {
-            app.engine.loadOlder(roomId)
-            _ui.value = _ui.value.copy(loadingOlder = false)
+            // Before this screen called this on every open (not just on an explicit "load more"
+            // tap), an unlucky network drop here (e.g. a Tailscale blip) would crash the whole app
+            // — `send()` above already guarded against exactly this, this one never did.
+            try {
+                app.engine.loadOlder(roomId)
+            } catch (e: Exception) {
+                _ui.value = _ui.value.copy(error = e.message)
+            } finally {
+                _ui.value = _ui.value.copy(loadingOlder = false)
+            }
         }
     }
 }

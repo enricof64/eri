@@ -22,4 +22,10 @@
     <string name="media_file">📎 File</string>
     <string name="edited_suffix">(edited)</string>
     <string name="select_chat_hint">Select a chat</string>
+    <string name="new_chat">New message</string>
+    <string name="new_chat_no_accounts">No account ready yet — sign in to WhatsApp or Google Messages from the bridge first.</string>
+    <string name="new_chat_pick_account">Start from</string>
+    <string name="new_chat_number_hint">Number with country code (+39…)</string>
+    <string name="new_chat_start">Start</string>
+    <string name="cancel">Cancel</string>
 </resources>

@@ -10,20 +10,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.ui.components.Avatar
@@ -63,7 +69,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun ChatListScreen(
     rooms: List<ChatRoom>,
-    categories: List<String>,
+    categories: List<ChatCategory>,
     selectedCategory: String?,
     onSelectCategory: (String?) -> Unit,
     syncError: String?,
@@ -71,54 +77,72 @@ fun ChatListScreen(
     showCategoryChips: Boolean,
     onOpen: (ChatRoom) -> Unit,
     onSignOut: () -> Unit,
+    onNewChat: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
     val filtered = remember(rooms, selectedCategory, query) {
         rooms.filter { room ->
-            (selectedCategory == null || room.categories.contains(selectedCategory)) &&
+            (selectedCategory == null || room.categories.any { it.id == selectedCategory }) &&
                 (query.isBlank() || room.matchesSearch(query))
         }
     }
 
-    Column(modifier.fillMaxSize().background(c.bg)) {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = c.t1, modifier = Modifier.weight(1f))
-            IconButton(onClick = onSignOut) {
-                Icon(Icons.Rounded.Logout, contentDescription = stringResource(R.string.sign_out), tint = c.t3)
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = c.bg,
+        // This screen already places its own status/navigation-bar padding where it wants it
+        // (statusBarsPadding() on the header row, navigationBarsPadding() on the FAB below) —
+        // Scaffold's own default insets would otherwise double that top/bottom gap.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = onNewChat, containerColor = c.aquaContainer, contentColor = c.aqua,
+                modifier = Modifier.navigationBarsPadding(),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.new_chat))
             }
-        }
-        OutlinedTextField(
-            value = query, onValueChange = { query = it },
-            singleLine = true,
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.t3) },
-            placeholder = { Text(stringResource(R.string.search_placeholder)) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-        )
-        if (showCategoryChips && categories.isNotEmpty()) {
-            CategoryChipsRow(
-                categories = categories, selected = selectedCategory, onSelect = onSelectCategory,
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-            )
-        }
-        if (syncError != null) {
-            Text(
-                stringResource(R.string.sync_error, syncError), color = c.rose, style = BrainType.meta,
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().background(c.bg).padding(padding)) {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, color = c.t1, modifier = Modifier.weight(1f))
+                IconButton(onClick = onSignOut) {
+                    Icon(Icons.Rounded.Logout, contentDescription = stringResource(R.string.sign_out), tint = c.t3)
+                }
+            }
+            OutlinedTextField(
+                value = query, onValueChange = { query = it },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = c.t3) },
+                placeholder = { Text(stringResource(R.string.search_placeholder)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
             )
-        }
-        when {
-            !hasSyncedOnce -> SyncingState()
-            filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.no_chats), color = c.t3, style = MaterialTheme.typography.bodyMedium)
+            if (showCategoryChips && categories.isNotEmpty()) {
+                CategoryChipsRow(
+                    categories = categories, selected = selectedCategory, onSelect = onSelectCategory,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                )
             }
-            else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(filtered, key = { it.roomId }) { room ->
-                    ChatRow(room, onClick = { onOpen(room) })
+            if (syncError != null) {
+                Text(
+                    stringResource(R.string.sync_error, syncError), color = c.rose, style = BrainType.meta,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+            when {
+                !hasSyncedOnce -> SyncingState()
+                filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(R.string.no_chats), color = c.t3, style = MaterialTheme.typography.bodyMedium)
+                }
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(filtered, key = { it.roomId }) { room ->
+                        ChatRow(room, onClick = { onOpen(room) })
+                    }
                 }
             }
         }
@@ -186,9 +210,10 @@ private fun ChatRow(room: ChatRoom, onClick: () -> Unit) {
 }
 
 /** "WhatsApp · +33 6 39 98 xx xx", or just the last message when no category/account label is
- * known yet (room not seen in any space's `m.space.child` list — e.g. right after joining). */
+ * known yet (room not seen in any account space's `m.space.child` list — e.g. right after
+ * joining, or a WhatsApp community chat the bridge never links back to one login). */
 private fun roomSubtitle(room: ChatRoom): String {
-    val account = room.categories.firstOrNull()?.let { shortCategoryLabel(it) }
+    val account = room.categories.firstOrNull()?.label
     val preview = room.lastMessage?.body.orEmpty()
     return if (account != null) "$account · $preview" else preview
 }

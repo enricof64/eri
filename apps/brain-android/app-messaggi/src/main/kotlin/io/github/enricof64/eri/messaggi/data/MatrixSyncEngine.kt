@@ -1,7 +1,9 @@
 package io.github.enricof64.eri.messaggi.data
 
+import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.messaggi.domain.MessagingAccount
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,14 +22,43 @@ sealed interface SignInState {
     data object Expired : SignInState
 }
 
+/** How [MatrixSyncEngine.startChat] ended — see that function's doc for how [Opened] is found. */
+sealed interface StartChatResult {
+    /** The bridge bot's reply named a room (new or pre-existing) — ready to open. */
+    data class Opened(val roomId: String) : StartChatResult
+    /** The bot replied, but with no room link in it — almost always a real error
+     * ("Failed to resolve identifier: ..."), shown to Enrico as-is. */
+    data class Message(val text: String) : StartChatResult
+    /** No reply from the bot within the poll window; the sync loop will still pick one up
+     * whenever it arrives, the new chat just will not be auto-opened for this attempt. */
+    data object Timeout : StartChatResult
+}
+
 /**
  * Owns the Matrix session and the continuous `/sync` long-poll loop that
  * keeps [rooms] and [messages] current while the app is in the foreground
  * (SPEC for this phase: no push, no background sync — see [start]/[stop]).
  */
-class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSession, private val scope: CoroutineScope) {
+class MatrixSyncEngine(
+    private val api: MatrixApi,
+    private val session: MatrixSession,
+    private val scope: CoroutineScope,
+    /** Looks up an Android contact's name for a phone-shaped string — passed straight through to
+     * every [RoomAccumulator] this engine creates. `{ null }` (no contact resolution) by default
+     * so tests/other callers don't need an Android context; `MessaggiContainer` wires in the real
+     * one (`AndroidContactNameResolver`). */
+    private val resolveContact: (String) -> String? = { null },
+) {
     private var loop: Job? = null
-    private var accumulator: RoomAccumulator? = null
+
+    // `accumulator` is written from the ViewModel's scope (login/logout, normally
+    // Dispatchers.Main) and read+mutated both from there (loadOlder/markRead) and from the sync
+    // loop's own coroutine (`scope`, Dispatchers.Default) — @Volatile for cross-thread visibility
+    // of the reference itself, and every *compound* read-then-mutate on the accumulator's
+    // contents goes through [accLock] below. Network calls (api.sync/olderMessages/...) are
+    // always made outside the lock.
+    @Volatile private var accumulator: RoomAccumulator? = null
+    private val accLock = Any()
 
     private val _signIn = MutableStateFlow<SignInState>(if (session.current() != null) SignInState.SignedIn else SignInState.SignedOut)
     val signIn: StateFlow<SignInState> = _signIn.asStateFlow()
@@ -35,8 +66,14 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
     private val _rooms = MutableStateFlow<List<ChatRoom>>(emptyList())
     val rooms: StateFlow<List<ChatRoom>> = _rooms.asStateFlow()
 
-    private val _categories = MutableStateFlow<List<String>>(emptyList())
-    val categories: StateFlow<List<String>> = _categories.asStateFlow()
+    private val _categories = MutableStateFlow<List<ChatCategory>>(emptyList())
+    val categories: StateFlow<List<ChatCategory>> = _categories.asStateFlow()
+
+    /** One entry per bridge login the "new chat" flow can offer (see [RoomAccumulator.accounts]):
+     * naturally empty for a bridge the homeserver hasn't synced a space for yet (e.g. gmessages
+     * mid-pairing) — no special-casing needed here, the account just isn't offered. */
+    private val _accounts = MutableStateFlow<List<MessagingAccount>>(emptyList())
+    val accounts: StateFlow<List<MessagingAccount>> = _accounts.asStateFlow()
 
     private val _messages = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
     val messages: StateFlow<Map<String, List<ChatMessage>>> = _messages.asStateFlow()
@@ -52,10 +89,11 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
     suspend fun login(homeserverUrl: String, username: String, password: String) {
         val login = api.login(homeserverUrl, username, password)
         session.save(homeserverUrl, login)
-        accumulator = RoomAccumulator(login.userId)
+        accumulator = RoomAccumulator(login.userId, resolveContact)
         _signIn.value = SignInState.SignedIn
         _rooms.value = emptyList()
         _categories.value = emptyList()
+        _accounts.value = emptyList()
         _messages.value = emptyMap()
         _hasSyncedOnce.value = false
     }
@@ -69,6 +107,7 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
         accumulator = null
         _rooms.value = emptyList()
         _categories.value = emptyList()
+        _accounts.value = emptyList()
         _messages.value = emptyMap()
         _hasSyncedOnce.value = false
         _signIn.value = SignInState.SignedOut
@@ -86,19 +125,23 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
         // have to create a new accumulator here, force a full sync instead, no matter what
         // `since` token is on disk.
         val isFreshAccumulator = accumulator == null
-        val acc = accumulator ?: RoomAccumulator(account.userId).also { accumulator = it }
+        val acc = accumulator ?: RoomAccumulator(account.userId, resolveContact).also { accumulator = it }
         loop = scope.launch {
             var since = if (isFreshAccumulator) null else session.since()
             while (true) {
                 val token = session.accessToken() ?: break
                 try {
                     val sync = api.sync(account.homeserverUrl, token, since, timeoutMs = 25_000)
-                    acc.applySync(sync)
+                    synchronized(accLock) {
+                        acc.applySync(sync)
+                        val rooms = acc.rooms()
+                        _rooms.value = rooms
+                        _categories.value = acc.categories()
+                        _accounts.value = acc.accounts()
+                        _messages.value = rooms.associate { it.roomId to acc.messagesFor(it.roomId) }
+                    }
                     since = sync.nextBatch
                     session.saveSince(since)
-                    _rooms.value = acc.rooms()
-                    _categories.value = acc.categories()
-                    _messages.value = acc.rooms().associate { it.roomId to acc.messagesFor(it.roomId) }
                     _syncError.value = null
                     _hasSyncedOnce.value = true
                 } catch (e: CancellationException) {
@@ -136,32 +179,128 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
         // optimistically inserted: it keeps the single source of truth in one place).
     }
 
-    /** Backfills one older page for an open conversation. `false` = nothing more / not signed in. */
+    /** Sends a bridge bot command to start a new chat (P3 punch list point 2) — plain text in the
+     * bridge's management room, exactly the syntax confirmed live against the real bot's own
+     * `help` output: `start-chat [loginId] <identifier>`. [loginId] is omitted when the bridge
+     * has a single login (optional in that case). [identifier] must already be in E.164 form
+     * (the ViewModel is the one place allowed to normalize a typed number — see
+     * `MessaggiViewModel.normalizedInternationalNumber`'s doc for why guessing a country code
+     * here would be the wrong layer for that call).
+     *
+     * Then waits for the bridge bot's own reply in the management room and tries to open the
+     * room it names. Verified live, 2026-11-09, with a real (and harmless: Enrico's own second
+     * number messaging his first, an already-existing chat) `start-chat`: the bot's reply reads
+     * `"You already have a direct chat with ... at ... (https://matrix.to/#/!roomid:server)"` —
+     * [ROOM_LINK_REGEX] below pulls the room id straight out of that `matrix.to` link. A brand
+     * new chat was never exercised live (to avoid actually starting one with a real contact just
+     * to see the wording), but mautrix's own command-reply helper is what both messages go
+     * through, so the same link format is the reasonable bet; if a future bridge version replies
+     * differently with no room link in it, this falls back to [StartChatResult.Message] showing
+     * whatever the bot actually said, never silently swallowing an error. */
+    suspend fun startChat(managementRoomId: String, loginId: String?, identifier: String): StartChatResult {
+        val account = session.current() ?: return StartChatResult.Timeout
+        val token = session.accessToken() ?: return StartChatResult.Timeout
+        val acc = accumulator ?: return StartChatResult.Timeout
+        val knownEventIds = synchronized(accLock) { acc.messagesFor(managementRoomId).mapTo(mutableSetOf()) { it.eventId } }
+        val command = if (loginId != null) "start-chat $loginId $identifier" else "start-chat $identifier"
+        api.sendText(account.homeserverUrl, token, managementRoomId, command)
+        repeat(STARTCHAT_POLL_ATTEMPTS) {
+            delay(STARTCHAT_POLL_INTERVAL_MS)
+            val reply = synchronized(accLock) {
+                acc.messagesFor(managementRoomId).lastOrNull { !it.mine && it.eventId !in knownEventIds }
+            }
+            if (reply != null) {
+                val roomId = extractRoomId(reply.body)
+                return if (roomId != null) StartChatResult.Opened(roomId) else StartChatResult.Message(reply.body)
+            }
+        }
+        return StartChatResult.Timeout
+    }
+
+    /** Backfills older pages for an open conversation until it gains at least one message or runs
+     * out of history. A single `/messages` page can be *entirely* state events (member changes,
+     * etc.) with zero `m.room.message` in it — verified live on a group with thousands of real
+     * messages, where that is exactly why a first attempt could look like "nothing more to load"
+     * when there plainly was. `false` = genuinely nothing more to show / not signed in. */
     suspend fun loadOlder(roomId: String): Boolean {
         val account = session.current() ?: return false
         val token = session.accessToken() ?: return false
         val acc = accumulator ?: return false
-        val from = acc.backfillToken(roomId) ?: return false
-        val page = api.olderMessages(account.homeserverUrl, token, roomId, from)
-        if (page.chunk.isEmpty()) {
-            acc.prependHistory(roomId, emptyList(), nextToken = null)
-            return false
+        var gained = false
+        repeat(MAX_BACKFILL_ATTEMPTS) {
+            // Token and generation are read together, under the same lock, because the network
+            // call right after releases that lock for as long as it takes — if a `limited` sync
+            // resets this room while this page is in flight (verified to actually happen live:
+            // gmessages re-pairing right now backfills up to 2000 messages per room while Enrico
+            // can simultaneously be reading an old conversation), the page this fetch is about to
+            // bring back belongs to a message list that no longer exists. `expectedGeneration`
+            // below is what lets `prependHistory` recognize and drop exactly that stale page,
+            // instead of re-opening the gap the reset just closed.
+            val (from, expectedGeneration) = synchronized(accLock) {
+                (acc.backfillToken(roomId) ?: return gained) to acc.generationOf(roomId)
+            }
+            val before = synchronized(accLock) { acc.messagesFor(roomId).size }
+            val page = api.olderMessages(account.homeserverUrl, token, roomId, from, limit = BACKFILL_PAGE_SIZE)
+            if (page.chunk.isEmpty()) {
+                synchronized(accLock) { acc.prependHistory(roomId, emptyList(), nextToken = null, expectedGeneration) }
+                return gained
+            }
+            // `dir=b` returns the chunk newest-first; replay oldest-first so an edit/redaction in
+            // the page is applied after the message it targets already exists (see
+            // RoomAccumulator.prependHistory's doc).
+            val after = synchronized(accLock) {
+                acc.prependHistory(roomId, page.chunk.asReversed(), page.end, expectedGeneration)
+                _messages.update { it + (roomId to acc.messagesFor(roomId)) }
+                acc.messagesFor(roomId).size
+            }
+            if (after > before) {
+                gained = true
+                return gained
+            }
+            // Else: that whole page was state events with no new message — loop and fetch the
+            // next one, as long as there is still a token.
         }
-        val older = page.chunk.mapNotNull { ev ->
-            if (ev.type != "m.room.message") return@mapNotNull null
-            val eventId = ev.eventId ?: return@mapNotNull null
-            val sender = ev.sender ?: return@mapNotNull null
-            val body = ev.content.str("body") ?: return@mapNotNull null
-            val msgtype = ev.content.str("msgtype") ?: "m.text"
-            ChatMessage(eventId, roomId, sender, sender, body, ev.originServerTs, mine = sender == account.userId, msgtype = msgtype)
-        }
-        acc.prependHistory(roomId, older, page.end)
-        _messages.update { it + (roomId to acc.messagesFor(roomId)) }
-        return true
+        return gained
     }
 
     fun markRead(roomId: String) {
-        accumulator?.markRead(roomId)
-        _rooms.value = accumulator?.rooms() ?: _rooms.value
+        val acc = accumulator ?: return
+        synchronized(accLock) {
+            acc.markRead(roomId)
+            _rooms.value = acc.rooms()
+        }
+    }
+
+    /** Pulls a room id out of a `matrix.to` link in one of the bridge bot's own replies, e.g.
+     * "...at Alice (https://matrix.to/#/!roomid:example.org)" — verified against that exact live
+     * reply shape for an *existing* chat (see [startChat]'s doc); a brand-new chat's reply was
+     * never exercised live, so this is deliberately lenient about the link's own punctuation
+     * (`%21` as well as a literal `!`, stops at `?`/`]`/`>` too — a `matrix.to` link can carry a
+     * `?via=...` query the bare-`!` cut would otherwise swallow into the room id and silently
+     * never match anything) but strict about the *shape* of what it extracts: anything that
+     * doesn't end up looking like `!opaque-id:server.tld` is treated as no link at all, falling
+     * back to [StartChatResult.Message] rather than trying to open a room id that was never
+     * actually there. */
+    private fun extractRoomId(body: String): String? {
+        val match = ROOM_LINK_REGEX.find(body)?.groupValues?.get(1) ?: return null
+        return "!$match".takeIf { VALID_ROOM_ID.matches(it) }
+    }
+
+    private companion object {
+        /** Bound on how many empty (state-only) pages [loadOlder] will skip past in one call —
+         * cheap insurance against a pathological run of member-only pages, not expected to ever
+         * actually hit on a real room. */
+        const val MAX_BACKFILL_ATTEMPTS = 5
+        const val BACKFILL_PAGE_SIZE = 50
+
+        /** [startChat] polls for the bot's reply for up to 20s (1s steps) — comfortably above
+         * what a healthy sync loop takes to pick up a reply that just landed server-side
+         * (Synapse's own long-poll returns as soon as new data exists, not at its own timeout). */
+        const val STARTCHAT_POLL_ATTEMPTS = 20
+        const val STARTCHAT_POLL_INTERVAL_MS = 1_000L
+
+        /** See [extractRoomId]'s doc. */
+        val ROOM_LINK_REGEX = Regex("""matrix\.to/#/(?:!|%21)([^\s)?\]>]+)""")
+        val VALID_ROOM_ID = Regex("""^![^:]+:[A-Za-z0-9.-]+$""")
     }
 }

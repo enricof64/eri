@@ -38,6 +38,10 @@ data class SyncResponse(
     val rooms: SyncRooms? = null,
 )
 
+// `rooms.invite` is read by nobody here on purpose: double-puppeting joins a bridge-created DM
+// (e.g. right after `start-chat`) directly, and this app never shows the user a raw Matrix invite
+// to accept/decline (auto-joining one unconditionally would accept any invite from anybody, not
+// just the bridge bot — not worth the risk for a case double-puppeting already covers).
 @Serializable
 data class SyncRooms(val join: Map<String, JoinedRoom> = emptyMap())
 

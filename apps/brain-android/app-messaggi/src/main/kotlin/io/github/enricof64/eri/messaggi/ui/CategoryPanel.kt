@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.R
 import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
@@ -28,13 +29,14 @@ import io.github.enricof64.eri.ui.theme.BrainType
  * The category list used both as the permanent left rail (wide/open-Fold layout) and as the
  * sheet content behind the narrow layout's drawer. [categories] is whatever
  * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.categories] discovered on the live
- * homeserver — one entry per bridged account's Matrix space — plus the always-present "all"
- * entry (`null`), never a hard-coded list: a new bridge (Instagram, Messenger, ...) shows up here
- * automatically once it has its own space, with no change to this file.
+ * homeserver — one entry per bridged account (never a WhatsApp community, see that class's doc)
+ * — plus the always-present "all" entry (`null`), never a hard-coded list: a new bridge
+ * (Instagram, Messenger, ...) shows up here automatically once it has its own account space, with
+ * no change to this file.
  */
 @Composable
 fun CategoryList(
-    categories: List<String>,
+    categories: List<ChatCategory>,
     selected: String?,
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
@@ -42,7 +44,7 @@ fun CategoryList(
     Column(modifier.padding(vertical = 8.dp)) {
         CategoryRow(stringResource(R.string.category_all), isSelected = selected == null, onClick = { onSelect(null) })
         categories.forEach { category ->
-            CategoryRow(shortCategoryLabel(category), isSelected = selected == category, onClick = { onSelect(category) })
+            CategoryRow(category.label, isSelected = selected == category.id, onClick = { onSelect(category.id) })
         }
     }
 }
@@ -66,7 +68,7 @@ private fun CategoryRow(label: String, isSelected: Boolean, onClick: () -> Unit)
 
 /** The narrow (cover-screen) equivalent: a horizontal scrollable row of chips, same categories. */
 @Composable
-fun CategoryChipsRow(categories: List<String>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
+fun CategoryChipsRow(categories: List<ChatCategory>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
     LazyRow(
         modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -75,8 +77,8 @@ fun CategoryChipsRow(categories: List<String>, selected: String?, onSelect: (Str
         item {
             CategoryChip(stringResource(R.string.category_all), selected == null) { onSelect(null) }
         }
-        items(categories) { category ->
-            CategoryChip(shortCategoryLabel(category), selected == category) { onSelect(category) }
+        items(categories, key = { it.id }) { category ->
+            CategoryChip(category.label, selected == category.id) { onSelect(category.id) }
         }
     }
 }
@@ -94,13 +96,4 @@ private fun CategoryChip(label: String, isSelected: Boolean, onClick: () -> Unit
             selectedContainerColor = c.aquaContainer, selectedLabelColor = c.aqua,
         ),
     )
-}
-
-/** "WhatsApp (+33 6 39 98 xx xx)" -> "+33 6 39 98 xx xx"; a name with no parenthesised part is
- * kept as-is. */
-fun shortCategoryLabel(category: String): String {
-    val open = category.indexOf('(')
-    val close = category.indexOf(')', open + 1)
-    if (open < 0 || close < 0) return category
-    return category.substring(open + 1, close)
 }

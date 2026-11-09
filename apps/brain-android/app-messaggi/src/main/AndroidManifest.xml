@@ -7,6 +7,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Optional (P3 punch list point 4): resolves a bridge ghost's phone-shaped name against
+         Enrico's own address book. The app degrades gracefully with no permission (keeps
+         whatever name the bridge gave) — see AndroidContactNameResolver. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <application
         android:name=".MessaggiApplication"

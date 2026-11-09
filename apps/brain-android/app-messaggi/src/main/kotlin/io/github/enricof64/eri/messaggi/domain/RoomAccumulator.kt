@@ -8,6 +8,7 @@ import io.github.enricof64.eri.messaggi.data.redactedEventId
 import io.github.enricof64.eri.messaggi.data.relType
 import io.github.enricof64.eri.messaggi.data.relatesToEventId
 import io.github.enricof64.eri.messaggi.data.str
+import io.github.enricof64.eri.shared.calls.PhoneNumbers
 
 /**
  * Folds `/sync` batches into a chat-list + per-room timeline. Pure and
@@ -18,17 +19,43 @@ import io.github.enricof64.eri.messaggi.data.str
  * `uk.half-shot.bridge`) state event with a `protocol.id` — that is exactly
  * the discriminator mautrix-whatsapp/mautrix-gmessages set on a bridged
  * portal, and exactly what a bridge's own 1:1 management room (used for bot
- * commands like `login`/`help`) never has. Verified against the live rooms
- * on the live homeserver on 2026-11-09.
+ * commands like `login`/`start-chat`) never has. Verified against the live
+ * rooms on the live homeserver on 2026-11-09.
  *
- * Each bridged account also owns a Matrix *space* (one `m.space.child` parent
- * room per login, verified on the live server: "WhatsApp (+33...)", "WhatsApp
- * (+39...)", "Google Messages (...)"). [categories] discovers those from the
- * sync stream itself — nothing is hard-coded — so a future bridge (Instagram,
- * Messenger, ...) shows up as its own category automatically, with no code
- * change here.
+ * Each bridged account also owns a Matrix *space* (one per login): "WhatsApp
+ * (+33...)", "WhatsApp (+39...)". That space's own `m.bridge` event also
+ * carries `protocol.id`, so by the rule above it would otherwise show up as a
+ * *fake, empty, no-op chat row* too — verified live: all 4 of Enrico's spaces
+ * (2 WhatsApp account spaces, 2 WhatsApp community spaces) passed the old
+ * `isPortal` check before this fix. [rooms] now excludes every space,
+ * account or community alike.
+ *
+ * Not every space is an *account* category, though. Verified live on
+ * 2026-11-09 against the real homeserver: a WhatsApp *community* ("Example
+ * Community", "Example Club") is *also* an `m.space` room with its own `m.bridge`
+ * event, but that event's `com.beeper.room_type(.v2)` is `"space"`, never
+ * `"personal_filtering_space"` — only an account's own space carries that
+ * value (equivalently, `channel.id == "__personal_filtering_space__"`).
+ * [categories] and [accounts] only ever surface account spaces; a community
+ * never becomes a filter. The punch list's original assumption that
+ * communities are nested *inside* the account space via `m.space.child` did
+ * NOT hold on the live server (checked directly in Postgres: zero such state
+ * events) — a community is its own independent top-level space, and nothing
+ * visible over the Matrix API links its child chats back to one specific
+ * login. [accountCategoriesFor] climbs through a community parent to look for
+ * an account-space grandparent anyway (cheap, and correct if that link is
+ * ever added bridge-side), but today a community's chats simply get no
+ * category and only show up in "Tutte" — an honest limit of what the bridge
+ * exposes, not something worth faking with a guess.
  */
-class RoomAccumulator(private val myUserId: String) {
+class RoomAccumulator(
+    private val myUserId: String,
+    /** Looks up an Android contact's name for a phone-shaped string (digits, optionally with a
+     * leading `+`/spaces/dashes). Returns `null` when nothing matches — the caller then falls
+     * back to whatever name the bridge already gave. Pure function, injected so this class stays
+     * Android-free; see `AndroidContactNameResolver` in the `data` layer for the real one. */
+    private val resolveContact: (String) -> String? = { null },
+) {
     private val rooms = LinkedHashMap<String, RoomState>()
 
     /** childRoomId -> set of space roomIds it is currently an `m.space.child` of. A room leaves a
@@ -40,11 +67,35 @@ class RoomAccumulator(private val myUserId: String) {
         var name: String? = null
         var isPortal: Boolean = false
         var isSpace: Boolean = false
+        /** True only for a bridge-login's own "personal filtering space" — never a community. */
+        var isAccountSpace: Boolean = false
+        /** `m.bridge.content.bridgebot`: the appservice bot's own MXID. Present on every portal
+         * and every space (account or community) a bridge creates — used to find the bridge's
+         * management room without hard-coding any bot's name (see [findManagementRoom]). */
+        var bridgeBot: String? = null
+        /** `m.bridge.content.channel["fi.mau.receiver"]`: the bridge's internal login id for this
+         * account space — exactly the `<login ID>` argument `start-chat` expects. Null on a
+         * community space, and on a bridge that only has one login (where it is also optional). */
+        var loginId: String? = null
         var source: RoomSource = RoomSource.OTHER
         var avatarMxc: String? = null
         var unreadCount: Int = 0
         var backfillToken: String? = null
-        val members: MutableMap<String, String> = mutableMapOf()
+        /** Bumped every time a `limited` sync resets [messages] (see [applySync]). Lets a
+         * [prependHistory] call started *before* that reset detect that its page is now stale
+         * (fetched for a message list this room doesn't have anymore) and drop it instead of
+         * re-introducing the very gap the reset just fixed, or clobbering the new token with its
+         * own — `MatrixSyncEngine.loadOlder` reads this alongside the token it is about to fetch
+         * with, under the same lock, so the two can never drift apart from its point of view. */
+        var generation: Int = 0
+        /** Who is *currently* joined — presence only, used for "who's the other side of this
+         * DM" / "is this really the 2-person management room" checks. Never used for a name. */
+        val members: MutableSet<String> = mutableSetOf()
+        /** The last known displayname for every uid this room has ever told us about, joined or
+         * not — a "leave" event still carries the departing member's `displayname` in its own
+         * content, so this is never pruned: a departed group member's older messages keep their
+         * real name instead of falling back to a generic placeholder. */
+        val names: MutableMap<String, String> = mutableMapOf()
         // ascending by timestamp, deduplicated by eventId.
         val messages: MutableList<ChatMessage> = mutableListOf()
     }
@@ -53,11 +104,24 @@ class RoomAccumulator(private val myUserId: String) {
         val joined = sync.rooms?.join ?: return
         for ((roomId, jr) in joined) {
             val st = rooms.getOrPut(roomId) { RoomState() }
+            // A `limited: true` timeline means the homeserver skipped a chunk of this room's
+            // history between the previous sync and this one (a stale `since` token after the
+            // app was backgrounded a while on a busy room, or a bridge backfill burst) — the
+            // messages already held are no longer contiguous with what is about to be applied,
+            // so keeping them would silently show a gap as if the history were continuous.
+            // Starting over from exactly this timeline (and from *its* `prev_batch`, not whatever
+            // backfill token was held before) is the only honest option; scrolling up re-fetches
+            // whatever is missing via the normal `loadOlder` path.
+            if (jr.timeline?.limited == true && st.messages.isNotEmpty()) {
+                st.messages.clear()
+                st.backfillToken = jr.timeline.prevBatch
+                st.generation++
+            }
             jr.state?.events?.forEach { applyEvent(roomId, st, it) }
             jr.timeline?.events?.forEach { applyEvent(roomId, st, it) }
-            // Only set once: the first page back from here is the oldest point this
-            // client has ever seen for the room, whether that came from the initial
-            // full sync or from a later limited one.
+            // Only set once per room (unless the reset above already forced it): the first page
+            // back from here is the oldest point this client has ever seen for the room, whether
+            // that came from the initial full sync or from a later limited one.
             if (st.backfillToken == null) jr.timeline?.prevBatch?.let { st.backfillToken = it }
             jr.unreadNotifications?.let { st.unreadCount = it.notificationCount }
         }
@@ -74,14 +138,25 @@ class RoomAccumulator(private val myUserId: String) {
                     st.isPortal = true
                     st.source = RoomSource.fromProtocolId(protocolId)
                 }
+                ev.content.str("bridgebot")?.let { st.bridgeBot = it }
+                val channel = ev.content.obj("channel")
+                val roomType = ev.content.str("com.beeper.room_type.v2") ?: ev.content.str("com.beeper.room_type")
+                if (roomType == "personal_filtering_space" || channel?.str("id") == PERSONAL_FILTERING_SPACE_CHANNEL_ID) {
+                    st.isAccountSpace = true
+                }
+                channel?.str("fi.mau.receiver")?.let { st.loginId = it }
             }
             "m.room.member" -> {
                 val uid = ev.stateKey ?: return
                 val membership = ev.content.str("membership")
+                // Captured before the leave/ban branch below: the content of a "leave" event
+                // still carries the name the member had, and that is exactly the point of
+                // keeping [RoomState.names] separate from presence (see its own doc).
+                ev.content.str("displayname")?.let { st.names[uid] = it }
                 if (membership == "leave" || membership == "ban") {
                     st.members.remove(uid)
                 } else {
-                    st.members[uid] = ev.content.str("displayname") ?: uid
+                    st.members += uid
                 }
             }
             // State on the SPACE room (roomId here), keyed by the child room id. Empty content
@@ -111,12 +186,6 @@ class RoomAccumulator(private val myUserId: String) {
             val newBody = newContent.str("body") ?: return
             val idx = st.messages.indexOfFirst { it.eventId == targetId }
             if (idx >= 0) {
-                // The edit's own msgtype wins too (verified on the live server: a bridge turns a
-                // plain-text placeholder into "m.notice" once it gives up re-fetching the real
-                // media) — the original event's timestamp is kept as-is on purpose: an edit
-                // applied during a backfill/resync is itself timestamped "now" by the bridge, and
-                // treating that as the message's time is exactly what made stale "Failed to
-                // bridge..." lines sort to the top of the chat list with today's time.
                 val msgtype = newContent.str("msgtype") ?: st.messages[idx].msgtype
                 st.messages[idx] = st.messages[idx].copy(body = newBody, edited = true, msgtype = msgtype)
             }
@@ -126,29 +195,104 @@ class RoomAccumulator(private val myUserId: String) {
         val sender = ev.sender ?: return
         val body = ev.content.str("body") ?: return
         if (st.messages.any { it.eventId == eventId }) return
-        val name = st.members[sender] ?: sender
         val msgtype = ev.content.str("msgtype") ?: "m.text"
-        val msg = ChatMessage(eventId, roomId, sender, name, body, ev.originServerTs, mine = sender == myUserId, msgtype = msgtype)
+        // senderName here is only a placeholder (see ChatMessage's doc): messagesFor()/rooms()
+        // recompute it fresh from the current member map + contact resolver on every read.
+        val msg = ChatMessage(eventId, roomId, sender, sender, body, ev.originServerTs, mine = sender == myUserId, msgtype = msgtype)
         st.messages += msg
         st.messages.sortBy { it.timestampMillis }
     }
 
-    /** Best available name for a room: its bridge-set `m.room.name` if there is one, otherwise the
-     * display name of the one other member — covers 1:1 DMs the bridge set no room name for.
-     * Known limit (see module README): if the bridge has not learned a contact name either, this
-     * still falls back to the ghost's own fallback name (usually the raw phone number). */
+    /** Best available name for a room: its bridge-set `m.room.name` if there is one (passed
+     * through [resolveDisplayName] so a plain-number name still gets a contact match), otherwise
+     * the resolved display name of the one other member — covers 1:1 DMs the bridge set no room
+     * name for. Never the raw MXID nor the room id (P3 punch list point 7): the last-resort
+     * fallback is a neutral placeholder. */
+    /** The bridge bot itself is joined to every portal it manages (it has to be, to administer
+     * the room) — excluded here explicitly, otherwise "the other member" of an unnamed 1:1 DM
+     * can resolve to the bot (e.g. "WhatsApp") instead of the actual contact, since the bot is
+     * typically the room's very first joined member and `members` iterates in join order. */
     private fun displayNameFor(roomId: String, st: RoomState): String {
-        st.name?.takeIf { it.isNotBlank() }?.let { return it }
-        st.members.entries.firstOrNull { it.key != myUserId }?.let { return it.value }
-        return roomId
+        st.name?.takeIf { it.isNotBlank() }?.let { return resolveDisplayName(it) }
+        val other = st.members.firstOrNull { it != myUserId && it != st.bridgeBot }?.let { st.names[it] }
+        if (other != null) return resolveDisplayName(other)
+        return UNNAMED_CHAT_LABEL
     }
 
-    /** Older history from `GET /rooms/{id}/messages?dir=b`: merged in, same dedup rule. [nextToken]
-     * is that call's `end`, the token to pass next time (null = no older page follows). */
-    fun prependHistory(roomId: String, older: List<ChatMessage>, nextToken: String?) {
+    /** The resolved name of [sender] inside [st]: strips the bridge's own "(WA)"/"(SMS)"/"(RCS)"
+     * suffix, then — if what's left is phone-shaped — tries [resolveContact] before falling back
+     * to the bridge's own name. If the name itself is not phone-shaped (a WhatsApp pushname like
+     * "Mario", not a number), also tries the plain digits in [sender]'s own MXID as a second
+     * candidate (`@whatsapp_393479752127:...` -> "393479752127") — covers a contact whose
+     * WhatsApp pushname differs from the name Enrico has for them. Never returns a raw MXID (P3
+     * punch list point 7); a sender this room has no name for at all (a rare race between a
+     * message and its own membership state) gets a neutral placeholder, never [sender] itself. */
+    private fun resolvedMemberName(sender: String, st: RoomState): String {
+        val raw = st.names[sender] ?: return UNKNOWN_CONTACT_LABEL
+        return resolveDisplayName(raw, fallbackPhoneCandidate = mxidDigits(sender))
+    }
+
+    /** [PhoneNumbers.matchKey] (the same last-9-digits key `wa-analisi`'s own `corpus.py` uses)
+     * decides whether [raw] is phone-shaped at all — it is `null` for a short code ("38656"), an
+     * already-resolved name ("ALICESMITH", "Bob Example"), or anything under 9 digits, so
+     * [resolveContact] is only ever tried on something that could plausibly be a phone number;
+     * [fallbackPhoneCandidate] (see [resolvedMemberName]) is only tried when [raw] itself isn't. */
+    private fun resolveDisplayName(raw: String, fallbackPhoneCandidate: String? = null): String {
+        val stripped = raw.replace(BRIDGE_SUFFIX, "").trim()
+        if (stripped.isEmpty()) return UNKNOWN_CONTACT_LABEL
+        val candidate = stripped.takeIf { PhoneNumbers.matchKey(it) != null } ?: fallbackPhoneCandidate
+        if (candidate != null) {
+            resolveContact(candidate)?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return stripped
+    }
+
+    /** `@whatsapp_393479752127:server` -> "393479752127"; `null` for an id with no plain digits
+     * worth trying (`@whatsapp_lid-...`, `@gmessages_1.893`, the management bot, ...). */
+    private fun mxidDigits(mxid: String): String? {
+        val localpart = mxid.removePrefix("@").substringBefore(':')
+        val afterUnderscore = localpart.substringAfter('_', missingDelimiterValue = "")
+        return afterUnderscore.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+    }
+
+    /** Older history from `GET /rooms/{id}/messages?dir=b`, already reordered to chronological
+     * (oldest first — see [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.loadOlder]):
+     * non-state events (messages, edits, redactions) go through the same [applyEvent] the live
+     * sync uses, so an edit/redaction in the page is applied correctly (dir=b's own chunk order
+     * is newest-first, which would otherwise apply an edit before the message it targets even
+     * exists yet).
+     *
+     * State events in the page are handled separately, and deliberately NOT by just calling
+     * [applyEvent] on them too: a `/messages` page can contain a room's OLD state (an old
+     * `m.room.name` from before a rename, an old `m.room.member` displayname from before the
+     * bridge's own fix to drop the "(WA)" suffix, ...) — replaying that naively overwrote the
+     * room's *current* (live-synced) name and member names with stale history on every backfill,
+     * which is exactly backwards. The one thing worth keeping from old state is an old
+     * `m.room.member` displayname as a *name for that uid if nothing newer is already known*
+     * ([RoomState.names]`.putIfAbsent`, never overwriting): that is what keeps a message from a
+     * long-departed group member showing their real name instead of the generic placeholder. Any
+     * other historical state (name, avatar, bridge info, space membership, ...) is simply
+     * ignored here — current (live) state always wins.
+     *
+     * [expectedGeneration] is the room's [RoomState.generation] at the moment the caller read
+     * [backfillToken] to start this very fetch (see [generationOf]) — if a `limited` sync has
+     * reset this room's messages in the meantime (the network call for this page can take a
+     * while, and the sync loop runs concurrently), this call is a deliberate no-op instead of
+     * re-introducing the gap the reset just fixed or clobbering the *new* token with [nextToken],
+     * which belongs to a page fetched against the *old*, now-discarded message list.
+     * [nextToken] is that call's `end`, the token to pass next time (null = no older page
+     * follows). */
+    fun prependHistory(roomId: String, olderChronological: List<MatrixEvent>, nextToken: String?, expectedGeneration: Int) {
         val st = rooms.getOrPut(roomId) { RoomState() }
-        val known = st.messages.mapTo(HashSet()) { it.eventId }
-        st.messages += older.filter { it.eventId !in known }
+        if (st.generation != expectedGeneration) return
+        for (ev in olderChronological) {
+            val stateKey = ev.stateKey
+            when {
+                stateKey == null -> applyEvent(roomId, st, ev)
+                ev.type == "m.room.member" -> ev.content.str("displayname")?.let { st.names.putIfAbsent(stateKey, it) }
+                else -> Unit
+            }
+        }
         st.messages.sortBy { it.timestampMillis }
         st.backfillToken = nextToken
     }
@@ -156,32 +300,135 @@ class RoomAccumulator(private val myUserId: String) {
     /** The token for the next «load older» page, or null if the room is unknown / exhausted. */
     fun backfillToken(roomId: String): String? = rooms[roomId]?.backfillToken
 
-    /** The unified, chronological chat list (newest first): every known bridged portal. A
-     * bridge/system notice (`m.notice`, e.g. "Failed to bridge photo") is never shown as the
-     * preview nor used for the sort order: it is not something either side of the conversation
-     * said, and — unlike a real message — a bridge can emit one well after the fact (editing a
-     * years-old placeholder once it gives up re-fetching the media), which would otherwise sort
-     * that whole conversation to the top with today's time for a message nobody actually sent
-     * today. Falls back to the last notice only if a room genuinely has nothing else yet. */
+    /** See [prependHistory]'s doc on [RoomState.generation]. */
+    fun generationOf(roomId: String): Int = rooms[roomId]?.generation ?: 0
+
+    /** The unified, chronological chat list (newest first): every known bridged portal — never a
+     * space, account or community (see the class doc: a space always has `isPortal == true` too
+     * under the bridge's own `m.bridge` convention, so that has to be excluded explicitly here).
+     * A bridge/system notice (`m.notice`, e.g. "Failed to bridge photo") is never shown as the
+     * preview nor used for the sort order: see the original note this carries forward — a bridge
+     * can edit a years-old placeholder well after the fact, which would otherwise sort that whole
+     * conversation to the top with today's time for a message nobody actually sent today. */
     fun rooms(): List<ChatRoom> =
         rooms.entries
-            .filter { it.value.isPortal }
+            .filter { it.value.isPortal && !it.value.isSpace }
             .map { (id, st) ->
-                val categories = spaceMemberships[id].orEmpty()
-                    .mapNotNull { spaceId -> rooms[spaceId]?.takeIf { it.isSpace }?.name }
-                    .toSet()
-                val preview = st.messages.lastOrNull { it.msgtype != "m.notice" } ?: st.messages.lastOrNull()
-                ChatRoom(id, displayNameFor(id, st), st.source, st.avatarMxc, preview, st.unreadCount, categories)
+                val preview = (st.messages.lastOrNull { it.msgtype != "m.notice" } ?: st.messages.lastOrNull())
+                    ?.let { it.copy(senderName = resolvedMemberName(it.sender, st)) }
+                ChatRoom(id, displayNameFor(id, st), st.source, st.avatarMxc, preview, st.unreadCount, accountCategoriesFor(id))
             }
             .sortedByDescending { it.sortTimestamp }
 
-    /** Every discovered account/bridge category (one per Matrix space seen so far), sorted for a
-     * stable panel order. Driven entirely by what the homeserver actually sent — see the class doc. */
-    fun categories(): List<String> = rooms.values.filter { it.isSpace }.mapNotNull { it.name }.distinct().sorted()
+    /** Every discovered account category (one per bridge login's own space — never a community),
+     * sorted for a stable panel order, WhatsApp accounts first. Driven entirely by what the
+     * homeserver actually sent — see the class doc. */
+    fun categories(): List<ChatCategory> {
+        val accountSpaces = rooms.values.filter { it.isSpace && it.isAccountSpace }
+        val whatsapp = accountSpaces
+            .filter { it.source == RoomSource.WHATSAPP }
+            .mapNotNull { it.name }
+            .distinct()
+            .sorted()
+            .map { ChatCategory(it, shortCategoryLabel(it), RoomSource.WHATSAPP) }
+        val smsRcs = if (accountSpaces.any { it.source == RoomSource.SMS_RCS }) {
+            listOf(ChatCategory(SMS_RCS_CATEGORY_ID, SMS_RCS_LABEL, RoomSource.SMS_RCS))
+        } else {
+            emptyList()
+        }
+        return whatsapp + smsRcs
+    }
 
-    fun messagesFor(roomId: String): List<ChatMessage> = rooms[roomId]?.messages?.toList() ?: emptyList()
+    /** One entry per account login the "new chat" flow can start a conversation from (P3 punch
+     * list point 2) — never an account with no space at all (e.g. gmessages while logged out:
+     * naturally absent, no special-casing needed since it just never created its space). Every
+     * SMS/RCS login collapses onto one representative entry, same id/label as [categories]. */
+    fun accounts(): List<MessagingAccount> {
+        val accountSpaces = rooms.entries.filter { it.value.isSpace && it.value.isAccountSpace }
+        val whatsapp = accountSpaces
+            .filter { it.value.source == RoomSource.WHATSAPP }
+            .mapNotNull { (spaceId, st) -> buildAccount(spaceId, st) }
+            .sortedBy { it.label }
+        val smsRcs = accountSpaces
+            .firstOrNull { it.value.source == RoomSource.SMS_RCS }
+            ?.let { (spaceId, st) -> buildAccount(spaceId, st)?.copy(categoryId = SMS_RCS_CATEGORY_ID, label = SMS_RCS_LABEL) }
+        return whatsapp + listOfNotNull(smsRcs)
+    }
+
+    private fun buildAccount(spaceId: String, st: RoomState): MessagingAccount? {
+        val name = st.name ?: return null
+        val managementRoomId = st.bridgeBot?.let { findManagementRoom(it) }
+        return MessagingAccount(name, shortCategoryLabel(name), st.source, st.loginId, managementRoomId)
+    }
+
+    /** The 1:1 room between Enrico and [bot] that is neither a portal nor a space: exactly a
+     * bridge's management room (verified live, 2026-11-09: that room has no `m.bridge` state and
+     * no `m.room.name` at all, only two joined members — unlike, say, a renamed WhatsApp group
+     * where Enrico is the only Matrix-side member besides the bot: that one still has `m.bridge`
+     * and a name, so the checks below already exclude it; `st.name == null` is kept as a second,
+     * independent check anyway rather than relying on `isPortal` alone). Found generically from
+     * the bot's own MXID — discovered from any space/portal's `m.bridge.bridgebot` — never a
+     * hard-coded bot name, so a future bridge (Instagram, Messenger, ...) works the same way with
+     * no change here. */
+    private fun findManagementRoom(bot: String): String? =
+        rooms.entries.firstOrNull { (_, st) ->
+            !st.isPortal && !st.isSpace && st.name == null &&
+                st.members.size == 2 && st.members.contains(bot) && st.members.contains(myUserId)
+        }?.key
+
+    /** The account categories [roomId] belongs to: its direct space parents when those are
+     * account spaces, or — climbing one level further — the account-space grandparent of a
+     * community parent, if the bridge ever exposes that link (see the class doc: it does not
+     * today, so this currently only ever returns non-empty for rooms directly under an account
+     * space). Cycle-guarded in case a community were ever (incorrectly) its own ancestor. */
+    private fun accountCategoriesFor(roomId: String): Set<ChatCategory> {
+        val result = mutableSetOf<ChatCategory>()
+        val visited = mutableSetOf<String>()
+        fun walk(id: String) {
+            for (parentId in spaceMemberships[id].orEmpty()) {
+                if (!visited.add(parentId)) continue
+                val parent = rooms[parentId] ?: continue
+                if (!parent.isSpace) continue
+                if (parent.isAccountSpace) {
+                    val name = parent.name ?: continue
+                    val categoryId = if (parent.source == RoomSource.SMS_RCS) SMS_RCS_CATEGORY_ID else name
+                    val label = if (parent.source == RoomSource.SMS_RCS) SMS_RCS_LABEL else shortCategoryLabel(name)
+                    result += ChatCategory(categoryId, label, parent.source)
+                } else {
+                    walk(parentId) // a community: keep climbing for an account-space grandparent.
+                }
+            }
+        }
+        walk(roomId)
+        return result
+    }
+
+    fun messagesFor(roomId: String): List<ChatMessage> {
+        val st = rooms[roomId] ?: return emptyList()
+        return st.messages.map { it.copy(senderName = resolvedMemberName(it.sender, st)) }
+    }
 
     fun markRead(roomId: String) {
         rooms[roomId]?.unreadCount = 0
+    }
+
+    companion object {
+        /** The stable id/label for the one unified SMS/RCS filter (see [ChatCategory]'s doc). */
+        const val SMS_RCS_CATEGORY_ID = "sms-rcs"
+        const val SMS_RCS_LABEL = "SMS/RCS"
+
+        private const val PERSONAL_FILTERING_SPACE_CHANNEL_ID = "__personal_filtering_space__"
+        private const val UNNAMED_CHAT_LABEL = "Chat"
+        private const val UNKNOWN_CONTACT_LABEL = "Contatto"
+        private val BRIDGE_SUFFIX = Regex("""\s*\((WA|SMS|RCS)\)\s*$""", RegexOption.IGNORE_CASE)
+
+        /** "WhatsApp (+33 6 39 98 xx xx)" -> "+33 6 39 98 xx xx"; a name with no parenthesised
+         * part is kept as-is. */
+        fun shortCategoryLabel(category: String): String {
+            val open = category.indexOf('(')
+            val close = category.indexOf(')', open + 1)
+            if (open < 0 || close < 0) return category
+            return category.substring(open + 1, close)
+        }
     }
 }

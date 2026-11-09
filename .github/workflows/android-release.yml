@@ -1,16 +1,17 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Android RELEASE: the four apps, R8, signed with the release key, attached to a
+# Android RELEASE: the six apps, R8, signed with the release key, attached to a
 # GitHub Release. This is what Obtainium (and later F-Droid) installs from.
 #
 # Triggers: a pushed tag `v*`, or workflow_dispatch with a tag name (the tag is
 # created on the dispatched commit if it does not exist yet).
 #
 # Assets of the Release (stable names, one regex per app in Obtainium):
-#   eri-brain-<versionName>.apk   (:androidApp, "Second Brain" / ERI Brain)
-#   eri-chat-<versionName>.apk    (:app-chat)
-#   eri-note-<versionName>.apk    (:app-notes)
-#   eri-task-<versionName>.apk    (:app-tasks)
-#   eri-phone-<versionName>.apk   (:app-phone, ERI Telefono)
+#   eri-brain-<versionName>.apk      (:androidApp, "Second Brain" / ERI Brain)
+#   eri-chat-<versionName>.apk       (:app-chat)
+#   eri-note-<versionName>.apk       (:app-notes)
+#   eri-task-<versionName>.apk       (:app-tasks)
+#   eri-phone-<versionName>.apk      (:app-phone, ERI Telefono)
+#   eri-messaggi-<versionName>.apk   (:app-messaggi, ERI Messaggi)
 #   SHA256SUMS
 #   mapping-<app>-<versionName>.txt  (R8 mapping of each APK, for retrace)
 #
@@ -274,9 +275,9 @@ jobs:
           {
             echo "Android apps **$NOME** (versionCode $CODICE), built from \`${GITHUB_SHA:0:7}\`."
             echo
-            echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL once per app, with *Filter APKs by regular expression* set to \`^eri-brain-\`, \`^eri-chat-\`, \`^eri-note-\`, \`^eri-task-\` or \`^eri-phone-\`."
+            echo "Install and update with [Obtainium](https://github.com/ImranR98/Obtainium): add this repository's URL once per app, with *Filter APKs by regular expression* set to \`^eri-brain-\`, \`^eri-chat-\`, \`^eri-note-\`, \`^eri-task-\`, \`^eri-phone-\` or \`^eri-messaggi-\`."
             echo
-            echo "Check the downloads against \`SHA256SUMS\`. All four APKs are signed with the same release certificate."
+            echo "Check the downloads against \`SHA256SUMS\`. All six APKs are signed with the same release certificate."
             echo
             echo "\`mapping-<app>-$NOME.txt\`: the R8 mapping of each APK, to deobfuscate a crash trace (\`retrace mapping-eri-chat-$NOME.txt trace.txt\`)."
           } > "$notes"

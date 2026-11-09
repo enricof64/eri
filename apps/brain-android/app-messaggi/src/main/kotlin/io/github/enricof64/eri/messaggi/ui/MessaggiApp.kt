@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -24,6 +25,7 @@ import io.github.enricof64.eri.messaggi.BuildConfig
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.SignInState
+import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.ui.theme.BrainTheme
 
@@ -45,10 +47,13 @@ fun MessaggiApp(app: MessaggiContainer) {
     val login by vm.login.collectAsStateWithLifecycle()
     val rooms by vm.rooms.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val newChat by vm.newChat.collectAsStateWithLifecycle()
     val syncError by vm.syncError.collectAsStateWithLifecycle()
     val hasSyncedOnce by vm.hasSyncedOnce.collectAsStateWithLifecycle()
     var openRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var showNewChat by rememberSaveable { mutableStateOf(false) }
 
     when (signIn) {
         SignInState.SignedOut, SignInState.Expired -> {
@@ -67,17 +72,27 @@ fun MessaggiApp(app: MessaggiContainer) {
                         app = app, rooms = rooms, categories = categories, selectedCategory = selectedCategory,
                         onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
                         openRoom = openRoom, onOpen = { openRoomId = it.roomId }, onCloseConversation = { openRoomId = null },
-                        onSignOut = vm::signOut,
+                        onSignOut = vm::signOut, onNewChat = { showNewChat = true },
                     )
                 } else if (openRoom == null) {
                     ChatListScreen(
                         rooms = rooms, categories = categories, selectedCategory = selectedCategory,
                         onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
                         showCategoryChips = true, onOpen = { openRoomId = it.roomId }, onSignOut = vm::signOut,
+                        onNewChat = { showNewChat = true },
                     )
                 } else {
-                    ConversationHost(app, openRoom, onBack = { openRoomId = null })
+                    key(openRoom.roomId) { ConversationHost(app, openRoom, onBack = { openRoomId = null }) }
                 }
+            }
+            if (showNewChat) {
+                NewChatDialog(
+                    accounts = accounts, sending = newChat.sending, error = newChat.error,
+                    onDismiss = { showNewChat = false; vm.dismissNewChat() },
+                    onConfirm = { account, identifier ->
+                        vm.startChat(account, identifier) { roomId -> showNewChat = false; openRoomId = roomId }
+                    },
+                )
             }
         }
     }
@@ -87,7 +102,7 @@ fun MessaggiApp(app: MessaggiContainer) {
 private fun WideLayout(
     app: MessaggiContainer,
     rooms: List<ChatRoom>,
-    categories: List<String>,
+    categories: List<ChatCategory>,
     selectedCategory: String?,
     onSelectCategory: (String?) -> Unit,
     syncError: String?,
@@ -96,6 +111,7 @@ private fun WideLayout(
     onOpen: (ChatRoom) -> Unit,
     onCloseConversation: () -> Unit,
     onSignOut: () -> Unit,
+    onNewChat: () -> Unit,
 ) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxSize()) {
@@ -107,13 +123,19 @@ private fun WideLayout(
         ChatListScreen(
             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
             onSelectCategory = onSelectCategory, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
-            showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut,
+            showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut, onNewChat = onNewChat,
             modifier = Modifier.width(360.dp).fillMaxHeight(),
         )
         Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
         Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
             if (openRoom != null) {
-                ConversationHost(app, openRoom, onBack = onCloseConversation)
+                // `key()` here is load-bearing, not defensive: in this wide list-detail layout
+                // this call site stays mounted continuously while Enrico clicks between chats
+                // (unlike the narrow layout, which unmounts the whole conversation screen on
+                // every back navigation) — without it, `ConversationScreen`'s own `remember`'d
+                // state (the draft text, scroll position, "scrolled once yet") kept leaking from
+                // whichever chat was open before into the next one.
+                key(openRoom.roomId) { ConversationHost(app, openRoom, onBack = onCloseConversation) }
             } else {
                 Text(stringResource(R.string.select_chat_hint), color = c.t3, style = MaterialTheme.typography.bodyMedium)
             }

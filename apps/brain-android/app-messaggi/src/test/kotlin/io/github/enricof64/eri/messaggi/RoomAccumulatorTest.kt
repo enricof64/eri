@@ -1,21 +1,32 @@
 package io.github.enricof64.eri.messaggi
 
+import io.github.enricof64.eri.messaggi.data.MatrixEvent
 import io.github.enricof64.eri.messaggi.data.SyncResponse
+import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.shared.model.BrainJson
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
  * Shapes below are synthetic, modelled on the real `/sync` wire format that a
  * mautrix-whatsapp/mautrix-gmessages bridge on a Matrix homeserver sends (no
  * real room ids, names or numbers — those never leave the server, see the
- * repo's privacy rules). The one fact that matters and was verified against a
- * live server is the discriminator: a bridged *portal* room carries an
- * `m.bridge` state event with a `protocol.id`; a bridge's own 1:1 management
- * room (for bot commands like `login`/`help`) never does.
+ * repo's privacy rules). The facts that matter and were verified against a
+ * live server (2026-11-09):
+ * - a bridged *portal* room carries an `m.bridge` state event with a
+ *   `protocol.id`; a bridge's own 1:1 management room never does;
+ * - an account's own space ALSO carries `m.bridge` with that same
+ *   `protocol.id` — its `com.beeper.room_type(.v2)` is
+ *   `"personal_filtering_space"`, which a WhatsApp *community* space never has
+ *   (that one is just `"space"`);
+ * - a community is its own independent top-level space, never nested under
+ *   the account space via `m.space.child` (checked directly in Postgres).
  */
 class RoomAccumulatorTest {
     private val me = "@example-me:example.org"
@@ -91,12 +102,43 @@ class RoomAccumulatorTest {
         assertEquals(0, acc.messagesFor("!portal:example.org").size)
     }
 
-    @Test fun categoriesAreDiscoveredFromSpaceChildRelations() {
+    @Test fun categoriesAreDiscoveredFromAccountSpaceChildRelations() {
         val acc = RoomAccumulator(me)
-        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_SPACE))
-        assertEquals(listOf("WhatsApp (+00 account)"), acc.categories())
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_ACCOUNT_SPACE))
+        assertEquals(listOf(ChatCategory("WhatsApp (+00 account)", "+00 account", RoomSource.WHATSAPP)), acc.categories())
         val room = acc.rooms().first { it.roomId == "!portal:example.org" }
-        assertEquals(setOf("WhatsApp (+00 account)"), room.categories)
+        assertEquals(setOf(ChatCategory("WhatsApp (+00 account)", "+00 account", RoomSource.WHATSAPP)), room.categories)
+    }
+
+    @Test fun aSpaceNeverShowsUpAsAFakeChatRow() {
+        // P3 fix: every space (account AND community) carries `m.bridge` with a `protocol.id`
+        // too, which the old `isPortal` check alone could not tell apart from a real portal.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_ACCOUNT_SPACE))
+        val ids = acc.rooms().map { it.roomId }
+        assertFalse(ids.contains("!space:example.org"))
+        assertEquals(listOf("!portal:example.org"), ids)
+    }
+
+    @Test fun aCommunitySpaceNeverBecomesAFilterCategory() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_ACCOUNT_SPACE))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_COMMUNITY_SPACE))
+        val categoryIds = acc.categories().map { it.id }
+        assertFalse(categoryIds.contains("Example Community"))
+        // the account space discovered earlier is still the only one.
+        assertEquals(listOf("WhatsApp (+00 account)"), categoryIds)
+        // the community's own chat is not a fake chat row either, and has no category.
+        val communityChat = acc.rooms().first { it.roomId == "!community-chat:example.org" }
+        assertTrue(communityChat.categories.isEmpty())
+    }
+
+    @Test fun everySmsRcsLoginCollapsesOntoOneSharedCategory() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_TWO_SMS_RCS_LOGINS))
+        val smsRcs = acc.categories().filter { it.source == RoomSource.SMS_RCS }
+        assertEquals(1, smsRcs.size)
+        assertEquals("SMS/RCS", smsRcs.first().label)
     }
 
     @Test fun displayNameFallsBackToOtherMemberWhenNoRoomNameIsSet() {
@@ -104,6 +146,27 @@ class RoomAccumulatorTest {
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_NO_ROOM_NAME))
         val room = acc.rooms().first { it.roomId == "!portal:example.org" }
         assertEquals("Contact display name", room.displayName)
+    }
+
+    @Test fun displayNameNeverFallsBackToARawMxidOrTheRoomId() {
+        // A portal the bridge marked but never named and never sent membership for yet (a real,
+        // if rare, race between a brand-new room's `m.bridge` event and its member list) — must
+        // never show "!portal:example.org" nor any "@..." MXID (P3 punch list point 7).
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PORTAL_WITH_NO_MEMBERS))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertFalse(room.displayName.startsWith("!"))
+        assertFalse(room.displayName.startsWith("@"))
+    }
+
+    @Test fun resolvesPhoneShapedNamesThroughTheInjectedContactLookup() {
+        // Same matching rule as wa-analisi's corpus.py: last 9 digits, prefix-agnostic.
+        val acc = RoomAccumulator(me, resolveContact = { candidate ->
+            if (candidate.filter { it.isDigit() }.takeLast(9) == "612345678") "Giulia" else null
+        })
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PHONE_SHAPED_MEMBER))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertEquals("Giulia", room.displayName)
     }
 
     @Test fun editCanTurnAPlaceholderIntoANotice() {
@@ -121,6 +184,115 @@ class RoomAccumulatorTest {
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_NOTICE_AFTER_REAL_MESSAGE))
         val room = acc.rooms().first { it.roomId == "!portal:example.org" }
         assertEquals("hello!", room.lastMessage?.body)
+    }
+
+    @Test fun backfilledEditFoldsCorrectlyWhenReplayedInChronologicalOrder() {
+        // `GET /messages?dir=b` returns its chunk newest-first; MatrixSyncEngine reverses it to
+        // chronological before calling prependHistory (see that method's doc) — this is exactly
+        // what makes an edit fold into a message that, in the raw dir=b order, had not been
+        // "seen" yet. Replaying newest-first here (no .asReversed()) would leave 2 messages
+        // instead of 1: that was the actual bug behind the raw-MXID names point 7 also covered.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PORTAL_ONLY))
+        val original = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$orig", originServerTs = 1000,
+            content = buildJsonObject { put("msgtype", "m.text"); put("body", "hello") },
+        )
+        val edit = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$edit", originServerTs = 1500,
+            content = buildJsonObject {
+                put("msgtype", "m.text")
+                put("body", "* fixed")
+                put("m.new_content", buildJsonObject { put("msgtype", "m.text"); put("body", "fixed") })
+                put("m.relates_to", buildJsonObject { put("rel_type", "m.replace"); put("event_id", "\$orig") })
+            },
+        )
+        val dirBChunkNewestFirst = listOf(edit, original)
+        acc.prependHistory("!portal:example.org", dirBChunkNewestFirst.asReversed(), nextToken = null, acc.generationOf("!portal:example.org"))
+        val messages = acc.messagesFor("!portal:example.org")
+        assertEquals(1, messages.size)
+        assertEquals("fixed", messages.first().body)
+        assertTrue(messages.first().edited)
+    }
+
+    @Test fun backfillNeverOverwritesTheRoomsCurrentNameOrAMembersCurrentName() {
+        // A `/messages` page can carry a room's OLD state (its name before a rename, a member's
+        // displayname from before the bridge dropped the "(WA)" suffix, ...) — replaying that
+        // naively would overwrite live, current state with stale history on every backfill.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_RENAMED_PORTAL))
+        val oldRoomName = MatrixEvent(
+            type = "m.room.name", stateKey = "", originServerTs = 100,
+            content = buildJsonObject { put("name", "Old Name From Before The Rename") },
+        )
+        val oldMemberName = MatrixEvent(
+            type = "m.room.member", stateKey = "@whatsapp_lid-9:example.org", originServerTs = 100,
+            content = buildJsonObject { put("membership", "join"); put("displayname", "+39 612345678 (WA)") },
+        )
+        acc.prependHistory("!portal:example.org", listOf(oldRoomName, oldMemberName), nextToken = null, acc.generationOf("!portal:example.org"))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertEquals("Current Name", room.displayName)
+        // The live-synced member name ("Giulia") must survive too — `putIfAbsent` never
+        // overwrites a name that is already known, only fills one in that genuinely isn't.
+        assertEquals("Giulia", acc.messagesFor("!portal:example.org").first().senderName)
+    }
+
+    @Test fun backfillStillLearnsANameForAMemberNoLongerKnownAtAll() {
+        // The one thing worth keeping from backfilled state: a member this room's *live* sync
+        // never told us a name for at all (e.g. a very old message from before this client ever
+        // saw that sender's join) still gets the name the old history carries, via `putIfAbsent`
+        // — never overwriting a name that is already known, but never leaving one unknown either.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PORTAL_ONLY))
+        val oldMessage = MatrixEvent(
+            type = "m.room.message", sender = "@whatsapp_lid-9:example.org", eventId = "\$old1", originServerTs = 100,
+            content = buildJsonObject { put("msgtype", "m.text"); put("body", "hi from before you knew my name") },
+        )
+        val oldMemberName = MatrixEvent(
+            type = "m.room.member", stateKey = "@whatsapp_lid-9:example.org", originServerTs = 100,
+            content = buildJsonObject { put("membership", "join"); put("displayname", "Giulia (WA)") },
+        )
+        acc.prependHistory("!portal:example.org", listOf(oldMemberName, oldMessage), nextToken = null, acc.generationOf("!portal:example.org"))
+        assertEquals("Giulia", acc.messagesFor("!portal:example.org").first().senderName)
+    }
+
+    @Test fun limitedSyncDiscardsStaleMessagesInsteadOfLeavingASilentGap() {
+        // `limited: true` means the homeserver skipped a chunk of this room's history between
+        // syncs (a stale `since` token on a busy room, or a bridge backfill burst) — the old
+        // messages are no longer contiguous with the new timeline, so keeping both would show a
+        // gap as if it were continuous. Both `gmessages` (mid-re-pair right now, with
+        // `max_initial_messages: 2000`) and a phone that was backgrounded for a while on a busy
+        // WhatsApp group can trigger this live.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        assertEquals(1, acc.messagesFor("!portal:example.org").size)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_LIMITED_WITH_GAP))
+        val messages = acc.messagesFor("!portal:example.org")
+        assertEquals(1, messages.size)
+        assertEquals("the first message visible after the gap", messages.first().body)
+        assertEquals("token_after_the_gap", acc.backfillToken("!portal:example.org"))
+    }
+
+    @Test fun aBackfillPageFetchedBeforeAResetIsDroppedRatherThanReopeningTheGap() {
+        // Simulates the real race: `MatrixSyncEngine.loadOlder` reads the backfill token (and
+        // generation) under its lock, then makes the (slow) network call for that page with the
+        // lock released — during which a `limited` sync can reset this room. Replaying that
+        // now-stale page would either resurrect pre-gap messages the reset just discarded, or
+        // (worse, for an empty page) null out the *new*, correct token.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val staleGeneration = acc.generationOf("!portal:example.org")
+        // The reset "happens" here, between reading the generation above and replaying the page
+        // fetched against it below — exactly the window the race lives in.
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_LIMITED_WITH_GAP))
+        val correctToken = acc.backfillToken("!portal:example.org")
+        val staleOlderPage = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$verystale", originServerTs = 1,
+            content = buildJsonObject { put("msgtype", "m.text"); put("body", "from before the gap") },
+        )
+        acc.prependHistory("!portal:example.org", listOf(staleOlderPage), nextToken = "stale_token_must_not_win", expectedGeneration = staleGeneration)
+        assertFalse(acc.messagesFor("!portal:example.org").any { it.body == "from before the gap" })
+        assertEquals(correctToken, acc.backfillToken("!portal:example.org"))
     }
 
     private companion object {
@@ -249,7 +421,10 @@ class RoomAccumulatorTest {
         }
         """.trimIndent()
 
-        val SYNC_WITH_SPACE = """
+        // The space's own `m.bridge` carries `com.beeper.room_type.v2 = personal_filtering_space`
+        // — exactly what was verified live, and exactly what tells an account space apart from a
+        // community one (see SYNC_WITH_COMMUNITY_SPACE below).
+        val SYNC_WITH_ACCOUNT_SPACE = """
         {
           "next_batch": "s1",
           "rooms": { "join": {
@@ -257,6 +432,7 @@ class RoomAccumulatorTest {
               "state": { "events": [
                 {"type":"m.room.create","content":{"room_version":"10","type":"m.space"}},
                 {"type":"m.room.name","content":{"name":"WhatsApp (+00 account)"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"},"bridgebot":"@bridgebot:example.org","com.beeper.room_type.v2":"personal_filtering_space","channel":{"id":"__personal_filtering_space__","fi.mau.receiver":"0000000"}}},
                 {"type":"m.space.child","state_key":"!portal:example.org","content":{"via":["example.org"]}}
               ] }
             },
@@ -265,6 +441,55 @@ class RoomAccumulatorTest {
                 {"type":"m.room.create","content":{"room_version":"10"}},
                 {"type":"m.room.name","content":{"name":"Test contact"}},
                 {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // A WhatsApp community: also an `m.space`, also carries `m.bridge` + `protocol.id`, but
+        // `com.beeper.room_type.v2` is plain `"space"` — verified live against a real community.
+        // It is NOT a child of the account space (verified live too: zero such
+        // `m.space.child` rows in Postgres) — its own chat is only a child of the community.
+        val SYNC_WITH_COMMUNITY_SPACE = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!community:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10","type":"m.space"}},
+                {"type":"m.room.name","content":{"name":"Example Community"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"},"bridgebot":"@bridgebot:example.org","com.beeper.room_type.v2":"space"}},
+                {"type":"m.space.child","state_key":"!community-chat:example.org","content":{"via":["example.org"]}}
+              ] }
+            },
+            "!community-chat:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.room.name","content":{"name":"Example Community"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_TWO_SMS_RCS_LOGINS = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!space-it:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10","type":"m.space"}},
+                {"type":"m.room.name","content":{"name":"Google Messages (it-number)"}},
+                {"type":"m.bridge","state_key":"example.org/gmessages","content":{"protocol":{"id":"gmessages"},"bridgebot":"@gmbot:example.org","com.beeper.room_type.v2":"personal_filtering_space","channel":{"id":"__personal_filtering_space__","fi.mau.receiver":"login-it"}}}
+              ] }
+            },
+            "!space-fr:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10","type":"m.space"}},
+                {"type":"m.room.name","content":{"name":"Google Messages (fr-number)"}},
+                {"type":"m.bridge","state_key":"example.org/gmessages","content":{"protocol":{"id":"gmessages"},"bridgebot":"@gmbot:example.org","com.beeper.room_type.v2":"personal_filtering_space","channel":{"id":"__personal_filtering_space__","fi.mau.receiver":"login-fr"}}}
               ] }
             }
           } }
@@ -281,6 +506,71 @@ class RoomAccumulatorTest {
                 {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}},
                 {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
                 {"type":"m.room.member","state_key":"@whatsapp_ghost9:example.org","content":{"membership":"join","displayname":"Contact display name"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_PORTAL_WITH_NO_MEMBERS = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_PORTAL_ONLY = SYNC_PORTAL_WITH_NO_MEMBERS
+
+        val SYNC_RENAMED_PORTAL = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.room.name","content":{"name":"Current Name"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}},
+                {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
+                {"type":"m.room.member","state_key":"@whatsapp_lid-9:example.org","content":{"membership":"join","displayname":"Giulia"}}
+              ] },
+              "timeline": { "events": [
+                {"type":"m.room.message","event_id":"${'$'}live1","sender":"@whatsapp_lid-9:example.org","origin_server_ts":5000,"content":{"msgtype":"m.text","body":"hi, live"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_LIMITED_WITH_GAP = """
+        {
+          "next_batch": "s3",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "timeline": { "events": [
+                {"type":"m.room.message","event_id":"${'$'}aftergap","sender":"@example-me:example.org","origin_server_ts":9000,"content":{"msgtype":"m.text","body":"the first message visible after the gap"}}
+              ], "limited": true, "prev_batch": "token_after_the_gap" }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_PHONE_SHAPED_MEMBER = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}},
+                {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
+                {"type":"m.room.member","state_key":"@whatsapp_lid-123:example.org","content":{"membership":"join","displayname":"+39 612345678 (WA)"}}
               ] }
             }
           } }
