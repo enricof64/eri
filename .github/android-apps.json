@@ -10,10 +10,26 @@
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-tasks",
-      ":(exclude)apps/brain-android/app-phone"
+      ":(exclude)apps/brain-android/app-phone",
+      ":(exclude)apps/brain-android/app-messaggi"
     ],
-    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:assist:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":core:push:testDebugUnitTest", ":androidApp:testDebugUnitTest"],
-    "lint": [":androidApp:lintDebug", ":core:onboarding:lintDebug", ":core:push:lintDebug", ":core:designsystem:lintDebug", ":core:model:lintDebug", ":core:network:lintDebug", ":core:assist:lintDebug"],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
+      ":core:assist:testDebugUnitTest",
+      ":core:onboarding:testDebugUnitTest",
+      ":core:push:testDebugUnitTest",
+      ":androidApp:testDebugUnitTest"
+    ],
+    "lint": [
+      ":androidApp:lintDebug",
+      ":core:onboarding:lintDebug",
+      ":core:push:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug",
+      ":core:assist:lintDebug"
+    ],
     "release": false
   },
   {
@@ -27,10 +43,26 @@
       ":(exclude)apps/brain-android/androidApp",
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-tasks",
-      ":(exclude)apps/brain-android/app-phone"
+      ":(exclude)apps/brain-android/app-phone",
+      ":(exclude)apps/brain-android/app-messaggi"
     ],
-    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:assist:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":core:push:testDebugUnitTest", ":app-chat:testDebugUnitTest"],
-    "lint": [":app-chat:lintDebug", ":core:onboarding:lintDebug", ":core:push:lintDebug", ":core:designsystem:lintDebug", ":core:model:lintDebug", ":core:network:lintDebug", ":core:assist:lintDebug"],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
+      ":core:assist:testDebugUnitTest",
+      ":core:onboarding:testDebugUnitTest",
+      ":core:push:testDebugUnitTest",
+      ":app-chat:testDebugUnitTest"
+    ],
+    "lint": [
+      ":app-chat:lintDebug",
+      ":core:onboarding:lintDebug",
+      ":core:push:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug",
+      ":core:assist:lintDebug"
+    ],
     "release": true
   },
   {
@@ -44,10 +76,28 @@
       ":(exclude)apps/brain-android/androidApp",
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-tasks",
-      ":(exclude)apps/brain-android/app-phone"
+      ":(exclude)apps/brain-android/app-phone",
+      ":(exclude)apps/brain-android/app-messaggi"
     ],
-    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:assist:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":core:push:testDebugUnitTest", ":core:sync:testDebugUnitTest", ":app-notes:testDebugUnitTest"],
-    "lint": [":app-notes:lintDebug", ":core:onboarding:lintDebug", ":core:sync:lintDebug", ":core:push:lintDebug", ":core:designsystem:lintDebug", ":core:model:lintDebug", ":core:network:lintDebug", ":core:assist:lintDebug"],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
+      ":core:assist:testDebugUnitTest",
+      ":core:onboarding:testDebugUnitTest",
+      ":core:push:testDebugUnitTest",
+      ":core:sync:testDebugUnitTest",
+      ":app-notes:testDebugUnitTest"
+    ],
+    "lint": [
+      ":app-notes:lintDebug",
+      ":core:onboarding:lintDebug",
+      ":core:sync:lintDebug",
+      ":core:push:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug",
+      ":core:assist:lintDebug"
+    ],
     "release": true
   },
   {
@@ -61,10 +111,26 @@
       ":(exclude)apps/brain-android/androidApp",
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-notes",
-      ":(exclude)apps/brain-android/app-phone"
+      ":(exclude)apps/brain-android/app-phone",
+      ":(exclude)apps/brain-android/app-messaggi"
     ],
-    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":core:push:testDebugUnitTest", ":core:sync:testDebugUnitTest", ":app-tasks:testDebugUnitTest"],
-    "lint": [":app-tasks:lintDebug", ":core:onboarding:lintDebug", ":core:sync:lintDebug", ":core:push:lintDebug", ":core:designsystem:lintDebug", ":core:model:lintDebug", ":core:network:lintDebug"],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
+      ":core:onboarding:testDebugUnitTest",
+      ":core:push:testDebugUnitTest",
+      ":core:sync:testDebugUnitTest",
+      ":app-tasks:testDebugUnitTest"
+    ],
+    "lint": [
+      ":app-tasks:lintDebug",
+      ":core:onboarding:lintDebug",
+      ":core:sync:lintDebug",
+      ":core:push:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug"
+    ],
     "release": true
   },
   {
@@ -78,10 +144,49 @@
       ":(exclude)apps/brain-android/androidApp",
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-notes",
-      ":(exclude)apps/brain-android/app-tasks"
+      ":(exclude)apps/brain-android/app-tasks",
+      ":(exclude)apps/brain-android/app-messaggi"
     ],
-    "tests": [":core:model:testDebugUnitTest", ":core:network:testDebugUnitTest", ":core:onboarding:testDebugUnitTest", ":app-phone:testDebugUnitTest"],
-    "lint": [":app-phone:lintDebug", ":core:onboarding:lintDebug", ":core:designsystem:lintDebug", ":core:model:lintDebug", ":core:network:lintDebug"],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
+      ":core:onboarding:testDebugUnitTest",
+      ":app-phone:testDebugUnitTest"
+    ],
+    "lint": [
+      ":app-phone:lintDebug",
+      ":core:onboarding:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug"
+    ],
     "release": true
+  },
+  {
+    "app": "eri-messaggi",
+    "name": "ERI Messaggi",
+    "module": "app-messaggi",
+    "artifact": "eri-messaggi-debug",
+    "workflow": "android-messaggi-apk.yml",
+    "paths": [
+      "apps/brain-android",
+      ":(exclude)apps/brain-android/androidApp",
+      ":(exclude)apps/brain-android/app-chat",
+      ":(exclude)apps/brain-android/app-notes",
+      ":(exclude)apps/brain-android/app-tasks",
+      ":(exclude)apps/brain-android/app-phone"
+    ],
+    "tests": [
+      ":core:model:testDebugUnitTest",
+      ":core:network:testDebugUnitTest",
+      ":app-messaggi:testDebugUnitTest"
+    ],
+    "lint": [
+      ":app-messaggi:lintDebug",
+      ":core:designsystem:lintDebug",
+      ":core:model:lintDebug",
+      ":core:network:lintDebug"
+    ],
+    "release": false
   }
 ]
