@@ -46,7 +46,9 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
 
     /** Call-capable SIMs (READ_PHONE_STATE); empty without the permission or with one SIM's worth of info. */
     @SuppressLint("MissingPermission") // checked
-    fun sims(): List<SimUi> = simSources().merged
+    fun sims(): List<SimUi> = runCatching { simSources().merged }.getOrElse {
+        android.util.Log.w("EriSim", "SIM list failed", it); emptyList()
+    }
 
     /**
      * The SIMs, from every source Android offers (§189.28): a deactivated or emergency-only SIM
@@ -79,7 +81,8 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
         val bySub = LinkedHashMap<Int, SimUi>()
         val noSub = ArrayList<SimUi>()
         accounts.forEachIndexed { i, h ->
-            val acct = telecom.getPhoneAccount(h)
+            // SDK 37 wants READ_PHONE_NUMBERS here: a refusal must never take the app down
+            val acct = runCatching { telecom.getPhoneAccount(h) }.getOrElse { log += "getPhoneAccount: ${it.javaClass.simpleName}"; null }
             val sub = runCatching { tmBase.getSubscriptionId(h) }.getOrDefault(-1)
             val tm = runCatching { tmBase.createForPhoneAccountHandle(h) }.getOrNull()
             val slot = runCatching { sm.getActiveSubscriptionInfo(sub)?.simSlotIndex }.getOrNull() ?: i
