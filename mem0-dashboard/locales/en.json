@@ -1359,7 +1359,11 @@
             "calls_folder_set": "Recordings folder chosen",
             "agenda_phone_upload": "Phone calendar upload",
             "places_enabled": "Places check",
-            "push_enabled": "Push notifications"
+            "push_enabled": "Push notifications",
+            "notifications_allowed": "Notifications allowed by Android",
+            "location_share": "Location shared with ERI",
+            "car_ready": "Ready for Android Auto",
+            "exact_alarms": "Reminders at the exact time"
           }
         },
         "theme": {

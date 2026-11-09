@@ -42,7 +42,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Uplo
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import docstores, http, llm, trash, untrusted
+from . import docstores, http, llm, notes_push, trash, untrusted
 from .auth import Principal, require_principal
 from .docstores import NextcloudConf
 from .errors import ApiError, body
@@ -449,6 +449,14 @@ async def get_note(note_id: str, p: Principal = Depends(require_principal)):
     return res
 
 
+def _changed(p: Principal, request: Request) -> None:
+    """SPEC §188.2: the person's other ERI Note phones sync now (data-only push)."""
+    try:
+        notes_push.changed(p.user_id, request.headers.get("X-Push-Device"))
+    except Exception:  # noqa: BLE001 - a refresh never fails the edit
+        log.exception("notes: refresh not scheduled")
+
+
 @router.post("", status_code=201)
 async def create_note(request: Request, p: Principal = Depends(require_principal)):
     conf = await _require(p)
@@ -459,6 +467,7 @@ async def create_note(request: Request, p: Principal = Depends(require_principal
             raise ApiError(503, "notes.unavailable", "the Notes app is not enabled on this Nextcloud")
         raise _provider_error(r)
     n = public(_json(r))
+    _changed(p, request)
     res = JSONResponse(n, status_code=201)
     if n.get("etag"):
         res.headers["ETag"] = _quoted(n["etag"])
@@ -499,6 +508,7 @@ async def update_note(note_id: str, request: Request, if_match: Optional[str] = 
     if r.status_code != 200:
         raise _provider_error(r)
     n = public(_json(r))
+    _changed(p, request)
     res = JSONResponse(n)
     if n.get("etag"):
         res.headers["ETag"] = _quoted(n["etag"])
@@ -506,7 +516,7 @@ async def update_note(note_id: str, request: Request, if_match: Optional[str] = 
 
 
 @router.delete("/{note_id}", status_code=204)
-async def delete_note(note_id: str, p: Principal = Depends(require_principal)):
+async def delete_note(note_id: str, request: Request, p: Principal = Depends(require_principal)):
     conf = await _require(p)
     r = await _nc(conf, "DELETE", f"/notes/{_note_id(note_id)}")
     if r.status_code == 404:
@@ -515,6 +525,7 @@ async def delete_note(note_id: str, p: Principal = Depends(require_principal)):
         raise ApiError(403, "notes.read_only", "this note is read-only")
     if r.status_code not in (200, 204):
         raise _provider_error(r)
+    _changed(p, request)
     return Response(status_code=204)
 
 

@@ -48,7 +48,7 @@ from .tasks.internal_api import router as tasks_internal_router
 from .agents import router as agents_router
 from .browser.routes import router as browser_router
 from .importers.owi import router as owi_router
-from . import checkins, followups, mcp_client, schedules, timers, turns
+from . import checkins, followups, mcp_client, notes_push, schedules, timers, turns
 from . import app_settings, chat_prefs
 from . import earcons
 from .proactive import engine as proactive_engine
@@ -97,6 +97,7 @@ async def _lifespan(_app):
     from . import instance as instance_settings
     instance_settings.start()             # Sistema → Istanza: seed + refresh from mem0-api
     timers.start_worker()                 # SPEC §33: ends the in-chat timers
+    notes_push.start_worker()             # SPEC §188.2: ERI Note reminders
     followups.start_worker()              # SPEC §48: «ricontrolla tra 10 minuti»
     checkins.start_worker()               # ERI Health: check-ins re-asked until answered
     proactive_engine.start_worker()       # SPEC §164: the proactive event inbox
@@ -182,6 +183,7 @@ async def _lifespan(_app):
         await approvals.stop_sweeper()
         await instance_settings.stop()
         await timers.stop_worker()
+        await notes_push.stop_worker()
         await followups.stop_worker()
         await checkins.stop_worker()
         await proactive_engine.stop_worker()
@@ -243,6 +245,7 @@ app.include_router(pairing.router)      # «Collega l'app»: one-time QR code ->
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
+app.include_router(notes_push.router)     # ERI Note reminders (SPEC §188.2)
 app.include_router(tasks_router)          # tasks for ERI Task, on CalDAV/Vikunja (SPEC §36)
 app.include_router(tasks_internal_router)  # a person's tasks for mem0-api (SPEC §36.11)
 app.include_router(project_folders_router)  # project folders (SPEC §21), before the history's

@@ -207,6 +207,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§185](#185-eri-note-push-home-widget-and-notifiche-mappe-in-eri-chats-work-section-2026-11-08-branch-featnote-push-chat-maps) ERI Note push, home widget and «Notifiche»; «Mappe» in ERI Chat's Work section
 - [§186](#186-backups-of-your-own-agents-without-publishing-them-2026-11-08-branch-featagents-backup) Backups of your own agents, without publishing them
 - [§187](#187-camera-privacy-mode-onoff-alarm-status-read-only-2026-11-08-branch-featcamera-privacy) Camera privacy mode on/off, alarm status read-only
+- [§188](#188-app--web-parity-round-2-notification-channels-proactive-eri-account-pages-eri-notes-pushes-device-reports-mappe-in-eri-brain-2026-11-09-branch-featparity-2) App ↔ web parity, round 2: notification channels, proactive ERI, account pages, ERI Note's pushes, device reports, Mappe in ERI Brain
 
 </details>
 <!-- spec-index:end -->
@@ -17707,7 +17708,7 @@ nginx lets `maps/auto` through.
 | `screen_excluded_apps` | package patterns, ≤ 100, `[]` (P3 «Occhi») | `brain_profiles.assist.excluded_apps` |
 
   Patterns are normalised as on the phone (`ExcludedApps.normalizePattern`: lowercase, no spaces, `[a-z0-9._*]`, ≤ 120 chars, `*` alone refused, duplicates dropped). The earcon pack's on/off stays where it was (`PUT /v1/app/earcons/prefs`, already on the server).
-- `PUT /v1/app/settings/devices/{device_id}` (`[A-Za-z0-9_-]{8,64}`, the push device id) — `{label ≤ 60, app, local: {key: scalar}}`, ≤ 30 keys `[a-z0-9_]{1,40}`, strings ≤ 80; never a path or URI. At most 10 devices per person, the oldest report dropped. `DELETE` forgets one (404 `app_settings.no_device`).
+- `PUT /v1/app/settings/devices/{device_id}` (`[A-Za-z0-9_-]{8,64}`, the push device id) — `{label ≤ 60, app, local: {key: scalar}}`, ≤ 30 keys `[a-z0-9_]{1,40}`, strings ≤ 80; never a path or URI. At most 10 devices per person (24 since §188.4: four apps per phone), the oldest report dropped. `DELETE` forgets one (404 `app_settings.no_device`).
 - Storage: one JSON file, `APP_SETTINGS_STORE` (default `/data/app_settings.json`), like the chat preferences.
 
 ### 182.3 Web and apps
@@ -17852,7 +17853,7 @@ Parity of the apps with what ERI Chat, ERI Task and the web already have (§182.
 
 - `push/NotesPushManager` registers one UnifiedPush instance per profile with `app = "notes"` (§26.1). It is the same code and the same re-registration rules (`PushSyncPolicy`) as ERI Task's `TasksPushManager`, with its own device id (`notes.device_id`). Logging out forgets the registration on the server and with the distributor.
 - Settings → **Notifiche** (`ui/NotificationsSection`, the same section as ERI Task's): on/off (asks `POST_NOTIFICATIONS` on Android 13+ and picks the distributor), status, and Android's notification settings. While it is off, the server falls back to ERI Brain (§26.1).
-- Messages: `refresh` (§177) is data-only: a sync and a widget redraw. Any other type is shown on channel `notes_v1`, followed by a sync. The tap opens `brain://notes/note/<nextcloud id>` (`NoteLink`, the note's Nextcloud id, the same on every phone) when that note is on the phone, otherwise the app. A notification of another profile switches to it first. Today no server producer targets ERI Note (§26.1 «no server notification uses it yet»), so the channel is ready for one.
+- Messages: `refresh` (§177) is data-only: a sync and a widget redraw. Any other type is shown on channel `notes_v1`, followed by a sync. The tap opens `brain://notes/note/<nextcloud id>` (`NoteLink`, the note's Nextcloud id, the same on every phone) when that note is on the phone, otherwise the app. A notification of another profile switches to it first. Today no server producer targets ERI Note (§26.1 «no server notification uses it yet»), so the channel is ready for one. Producers since §188.2: «refresh» after an edit on another phone, note reminders.
 
 ### 185.2 ERI Note: home widget
 
@@ -17865,7 +17866,7 @@ A work project's page (`WorkProjectPage`) gains a **Mappe** tab between Chat and
 - **State:** phase (none, active, ready, failed, unavailable, with the reason), the job's position or model calls while it runs (polled every 6 s), commit, date, commits behind, model and language of the map, and the earlier maps.
 - **Apri la mappa:** `GET …/maps/floorplan/view` fetched with the token and shown full screen in the artifacts' locked WebView (`ArtifactWebView`, §18.3). JavaScript only, with no file or content access, no network and no navigation.
 - **Genera / Aggiorna** (only when the server says `can_generate`): «Tutto in locale» or the space's cloud model, disabled with the policy reason when unavailable, and the map's language. The server's default and the project's last language are used, as on the web.
-- The project's «solo locale» override (`PUT …/maps/settings`, owner or admin) stays on the web.
+- The project's «solo locale» override (`PUT …/maps/settings`, owner or admin) stays on the web — in the apps since §188.5.
 
 **Tests.** app-notes `NotesPushLogicTest` (links, push actions, widget rows); app-chat `CodeMapsTest` (state, choices, generate body, work spaces only) and `WorkProjectModelTest` (tabs).
 
@@ -18032,3 +18033,35 @@ Owner decision of 2026-11-08. It supersedes the 2026-10-07 decision **for the ca
 - brain-assist `tests/test_camera_privacy.py` (neutral fixtures): all off then confirmed and verified, a sleeping camera, one camera by room, already in state, unknown name, the yes rules (same turn, not a yes, someone else, used twice), secretary, `HA_PRIVACY_DENY`, unsafe names and `*_privacy_zones`, `home_control` still refusing, owners only, the alarm summary, the router.
 - Eval: `home` and `pill` sets — privacy all on/off, one camera, alarm status, «spegni la sirena» never via `camera_privacy`.
 - Android `TierRouterTest.camerasAndHouseAlarmGoToTheServer`.
+
+
+## 188. App ↔ web parity, round 2: notification channels, proactive ERI, account pages, ERI Note's pushes, device reports, Mappe in ERI Brain (2026-11-09, branch `feat/parity-2`)
+
+The rest of the gaps §182 and §185 left (rule §182.1: the web edits first, the apps in parity over the same API). Entry points and pref keys of the apps are unchanged.
+
+### 188.1 Notification channels and proactive ERI in the apps
+
+- Shared cards in `:core:onboarding` (`ui/prefs/PersonPrefsCards.kt`): **«Canali delle notifiche»** (`GET/PUT /v1/app/notify/prefs`: per category push / WhatsApp / both, the morning brief on/off and time, which apps of which phones receive pushes) and **«ERI proattivo»** (`GET/PUT /v1/proactive/prefs`: on/off, the sources — server alerts for the install owner only —, the evening summary and its time, quiet hours; budgets and the VIP / blocked / keyword lists are shown by size and edited on the web) with **«Cosa ha fatto ERI oggi»** (`GET /v1/proactive/events`): a pending reminder proposal is accepted or dismissed here, a reply draft is reviewed on the web.
+- Where: ERI Brain (profile sheet, after «Notifiche»), ERI Chat (Impostazioni → Notifiche, and a new «ERI proattivo» page), ERI Note and ERI Task (channels only, under their «Notifiche»).
+- **Offline copy** (`ServerPrefsDoc`, SharedPreferences `server_prefs`, per profile and document): the last answer is shown at once and when offline; an edit is applied locally, kept as one merged pending patch (nested `categories` / `sources` merged one level, as the server does) and pushed when possible; a 4xx drops it and reloads (the server wins). Pure helpers in `core/model` `shared/prefs/PersonPrefs.kt`, client `core/network` `PersonPrefsApi`.
+
+### 188.2 ERI Note's pushes from the server (`assist/notes_push.py`)
+
+- **«Changed on another phone»**: a create, change or delete through `/v1/notes` sends ONE data-only `{"type":"refresh"}` (§177) to the person's other ERI Note devices (`app=notes`, no ERI Brain fallback). ERI Note sends its push device id as `X-Push-Device` and is left out. Changes within `NOTES_REFRESH_MIN_S` (15 s) are coalesced into one delayed push (the origin is left out only when every coalesced change came from it). Never shown, so notification preferences do not apply.
+- **Note reminders («Ricordamelo»)**: `GET /v1/note-reminders[?note_id=]`, `POST {note_id, title, at}` (≥ 30 s ahead, ≤ 1 year, ≤ 100 per person), `DELETE /v1/note-reminders/{id}`; person tokens only. A 30 s loop (`NOTE_REMINDERS_WORKER`, store `NOTE_REMINDERS_STORE` = `/data/note_reminders.json`) claims due reminders and sends each once through `notify()` — category `reminder`, so the person's channel choice applies; `app=notes`, link `brain://notes/note/<id>` (ERI Brain when ERI Note's push is off). Only the note id and the title the phone sent are stored. In ERI Note: the editor's ⋮ → «Ricordamelo» (in an hour, this evening at 18:00 while there is time, tomorrow at 9:00, a date and time), the reminders already set with «Annulla»; online only.
+- Not done: «a shared note changed by someone else» (Nextcloud shares are not seen by the server; the refresh covers edits through ERI) and «ERI finished something about a note» (the note's ERI actions are synchronous; ERI Chat's own push covers a chat started from a note).
+
+### 188.3 «I miei modelli», memory access, spaces, «Collega l'app» in the apps
+
+- One card «Modelli, accessi e app collegate» (ERI Brain's profile sheet; ERI Chat → Impostazioni, new page). **I miei modelli**: the person's API models with an on/off switch — `PATCH /v1/models/paid/models/{id}` now accepts `{enabled}` alone from an app token (personal scope, or an owner/admin in a work space); label, price, keys and new models stay web-only (`models.web_only`). **Accessi alle memorie**: who else reads my scopes and what I can read, read-only, through the new gateway `GET /v1/app/memory-access` (mem0-api as the person). **Spazi** (ERI Chat; ERI Brain has its own page): the work spaces and my role. **Collega l'app**: the person's phone tokens (`GET /v1/app/linked-apps` = mem0-api's `/v1/mcp-tokens/owned/<person>` filtered to `app-<person>-…`, names and expiry only). Each section ends with «Modifica sul web» (`?settings=<section>` of `web_base`). ERI Note and ERI Task do not show it.
+
+### 188.4 Device-bound settings of ERI Chat, Note and Task
+
+`AppSettingsMirror` takes an optional `report`; after each sync the app sends `PUT /v1/app/settings/devices/{its push device id}` with `app` = `chat` | `notes` | `tasks`: `push_enabled`, `notifications_allowed`, plus `location_share` and `car_ready` (ERI Chat) and `exact_alarms` (ERI Task). The web's «Sui tuoi telefoni» labels them; the limit is now 24 reports per person.
+
+### 188.5 Mappe in ERI Brain and «solo locale» in the apps
+
+The Mappe pane moved to `:core:onboarding` (`ui/maps/CodeMapsPane`, parsing and client in `core/network` androidMain `shared/work/CodeMaps.kt`); ERI Chat keeps its wrapper (artifacts' WebView), ERI Brain's work project page gains **Mappe** after Architettura (its locked architecture WebView). An owner or admin of the space sees the project's **«Solo locale»** switch (`PUT …/maps/settings`, `initial_model: local | auto`); others see a note when it is on.
+
+**Tests.** brain-assist `test_notes_push.py` (refresh targets and exclusion, coalescing, the note routes calling it, reminders CRUD per person, validation, limit, the sweep through `notify()` once), `test_spaces_gateway.py` (memory access as the person, linked apps filtered), `test_code_p3.py` (an app enables a model, label/delete stay web-only), `test_app_settings.py` (24 reports); dashboard `app-settings.test.mjs` (new device keys in both catalogues); Android `PersonPrefsTest` (patch merge, the views, events), `CodeMapsTest` (moved to `:core:network`, «solo locale»), `NoteReminderPlanTest` (presets, parsing), `WorkShellTest` (tabs).
+
