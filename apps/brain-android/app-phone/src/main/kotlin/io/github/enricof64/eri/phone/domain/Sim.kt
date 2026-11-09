@@ -49,6 +49,21 @@ object SimPicker {
         return usable.singleOrNull()?.id
     }
 
+    /** Accounts first, then the subscriptions without one (unusable), each SIM once, by slot. */
+    fun merge(accounts: List<SimUi>, subscriptionsWithoutAccount: List<SimUi>): List<SimUi> =
+        (accounts + subscriptionsWithoutAccount.filter { s -> accounts.none { it.slot == s.slot && it.label == s.label } }).sortedBy { it.slot }
+
+    /** The chip is shown whenever the phone has two SIMs, even if one cannot call now (§189.26). */
+    fun showChip(sims: List<SimUi>): Boolean = sims.size >= 2
+
+    /** The chip's text: the chosen SIM, else the one a call would use («· auto»). */
+    fun chipLabel(sims: List<SimUi>, chosen: String?): String? {
+        val pick = sims.firstOrNull { it.id == chosen && it.usable }
+        if (pick != null) return short(pick)
+        val auto = resolve(sims, null)?.let { id -> sims.firstOrNull { it.id == id } } ?: return null
+        return short(auto) + " · auto"
+    }
+
     /** Tap on the chip: system default → SIM 1 → SIM 2 → … → system default. */
     fun next(sims: List<SimUi>, current: String?): String? {
         if (sims.size < 2) return null

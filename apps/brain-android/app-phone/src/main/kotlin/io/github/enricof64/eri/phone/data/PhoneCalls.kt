@@ -48,7 +48,8 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
         return runCatching {
             val def = runCatching { telecom.getDefaultOutgoingPhoneAccount(android.telecom.PhoneAccount.SCHEME_TEL)?.id }.getOrNull()
             val tmBase = app.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-            telecom.callCapablePhoneAccounts.mapIndexed { i, h ->
+            val accounts = telecom.callCapablePhoneAccounts
+            val fromAccounts = accounts.mapIndexed { i, h ->
                 val acct = telecom.getPhoneAccount(h)
                 // «Solo chiamate di emergenza» / no service / off, per SIM (§189.25)
                 val state = runCatching {
@@ -61,6 +62,21 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
                 }.getOrDefault(SimState.OK)
                 SimUi(h.id, acct?.label?.toString().orEmpty(), i, if (acct?.isEnabled == false) SimState.OFF else state, isDefault = h.id == def)
             }
+            // §189.26 (owner's Fold): Telecom leaves out the SIM that is «solo emergenze», so the
+            // chip vanished. The active subscriptions fill the list: a SIM without a call-capable
+            // account is shown as unusable, never chosen.
+            val subIdsWithAccount = accounts.mapNotNull { h -> runCatching { tmBase.getSubscriptionId(h) }.getOrNull() }.toSet()
+            val extra = runCatching {
+                app.getSystemService(android.telephony.SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
+                    .filter { it.subscriptionId !in subIdsWithAccount }
+                    .map { si ->
+                        val st = runCatching { tmBase.createForSubscriptionId(si.subscriptionId).serviceState?.state }.getOrNull()
+                        SimUi("sub:${si.subscriptionId}", si.displayName?.toString().orEmpty(), si.simSlotIndex,
+                            if (st == android.telephony.ServiceState.STATE_POWER_OFF) SimState.OFF
+                            else if (st == android.telephony.ServiceState.STATE_OUT_OF_SERVICE) SimState.NO_SERVICE else SimState.EMERGENCY_ONLY)
+                    }
+            }.getOrDefault(emptyList())
+            io.github.enricof64.eri.phone.domain.SimPicker.merge(fromAccounts, extra)
         }.getOrDefault(emptyList())
     }
 

@@ -18698,3 +18698,11 @@ The device: SM-F971B, **Android 17 (SDK 37)**, One UI 9.0. The reading was taken
 - **Not exercised on the owner's phone.** Nothing was toggled during development. Whether the shell may call `setVoWiFiSettingEnabled` on One UI 9 / SDK 37 is unknown until tried. If it is refused, ERI shows the «non registrabile» explanation and changes nothing.
 
 **Tests:** `WifiRecordTest` covers record / ask / cannot, and «switch before the call only when all agree». In particular: never when the state is unknown, never when it is already off, never with the person's switch off.
+
+**SIM chip on the Fold (p2.5 feedback).** With FR usable and IT «solo emergenze», the chip did not show. Telecom's `getCallCapablePhoneAccounts` leaves out a SIM that cannot place calls, so ERI saw a single SIM. Now:
+- the list also includes the active subscriptions (`SubscriptionManager`) that have no call-capable account, as unusable with their reason;
+- the chip shows whenever the phone has two SIMs, labelled with the chosen SIM, or the one a call would use («FR · auto»);
+- a tap opens a picker: auto, then each SIM; the unusable one is greyed with its reason and cannot be picked.
+
+Tests: `SimChipTest` (visibility with one unusable SIM, label, no duplicate of a subscription that has an account).
+

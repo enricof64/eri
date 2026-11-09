@@ -49,3 +49,24 @@ class WifiRecordTest {
         kotlin.test.assertFalse(w.switchBeforeCall(false, true, true))   // not a recorded call
     }
 }
+
+class SimChipTest {
+    private val fr = SimUi("1", "FR", 1, SimState.OK, isDefault = true)
+    private val itNoAccount = SimUi("sub:2", "IT", 0, SimState.EMERGENCY_ONLY)
+
+    @Test fun theChipShowsWithTwoSimsEvenIfOneCannotCall() {
+        val sims = SimPicker.merge(listOf(fr), listOf(itNoAccount))
+        assertEquals(listOf("IT", "FR"), sims.map { it.label })   // by slot
+        kotlin.test.assertTrue(SimPicker.showChip(sims))
+        kotlin.test.assertFalse(SimPicker.showChip(listOf(fr)))
+        assertEquals("FR · auto", SimPicker.chipLabel(sims, null))
+        assertEquals("FR", SimPicker.chipLabel(sims, "1"))
+        // choosing the unusable one never sticks: the chip says what a call would use
+        assertEquals("FR · auto", SimPicker.chipLabel(sims, "sub:2"))
+        assertEquals("1", SimPicker.resolve(sims, "sub:2"))
+    }
+
+    @Test fun aSubscriptionWithAnAccountIsNotDuplicated() {
+        assertEquals(1, SimPicker.merge(listOf(fr), listOf(SimUi("sub:1", "FR", 1, SimState.EMERGENCY_ONLY))).size)
+    }
+}
