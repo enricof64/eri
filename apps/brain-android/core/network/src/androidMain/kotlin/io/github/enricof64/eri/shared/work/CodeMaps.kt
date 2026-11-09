@@ -8,6 +8,7 @@ import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -70,6 +71,15 @@ data class MapsView(
     /** Why the map's cloud run went local (`meta.cloud_fallback`, "" = it did not). */
     val fallback: String = "",
     val budget: MapsBudget = MapsBudget(),
+    /** P4 (SPEC §181.17): Archify's diagrams, newest first, and the current/last diagram job. */
+    val diagrams: List<MapsDiagram> = emptyList(),
+    val diagramJob: DiagramJob = DiagramJob(),
+    /** The person may draw (code permission) and no diagram job runs. */
+    val canDraw: Boolean = false,
+    /** The project's last model choice for diagrams (local | cloud). */
+    val diagramModel: String = "local",
+    /** The project keeps as many diagrams as it may. */
+    val diagramsFull: Boolean = false,
 ) {
     val stale: Boolean get() = (behind ?: 0) > 0
     val active: Boolean get() = phase == "active"
@@ -87,6 +97,31 @@ data class MapsChoices(
     val languages: List<String> = CodeMaps.LANGUAGES,
     /** The project's last language ("" = none yet). */
     val language: String = "",
+)
+
+/** One Archify diagram (the web's `diagramsState().list`). */
+data class MapsDiagram(
+    val slug: String,
+    val title: String,
+    /** One of [CodeMaps.DIAGRAM_TYPES], or "" when unknown. */
+    val type: String = "",
+    val commit: String = "",
+    val generatedAt: Long? = null,
+    val model: String = "",
+    val question: String = "",
+    /** Why its cloud run went local ("" = it did not). */
+    val fallback: String = "",
+)
+
+/** The current or last diagram job: phase active | failed | done | "". */
+data class DiagramJob(
+    val phase: String = "",
+    val state: String = "",
+    val position: Int? = null,
+    val calls: Int? = null,
+    val checking: Boolean = false,
+    val question: String = "",
+    val error: String = "",
 )
 
 /** The automatic refresh as the tab shows it (the web's `mapsAutoView`). */
@@ -163,7 +198,58 @@ object CodeMaps {
             canAuto = d.bool("can_auto") == true,
             fallback = meta?.str("cloud_fallback").orEmpty(),
             budget = parseBudget(d.obj("budget")),
+            diagrams = parseDiagrams(d["diagrams"] as? JsonArray),
+            diagramJob = parseDiagramJob(d.obj("diagram_status")),
+            canDraw = d.bool("can_draw") == true && d.obj("diagram_status")?.str("state") !in ACTIVE,
+            diagramModel = if (d.str("diagram_model") == "cloud") "cloud" else "local",
+            diagramsFull = d.int("diagrams_max")?.let { it > 0 && parseDiagrams(d["diagrams"] as? JsonArray).size >= it } == true,
         )
+    }
+
+    val DIAGRAM_TYPES = listOf("architecture", "workflow", "sequence", "dataflow", "lifecycle", "erd", "class", "tree",
+        "timeline", "waterfall")
+
+    fun parseDiagrams(a: JsonArray?): List<MapsDiagram> = a.orEmpty().mapNotNull { it as? JsonObject }.mapNotNull { m ->
+        val slug = m.str("slug")?.ifBlank { null } ?: return@mapNotNull null
+        MapsDiagram(
+            slug = slug,
+            title = m.str("title")?.ifBlank { null } ?: m.str("question")?.ifBlank { null } ?: slug,
+            type = m.str("type").orEmpty().takeIf { it in DIAGRAM_TYPES }.orEmpty(),
+            commit = m.str("commit").orEmpty().take(7),
+            generatedAt = m.time("generated_at"),
+            model = m.str("model").orEmpty(),
+            question = m.str("question").orEmpty(),
+            fallback = m.str("cloud_fallback").orEmpty(),
+        )
+    }
+
+    fun parseDiagramJob(st: JsonObject?): DiagramJob {
+        if (st == null) return DiagramJob()
+        val state = st.str("state").orEmpty()
+        val phase = when (state) {
+            in ACTIVE -> "active"
+            "failed" -> "failed"
+            "done" -> "done"
+            else -> ""
+        }
+        val active = phase == "active"
+        return DiagramJob(
+            phase = phase,
+            state = state,
+            position = st.int("position")?.takeIf { active },
+            calls = st.obj("progress")?.int("llm_calls")?.takeIf { active },
+            checking = active && st.bool("checking") == true,
+            question = st.str("question").orEmpty(),
+            error = if (phase == "failed") st.str("error")?.ifBlank { null } ?: "error" else "",
+        )
+    }
+
+    /** The body of «Nuovo diagramma» (the web's `diagramBody`). */
+    fun diagramBody(question: String, type: String, pick: MapsPick): JsonObject = buildJsonObject {
+        put("question", question.trim())
+        if (type in DIAGRAM_TYPES) put("type", type)
+        put("model", if (pick.model == "cloud") "cloud" else "local")
+        if (pick.language in LANGUAGES) put("language", pick.language)
     }
 
     fun parseAuto(a: JsonObject?): MapsAuto {
@@ -285,6 +371,25 @@ class CodeMapsApi(serverUrl: String, private val token: String, private val http
                 setBody(CodeMaps.settingsBody(localOnly).toString())
             }
         }
+    }
+
+    /** One diagram's standalone page (inline script, no network), for the locked WebView. */
+    suspend fun diagramHtml(projectId: String, slug: String): String =
+        call { http.get("${p(projectId)}/archify/${slug.encodeURLPathPart()}/view") { auth() } }.bodyAsText()
+
+    /** «Nuovo diagramma»: one Archify diagram, queued (code permission, the person's own client). */
+    suspend fun newDiagram(projectId: String, question: String, type: String, pick: MapsPick) {
+        call {
+            http.post("${p(projectId)}/archify") {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(CodeMaps.diagramBody(question, type, pick).toString())
+            }
+        }
+    }
+
+    suspend fun deleteDiagram(projectId: String, slug: String) {
+        call { http.delete("${p(projectId)}/archify/${slug.encodeURLPathPart()}") { auth() } }
     }
 
     /** The automatic refresh on/off (code permission on the project, the person's own client). */

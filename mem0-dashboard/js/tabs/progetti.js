@@ -631,6 +631,8 @@ async function tabMaps() {
   const meta = d.meta || {};
   const st = meta.stats || {};
   const rows = [];
+  const ds = M.diagramsState(d);
+  if (m.phase === 'active' || ds.job.phase === 'active') mapsPoll(pid);
   if (m.phase === 'active') {
     const pr = m.progress || {};
     rows.push(note(m.translating
@@ -639,7 +641,6 @@ async function tabMaps() {
       ? t('tab.progetti.maps.running', { calls: pr.llm_calls || 0, tokens: M.mapsTokens((pr.input_tokens || 0) + (pr.output_tokens || 0), lang) || '0' })
       : m.state === 'waiting' ? t('tab.progetti.maps.waiting')
         : t('tab.progetti.maps.queued', { position: m.position || 1 })));
-    mapsPoll(pid);
   }
   if (m.error) rows.push(note(t(`tab.progetti.maps.error.${m.error}`, null, t('tab.progetti.maps.error.other', { code: m.error }))));
   if (m.phase === 'unavailable' || (m.phase === 'none' && m.reason)) {
@@ -700,7 +701,114 @@ async function tabMaps() {
         <h2 class="wk-card-title">${escHtml(t('tab.progetti.maps.floorplan'))}</h2>
         <span class="wk-meta">${escHtml(t(`tab.progetti.maps.phase.${m.phase}`))}</span></header>
       ${bodyHtml}${frameHtml}
+    </section>${diagramsHtml(d, ds, pid)}`;
+}
+
+// P4 (SPEC §181.17): Archify's diagrams on demand — one diagram per question,
+// source-backed, checked by the runner without a browser; each one in a
+// sandboxed frame (opaque origin, no network), like the map
+function diagramsHtml(d, ds, pid) {
+  if (d.available === false && !ds.list.length) return '';
+  const rows = [];
+  const j = ds.job;
+  if (j.phase === 'active') {
+    rows.push(note(j.checking ? t('tab.progetti.maps.diagram.checking')
+      : j.state === 'running' ? t('tab.progetti.maps.diagram.running', { question: j.question, calls: j.calls || 0 })
+        : j.state === 'waiting' ? t('tab.progetti.maps.waiting')
+          : t('tab.progetti.maps.diagram.queued', { question: j.question, position: j.position || 1 })));
+  } else if (j.phase === 'failed') {
+    rows.push(note(t(`tab.progetti.maps.diagram.error.${j.error}`, null, t('tab.progetti.maps.diagram.error.other', { code: j.error }))));
+  }
+  if (!ds.list.length && j.phase !== 'active') rows.push(empty(t('tab.progetti.maps.diagram.none')));
+  const open = S.diagramOpen && S.diagramOpen.pid === pid ? S.diagramOpen.slug : '';
+  for (const g of ds.list) {
+    const when = M.archWhen(g.generatedAt, lang);
+    const facts = [g.type ? t(`tab.progetti.maps.diagram.type.${g.type}`) : '', g.commit ? t('tab.progetti.maps.commit', { commit: g.commit, when }) : when,
+      g.model ? t('tab.progetti.maps.model', { model: g.model }) : ''].filter(Boolean).join(' · ');
+    const delHtml = d.can_draw ? `<button type="button" class="wk-btn wk-btn--ghost" data-act="maps-diagram-delete" data-slug="${escHtml(g.slug)}">${icon('delete', { size: 16 })} ${escHtml(t('tab.progetti.maps.diagram.delete'))}</button>` : '';
+    const frameHtml = open === g.slug ? `<div class="wk-arch-body">
+        <iframe class="wk-arch-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""
+          title="${escHtml(g.title)}" src="${escHtml(M.diagramViewUrl(S.sid, pid, g.slug))}"></iframe></div>` : '';
+    rows.push(`<div class="wk-maps-diagram">
+        <p class="wk-row-title">${escHtml(g.title)}</p>
+        <p class="wk-row-meta">${escHtml(facts)}</p>
+        ${g.question ? `<p class="wk-row-meta">${escHtml(t('tab.progetti.maps.diagram.asked', { question: g.question }))}</p>` : ''}
+        ${g.fallback ? note(t(`tab.progetti.maps.fallback.${g.fallback}`, null, t('tab.progetti.maps.fallback.other', { code: g.fallback }))) : ''}
+        <div class="wk-actions">
+          <button type="button" class="wk-btn wk-btn--ghost" data-act="maps-diagram-show" data-slug="${escHtml(g.slug)}">${icon(open === g.slug ? 'visibility_off' : 'visibility', { size: 16 })} ${escHtml(t(open === g.slug ? 'tab.progetti.maps.diagram.hide' : 'tab.progetti.maps.diagram.show'))}</button>
+          <a class="wk-btn wk-btn--ghost" href="${escHtml(M.diagramViewUrl(S.sid, pid, g.slug))}" target="_blank" rel="noopener noreferrer">${icon('open_in_new', { size: 16 })} ${escHtml(t('tab.progetti.maps.open'))}</a>
+          ${delHtml}
+        </div>${frameHtml}
+      </div>`);
+  }
+  if (ds.canDraw && !ds.full) rows.push(diagramFormHtml(d, pid));
+  if (ds.full) rows.push(note(t('tab.progetti.maps.diagram.full')));
+  rows.push(note(t('tab.progetti.maps.diagram.hint')));
+  const rowsHtml = rows.join('');
+  return `<section class="wk-card wk-arch">
+      <header class="wk-card-head">${icon('account_tree', { size: 19, cls: 'wk-card-icon' })}
+        <h2 class="wk-card-title">${escHtml(t('tab.progetti.maps.diagram.title'))}</h2>
+        <span class="wk-meta">${escHtml(String(ds.list.length))}</span></header>
+      ${rowsHtml}
     </section>`;
+}
+
+/** The «Nuovo diagramma» draft of this project (kept across the tab's polls). */
+function diagramDraft(pid) {
+  if (!S.diagramDraft || S.diagramDraft.pid !== pid) S.diagramDraft = { pid, question: '', type: '', model: '', language: '' };
+  return S.diagramDraft;
+}
+
+function diagramFormHtml(d, pid) {
+  const dr = diagramDraft(pid);
+  const ch = M.mapsChoice(d.choices, lang, { model: dr.model || (d.diagram_model === 'cloud' ? 'cloud' : 'local'), language: dr.language });
+  const radio = (id, label, disabled) => `<label class="wk-check"><input type="radio" name="diagram-model-${escHtml(pid)}"
+      value="${escHtml(id)}" data-diagram-model${ch.model === id ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${escHtml(label)}</span></label>`;
+  const typesHtml = ['', ...M.DIAGRAM_TYPES].map(x => `<option value="${escHtml(x)}"${x === dr.type ? ' selected' : ''}>${escHtml(x ? t(`tab.progetti.maps.diagram.type.${x}`) : t('tab.progetti.maps.diagram.type_auto'))}</option>`).join('');
+  const langsHtml = ch.languages.map(l => `<option value="${escHtml(l)}"${l === ch.language ? ' selected' : ''}>${escHtml(t(`tab.progetti.maps.lang.${l}`))}</option>`).join('');
+  const cloudLabel = ch.cloud.label || t('tab.progetti.maps.choice.haiku');
+  const localHtml = radio('local', t('tab.progetti.maps.choice.local'), false);
+  const cloudHtml = radio('cloud', cloudLabel, !ch.cloud.available);
+  return `<fieldset class="wk-maps-choice"><legend class="wk-row-meta">${escHtml(t('tab.progetti.maps.diagram.new'))}</legend>
+      <textarea class="search-input" rows="2" maxlength="500" data-diagram-question
+        placeholder="${escHtml(t('tab.progetti.maps.diagram.placeholder'))}" aria-label="${escHtml(t('tab.progetti.maps.diagram.question'))}">${escHtml(dr.question)}</textarea>
+      <label class="wk-row-meta">${escHtml(t('tab.progetti.maps.diagram.type_label'))}
+        <select class="search-input" data-diagram-type aria-label="${escHtml(t('tab.progetti.maps.diagram.type_label'))}">${typesHtml}</select></label>
+      ${localHtml}
+      ${cloudHtml}
+      ${note(ch.model === 'cloud' ? t('tab.progetti.maps.diagram.next_cloud', { model: cloudLabel }) : t('tab.progetti.maps.diagram.next_local'))}
+      <label class="wk-row-meta">${escHtml(t('tab.progetti.maps.choice.language'))}
+        <select class="search-input" data-diagram-lang aria-label="${escHtml(t('tab.progetti.maps.choice.language'))}">${langsHtml}</select></label>
+      <div class="wk-actions"><button type="button" class="wk-btn wk-btn--primary" data-act="maps-diagram-new">${icon('add', { size: 17 })} ${escHtml(t('tab.progetti.maps.diagram.draw'))}</button></div>
+    </fieldset>`;
+}
+
+async function diagramNew(btn) {
+  const dr = diagramDraft(S.pid);
+  if (dr.question.trim().length < 3) return toast(t('tab.progetti.maps.diagram.too_short'));
+  btn.disabled = true;
+  try {
+    const d = await W.maps(S.sid, S.pid);
+    const ch = M.mapsChoice(d.choices, lang, { model: dr.model || (d.diagram_model === 'cloud' ? 'cloud' : 'local'), language: dr.language });
+    const r = await W.mapsDiagram(S.sid, S.pid, M.diagramBody(dr.question, dr.type, ch));
+    const fb = M.mapsFallback(r && r.run && r.run.cloud_fallback);
+    toast(t(fb ? 'tab.progetti.maps.diagram.queued_local_toast' : 'tab.progetti.maps.diagram.queued_toast',
+      { position: (r && r.job && r.job.position) || 1 }));
+    S.diagramDraft = null;
+  } catch (e) {
+    toast(t('tab.progetti.maps.generate_error', { message: errText(e) }));
+  }
+  return renderTab();
+}
+
+async function diagramDelete(slug) {
+  if (!window.confirm(t('tab.progetti.maps.diagram.delete_confirm'))) return;
+  try {
+    await W.mapsDiagramDelete(S.sid, S.pid, slug);
+  } catch (e) {
+    toast(t('tab.progetti.maps.generate_error', { message: errText(e) }));
+  }
+  return renderTab();
 }
 
 /** The person's pick for this project's next run (kept across the tab's polls). */
@@ -959,9 +1067,17 @@ function onChange(e) {
   if (mm) { mapsPick(S.pid).model = mm.value; renderTab(); }
   const mg = e.target.closest && e.target.closest('[data-maps-lang]');
   if (mg) mapsPick(S.pid).language = mg.value;
+  const dt = e.target.closest && e.target.closest('[data-diagram-type]');
+  if (dt) diagramDraft(S.pid).type = dt.value;
+  const dm = e.target.closest && e.target.closest('[data-diagram-model]');
+  if (dm) { diagramDraft(S.pid).model = dm.value; renderTab(); }
+  const dl = e.target.closest && e.target.closest('[data-diagram-lang]');
+  if (dl) diagramDraft(S.pid).language = dl.value;
 }
 
 function onInput(e) {
+  const dq = e.target.closest && e.target.closest('[data-diagram-question]');
+  if (dq) { diagramDraft(S.pid).question = dq.value; return; }
   const q = e.target.closest && e.target.closest('[data-fg-search]');
   if (!q) return;
   graphState().q = q.value;
@@ -1206,6 +1322,13 @@ async function onClick(e) {
   if (a === 'fork-clean-all') return cleanForks(null);
   if (a === 'tickets-move') return moveToTickets();
   if (a === 'maps-generate') return mapsGenerate(act);
+  if (a === 'maps-diagram-new') return diagramNew(act);
+  if (a === 'maps-diagram-delete') return diagramDelete(act.dataset.slug);
+  if (a === 'maps-diagram-show') {
+    const open = S.diagramOpen && S.diagramOpen.pid === S.pid && S.diagramOpen.slug === act.dataset.slug;
+    S.diagramOpen = open ? null : { pid: S.pid, slug: act.dataset.slug };
+    return renderTab();
+  }
 }
 
 function reloadTab() { S.hub = null; return renderTab(); }

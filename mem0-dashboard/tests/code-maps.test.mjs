@@ -179,3 +179,45 @@ test('the tab shows the maps\' spend and why a run went local', () => {
   }
   assert.match(it.tab.progetti.maps.budget.month, /\{used\}/);
 });
+
+// ── P4: Archify's diagrams on demand (SPEC §181.17) ─────────────────────────
+test('diagramViewUrl: the space, project and slug from the path, encoded', () => {
+  assert.equal(M.diagramViewUrl('ws_1', 'pr_2', 'flusso-di-login'),
+    '/assist/v1/app/spaces/ws_1/projects/pr_2/maps/archify/flusso-di-login/view');
+  assert.equal(M.diagramViewUrl('a/b', 'c', 'x y'), '/assist/v1/app/spaces/a%2Fb/projects/c/maps/archify/x%20y/view');
+});
+
+test('diagramsState: the list, a running job, a failed one, the cap', () => {
+  const none = M.diagramsState({ can_draw: true });
+  assert.deepEqual(none.list, []); assert.equal(none.canDraw, true); assert.equal(none.job.phase, '');
+  const d = M.diagramsState({ can_draw: true, diagrams_max: 1,
+    diagrams: [{ slug: 'login', title: 'Login', type: 'sequence', commit: 'abcdef1234', model: 'm', language: 'it',
+      cloud_fallback: 'budget.project_over', question: 'il login' }, { title: 'no slug' }],
+    diagram_status: { state: 'running', question: 'il checkout', progress: { llm_calls: 4 } } });
+  assert.equal(d.list.length, 1); assert.equal(d.list[0].commit, 'abcdef1'); assert.equal(d.list[0].fallback, 'budget.project_over');
+  assert.equal(d.job.phase, 'active'); assert.equal(d.job.calls, 4); assert.equal(d.canDraw, false); assert.equal(d.full, true);
+  const f = M.diagramsState({ diagram_status: { state: 'failed', error: 'check_failed' } });
+  assert.equal(f.job.error, 'check_failed'); assert.equal(f.canDraw, false);
+  assert.equal(M.diagramsState({ diagrams: [{ slug: 's', type: 'pie' }] }).list[0].type, '');
+});
+
+test('diagramBody: the question, a known type, the model and the language', () => {
+  assert.deepEqual(M.diagramBody(' il login ', 'sequence', { model: 'cloud', language: 'en' }),
+    { question: 'il login', type: 'sequence', model: 'cloud', language: 'en' });
+  assert.deepEqual(M.diagramBody('x', 'pie', { model: 'x', language: 'zz' }), { question: 'x', model: 'local' });
+});
+
+test('the tab wires the diagrams, nginx lets their routes through, the strings exist', () => {
+  const src = read('../js/tabs/progetti.js');
+  assert.match(src, /M\.diagramsState\(d\)/);
+  assert.match(src, /W\.mapsDiagram\(S\.sid, S\.pid, M\.diagramBody\(/);
+  assert.match(src, /sandbox="allow-scripts" referrerpolicy="no-referrer" allow=""\n\s+title="\$\{escHtml\(g\.title\)\}"/);
+  assert.match(read('../js/work/api.js'), /\/maps\/archify\/\$\{enc\(slug\)\}`, \{ method: 'DELETE' \}/);
+  assert.match(read('../nginx.conf'), /\|maps\/archify\|maps\/archify\/\[a-z0-9\]\[a-z0-9-\]\{0,47\}\(\/view\)\?\|/);
+  for (const k of ['title', 'none', 'hint', 'new', 'placeholder', 'draw', 'next_local', 'next_cloud', 'full']) {
+    assert.ok(it.tab.progetti.maps.diagram[k], k); assert.ok(en.tab.progetti.maps.diagram[k], k);
+  }
+  for (const ty of M.DIAGRAM_TYPES) { assert.ok(it.tab.progetti.maps.diagram.type[ty], ty); assert.ok(en.tab.progetti.maps.diagram.type[ty], ty); }
+  assert.match(it.tab.progetti.maps.diagram.next_cloud, /Anthropic/);
+  assert.equal(it.tab.progetti.maps.diagram.new, 'Nuovo diagramma');
+});

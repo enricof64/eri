@@ -32,7 +32,7 @@ from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
 from .tickets import tools as ticket_tools
 from .tools import code_task as code_task_tool
-from .tools import code_arch
+from .tools import code_arch, code_diagram
 from .tools import packs as packs_mod
 from .tools import github as github_tools
 from .mcp_client import broker as broker_mod
@@ -687,6 +687,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # ticket #10: the code architecture diagram, in a work space with ERI Code
         # only, last: every other prefix is unchanged
         ticket_names += [n for n in code_arch.offer(p, allowed_tools)
+                         if n not in r.server_tools and (agent is None or agent.allows(n))]
+        # SPEC §181.17: Archify diagrams of a project, same offer, right after
+        ticket_names += [n for n in code_diagram.offer(p, allowed_tools)
                          if n not in r.server_tools and (agent is None or agent.allows(n))]
         # SPEC §144: ERI Code sessions from the chat, for who may use ERI Code
         # here, last: every other prefix is unchanged

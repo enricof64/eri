@@ -120,6 +120,9 @@ export const mapsSettings = (sid, pid, body) => app(sid, `${P(pid)}/maps/setting
 /** SPEC §181.15: the automatic refresh when work lands on the default branch (opt-in per project). */
 export const mapsAuto = (sid, pid, body) => app(sid, `${P(pid)}/maps/auto`, { method: 'PUT', body });
 export const mapsGenerate = (sid, pid, body = { tool: 'floorplan' }) => app(sid, `${P(pid)}/maps/generate`, { body });
+/** SPEC §181.17: «Nuovo diagramma» (one Archify diagram, queued) and deleting one. */
+export const mapsDiagram = (sid, pid, body) => app(sid, `${P(pid)}/maps/archify`, { body });
+export const mapsDiagramDelete = (sid, pid, slug) => app(sid, `${P(pid)}/maps/archify/${enc(slug)}`, { method: 'DELETE' });
 /** SPEC §181 decision 9: what a NEW project's map could run on (the space's Claude model, the languages). */
 export const mapsOptions = sid => assist(`/v1/app/spaces/${enc(sid)}/maps/options`, { spaceId: sid });
 export const forksCommit = (sid, pid, sha) => app(sid, `${P(pid)}/forks/commit${qs({ sha })}`);

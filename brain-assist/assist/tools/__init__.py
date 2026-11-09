@@ -352,6 +352,7 @@ from .. import openui as _openui  # noqa: E402,F401  (mostra_ui, #354, OPENUI_EN
 from ..tickets import tools as _ticket_tools  # noqa: E402,F401  (work spaces only, SPEC §59)
 from . import github as _github_tools  # noqa: E402,F401  (who connected GitHub, SPEC §89.6)
 from . import code_arch  # noqa: E402,F401  (ticket #10: architettura del codice)
+from . import code_diagram  # noqa: E402,F401  (SPEC §181.17: diagrammi Archify su richiesta)
 from . import kiwix  # noqa: E402,F401  (offline knowledge, Kiwix)
 from . import valhalla  # noqa: E402,F401  (offline routing, Valhalla)
 from . import github_repo  # noqa: E402,F401  (repository reads, SPEC §110)

@@ -67,6 +67,24 @@ RUN git init --quiet /tmp/floorplan && cd /tmp/floorplan \
  && mkdir -p /opt/eri/maps && cp -r skills/floorplan /opt/eri/maps/floorplan \
  && cp LICENSE /opt/eri/maps/floorplan/LICENSE \
  && cd / && rm -rf /tmp/floorplan
+# Archify (SPEC §181.17): the skill folder of release 3.2.0 at a pinned commit
+# for the diagrams on demand (code_runner/maps_archify.py ARCHIFY_COMMIT must
+# match; a test checks it). It ships no CHECKSUMS file, so the SHA-256 of its
+# whole folder (every file's hash, sorted by path) is pinned here as well.
+# No Chromium: the runner skips `finalize`'s browser gate and says so in the
+# receipt (owner decision 5). Never fetched at run time; its update check is
+# off in every run (ARCHIFY_UPDATE_CHECK_DISABLED=1). MIT at this commit;
+# it inlines JetBrains Mono (OFL-1.1): THIRD_PARTY_NOTICES.md.
+ARG ARCHIFY_COMMIT=208acba8d412335185b2056fedf54b3405df43fb
+ARG ARCHIFY_TREE_SHA256=7f662ac98008b0d243c72191dab8004d131b498cd505d2f5d63185f4da2a13e6
+RUN git init --quiet /tmp/archify && cd /tmp/archify \
+ && git fetch --quiet --depth 1 https://github.com/tt-a1i/archify.git "$ARCHIFY_COMMIT" \
+ && git -c advice.detachedHead=false checkout --quiet FETCH_HEAD \
+ && test "$(git rev-parse HEAD)" = "$ARCHIFY_COMMIT" \
+ && test "$(find archify -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" \
+      = "$ARCHIFY_TREE_SHA256" \
+ && cp -r archify /opt/eri/maps/archify \
+ && cd / && rm -rf /tmp/archify
 ENV PI_OFFLINE=1 PI_SKIP_VERSION_CHECK=1 PYTHONDONTWRITEBYTECODE=1 \
-    OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1
+    OPENSPEC_TELEMETRY=0 DO_NOT_TRACK=1 ARCHIFY_UPDATE_CHECK_DISABLED=1
 WORKDIR /work

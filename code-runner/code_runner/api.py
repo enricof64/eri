@@ -105,6 +105,7 @@ async def _lifespan(_app):
         q = maps.queue()
         q.busy = m.any_busy
         q.recent = maps_auto.recent_source(m.maps_sessions)     # P2: the «why» of the recent work
+        q.on_done = maps_auto.record_run                         # SPEC §181.16: the project's budget
         n = await asyncio.to_thread(q.recover)
         if n:
             log.warning("maps jobs interrupted by the restart: %d", n)
@@ -917,7 +918,7 @@ class MapsJobIn(BaseModel):
     space_id: str = Field(min_length=1, max_length=64)
     project_id: str = Field(min_length=1, max_length=64)
     repo: str = Field(min_length=1, max_length=400)      # the project's folder, relative to the root
-    tool: Literal["floorplan"] = "floorplan"
+    tool: Literal["floorplan", "archify"] = "floorplan"
     requested_by: str = Field("", max_length=80)
     reason: str = Field("manual", max_length=40)
     model: str = Field("", max_length=160)                 # empty = CODE_MAPS_MODEL (local)
@@ -926,6 +927,9 @@ class MapsJobIn(BaseModel):
     language: str = Field("", max_length=8)               # SPEC §181 decision 9; empty = the project's last
     # SPEC §181.16: why a cloud run asked for runs on the local model (the project's budget)
     cloud_fallback: str = Field("", max_length=40, pattern=r"^[a-z0-9_.]*$")
+    # P4 (SPEC §181.17): an Archify diagram on demand — the question, the type ('' = the agent's choice)
+    question: str = Field("", max_length=600)
+    diagram: str = Field("", max_length=20)
 
 
 @app.post("/maps/jobs", dependencies=[Depends(_auth)])
@@ -933,7 +937,8 @@ async def maps_submit(req: MapsJobIn):
     try:
         return {"job": maps.queue().submit(req.space_id, req.project_id, req.repo, req.tool,
                                            req.requested_by, req.reason, req.model, req.context_window,
-                                           req.cloud, req.language, req.cloud_fallback)}
+                                           req.cloud, req.language, req.cloud_fallback, req.question,
+                                           req.diagram)}
     except maps.MapsError as e:
         return _err(e.status, e.code, str(e))
 
@@ -953,6 +958,7 @@ class MapsSettingsIn(BaseModel):
     auto_by: Optional[str] = Field(None, max_length=80)
     auto_cloud: Optional[MapsCloudIn] = None
     clear_auto_cloud: bool = False
+    diagram_model: Optional[Literal["local", "cloud"]] = None    # P4, SPEC §181.17
 
 
 @app.put("/maps/{space_id}/{project_id}/settings", dependencies=[Depends(_auth)])
@@ -982,7 +988,14 @@ async def maps_state(space_id: str, project_id: str, repo: str = Query("", max_l
         if st and st.get("state") == "queued":
             st["position"] = q.position(st.get("id") or "")
         meta = maps.read_meta(space_id, project_id)
+        ast = maps.read_status(space_id, project_id, tool="archify")
+        if ast and ast.get("state") == "queued":
+            ast["position"] = q.position(ast.get("id") or "")
         out: Dict[str, Any] = {"status": st, "meta": meta, "history": maps.history(space_id, project_id, n=5),
+                               # P4 (SPEC §181.17): the diagrams on demand and their current/last job
+                               "archify_status": ast,
+                               "diagrams": maps.maps_archify.diagrams(maps.store_dir(space_id, project_id)),
+                               "archify_max": settings().maps_archify_max,
                                "enabled": settings().maps_enabled,
                                "settings": maps.read_settings(space_id, project_id),
                                "local_model": settings().maps_model,
@@ -1011,6 +1024,20 @@ async def maps_file(space_id: str, project_id: str, path: str = Query(..., min_l
     ctype = mimetypes.guess_type(real)[0] or "application/octet-stream"
     return FileResponse(real, media_type=ctype, headers={"X-Content-Type-Options": "nosniff",
                                                          "Cache-Control": "private, no-store"})
+
+
+@app.delete("/maps/{space_id}/{project_id}/archify/{slug}", dependencies=[Depends(_auth)])
+async def maps_diagram_delete(space_id: str, project_id: str, slug: str):
+    """P4: delete one diagram of the project (brain-assist checks who may)."""
+    try:
+        gone = maps.maps_archify.delete(maps.store_dir(space_id, project_id), slug)
+    except maps.MapsError as e:
+        return _err(e.status, e.code, str(e))
+    except maps.maps_archify.ArchifyError as e:
+        return _err(e.status, e.code, str(e))
+    if not gone:
+        return _err(404, "maps.not_found", "no such diagram")
+    return {"deleted": slug}
 
 
 def main() -> None:

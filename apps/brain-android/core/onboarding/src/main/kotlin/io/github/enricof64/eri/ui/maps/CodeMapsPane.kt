@@ -3,6 +3,8 @@ package io.github.enricof64.eri.ui.maps
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,9 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -33,10 +38,12 @@ import io.github.enricof64.eri.core.onboarding.R
 import io.github.enricof64.eri.shared.work.CodeMaps
 import io.github.enricof64.eri.shared.work.CodeMapsApi
 import io.github.enricof64.eri.shared.work.MapsBudget
+import io.github.enricof64.eri.shared.work.MapsDiagram
 import io.github.enricof64.eri.shared.work.MapsPick
 import io.github.enricof64.eri.shared.work.MapsView
 import io.github.enricof64.eri.shared.profile.ProfileStore
 import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.BrainChip
 import io.github.enricof64.eri.ui.components.BrainSegmented
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -54,8 +61,11 @@ import java.util.Locale
  * WebView through [viewer]: JavaScript only, no file access, no network), «Genera /
  * Aggiorna» with the model and the language, the automatic refresh (code permission),
  * this month's spend on the project's budget (SPEC §181.16) and — for an owner or admin of
- * the space — the project's «solo locale» override, as on the web.
+ * the space — the project's «solo locale» override, and Archify's diagrams on demand
+ * (SPEC §181.17: the list, «Nuovo diagramma», delete), as on the web. [viewer] shows a page
+ * (the map or a diagram) with its title.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CodeMapsPane(
     profiles: ProfileStore,
@@ -63,7 +73,7 @@ fun CodeMapsPane(
     spaceId: String,
     projectId: String,
     modifier: Modifier = Modifier,
-    viewer: @Composable (html: String, onClose: () -> Unit) -> Unit,
+    viewer: @Composable (html: String, title: String, onClose: () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var view by remember(projectId) { mutableStateOf<MapsView?>(null) }
@@ -72,6 +82,11 @@ fun CodeMapsPane(
     var pick by remember(projectId) { mutableStateOf<MapsPick?>(null) }
     var busy by remember { mutableStateOf(false) }
     var html by remember { mutableStateOf<String?>(null) }
+    var htmlTitle by remember { mutableStateOf("") }
+    // SPEC §181.17: the «Nuovo diagramma» draft
+    var question by remember(projectId) { mutableStateOf("") }
+    var dtype by remember(projectId) { mutableStateOf("") }
+    var dpick by remember(projectId) { mutableStateOf<MapsPick?>(null) }
     val uiLang = Locale.getDefault().language
 
     suspend fun api(): CodeMapsApi? {
@@ -95,7 +110,7 @@ fun CodeMapsPane(
             val r = runCatching { api()?.state(projectId) }
             r.onSuccess { v -> view = v; error = null }.onFailure { e -> error = e.message ?: e::class.simpleName }
             // a job is running: follow it like the web tab does
-            if (view?.active != true) break
+            if (view?.active != true && view?.diagramJob?.phase != "active") break
             delay(6_000)
         }
     }
@@ -121,7 +136,7 @@ fun CodeMapsPane(
                         busy = true
                         scope.launch {
                             runCatching { api()?.viewHtml(projectId) }
-                                .onSuccess { html = it }
+                                .onSuccess { htmlTitle = ""; html = it }
                                 .onFailure { e -> error = e.message }
                             busy = false
                         }
@@ -203,11 +218,77 @@ fun CodeMapsPane(
                         })
                     }
                 } else if (v.localOnly) item("local-only-note") { Muted(stringResource(R.string.maps_local_only_set)) }
+                // SPEC §181.17: Archify's diagrams on demand
+                item("diagrams") { WpOverline(stringResource(R.string.maps_diagrams)) }
+                val j = v.diagramJob
+                if (j.phase == "active") item("d-job") {
+                    Muted(when {
+                        j.checking -> stringResource(R.string.maps_diagram_checking)
+                        j.state == "running" -> stringResource(R.string.maps_diagram_running, j.question, j.calls ?: 0)
+                        j.state == "waiting" -> stringResource(R.string.maps_waiting)
+                        else -> stringResource(R.string.maps_diagram_queued, j.question, j.position ?: 1)
+                    })
+                }
+                if (j.phase == "failed") item("d-failed") { Muted(stringResource(R.string.maps_diagram_failed, j.error)) }
+                if (v.diagrams.isEmpty() && j.phase != "active") item("d-none") { Muted(stringResource(R.string.maps_diagram_none)) }
+                v.diagrams.forEach { g ->
+                    item("d-${g.slug}") {
+                        DiagramRow(g, canDelete = v.canAuto && !busy, onOpen = {
+                            busy = true
+                            scope.launch {
+                                runCatching { api()?.diagramHtml(projectId, g.slug) }
+                                    .onSuccess { htmlTitle = g.title; html = it }
+                                    .onFailure { e -> error = e.message }
+                                busy = false
+                            }
+                        }, onDelete = { act { api()?.deleteDiagram(projectId, g.slug) } })
+                    }
+                }
+                if (v.diagramsFull) item("d-full") { Muted(stringResource(R.string.maps_diagram_full)) }
+                if (v.canDraw && !v.diagramsFull) {
+                    val p = CodeMaps.pick(v.choices, uiLang, dpick ?: MapsPick(v.diagramModel, ""))
+                    item("d-new") { WpOverline(stringResource(R.string.maps_diagram_new)) }
+                    item("d-question") {
+                        OutlinedTextField(question, { question = it.take(500) }, minLines = 2, maxLines = 4,
+                            label = { Text(stringResource(R.string.maps_diagram_question)) },
+                            placeholder = { Text(stringResource(R.string.maps_diagram_placeholder)) },
+                            modifier = Modifier.fillMaxWidth())
+                    }
+                    item("d-types") {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (listOf("") + CodeMaps.DIAGRAM_TYPES).forEach { t ->
+                                BrainChip(diagramTypeLabel(t), selected = dtype == t, onClick = { dtype = t })
+                            }
+                        }
+                    }
+                    item("d-model-local") { Choice(stringResource(R.string.maps_choice_local), p.model == "local", true) { dpick = p.copy(model = "local") } }
+                    item("d-model-cloud") {
+                        Choice(v.choices.cloudLabel.ifBlank { stringResource(R.string.maps_choice_haiku) }, p.model == "cloud",
+                            v.choices.cloudAvailable) { dpick = p.copy(model = "cloud") }
+                    }
+                    item("d-model-note") {
+                        Muted(if (p.model == "cloud") stringResource(R.string.maps_diagram_next_cloud, v.choices.cloudLabel.ifBlank { "Claude Haiku" })
+                            else stringResource(R.string.maps_diagram_next_local))
+                    }
+                    item("d-lang") {
+                        val langs = v.choices.languages
+                        BrainSegmented(langs.map { it.uppercase() }, langs.indexOf(p.language).coerceAtLeast(0),
+                            onSelect = { i -> dpick = p.copy(language = langs[i]) })
+                    }
+                    item("d-draw") {
+                        BrainButton(stringResource(R.string.maps_diagram_draw), icon = Icons.Rounded.Draw, height = 40.dp,
+                            enabled = !busy && question.trim().length >= 3, onClick = {
+                                val q = question
+                                act { api()?.newDiagram(projectId, q, dtype, p); question = ""; dtype = "" }
+                            })
+                    }
+                }
+                item("d-hint") { Muted(stringResource(R.string.maps_diagram_hint)) }
             }
         }
     }
 
-    html?.let { page -> viewer(page) { html = null } }
+    html?.let { page -> viewer(page, htmlTitle.ifBlank { stringResource(R.string.maps_floorplan) }) { html = null } }
 }
 
 @Composable
@@ -283,6 +364,36 @@ private fun fallbackText(code: String): String = when (code) {
     "models.budget_exceeded" -> stringResource(R.string.maps_fallback_key_budget)
     "policy" -> stringResource(R.string.maps_fallback_policy)
     else -> stringResource(R.string.maps_fallback_other, code)
+}
+
+@Composable
+private fun DiagramRow(g: MapsDiagram, canDelete: Boolean, onOpen: () -> Unit, onDelete: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(g.title, style = BrainType.bodySmall, color = BrainTheme.colors.t1)
+        Muted(listOfNotNull(g.type.ifBlank { null }?.let { diagramTypeLabel(it) }, g.commit.ifBlank { null },
+            g.generatedAt?.let(::date), g.model.ifBlank { null }).joinToString(" · "))
+        if (g.fallback.isNotBlank()) Muted(fallbackText(g.fallback))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            BrainButton(stringResource(R.string.maps_open), icon = Icons.Rounded.Map, height = 36.dp, onClick = onOpen)
+            if (canDelete) BrainButton(stringResource(R.string.maps_diagram_delete), icon = Icons.Rounded.Delete, height = 36.dp,
+                onClick = onDelete)
+        }
+    }
+}
+
+@Composable
+private fun diagramTypeLabel(t: String): String = when (t) {
+    "architecture" -> stringResource(R.string.maps_diagram_type_architecture)
+    "workflow" -> stringResource(R.string.maps_diagram_type_workflow)
+    "sequence" -> stringResource(R.string.maps_diagram_type_sequence)
+    "dataflow" -> stringResource(R.string.maps_diagram_type_dataflow)
+    "lifecycle" -> stringResource(R.string.maps_diagram_type_lifecycle)
+    "erd" -> stringResource(R.string.maps_diagram_type_erd)
+    "class" -> stringResource(R.string.maps_diagram_type_class)
+    "tree" -> stringResource(R.string.maps_diagram_type_tree)
+    "timeline" -> stringResource(R.string.maps_diagram_type_timeline)
+    "waterfall" -> stringResource(R.string.maps_diagram_type_waterfall)
+    else -> stringResource(R.string.maps_diagram_type_auto)
 }
 
 @Composable

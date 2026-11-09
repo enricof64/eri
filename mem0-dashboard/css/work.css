@@ -118,6 +118,10 @@ a.wk-row:hover, button.wk-row:hover { background: color-mix(in oklab, var(--t1) 
 .wk-check[hidden] { display: none; }
 .wk-maps-choice { border: 0; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .wk-maps-choice select { max-width: 220px; margin-left: 8px; }
+/* SPEC §181.17: one Archify diagram of the list, and the question box */
+.wk-maps-diagram { border-top: 1px solid var(--line); padding: 8px 0; min-width: 0; }
+.wk-maps-diagram .wk-row-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.wk-maps-choice textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 
 /* ── Oggi Lavoro ─────────────────────────────────────────────────────────── */
 .wk-brief { flex-direction: row; gap: 14px; padding: 18px 20px; }

@@ -34,13 +34,13 @@ import io.github.enricof64.eri.ui.theme.BrainType
 @Composable
 fun ProjectMapsTab(spaceId: String, pid: String) {
     val app = LocalContext.current.container
-    CodeMapsPane(app.profiles, app.http, spaceId, pid) { page, close ->
+    CodeMapsPane(app.profiles, app.http, spaceId, pid) { page, title, close ->
         Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             BackHandler { close() }
             Column(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = close) { Icon(Icons.Rounded.Close, stringResource(CoreR.string.maps_close), tint = BrainTheme.colors.t1) }
-                    Text(stringResource(CoreR.string.maps_floorplan), style = BrainType.bodySmall, color = BrainTheme.colors.t1)
+                    Text(title, style = BrainType.bodySmall, color = BrainTheme.colors.t1)
                 }
                 ArchitectureWebView(page, key = System.identityHashCode(page), modifier = Modifier.fillMaxSize())
             }

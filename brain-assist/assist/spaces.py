@@ -58,6 +58,9 @@ SPACE_TOOLS = frozenset({"ask_brain", "remember", "journal_note", "web_search", 
                          "ticket_comment",
                          # ticket #10: code architecture diagram in work spaces
                          "code_architecture",
+                         # SPEC §181.17: Archify diagrams of a project (draw = a job
+                         # of the person's, with the code permission; list/read)
+                         "project_diagram", "project_diagrams",
                          # SPEC §144: an ERI Code session on a project of the space,
                          # after the person's phone approval (ERI Code's own rules)
                          "code_task",
