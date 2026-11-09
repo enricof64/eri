@@ -20,12 +20,20 @@ enum class RoomSource {
 /** A message inside a room, already resolved to plain text for the MVP (see README: no inline
  * media rendering yet — a photo/file still shows as a line with its filename, picked by [msgtype]).
  *
- * [mine] is `sender == <this account's own MXID>`. Double-puppeting was enabled server-side on
- * both bridges on 2026-11-09 (verified live: hundreds of own-account-sender messages per hour in
- * Postgres since the re-pair) — a message Enrico sends from his own phone now arrives
- * with `sender` already set to his real Matrix account, so [mine] is correct with no
- * ghost-matching heuristics needed. History from before the re-pair can still show `mine = false`
- * for his own old messages; that is expected residual history, not a bug (P3 punch list point 5). */
+ * [mine] is for DISPLAY only (which side of the conversation a bubble sits on) and is `true` for
+ * `sender == <this account's own MXID>` **or** for one of Enrico's own WhatsApp-ghost ids — see
+ * [RoomAccumulator.isOwnGhost]'s doc, which supersedes the earlier assumption in this file (the
+ * one that follows was checked, and does NOT hold): double-puppeting is NOT broadly disabled —
+ * verified in Postgres, `@enrico` is the sender of ~99% of his own portal messages — but a small,
+ * still-active handful of specific 1:1 portals keep landing his own WhatsApp-sent messages on a
+ * ghost of his own number instead, confirmed ongoing as of 2026-11-09 (ghost-sender timestamps
+ * right up to the same day, interleaved with correctly-attributed ones in the very same room —
+ * this is not stale pre-fix history). Matrix events are immutable, so this can only be corrected
+ * for display, in the app; there is no bridge command that re-attributes a sender after the fact.
+ *
+ * For anything that actually needs Enrico's TRUE identity rather than the display fallback (e.g.
+ * whether a message can be edited — only one he, not a ghost, can ever have the credentials for),
+ * compare `sender` to the account's own MXID directly instead of trusting [mine]. */
 data class ChatMessage(
     val eventId: String,
     val roomId: String,
@@ -80,6 +88,16 @@ data class ChatRoom(
      * never becomes a filter, but its chats still carry their account's category here). A shared
      * group room can belong to more than one account, so this is a set, not a single value. */
     val categories: Set<ChatCategory> = emptySet(),
+    /** From an `m.tag`/`m.favourite` account-data event (P3 feedback point 2) — pinned rooms sort
+     * first in [RoomAccumulator.rooms], ahead of the normal newest-first order. A plain Matrix
+     * room tag, not a local-only flag, so it is visible from any other Matrix client too. */
+    val pinned: Boolean = false,
+    /** Best-effort bare phone number for the other party of a 1:1 room (P3 feedback point 3: tap
+     * the title to open its native Android contact card). `null` whenever nothing the bridge
+     * exposes over Matrix is phone-shaped for that contact — most commonly a WhatsApp contact
+     * hidden behind a LID with no number anywhere in sight (see
+     * [RoomAccumulator.otherPartyPhoneCandidate]'s doc) — the UI then does nothing, never guesses. */
+    val contactPhoneCandidate: String? = null,
 ) {
     /** Sort key for the unified chronological list: rooms with no message yet sink to the bottom. */
     val sortTimestamp: Long get() = lastMessage?.timestampMillis ?: 0L

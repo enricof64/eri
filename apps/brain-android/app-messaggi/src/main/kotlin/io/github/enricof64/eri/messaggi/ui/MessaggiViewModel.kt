@@ -115,4 +115,9 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
 
     fun resumeSync() = app.engine.start()
     fun pauseSync() = app.engine.stop()
+
+    /** P3 feedback point 2: long-press a chat row to pin/unpin it. */
+    fun togglePin(room: ChatRoom) {
+        viewModelScope.launch { app.engine.setPinned(room.roomId, !room.pinned) }
+    }
 }

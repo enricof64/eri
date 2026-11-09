@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,6 +29,7 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.SignInState
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.ui.theme.BrainTheme
 
 /** Below this width there is no room for a permanent category rail + list + conversation side by
@@ -66,20 +69,27 @@ fun MessaggiApp(app: MessaggiContainer) {
         }
         SignInState.SignedIn -> {
             val openRoom = rooms.firstOrNull { it.roomId == openRoomId }
+            // The P3 feedback bug this fixes: with no BackHandler at all, a gesture/system "back"
+            // while a conversation is open fell through to the Activity's own default (no
+            // fragment/nav back-stack here to catch it) and closed the whole app instead of
+            // returning to the chat list. Covers both layouts from this one shared `openRoomId`
+            // state — the wide layout shows list+conversation side by side, so closing the
+            // conversation there on back is also the right call, not just harmless.
+            BackHandler(enabled = openRoomId != null) { openRoomId = null }
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (maxWidth >= WIDE_LAYOUT_BREAKPOINT) {
                     WideLayout(
                         app = app, rooms = rooms, categories = categories, selectedCategory = selectedCategory,
                         onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
                         openRoom = openRoom, onOpen = { openRoomId = it.roomId }, onCloseConversation = { openRoomId = null },
-                        onSignOut = vm::signOut, onNewChat = { showNewChat = true },
+                        onSignOut = vm::signOut, onNewChat = { showNewChat = true }, onTogglePin = vm::togglePin,
                     )
                 } else if (openRoom == null) {
                     ChatListScreen(
                         rooms = rooms, categories = categories, selectedCategory = selectedCategory,
                         onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
                         showCategoryChips = true, onOpen = { openRoomId = it.roomId }, onSignOut = vm::signOut,
-                        onNewChat = { showNewChat = true },
+                        onNewChat = { showNewChat = true }, avatars = app.avatars, onTogglePin = vm::togglePin,
                     )
                 } else {
                     key(openRoom.roomId) { ConversationHost(app, openRoom, onBack = { openRoomId = null }) }
@@ -112,6 +122,7 @@ private fun WideLayout(
     onCloseConversation: () -> Unit,
     onSignOut: () -> Unit,
     onNewChat: () -> Unit,
+    onTogglePin: (ChatRoom) -> Unit,
 ) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxSize()) {
@@ -124,6 +135,7 @@ private fun WideLayout(
             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
             onSelectCategory = onSelectCategory, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
             showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut, onNewChat = onNewChat,
+            avatars = app.avatars, onTogglePin = onTogglePin,
             modifier = Modifier.width(360.dp).fillMaxHeight(),
         )
         Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
@@ -148,13 +160,24 @@ private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, onBack: () 
     val vm = viewModel(key = "conversation-${room.roomId}") { ConversationViewModel(app, room.roomId) }
     val messages by vm.messages.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     ConversationScreen(
         title = room.displayName,
         messages = messages,
         sending = ui.sending,
         error = ui.error,
+        myUserId = vm.myUserId,
+        // Edit (P3 feedback point 4) is only ever offered on WhatsApp: SMS/RCS has no such concept
+        // on the wire, and the bridge's own capabilities never advertise it there either.
+        editable = room.source == RoomSource.WHATSAPP,
         onBack = onBack,
         onSend = vm::send,
         onLoadOlder = vm::loadOlder,
+        onEdit = vm::edit,
+        // P3 feedback point 3: tap the title to open the contact's native Android contact card —
+        // `null` whenever RoomAccumulator found nothing phone-shaped for the other party (common
+        // for a WhatsApp contact hidden behind a LID); openNativeContactCard itself also just
+        // does nothing if the number matches no contact, never a crash.
+        onTitleClick = room.contactPhoneCandidate?.let { number -> { openNativeContactCard(context, number) } },
     )
 }

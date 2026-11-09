@@ -179,6 +179,32 @@ class MatrixSyncEngine(
         // optimistically inserted: it keeps the single source of truth in one place).
     }
 
+    /** Edits an already-sent message (P3 feedback point 4). The caller (see
+     * `ConversationViewModel`/`ConversationScreen`) is responsible for only ever offering this on
+     * a message that is truly Enrico's own (`sender == account.userId`, never the display-only
+     * [io.github.enricof64.eri.messaggi.domain.ChatMessage.mine]), on a WhatsApp room, and inside
+     * the bridge's own edit window — this just sends the event, same division of labour as
+     * [send]; the edited echo arrives through the normal sync loop like any other event. */
+    suspend fun edit(roomId: String, eventId: String, newBody: String) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        api.editText(account.homeserverUrl, token, roomId, eventId, newBody)
+    }
+
+    /** Pins/unpins a chat (P3 feedback point 2) via the plain Matrix `m.favourite` room tag — then
+     * flips [RoomAccumulator.setPinned] locally so the list re-sorts immediately, instead of
+     * waiting for this same change to echo back as account data on the next `/sync`. */
+    suspend fun setPinned(roomId: String, pinned: Boolean) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        val acc = accumulator ?: return
+        api.setFavouriteTag(account.homeserverUrl, token, account.userId, roomId, pinned)
+        synchronized(accLock) {
+            acc.setPinned(roomId, pinned)
+            _rooms.value = acc.rooms()
+        }
+    }
+
     /** Sends a bridge bot command to start a new chat (P3 punch list point 2) — plain text in the
      * bridge's management room, exactly the syntax confirmed live against the real bot's own
      * `help` output: `start-chat [loginId] <identifier>`. [loginId] is omitted when the bridge

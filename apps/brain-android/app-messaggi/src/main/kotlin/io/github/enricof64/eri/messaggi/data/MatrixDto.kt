@@ -50,6 +50,10 @@ data class JoinedRoom(
     val state: EventChunk? = null,
     val timeline: Timeline? = null,
     @SerialName("unread_notifications") val unreadNotifications: UnreadNotifications? = null,
+    /** Per-room account data (e.g. `m.tag` — P3 feedback point 2, "pin a chat"). Reuses
+     * [MatrixEvent] even though these events carry no `sender`/`event_id`/`state_key`: every one
+     * of those fields is already optional on it. */
+    @SerialName("account_data") val accountData: EventChunk? = null,
 )
 
 @Serializable
@@ -90,6 +94,25 @@ data class MessagesResponse(
 
 @Serializable
 data class SendMessageRequest(val msgtype: String = "m.text", val body: String)
+
+/** `PUT .../send/m.room.message/{txn}` body for an edit (P3 feedback point 4): [body] is the
+ * fallback text older clients show ("* new text", by convention); [newContent]/[relatesTo] are
+ * what makes a real client fold it into the original message instead — see
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.addOrEditMessage]'s own handling of the
+ * receiving side of exactly this shape. */
+@Serializable
+data class EditMessageRequest(
+    val msgtype: String = "m.text",
+    val body: String,
+    @SerialName("m.new_content") val newContent: EditNewContent,
+    @SerialName("m.relates_to") val relatesTo: EditRelatesTo,
+)
+
+@Serializable
+data class EditNewContent(val msgtype: String = "m.text", val body: String)
+
+@Serializable
+data class EditRelatesTo(@SerialName("rel_type") val relType: String = "m.replace", @SerialName("event_id") val eventId: String)
 
 @Serializable
 data class SendMessageResponse(@SerialName("event_id") val eventId: String)

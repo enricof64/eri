@@ -159,6 +159,62 @@ class RoomAccumulatorTest {
         assertFalse(room.displayName.startsWith("@"))
     }
 
+    @Test fun ownWhatsappGhostMessageIsDisplayedAsMine() {
+        // P3 feedback bug: a handful of portals still land Enrico's own WhatsApp-sent messages on
+        // a ghost of his own number instead of double-puppeting them as `me` — see
+        // RoomAccumulator.isOwnGhost's doc. The own number is discovered from the account space's
+        // `fi.mau.receiver` (never hardcoded), never from the message/portal itself.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_OWN_GHOST_MESSAGE))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$ownghost1" }
+        assertTrue(msg.mine)
+    }
+
+    @Test fun displayNameSkipsPastAnOwnGhostToTheGenuineOtherMember() {
+        // The bug `isOwnGhost` also closes in displayNameFor: before this fix, an unnamed DM
+        // where Enrico's own ghost happens to be the first non-bot/non-`me` member could title
+        // the whole chat with Enrico's OWN number instead of the real contact's name.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_UNNAMED_DM_WITH_OWN_GHOST))
+        val room = acc.rooms().first { it.roomId == "!ownghost-dm:example.org" }
+        assertEquals("Giulia", room.displayName)
+    }
+
+    @Test fun favouriteTagPinsAChatAndRemovingItUnpins() {
+        // P3 feedback point 2: a plain Matrix `m.tag`/`m.favourite` account-data event, not a
+        // local-only flag — visible from any other Matrix client too.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        assertFalse(acc.rooms().first { it.roomId == "!portal:example.org" }.pinned)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_FAVOURITE_TAG))
+        assertTrue(acc.rooms().first { it.roomId == "!portal:example.org" }.pinned)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_FAVOURITE_TAG_REMOVED))
+        assertFalse(acc.rooms().first { it.roomId == "!portal:example.org" }.pinned)
+    }
+
+    @Test fun pinnedChatsSortBeforeNewerUnpinnedOnes() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WHATSAPP_AND_GMESSAGES))
+        // "!sms:example.org" has the newer message (ts 2000) and sorts first by default (see
+        // sortsRoomsNewestFirstAcrossSources) — pinning the older one must still move it to top.
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PIN_WA_ROOM))
+        assertEquals(listOf("!wa:example.org", "!sms:example.org"), acc.rooms().map { it.roomId })
+    }
+
+    @Test fun contactPhoneCandidateIsExposedForAPhoneShapedOtherMember() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PHONE_SHAPED_MEMBER))
+        assertEquals("+39 612345678", acc.rooms().first { it.roomId == "!portal:example.org" }.contactPhoneCandidate)
+    }
+
+    @Test fun contactPhoneCandidateIsNullWhenNothingIsPhoneShaped() {
+        // A WhatsApp contact hidden behind a LID with a resolved pushname and no digits anywhere
+        // — the increasingly common case since WhatsApp's own LID privacy rollout.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_NO_ROOM_NAME))
+        assertEquals(null, acc.rooms().first { it.roomId == "!portal:example.org" }.contactPhoneCandidate)
+    }
+
     @Test fun resolvesPhoneShapedNamesThroughTheInjectedContactLookup() {
         // Same matching rule as wa-analisi's corpus.py: last 9 digits, prefix-agnostic.
         val acc = RoomAccumulator(me, resolveContact = { candidate ->
@@ -490,6 +546,102 @@ class RoomAccumulatorTest {
                 {"type":"m.room.create","content":{"room_version":"10","type":"m.space"}},
                 {"type":"m.room.name","content":{"name":"Google Messages (fr-number)"}},
                 {"type":"m.bridge","state_key":"example.org/gmessages","content":{"protocol":{"id":"gmessages"},"bridgebot":"@gmbot:example.org","com.beeper.room_type.v2":"personal_filtering_space","channel":{"id":"__personal_filtering_space__","fi.mau.receiver":"login-fr"}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // Own-ghost fixtures (P3 feedback bug): the account space's `fi.mau.receiver` ("000111222",
+        // 9 digits — PhoneNumbers.matchKey needs at least 9 to produce a key at all) is Enrico's
+        // own WhatsApp login number, discovered purely from that field, never hardcoded. A ghost
+        // whose displayname is that same number (bridge convention: "+<number> (WA)" when it has
+        // no contact name) counts as `me` for display — see RoomAccumulator.isOwnGhost.
+        val SYNC_OWN_GHOST_MESSAGE = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!space:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10","type":"m.space"}},
+                {"type":"m.room.name","content":{"name":"WhatsApp (+00 account)"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"},"bridgebot":"@bridgebot:example.org","com.beeper.room_type.v2":"personal_filtering_space","channel":{"id":"__personal_filtering_space__","fi.mau.receiver":"000111222"}}}
+              ] }
+            },
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.room.name","content":{"name":"Test contact"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}},
+                {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
+                {"type":"m.room.member","state_key":"@whatsapp_lid-999:example.org","content":{"membership":"join","displayname":"+000111222 (WA)"}}
+              ] },
+              "timeline": { "events": [
+                {"type":"m.room.message","event_id":"${'$'}ownghost1","sender":"@whatsapp_lid-999:example.org","origin_server_ts":1000,"content":{"msgtype":"m.text","body":"sent from my phone, landed on my own ghost"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_UNNAMED_DM_WITH_OWN_GHOST = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!space:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10","type":"m.space"}},
+                {"type":"m.room.name","content":{"name":"WhatsApp (+00 account)"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"},"bridgebot":"@bridgebot:example.org","com.beeper.room_type.v2":"personal_filtering_space","channel":{"id":"__personal_filtering_space__","fi.mau.receiver":"000111222"}}}
+              ] }
+            },
+            "!ownghost-dm:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"},"bridgebot":"@bridgebot:example.org"}},
+                {"type":"m.room.member","state_key":"@bridgebot:example.org","content":{"membership":"join","displayname":"Bridge bot"}},
+                {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
+                {"type":"m.room.member","state_key":"@whatsapp_lid-999:example.org","content":{"membership":"join","displayname":"+000111222 (WA)"}},
+                {"type":"m.room.member","state_key":"@whatsapp_lid-9:example.org","content":{"membership":"join","displayname":"Giulia"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_FAVOURITE_TAG = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "account_data": { "events": [
+                {"type":"m.tag","content":{"tags":{"m.favourite":{"order":0.5}}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_FAVOURITE_TAG_REMOVED = """
+        {
+          "next_batch": "s3",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "account_data": { "events": [
+                {"type":"m.tag","content":{"tags":{}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_PIN_WA_ROOM = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!wa:example.org": {
+              "account_data": { "events": [
+                {"type":"m.tag","content":{"tags":{"m.favourite":{}}}}
               ] }
             }
           } }

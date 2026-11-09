@@ -81,6 +81,12 @@ class RoomAccumulator(
         var avatarMxc: String? = null
         var unreadCount: Int = 0
         var backfillToken: String? = null
+        /** From an `m.tag` *account data* event on this room: `true` iff `m.favourite` is one of
+         * its tags (P3 feedback point 2 — "pin a chat"). Matrix tags are account data, not room
+         * state: they live in `jr.accountData`, never `jr.state`/`jr.timeline` (see [applySync]),
+         * and a tag event's content always *replaces* the whole tag set, never merges — so this
+         * is simply reset to whatever the latest event says, like every other field here. */
+        var pinned: Boolean = false
         /** Bumped every time a `limited` sync resets [messages] (see [applySync]). Lets a
          * [prependHistory] call started *before* that reset detect that its page is now stale
          * (fetched for a message list this room doesn't have anymore) and drop it instead of
@@ -119,6 +125,7 @@ class RoomAccumulator(
             }
             jr.state?.events?.forEach { applyEvent(roomId, st, it) }
             jr.timeline?.events?.forEach { applyEvent(roomId, st, it) }
+            jr.accountData?.events?.forEach { applyEvent(roomId, st, it) }
             // Only set once per room (unless the reset above already forced it): the first page
             // back from here is the oldest point this client has ever seen for the room, whether
             // that came from the initial full sync or from a later limited one.
@@ -172,6 +179,7 @@ class RoomAccumulator(
                 st.messages.removeAll { it.eventId == target }
             }
             "m.room.message" -> addOrEditMessage(roomId, st, ev)
+            "m.tag" -> st.pinned = ev.content.obj("tags")?.containsKey("m.favourite") == true
         }
     }
 
@@ -196,8 +204,9 @@ class RoomAccumulator(
         val body = ev.content.str("body") ?: return
         if (st.messages.any { it.eventId == eventId }) return
         val msgtype = ev.content.str("msgtype") ?: "m.text"
-        // senderName here is only a placeholder (see ChatMessage's doc): messagesFor()/rooms()
-        // recompute it fresh from the current member map + contact resolver on every read.
+        // senderName and mine here are only placeholders (see ChatMessage's doc): messagesFor()/
+        // rooms() recompute both fresh — senderName from the current member map + contact
+        // resolver, mine from isOwnGhost — on every read, never frozen at insert time.
         val msg = ChatMessage(eventId, roomId, sender, sender, body, ev.originServerTs, mine = sender == myUserId, msgtype = msgtype)
         st.messages += msg
         st.messages.sortBy { it.timestampMillis }
@@ -214,9 +223,67 @@ class RoomAccumulator(
      * typically the room's very first joined member and `members` iterates in join order. */
     private fun displayNameFor(roomId: String, st: RoomState): String {
         st.name?.takeIf { it.isNotBlank() }?.let { return resolveDisplayName(it) }
-        val other = st.members.firstOrNull { it != myUserId && it != st.bridgeBot }?.let { st.names[it] }
+        val otherId = otherPartyId(st)
+        val other = otherId?.let { st.names[it] }
         if (other != null) return resolveDisplayName(other)
         return UNNAMED_CHAT_LABEL
+    }
+
+    /** The one other (non-bot, non-Enrico, non-own-ghost) member of a 1:1 room — see [isOwnGhost]'s
+     * doc for why "non-Enrico" alone is not enough. Used by [displayNameFor] and
+     * [otherPartyPhoneCandidate]; returns `null` for a group (ambiguous) or a room with no other
+     * member yet. */
+    private fun otherPartyId(st: RoomState): String? =
+        st.members.firstOrNull { it != myUserId && it != st.bridgeBot && !isOwnGhost(it, st) }
+
+    /** Verified live, 2026-11-09 (see the P3 bug report this fixes): a handful of portals keep
+     * landing Enrico's own WhatsApp-sent messages on a *ghost* of his own number
+     * (`@whatsapp_lid-...`) instead of double-puppeting them as [myUserId] — double puppeting
+     * itself works correctly for the vast majority of rooms/messages (verified in Postgres:
+     * `@enrico` is the sender in ~99% of portals), so this is a narrow, still-active bridge gap
+     * in a few specific 1:1s, not a missing/disabled double-puppet configuration overall. Past
+     * events are immutable — no bridge command re-attributes a sender after the fact (checked:
+     * `!wa help` lists no such command) — so this is the only way to display them correctly.
+     *
+     * [uid] counts as "Enrico" when it IS [myUserId], or when its current display name in [st],
+     * once the bridge's own "(WA)"/"(SMS)"/"(RCS)" suffix is stripped, is an EXACT (last-9-digit)
+     * match for one of [ownPhoneKeys] — Enrico's own WhatsApp login numbers, discovered the same
+     * way [RoomState.loginId] already is (from `m.bridge.content.channel["fi.mau.receiver"]`),
+     * never hardcoded (personal data never belongs in this source). Deliberately NOT a name
+     * heuristic: a contact that merely happens to share Enrico's own full name is never caught by
+     * this, only an exact number. */
+    private fun isOwnGhost(uid: String, st: RoomState): Boolean {
+        if (uid == myUserId) return true
+        val raw = st.names[uid] ?: return false
+        val stripped = raw.replace(BRIDGE_SUFFIX, "").trim()
+        val key = PhoneNumbers.matchKey(stripped) ?: return false
+        return key in ownPhoneKeys()
+    }
+
+    /** Every WhatsApp login number of Enrico's own that has shown up anywhere in the synced
+     * rooms so far (account spaces AND portals both carry `fi.mau.receiver` — verified live).
+     * Recomputed from current state on every call (cheap: at most a handful of rooms care), never
+     * cached, so a login discovered mid-session (e.g. right after signing into a second WhatsApp
+     * account) is picked up immediately. */
+    private fun ownPhoneKeys(): Set<String> =
+        rooms.values.asSequence()
+            .filter { it.source == RoomSource.WHATSAPP }
+            .mapNotNull { it.loginId }
+            .mapNotNull { PhoneNumbers.matchKey(it) }
+            .toSet()
+
+    /** Best-effort bare phone candidate for the other party of a 1:1 room (P3 feedback point 3:
+     * "tap the contact name to open their native contact card", and point 2 of the original
+     * punch list: the Android-contacts photo fallback) — same phone-shaped detection
+     * [resolveDisplayName] already uses. `null` whenever WhatsApp hides the contact behind a LID
+     * with no phone number anywhere the bridge exposes over Matrix (verified live: increasingly
+     * common since WhatsApp's own LID privacy rollout — even `m.bridge.content.channel.id` is a
+     * bare LID, not a phone number, for many contacts) — callers then do nothing, never guess. */
+    private fun otherPartyPhoneCandidate(st: RoomState): String? {
+        val other = otherPartyId(st) ?: return null
+        val raw = st.names[other] ?: return null
+        val stripped = raw.replace(BRIDGE_SUFFIX, "").trim()
+        return stripped.takeIf { PhoneNumbers.matchKey(it) != null } ?: mxidDigits(other)
     }
 
     /** The resolved name of [sender] inside [st]: strips the bridge's own "(WA)"/"(SMS)"/"(RCS)"
@@ -303,22 +370,27 @@ class RoomAccumulator(
     /** See [prependHistory]'s doc on [RoomState.generation]. */
     fun generationOf(roomId: String): Int = rooms[roomId]?.generation ?: 0
 
-    /** The unified, chronological chat list (newest first): every known bridged portal — never a
-     * space, account or community (see the class doc: a space always has `isPortal == true` too
-     * under the bridge's own `m.bridge` convention, so that has to be excluded explicitly here).
-     * A bridge/system notice (`m.notice`, e.g. "Failed to bridge photo") is never shown as the
-     * preview nor used for the sort order: see the original note this carries forward — a bridge
-     * can edit a years-old placeholder well after the fact, which would otherwise sort that whole
-     * conversation to the top with today's time for a message nobody actually sent today. */
+    /** The unified, chronological chat list: pinned rooms first ([ChatRoom.pinned] — P3 feedback
+     * point 2), newest message first within each of those two groups. Every known bridged portal
+     * — never a space, account or community (see the class doc: a space always has
+     * `isPortal == true` too under the bridge's own `m.bridge` convention, so that has to be
+     * excluded explicitly here). A bridge/system notice (`m.notice`, e.g. "Failed to bridge
+     * photo") is never shown as the preview nor used for the sort order: see the original note
+     * this carries forward — a bridge can edit a years-old placeholder well after the fact, which
+     * would otherwise sort that whole conversation to the top with today's time for a message
+     * nobody actually sent today. */
     fun rooms(): List<ChatRoom> =
         rooms.entries
             .filter { it.value.isPortal && !it.value.isSpace }
             .map { (id, st) ->
                 val preview = (st.messages.lastOrNull { it.msgtype != "m.notice" } ?: st.messages.lastOrNull())
-                    ?.let { it.copy(senderName = resolvedMemberName(it.sender, st)) }
-                ChatRoom(id, displayNameFor(id, st), st.source, st.avatarMxc, preview, st.unreadCount, accountCategoriesFor(id))
+                    ?.let { it.copy(senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st)) }
+                ChatRoom(
+                    id, displayNameFor(id, st), st.source, st.avatarMxc, preview, st.unreadCount,
+                    accountCategoriesFor(id), st.pinned, otherPartyPhoneCandidate(st),
+                )
             }
-            .sortedByDescending { it.sortTimestamp }
+            .sortedWith(compareByDescending<ChatRoom> { it.pinned }.thenByDescending { it.sortTimestamp })
 
     /** Every discovered account category (one per bridge login's own space — never a community),
      * sorted for a stable panel order, WhatsApp accounts first. Driven entirely by what the
@@ -405,11 +477,19 @@ class RoomAccumulator(
 
     fun messagesFor(roomId: String): List<ChatMessage> {
         val st = rooms[roomId] ?: return emptyList()
-        return st.messages.map { it.copy(senderName = resolvedMemberName(it.sender, st)) }
+        return st.messages.map { it.copy(senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st)) }
     }
 
     fun markRead(roomId: String) {
         rooms[roomId]?.unreadCount = 0
+    }
+
+    /** Optimistic local flip of [RoomState.pinned] (P3 feedback point 2), applied immediately so
+     * the chat list re-sorts without waiting for this tag change to echo back on the next `/sync`
+     * — `MatrixSyncEngine.setPinned` calls this right after the `PUT`/`DELETE` to the homeserver
+     * succeeds. A no-op for a room this accumulator has not seen (nothing to flip). */
+    fun setPinned(roomId: String, pinned: Boolean) {
+        rooms[roomId]?.pinned = pinned
     }
 
     companion object {
