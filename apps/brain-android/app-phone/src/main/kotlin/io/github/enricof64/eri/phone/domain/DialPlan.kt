@@ -53,6 +53,10 @@ sealed interface DialAction {
     /** The chat (`https://wa.me/<digits>`) in [packageName] or, null, in the chooser: one tap on the phone icon from there. */
     data class WhatsAppChat(val packageName: String?, val digits: String) : DialAction
     data class Invalid(val number: String) : DialAction
+    /** `*#*#code#*#*`: a secret code, sent to the apps that listen for it (default dialer only). */
+    data class SecretCode(val code: String) : DialAction
+    /** `*#06#`: the IMEI is not readable by apps — the system's device info page. */
+    data object DeviceInfo : DialAction
 }
 
 object DialPlan {
@@ -82,6 +86,13 @@ object DialPlan {
         if (isEmergency) return DialAction.Emergency(n, viaTelecom = defaultDialer)
         if (n.isEmpty() || n.none { it.isDigit() }) return DialAction.Invalid(n)
         fun cell(from: CallChannel? = null) = DialAction.Cellular(n, prefillOnly = !canCall, fellBackFrom = from, simId = simId)
+        // codes, not numbers: never WhatsApp, never a contact's channel
+        when (Mmi.kind(n)) {
+            Mmi.Kind.SECRET -> return DialAction.SecretCode(Mmi.secretCode(n)!!)
+            Mmi.Kind.IMEI -> return DialAction.DeviceInfo
+            Mmi.Kind.MMI -> return cell()
+            Mmi.Kind.NONE -> Unit
+        }
         if (!channel.isWhatsApp) return cell()
         // wa.me wants the international digits without + or 00
         val e164 = PhoneNumbers.toE164(n, defaultCc) ?: return cell(channel)

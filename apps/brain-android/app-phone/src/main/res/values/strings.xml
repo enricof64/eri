@@ -108,7 +108,6 @@
     <string name="ch_incoming">Incoming calls</string>
     <string name="ch_ongoing">Ongoing call</string>
     <string name="ch_missed">Missed calls</string>
-    <string name="ch_screening">Who is calling (ERI)</string>
     <string name="ctl_merge">Merge</string>
     <string name="ctl_swap">Swap</string>
     <string name="delete_all_calls">Clear all</string>
@@ -139,9 +138,6 @@
     <string name="screen_likely_spam">Possible spam</string>
     <string name="screen_business">A company</string>
     <string name="screen_unknown">Unknown number, no reports online</string>
-    <string name="screening_make">Use ERI for caller ID</string>
-    <string name="screening_on">ERI is the caller ID app: it looks up unknown numbers as they ring.</string>
-    <string name="screening_off">To check numbers as they ring while Samsung stays the phone app, make ERI the «Caller ID &amp; spam» app. On some Samsung phones this replaces Smart Call: check that spam is still flagged.</string>
     <string name="sim_default">SIM: auto</string>
     <string name="sim_for_contact">SIM for this contact</string>
     <string name="spam_title">Look up unknown numbers</string>
@@ -190,4 +186,24 @@
         <item quantity="one">%1$d open task</item>
         <item quantity="other">%1$d open tasks</item>
     </plurals>
+    <string name="no_voicemail">No voicemail number on this SIM.</string>
+    <string name="blocked_done">Number blocked: its calls and messages are refused.</string>
+    <string name="block">Block number</string>
+    <string name="unblock">Unblock</string>
+    <string name="always_record">Always record calls with this contact</string>
+    <string name="fsi_title">Incoming calls over the lock screen</string>
+    <string name="fsi_body">Android does not let ERI Telefono show incoming calls full screen: allow it, or a call while the screen is off only shows a notification.</string>
+    <string name="replies_title">Decline with a message</string>
+    <string name="add_reply">Add</string>
+    <string name="autorec_title">Automatic recording</string>
+    <string name="autorec_off">Off</string>
+    <string name="autorec_all">All</string>
+    <string name="autorec_unknown">Unknown</string>
+    <string name="autorec_chosen">Chosen</string>
+    <string name="autorec_hint">«Scelti»: the contacts with «Registra sempre» in their sheet. Never emergency calls. If Shizuku is not running, a notification says the call was not recorded.</string>
+    <string name="autorec_failed">This call is not being recorded</string>
+    <string name="notif_recording">● Recording</string>
+    <string name="call_back">Call back</string>
+    <string name="message">Message</string>
+    <string name="pick_sim">Which SIM?</string>
 </resources>

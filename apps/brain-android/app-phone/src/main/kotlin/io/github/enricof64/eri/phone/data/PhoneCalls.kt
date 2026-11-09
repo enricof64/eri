@@ -51,6 +51,11 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
         }.getOrDefault(emptyList())
     }
 
+    /** Every call-capable account (for a call waiting for its SIM). */
+    @SuppressLint("MissingPermission")
+    fun handles(): List<PhoneAccountHandle> =
+        if (!provider.has(Manifest.permission.READ_PHONE_STATE)) emptyList() else runCatching { telecom.callCapablePhoneAccounts }.getOrDefault(emptyList())
+
     @SuppressLint("MissingPermission")
     private fun handle(simId: String?): PhoneAccountHandle? =
         simId?.let { id -> runCatching { telecom.callCapablePhoneAccounts.firstOrNull { it.id == id } }.getOrNull() }
@@ -94,6 +99,10 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
                 Intent(Intent.ACTION_VIEW, "https://wa.me/${action.digits}".toUri()).apply { action.packageName?.let { setPackage(it) } },
             )
             is DialAction.Invalid -> return Outcome.Failed("invalid")
+            is DialAction.SecretCode -> runCatching {
+                (app.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).sendDialerSpecialCode(action.code)
+            }.getOrElse { return Outcome.Failed("not_default") }
+            DialAction.DeviceInfo -> start(Intent(android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS))
         }
         Outcome.Placed(action)
     } catch (e: ActivityNotFoundException) {
@@ -101,6 +110,15 @@ class PhoneCalls(context: Context, private val provider: PhoneProvider) {
     } catch (e: SecurityException) {
         Log.w(TAG, "call refused", e); Outcome.Failed("permission")
     }
+
+    /** Long press on 1: the voicemail of the (default) SIM, through Telecom. */
+    @SuppressLint("MissingPermission")
+    fun voicemail(simId: String? = null): Outcome = try {
+        telecom.placeCall(Uri.fromParts("voicemail", "", null), Bundle().apply {
+            handle(simId)?.let { putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
+        })
+        Outcome.Placed(DialAction.Cellular("voicemail", prefillOnly = false))
+    } catch (e: SecurityException) { Outcome.Failed("permission") } catch (e: Exception) { Outcome.Failed("no_voicemail") }
 
     /**
      * Emergency: as the default dialer, Telecom places it (and binds the system dialer's

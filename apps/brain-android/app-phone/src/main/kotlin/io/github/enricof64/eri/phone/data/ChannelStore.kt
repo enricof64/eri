@@ -103,3 +103,47 @@ class LookupCache(context: Context) {
 
     fun of(number: String): String? = ChannelChoices.keyOf(number)?.let { _map.value[it] }
 }
+
+/** «Rifiuta con messaggio» texts (SPEC §189.20): the person's, on the server; empty = the app's three. */
+class ReplyStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("phone_replies", Context.MODE_PRIVATE)
+    private val ser = kotlinx.serialization.builtins.ListSerializer(String.serializer())
+    private val _list = MutableStateFlow(read())
+    val list: StateFlow<List<String>> = _list.asStateFlow()
+    var onUserChange: (() -> Unit)? = null
+
+    private fun read(): List<String> = prefs.getString(KEY, null)?.let { runCatching { Json.decodeFromString(ser, it) }.getOrNull() } ?: emptyList()
+    private fun write(v: List<String>) { prefs.edit { putString(KEY, Json.encodeToString(ser, v)) }; _list.value = v }
+
+    fun set(v: List<String>) { write(io.github.enricof64.eri.phone.domain.ReplyTemplates.clean(v)); onUserChange?.invoke() }
+
+    val binding = object : AppSettingsBinding {
+        override fun local(into: AppSettingsValues) = into.copy(phoneReplyTemplates = _list.value)
+        override fun localSet() = if (prefs.contains(KEY)) setOf(AppSettingsFields.PHONE_REPLY_TEMPLATES) else emptySet()
+        override fun apply(v: AppSettingsValues) { v.phoneReplyTemplates?.let { write(it) } }
+    }
+
+    private companion object { const val KEY = "list" }
+}
+
+/**
+ * Automatic recording rules (SPEC §189.21): device-bound like the recorder switch (Shizuku
+ * is this phone's), so local. [chosen] = match keys of the contacts marked «Registra sempre».
+ */
+class RecordPrefs(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("phone_autorecord", Context.MODE_PRIVATE)
+    private val _mode = MutableStateFlow(io.github.enricof64.eri.phone.domain.AutoRecordMode.of(prefs.getString("mode", null)))
+    val mode: StateFlow<io.github.enricof64.eri.phone.domain.AutoRecordMode> = _mode.asStateFlow()
+    private val _chosen = MutableStateFlow(prefs.getStringSet("chosen", emptySet()).orEmpty().toSet())
+    val chosen: StateFlow<Set<String>> = _chosen.asStateFlow()
+
+    fun setMode(m: io.github.enricof64.eri.phone.domain.AutoRecordMode) { prefs.edit { putString("mode", m.wire) }; _mode.value = m }
+
+    fun setChosen(numbers: List<String>, on: Boolean) {
+        val keys = numbers.mapNotNull { ChannelChoices.keyOf(it) }
+        val v = if (on) _chosen.value + keys else _chosen.value - keys.toSet()
+        prefs.edit { putStringSet("chosen", v) }; _chosen.value = v
+    }
+
+    fun isChosen(numbers: List<String>) = numbers.mapNotNull { ChannelChoices.keyOf(it) }.any { it in _chosen.value }
+}

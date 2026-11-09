@@ -89,6 +89,21 @@ class PhoneProvider(context: Context) {
         return runCatching { resolver.delete(CallLog.Calls.CONTENT_URI, null, null) }.getOrDefault(-1)
     }
 
+    /**
+     * Recenti seen (default dialer): missed calls marked read and the missed-call
+     * notification cleared, as Samsung Phone does when its call log opens.
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun markMissedSeen() {
+        if (has(Manifest.permission.WRITE_CALL_LOG)) runCatching {
+            resolver.update(CallLog.Calls.CONTENT_URI, android.content.ContentValues().apply {
+                put(CallLog.Calls.NEW, 0); put(CallLog.Calls.IS_READ, 1)
+            }, "${CallLog.Calls.TYPE} = ? AND (${CallLog.Calls.NEW} = 1 OR ${CallLog.Calls.IS_READ} = 0)",
+                arrayOf(CallLog.Calls.MISSED_TYPE.toString()))
+        }
+        runCatching { (app.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).cancelMissedCallsNotification() }
+    }
+
     /** «Aggiungi ai contatti»: the system's «new contact or add to an existing one», number pre-filled. */
     fun addContactIntent(number: String): android.content.Intent =
         android.content.Intent(android.content.Intent.ACTION_INSERT_OR_EDIT)

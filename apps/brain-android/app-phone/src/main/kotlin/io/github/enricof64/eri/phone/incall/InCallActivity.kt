@@ -53,8 +53,21 @@ class InCallActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         enableEdgeToEdge()
+        answerFrom(intent)
         setContent { BrainAppTheme { Surface(color = MaterialTheme.colorScheme.background) { Screen() } } }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        answerFrom(intent)
+    }
+
+    /** The incoming notification's «Rispondi» opens this activity with the call id. */
+    private fun answerFrom(intent: Intent?) {
+        if (intent?.action == ACTION_ANSWER) intent.getStringExtra(CallActionReceiver.EXTRA_ID)?.let { CallsRegistry.answer(it) }
+    }
+
+    companion object { const val ACTION_ANSWER = "io.github.enricof64.eri.phone.ANSWER" }
 
     /** The screen goes dark at the ear: active/dialling on the earpiece only. */
     internal fun proximity(on: Boolean) {
@@ -90,6 +103,12 @@ class InCallActivity : ComponentActivity() {
         val p = CallModel.primary(calls)
         var lookup by remember { mutableStateOf<CallerLookup?>(null) }
         val startFailed = stringResource(R.string.recording_failed_start)
+        val replies by app.replies.list.collectAsStateWithLifecycle()
+        fun simsFor(id: String): List<io.github.enricof64.eri.phone.domain.SimUi> {
+            val offered = CallsRegistry.accountsFor(id).map { it.id }.toSet()
+            val all = app.calls.sims()
+            return if (offered.isEmpty()) all else all.filter { it.id in offered }.ifEmpty { all }
+        }
 
         LaunchedEffect(p?.number) {
             val n = p?.number?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
@@ -146,7 +165,12 @@ class InCallActivity : ComponentActivity() {
                 },
                 recorderHelp = { if (recAvail == RecorderAvailability.NO_PERMISSION) app.recorder.requestPermission() },
                 pill = { n -> EriPill.intent(this, BuildConfig.SECOND_BRAIN_PACKAGE, n)?.let { startActivity(it) } },
+                selectAccount = { id, simId ->
+                    (CallsRegistry.accountsFor(id) + app.calls.handles()).firstOrNull { it.id == simId }?.let { CallsRegistry.selectAccount(id, it) }
+                },
             ),
+            sims = simsFor(p.id),
+            replyTexts = replies,
         )
     }
 }

@@ -73,6 +73,7 @@ import io.github.enricof64.eri.phone.data.CallWatch
 import io.github.enricof64.eri.phone.data.EriPill
 import io.github.enricof64.eri.phone.data.PhoneCalls
 import io.github.enricof64.eri.phone.data.RoleGate
+import io.github.enricof64.eri.phone.data.FullScreen
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.ChannelChoices
 import io.github.enricof64.eri.phone.domain.PhoneContact
@@ -112,6 +113,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val sims by vm.sims.collectAsStateWithLifecycle()
     val isDefault by vm.isDefault.collectAsStateWithLifecycle()
     val lookups by app.lookups.map.collectAsStateWithLifecycle()
+    val autoChosen by app.autoRecord.chosen.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.KEYPAD) }
     var settings by rememberSaveable { mutableStateOf(false) }
     var number by rememberSaveable { mutableStateOf("") }
@@ -175,6 +177,11 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     val failed = stringResource(R.string.call_failed)
     val previewName = stringResource(R.string.preview_name)
     val noPill = stringResource(R.string.pill_missing)
+    val noVoicemail = stringResource(R.string.no_voicemail)
+    val blockedToast = stringResource(R.string.blocked_done)
+    var blockTick by remember { mutableStateOf(0) }
+    fun setBlocked(n: String, b: Boolean) { if (vm.setBlocked(n, b)) { blockTick++; if (b) Toast.makeText(ctx, blockedToast, Toast.LENGTH_SHORT).show() } }
+    LaunchedEffect(tab, isDefault) { if (tab == Tab.RECENTS && isDefault) vm.markMissedSeen() }
     fun call(n: String, name: String?, ch: CallChannel?, numbers: List<String> = listOf(n)) {
         val out = vm.call(n, name, ch, numbers, simOverride)
         if (out is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, failed, Toast.LENGTH_SHORT).show()
@@ -275,6 +282,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                         brainLine = brainLine, hasWhatsApp = installed.isNotEmpty(),
                         sims = sims, sim = simOverride, onSim = { simOverride = it },
                         onAddContact = { addContact(it) }, onOrbLongPress = { pill(number) },
+                        onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
                         modifier = Modifier.padding(bottom = 66.dp + navBottom),
                     )
                     Tab.RECENTS -> RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
@@ -294,7 +302,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                             }
                         },
                         onAddContact = { addContact(it) },
-                        verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } })
+                        verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
+                        blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
+                        onBlock = { n, b -> setBlocked(n, b) })
                     Tab.CONTACTS -> ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                         { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it })
                     Tab.FAVOURITES -> FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
@@ -328,6 +338,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 if (d != null) { open = null; accounts = writer.accounts(); editing = d to ct.id }
             }) else null,
             onDelete = if (ct.id >= 0) ({ confirmDeleteContact = ct }) else null,
+            blocked = if (vm.canBlock()) blockTick.let { vm.isBlocked(ct.numbers.first()) } else null,
+            onBlock = { b -> setBlocked(ct.numbers.first(), b) },
+            alwaysRecord = if (app.recorder.enabled) autoChosen.let { app.autoRecord.isChosen(ct.numbers) } else null,
+            onAlwaysRecord = { on -> app.autoRecord.setChosen(ct.numbers, on) },
         )
     }
     ui.afterCall?.let { p ->
@@ -397,9 +411,7 @@ private fun EriScreen(
     val c = BrainTheme.colors
     val ctx = LocalContext.current
     var confirmRole by remember { mutableStateOf(false) }
-    var screening by remember { mutableStateOf(RoleGate.isScreening(ctx)) }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.reload() }
-    val screeningLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { screening = RoleGate.isScreening(ctx) }
     val spamOn by app.spam.on.collectAsStateWithLifecycle()
     val recorder by app.recorder.availability.collectAsStateWithLifecycle()
 
@@ -421,18 +433,33 @@ private fun EriScreen(
             if (isDefault) BrainButton(stringResource(R.string.role_back), { runCatching { ctx.startActivity(RoleGate.manageDefaultsIntent()) } }, filled = false)
             else if (vm.roleAvailable()) BrainButton(stringResource(R.string.role_make), { confirmRole = true })
         }
+        if (isDefault && !FullScreen.allowed(ctx)) BrainCard {
+            BrainCardHeader(stringResource(R.string.fsi_title))
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.fsi_body), style = BrainType.bodySmall, color = c.t2)
+            Spacer(Modifier.height(10.dp))
+            BrainButton(stringResource(R.string.grant), { runCatching { ctx.startActivity(FullScreen.settings(ctx)) } })
+        }
+        BrainCard {
+            BrainCardHeader(stringResource(R.string.replies_title))
+            Spacer(Modifier.height(6.dp))
+            val replies by app.replies.list.collectAsStateWithLifecycle()
+            val defaults = listOf(stringResource(R.string.reply_busy), stringResource(R.string.reply_later), stringResource(R.string.reply_driving))
+            var draft by remember(replies) { mutableStateOf(replies.ifEmpty { defaults } + List((3 - replies.ifEmpty { defaults }.size).coerceAtLeast(0)) { "" }) }
+            draft.forEachIndexed { i, t ->
+                androidx.compose.material3.OutlinedTextField(t, { v -> draft = draft.toMutableList().also { it[i] = v.take(160) } },
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp), singleLine = true)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BrainButton(stringResource(R.string.save), { app.replies.set(draft) })
+                if (draft.size < 5) BrainButton(stringResource(R.string.add_reply), { draft = draft + "" }, filled = false)
+            }
+        }
         BrainCard {
             BrainCardHeader(stringResource(R.string.spam_title), trailing = { BrainSwitch(spamOn, { app.spam.set(it) }, enabled = connected) })
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.spam_body), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(8.dp))
-            Text(stringResource(if (screening) R.string.screening_on else R.string.screening_off), style = BrainType.meta, color = c.t3)
-            if (!screening && !isDefault) {
-                Spacer(Modifier.height(8.dp))
-                BrainButton(stringResource(R.string.screening_make), {
-                    RoleGate.screeningRequestIntent(ctx)?.let { screeningLauncher.launch(it) }
-                }, filled = false)
-            }
         }
         BrainCard {
             var on by remember { mutableStateOf(app.recorder.enabled) }
@@ -445,6 +472,18 @@ private fun EriScreen(
                 Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.rec_allow), { app.recorder.requestPermission() }, filled = false)
             }
             if (!connected && on) Text(stringResource(R.string.rec_needs_profile), style = BrainType.meta, color = c.t3)
+            if (on) {
+                Spacer(Modifier.height(10.dp))
+                val mode by app.autoRecord.mode.collectAsStateWithLifecycle()
+                io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.autorec_title))
+                Spacer(Modifier.height(6.dp))
+                val modes = io.github.enricof64.eri.phone.domain.AutoRecordMode.entries
+                io.github.enricof64.eri.ui.components.BrainSegmented(
+                    listOf(stringResource(R.string.autorec_off), stringResource(R.string.autorec_all), stringResource(R.string.autorec_unknown), stringResource(R.string.autorec_chosen)),
+                    modes.indexOf(mode), { app.autoRecord.setMode(modes[it]) })
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.autorec_hint), style = BrainType.meta, color = c.t3)
+            }
         }
         BrainCard {
             BrainCardHeader(stringResource(R.string.eri_preview_title))

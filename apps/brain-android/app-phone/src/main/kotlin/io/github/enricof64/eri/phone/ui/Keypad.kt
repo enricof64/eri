@@ -129,6 +129,8 @@ fun KeypadScreen(
     onAddContact: (String) -> Unit,
     onOrbLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Long press on 1: voicemail. */
+    onVoicemail: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val ctx = LocalContext.current
@@ -209,6 +211,7 @@ fun KeypadScreen(
                     row.forEach { k ->
                         DialKey(k, onClick = { press(k) }, onLongClick = when (k) {
                             '0' -> ({ view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onNumber(latest + '+') })
+                            '1' -> ({ view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onVoicemail() })
                             else -> null
                         }, size = key)
                     }
