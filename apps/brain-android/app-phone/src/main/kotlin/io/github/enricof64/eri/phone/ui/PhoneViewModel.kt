@@ -254,7 +254,8 @@ class PhoneViewModel(private val app: PhoneContainer) : ViewModel() {
      * offers it), not when already handled there or here.
      */
     fun showAfterCall(p: PlacedCall, fromCallScreen: Boolean = false) {
-        if (!fromCallScreen && RoleGate.isDefault(app.context)) return
+        // WhatsApp calls never reach Telecom: only this screen can offer their sheet
+        if (!fromCallScreen && !p.channel.isWhatsApp && RoleGate.isDefault(app.context)) return
         if (app.afterCalls.handled(p.number, p.atMillis)) return
         _ui.update { it.copy(afterCall = p) }
     }

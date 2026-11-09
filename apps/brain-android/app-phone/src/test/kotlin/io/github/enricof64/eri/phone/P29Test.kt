@@ -67,7 +67,8 @@ class P29Test {
     @Test fun theAfterCallSheetIsOfferedOnce() {
         val m = AfterCallLedger.mark(emptyMap(), "+33 6 39 98 00 01", now = 10_000_000)
         assertTrue(AfterCallLedger.handled(m, "0639980001", callAtMillis = 9_000_000))
-        assertFalse(AfterCallLedger.handled(m, "0639980001", callAtMillis = 10_000_000 + AfterCallLedger.SLACK_MS + 1))
+        assertTrue(AfterCallLedger.handled(m, "0639980001", callAtMillis = 10_000_000))
+        assertFalse(AfterCallLedger.handled(m, "0639980001", callAtMillis = 10_000_001))   // a callback right after
         assertFalse(AfterCallLedger.handled(m, "+1 555 0100", callAtMillis = 0))
     }
 

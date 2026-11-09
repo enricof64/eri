@@ -133,6 +133,7 @@ class InCallActivity : ComponentActivity() {
         val meterStatus by app.recorder.meterStatus.collectAsStateWithLifecycle()
         var contactOpen by remember { mutableStateOf(false) }
         var lastPhoto by remember { mutableStateOf<String?>(null) }
+        var endedAt by remember { mutableStateOf(0L) }
         // §189.30: where the call was started (taken once, for the first call shown)
         val entry = remember { io.github.enricof64.eri.phone.domain.CallOrigin.take(System.currentTimeMillis()) }
         val photo by androidx.compose.runtime.produceState<String?>(null, p?.number) {
@@ -156,10 +157,15 @@ class InCallActivity : ComponentActivity() {
             if (p != null && p.state == CallState.ACTIVE) lastTitle = PlacedCall(p.number, p.name, CallChannel.CELLULAR, p.connectedAtMillis)
         }
         // G13: no proximity screen-off while the keypad is open (fingers near the sensor)
-        val earpiece = audio.route == AudioRoute.EARPIECE && !keypadOpen && CallModel.phase(p) in setOf(CallPhase.ACTIVE, CallPhase.DIALING)
+        val earpiece = audio.route == AudioRoute.EARPIECE && !keypadOpen && !contactOpen && CallModel.phase(p) in setOf(CallPhase.ACTIVE, CallPhase.DIALING)
         DisposableEffect(earpiece) { proximity(earpiece); onDispose { } }
+        // §189.32: the contact page never hides a waiting call, a post-dial or SIM prompt, or a state change
+        LaunchedEffect(CallModel.waiting(calls)?.id, p?.id, p?.state, p?.postDialWait, calls.size) {
+            if (contactOpen) contactOpen = false
+        }
         LaunchedEffect(calls.isEmpty()) {
             if (calls.isEmpty()) {
+                endedAt = System.currentTimeMillis()
                 proximity(false)
                 // G17: Telecom took the call away (emergency): close quietly
                 if (CallsRegistry.lostControl) { finish(); return@LaunchedEffect }
@@ -173,7 +179,7 @@ class InCallActivity : ComponentActivity() {
         after?.let { a ->
             // §189.32: never over a black window — the ended call in ERI's style behind the sheet
             io.github.enricof64.eri.phone.ui.AfterCallBackdrop(a.name ?: a.number, a.number, lastPhoto,
-                if (a.atMillis > 0) (System.currentTimeMillis() - a.atMillis) / 1000 else 0)
+                if (a.atMillis > 0 && endedAt > a.atMillis) (endedAt - a.atMillis) / 1000 else 0)
             AfterCallSheet(
                 who = a.name ?: a.number, connected = ui.connected,
                 canNoteContact = vm.brainOf(a.number)?.contact?.id?.isNotBlank() == true,

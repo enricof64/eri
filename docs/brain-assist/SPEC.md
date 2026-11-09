@@ -18865,7 +18865,7 @@ The owner's first real call with v1.0.40 drove this round.
 **After the call.**
 - **Never over black.** The sheet shows over an ERI backdrop: the ended ring, the name, the number, «Chiamata terminata · durata».
 - **One «Salva».** Pick Ricorda / Task / Nota contatto, then press «Salva»; the keyboard's Done saves too. On success a toast confirms and the sheet closes. «Non ora» closes it.
-- **Once per call.** `AfterCallLedger` marks the number when the sheet closes. As the default phone app, the main screen no longer offers its own sheet, and no sheet is offered for a call that was already handled.
+- **Once per call.** `AfterCallLedger` marks the number when the sheet closes, which is after the call's start, so a quick callback still gets its own sheet. As the default phone app, the main screen no longer offers its own sheet for calls that go through Telecom (WhatsApp calls never do, so their sheet stays on the main screen). No sheet is offered for a call that was already handled. The backdrop's duration is fixed at the end of the call.
 - **«Collega ERI» was wrong.** The call screen's ViewModel set `connected` only in `reload()`, which it never ran, so the buttons were disabled. `connected` now follows the profile store.
 
 **The caller brief (server).**
@@ -18882,7 +18882,7 @@ The owner's first real call with v1.0.40 drove this round.
 - reminders and tags;
 - «Modifica», which opens the contact's editor.
 
-Back returns to the call with keypad and controls as they were. The call never stops.
+Back returns to the call with keypad and controls as they were. The call never stops. The page closes by itself when a call waits, a post-dial or SIM prompt appears, or the call's state changes, and the proximity sensor stays off while it is open.
 
 **The ring instead of the big orb** (`CallRingAvatar`, `CallRing`). The contact's photo (or initials, 200 dp) sits inside a ring in the orb's palette:
 - an arc sweeping round while dialling or ringing, swelling with the ring rhythm;
