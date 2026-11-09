@@ -293,7 +293,7 @@ def test_submit_refuses_duplicates_bad_ids_tools_and_folders(world):
                 q.submit(*args)
             assert e.value.code == code
         with pytest.raises(maps.MapsError) as e:
-            q.submit(SP, "pr_4", "acme", tool="archify")
+            q.submit(SP, "pr_4", "acme", tool="understand")
         assert e.value.code == "maps.bad_tool"
         os.makedirs(world["root"] / "plain")
         with pytest.raises(maps.MapsError) as e:
@@ -424,7 +424,7 @@ async def _submit(q, **kw):
     return q.submit(SP, "pr_9", "acme", **kw)
 
 
-AUTO_OFF = {"auto": False, "auto_model": "local", "auto_repo": None, "auto_by": None, "auto_cloud": None}
+AUTO_OFF = {"auto": False, "auto_model": "local", "auto_repo": None, "auto_by": None, "auto_cloud": None, "diagram_model": "local"}
 
 
 def test_project_settings_default_and_validation(world):
@@ -435,7 +435,7 @@ def test_project_settings_default_and_validation(world):
     assert maps.read_settings(SP, PR) == {"initial_model": "local", "language": "fr", **AUTO_OFF}
     for bad in ({"initial_model": "cloud"}, {"other": 1}, {"language": "xx"}, {"auto": "yes"},
                 {"auto_model": "gpt"}, {"auto_repo": "../x"}, {"auto_repo": "/abs"},
-                {"auto_cloud": {"model": "bad model;"}}):
+                {"auto_cloud": {"model": "bad model;"}}, {"diagram_model": "gpt"}):
         with pytest.raises(maps.MapsError):
             maps.write_settings(SP, PR, bad)
 

@@ -259,6 +259,11 @@ class Settings:
     maps_night: Tuple[int, int] = (1, 6)
     maps_weekly_s: float = 7 * 86400.0
     maps_recent_chars: int = 12000
+    # P4 (SPEC §181.17): Archify diagrams on demand — the wall time and the
+    # token cap of one diagram, and how many diagrams a project keeps.
+    maps_archify_timeout_s: float = 2700.0
+    maps_archify_max_tokens: int = 800_000
+    maps_archify_max: int = 50
 
     @staticmethod
     def from_env() -> "Settings":
@@ -396,6 +401,9 @@ class Settings:
             maps_night=_hours(e.get("CODE_MAPS_NIGHT", "")),
             maps_weekly_s=max(3600.0, _num("CODE_MAPS_WEEKLY_S", 7 * 86400)),
             maps_recent_chars=max(1000, _int("CODE_MAPS_RECENT_CHARS", 12000)),
+            maps_archify_timeout_s=max(60.0, _num("CODE_MAPS_ARCHIFY_TIMEOUT_S", 2700)),
+            maps_archify_max_tokens=max(10_000, _int("CODE_MAPS_ARCHIFY_MAX_TOKENS", 800_000)),
+            maps_archify_max=max(1, _int("CODE_MAPS_ARCHIFY_MAX", 50)),
         )
 
     def host_path(self, runner_path: str) -> str:

@@ -102,4 +102,29 @@ class CodeMapsTest {
         assertEquals("""{"initial_model":"local"}""", CodeMaps.localOnlyBody(true).toString())
         assertEquals("""{"initial_model":"auto"}""", CodeMaps.localOnlyBody(false).toString())
     }
+
+    // SPEC §181.17: Archify's diagrams, as the web's diagramsState / diagramBody
+    @Test fun diagramsAndTheirJob() {
+        val v = CodeMaps.parse(j("""{"can_draw":true,"can_auto":true,"diagram_model":"cloud","diagrams_max":1,
+            "diagrams":[{"slug":"login","title":"Login","type":"sequence","commit":"abcdef1234","generated_at":"2026-11-08T10:00:00Z",
+              "model":"m","question":"il login","cloud_fallback":"budget.project_over"},{"title":"no slug"},{"slug":"x","type":"pie"}],
+            "diagram_status":{"state":"running","question":"il checkout","progress":{"llm_calls":4},"checking":true}}"""))
+        assertEquals(listOf("login", "x"), v.diagrams.map { it.slug })
+        assertEquals(MapsDiagram("login", "Login", "sequence", "abcdef1", 1794132000L, "m", "il login", "budget.project_over"), v.diagrams[0])
+        assertEquals("", v.diagrams[1].type)
+        assertEquals(DiagramJob("active", "running", null, 4, true, "il checkout", ""), v.diagramJob)
+        assertFalse(v.canDraw)                     // a diagram is being drawn
+        assertTrue(v.diagramsFull)
+        assertEquals("cloud", v.diagramModel)
+        val f = CodeMaps.parse(j("""{"can_draw":true,"diagram_status":{"state":"failed","error":"check_failed"}}"""))
+        assertTrue(f.canDraw)
+        assertEquals("check_failed", f.diagramJob.error)
+        assertFalse(f.diagramsFull)
+    }
+
+    @Test fun diagramBody() {
+        assertEquals("""{"question":"il login","type":"sequence","model":"cloud","language":"en"}""",
+            CodeMaps.diagramBody(" il login ", "sequence", MapsPick("cloud", "en")).toString())
+        assertEquals("""{"question":"x","model":"local"}""", CodeMaps.diagramBody("x", "pie", MapsPick("x", "zz")).toString())
+    }
 }

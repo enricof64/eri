@@ -536,3 +536,122 @@ def test_the_runners_cloud_check_refuses_a_project_over_its_budget(client, fake,
     assert client.post("/v1/code/internal/maps", headers=RT, json=rec).status_code == 200
     assert not paid_models._q("SELECT * FROM paid_usage WHERE source='maps'")
     assert work_budget.recorded("maps", "jl")
+
+
+# ── P4, SPEC §181.17: Archify diagrams on demand ────────────────────────────
+
+DMETA = {"tool": "archify", "slug": "flusso-di-login", "title": "Flusso di login", "type": "sequence",
+         "question": "il flusso di login", "commit": "c" * 40, "generated_at": "2026-11-09T01:00:00Z",
+         "model": "eri-nothink", "cloud": False, "language": "it", "duration_s": 420, "input_tokens": 50_000,
+         "output_tokens": 8_000, "requested_by": "alice", "job_id": "jd1", "summary": "Report", "browser_check": "not_run"}
+IR = {"schema_version": 1, "diagram_type": "sequence", "meta": {"title": "Flusso di login", "output": "x"},
+      "participants": [{"id": "web", "label": "Web", "x": 10}], "messages": [{"from": "web", "to": "api"}]}
+
+
+def _draw_world(maps_world, fake, settings=None, meta=None):
+    maps_world["puts"] = []
+
+    def state(r):
+        return httpx.Response(200, json={"status": None, "meta": meta, "history": [], "enabled": True,
+                                         "settings": settings or {"initial_model": "auto"},
+                                         "local_model": "eri-nothink", "head": {"commit": "b" * 40},
+                                         "diagrams": [DMETA], "archify_status": {"state": "done", "slug": "x"},
+                                         "archify_max": 50})
+    fake.routes[f"GET {RUNNER_MAPS}"] = state
+    fake.routes[f"PUT {RUNNER_MAPS}/settings"] = lambda r: (maps_world["puts"].append(json.loads(r.content)),
+                                                            httpx.Response(200, json={"settings": {}}))[1]
+
+    def file_(r):
+        path = r.url.params.get("path")
+        maps_world["file"] = path
+        body = {"meta.json": json.dumps(DMETA), "receipt.json": json.dumps({"gates": {"browser_check": {
+            "status": "not_run"}}}), "candidate.json": json.dumps(IR),
+            "diagram.html": "<!doctype html><svg></svg>"}.get(path.rsplit("/", 1)[-1], "")
+        return httpx.Response(200, content=body.encode())
+    fake.routes[f"GET {RUNNER_MAPS}/file"] = file_
+
+
+def test_the_tab_lists_the_diagrams_and_charges_them(client, fake, maps_world):
+    from assist import work_budget
+    _draw_world(maps_world, fake)
+    d = client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps", headers=H).json()
+    assert d["can_draw"] is True and d["diagram_model"] == "local" and "sequence" in d["diagram_types"]
+    assert d["diagrams"][0]["slug"] == "flusso-di-login" and d["diagrams_max"] == 50
+    assert "summary" not in d["diagrams"][0] and "job_id" not in d["diagrams"][0]
+    assert d["diagram_status"]["state"] == "done"
+    assert work_budget.recorded("maps", "jd1")
+
+
+def test_a_new_diagram_is_queued_for_the_projects_folder(client, fake, maps_world):
+    _draw_world(maps_world, fake)
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/archify"
+    r = client.post(url, headers=H, json={"question": "  il flusso\n di login ", "type": "sequence"})
+    assert r.status_code == 200, r.text
+    assert maps_world["jobs"][-1] == {"space_id": WS, "project_id": PID, "repo": "acme-care", "tool": "archify",
+                                      "requested_by": "alice", "reason": "manual", "question": "il flusso di login",
+                                      "diagram": "sequence"}
+    assert r.json()["run"] == {"kind": "diagram", "model": "eri-nothink", "cloud": False}
+    assert maps_world["puts"] == []                      # no choice made: nothing remembered
+    for bad in ({"question": "x"}, {"question": "il flusso", "type": "pie"}, {"question": "il flusso", "model": "x"},
+                {"question": "il flusso", "language": "xx"}):
+        assert client.post(url, headers=H, json=bad).status_code == 422, bad
+    _set_code(maps_world, False)
+    n = len(maps_world["jobs"])
+    r = client.post(url, headers=H, json={"question": "il flusso di login"})
+    assert r.status_code == 403 and len(maps_world["jobs"]) == n
+
+
+def test_a_diagram_on_the_spaces_haiku_and_the_projects_remembered_choice(client, fake, maps_world, monkeypatch,
+                                                                         tmp_path):
+    mid = _byok(monkeypatch, tmp_path)
+    _draw_world(maps_world, fake)
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/archify"
+    r = client.post(url, headers=H, json={"question": "il flusso di login", "model": "cloud"})
+    assert r.status_code == 200, r.text
+    job = maps_world["jobs"][-1]
+    assert job["model"] == mid and job["cloud"] is True and maps_world["puts"] == [{"diagram_model": "cloud"}]
+    # the chat sends no model: the project's last choice
+    _draw_world(maps_world, fake, {"initial_model": "auto", "diagram_model": "cloud"})
+    client.post(url, headers=H, json={"question": "il flusso di login"})
+    assert maps_world["jobs"][-1]["cloud"] is True
+    # the project now keeps everything local: the remembered choice falls back, an explicit one is refused
+    _draw_world(maps_world, fake, {"initial_model": "local", "diagram_model": "cloud"})
+    r = client.post(url, headers=H, json={"question": "il flusso di login"})
+    assert r.status_code == 200 and maps_world["jobs"][-1]["cloud_fallback"] == "policy"
+    assert "cloud" not in maps_world["jobs"][-1]
+    r = client.post(url, headers=H, json={"question": "il flusso di login", "model": "cloud"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "maps.cloud_policy"
+    # over the project's budget: local, and why
+    _draw_world(maps_world, fake)
+    _over_budget()
+    r = client.post(url, headers=H, json={"question": "il flusso di login", "model": "cloud"})
+    assert maps_world["jobs"][-1]["cloud_fallback"] == "budget.project_over" and "cloud" not in maps_world["jobs"][-1]
+
+
+def test_a_diagram_its_ir_and_its_sandboxed_page(client, fake, maps_world):
+    _draw_world(maps_world, fake)
+    base = f"/v1/app/spaces/{WS}/projects/{PID}/maps/archify/flusso-di-login"
+    d = client.get(base, headers=H).json()
+    assert d["meta"]["title"] == "Flusso di login" and "summary" not in d["meta"]
+    assert d["ir"]["diagram_type"] == "sequence" and d["receipt"]["gates"]["browser_check"]["status"] == "not_run"
+    r = client.get(f"{base}/view", headers={"Authorization": "Bearer sbmcp_alice"})     # an iframe: no space header
+    assert r.status_code == 200 and "<svg>" in r.text
+    csp = r.headers["content-security-policy"]
+    assert csp.startswith("sandbox allow-scripts") and "connect-src 'none'" in csp
+    assert maps_world["file"] == "archify/flusso-di-login/diagram.html"
+    _set_code(maps_world, False)                         # readers of the project see diagrams
+    assert client.get(f"{base}/view", headers=H).status_code == 200
+    assert client.get(f"/v1/app/spaces/{WS}/projects/{PID}/maps/archify/..x/view", headers=H).status_code == 404
+    assert client.get(f"{base}/view", headers={"Authorization": "Bearer sbmcp_bob"}).status_code == 404
+
+
+def test_deleting_a_diagram_needs_the_code_permission(client, fake, maps_world):
+    _draw_world(maps_world, fake)
+    seen = []
+    fake.routes[f"DELETE {RUNNER_MAPS}/archify/flusso-di-login"] = lambda r: (
+        seen.append(1), httpx.Response(200, json={"deleted": "flusso-di-login"}))[1]
+    url = f"/v1/app/spaces/{WS}/projects/{PID}/maps/archify/flusso-di-login"
+    _set_code(maps_world, False)
+    assert client.delete(url, headers=H).status_code == 403 and seen == []
+    _set_code(maps_world, True)
+    assert client.delete(url, headers=H).json()["deleted"] == "flusso-di-login" and seen == [1]

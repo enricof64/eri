@@ -789,3 +789,65 @@ export function mapsBudgetView(d) {
 export function mapsFallback(code) {
   return MAPS_FALLBACKS.includes(code) ? code : (code ? 'other' : '');
 }
+
+// ── P4 (SPEC §181.17): Archify's diagrams on demand ─────────────────────────
+
+/** Archify's native diagram types (the server's DIAGRAM_TYPES). */
+export const DIAGRAM_TYPES = ['architecture', 'workflow', 'sequence', 'dataflow', 'lifecycle', 'erd', 'class', 'tree',
+  'timeline', 'waterfall'];
+
+/** One diagram's page for a sandboxed iframe and «Apri» (the space from the path). */
+export function diagramViewUrl(sid, pid, slug) {
+  const enc = encodeURIComponent;
+  return `/assist/v1/app/spaces/${enc(sid)}/projects/${enc(pid)}/maps/archify/${enc(slug)}/view`;
+}
+
+/**
+ * The diagrams part of `GET …/maps`: `list` (newest first: slug, title, type,
+ * short commit, generated_at, model, cloud, language, fallback), the current
+ * or last diagram job (`job.phase` active | failed | done | ''), whether the
+ * person may draw (`canDraw`) and whether the project is full (`full`).
+ */
+export function diagramsState(d) {
+  const rows = Array.isArray(d && d.diagrams) ? d.diagrams : [];
+  const list = rows.filter(m => m && typeof m.slug === 'string').map(m => ({
+    slug: m.slug,
+    title: String(m.title || m.question || m.slug),
+    type: DIAGRAM_TYPES.includes(m.type) ? m.type : '',
+    commit: m.commit ? String(m.commit).slice(0, 7) : '',
+    generatedAt: m.generated_at || '',
+    model: m.model || '',
+    cloud: !!m.cloud,
+    language: MAPS_LANGUAGES.includes(m.language) ? m.language : '',
+    question: m.question || '',
+    fallback: mapsFallback(m.cloud_fallback),
+  }));
+  const st = (d && d.diagram_status) || null;
+  const state = st ? String(st.state || '') : '';
+  const phase = MAPS_ACTIVE.includes(state) ? 'active' : state === 'failed' ? 'failed' : state === 'done' ? 'done' : '';
+  const max = Number.isInteger(d && d.diagrams_max) ? d.diagrams_max : 0;
+  return {
+    list,
+    canDraw: !!(d && d.can_draw) && phase !== 'active',
+    full: max > 0 && list.length >= max,
+    job: {
+      phase,
+      state,
+      position: phase === 'active' && Number.isInteger(st.position) ? st.position : null,
+      calls: phase === 'active' && st.progress ? st.progress.llm_calls || 0 : null,
+      checking: phase === 'active' && !!st.checking,
+      question: st ? String(st.question || '') : '',
+      error: phase === 'failed' ? String(st.error || 'error') : '',
+    },
+  };
+}
+
+/** The body of «Nuovo diagramma»: the question, the type ('' = Archify chooses), the model and the language. */
+export function diagramBody(question, type, choice) {
+  const body = { question: String(question || '').trim() };
+  if (DIAGRAM_TYPES.includes(type)) body.type = type;
+  const ch = choice || {};
+  body.model = ch.model === 'cloud' ? 'cloud' : 'local';
+  if (ch.language && MAPS_LANGUAGES.includes(ch.language)) body.language = ch.language;
+  return body;
+}

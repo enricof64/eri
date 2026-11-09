@@ -17148,7 +17148,8 @@ docker exec -w /app brain-assist python -m assist.eval run --set pill --tool-pac
 the model and the language chosen per run (decision 9, §181.14, branch `feat/maps-model-lang`), and P2 — the
 automatic refresh, the «why» of the recent work, the map in ERI Code sessions — implemented (§181.15, branch
 `feat/code-maps-p2`), and the project's budget for maps runs plus the Android parity of P2 (§181.16, branch
-`feat/code-maps-p3`); the owner's decisions are in §181.11; P3–P6 are still design.** Owner wish of 2026-11-08:
+`feat/code-maps-p3`), and P4 — Archify on demand, without the browser gate (§181.17, branch
+`feat/code-maps-archify`); the owner's decisions are in §181.11; P3, P5 and P6 are still design.** Owner wish of 2026-11-08:
 for each ERI Work project, the outputs of three code-visualisation tools are generated next to the project and viewable
 in Work; a «chat with the project» conversation answers «ricordami come funziona X dentro questo progetto» from those
 outputs and the code graph; ERI Code sessions on the project can read them too.
@@ -17735,6 +17736,101 @@ budget.project_over`, a local run's `record` goes on the project and not on the 
 records every finished run once; `POST /maps/jobs` keeps `cloud_fallback` into meta. Dashboard
 `code-maps.test.mjs`: `mapsBudgetView`, `mapsFallback`, the wiring, the strings. app-chat `CodeMapsTest`:
 auto/override/budget parsing and the two bodies.
+
+### 181.17 P4 as built: Archify on demand (branch `feat/code-maps-archify`)
+
+Decision 5 (§181.11): on demand only, no Chromium in the generation image — `finalize` (whose last gate is
+a real-browser check) is not used; the runner checks the result itself and the receipt says the browser gate
+did not run.
+
+**The tool in the image.** `code-sandbox` fetches Archify **3.2.0** (the latest release, commit `208acba`) by
+SHA, checks it, and checks the **SHA-256 of its whole skill folder** (every file's hash, sorted by path:
+Archify ships no `CHECKSUMS` file), then keeps the folder at `/opt/eri/maps/archify`. `ARCHIFY_COMMIT` in
+`code_runner/maps_archify.py` must equal the Dockerfile's (a test). `ARCHIFY_UPDATE_CHECK_DISABLED=1` is set
+in the image and in every run. The pinned release is **MIT**: the project moved to Apache-2.0 on 2026-10-25,
+after its last release, keeping the earlier MIT grants. `THIRD_PARTY_NOTICES.md` lists it, with JetBrains Mono
+(OFL-1.1, inlined into every diagram) and the Simple Icons brand-mark data.
+
+**code-runner** (`code_runner/maps_archify.py`; the queue in `maps.py`):
+- **A job of the maps queue**, `tool: archify`, `kind: diagram`: `POST /maps/jobs` takes `question` (3–500
+  characters, one line) and `diagram` (one of the ten native types, `''` = the agent chooses with the skill's
+  Type router; never `explainer`). The same sandbox as Floorplan: the scratch copy of the default branch's
+  head, the maps network checked internal, LLM egress only, the session hardening, Pi headless with
+  `--skill /opt/eri/maps/archify`. One diagram job per project at a time, beside the map's
+  (`has_job(…, tool)`); `CODE_MAPS_ARCHIFY_MAX` (50) diagrams per project (`409 maps.diagrams_full`).
+- **The task** (English, fixed): the question as **data**, «repository-backed native diagram» (read the
+  skill's repository-authoring reference, pin source evidence, `--repo-root /work`), the type or the choice,
+  work only in `/work/.eri-diagram/` (`candidate.json`, `meta.output` `.eri-diagram/diagram.html`), **never
+  `finalize`, browser-check, visual-check, preview, open, export**: `deliver` then `check
+  --require-provenance`, repair within the skill's limit; every text in the run's language; a short report.
+- **Limits**: `CODE_MAPS_ARCHIFY_TIMEOUT_S` (2700) and `CODE_MAPS_ARCHIFY_MAX_TOKENS` (800,000).
+- **The runner's own checks**, in order: HEAD not moved; nothing changed outside `.eri-diagram/`; the three
+  files are regular files; `candidate.json` is a dict whose `diagram_type` is native; the delivery receipt's
+  command is `deliver`, its type the candidate's, its `specification.sha256` the candidate's and its
+  `artifact.sha256` the page's, both **hashed by the runner**; then `archify check --require-provenance
+  --json` again in a **second container** of the same image with `--network none` and the scratch copy
+  read-only (`check_argv`), which must pass. Errors: `no_diagram`, `bad_candidate`, `provenance`,
+  `check_failed`, plus the map's `timeout`, `token_cap`, `head_moved`, `outside_changes`, `engine_failed`.
+  The orphan reconcile spares the check container (`owns`).
+- **Store** `archify/<slug>/` of the project: `diagram.html`, `candidate.json` (the JSON IR),
+  `delivery.json`, `receipt.json` (`gates {validate, deliver, provenance: pass, check {status, checks,
+  failed}, browser_check {status: not_run, reason}}`, the two hashes, `verified_by: code-runner`) and
+  `meta.json` (`slug, title, type, question, asked_type, tool_commit, tool_version, commit, branch,
+  generated_at, model, cloud, kind: diagram, language, llm_calls, input/output/cache tokens, duration_s,
+  html_bytes, browser_check: not_run, requested_by, job_id, cloud_fallback?, summary`). The slug comes from the
+  title (ASCII, at most 40 characters, `-2`, `-3`… when taken). Only those five files are kept.
+- **Status**: `status-archify.json` (the map's `status.json` is untouched), failed at a restart like the map's.
+- **Routes**: `GET /maps/{space}/{project}` adds `archify_status` (with the queue position), `diagrams`
+  (newest first) and `archify_max`; `GET …/file?path=archify/<slug>/<file>`; `DELETE
+  /maps/{space}/{project}/archify/{slug}`; settings accept `diagram_model: local|cloud`.
+- **The project's budget**: the queue now sends every finished run, map or diagram, to brain-assist at once
+  (`on_done` → `{op: record}`); the tab's next read records it too (idempotent, §181.16).
+
+**brain-assist** (`assist/code_maps.py`, `assist/tools/code_diagram.py`):
+
+| Route | Who | |
+|---|---|---|
+| `POST /v1/app/spaces/{sid}/projects/{pid}/maps/archify` `{question, type?, model?: local\|cloud, language?}` | code permission, the person's own client (`require_code`) | the project's folder (`422 maps.no_local_repo`) → `POST /maps/jobs`; `422 maps.bad_question\|bad_type\|bad_model\|bad_language`. Model: the person's choice, else the project's `diagram_model` (default local); an explicit choice is remembered. Cloud = the space's Claude BYOK model (`maps.cloud_no_key`, `maps.cloud_policy` when asked explicitly; a remembered cloud choice that is no longer possible runs local with `cloud_fallback: policy\|models.unavailable`); the project over its budget → local with `cloud_fallback`; the key's budget → 402 |
+| `GET …/maps` | readers | adds `diagrams` (public fields, no agent report, no job id), `diagram_status`, `can_draw`, `diagram_types`, `diagram_model`, `diagrams_max`; every listed diagram is charged to the project once |
+| `GET …/maps/archify/{slug}` | readers | `{meta, receipt, ir}` |
+| `GET …/maps/archify/{slug}/view` | readers (the space from the path) | the stored page with the artifacts' `html` policy (as the map's view) |
+| `DELETE …/maps/archify/{slug}` | code permission | |
+
+- **Chat tools**, offered like `code_architecture` (a work space where the person may use ERI Code, chat
+  clients, after the other tools; in `SPACE_TOOLS`): `project_diagram {project, question, type?}` queues one
+  diagram through the same `draw` and returns at once («5–15 minutes, it appears in the Mappe tab»);
+  `project_diagrams {project, slug?}` lists the diagrams (a markdown table) or reads one from its **JSON IR
+  without layout and styling**, wrapped as untrusted (§39), to be cited as `archify:<slug>`. The `progetto`
+  pack of §181.7 does not exist yet (P3): until then these two follow `code_architecture`.
+- nginx lets `maps/archify`, `maps/archify/<slug>` and `maps/archify/<slug>/view` through.
+
+**Web** (it/en): a «Diagrammi (Archify)» card under the map: the job (queued / running with the question and
+the model calls / «Controllo del diagramma…» / failed with the reason), each diagram (title, type, commit,
+model, the question, why it went local) with «Mostra» (the page in an iframe `sandbox="allow-scripts"`
+without `allow-same-origin`), «Apri», «Elimina» (code permission); «Nuovo diagramma» (code permission): the
+question, the type («Lascia scegliere ad Archify» or one of ten), local or the space's Claude model (default
+the project's last choice), the language, «Disegna». `diagramsState`, `diagramBody`, `diagramViewUrl` in
+`js/work/model.js`; `W.mapsDiagram`, `W.mapsDiagramDelete`.
+
+**ERI Chat (Android)**: the same card in the project's Mappe view — the job, the list with «Apri» (the page in
+the artifacts' locked WebView) and «Elimina», «Nuovo diagramma» with the question, the type chips, the model
+and the language. `CodeMaps.parseDiagrams`, `parseDiagramJob`, `diagramBody`; `CodeMapsApi.diagramHtml`,
+`newDiagram`, `deleteDiagram`.
+
+**Tests.** code-runner `test_maps_archify.py`: the argv (skill, update check off), the task, the check
+container (no network, read-only), questions, types, slugs; a whole job verified, checked and stored with its
+receipt, the map untouched, a second diagram with its own slug, `on_done`; a tampered receipt, a non-native
+type, nothing delivered, a failed check, a change outside the folder → nothing stored; one diagram job per
+project beside the map, the cap; the token cap; the restart; the reconcile; the API (queue, list, file,
+delete); the pinned commit and hash in the Dockerfile and the notice. brain-assist `test_code_maps.py`: the
+tab's list and its budget record, the route (folder, validation, code permission), the model (Haiku, the
+remembered choice, the local policy, the project's budget), the IR and the sandboxed page, delete;
+`test_code_diagram_tool.py`: the offer, draw through the tab's rules, list and read (layout stripped,
+untrusted). Dashboard `code-maps.test.mjs`; app-chat `CodeMapsTest`.
+
+**Not in P4.** A browser gate (decision 5); explainer pages; deep links into a diagram (`#focus=`) from the
+chat's citations; the diagrams in ERI Code sessions' `/eri/maps` line (the folder is mounted, the context
+line names only Floorplan); the `progetto` pack (P3).
 
 ## 182. Settings are edited on the web first, the apps in parity: cross-cutting rules and `/v1/app/settings` (2026-11-08, branch `feat/app-settings-web`)
 

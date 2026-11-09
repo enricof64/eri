@@ -32,6 +32,23 @@ is the permission gate and the viewer in front of it:
     within its own (`check`); after a run, its tokens on the project's
     budget and, for a cloud run, on the space's key, once (`record`).
 
+Archify's diagrams on demand (P4, SPEC §181.17):
+
+``POST /v1/app/spaces/{sid}/projects/{pid}/maps/archify``  ``{question, type?, model?: local|cloud, language?}``
+    «Nuovo diagramma» (and the chat's `project_diagram` tool): ONE diagram
+    that answers the question, queued as an `archify` job of the maps
+    queue; code permission, from the person's own client, like «Genera».
+    Without a model choice, the project's last one (`diagram_model`, default
+    local); cloud only with the space's Claude key, not under the local
+    policy, within the key's and the project's budget (the project over its
+    budget → local, `cloud_fallback`).
+``GET  …/maps/archify/{slug}``
+    one diagram: its meta, the runner's receipt and the JSON IR (readers).
+``GET  …/maps/archify/{slug}/view``
+    the standalone page for a sandboxed iframe (the artifacts' policy).
+``DELETE …/maps/archify/{slug}``
+    code permission.
+
 The project's budget (SPEC §106.3, §181.16): every finished run, local or
 cloud, is charged to the project (source `maps`); a project over its monthly
 budget gets no cloud run — «Genera» and the automatic refresh run on the
@@ -66,6 +83,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import time
 import urllib.parse
 from typing import Any, Dict, Optional
@@ -84,6 +102,14 @@ router = APIRouter(prefix="/v1/app")
 internal = APIRouter()
 
 TOOLS = ("floorplan",)
+#: Archify's native diagram types (code-runner's maps_archify.TYPES)
+DIAGRAM_TYPES = ("architecture", "workflow", "sequence", "dataflow", "lifecycle", "erd", "class", "tree",
+                 "timeline", "waterfall")
+#: diagram meta fields the clients get
+DIAGRAM_FIELDS = ("slug", "title", "type", "question", "commit", "generated_at", "model", "cloud", "language",
+                  "duration_s", "input_tokens", "output_tokens", "requested_by", "cloud_fallback", "browser_check",
+                  "reason", "html_bytes")
+_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 MARK = "<script>window.FLOORPLAN = "
 END = ";</script>"
 #: meta fields a reader without the code permission does not get
@@ -286,9 +312,10 @@ async def project_maps(space_id: str, project_id: str, p: Principal = Depends(re
         reason = "no_local_repo" if (d["primary"] or d["code_paths"]) else "no_repo"
         st = await svc.runner("GET", f"/maps/{space_id}/{project_id}")
         return {**base, "available": bool(st.get("meta")), "reason": reason, "can_generate": False,
-                "status": st.get("status"), "meta": _public_meta(st.get("meta"), code)}
+                "can_draw": False, "status": st.get("status"), "meta": _public_meta(st.get("meta"), code),
+                "diagrams": [public_diagram(m) for m in st.get("diagrams") or [] if isinstance(m, dict)]}
     st = await svc.runner("GET", f"/maps/{space_id}/{project_id}", params={"repo": folder})
-    record_runs(space_id, project_id, [st.get("meta"), *(st.get("history") or [])])
+    record_runs(space_id, project_id, [st.get("meta"), *(st.get("history") or []), *(st.get("diagrams") or [])])
     settings_ = st.get("settings") or {"initial_model": "auto"}
     cloud = initial_cloud(p)
     nxt = next_run(st.get("meta"), settings_, cloud, str(st.get("local_model") or ""))
@@ -299,7 +326,17 @@ async def project_maps(space_id: str, project_id: str, p: Principal = Depends(re
             "can_manage": bool(p.space.manager), "settings": _public_settings(settings_), "next_run": nxt,
             "status": st.get("status"), "meta": _public_meta(st.get("meta"), code),
             "head": st.get("head"), "behind": st.get("behind"), "budget": budget_view(space_id, project_id),
-            "history": [_public_meta(m, code) for m in st.get("history") or []]}
+            "history": [_public_meta(m, code) for m in st.get("history") or []],
+            # P4 (SPEC §181.17): Archify's diagrams on demand
+            "diagrams": [public_diagram(m) for m in st.get("diagrams") or [] if isinstance(m, dict)],
+            "diagram_status": st.get("archify_status"), "can_draw": code and enabled,
+            "diagram_types": list(DIAGRAM_TYPES), "diagram_model": settings_.get("diagram_model") or "local",
+            "diagrams_max": st.get("archify_max")}
+
+
+def public_diagram(m: Dict[str, Any]) -> Dict[str, Any]:
+    """A diagram's meta as the clients see it (no agent report, no job ids)."""
+    return {k: m[k] for k in DIAGRAM_FIELDS if m.get(k) is not None}
 
 
 class GenerateIn(BaseModel):
@@ -350,6 +387,139 @@ async def project_maps_generate(space_id: str, project_id: str, body: GenerateIn
         job_in.update(model=nxt["model"], context_window=nxt.get("context_window") or 0, cloud=True)
     d = await svc.runner("POST", "/maps/jobs", json_body=job_in)
     return {"space_id": space_id, "project_id": project_id, "job": (d or {}).get("job"), "run": nxt}
+
+
+class DiagramIn(BaseModel):
+    question: str
+    type: Optional[str] = None           # DIAGRAM_TYPES; None/"" = the agent chooses
+    model: Optional[str] = None          # local | cloud; None = the project's last choice
+    language: Optional[str] = None
+
+
+async def draw(p: Principal, space_id: str, project_id: str, body: DiagramIn) -> Dict[str, Any]:
+    """Queue ONE Archify diagram (the route and the chat tool): code
+    permission from the person's own client, the project's folder, the
+    model (cloud only with the key, the policy and the budgets)."""
+    from .code import service as svc
+    who = _in_space(p, space_id)
+    _ids(space_id, project_id)
+    question = " ".join(str(body.question or "").split())
+    if not 3 <= len(question) <= 500:
+        raise ApiError(422, "maps.bad_question", "the question needs 3 to 500 characters")
+    dtype = (body.type or "").strip().lower()
+    if dtype in ("auto",):
+        dtype = ""
+    if dtype and dtype not in DIAGRAM_TYPES:
+        raise ApiError(422, "maps.bad_type", f"type: one of {', '.join(DIAGRAM_TYPES)}")
+    if body.model is not None and body.model not in MODELS:
+        raise ApiError(422, "maps.bad_model", "model: local or cloud")
+    language = (body.language or "").strip().lower()
+    if language and language not in LANGUAGES:
+        raise ApiError(422, "maps.bad_language", f"language: one of {', '.join(LANGUAGES)}")
+    project = await _project(space_id, project_id, who)
+    svc.require_code(p)
+    if not p.space.code_in(project_id):
+        raise ApiError(403, "maps.code_forbidden", "drawing a diagram needs the code permission on this project")
+    folder = await _folder(project)
+    if folder is None:
+        raise ApiError(422, "maps.no_local_repo", "the project has no local copy of its repository on this server")
+    st = await svc.runner("GET", f"/maps/{space_id}/{project_id}")
+    settings_ = st.get("settings") or {}
+    choice = body.model or (settings_.get("diagram_model") or "local")
+    try:
+        run = resolve_run(choice, {"diagram": True}, settings_, initial_cloud(p), str(st.get("local_model") or ""))
+    except ApiError as e:
+        if body.model is not None:
+            raise
+        # the project's remembered cloud choice is no longer possible: local, and why
+        run = {"kind": "diagram", "model": str(st.get("local_model") or ""), "cloud": False,
+               "cloud_fallback": "policy" if e.code == "maps.cloud_policy" else "models.unavailable"}
+    run["kind"] = "diagram"
+    job_in: Dict[str, Any] = {"space_id": space_id, "project_id": project_id, "repo": folder, "tool": "archify",
+                              "requested_by": spaces.person(p), "reason": "manual", "question": question,
+                              "diagram": dtype}
+    if language:
+        job_in["language"] = language
+    if run["cloud"]:
+        from . import work_budget
+        over = work_budget.over(space_id, project_id)
+        if over:
+            run = {"kind": "diagram", "model": str(st.get("local_model") or ""), "cloud": False,
+                   "cloud_fallback": over}
+    if run.get("cloud_fallback"):
+        job_in["cloud_fallback"] = run["cloud_fallback"]
+    if run["cloud"]:
+        from . import paid_models
+        paid_models.ensure_budget(run["model"])         # 402 models.budget_exceeded
+        job_in.update(model=run["model"], context_window=run.get("context_window") or 0, cloud=True)
+    d = await svc.runner("POST", "/maps/jobs", json_body=job_in)
+    if body.model is not None and body.model != settings_.get("diagram_model"):
+        await svc.runner("PUT", f"/maps/{space_id}/{project_id}/settings", json_body={"diagram_model": body.model})
+    log.info("maps archify: %s/%s queued by %s (%s)", space_id, project_id, spaces.person(p),
+             "cloud" if run["cloud"] else "local")
+    return {"space_id": space_id, "project_id": project_id, "job": (d or {}).get("job"), "run": run}
+
+
+@router.post("/spaces/{space_id}/projects/{project_id}/maps/archify")
+async def project_diagram_new(space_id: str, project_id: str, body: DiagramIn,
+                              p: Principal = Depends(require_principal)):
+    return await draw(p, space_id, project_id, body)
+
+
+def _slug(slug: str) -> str:
+    if not _SLUG_RE.fullmatch(slug or ""):
+        raise ApiError(404, "maps.not_found", "no such diagram")
+    return slug
+
+
+@router.get("/spaces/{space_id}/projects/{project_id}/maps/archify/{slug}")
+async def project_diagram(space_id: str, project_id: str, slug: str, p: Principal = Depends(require_principal)):
+    """One diagram for its readers: meta, the runner's receipt, the JSON IR."""
+    who = _in_space(p, space_id)
+    _ids(space_id, project_id)
+    _slug(slug)
+    await _project(space_id, project_id, who)
+    return {"space_id": space_id, "project_id": project_id, **await diagram_data(space_id, project_id, slug)}
+
+
+async def diagram_data(space_id: str, project_id: str, slug: str) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for key, name in (("meta", "meta.json"), ("receipt", "receipt.json"), ("ir", "candidate.json")):
+        raw = await _stored(space_id, project_id, f"archify/{slug}/{name}")
+        try:
+            out[key] = json.loads(raw)
+        except ValueError:
+            raise ApiError(404, "maps.unreadable", "the stored diagram is unreadable")
+    out["meta"] = public_diagram({**(out["meta"] if isinstance(out["meta"], dict) else {}), "slug": slug})
+    return out
+
+
+@router.get("/spaces/{space_id}/projects/{project_id}/maps/archify/{slug}/view")
+async def project_diagram_view(request: Request, space_id: str, project_id: str, slug: str,
+                               p: Principal = Depends(require_principal)):
+    """The diagram's standalone page for a sandboxed iframe: the artifacts'
+    `html` policy (opaque origin, inline script only, no network)."""
+    if getattr(p, "space", None) is None and _SPACE_RE.fullmatch(space_id or ""):
+        p = await spaces.apply(p, space_id)          # an iframe carries no X-Brain-Space
+    who = _in_space(p, space_id)
+    _ids(space_id, project_id)
+    _slug(slug)
+    await _project(space_id, project_id, who)
+    return _page(request, await _stored(space_id, project_id, f"archify/{slug}/diagram.html"))
+
+
+@router.delete("/spaces/{space_id}/projects/{project_id}/maps/archify/{slug}")
+async def project_diagram_delete(space_id: str, project_id: str, slug: str,
+                                 p: Principal = Depends(require_principal)):
+    from .code import service as svc
+    who = _in_space(p, space_id)
+    _ids(space_id, project_id)
+    _slug(slug)
+    await _project(space_id, project_id, who)
+    if not p.space.code_in(project_id):
+        raise ApiError(403, "maps.code_forbidden", "deleting a diagram needs the code permission on this project")
+    await svc.runner("DELETE", f"/maps/{space_id}/{project_id}/archify/{slug}")
+    return {"space_id": space_id, "project_id": project_id, "deleted": slug}
 
 
 @router.get("/spaces/{space_id}/maps/options")
@@ -516,7 +686,6 @@ async def _stored(space_id: str, project_id: str, rel: str) -> str:
 @router.get("/spaces/{space_id}/projects/{project_id}/maps/{tool}/view")
 async def project_maps_view(request: Request, space_id: str, project_id: str, tool: str,
                             p: Principal = Depends(require_principal)):
-    from .artifacts import render
     if tool not in TOOLS:
         raise ApiError(404, "maps.not_found", "no such map")
     if getattr(p, "space", None) is None and _SPACE_RE.fullmatch(space_id or ""):
@@ -526,6 +695,12 @@ async def project_maps_view(request: Request, space_id: str, project_id: str, to
     await _project(space_id, project_id, who)        # the project's read permission
     page = floorplan_view(await _stored(space_id, project_id, "floorplan/index.html"),
                           health=bool(p.space.code_in(project_id)))
+    return _page(request, page)
+
+
+def _page(request: Request, page: str) -> Response:
+    """A stored page as served: the artifacts' `html` policy, no caching, gzip."""
+    from .artifacts import render
     body = page.encode()
     hdrs = dict(render.headers("html", ""))
     hdrs["Cache-Control"] = "private, no-store"

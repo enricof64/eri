@@ -36,7 +36,9 @@ already yields every model call to chat and voice turns (SPEC §25.8).
 
 Store layout (`CODE_MAPS_DIR/<space_id>/<project_id>/`): `floorplan/`,
 `meta.json` (last successful run), `status.json` (the current or last job),
-`history/<generated_at>.json`.
+`history/<generated_at>.json`; Archify's diagrams on demand (P4, SPEC
+§181.17, `maps_archify`) in `archify/<slug>/`, their job in
+`status-archify.json`.
 """
 from __future__ import annotations
 
@@ -54,13 +56,16 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 import httpx
 
-from . import maps_lang, paths, sandbox, tokens, workspace
+from . import maps_archify, maps_lang, paths, sandbox, tokens, workspace
 from .config import Settings, settings
 from .engine import PiEngine
 
 log = logging.getLogger("code_runner.maps")
 
-TOOLS = ("floorplan",)
+TOOLS = ("floorplan", "archify")
+# the status file of each tool's current or last job (a diagram on demand
+# never hides the state of the map, and the other way round)
+STATUS_FILES = {"floorplan": "status.json", "archify": "status-archify.json"}
 FLOORPLAN_DIR = "/opt/eri/maps/floorplan"      # the skill folder in the sandbox image
 # The Floorplan release baked into code-sandbox (its Dockerfile pins the same
 # commit; a test keeps the two equal). Upgrades = image rebuild + P0 rerun.
@@ -74,7 +79,9 @@ MODEL_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,159}$")
 # decision 3 / P2 (`auto`: refreshed when work lands on the default branch, default off;
 # `auto_model`: local unless the project chose cloud explicitly)
 SETTINGS = {"initial_model": ("auto", "local"), "language": ("", *maps_lang.LANGUAGES),
-            "auto": (False, True), "auto_model": ("local", "cloud")}
+            "auto": (False, True), "auto_model": ("local", "cloud"),
+            # P4 (SPEC §181.17): the model of a diagram asked without a choice (the chat)
+            "diagram_model": ("local", "cloud")}
 # free-form ones, checked one by one: the project's folder under the root (the
 # poll reads its default branch), who turned `auto` on (the runs are theirs),
 # and the cloud model brain-assist resolved when `auto_model` is cloud
@@ -178,8 +185,9 @@ def _write_json(path: str, data: Dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def read_status(space_id: str, project_id: str, s: Optional[Settings] = None) -> Optional[Dict[str, Any]]:
-    return _read_json(os.path.join(store_dir(space_id, project_id, s), "status.json"))
+def read_status(space_id: str, project_id: str, s: Optional[Settings] = None,
+                tool: str = "floorplan") -> Optional[Dict[str, Any]]:
+    return _read_json(os.path.join(store_dir(space_id, project_id, s), STATUS_FILES[tool]))
 
 
 def read_meta(space_id: str, project_id: str, s: Optional[Settings] = None) -> Optional[Dict[str, Any]]:
@@ -390,19 +398,26 @@ def floorplan_stats(folder: str) -> Dict[str, Any]:
 
 # ── the sandbox run ─────────────────────────────────────────────────────────
 
+SKILL_DIRS = {"floorplan": FLOORPLAN_DIR, "archify": maps_archify.ARCHIFY_DIR}
+# the tools' own switches: no waitlist prompt, no update check (SPEC §181.5)
+TOOL_ENV = {"floorplan": ["-e", "FLOORPLAN_NO_PROMPTS=1"], "archify": ["-e", "ARCHIFY_UPDATE_CHECK_DISABLED=1"]}
+# the folder of the scratch copy each tool may write (anything else discards the run)
+OUT_DIRS = {"floorplan": "floorplan", "archify": maps_archify.OUT}
+
+
 def run_argv(s: Settings, name: str, job_id: str, work_host: str, agent_host: str, model: str,
-             task_text: str = TASK) -> List[str]:
+             task_text: str = TASK, tool: str = "floorplan") -> List[str]:
     """`docker run` of one maps job: the session hardening, the maps network,
     the scratch copy at /work, the agent dir, Pi headless with the skill."""
     s2 = dataclasses.replace(s, mem=s.maps_mem, cpus=s.maps_cpus)
     argv = sandbox.base_args(s2, name, LABEL_PREFIX + job_id, s.maps_network)
-    argv += ["-e", f"PI_CODING_AGENT_DIR={sandbox.AGENT_DIR}", "-e", "PI_OFFLINE=1",
-             "-e", "FLOORPLAN_NO_PROMPTS=1",
+    argv += ["-e", f"PI_CODING_AGENT_DIR={sandbox.AGENT_DIR}", "-e", "PI_OFFLINE=1", *TOOL_ENV[tool],
              "-v", f"{work_host}:/work:rw", "-v", f"{agent_host}:{sandbox.AGENT_DIR}:rw",
              "-w", "/work", s.sandbox_image]
     return argv + ["pi", "-p", "--mode", "json", "--provider", PiEngine.PROVIDER, "--model", model,
                    "--tools", PI_TOOLS, "--no-skills", "--no-prompt-templates", "--no-mcp",
-                   "--no-context-files", "--no-extensions", "--skill", FLOORPLAN_DIR, "--no-session", task_text]
+                   "--no-context-files", "--no-extensions", "--skill", SKILL_DIRS[tool], "--no-session",
+                   task_text]
 
 
 def changed_outside(work: str, tool: str) -> List[str]:
@@ -464,6 +479,8 @@ class Usage:
 
 
 Spawn = Callable[[List[str]], Awaitable[Any]]
+# argv -> {rc, out, err}: the runner's own `archify check` container
+Check = Callable[[List[str]], Awaitable[Dict[str, Any]]]
 # (job, head, previous meta) -> (the RECENT_FILE text or "", counts for meta.json)
 Recent = Callable[[Dict[str, Any], Dict[str, str], Optional[Dict[str, Any]]], Tuple[str, Dict[str, Any]]]
 
@@ -489,7 +506,8 @@ class Queue:
     def __init__(self, s: Optional[Settings] = None, spawn: Optional[Spawn] = None,
                  busy: Optional[Callable[[], bool]] = None, internal: Optional[Callable[[], Awaitable[Optional[bool]]]] = None,
                  poll_s: float = 15.0, translate: Optional[maps_lang.Call] = None,
-                 recent: Optional[Recent] = None):
+                 recent: Optional[Recent] = None, check: Optional[Check] = None,
+                 on_done: Optional[Callable[[Dict[str, Any], Dict[str, Any]], Awaitable[Any]]] = None):
         self._s = s
         self.spawn = spawn or _spawn
         self.busy = busy or (lambda: False)
@@ -499,6 +517,12 @@ class Queue:
         # P2: the «why» of the recent work (merged PRs, ERI Code sessions);
         # api.py wires the sessions in (`maps_auto.recent_context`)
         self.recent = recent
+        # P4: the runner's own `archify check` (tests: a stand-in)
+        self.check = check or (lambda argv: sandbox.exec_cmd(argv, timeout=maps_archify.CHECK_TIMEOUT_S))
+        # SPEC §181.16: a finished run's meta goes to brain-assist for the
+        # project's budget at once (api.py wires `maps_auto.record_run`); the
+        # tab's next read records it too (idempotent), so a failure is harmless
+        self.on_done = on_done
         self.jobs: List[Dict[str, Any]] = []      # queued, in order
         self.current: Optional[Dict[str, Any]] = None
         self.running_name = ""
@@ -510,18 +534,19 @@ class Queue:
         return self._s or settings()
 
     def owns(self, name: str) -> bool:
-        return bool(self.running_name) and name == self.running_name
+        """The running job's container, or its `archify check` one (P4)."""
+        return bool(self.running_name) and name in (self.running_name, self.running_name + "-check")
 
-    def has_job(self, space_id: str, project_id: str) -> bool:
-        """A job of this project is queued or running."""
-        return any(j["space_id"] == space_id and j["project_id"] == project_id
+    def has_job(self, space_id: str, project_id: str, tool: Optional[str] = None) -> bool:
+        """A job of this project (of `tool`, None = any) is queued or running."""
+        return any(j["space_id"] == space_id and j["project_id"] == project_id and (tool is None or j.get("tool", "floorplan") == tool)
                    for j in self.jobs + ([self.current] if self.current else []))
 
     # status ------------------------------------------------------------------
     def _status(self, job: Dict[str, Any], **fields: Any) -> Dict[str, Any]:
         job.update(fields)
-        _write_json(os.path.join(store_dir(job["space_id"], job["project_id"], self.s), "status.json"),
-                    public(job))
+        _write_json(os.path.join(store_dir(job["space_id"], job["project_id"], self.s),
+                                 STATUS_FILES[job.get("tool") or "floorplan"]), public(job))
         return job
 
     def position(self, job_id: str) -> Optional[int]:
@@ -546,11 +571,12 @@ class Queue:
             for pr in projects:
                 if not (ID_RX.fullmatch(sp) and ID_RX.fullmatch(pr)):
                     continue
-                st = read_status(sp, pr, self.s)
-                if st and st.get("state") in ACTIVE:
-                    st.update(state="failed", error="interrupted", finished_at=_now())
-                    _write_json(os.path.join(store_dir(sp, pr, self.s), "status.json"), st)
-                    n += 1
+                for tool, name in STATUS_FILES.items():
+                    st = read_status(sp, pr, self.s, tool)
+                    if st and st.get("state") in ACTIVE:
+                        st.update(state="failed", error="interrupted", finished_at=_now())
+                        _write_json(os.path.join(store_dir(sp, pr, self.s), name), st)
+                        n += 1
         shutil.rmtree(os.path.join(self.s.state_dir, "maps-work"), ignore_errors=True)
         return n
 
@@ -558,12 +584,15 @@ class Queue:
     def submit(self, space_id: str, project_id: str, repo_rel: str, tool: str = "floorplan",
                requested_by: str = "", reason: str = "manual", model: str = "",
                context_window: int = 0, cloud: bool = False, language: str = "",
-               cloud_fallback: str = "") -> Dict[str, Any]:
+               cloud_fallback: str = "", question: str = "", diagram: str = "") -> Dict[str, Any]:
         """Queue a job. `model`: the LiteLLM id for this run (brain-assist
         resolves the person's choice, SPEC §181 decision 9); empty =
         CODE_MAPS_MODEL, the local model. `language`: of every map text
         (LANGUAGES); empty = the project's last choice, else DEFAULT. The
-        choice is kept in the project's settings."""
+        choice is kept in the project's settings. `tool` archify (P4): ONE
+        diagram for `question`, of type `diagram` ('' = the agent chooses);
+        one diagram job per project at a time, CODE_MAPS_ARCHIFY_MAX per
+        project."""
         s = self.s
         if not s.maps_enabled:
             raise MapsError("maps.disabled", "code maps are turned off on this server", 503)
@@ -571,7 +600,15 @@ class Queue:
             raise MapsError("maps.bad_tool", f"unknown tool {tool!r}")
         check_id(space_id, "space")
         check_id(project_id, "project")
-        if self.has_job(space_id, project_id):
+        extra: Dict[str, Any] = {}
+        if tool == "archify":
+            try:
+                extra = {"question": maps_archify.check_question(question), "diagram": maps_archify.check_type(diagram)}
+            except maps_archify.ArchifyError as e:
+                raise MapsError(e.code, str(e), e.status)
+            if maps_archify.count(store_dir(space_id, project_id, s)) >= s.maps_archify_max:
+                raise MapsError("maps.diagrams_full", "this project has as many diagrams as it may keep: delete one", 409)
+        if self.has_job(space_id, project_id, tool):
             raise MapsError("maps.busy", "a map of this project is already queued or running", 409)
         model = str(model or "").strip() or s.maps_model
         if not MODEL_RX.fullmatch(model):
@@ -587,7 +624,8 @@ class Queue:
                "state": "queued", "queued_at": _now(), "model": model, "cloud": bool(cloud),
                "context_window": int(context_window or 0) or s.maps_context, "language": language,
                "cloud_fallback": str(cloud_fallback or "")[:40] or None,
-               "kind": "refresh" if os.path.isfile(prev) else "initial"}
+               "kind": "diagram" if tool == "archify" else ("refresh" if os.path.isfile(prev) else "initial"),
+               **extra}
         self.jobs.append(job)
         write_settings(space_id, project_id, {"language": language}, s)
         self._status(job)
@@ -634,11 +672,20 @@ class Queue:
             self._status(job, state="running", started_at=_now(), commit=head["commit"], branch=head["branch"])
             # git and file copies off the event loop: ERI Code sessions keep running meanwhile
             await asyncio.to_thread(self._prepare, job, head["commit"], work, agent)
-            await asyncio.to_thread(self._recent, job, head, agent)
-            usage, rc, stop = await self._exec(job, work, agent)
-            await asyncio.to_thread(self._finish, job, head, work, usage, rc, stop)
+            if job["tool"] == "archify":
+                usage, rc, stop = await self._exec(job, work, agent)
+                await self._finish_archify(job, head, work, usage, rc, stop)
+            else:
+                await asyncio.to_thread(self._recent, job, head, agent)
+                usage, rc, stop = await self._exec(job, work, agent)
+                await asyncio.to_thread(self._finish, job, head, work, usage, rc, stop)
         finally:
             await asyncio.to_thread(shutil.rmtree, base, True)
+        if self.on_done is not None and job.get("state") == "done" and job.get("result_meta"):
+            try:
+                await self.on_done(job, job["result_meta"])
+            except Exception:  # noqa: BLE001 - the tab records it on its next read
+                log.warning("maps job %s: usage not sent to brain-assist", job["id"])
 
     def _prepare(self, job: Dict[str, Any], commit: str, work: str, agent: str) -> None:
         s = self.s
@@ -649,7 +696,11 @@ class Queue:
                        f"file://{job['repo']}", commit], timeout=600)
         workspace.run(["git", "-C", work, "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"])
         prev = os.path.join(store_dir(job["space_id"], job["project_id"], s), job["tool"])
-        if os.path.isdir(prev) and not os.path.islink(prev) and _tree_problem(prev, 1 << 40) is None:
+        if job["tool"] == "archify":
+            # a fresh folder for the one diagram (the repository's own copy, if any, is replaced)
+            shutil.rmtree(os.path.join(work, maps_archify.OUT), ignore_errors=True)
+            os.makedirs(os.path.join(work, maps_archify.OUT))
+        elif os.path.isdir(prev) and not os.path.islink(prev) and _tree_problem(prev, 1 << 40) is None:
             shutil.copytree(prev, os.path.join(work, job["tool"]), symlinks=True)
         model = job["model"]
         tok = tokens.mint(s.egress_key, LABEL_PREFIX + job["id"], [model], s.maps_timeout_s + 600)
@@ -680,9 +731,16 @@ class Queue:
     async def _exec(self, job: Dict[str, Any], work: str, agent: str) -> Tuple[Usage, int, str]:
         s = self.s
         name = NAME_PREFIX + job["id"][:12]
-        argv = run_argv(s, name, job["id"], s.host_path(work), s.host_path(agent), job["model"],
-                        task(job.get("language") or maps_lang.DEFAULT, bool(job.get("cloud")),
-                             recent=bool(os.path.isfile(os.path.join(agent, RECENT_FILE)))))
+        archify = job["tool"] == "archify"
+        if archify:
+            text = maps_archify.task(job["question"], job.get("diagram") or "",
+                                     job.get("language") or maps_lang.DEFAULT, bool(job.get("cloud")))
+        else:
+            text = task(job.get("language") or maps_lang.DEFAULT, bool(job.get("cloud")),
+                        recent=bool(os.path.isfile(os.path.join(agent, RECENT_FILE))))
+        argv = run_argv(s, name, job["id"], s.host_path(work), s.host_path(agent), job["model"], text, job["tool"])
+        cap = s.maps_archify_max_tokens if archify else s.maps_max_tokens
+        limit = s.maps_archify_timeout_s if archify else s.maps_timeout_s
         usage = Usage()
         stop = ""
         self.running_name = name
@@ -697,7 +755,7 @@ class Queue:
                 if not line:
                     return
                 usage.feed(line)
-                if usage.tokens() > s.maps_max_tokens and not stop:
+                if usage.tokens() > cap and not stop:
                     stop = "token_cap"
                     await sandbox.kill(name, s)
                 if time.monotonic() - last > 5:
@@ -705,7 +763,7 @@ class Queue:
                     self._status(job, progress=usage.to_dict())
 
         try:
-            await asyncio.wait_for(read(), timeout=s.maps_timeout_s)
+            await asyncio.wait_for(read(), timeout=limit)
         except asyncio.TimeoutError:
             stop = "timeout"
             await sandbox.kill(name, s)
@@ -756,7 +814,61 @@ class Queue:
         _write_json(os.path.join(base, "meta.json"), meta)
         _write_json(os.path.join(base, "history", f"{meta['generated_at']}-{job['id'][:6]}.json"), meta)
         self._trim_history(base)
+        job["result_meta"] = meta
         self._status(job, state="done", **common)
+
+    async def _finish_archify(self, job: Dict[str, Any], head: Dict[str, str], work: str, usage: Usage, rc: int,
+                              stop: str) -> None:
+        """P4: the runner's own verification of the one diagram (no browser
+        gate: the receipt says so), then the store."""
+        s = self.s
+        common = {"progress": usage.to_dict(), "finished_at": _now(), "duration_s": job.get("duration_s")}
+        out = os.path.join(work, maps_archify.OUT)
+
+        def local_checks() -> str:
+            if _git_out(work, "rev-parse", "HEAD") != head["commit"]:
+                return "head_moved"
+            if changed_outside(work, maps_archify.OUT):
+                return "outside_changes"
+            return ""
+        why = stop or await asyncio.to_thread(local_checks)
+        info: Dict[str, Any] = {}
+        if not why:
+            try:
+                info = await asyncio.to_thread(maps_archify.verify, out, int(s.maps_max_mb * 1024 * 1024))
+            except maps_archify.ArchifyError as e:
+                why = e.code if rc == 0 or e.code != "no_diagram" else "engine_failed"
+        if why:
+            self._status(job, state="failed", error=why, **common)
+            return
+        self._status(job, checking=True)
+        r = await self.check(maps_archify.check_argv(s, NAME_PREFIX + job["id"][:12] + "-check", job["id"],
+                                                     s.host_path(work)))
+        chk = maps_archify.parse_check(str(r.get("out") or "")) if r.get("rc") == 0 else {
+            **maps_archify.parse_check(str(r.get("out") or "")), "ok": False}
+        if not chk["ok"]:
+            log.warning("maps job %s: archify check failed (%s)", job["id"], ",".join(chk["failed"]) or r.get("rc"))
+            self._status(job, state="failed", error="check_failed", checking=None, **common)
+            return
+        store = store_dir(job["space_id"], job["project_id"], s)
+        slug = maps_archify.unique_slug(maps_archify.folder(store),
+                                        maps_archify.slugify(info["title"] or job["question"]))
+        now = _iso(time.time())
+        meta = {"tool": "archify", "slug": slug, "title": info["title"] or job["question"][:120],
+                "type": info["type"], "question": job["question"], "asked_type": job.get("diagram") or None,
+                "tool_commit": maps_archify.ARCHIFY_COMMIT, "tool_version": maps_archify.ARCHIFY_VERSION,
+                "commit": head["commit"], "branch": head["branch"], "generated_at": now,
+                "model": job.get("model"), "cloud": bool(job.get("cloud")), "kind": "diagram",
+                "language": job.get("language") or maps_lang.DEFAULT, **usage.to_dict(),
+                "duration_s": job.get("duration_s"), "status": "ok", "html_bytes": info["html_bytes"],
+                "browser_check": "not_run", "reason": job.get("reason"), "requested_by": job.get("requested_by"),
+                "job_id": job["id"], "cloud_fallback": job.get("cloud_fallback"),
+                "summary": usage.final_text[:1500]}
+        meta = {k: v for k, v in meta.items() if v is not None}
+        await asyncio.to_thread(maps_archify.install, out, store, slug, meta,
+                                maps_archify.receipt(info, chk, now))
+        job["result_meta"] = meta
+        self._status(job, state="done", slug=slug, checking=None, **common)
 
     def _language(self, job: Dict[str, Any], out: str) -> Dict[str, Any]:
         """SPEC §181 decision 9: the post-check of the map's language, and the
@@ -806,7 +918,7 @@ def public(job: Dict[str, Any]) -> Dict[str, Any]:
     """A job as status.json and the API show it (no host paths)."""
     keys = ("id", "tool", "state", "queued_at", "started_at", "finished_at", "commit", "branch", "progress",
             "error", "requested_by", "reason", "duration_s", "model", "cloud", "kind", "language", "translating",
-            "cloud_fallback")
+            "cloud_fallback", "question", "diagram", "slug", "checking")
     return {k: job[k] for k in keys if job.get(k) is not None}
 
 

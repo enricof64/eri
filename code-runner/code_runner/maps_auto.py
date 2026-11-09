@@ -318,6 +318,19 @@ async def assist_call(op: str, body: Dict[str, Any], s: Optional[Settings] = Non
     return False, (code or f"http_{r.status_code}")[:40]
 
 
+def record_body(sp: str, pr: str, meta: Dict[str, Any]) -> Dict[str, Any]:
+    """`{op: record}`'s body: only what the budget needs of a finished run."""
+    return {"space_id": sp, "project_id": pr,
+            "meta": {k: meta.get(k) for k in ("job_id", "model", "cloud", "requested_by", "input_tokens",
+                                              "output_tokens", "duration_s", "tool")}}
+
+
+async def record_run(job: Dict[str, Any], meta: Dict[str, Any]) -> None:
+    """The queue's `on_done`: a finished run (map or diagram) on the project's
+    budget now (SPEC §181.16)."""
+    await assist_call("record", record_body(job["space_id"], job["project_id"], meta))
+
+
 class Scheduler:
     def __init__(self, q: maps.Queue, s: Optional[Settings] = None, now: Optional[Callable[[], float]] = None,
                  hour: Optional[Callable[[float], int]] = None, assist: Optional[Assist] = None):
@@ -365,10 +378,7 @@ class Scheduler:
         runs too) and, for a cloud run, on the space's key, once."""
         if not (meta and meta.get("job_id")) or st.get("recorded") == meta["job_id"]:
             return
-        body = {"space_id": sp, "project_id": pr,
-                "meta": {k: meta.get(k) for k in ("job_id", "model", "cloud", "requested_by", "input_tokens",
-                                                  "output_tokens", "duration_s")}}
-        ok, _why = await self.assist("record", body)
+        ok, _why = await self.assist("record", record_body(sp, pr, meta))
         if ok:
             st["recorded"] = meta["job_id"]
 
@@ -413,7 +423,7 @@ class Scheduler:
                 reason = "auto:weekly"
             if meta is None:
                 reason = ("auto:first" if reason else "") if night else ""
-            if not reason or self.q.has_job(sp, pr):
+            if not reason or self.q.has_job(sp, pr, "floorplan"):
                 self._save(sp, pr, st)
                 continue
             model, cw, cloud, fallback = await self._model(sp, pr, cfg)
