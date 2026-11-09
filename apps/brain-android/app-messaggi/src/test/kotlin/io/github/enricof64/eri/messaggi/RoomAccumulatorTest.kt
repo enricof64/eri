@@ -74,6 +74,55 @@ class RoomAccumulatorTest {
         assertEquals(RoomSource.OTHER, RoomSource.fromProtocolId(null))
     }
 
+    @Test fun editFoldsIntoOriginalMessageInstedOfAppendingAnother() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_EDIT_OF_FIRST_MESSAGE))
+        val messages = acc.messagesFor("!portal:example.org")
+        assertEquals(1, messages.size)
+        assertEquals("corrected text", messages.first().body)
+        assertTrue(messages.first().edited)
+    }
+
+    @Test fun redactionRemovesTheTargetMessage() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_REDACTS_FIRST_MESSAGE))
+        assertEquals(0, acc.messagesFor("!portal:example.org").size)
+    }
+
+    @Test fun categoriesAreDiscoveredFromSpaceChildRelations() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_SPACE))
+        assertEquals(listOf("WhatsApp (+00 account)"), acc.categories())
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertEquals(setOf("WhatsApp (+00 account)"), room.categories)
+    }
+
+    @Test fun displayNameFallsBackToOtherMemberWhenNoRoomNameIsSet() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_NO_ROOM_NAME))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertEquals("Contact display name", room.displayName)
+    }
+
+    @Test fun editCanTurnAPlaceholderIntoANotice() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_EDIT_INTO_NOTICE))
+        val msg = acc.messagesFor("!portal:example.org").first()
+        assertEquals("m.notice", msg.msgtype)
+        assertEquals("Failed to bridge photo", msg.body)
+    }
+
+    @Test fun lastMessagePreviewSkipsBridgeNoticesWhenARealMessageExists() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_NOTICE_AFTER_REAL_MESSAGE))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertEquals("hello!", room.lastMessage?.body)
+    }
+
     private companion object {
         val SYNC_WITH_MANAGEMENT_ROOM = """
         {
@@ -136,6 +185,102 @@ class RoomAccumulatorTest {
               ] },
               "timeline": { "events": [
                 {"type":"m.room.message","event_id":"${'$'}sms1","sender":"@gmessages_ghost1:example.org","origin_server_ts":2000,"content":{"msgtype":"m.text","body":"sms"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_EDIT_OF_FIRST_MESSAGE = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "timeline": { "events": [
+                {"type":"m.room.message","event_id":"${'$'}2","sender":"@example-me:example.org","origin_server_ts":1500,
+                 "content":{"msgtype":"m.text","body":"* corrected text",
+                   "m.new_content":{"msgtype":"m.text","body":"corrected text"},
+                   "m.relates_to":{"rel_type":"m.replace","event_id":"${'$'}1"}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_REDACTS_FIRST_MESSAGE = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "timeline": { "events": [
+                {"type":"m.room.redaction","event_id":"${'$'}2","sender":"@example-me:example.org","origin_server_ts":1500,"redacts":"${'$'}1","content":{}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_EDIT_INTO_NOTICE = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "timeline": { "events": [
+                {"type":"m.room.message","event_id":"${'$'}2","sender":"@whatsapp_ghost1:example.org","origin_server_ts":1500,
+                 "content":{"msgtype":"m.notice","body":"* Failed to bridge photo",
+                   "m.new_content":{"msgtype":"m.notice","body":"Failed to bridge photo"},
+                   "m.relates_to":{"rel_type":"m.replace","event_id":"${'$'}1"}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_NOTICE_AFTER_REAL_MESSAGE = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "timeline": { "events": [
+                {"type":"m.room.message","event_id":"${'$'}3","sender":"@whatsapp_ghost1:example.org","origin_server_ts":9000,"content":{"msgtype":"m.notice","body":"Failed to bridge photo"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_WITH_SPACE = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!space:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10","type":"m.space"}},
+                {"type":"m.room.name","content":{"name":"WhatsApp (+00 account)"}},
+                {"type":"m.space.child","state_key":"!portal:example.org","content":{"via":["example.org"]}}
+              ] }
+            },
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.room.name","content":{"name":"Test contact"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_NO_ROOM_NAME = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}},
+                {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
+                {"type":"m.room.member","state_key":"@whatsapp_ghost9:example.org","content":{"membership":"join","displayname":"Contact display name"}}
               ] }
             }
           } }

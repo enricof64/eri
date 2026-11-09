@@ -3,6 +3,7 @@ package io.github.enricof64.eri.messaggi.data
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,11 +35,19 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
     private val _rooms = MutableStateFlow<List<ChatRoom>>(emptyList())
     val rooms: StateFlow<List<ChatRoom>> = _rooms.asStateFlow()
 
+    private val _categories = MutableStateFlow<List<String>>(emptyList())
+    val categories: StateFlow<List<String>> = _categories.asStateFlow()
+
     private val _messages = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
     val messages: StateFlow<Map<String, List<ChatMessage>>> = _messages.asStateFlow()
 
     private val _syncError = MutableStateFlow<String?>(null)
     val syncError: StateFlow<String?> = _syncError.asStateFlow()
+
+    /** False until the first `/sync` reply of this sign-in has landed — lets the chat list tell
+     * "still syncing" apart from "genuinely no chats" instead of flashing the empty state first. */
+    private val _hasSyncedOnce = MutableStateFlow(false)
+    val hasSyncedOnce: StateFlow<Boolean> = _hasSyncedOnce.asStateFlow()
 
     suspend fun login(homeserverUrl: String, username: String, password: String) {
         val login = api.login(homeserverUrl, username, password)
@@ -46,7 +55,9 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
         accumulator = RoomAccumulator(login.userId)
         _signIn.value = SignInState.SignedIn
         _rooms.value = emptyList()
+        _categories.value = emptyList()
         _messages.value = emptyMap()
+        _hasSyncedOnce.value = false
     }
 
     suspend fun logout() {
@@ -57,7 +68,9 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
         session.clear()
         accumulator = null
         _rooms.value = emptyList()
+        _categories.value = emptyList()
         _messages.value = emptyMap()
+        _hasSyncedOnce.value = false
         _signIn.value = SignInState.SignedOut
     }
 
@@ -65,9 +78,17 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
     fun start() {
         if (loop?.isActive == true) return
         val account = session.current() ?: return
+        // `accumulator` is in-memory only; `session.since()` survives a process death. If the
+        // process was killed and restarted (very possible on Android), we would otherwise come
+        // back with a *fresh, empty* accumulator but still ask the homeserver for an *incremental*
+        // sync from the old token — that sync only contains rooms with new activity, so every
+        // other room would vanish from the list until something new arrives in it. Whenever we
+        // have to create a new accumulator here, force a full sync instead, no matter what
+        // `since` token is on disk.
+        val isFreshAccumulator = accumulator == null
         val acc = accumulator ?: RoomAccumulator(account.userId).also { accumulator = it }
         loop = scope.launch {
-            var since = session.since()
+            var since = if (isFreshAccumulator) null else session.since()
             while (true) {
                 val token = session.accessToken() ?: break
                 try {
@@ -76,8 +97,16 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
                     since = sync.nextBatch
                     session.saveSince(since)
                     _rooms.value = acc.rooms()
+                    _categories.value = acc.categories()
                     _messages.value = acc.rooms().associate { it.roomId to acc.messagesFor(it.roomId) }
                     _syncError.value = null
+                    _hasSyncedOnce.value = true
+                } catch (e: CancellationException) {
+                    // Normal lifecycle teardown (app backgrounded, scope torn down by onStop/a
+                    // config change) — not a sync problem, so it must never reach _syncError.
+                    // Rethrowing lets the coroutine actually finish cancelling; `start()` will
+                    // launch a fresh loop next time it is called (see the `loop?.isActive` guard).
+                    throw e
                 } catch (e: MatrixApiException) {
                     if (e.errcode == "M_UNKNOWN_TOKEN" || e.status == 401) {
                         session.clear()
@@ -123,7 +152,8 @@ class MatrixSyncEngine(private val api: MatrixApi, private val session: MatrixSe
             val eventId = ev.eventId ?: return@mapNotNull null
             val sender = ev.sender ?: return@mapNotNull null
             val body = ev.content.str("body") ?: return@mapNotNull null
-            ChatMessage(eventId, roomId, sender, sender, body, ev.originServerTs, mine = sender == account.userId)
+            val msgtype = ev.content.str("msgtype") ?: "m.text"
+            ChatMessage(eventId, roomId, sender, sender, body, ev.originServerTs, mine = sender == account.userId, msgtype = msgtype)
         }
         acc.prependHistory(roomId, older, page.end)
         _messages.update { it + (roomId to acc.messagesFor(roomId)) }
