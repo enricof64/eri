@@ -27,6 +27,7 @@ import io.github.enricof64.eri.messaggi.BuildConfig
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.SignInState
+import io.github.enricof64.eri.messaggi.data.formatGeoCoordinate
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.RoomSource
@@ -170,10 +171,30 @@ private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, onBack: () 
         // Edit (P3 feedback point 4) is only ever offered on WhatsApp: SMS/RCS has no such concept
         // on the wire, and the bridge's own capabilities never advertise it there either.
         editable = room.source == RoomSource.WHATSAPP,
+        // P1 point 6: outgoing `m.location` is fully supported by mautrix-whatsapp
+        // (`location_message: 2`, verified live 2026-11-09) but advertised at all by
+        // mautrix-gmessages for neither SMS nor RCS — see ConversationScreen's own doc on
+        // [locationSupported] for what happens on the wire either way.
+        locationSupported = room.source == RoomSource.WHATSAPP,
+        uploadingMedia = ui.uploadingMedia,
         onBack = onBack,
         onSend = vm::send,
         onLoadOlder = vm::loadOlder,
         onEdit = vm::edit,
+        onSendImage = { media -> vm.sendImage(media.bytes, media.filename, media.mimeType, media.widthPx, media.heightPx) },
+        onSendVideo = { media -> vm.sendVideo(media.bytes, media.filename, media.mimeType, media.durationMillis, media.widthPx, media.heightPx) },
+        onSendAudio = { file, durationMillis ->
+            val bytes = runCatching { file.readBytes() }.getOrNull()
+            file.delete()
+            if (bytes != null) vm.sendAudio(bytes, "Voice message.ogg", "audio/ogg; codecs=opus", durationMillis, isVoice = true)
+        },
+        onSendLocation = { latitude, longitude ->
+            vm.sendLocation(formatGeoCoordinate(latitude), formatGeoCoordinate(longitude))
+        },
+        maxUploadSizeBytes = vm::maxUploadSizeBytes,
+        imageThumbnails = app.imageThumbnails,
+        fullImages = app.fullImages,
+        mediaFiles = app.mediaFiles,
         // P3 feedback point 3: tap the title to open the contact's native Android contact card —
         // `null` whenever RoomAccumulator found nothing phone-shaped for the other party (common
         // for a WhatsApp contact hidden behind a LID); openNativeContactCard itself also just

@@ -2,6 +2,12 @@ package io.github.enricof64.eri.messaggi.domain
 
 import io.github.enricof64.eri.messaggi.data.MatrixEvent
 import io.github.enricof64.eri.messaggi.data.SyncResponse
+import io.github.enricof64.eri.messaggi.data.geoUri
+import io.github.enricof64.eri.messaggi.data.info
+import io.github.enricof64.eri.messaggi.data.isVoiceMessage
+import io.github.enricof64.eri.messaggi.data.long
+import io.github.enricof64.eri.messaggi.data.int
+import io.github.enricof64.eri.messaggi.data.mediaUrl
 import io.github.enricof64.eri.messaggi.data.newContent
 import io.github.enricof64.eri.messaggi.data.obj
 import io.github.enricof64.eri.messaggi.data.redactedEventId
@@ -195,7 +201,23 @@ class RoomAccumulator(
             val idx = st.messages.indexOfFirst { it.eventId == targetId }
             if (idx >= 0) {
                 val msgtype = newContent.str("msgtype") ?: st.messages[idx].msgtype
-                st.messages[idx] = st.messages[idx].copy(body = newBody, edited = true, msgtype = msgtype)
+                val newInfo = newContent.info()
+                // `?:` onto the existing value, never a flat overwrite: a few real edits seen live
+                // (e.g. the bridge finalizing a voice note's upload) repeat the SAME media fields
+                // in `m.new_content` as a fallback for clients that ignore it, but a future edit
+                // that is purely textual (a caption fix) carries no `info`/`url` at all — losing
+                // the original media on a caption-only edit would be exactly backwards.
+                st.messages[idx] = st.messages[idx].copy(
+                    body = newBody, edited = true, msgtype = msgtype,
+                    mediaUrl = newContent.mediaUrl() ?: st.messages[idx].mediaUrl,
+                    mediaMimeType = newInfo?.str("mimetype") ?: st.messages[idx].mediaMimeType,
+                    mediaSizeBytes = newInfo?.long("size") ?: st.messages[idx].mediaSizeBytes,
+                    mediaWidth = newInfo?.int("w") ?: st.messages[idx].mediaWidth,
+                    mediaHeight = newInfo?.int("h") ?: st.messages[idx].mediaHeight,
+                    mediaDurationMillis = newInfo?.long("duration") ?: st.messages[idx].mediaDurationMillis,
+                    mediaIsVoice = newContent.isVoiceMessage() || st.messages[idx].mediaIsVoice,
+                    geoUri = newContent.geoUri() ?: st.messages[idx].geoUri,
+                )
             }
             return
         }
@@ -204,10 +226,21 @@ class RoomAccumulator(
         val body = ev.content.str("body") ?: return
         if (st.messages.any { it.eventId == eventId }) return
         val msgtype = ev.content.str("msgtype") ?: "m.text"
+        val info = ev.content.info()
         // senderName and mine here are only placeholders (see ChatMessage's doc): messagesFor()/
         // rooms() recompute both fresh — senderName from the current member map + contact
         // resolver, mine from isOwnGhost — on every read, never frozen at insert time.
-        val msg = ChatMessage(eventId, roomId, sender, sender, body, ev.originServerTs, mine = sender == myUserId, msgtype = msgtype)
+        val msg = ChatMessage(
+            eventId, roomId, sender, sender, body, ev.originServerTs, mine = sender == myUserId, msgtype = msgtype,
+            mediaUrl = ev.content.mediaUrl(),
+            mediaMimeType = info?.str("mimetype"),
+            mediaSizeBytes = info?.long("size"),
+            mediaWidth = info?.int("w"),
+            mediaHeight = info?.int("h"),
+            mediaDurationMillis = info?.long("duration"),
+            mediaIsVoice = ev.content.isVoiceMessage(),
+            geoUri = ev.content.geoUri(),
+        )
         st.messages += msg
         st.messages.sortBy { it.timestampMillis }
     }

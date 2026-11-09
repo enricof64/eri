@@ -179,6 +179,80 @@ class MatrixSyncEngine(
         // optimistically inserted: it keeps the single source of truth in one place).
     }
 
+    @Volatile private var cachedMaxUploadSize: Long? = null
+
+    /** Synapse's `m.upload.size` (see [MatrixApi.mediaConfig]'s doc), fetched once and cached for
+     * the life of this engine — called before reading a picked file's bytes into memory, so a
+     * file that is obviously too large is rejected without ever touching it. Falls back to the
+     * value verified live on this homeserver (50 MiB) if the config call itself fails (e.g. the
+     * network blip that would make the actual upload fail anyway a moment later) — a cap that is
+     * occasionally slightly wrong beats blocking every send on a working connection. */
+    suspend fun maxUploadSizeBytes(): Long {
+        cachedMaxUploadSize?.let { return it }
+        val account = session.current() ?: return DEFAULT_MAX_UPLOAD_SIZE
+        val token = session.accessToken() ?: return DEFAULT_MAX_UPLOAD_SIZE
+        return runCatching { api.mediaConfig(account.homeserverUrl, token) }
+            .getOrDefault(DEFAULT_MAX_UPLOAD_SIZE)
+            .also { cachedMaxUploadSize = it }
+    }
+
+    private suspend fun uploadAndSend(
+        roomId: String, bytes: ByteArray, filename: String, mimeType: String, msgtype: String,
+        widthPx: Int? = null, heightPx: Int? = null, durationMillis: Long? = null, isVoice: Boolean = false,
+    ) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        val mxcUrl = api.uploadMedia(account.homeserverUrl, token, bytes, filename, mimeType)
+        val content = mediaMessageContent(msgtype, mxcUrl, filename, mimeType, bytes.size.toLong(), widthPx, heightPx, durationMillis, isVoice)
+        api.sendContent(account.homeserverUrl, token, roomId, content)
+    }
+
+    /** Uploads then sends an `m.image` (P1 point 4: send photo from the gallery). [bytes] is
+     * already read fully into memory and already checked against [maxUploadSizeBytes] by the
+     * caller ([io.github.enricof64.eri.messaggi.ui.ConversationViewModel]) — this is purely the
+     * upload+send step, same division of labour as [send]. */
+    suspend fun sendImage(roomId: String, bytes: ByteArray, filename: String, mimeType: String, widthPx: Int?, heightPx: Int?) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.image", widthPx = widthPx, heightPx = heightPx)
+
+    /** Uploads then sends an `m.video` (P1 point 4). Verified live, 2026-11-09: neither bridge's
+     * own capabilities declare a `thumbnail_url`/auto-thumbnail step for an outgoing video (nor
+     * does Synapse thumbnail a video itself) — the receiving side of this app already renders
+     * every video bubble as a static placeholder+play icon for exactly that reason (see
+     * [io.github.enricof64.eri.messaggi.ui.VideoBubble]), so no separate thumbnail upload is
+     * attempted here either. */
+    suspend fun sendVideo(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, widthPx: Int?, heightPx: Int?) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.video", widthPx = widthPx, heightPx = heightPx, durationMillis = durationMillis)
+
+    /** Uploads then sends an `m.audio` (P1 points 2/5: a picked audio file, or a just-recorded
+     * voice note). [isVoice] adds `org.matrix.msc3245.voice` — marks a recorded note rather than
+     * a plain audio attachment. Verified live in each bridge's own advertised
+     * `com.beeper.room_features` (2026-11-09): mautrix-whatsapp only fully supports that voice
+     * capability (level 2) for `audio/ogg; codecs=opus` — plain `audio/ogg` with no codec
+     * annotation is level 0 there — while mautrix-gmessages (SMS/RCS) accepts ogg for voice too,
+     * but only at level 1 (partial); its own preferred mimetype is `audio/mp4`. Recording a
+     * single universal container/codec (ogg/opus) rather than branching per bridge was the
+     * chosen trade-off — see [io.github.enricof64.eri.messaggi.ui.VoiceRecorder]'s doc. */
+    suspend fun sendAudio(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, isVoice: Boolean) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.audio", durationMillis = durationMillis, isVoice = isVoice)
+
+    /** Sends an `m.location` (P1 point 6). mautrix-whatsapp fully supports this on the way out
+     * (`location_message: 2` in its own advertised capabilities, verified live 2026-11-09);
+     * mautrix-gmessages (SMS/RCS) advertises NO `location_message` capability at all, for either
+     * SMS or RCS. This call still succeeds either way — Synapse itself accepts any well-formed
+     * `m.location` event regardless of what the bridge on the other end does with it — but on an
+     * SMS/RCS room there is simply no bridge-side delivery: the event sits in the Matrix room
+     * with nothing ever sent to the other party, which looks from their side exactly like the
+     * message vanished. The caller gates the location button on
+     * [io.github.enricof64.eri.messaggi.domain.RoomSource.WHATSAPP] for exactly this reason; this
+     * method itself does not refuse an SMS/RCS room, so a future bridge version that adds the
+     * capability needs no change here. [latitude]/[longitude] must already be formatted with
+     * [java.util.Locale.ROOT] by the caller (see [locationMessageContent]'s doc). */
+    suspend fun sendLocation(roomId: String, latitude: String, longitude: String) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        api.sendContent(account.homeserverUrl, token, roomId, locationMessageContent(latitude, longitude))
+    }
+
     /** Edits an already-sent message (P3 feedback point 4). The caller (see
      * `ConversationViewModel`/`ConversationScreen`) is responsible for only ever offering this on
      * a message that is truly Enrico's own (`sender == account.userId`, never the display-only
@@ -313,6 +387,10 @@ class MatrixSyncEngine(
     }
 
     private companion object {
+        /** Fallback for [maxUploadSizeBytes] — the real `m.upload.size` verified live on this
+         * homeserver, 2026-11-09 (50 MiB), used only when the `/media/config` call itself fails. */
+        const val DEFAULT_MAX_UPLOAD_SIZE = 50L * 1024 * 1024
+
         /** Bound on how many empty (state-only) pages [loadOlder] will skip past in one call —
          * cheap insurance against a pathological run of member-only pages, not expected to ever
          * actually hit on a real room. */

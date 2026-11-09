@@ -223,10 +223,19 @@ private fun ChatRow(room: ChatRoom, avatars: AvatarLoader, onClick: () -> Unit, 
 
 /** "WhatsApp · +33 6 39 98 xx xx", or just the last message when no category/account label is
  * known yet (room not seen in any account space's `m.space.child` list — e.g. right after
- * joining, or a WhatsApp community chat the bridge never links back to one login). */
+ * joining, or a WhatsApp community chat the bridge never links back to one login). A media
+ * message (P1: image/video/audio/location) previews as "📷 Foto" etc rather than its own — often
+ * empty, see [ChatMessage]'s doc — raw body, same label [mediaPreviewText] shows on the bubble
+ * itself. */
+@Composable
 private fun roomSubtitle(room: ChatRoom): String {
     val account = room.categories.firstOrNull()?.label
-    val preview = room.lastMessage?.body.orEmpty()
+    val last = room.lastMessage
+    val preview = when {
+        last == null -> ""
+        last.msgtype == "m.text" || last.msgtype == "m.notice" -> last.body
+        else -> mediaPreviewText(last)
+    }
     return if (account != null) "$account · $preview" else preview
 }
 
