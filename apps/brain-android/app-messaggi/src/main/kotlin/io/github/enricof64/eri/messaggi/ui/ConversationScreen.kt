@@ -22,28 +22,44 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.messaggi.data.FullImageLoader
+import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
+import io.github.enricof64.eri.messaggi.data.LocationFetcher
+import io.github.enricof64.eri.messaggi.data.MediaFileCache
+import io.github.enricof64.eri.messaggi.data.VoiceRecorder
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -51,6 +67,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /** The bridge's own WhatsApp edit window (verified in `mautrix-whatsapp`'s `capabilities.go`:
  * `EditMaxAge = 15 * time.Minute`) — a client-side mirror of it, just to stop offering "Modifica"
@@ -95,17 +112,53 @@ fun ConversationScreen(
     /** Whether this ROOM supports editing at all (P3 feedback point 4: WhatsApp only, never
      * SMS/RCS) — combined per-message with [myUserId] and [EDIT_MAX_AGE_MILLIS] below. */
     editable: Boolean,
+    /** Whether the "Posizione" composer button sends for real (P1 point 6: WhatsApp only).
+     * Verified live, 2026-11-09, in each bridge's own advertised `com.beeper.room_features`:
+     * mautrix-whatsapp declares `location_message: 2` (full support); mautrix-gmessages
+     * (SMS/RCS) declares none at all. On a room where this is `false` the button still shows
+     * [R.string.location_unsupported] instead of silently sending an event that would just sit
+     * in the room with nothing ever delivered to the other side — see
+     * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.sendLocation]'s doc. */
+    locationSupported: Boolean,
+    uploadingMedia: Boolean,
     onBack: () -> Unit,
     onSend: (String) -> Unit,
     onLoadOlder: () -> Unit,
     onEdit: (eventId: String, newBody: String) -> Unit,
+    onSendImage: (PickedMedia) -> Unit,
+    onSendVideo: (PickedMedia) -> Unit,
+    onSendAudio: (file: java.io.File, durationMillis: Long) -> Unit,
+    onSendLocation: (latitude: Double, longitude: Double) -> Unit,
+    maxUploadSizeBytes: suspend () -> Long,
+    imageThumbnails: ImageThumbnailLoader,
+    fullImages: FullImageLoader,
+    mediaFiles: MediaFileCache,
     /** `null` = the title is not tappable (no phone-shaped contact candidate for this room — see
      * [io.github.enricof64.eri.messaggi.domain.ChatRoom.contactPhoneCandidate]'s doc). */
     onTitleClick: (() -> Unit)?,
 ) {
     val c = BrainTheme.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
+    var viewerMxcUrl by remember { mutableStateOf<String?>(null) }
+    var playerMxcUrl by remember { mutableStateOf<String?>(null) }
+    var mediaError by remember { mutableStateOf<String?>(null) }
+    // Resolved up front, with stringResource() (a composable call, only legal here, in the
+    // composable body) — never `context.getString(...)` from inside a launcher/coroutine
+    // callback below: Android Lint's Compose rules forbid that pattern (`LocalContextGet
+    // ResourceValueCall`) precisely because it bypasses the usual recomposition-aware resource
+    // lookup; these plain strings, captured once, are what those callbacks assign instead.
+    val mediaPickFailedMessage = stringResource(R.string.media_pick_failed)
+    val locationUnsupportedMessage = stringResource(R.string.location_unsupported)
+    val locationFailedMessage = stringResource(R.string.location_failed)
+    val recordingTooShortMessage = stringResource(R.string.recording_too_short)
+    val mediaTooLargeTemplate = stringResource(R.string.media_too_large)
+    val micPermissionDeniedMessage = stringResource(R.string.mic_permission_denied)
+    val locationPermissionDeniedMessage = stringResource(R.string.location_permission_denied)
+    val audioController = remember { AudioPlaybackController(scope) }
+    DisposableEffect(Unit) { onDispose { audioController.release() } }
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
@@ -184,10 +237,14 @@ fun ConversationScreen(
                         val msg = item.message
                         val canEdit = editable && myUserId != null && msg.sender == myUserId &&
                             msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
-                        MessageBubble(msg, showSenderColor = isGroup, canEdit = canEdit, onStartEdit = {
-                            editingMessage = msg
-                            draft = msg.body
-                        })
+                        MessageBubble(
+                            msg, showSenderColor = isGroup, canEdit = canEdit, onStartEdit = {
+                                editingMessage = msg
+                                draft = msg.body
+                            },
+                            imageThumbnails = imageThumbnails, mediaFiles = mediaFiles, audioController = audioController,
+                            onOpenImage = { viewerMxcUrl = it }, onOpenVideo = { playerMxcUrl = it },
+                        )
                     }
                 }
             }
@@ -212,36 +269,143 @@ fun ConversationScreen(
             }
         }
 
+        if (mediaError != null) {
+            Text(mediaError.orEmpty(), color = c.rose, style = BrainType.meta, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+
+        val pickVisualMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val max = maxUploadSizeBytes()
+                val mimeType = context.contentResolver.getType(uri).orEmpty()
+                val outcome = if (mimeType.startsWith("video/")) readPickedVideo(context, uri, max) else readPickedImage(context, uri, max)
+                when (outcome) {
+                    is PickOutcome.Ready -> {
+                        mediaError = null
+                        if (mimeType.startsWith("video/")) onSendVideo(outcome.media) else onSendImage(outcome.media)
+                    }
+                    is PickOutcome.TooLarge -> mediaError = tooLargeMessage(mediaTooLargeTemplate, outcome.maxBytes)
+                    PickOutcome.Failed -> mediaError = mediaPickFailedMessage
+                }
+            }
+        }
+
+        val recorder = remember { VoiceRecorder(context, context.cacheDir) }
+        var isRecording by remember { mutableStateOf(false) }
+        val requestRecordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) isRecording = recorder.start() else mediaError = micPermissionDeniedMessage
+        }
+
+        val locationFetcher = remember { LocationFetcher(context) }
+        var requestingLocation by remember { mutableStateOf(false) }
+        val requestLocationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+            if (grants.values.any { it }) {
+                requestingLocation = true
+                scope.launch {
+                    val location = locationFetcher.currentLocation()
+                    requestingLocation = false
+                    if (location != null) {
+                        onSendLocation(location.latitude, location.longitude)
+                    } else {
+                        mediaError = locationFailedMessage
+                    }
+                }
+            } else {
+                mediaError = locationPermissionDeniedMessage
+            }
+        }
+
+        val busy = sending || uploadingMedia || isRecording
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            IconButton(
+                onClick = { pickVisualMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                enabled = !busy,
+            ) {
+                Icon(Icons.Rounded.AttachFile, contentDescription = stringResource(R.string.attach_media), tint = c.t2)
+            }
+            IconButton(
+                onClick = {
+                    if (locationSupported) {
+                        requestLocationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                    } else {
+                        mediaError = locationUnsupportedMessage
+                    }
+                },
+                enabled = !busy && !requestingLocation,
+            ) {
+                if (requestingLocation) {
+                    CircularProgressIndicator(color = c.t2, modifier = Modifier.size(18.dp))
+                } else {
+                    Icon(Icons.Rounded.LocationOn, contentDescription = stringResource(R.string.send_location), tint = c.t2)
+                }
+            }
             OutlinedTextField(
                 value = draft, onValueChange = { draft = it },
                 placeholder = { Text(stringResource(R.string.message_hint)) },
                 modifier = Modifier.weight(1f),
                 maxLines = 4,
             )
-            IconButton(
-                onClick = {
-                    if (draft.isBlank() || sending) return@IconButton
-                    val editing = editingMessage
-                    if (editing != null) onEdit(editing.eventId, draft) else onSend(draft)
-                    editingMessage = null
-                    draft = ""
-                },
-                enabled = draft.isNotBlank() && !sending,
-            ) {
-                Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.send), tint = c.aqua)
+            if (draft.isBlank()) {
+                IconButton(
+                    onClick = {
+                        if (isRecording) {
+                            isRecording = false
+                            val result = recorder.stopAndFinish()
+                            if (result != null) onSendAudio(result.first, result.second) else mediaError = recordingTooShortMessage
+                        } else {
+                            requestRecordPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    enabled = !sending && !uploadingMedia,
+                ) {
+                    if (isRecording) {
+                        Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.recording_stop), tint = c.rose)
+                    } else {
+                        Icon(Icons.Rounded.Mic, contentDescription = stringResource(R.string.recording_start), tint = c.t2)
+                    }
+                }
+            } else {
+                IconButton(
+                    onClick = {
+                        if (draft.isBlank() || sending) return@IconButton
+                        val editing = editingMessage
+                        if (editing != null) onEdit(editing.eventId, draft) else onSend(draft)
+                        editingMessage = null
+                        draft = ""
+                    },
+                    enabled = draft.isNotBlank() && !sending,
+                ) {
+                    Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.send), tint = c.aqua)
+                }
             }
         }
     }
+
+    viewerMxcUrl?.let { url -> ImageViewerDialog(url, fullImages, onDismiss = { viewerMxcUrl = null }) }
+    playerMxcUrl?.let { url -> VideoPlayerDialog(url, mediaFiles, onDismiss = { playerMxcUrl = null }) }
+}
+
+/** Synapse's own upload cap in a human-readable form (P1 point 4: "non bloccare l'UI su file
+ * enormi" — this is the message Enrico sees when a picked file is rejected before it is even
+ * read, not after a slow failed upload). [template] is [R.string.media_too_large] already
+ * resolved via `stringResource` by the caller — see the doc on why this never calls
+ * `context.getString` itself. */
+private fun tooLargeMessage(template: String, maxBytes: Long): String {
+    val maxMb = maxBytes / (1024 * 1024)
+    return String.format(java.util.Locale.getDefault(), template, maxMb)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageBubble(msg: ChatMessage, showSenderColor: Boolean, canEdit: Boolean, onStartEdit: () -> Unit) {
+private fun MessageBubble(
+    msg: ChatMessage, showSenderColor: Boolean, canEdit: Boolean, onStartEdit: () -> Unit,
+    imageThumbnails: ImageThumbnailLoader, mediaFiles: MediaFileCache, audioController: AudioPlaybackController,
+    onOpenImage: (String) -> Unit, onOpenVideo: (String) -> Unit,
+) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
         return
@@ -249,7 +413,6 @@ private fun MessageBubble(msg: ChatMessage, showSenderColor: Boolean, canEdit: B
     val c = BrainTheme.colors
     val bg = if (msg.mine) c.aquaContainer else c.s2
     val align = if (msg.mine) Alignment.End else Alignment.Start
-    val text = displayBody(msg)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalAlignment = align) {
         if (!msg.mine) {
             val nameColor = if (showSenderColor) senderColor(msg.sender) else c.t3
@@ -264,7 +427,13 @@ private fun MessageBubble(msg: ChatMessage, showSenderColor: Boolean, canEdit: B
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Column {
-                Text(text, color = c.t1, style = BrainType.body)
+                when (msg.msgtype) {
+                    "m.image" -> ImageBubble(msg, imageThumbnails, onOpen = onOpenImage)
+                    "m.video" -> VideoBubble(msg, onOpen = onOpenVideo)
+                    "m.audio" -> AudioBubble(msg, mediaFiles, audioController)
+                    "m.location" -> LocationBubble(msg)
+                    else -> Text(displayBody(msg), color = c.t1, style = BrainType.body)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (msg.edited) {
                         Text(stringResource(R.string.edited_suffix), color = c.t3, style = BrainType.meta)

@@ -50,6 +50,29 @@ data class ChatMessage(
     val msgtype: String = "m.text",
     /** True once an `m.replace` edit has been folded into [body] (see [RoomAccumulator]). */
     val edited: Boolean = false,
+    /** `content.url`: the `mxc://` location of the main file for `m.image`/`m.video`/`m.audio`/
+     * `m.file`. Null for anything else, and also null for the rare media event the bridge sent
+     * with no recognizable `url` at all (verified live on a handful of `m.video` events — the
+     * UI then falls back to the same text placeholder it always had). */
+    val mediaUrl: String? = null,
+    /** `content.info.mimetype`. Verified live: sometimes a generic `"application/octet-stream"`
+     * (a `m.video` event where the bridge never detected the real type) — callers that need to
+     * know the real container should not trust this blindly, same caveat as upstream. */
+    val mediaMimeType: String? = null,
+    val mediaSizeBytes: Long? = null,
+    /** `content.info.w`/`.h` — present for `m.image`, absent for `m.video` on this bridge
+     * (verified live: never populated there) and for `m.audio`. */
+    val mediaWidth: Int? = null,
+    val mediaHeight: Int? = null,
+    /** `content.info.duration`, milliseconds — present for `m.audio`, absent for `m.video` here. */
+    val mediaDurationMillis: Long? = null,
+    /** `content.org.matrix.msc3245.voice` key present (even as `{}`) — a voice note, not a plain
+     * audio file attachment. Both bridges distinguish the two on sending (see
+     * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.sendAudio]'s doc). */
+    val mediaIsVoice: Boolean = false,
+    /** `content.geo_uri` for an `m.location` message, e.g. `"geo:45.123,7.654"`. Null for every
+     * other msgtype. */
+    val geoUri: String? = null,
 )
 
 /** One discovered account/bridge filter: a Matrix "personal filtering space" (one per bridged
