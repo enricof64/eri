@@ -217,6 +217,14 @@ async def contact_note(user_id: str, contact_id: int, body: str) -> dict:
                       json={"contact_id": int(contact_id), "body": body, "user_id": user_id})
 
 
+async def contact_note_delete(user_id: str, note_id: int) -> dict:
+    """mem0-api already has `DELETE /v1/crm/notes/{id}` (P7 clean-up); no
+    caller used it from here yet. `matrix.monica_sync` needs it to rewrite
+    its one marked note per contact instead of piling up duplicates."""
+    return await _req("DELETE", _m(f"/v1/crm/notes/{int(note_id)}"), timeout=20,
+                      params={"user_id": user_id})
+
+
 async def birthdays_today(user_id: str) -> dict:
     # tag vuoto = tutti i contatti, non solo quelli con la notifica attiva
     return await _req("GET", _m("/v1/crm/birthdays-today"), timeout=30,
