@@ -169,6 +169,9 @@ fun MessaggiApp(app: MessaggiContainer) {
                                 onBack = { overlay = null },
                                 onOpenRoom = { id -> openRoomId = id; overlay = null },
                                 onPendingCompose = { number, channel, wasNew -> overlay = OverlayRoute.PendingCompose(number, channel, wasNew) },
+                                // Narrow/cover-screen push navigation is never the Fold width class
+                                // (see WIDE_LAYOUT_BREAKPOINT above it) — isFoldWidth stays false,
+                                // ComposerScreen's default.
                             )
                         }
                         openRoom == null -> ChatListScreen(
@@ -232,6 +235,11 @@ private fun WideLayout(
                 overlay is OverlayRoute.Composer -> ComposerHost(
                     app = app, prefillNumber = overlay.prefillNumber, autoConfirm = overlay.autoConfirm,
                     onBack = onCloseOverlay, onOpenRoom = onOpenRoom, onPendingCompose = onPendingCompose,
+                    // Restyle stage 4: on the Fold width class this detail pane is wide enough
+                    // that filling it edge to edge would make "Nuovo messaggio" look like a full
+                    // second screen rather than the one-off modal flow it is — ComposerScreen caps
+                    // its own width/height and centers itself instead (see its own doc).
+                    isFoldWidth = isFoldWidth,
                 )
                 openRoom != null -> {
                     // `key()` here is load-bearing, not defensive: in this wide list-detail layout
@@ -350,6 +358,7 @@ private fun ComposerHost(
     onBack: () -> Unit,
     onOpenRoom: (String) -> Unit,
     onPendingCompose: (String, ComposerChannel.NativeSms, Boolean) -> Unit,
+    isFoldWidth: Boolean = false,
 ) {
     val vm = viewModel(key = "composer-${prefillNumber ?: "manual"}-$autoConfirm") { ComposerViewModel(app, prefillNumber, autoConfirm) }
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -388,7 +397,9 @@ private fun ComposerHost(
         },
         resolvedNumberFor = vm::resolvedNumberFor,
         filteredContacts = vm.filteredContacts,
+        avatars = app.avatars,
         onBack = onBack,
+        isFoldWidth = isFoldWidth,
     )
 }
 

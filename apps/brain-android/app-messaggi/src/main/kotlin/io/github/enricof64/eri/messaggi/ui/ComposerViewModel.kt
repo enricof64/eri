@@ -6,6 +6,7 @@ import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.data.MatrixApiException
 import io.github.enricof64.eri.messaggi.data.NativeSmsSims
 import io.github.enricof64.eri.messaggi.data.StartChatResult
+import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.ComposerContact
 import io.github.enricof64.eri.messaggi.domain.RoomMatcher
@@ -14,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -35,6 +37,12 @@ data class ComposerUi(
     val contacts: List<ComposerContact> = emptyList(),
     val sending: Boolean = false,
     val status: String? = null,
+    /** Restyle stage 4 addition: the UNFILTERED category list, needed only so the "INVIA CON"
+     * grid can reuse [messagingAppIndexForCategory]/[shortChipLabel] (stage 1/2's own account
+     * badge + short-label logic) instead of re-deriving a parallel version of either — see
+     * [ComposerScreen]'s own doc. No existing consumer of [ComposerUi] read this before this
+     * stage; adding it does not change [confirm]/[resolvedNumberFor] or anything else below. */
+    val categories: List<ChatCategory> = emptyList(),
 )
 
 /**
@@ -70,17 +78,22 @@ class ComposerViewModel(
             // channel appear without Enrico having to close and reopen "Nuovo messaggio".
             val contacts = withContext(Dispatchers.IO) { app.contactResolver.contactsSnapshot() }
             val nativeSms = withContext(Dispatchers.IO) { NativeSmsSims.channel(app.appContext) }
-            app.engine.accounts.collect { accounts ->
-                val channels = accounts.map { ComposerChannel.Bridge(it) } + listOfNotNull(nativeSms)
-                // Keep whatever Enrico already picked if it is still offered; only fall back to
-                // the remembered default on the very first emission (nothing picked yet).
-                val currentlySelected = _ui.value.selectedChannelId
-                val lastId = app.composerPrefs.lastChannelId
-                val selected = channels.firstOrNull { it.id == currentlySelected }
-                    ?: channels.firstOrNull { it.id == lastId }
-                    ?: channels.firstOrNull()
-                _ui.value = _ui.value.copy(contacts = contacts, channels = channels, selectedChannelId = selected?.id)
-            }
+            // Restyle stage 4: [app.engine.categories] joins [app.engine.accounts] here only so
+            // [ComposerUi.categories] stays in lockstep with [ComposerUi.channels] for the "INVIA
+            // CON" grid's badge/short-label lookup — both flows already update together (the same
+            // RoomAccumulator recompute), so this adds no new emission timing to reason about.
+            combine(app.engine.accounts, app.engine.categories) { accounts, categories -> accounts to categories }
+                .collect { (accounts, categories) ->
+                    val channels = accounts.map { ComposerChannel.Bridge(it) } + listOfNotNull(nativeSms)
+                    // Keep whatever Enrico already picked if it is still offered; only fall back to
+                    // the remembered default on the very first emission (nothing picked yet).
+                    val currentlySelected = _ui.value.selectedChannelId
+                    val lastId = app.composerPrefs.lastChannelId
+                    val selected = channels.firstOrNull { it.id == currentlySelected }
+                        ?: channels.firstOrNull { it.id == lastId }
+                        ?: channels.firstOrNull()
+                    _ui.value = _ui.value.copy(contacts = contacts, channels = channels, categories = categories, selectedChannelId = selected?.id)
+                }
         }
     }
 

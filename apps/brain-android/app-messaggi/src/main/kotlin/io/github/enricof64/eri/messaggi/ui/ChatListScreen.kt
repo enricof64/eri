@@ -535,13 +535,29 @@ private fun ListaRow(
     }
 }
 
+/** Restyle stage 4 fix: a word that starts with a digit or a symbol (a business name like
+ * "24/7 Artisan", or a disambiguating suffix like "Giulia (Palestra)") is skipped when picking
+ * initials — it never contributed a genuine letter in the first place, so counting it as a
+ * "name part" produced a wrong-looking avatar ("2A" / "G(" territory) instead of just the one
+ * genuine letter ("A" / "G").
+ * A name left with only ONE genuine letter-led word after that filter gets a single-letter
+ * initial ("A"), not [firstTwoGraphemes]'s two — that two-letter fallback is for a name that was
+ * genuinely one word all along (e.g. "Alice" -> "AL"), a different case from "every other word
+ * in this name was junk". */
 internal fun initialsOf(name: String): String {
-    val parts = name.trim().split(" ").filter { it.isNotBlank() }
+    val allParts = name.trim().split(" ").filter { it.isNotBlank() }
+    val letterParts = allParts.filter { startsWithLetter(it) }
     return when {
-        parts.size >= 2 -> firstGrapheme(parts[0]) + firstGrapheme(parts[1])
-        parts.size == 1 -> firstTwoGraphemes(parts[0])
+        letterParts.size >= 2 -> firstGrapheme(letterParts[0]) + firstGrapheme(letterParts[1])
+        letterParts.size == 1 && allParts.size == 1 -> firstTwoGraphemes(letterParts[0])
+        letterParts.size == 1 -> firstGrapheme(letterParts[0])
         else -> "?"
     }.uppercase()
+}
+
+private fun startsWithLetter(s: String): Boolean {
+    if (s.isEmpty()) return false
+    return Character.isLetter(s.codePointAt(0))
 }
 
 /** The first Unicode code point of [s] as a String — plain `.first()`/`.take()` on a Kotlin

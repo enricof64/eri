@@ -64,6 +64,10 @@
     <string name="composer_with_label">Con:</string>
     <string name="composer_no_channel">Nessun canale</string>
     <string name="composer_send_to">Invia a %1$s</string>
+    <string name="composer_dialpad_cd">Tastierino numerico</string>
+    <string name="composer_sending_from">DA %1$s</string>
+    <string name="composer_contacts_header">Contatti</string>
+    <string name="close_cd">Chiudi</string>
     <string name="pending_sms_waiting_room">Ancora nessuna chat per questo numero: si aprirà da sola quando ne comparirà una.</string>
     <string name="pending_sms_existing_room">Invio come SMS nativo apposta (bypassa il bridge) — la chat normale di questo numero non cambia.</string>
     <plurals name="eri_card_summary">
