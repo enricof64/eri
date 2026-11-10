@@ -4,6 +4,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.messaggi.ui.CHANNELS_FILTER_ID
 import io.github.enricof64.eri.messaggi.ui.filterRooms
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,13 +21,22 @@ class FilterRoomsTest {
     private val waSecond = ChatCategory("wa-it", "WA IT", RoomSource.WHATSAPP)
     private val smsShared = ChatCategory("sms-rcs", "SMS/RCS", RoomSource.SMS_RCS)
 
-    private fun room(id: String, name: String, category: ChatCategory, unread: Int = 0, body: String = "hello") = ChatRoom(
+    private fun room(
+        id: String,
+        name: String,
+        category: ChatCategory,
+        unread: Int = 0,
+        body: String = "hello",
+        myPowerLevel: Int = 0,
+        sendMessageRequiredLevel: Int = 0,
+    ) = ChatRoom(
         roomId = id, displayName = name, source = category.source,
         lastMessage = ChatMessage(
             eventId = "\$$id", roomId = id, sender = "@preview:example.org", senderName = name, body = body,
             timestampMillis = 0L, mine = false, msgtype = "m.text",
         ),
         unreadCount = unread, categories = setOf(category),
+        myPowerLevel = myPowerLevel, sendMessageRequiredLevel = sendMessageRequiredLevel,
     )
 
     private val rooms = listOf(
@@ -36,6 +46,14 @@ class FilterRoomsTest {
         room("!4", "Bob", waSecond, unread = 0, body = "A domani"),
         room("!5", "Carla", smsShared, unread = 3, body = "Chiamami"),
     )
+
+    // Feature request: "potresti aggiungere dopo i vari servizi... il filtro Canali" — the
+    // "Canali" chip's selection value is [CHANNELS_FILTER_ID], which [filterRooms] resolves via
+    // [io.github.enricof64.eri.messaggi.ui.isChannelRoom] rather than a per-account category
+    // match: a read-only broadcast room (myPowerLevel < sendMessageRequiredLevel), regardless of
+    // which account it belongs to.
+    private val channelRoom = room("!6", "Canale Notizie", waFirst, unread = 4, body = "Nuovo episodio", myPowerLevel = 0, sendMessageRequiredLevel = 50)
+    private val roomsWithChannel = rooms + channelRoom
 
     @Test fun noFiltersReturnsEveryRoom() {
         assertEquals(rooms.map { it.roomId }, filterRooms(rooms, selectedCategory = null, unreadOnly = false, query = "").map { it.roomId })
@@ -99,5 +117,60 @@ class FilterRoomsTest {
     @Test fun defaultListNeverLeaksAnArchivedRoomEvenWhenEveryOtherFilterWouldMatchIt() {
         val archived = rooms.map { it.copy(archived = true) }
         assertEquals(emptyList(), filterRooms(archived, selectedCategory = null, unreadOnly = false, query = ""))
+    }
+
+    // Feature request: "Canali" as a direct filter chip (see [channelRoom]'s own doc above).
+
+    @Test fun channelsFilterShowsOnlyChannelRoomsRegardlessOfAccount() {
+        // [channelRoom] is in `waFirst`'s account, same as !1/!2 — selecting Canali must still
+        // show ONLY it, never the whole waFirst account's chats, and never ignore a channel that
+        // happens to belong to a DIFFERENT account than the one currently highlighted elsewhere.
+        val result = filterRooms(roomsWithChannel, selectedCategory = CHANNELS_FILTER_ID, unreadOnly = false, query = "")
+        assertEquals(listOf("!6"), result.map { it.roomId })
+    }
+
+    @Test fun channelsFilterIgnoresTheNormalPerAccountCategoryMatch() {
+        // A channel room's OWN category id is `waFirst.id`, not [CHANNELS_FILTER_ID] — if the
+        // channel branch in `filterRooms` ever regressed to a plain category-id equality check,
+        // this would start failing (empty result) instead of finding it by the power-level signal.
+        val result = filterRooms(roomsWithChannel, selectedCategory = CHANNELS_FILTER_ID, unreadOnly = false, query = "")
+        assertEquals(1, result.size)
+        assertEquals(channelRoom.roomId, result.single().roomId)
+    }
+
+    @Test fun channelsFilterCombinesWithUnreadOnly() {
+        // Orthogonal-dimensions rule (see [io.github.enricof64.eri.messaggi.ui.ChatListScreen]'s
+        // own doc on why "Non lette" is a separate control): "Canali" + "Non lette" together must
+        // show only UNREAD channels, same "AND not OR" guarantee already covered above for a
+        // normal account chip + "Non lette".
+        val allReadChannel = channelRoom.copy(unreadCount = 0)
+        val withReadChannel = rooms + allReadChannel
+        val result = filterRooms(withReadChannel, selectedCategory = CHANNELS_FILTER_ID, unreadOnly = true, query = "")
+        assertEquals(emptyList(), result.map { it.roomId })
+
+        val resultWithUnread = filterRooms(roomsWithChannel, selectedCategory = CHANNELS_FILTER_ID, unreadOnly = true, query = "")
+        assertEquals(listOf(channelRoom.roomId), resultWithUnread.map { it.roomId })
+    }
+
+    @Test fun channelsFilterCombinesWithSearch() {
+        val result = filterRooms(roomsWithChannel, selectedCategory = CHANNELS_FILTER_ID, unreadOnly = false, query = "episodio")
+        assertEquals(listOf(channelRoom.roomId), result.map { it.roomId })
+        val miss = filterRooms(roomsWithChannel, selectedCategory = CHANNELS_FILTER_ID, unreadOnly = false, query = "stasera")
+        assertEquals(emptyList(), miss.map { it.roomId })
+    }
+
+    @Test fun channelsFilterHonoursTheManualOverride() {
+        // Request B's manual "Sposta in Canali"/"Togli da Canali" override must win here too,
+        // same as it already does for [io.github.enricof64.eri.messaggi.ui.groupRooms] — a room
+        // manually REMOVED from Canali must drop out of the chip's results even though its
+        // power levels alone would still classify it as one.
+        val overrides = mapOf(channelRoom.roomId to false)
+        val result = filterRooms(roomsWithChannel, selectedCategory = CHANNELS_FILTER_ID, unreadOnly = false, query = "", channelOverrides = overrides)
+        assertEquals(emptyList(), result.map { it.roomId })
+
+        // And a room manually ADDED to Canali (power levels alone say no) must show up.
+        val manuallyAdded = mapOf("!1" to true)
+        val added = filterRooms(roomsWithChannel, selectedCategory = CHANNELS_FILTER_ID, unreadOnly = false, query = "", channelOverrides = manuallyAdded)
+        assertEquals(setOf("!1", "!6"), added.map { it.roomId }.toSet())
     }
 }

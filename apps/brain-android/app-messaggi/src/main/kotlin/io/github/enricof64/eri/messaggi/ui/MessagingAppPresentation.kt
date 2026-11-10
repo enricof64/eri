@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.messaggi.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Sms
@@ -96,6 +97,28 @@ internal fun shortChipLabel(category: ChatCategory): String {
  * (Lista's phone-width account chips) and the Fold rail's own "Tutte" item ([FoldRail],
  * restyle stage 5) — one shared helper so the two can never drift on what "unread" means. */
 internal fun totalUnreadCount(rooms: List<ChatRoom>): Int = rooms.sumOf { it.unreadCount }
+
+/** The "Canali" chip's own badge — a NEUTRAL [MessagingApp] (`t3`, not any [RoomSource]'s own
+ * colour), shared by the phone chip row ([AccountFilterChipsRow]) and the Fold rail ([FoldRail]):
+ * a channel is an account-agnostic, Matrix-native signal (see
+ * [io.github.enricof64.eri.messaggi.domain.isChannelByPowerLevel]'s own doc), grouping every
+ * channel across every account rather than belonging to one — tinting it like a specific WA/SMS
+ * account would misleadingly suggest the opposite. [Icons.Rounded.Campaign] is already the glyph
+ * [ChatListScreen]'s own "Sposta in Canali"/"Togli da Canali" swipe action uses for the same
+ * concept, reused here rather than introducing a second icon for it. */
+@Composable
+internal fun channelsMessagingApp(): MessagingApp {
+    val c = BrainTheme.colors
+    return MessagingApp("channels", c.t3, Icons.Rounded.Campaign, 0)
+}
+
+/** Unread count across every channel room in [rooms] (feature request: the "Canali" filter
+ * chip's own badge, same convention as [totalUnreadCount]/[unreadCountFor] right below) —
+ * [isChannelRoom] itself already folds in [channelOverrides] (the manual "Sposta in
+ * Canali"/"Togli da Canali" override), so this never drifts from what tapping the chip actually
+ * shows. */
+internal fun channelUnreadCount(rooms: List<ChatRoom>, channelOverrides: Map<String, Boolean> = emptyMap()): Int =
+    rooms.filter { room -> isChannelRoom(room, channelOverrides) }.sumOf { it.unreadCount }
 
 /** Unread count for one [category] across [rooms] — same sharing reason as [totalUnreadCount]. */
 internal fun unreadCountFor(category: ChatCategory, rooms: List<ChatRoom>): Int =

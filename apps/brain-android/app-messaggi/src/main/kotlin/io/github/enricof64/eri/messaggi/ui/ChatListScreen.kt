@@ -218,8 +218,8 @@ fun ChatListScreen(
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
-    val filtered = remember(rooms, selectedCategory, unreadOnly, query, archiveMode) {
-        filterRooms(rooms, selectedCategory, unreadOnly, query, showArchived = archiveMode)
+    val filtered = remember(rooms, selectedCategory, unreadOnly, query, archiveMode, channelOverrides) {
+        filterRooms(rooms, selectedCategory, unreadOnly, query, showArchived = archiveMode, channelOverrides = channelOverrides)
     }
     val groups = remember(filtered, channelOverrides) { groupRooms(filtered, channelOverrides) }
     val pinnedRooms = groups.pinned
@@ -235,8 +235,8 @@ fun ChatListScreen(
     // but NOT to [query] — same "independent of the free-text search" rule [AccountFilterChipsRow]
     // already documents for its own badges, so this one stays in sync with that sibling
     // convention rather than following its own rule.
-    val categoryRooms = remember(rooms, selectedCategory) {
-        if (selectedCategory == null) rooms else rooms.filter { room -> room.categories.any { it.id == selectedCategory } }
+    val categoryRooms = remember(rooms, selectedCategory, channelOverrides) {
+        rooms.filter { room -> matchesCategorySelection(room, selectedCategory, channelOverrides) }
     }
     val toggleUnreadCount = remember(categoryRooms) { categoryRooms.count { it.unreadCount > 0 } }
     // Resolved here, not inline at the LazyColumn call site below: [chatGroup] is a plain
@@ -289,7 +289,7 @@ fun ChatListScreen(
                 FilterChipsRow(
                     categories = categories, rooms = rooms, selected = selectedCategory, onSelectCategory = onSelectCategory,
                     showCategoryChips = showCategoryChips, unreadOnly = unreadOnly, unreadRoomCount = toggleUnreadCount,
-                    onToggleUnreadOnly = onToggleUnreadOnly,
+                    onToggleUnreadOnly = onToggleUnreadOnly, channelOverrides = channelOverrides,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
             }
@@ -460,6 +460,7 @@ private fun FilterChipsRow(
     unreadRoomCount: Int,
     onToggleUnreadOnly: () -> Unit,
     modifier: Modifier = Modifier,
+    channelOverrides: Map<String, Boolean> = emptyMap(),
 ) {
     Row(
         modifier.fillMaxWidth().padding(start = 20.dp),
@@ -477,6 +478,7 @@ private fun FilterChipsRow(
         if (showCategoryChips && categories.isNotEmpty()) {
             AccountFilterChipsRow(
                 categories = categories, rooms = rooms, selected = selected, onSelect = onSelectCategory,
+                channelOverrides = channelOverrides,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -484,11 +486,21 @@ private fun FilterChipsRow(
 }
 
 /** DESIGN.md §3 account-filter chips: "Tutte" (no app badge, total unread) then one chip per
- * known [ChatCategory] (app badge + its own label + its own unread count). Unread counts come
- * from the full, unfiltered [rooms] — independent of the free-text search, like a chat app's tab
- * badges normally are. [contentPadding] has no leading inset: this row is only ever placed right
- * after the "Non lette" toggle in [FilterChipsRow], which already supplies the screen's own 20dp
- * leading edge — doubling it here would open a visible gap between the toggle and "Tutte". */
+ * known [ChatCategory] (app badge + its own label + its own unread count), then "Canali" last
+ * (feature request: "dopo i vari servizi RCS, whatsapp 1 whatsapp 2 e poi il filtro Canali" — so
+ * every channel across every account is one tap away, no scrolling to the bottom of the list
+ * needed). Unread counts come from the full, unfiltered [rooms] — independent of the free-text
+ * search, like a chat app's tab badges normally are. [contentPadding] has no leading inset: this
+ * row is only ever placed right after the "Non lette" toggle in [FilterChipsRow], which already
+ * supplies the screen's own 20dp leading edge — doubling it here would open a visible gap between
+ * the toggle and "Tutte".
+ *
+ * "Canali" always renders, even with zero channel rooms today — same convention as every other
+ * chip here (an account with no rooms yet still gets a chip), and [selected]/[onSelect] treat
+ * [CHANNELS_FILTER_ID] as one more value of the same single-select dimension (selecting it
+ * deselects any account chip, exactly like "Tutte" vs. a specific account), never a second,
+ * independently-combinable toggle like "Non lette" — see [ChatListScreen]'s own doc on why that
+ * one, unlike this, had to stay separate. */
 @Composable
 private fun AccountFilterChipsRow(
     categories: List<ChatCategory>,
@@ -496,6 +508,7 @@ private fun AccountFilterChipsRow(
     selected: String?,
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
+    channelOverrides: Map<String, Boolean> = emptyMap(),
 ) {
     val totalUnread = remember(rooms) { totalUnreadCount(rooms) }
     LazyRow(
@@ -510,6 +523,10 @@ private fun AccountFilterChipsRow(
             val unread = remember(rooms, category.id) { unreadCountFor(category, rooms) }
             val app = messagingAppFor(category.source, messagingAppIndexForCategory(category, categories))
             AccountChip(shortChipLabel(category), selected == category.id, unread, app) { onSelect(category.id) }
+        }
+        item(key = CHANNELS_FILTER_ID) {
+            val unread = remember(rooms, channelOverrides) { channelUnreadCount(rooms, channelOverrides) }
+            AccountChip(stringResource(R.string.group_channels), selected == CHANNELS_FILTER_ID, unread, channelsMessagingApp()) { onSelect(CHANNELS_FILTER_ID) }
         }
     }
 }
@@ -563,6 +580,37 @@ private fun ChatRoom.matchesSearch(query: String): Boolean {
     return displayName.contains(q, ignoreCase = true) || (lastMessage?.body?.contains(q, ignoreCase = true) == true)
 }
 
+/** Sentinel [selectedCategory] value for the "Canali" filter chip (feature request: "potresti
+ * aggiungere dopo i vari servizi RCS, whatsapp 1 whatsapp 2 e poi il filtro Canali" — a direct,
+ * no-scrolling way to jump to the Canali group instead of only finding it at the bottom of the
+ * list). Never a real [ChatCategory.id]: those are either a WhatsApp account space's own
+ * `m.room.name` (a bridge-chosen name, e.g. a phone number string — see
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.categories]) or the constant
+ * `"sms-rcs"` — neither is ever this literal sentinel string, so there is no collision in
+ * practice, even though nothing technically forbids a bridge from someday naming a space
+ * `"__channels__"`. Deliberately NOT a
+ * [ChatCategory] in [MessaggiViewModel.categories] itself: a channel is an account-agnostic,
+ * Matrix-native signal (see [io.github.enricof64.eri.messaggi.domain.isChannelByPowerLevel]'s own
+ * doc), so "Canali" means "every channel room across every account", never "the channels of one
+ * specific account" — a real category entry would imply the latter. */
+internal const val CHANNELS_FILTER_ID = "__channels__"
+
+/** The single source of truth for what [selectedCategory] means for ONE room — shared by
+ * [filterRooms] (the Lista screen), [pickDefaultRoomId]/the Fold default-room effect (both in
+ * MessaggiApp.kt), and the "Non lette" chip's own per-category unread count (see
+ * [ChatListScreen]'s own `categoryRooms`): `null` matches everything, [CHANNELS_FILTER_ID] matches
+ * [isChannelRoom] regardless of account, anything else matches that one [ChatCategory.id]
+ * normally. Pulling this out, rather than duplicating the `when` at each call site, is what
+ * guarantees the Canali chip's selection, the Fold "never empty" default room, and the unread
+ * badge next to the chip row never drift apart on what "Canali selected" means — the same class
+ * of silent-drift bug this codebase has hit before with duplicated filter logic. */
+internal fun matchesCategorySelection(room: ChatRoom, selectedCategory: String?, channelOverrides: Map<String, Boolean> = emptyMap()): Boolean =
+    when (selectedCategory) {
+        null -> true
+        CHANNELS_FILTER_ID -> isChannelRoom(room, channelOverrides)
+        else -> room.categories.any { it.id == selectedCategory }
+    }
+
 /** [ChatListScreen]'s own `filtered` computation, pulled out as a plain function so it is
  * unit-testable without Compose (same shape as [pickDefaultRoomId] in MessaggiApp.kt). The three
  * ORIGINAL conditions are independent and all apply together — a room must pass EVERY one of them
@@ -576,17 +624,25 @@ private fun ChatRoom.matchesSearch(query: String): Boolean {
  * there, regardless of category/unread/search), and the separate Archivio destination always
  * passes `true` (showing ONLY archived rooms, still narrowable by the same search box) — never
  * both or neither. Defaults to `false` so every existing call site/test keeps its old behaviour
- * unchanged. */
+ * unchanged.
+ *
+ * [selectedCategory] == [CHANNELS_FILTER_ID] (the "Canali" chip) replaces the normal per-account
+ * category match with [isChannelRoom] via [matchesCategorySelection] — see that function's own
+ * doc. The result is every channel room across every account, pinned ones included; grouping it
+ * back into Fissate/Chat/Canali cards downstream ([groupRooms]) then naturally collapses to just
+ * Fissate (if any are pinned) + Canali, because the Chat bucket is empty and [chatGroup] already
+ * skips an empty group — no separate "only show one card" branch needed here. */
 internal fun filterRooms(
     rooms: List<ChatRoom>,
     selectedCategory: String?,
     unreadOnly: Boolean,
     query: String,
     showArchived: Boolean = false,
+    channelOverrides: Map<String, Boolean> = emptyMap(),
 ): List<ChatRoom> =
     rooms.filter { room ->
         room.archived == showArchived &&
-            (selectedCategory == null || room.categories.any { it.id == selectedCategory }) &&
+            matchesCategorySelection(room, selectedCategory, channelOverrides) &&
             (!unreadOnly || room.unreadCount > 0) &&
             (query.isBlank() || room.matchesSearch(query))
     }
@@ -1046,6 +1102,10 @@ private fun previewRoom(
     msgtype: String = "m.text",
     voice: Boolean = false,
     minutesAgo: Long = 5,
+    /** Set to e.g. `0`/`50` on a preview room to make it a channel (see [isChannelByPowerLevel])
+     * — used by the "Canali" chip's own previews below. */
+    myPowerLevel: Int = 0,
+    sendMessageRequiredLevel: Int = 0,
 ) = ChatRoom(
     roomId = id, displayName = name, source = source,
     lastMessage = ChatMessage(
@@ -1053,6 +1113,7 @@ private fun previewRoom(
         timestampMillis = System.currentTimeMillis() - minutesAgo * 60_000, mine = false, msgtype = msgtype, mediaIsVoice = voice,
     ),
     unreadCount = unread, categories = setOf(category), pinned = pinned,
+    myPowerLevel = myPowerLevel, sendMessageRequiredLevel = sendMessageRequiredLevel,
 )
 
 private val previewRooms = listOf(
@@ -1060,6 +1121,12 @@ private val previewRooms = listOf(
     previewRoom("!2", "Bob", RoomSource.WHATSAPP, previewCategories[0], "Il codice è 48213, grazie!", unread = 1, minutesAgo = 20),
     previewRoom("!3", "Team Cantina", RoomSource.SMS_RCS, previewCategories[1], "Vocale ricevuto", msgtype = "m.audio", voice = true, minutesAgo = 60),
     previewRoom("!4", "Carla", RoomSource.WHATSAPP, previewCategories[0], "Foto inviata", msgtype = "m.image", minutesAgo = 180),
+    // The "Canali" chip's own preview room (feature request: a direct filter chip for it) — a
+    // generic placeholder channel name, never a real one (see the repo's privacy rules).
+    previewRoom(
+        "!5", "Canale Notizie", RoomSource.WHATSAPP, previewCategories[0], "Nuovo aggiornamento disponibile",
+        unread = 3, minutesAgo = 30, sendMessageRequiredLevel = 50,
+    ),
 )
 
 @Composable
@@ -1068,14 +1135,19 @@ private fun previewAvatars(): AvatarLoader = remember {
 }
 
 @Composable
-private fun ChatListScreenPreviewContent(isFoldWidth: Boolean = false, unreadOnly: Boolean = false) {
+private fun ChatListScreenPreviewContent(isFoldWidth: Boolean = false, unreadOnly: Boolean = false, selectedCategory: String? = null) {
     ChatListScreen(
-        rooms = previewRooms, categories = previewCategories, selectedCategory = null, onSelectCategory = {},
+        rooms = previewRooms, categories = previewCategories, selectedCategory = selectedCategory, onSelectCategory = {},
         syncError = null, hasSyncedOnce = true, showCategoryChips = !isFoldWidth, onOpen = {}, onSignOut = {}, onNewChat = {},
         avatars = previewAvatars(), onTogglePin = {}, isFoldWidth = isFoldWidth,
         unreadOnly = unreadOnly, onToggleUnreadOnly = {},
     )
 }
+
+// "Tutte" selected (the default) — also doubles as the "Canali" chip's own UNSELECTED preview:
+// [AccountFilterChipsRow] always renders it last in the row regardless of [selectedCategory], so
+// these two already show it sitting there, unselected, after WA/SMS — no separate preview needed
+// just to show the same chip in its default state.
 
 @Preview(name = "Lista — dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
 @Composable
@@ -1089,8 +1161,26 @@ private fun ChatListScreenLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { ChatListScreenPreviewContent() }
 }
 
-// "Non lette" ON (previewRooms: Alice/Bob unread, Team Cantina/Carla read — only the first two
-// stay visible here, same [filterRooms] a real tap on the toggle would apply).
+// "Canali" SELECTED (feature request: a direct filter chip) — the chip row's active chip moves
+// from "Tutte" to "Canali", and the list below collapses to just "Canale Notizie" (the only
+// preview room shaped like a channel): no separate Fissate/Chat cards render because [filterRooms]
+// only returns channel rooms for this selection and [chatGroup] already skips an empty group —
+// see [filterRooms]'s own doc on why no extra branch was needed for that.
+
+@Preview(name = "Lista — Canali selezionato, dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
+@Composable
+private fun ChatListScreenChannelsSelectedDarkPreview() {
+    BrainTheme(ThemeMode.DARK) { ChatListScreenPreviewContent(selectedCategory = CHANNELS_FILTER_ID) }
+}
+
+@Preview(name = "Lista — Canali selezionato, light", showBackground = true, backgroundColor = 0xFFF7F7F5)
+@Composable
+private fun ChatListScreenChannelsSelectedLightPreview() {
+    BrainTheme(ThemeMode.LIGHT) { ChatListScreenPreviewContent(selectedCategory = CHANNELS_FILTER_ID) }
+}
+
+// "Non lette" ON (previewRooms: Alice/Bob/Canale Notizie unread, Team Cantina/Carla read — only
+// the unread three stay visible here, same [filterRooms] a real tap on the toggle would apply).
 
 @Preview(name = "Lista — non lette, dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
 @Composable

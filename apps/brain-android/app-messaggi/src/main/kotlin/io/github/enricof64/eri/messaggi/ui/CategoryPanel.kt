@@ -59,10 +59,16 @@ import io.github.enricof64.eri.ui.theme.Radii
  * sheet content behind the narrow layout's drawer. [categories] is whatever
  * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.categories] discovered on the live
  * homeserver — one entry per bridged account (never a WhatsApp community, see that class's doc)
- * — plus the always-present "all" entry (`null`), never a hard-coded list: a new bridge
- * (Instagram, Messenger, ...) shows up here automatically once it has its own account space, with
- * no change to this file.
- */
+ * — plus the always-present "all" entry (`null`) and, last, "Canali" (feature request: a direct
+ * filter entry, see [ChatListScreen]'s own doc on [CHANNELS_FILTER_ID]) — never a hard-coded list
+ * of accounts, but "Tutte"/"Canali" are the two fixed bookends every width class shares.
+ *
+ * "Canali" is NOT optional here even though [selected] is only ever actually [CHANNELS_FILTER_ID]
+ * on this plain-wide (600-840dp) layout if a width-class change carried it over: `selectedCategory`
+ * is `rememberSaveable`-hoisted in [MessaggiApp] and survives a resize, so landing in THIS band
+ * with Canali already selected (chosen on the phone chip row or the Fold rail, then the window
+ * narrowed/widened into this one band) must still highlight a row here, same as it would for an
+ * ordinary account — otherwise the list filters correctly but nothing in this rail shows why. */
 @Composable
 fun CategoryList(
     categories: List<ChatCategory>,
@@ -75,6 +81,7 @@ fun CategoryList(
         categories.forEach { category ->
             CategoryRow(category.label, isSelected = selected == category.id, onClick = { onSelect(category.id) })
         }
+        CategoryRow(stringResource(R.string.group_channels), isSelected = selected == CHANNELS_FILTER_ID, onClick = { onSelect(CHANNELS_FILTER_ID) })
     }
 }
 
@@ -115,6 +122,14 @@ private fun CategoryRow(label: String, isSelected: Boolean, onClick: () -> Unit)
  * stage, in the list pane's own header (`tune` icon there, unchanged — see [ChatListScreen]'s own
  * [MessaggiListHeader]), which stays mounted right next to this rail at every wide width including
  * Fold.
+ *
+ * A "Canali" item (feature request: a direct filter chip, see [ChatListScreen]'s own doc on
+ * [CHANNELS_FILTER_ID]) follows the account items here too, last, for the same reason it was
+ * added to the phone chip row: leaving Fold without the same quick access would recreate the
+ * exact "scroll to the bottom to find it" friction the request is about, just on a different
+ * width class. Same neutral badge ([channelsMessagingApp]) and sentinel [selected] value as the
+ * phone row, so the two surfaces can never show a different selection for "Canali selected".
+ * [channelOverrides] defaults to empty so every existing call site keeps compiling unchanged.
  */
 @Composable
 fun FoldRail(
@@ -128,6 +143,10 @@ fun FoldRail(
     onOrbTap: () -> Unit = {},
     /** Tap `tune`: Impostazioni — deliberately a no-op this round (see this function's own doc). */
     onTune: () -> Unit = {},
+    /** The manual "Sposta in Canali"/"Togli da Canali" override (see [ChatListScreen]'s own doc
+     * on its `channelOverrides` parameter) — needed here only so the "Canali" item's own unread
+     * badge ([channelUnreadCount]) never drifts from what tapping it actually shows. */
+    channelOverrides: Map<String, Boolean> = emptyMap(),
 ) {
     val c = BrainTheme.colors
     val orbCd = stringResource(R.string.eri_summary_cd)
@@ -156,6 +175,12 @@ fun FoldRail(
                     onClick = { onSelect(category.id) },
                 )
             }
+            val channelsApp = channelsMessagingApp()
+            RailItem(
+                label = stringResource(R.string.group_channels), icon = channelsApp.icon, badgeColor = channelsApp.color,
+                selected = selected == CHANNELS_FILTER_ID, unread = channelUnreadCount(rooms, channelOverrides),
+                onClick = { onSelect(CHANNELS_FILTER_ID) },
+            )
         }
         BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp)
     }

@@ -1,8 +1,10 @@
 package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
+import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.messaggi.ui.channelUnreadCount
 import io.github.enricof64.eri.messaggi.ui.messagingAppIndexFor
 import io.github.enricof64.eri.messaggi.ui.shortChipLabel
 import kotlin.test.Test
@@ -65,5 +67,35 @@ class MessagingAppPresentationTest {
 
     @Test fun smsRcsLabelIsNeverRewritten() {
         assertEquals("SMS/RCS", shortChipLabel(smsShared))
+    }
+
+    // [channelUnreadCount] — the "Canali" filter chip's own unread badge (feature request).
+
+    private fun roomWithPowerLevels(
+        id: String,
+        category: ChatCategory,
+        unread: Int,
+        myPowerLevel: Int = 0,
+        sendMessageRequiredLevel: Int = 0,
+    ) = ChatRoom(
+        roomId = id, displayName = id, source = category.source,
+        lastMessage = ChatMessage(eventId = "\$$id", roomId = id, sender = "@preview:example.org", senderName = id, body = "hi", timestampMillis = 0L, mine = false),
+        unreadCount = unread, categories = setOf(category),
+        myPowerLevel = myPowerLevel, sendMessageRequiredLevel = sendMessageRequiredLevel,
+    )
+
+    @Test fun channelUnreadCountSumsOnlyChannelRoomsAcrossEveryAccount() {
+        val rooms = listOf(
+            roomWithPowerLevels("!chat", waFirst, unread = 5),
+            roomWithPowerLevels("!channel-wa", waFirst, unread = 2, sendMessageRequiredLevel = 50),
+            roomWithPowerLevels("!channel-sms", smsShared, unread = 3, sendMessageRequiredLevel = 50),
+        )
+        assertEquals(5, channelUnreadCount(rooms))
+    }
+
+    @Test fun channelUnreadCountHonoursTheManualOverride() {
+        val rooms = listOf(roomWithPowerLevels("!manual", waFirst, unread = 4))
+        assertEquals(0, channelUnreadCount(rooms))
+        assertEquals(4, channelUnreadCount(rooms, channelOverrides = mapOf("!manual" to true)))
     }
 }

@@ -71,19 +71,27 @@ private sealed interface OverlayRoute {
 
 /** DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5): the Fold chat pane's own default
  * pick — whichever room among [rooms] (narrowed to [selectedCategory], same filter the rail/list
- * pane already apply) sorts first by last activity. Deliberately `maxByOrNull { sortTimestamp }`,
+ * pane already apply — see [matchesCategorySelection], which also makes [CHANNELS_FILTER_ID] work
+ * here) sorts first by last activity. Deliberately `maxByOrNull { sortTimestamp }`,
  * not `rooms.firstOrNull()`: [rooms] itself sorts pinned rooms first (see
  * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.rooms]), which would let a stale pinned
  * chat win over a genuinely more recent one — this pane's own rule is "most recent", full stop,
  * same key [RoomMatcher.findExisting] already uses for the same reason. `null` only when there is
  * nothing to show at all (no synced rooms yet, or none left in the selected category). A plain,
- * pure function — unit-testable on its own, no Compose state involved. */
-internal fun pickDefaultRoomId(rooms: List<ChatRoom>, selectedCategory: String?): String? {
+ * pure function — unit-testable on its own, no Compose state involved.
+ *
+ * [channelOverrides] defaults to empty so every existing call site/test keeps compiling and
+ * passing unchanged; it only matters when [selectedCategory] is [CHANNELS_FILTER_ID] (the Fold
+ * rail's own "Canali" item) — without it, selecting Canali at Fold width would find zero
+ * candidates (no room's [io.github.enricof64.eri.messaggi.domain.ChatCategory.id] is ever
+ * literally `"__channels__"`) and silently break the "never empty" promise this function exists
+ * for. */
+internal fun pickDefaultRoomId(rooms: List<ChatRoom>, selectedCategory: String?, channelOverrides: Map<String, Boolean> = emptyMap()): String? {
     val notArchived = rooms.filterNot { it.archived }
     // An archived chat (request A: "non la vedo in tutte") must never become the Fold pane's own
     // silent default — that would show it right back in the main flow it was deliberately taken
     // out of, with no "Tutte"/Archivio distinction left for Enrico to even notice.
-    val candidates = if (selectedCategory == null) notArchived else notArchived.filter { room -> room.categories.any { it.id == selectedCategory } }
+    val candidates = notArchived.filter { room -> matchesCategorySelection(room, selectedCategory, channelOverrides) }
     return candidates.maxByOrNull { it.sortTimestamp }?.roomId
 }
 
@@ -144,14 +152,17 @@ fun MessaggiApp(app: MessaggiContainer) {
     // other chat while Enrico is mid-reply in this one would yank the pane out from under him and
     // discard his draft.
     var foldDefaultRoomId by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(rooms, selectedCategory) {
+    LaunchedEffect(rooms, selectedCategory, channelOverrides) {
         // `filterNot { it.archived }` here too (see [pickDefaultRoomId]'s own doc): a room
         // archived WHILE it was already the held default must drop out and trigger a re-pick,
-        // same as one that simply left the category filter.
-        val candidates = (if (selectedCategory == null) rooms else rooms.filter { room -> room.categories.any { it.id == selectedCategory } })
+        // same as one that simply left the category filter. `channelOverrides` is a dependency
+        // too now: flipping a room's manual "Sposta in Canali"/"Togli da Canali" override while
+        // "Canali" is the held Fold selection can change whether the CURRENT default room still
+        // qualifies, same as a plain category change would.
+        val candidates = rooms.filter { room -> matchesCategorySelection(room, selectedCategory, channelOverrides) }
             .filterNot { it.archived }
         if (foldDefaultRoomId == null || candidates.none { it.roomId == foldDefaultRoomId }) {
-            foldDefaultRoomId = pickDefaultRoomId(rooms, selectedCategory)
+            foldDefaultRoomId = pickDefaultRoomId(rooms, selectedCategory, channelOverrides)
         }
     }
 
@@ -348,7 +359,7 @@ private fun WideLayout(
         if (isFoldWidth) {
             FoldRail(
                 categories = categories, rooms = rooms, selected = selectedCategory, onSelect = onSelectCategory,
-                modifier = Modifier.width(84.dp).fillMaxHeight(),
+                modifier = Modifier.width(84.dp).fillMaxHeight(), channelOverrides = channelOverrides,
             )
         } else {
             CategoryList(
