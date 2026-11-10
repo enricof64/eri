@@ -42,6 +42,10 @@
     <string name="transcribe_chip">Transcribe</string>
     <string name="transcribe_unavailable">Transcription isn\'t available for chat messages yet — a planned future round.</string>
     <string name="call_cd">Call</string>
+    <string name="video_cd">Video call</string>
+    <string name="menu_cd">More options</string>
+    <string name="reply_with_eri">Reply with ERI</string>
+    <string name="reply_with_eri_unavailable">ERI-drafted replies aren\'t available yet — a planned future round.</string>
     <string name="composer_send_with_label">SEND WITH</string>
     <string name="eri_chat_summary_long">There\'s a long message here — tap for a quick summary.</string>
     <string name="recording_start">Record voice message</string>

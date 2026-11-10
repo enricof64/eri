@@ -54,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.messaggi.R
@@ -182,6 +183,10 @@ fun VideoBubble(msg: ChatMessage, onOpen: (mxcUrl: String) -> Unit) {
 fun AudioBubble(
     msg: ChatMessage, mediaFiles: MediaFileCache, controller: AudioPlaybackController, fg: Color, bubbleBg: Color,
     onTranscribeUnavailable: () -> Unit,
+    /** DESIGN.md §4 (restyle stage 5): 300dp on the Fold chat pane instead of the phone's 250dp —
+     * see [ConversationScreen]'s own `voiceBubbleWidth` doc for why this is computed once by the
+     * caller rather than read off a width class in here. */
+    width: Dp = VOICE_BUBBLE_WIDTH,
 ) {
     val mxcUrl = msg.mediaUrl
     if (mxcUrl == null) {
@@ -209,7 +214,7 @@ fun AudioBubble(
     val positionMillis = if (isThis) controller.positionMillis else 0
     val playedFraction = if (durationMillis > 0) (positionMillis.toFloat() / durationMillis).coerceIn(0f, 1f) else 0f
 
-    Column(Modifier.width(VOICE_BUBBLE_WIDTH)) {
+    Column(Modifier.width(width)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Colour-inverted play button (DESIGN.md §3): the bubble's own background becomes the
             // button's fill, and [fg] (the bubble's text colour) becomes the button's icon colour
@@ -249,7 +254,10 @@ fun AudioBubble(
     }
 }
 
-private val VOICE_BUBBLE_WIDTH = 250.dp
+/** Phone default (DESIGN.md §3) — `internal`, not `private`: [ConversationScreen] reads it
+ * directly for its own width-class-aware `voiceBubbleWidth` default (DESIGN.md §4, restyle
+ * stage 5). */
+internal val VOICE_BUBBLE_WIDTH = 250.dp
 
 /** 28 amplitude bars (DESIGN.md §3) — [waveform] is `null` while [AudioBubble] is still decoding
  * (or could not decode at all: [WaveformExtractor] returning `null` on genuine failure), in which

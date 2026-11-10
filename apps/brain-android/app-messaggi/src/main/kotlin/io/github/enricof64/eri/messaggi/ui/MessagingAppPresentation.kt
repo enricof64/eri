@@ -91,3 +91,12 @@ internal fun shortChipLabel(category: ChatCategory): String {
         else -> category.label
     }
 }
+
+/** Total unread count across [rooms] — "Tutte"'s own badge on both [AccountFilterChipsRow]
+ * (Lista's phone-width account chips) and the Fold rail's own "Tutte" item ([FoldRail],
+ * restyle stage 5) — one shared helper so the two can never drift on what "unread" means. */
+internal fun totalUnreadCount(rooms: List<ChatRoom>): Int = rooms.sumOf { it.unreadCount }
+
+/** Unread count for one [category] across [rooms] — same sharing reason as [totalUnreadCount]. */
+internal fun unreadCountFor(category: ChatCategory, rooms: List<ChatRoom>): Int =
+    rooms.filter { room -> room.categories.any { it.id == category.id } }.sumOf { it.unreadCount }

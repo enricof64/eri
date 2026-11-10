@@ -12,14 +12,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,8 +40,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -85,8 +90,12 @@ import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.LocationFetcher
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
 import io.github.enricof64.eri.messaggi.data.VoiceRecorder
+import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
+import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.ui.components.BrainOutlineIconButton
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.MessagingApp
 import io.github.enricof64.eri.ui.components.OrbStyle
@@ -195,6 +204,14 @@ fun ConversationScreen(
      * its own (it is a messaging bridge, not a dialer — `app-phone` is the calling app in this
      * family) — wired as a no-op/TODO this round, same pattern as [onEriSummaryTap]. */
     onCallClick: () -> Unit = {},
+    /** DESIGN.md §4 restyle stage 5, Fold chat pane header only: the second outlined button
+     * ("video" — same no-calling-feature honesty as [onCallClick], same no-op treatment). Unused
+     * on the phone header ([ChatHeader], which has no video button at all per DESIGN.md §3). */
+    onVideoClick: () -> Unit = {},
+    /** DESIGN.md §4 restyle stage 5, Fold chat pane header only: the third outlined button (an
+     * overflow menu) — no-op, same reasoning as [onCallClick]/[onVideoClick]. Unused on the phone
+     * header. */
+    onMenuClick: () -> Unit = {},
     /** DESIGN.md §3: the header orb — "ERI on this chat". No-op/TODO this round, same pattern as
      * [ChatListScreen]'s own header orb. */
     onEriSummaryTap: () -> Unit = {},
@@ -225,6 +242,13 @@ fun ConversationScreen(
      * `ConversationHost`'s own `remember(room.roomId)` snapshot), or this would never show at all:
      * by the time this screen's first frame renders, the room is already marked read. */
     initialUnreadCount: Int = 0,
+    /** DESIGN.md §4 restyle stage 5 — the Fold chat pane: a 72dp outlined-button header instead
+     * of [ChatHeader]'s back-arrow one (there is nothing to go "back" to — the list pane stays
+     * visible next to this one, see [MessaggiApp]'s own "never 'Seleziona una chat'" doc), a 70%
+     * bubble-width cap instead of 80% ([bubbleMaxWidth] below), and a 300dp voice bubble instead
+     * of 250dp ([VOICE_BUBBLE_WIDTH]) — `false` (the phone/plain-wide presentation,
+     * unchanged from before this stage) everywhere this isn't explicitly passed. */
+    isFoldWidth: Boolean = false,
 ) {
     val c = BrainTheme.colors
     val context = LocalContext.current
@@ -249,6 +273,7 @@ fun ConversationScreen(
     val micPermissionDeniedMessage = stringResource(R.string.mic_permission_denied)
     val locationPermissionDeniedMessage = stringResource(R.string.location_permission_denied)
     val transcribeUnavailableMessage = stringResource(R.string.transcribe_unavailable)
+    val replyWithEriUnavailableMessage = stringResource(R.string.reply_with_eri_unavailable)
     val audioController = remember { AudioPlaybackController(scope, context.applicationContext) }
     DisposableEffect(Unit) { onDispose { audioController.release() } }
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
@@ -305,11 +330,19 @@ fun ConversationScreen(
     }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        ChatHeader(
-            title = title, subtitle = headerSubtitle, avatarMxc = avatarMxc, contactPhoneCandidate = contactPhoneCandidate,
-            avatars = avatars, badge = headerBadge, onBack = onBack, onTitleClick = onTitleClick,
-            onCallClick = onCallClick, onEriSummaryTap = onEriSummaryTap,
-        )
+        if (isFoldWidth) {
+            FoldChatHeader(
+                title = title, subtitle = headerSubtitle, avatarMxc = avatarMxc, contactPhoneCandidate = contactPhoneCandidate,
+                avatars = avatars, badge = headerBadge, onTitleClick = onTitleClick,
+                onCallClick = onCallClick, onVideoClick = onVideoClick, onMenuClick = onMenuClick,
+            )
+        } else {
+            ChatHeader(
+                title = title, subtitle = headerSubtitle, avatarMxc = avatarMxc, contactPhoneCandidate = contactPhoneCandidate,
+                avatars = avatars, badge = headerBadge, onBack = onBack, onTitleClick = onTitleClick,
+                onCallClick = onCallClick, onEriSummaryTap = onEriSummaryTap,
+            )
+        }
         if (banner != null) {
             Text(
                 banner, color = c.t3, style = BrainType.meta,
@@ -331,9 +364,18 @@ fun ConversationScreen(
         }
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            // DESIGN.md §3 "Bubbles: max width 80%" — computed ONCE here (not per bubble/item):
-            // every [MessageBubble] below reads this same value, see that function's own doc.
-            val bubbleMaxWidth = maxWidth * 0.8f
+            // DESIGN.md §3 "Bubbles: max width 80%", DESIGN.md §4 (restyle stage 5) "max width
+            // 70%" on the Fold chat pane — computed ONCE here (not per bubble/item): every
+            // [MessageBubble] below reads this same value, see that function's own doc.
+            val bubbleMaxWidth = maxWidth * (if (isFoldWidth) 0.7f else 0.8f)
+            // DESIGN.md §4 (restyle stage 5): 300dp instead of the phone's 250dp
+            // ([VOICE_BUBBLE_WIDTH]) — same "computed once, read by every bubble" reasoning as
+            // [bubbleMaxWidth] just above. Still subject to [bubbleMaxWidth] itself: on a
+            // moderately-wide Fold pane 70% of the available width is narrower than 300dp, in
+            // which case [MessageBubble]'s own `widthIn(max = maxWidth)` wins and this bubble
+            // renders narrower than the full 300dp it asked for (see the PR description for the
+            // measured numbers) — never WIDER than the 70% cap either way.
+            val voiceBubbleWidth = if (isFoldWidth) 300.dp else VOICE_BUBBLE_WIDTH
             LazyColumn(
                 Modifier.fillMaxSize(), state = listState, reverseLayout = true,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
@@ -346,7 +388,7 @@ fun ConversationScreen(
                             val canEdit = editable && myUserId != null && msg.sender == myUserId &&
                                 msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
                             MessageBubble(
-                                msg, showSenderName = isGroup, maxWidth = bubbleMaxWidth, canEdit = canEdit, onStartEdit = {
+                                msg, showSenderName = isGroup, maxWidth = bubbleMaxWidth, voiceBubbleWidth = voiceBubbleWidth, canEdit = canEdit, onStartEdit = {
                                     editingMessage = msg
                                     draft = msg.body
                                 },
@@ -484,6 +526,14 @@ fun ConversationScreen(
         }
 
         val busy = sending || uploadingMedia || isRecording
+
+        // DESIGN.md §4 (restyle stage 5), Fold chat pane only — see [ReplyWithEriCard]'s own doc.
+        if (isFoldWidth) {
+            ReplyWithEriCard(
+                onClick = { mediaError = replyWithEriUnavailableMessage },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
 
         if (roomChannelLabel != null) {
             SendWithRow(
@@ -684,6 +734,83 @@ private fun ChatHeader(
     }
 }
 
+/** DESIGN.md §4 (restyle stage 5), the Fold chat pane's own header: 72dp, 42dp avatar+badge, name
+ * + mono subtitle, then OUTLINED (not filled) buttons for call/video/menu — [BrainOutlineIconButton],
+ * the same component the rest of this app family already uses for an outlined circular action
+ * (e.g. `PhoneApp`'s own header icons). No back arrow: unlike [ChatHeader], this pane has nothing
+ * to go back to — the list pane stays visible right next to it (see [MessaggiApp]'s own "never
+ * 'Seleziona una chat'" doc) — and no ERI orb either: DESIGN.md §4's own one-line spec for this
+ * header only calls out the avatar/name and the three outlined buttons, and this pane already has
+ * its own ERI entry point lower down ([ReplyWithEriCard]), so a second one up here felt like
+ * scope beyond what was actually asked, not a removal of anything that existed before (this
+ * header is new in this stage, it never had an orb to begin with). */
+@Composable
+private fun FoldChatHeader(
+    title: String,
+    subtitle: String?,
+    avatarMxc: String?,
+    contactPhoneCandidate: String?,
+    avatars: AvatarLoader?,
+    badge: MessagingApp?,
+    onTitleClick: (() -> Unit)?,
+    onCallClick: () -> Unit,
+    onVideoClick: () -> Unit,
+    onMenuClick: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(72.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (avatars != null) {
+            ChatAvatar(title, avatarMxc, contactPhoneCandidate, avatars, size = 42.dp, app = badge, badgeBorderColor = c.bg)
+        }
+        Column(Modifier.weight(1f).clickable(enabled = onTitleClick != null) { onTitleClick?.invoke() }) {
+            Text(
+                title, style = BrainType.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = c.t1,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle, style = BrainType.mono.copy(fontSize = 10.5.sp), color = c.t3,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        BrainOutlineIconButton(Icons.Rounded.Call, stringResource(R.string.call_cd), onCallClick, size = 36.dp)
+        BrainOutlineIconButton(Icons.Rounded.Videocam, stringResource(R.string.video_cd), onVideoClick, size = 36.dp)
+        BrainOutlineIconButton(Icons.Rounded.MoreVert, stringResource(R.string.menu_cd), onMenuClick, size = 36.dp)
+    }
+}
+
+/** DESIGN.md §4 (restyle stage 5), the Fold chat pane's own "ERI card": "Rispondi con ERI" — ERI
+ * drafting a reply Enrico can edit before sending is a real-feature-shaped idea, but this restyle
+ * (same rule as every other ERI card in this app — [ChatListScreen]'s and this screen's own
+ * [ChatEriSummaryCard]) makes no LLM/backend call. Deviation, noted in the PR: rather than
+ * prefilling the composer with a generic placeholder draft (the other option DESIGN.md's own
+ * handoff allowed), tapping this shows the same clear "not yet available" line
+ * [AudioBubble]'s "Trascrivi" chip already uses for the identical honesty reason — a prefilled
+ * draft is one accidental tap away from actually being SENT to a real contact, which is a much
+ * worse failure mode than a chip that visibly does nothing yet. */
+@Composable
+private fun ReplyWithEriCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    Row(
+        modifier.fillMaxWidth().clip(shape)
+            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
+            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
+        Text(stringResource(R.string.reply_with_eri), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
+    }
+}
+
 /** DESIGN.md §3 "ERI summary": lilac 8% over `s1`, lilac 22% border, same pattern as [ChatListScreen]'s
  * own ERI card — a placeholder/local-heuristic line, no LLM/API call (see [ConversationScreen]'s
  * own doc on [initialUnreadCount]). */
@@ -767,7 +894,7 @@ private fun SendWithChip(label: String, app: MessagingApp?, selected: Boolean, o
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
-    msg: ChatMessage, showSenderName: Boolean, maxWidth: Dp, canEdit: Boolean, onStartEdit: () -> Unit,
+    msg: ChatMessage, showSenderName: Boolean, maxWidth: Dp, voiceBubbleWidth: Dp = VOICE_BUBBLE_WIDTH, canEdit: Boolean, onStartEdit: () -> Unit,
     imageThumbnails: ImageThumbnailLoader, mediaFiles: MediaFileCache, audioController: AudioPlaybackController,
     onOpenImage: (String) -> Unit, onOpenVideo: (String) -> Unit,
     onOpenFile: (file: File, filename: String, mimeType: String?) -> Unit, onFileOpenFailed: () -> Unit,
@@ -807,7 +934,7 @@ private fun MessageBubble(
                 when (msg.msgtype) {
                     "m.image" -> Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
                     "m.video" -> Box(Modifier.padding(4.dp)) { VideoBubble(msg, onOpen = onOpenVideo) }
-                    "m.audio" -> AudioBubble(msg, mediaFiles, audioController, fg, bg, onTranscribeUnavailable)
+                    "m.audio" -> AudioBubble(msg, mediaFiles, audioController, fg, bg, onTranscribeUnavailable, width = voiceBubbleWidth)
                     "m.file" -> FileBubble(msg, mediaFiles, fg, onOpen = onOpenFile, onFailed = onFileOpenFailed)
                     "m.location" -> LocationBubble(msg, fg)
                     else -> Text(displayBody(msg), color = fg, style = BrainType.body)
@@ -1046,4 +1173,80 @@ private fun ConversationScreenGroupDarkPreview() {
 @Composable
 private fun ConversationScreenGroupLightPreview() {
     BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.LIGHT) { ConversationScreenPreviewContent(previewGroupMessages, "Cena di sabato") }
+}
+
+// ── Fold (DESIGN.md §4, restyle stage 5) three-pane preview: rail + list pane + chat pane, both
+// themes — [FoldRail]/[ChatListScreen] are plain composables (no `MessaggiContainer` needed), so
+// this renders them directly rather than going through [io.github.enricof64.eri.messaggi.ui.MessaggiApp]'s
+// own `WideLayout` (which needs a real app/view-model). Fictional data only, same already-vetted
+// placeholder strings this module's other previews already use (never a fresh name/number) —
+// "Alice"/"Bob"/"Team Cantina"/"Carla" from [ChatListScreen]'s own previews, "+33 6 39 98 xx xx"/
+// "+39 345 xx xx xxx" from [ComposerScreen]'s own previews. ──
+
+private val foldPreviewCategories = listOf(
+    ChatCategory("wa-fr", "+33 6 39 98 xx xx", RoomSource.WHATSAPP),
+    ChatCategory("wa-it", "+39 345 xx xx xxx", RoomSource.WHATSAPP),
+    ChatCategory("sms-rcs", "SMS/RCS", RoomSource.SMS_RCS),
+)
+
+private fun foldPreviewRoom(
+    id: String, name: String, source: RoomSource, category: ChatCategory, body: String,
+    unread: Int = 0, pinned: Boolean = false, minutesAgo: Long = 5,
+) = ChatRoom(
+    roomId = id, displayName = name, source = source,
+    lastMessage = ChatMessage(
+        eventId = "\$$id", roomId = id, sender = "@preview:example.org", senderName = name, body = body,
+        timestampMillis = System.currentTimeMillis() - minutesAgo * 60_000, mine = false, msgtype = "m.text",
+    ),
+    unreadCount = unread, categories = setOf(category), pinned = pinned,
+)
+
+private val foldPreviewRooms = listOf(
+    foldPreviewRoom("!1", "Alice", RoomSource.WHATSAPP, foldPreviewCategories[0], "Ci vediamo stasera?", unread = 2, pinned = true, minutesAgo = 4),
+    foldPreviewRoom("!2", "Bob", RoomSource.WHATSAPP, foldPreviewCategories[0], "Il codice è 48213, grazie!", unread = 1, minutesAgo = 20),
+    foldPreviewRoom("!3", "Team Cantina", RoomSource.SMS_RCS, foldPreviewCategories[2], "Vocale ricevuto", minutesAgo = 60),
+    foldPreviewRoom("!4", "Carla", RoomSource.WHATSAPP, foldPreviewCategories[0], "Foto inviata", minutesAgo = 180),
+)
+
+@Composable
+private fun FoldThreePaneContent() {
+    val c = BrainTheme.colors
+    val (thumbnails, fullImages, mediaFiles) = previewLoaders()
+    Row(Modifier.fillMaxSize().background(c.bg)) {
+        FoldRail(
+            categories = foldPreviewCategories, rooms = foldPreviewRooms, selected = null, onSelect = {},
+            modifier = Modifier.width(84.dp).fillMaxHeight(),
+        )
+        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        ChatListScreen(
+            rooms = foldPreviewRooms, categories = foldPreviewCategories, selectedCategory = null, onSelectCategory = {},
+            syncError = null, hasSyncedOnce = true, showCategoryChips = false, onOpen = {}, onSignOut = {}, onNewChat = {},
+            avatars = previewAvatarLoader(), onTogglePin = {}, isFoldWidth = true, selectedRoomId = "!1",
+            modifier = Modifier.width(400.dp).fillMaxHeight(),
+        )
+        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            ConversationScreen(
+                title = "Alice", messages = previewOneOnOneMessages, sending = false, error = null,
+                myUserId = "@enrico:example.org", editable = true, locationSupported = true, fileSupported = true,
+                uploadingMedia = false, onBack = {}, onSend = {}, onLoadOlder = {}, onEdit = { _, _ -> },
+                onSendImage = {}, onSendVideo = {}, onSendAudio = { _, _ -> }, onSendLocation = { _, _ -> }, onSendFile = {},
+                maxUploadSizeBytes = { 50L * 1024 * 1024 }, imageThumbnails = thumbnails, fullImages = fullImages, mediaFiles = mediaFiles,
+                onTitleClick = {}, avatars = previewAvatarLoader(), headerSubtitle = "WA FR · +33 6 39 98 xx xx",
+                roomChannelLabel = "WA FR", nativeSmsChannel = null, initialUnreadCount = 2, isFoldWidth = true,
+            )
+        }
+    }
+}
+
+@Preview(name = "Fold (3 pannelli) — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 700)
+@Composable
+private fun FoldThreePaneDarkPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.DARK) { FoldThreePaneContent() }
+}
+
+@Preview(name = "Fold (3 pannelli) — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 900, heightDp = 700)
+@Composable
+private fun FoldThreePaneLightPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.LIGHT) { FoldThreePaneContent() }
 }

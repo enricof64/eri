@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +62,20 @@ private sealed interface OverlayRoute {
     data class PendingCompose(val number: String, val channel: ComposerChannel.NativeSms, val wasNewNumber: Boolean) : OverlayRoute
 }
 
+/** DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5): the Fold chat pane's own default
+ * pick — whichever room among [rooms] (narrowed to [selectedCategory], same filter the rail/list
+ * pane already apply) sorts first by last activity. Deliberately `maxByOrNull { sortTimestamp }`,
+ * not `rooms.firstOrNull()`: [rooms] itself sorts pinned rooms first (see
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.rooms]), which would let a stale pinned
+ * chat win over a genuinely more recent one — this pane's own rule is "most recent", full stop,
+ * same key [RoomMatcher.findExisting] already uses for the same reason. `null` only when there is
+ * nothing to show at all (no synced rooms yet, or none left in the selected category). A plain,
+ * pure function — unit-testable on its own, no Compose state involved. */
+internal fun pickDefaultRoomId(rooms: List<ChatRoom>, selectedCategory: String?): String? {
+    val candidates = if (selectedCategory == null) rooms else rooms.filter { room -> room.categories.any { it.id == selectedCategory } }
+    return candidates.maxByOrNull { it.sortTimestamp }?.roomId
+}
+
 /** Root navigation: sign-in → chat list (+ category panel) → conversation. State-based, like the
  * other ERI apps (no Navigation library — see PhoneApp.kt / Tab for the same pattern).
  *
@@ -87,6 +102,22 @@ fun MessaggiApp(app: MessaggiContainer) {
     var openRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var overlay by remember { mutableStateOf<OverlayRoute?>(null) }
+    // DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5): the Fold chat pane's own
+    // default room, held SEPARATELY from [openRoomId] on purpose — seeding it straight into
+    // `openRoomId` would (a) leak into the narrow/cover-screen layout, which must keep showing the
+    // plain chat list until Enrico actually taps something, and (b) fight `BackHandler` below,
+    // which gates on `openRoomId` alone precisely so back always has a real list to fall back to.
+    // Re-picked only when nothing is held yet or the held room drops out of the (possibly
+    // category-filtered) list — NEVER on every `rooms` emission, or a message landing in some
+    // other chat while Enrico is mid-reply in this one would yank the pane out from under him and
+    // discard his draft.
+    var foldDefaultRoomId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(rooms, selectedCategory) {
+        val candidates = if (selectedCategory == null) rooms else rooms.filter { room -> room.categories.any { it.id == selectedCategory } }
+        if (foldDefaultRoomId == null || candidates.none { it.roomId == foldDefaultRoomId }) {
+            foldDefaultRoomId = pickDefaultRoomId(rooms, selectedCategory)
+        }
+    }
 
     // Obj 3: act on a launch intent's target only once signed in. A `room_id` is opened only
     // once it is actually present among synced rooms — never set `openRoomId` to a dangling id
@@ -152,6 +183,7 @@ fun MessaggiApp(app: MessaggiContainer) {
                         onPendingCompose = { number, channel, wasNew -> overlay = OverlayRoute.PendingCompose(number, channel, wasNew) },
                         onCloseOverlay = { overlay = null },
                         isFoldWidth = maxWidth >= FOLD_WIDTH_BREAKPOINT,
+                        foldDefaultRoomId = foldDefaultRoomId,
                     )
                 } else {
                     when {
@@ -208,25 +240,48 @@ private fun WideLayout(
     onPendingCompose: (String, ComposerChannel.NativeSms, Boolean) -> Unit,
     onCloseOverlay: () -> Unit,
     isFoldWidth: Boolean = false,
+    /** DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5) — see [MessaggiApp]'s own doc
+     * on this value. Only ever consulted at Fold width; ignored at the plain 600-840dp wide width,
+     * which keeps the [R.string.select_chat_hint] empty state exactly as it had before this
+     * stage. */
+    foldDefaultRoomId: String? = null,
 ) {
     val c = BrainTheme.colors
+    // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
+    // why that state is kept separate from this pane's auto-pick) wins when present; otherwise
+    // the chat pane falls back to [foldDefaultRoomId] so it is NEVER empty. At the plain wide
+    // width (600-840dp, not Fold) this stays `null` exactly like before this stage — that layout's
+    // detail pane still shows [R.string.select_chat_hint] until something is actually tapped.
+    val foldRoom = if (isFoldWidth) (openRoom ?: rooms.firstOrNull { it.roomId == foldDefaultRoomId }) else null
     Row(Modifier.fillMaxSize()) {
-        CategoryList(
-            categories = categories, selected = selectedCategory, onSelect = onSelectCategory,
-            modifier = Modifier.width(140.dp).fillMaxHeight(),
-        )
+        if (isFoldWidth) {
+            FoldRail(
+                categories = categories, rooms = rooms, selected = selectedCategory, onSelect = onSelectCategory,
+                modifier = Modifier.width(84.dp).fillMaxHeight(),
+            )
+        } else {
+            CategoryList(
+                categories = categories, selected = selectedCategory, onSelect = onSelectCategory,
+                modifier = Modifier.width(140.dp).fillMaxHeight(),
+            )
+        }
         Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
         ChatListScreen(
             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
             onSelectCategory = onSelectCategory, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
             showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut, onNewChat = onNewChat,
             avatars = app.avatars, onTogglePin = onTogglePin, isFoldWidth = isFoldWidth,
+            // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
+            // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
+            // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
+            // same as before this stage (foldRoom is always null there).
+            selectedRoomId = foldRoom?.roomId ?: openRoom?.roomId,
             // DESIGN.md §4: the Lista pane is 400dp on the Fold width class, 360dp otherwise
             // (the plain tablet/desktop width this same list-detail layout already covered).
             modifier = Modifier.width(if (isFoldWidth) 400.dp else 360.dp).fillMaxHeight(),
         )
         Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
-        Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             when {
                 overlay is OverlayRoute.PendingCompose -> PendingComposeHost(
                     app = app, number = overlay.number, channel = overlay.channel, wasNewNumber = overlay.wasNewNumber,
@@ -241,6 +296,21 @@ private fun WideLayout(
                     // its own width/height and centers itself instead (see its own doc).
                     isFoldWidth = isFoldWidth,
                 )
+                isFoldWidth -> {
+                    // DESIGN.md §4 "Never 'Seleziona una chat'": this branch replaces the plain
+                    // wide layout's `openRoom != null` / `else -> select_chat_hint` pair below —
+                    // at Fold width there is no empty state for this pane at all (see [foldRoom]'s
+                    // own doc just above). The only genuinely empty case left is a homeserver with
+                    // zero synced rooms, handled the same honest way as [ChatListScreen]'s own
+                    // `SyncingState`/`no_chats` pair.
+                    if (foldRoom != null) {
+                        key(foldRoom.roomId) { ConversationHost(app, foldRoom, categories, onBack = onCloseConversation, isFoldWidth = true) }
+                    } else if (!hasSyncedOnce) {
+                        CircularProgressIndicator(color = c.aqua)
+                    } else {
+                        Text(stringResource(R.string.no_chats), color = c.t3, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 openRoom != null -> {
                     // `key()` here is load-bearing, not defensive: in this wide list-detail layout
                     // this call site stays mounted continuously while Enrico clicks between chats
@@ -257,7 +327,16 @@ private fun WideLayout(
 }
 
 @Composable
-private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, categories: List<ChatCategory>, onBack: () -> Unit) {
+private fun ConversationHost(
+    app: MessaggiContainer,
+    room: ChatRoom,
+    categories: List<ChatCategory>,
+    onBack: () -> Unit,
+    /** DESIGN.md §4 restyle stage 5: the Fold chat pane's own 72dp outlined-button header,
+     * 70%-max-width bubbles and 300dp voice bubble (see [ConversationScreen]'s own doc on its
+     * `isFoldWidth` parameter) — `false` everywhere else, unchanged from before this stage. */
+    isFoldWidth: Boolean = false,
+) {
     // See ConversationViewModel's own doc: merges in the native-SMS overlay (Obj 2) for whichever
     // matchKey this room's other party resolves to — `null` when nothing phone-shaped is known
     // for it, in which case there is simply no overlay to merge.
@@ -345,6 +424,7 @@ private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, categories:
         onSelectSendChannel = { id -> selectedSendChannelId = id; app.composerPrefs.setChannelIdFor(room.roomId, id) },
         onSendNative = { channel, text -> vm.sendNative(channel, text) },
         initialUnreadCount = initialUnreadCount,
+        isFoldWidth = isFoldWidth,
     )
 }
 

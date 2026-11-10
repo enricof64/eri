@@ -136,6 +136,12 @@ fun ChatListScreen(
     /** Tap on the header's `tune` icon: Impostazioni — out of scope for this PR, a no-op by
      * default. */
     onOpenSettings: () -> Unit = {},
+    /** The Fold list pane's own selected row (DESIGN.md §4, restyle stage 5): whichever room the
+     * chat pane next to it is currently showing — explicitly tapped, or [MessaggiApp]'s own
+     * "never empty" default pick — gets an `s2` background instead of the usual `s1` card.
+     * `null` everywhere else (phone, the plain 600-840dp wide layout): there is no second pane to
+     * stay in sync with there. */
+    selectedRoomId: String? = null,
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
@@ -217,9 +223,9 @@ fun ChatListScreen(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                         )
                     }
-                    chatGroup(pinnedTitle, pinnedRooms, categories, avatars, onOpen, onTogglePin)
-                    chatGroup(chatTitle, chatRooms, categories, avatars, onOpen, onTogglePin)
-                    chatGroup(channelsTitle, channelRooms, categories, avatars, onOpen, onTogglePin)
+                    chatGroup(pinnedTitle, pinnedRooms, categories, avatars, onOpen, onTogglePin, selectedRoomId)
+                    chatGroup(chatTitle, chatRooms, categories, avatars, onOpen, onTogglePin, selectedRoomId)
+                    chatGroup(channelsTitle, channelRooms, categories, avatars, onOpen, onTogglePin, selectedRoomId)
                 }
             }
         }
@@ -321,7 +327,7 @@ private fun AccountFilterChipsRow(
     onSelect: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val totalUnread = remember(rooms) { rooms.sumOf { it.unreadCount } }
+    val totalUnread = remember(rooms) { totalUnreadCount(rooms) }
     LazyRow(
         modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -331,9 +337,7 @@ private fun AccountFilterChipsRow(
             AccountChip(stringResource(R.string.category_all), selected = selected == null, unread = totalUnread, app = null) { onSelect(null) }
         }
         items(categories, key = { it.id }) { category ->
-            val unread = remember(rooms, category.id) {
-                rooms.filter { room -> room.categories.any { it.id == category.id } }.sumOf { it.unreadCount }
-            }
+            val unread = remember(rooms, category.id) { unreadCountFor(category, rooms) }
             val app = messagingAppFor(category.source, messagingAppIndexForCategory(category, categories))
             AccountChip(shortChipLabel(category), selected == category.id, unread, app) { onSelect(category.id) }
         }
@@ -461,6 +465,7 @@ private fun LazyListScope.chatGroup(
     avatars: AvatarLoader,
     onOpen: (ChatRoom) -> Unit,
     onTogglePin: (ChatRoom) -> Unit,
+    selectedRoomId: String? = null,
 ) {
     if (rooms.isEmpty()) return
     item(key = "header-$title") {
@@ -470,6 +475,7 @@ private fun LazyListScope.chatGroup(
         ListaRow(
             room, categories, avatars,
             onClick = { onOpen(room) }, onLongPress = { onTogglePin(room) },
+            selected = room.roomId == selectedRoomId,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp),
         )
     }
@@ -487,25 +493,30 @@ private fun ListaRow(
     avatars: AvatarLoader,
     onClick: () -> Unit,
     onLongPress: () -> Unit,
+    /** The Fold list pane's own selected state (DESIGN.md §4, restyle stage 5) — `s2` background
+     * instead of the usual `s1` card. Always `false` outside the Fold list pane (see
+     * [ChatListScreen]'s own doc on [ChatListScreen]'s `selectedRoomId` parameter). */
+    selected: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
     val unread = room.unreadCount > 0
     val shape = RoundedCornerShape(Radii.tile)
+    val cardColor = if (selected) c.s2 else c.s1
     Row(
         modifier.fillMaxWidth().heightIn(min = 70.dp)
-            .clip(shape).background(c.s1).border(1.dp, c.line, shape)
+            .clip(shape).background(cardColor).border(1.dp, c.line, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongPress)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val app = messagingAppFor(room.source, messagingAppIndexFor(room, categories))
-        // The row is its own `s1` card now (see this function's doc) — the badge's own ring
+        // The row is its own `s1`/`s2` card now (see this function's doc) — the badge's own ring
         // must take that colour too (stage 1's own rule: "callers on a card/chip/sheet pass
         // their own s1/s2"), not the screen `bg` default, or it would show a visible bg-coloured
         // halo around the badge on top of the card.
-        ChatAvatar(room.displayName, room.avatarMxc, room.contactPhoneCandidate, avatars, size = 48.dp, app = app, badgeBorderColor = c.s1)
+        ChatAvatar(room.displayName, room.avatarMxc, room.contactPhoneCandidate, avatars, size = 48.dp, app = app, badgeBorderColor = cardColor)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(

@@ -3,27 +3,56 @@ package io.github.enricof64.eri.messaggi.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.messaggi.R
 import androidx.compose.ui.res.stringResource
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
+import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.ui.components.BrainBadge
+import io.github.enricof64.eri.ui.components.BrainOutlineIconButton
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 
 /**
  * The category list used both as the permanent left rail (wide/open-Fold layout) and as the
@@ -63,6 +92,102 @@ private fun CategoryRow(label: String, isSelected: Boolean, onClick: () -> Unit)
             color = if (isSelected) c.aqua else c.t2,
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
         )
+    }
+}
+
+/**
+ * The Fold (book-open, >=840dp) rail (DESIGN.md §4, restyle stage 5): 84dp wide, an orb at the
+ * top (tap -> talk to ERI, the same no-op pattern every other orb placement in this app family
+ * already uses), then "Tutte" + one 68x62dp item per [categories] (badge + short label + an
+ * unread pill — same [messagingAppFor]/[shortChipLabel]/[unreadCountFor] machinery
+ * [AccountFilterChipsRow] already uses for the phone's equivalent chip row, so the two can never
+ * show different numbers), the selected item on an `s2` background, and a `tune` icon at the
+ * bottom.
+ *
+ * This REPLACES [CategoryList] at Fold width — that rail renders each [ChatCategory.label] in
+ * full (e.g. "+33 6 39 98 xx xx", the literal "column with the numbers written out in full" this
+ * stage's own handoff flagged), where this one uses the badge + [shortChipLabel] pair instead.
+ * [CategoryList] stays exactly as it was for the 600-840dp plain-wide/tablet range this stage does
+ * not touch (DESIGN.md §4 only specifies >=840dp) — see [MessaggiApp]'s own call site.
+ *
+ * [onTune] is a no-op by default (DESIGN.md §4 literally says "tune (settings, no-op)") — this
+ * does NOT remove sign-out/Impostazioni access: both still live exactly where they did before this
+ * stage, in the list pane's own header (`tune` icon there, unchanged — see [ChatListScreen]'s own
+ * [MessaggiListHeader]), which stays mounted right next to this rail at every wide width including
+ * Fold.
+ */
+@Composable
+fun FoldRail(
+    categories: List<ChatCategory>,
+    rooms: List<ChatRoom>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Tap the orb: talk to ERI — no-op this round, same pattern as the header orb elsewhere in
+     * this app (e.g. [ChatListScreen]'s `onEriSummaryTap`). */
+    onOrbTap: () -> Unit = {},
+    /** Tap `tune`: Impostazioni — deliberately a no-op this round (see this function's own doc). */
+    onTune: () -> Unit = {},
+) {
+    val c = BrainTheme.colors
+    val orbCd = stringResource(R.string.eri_summary_cd)
+    Column(
+        modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(52.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onOrbTap)
+                .semantics { contentDescription = orbCd },
+            contentAlignment = Alignment.Center,
+        ) { EriOrb(size = 52.dp, style = OrbStyle.Nav) }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            RailItem(
+                label = stringResource(R.string.category_all), icon = Icons.Rounded.Forum, badgeColor = c.t3,
+                selected = selected == null, unread = totalUnreadCount(rooms), onClick = { onSelect(null) },
+            )
+            categories.forEach { category ->
+                val app = messagingAppFor(category.source, messagingAppIndexForCategory(category, categories))
+                RailItem(
+                    label = shortChipLabel(category), icon = app.icon, badgeColor = app.color,
+                    selected = selected == category.id, unread = unreadCountFor(category, rooms),
+                    onClick = { onSelect(category.id) },
+                )
+            }
+        }
+        BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp)
+    }
+}
+
+/** One 68x62dp item of [FoldRail]: a 26dp badge, its short label, and an unread pill at the
+ * top-right when there is anything unread — the selected item sits on an `s2` background. */
+@Composable
+private fun RailItem(label: String, icon: ImageVector, badgeColor: Color, selected: Boolean, unread: Int, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    Box(
+        Modifier.width(68.dp).height(62.dp).padding(vertical = 3.dp)
+            .clip(shape).background(if (selected) c.s2 else Color.Transparent)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { this.selected = selected },
+    ) {
+        Column(
+            Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.size(26.dp).clip(CircleShape).background(badgeColor), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            }
+            Text(
+                label, style = BrainType.mono.copy(fontSize = 9.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp).padding(top = 4.dp),
+            )
+        }
+        if (unread > 0) {
+            BrainBadge(unread, modifier = Modifier.align(Alignment.TopEnd).padding(2.dp), height = 15.dp)
+        }
     }
 }
 
