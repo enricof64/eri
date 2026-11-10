@@ -120,6 +120,35 @@ data class SendMessageResponse(@SerialName("event_id") val eventId: String)
 @Serializable
 data class MatrixError(val errcode: String? = null, val error: String? = null)
 
+/** `GET rooms/{id}/state/m.room.name` content. */
+@Serializable
+data class RoomNameContent(val name: String? = null)
+
+/** `GET rooms/{id}/joined_members` reply. */
+@Serializable
+data class JoinedMembersResponse(val joined: Map<String, JoinedMember> = emptyMap())
+
+@Serializable
+data class JoinedMember(@SerialName("display_name") val displayName: String? = null)
+
+/** `POST pushers/set` body to register (or renew) a Matrix push gateway pusher. */
+@Serializable
+data class PusherSetRequest(
+    val pushkey: String,
+    val kind: String = "http",
+    @SerialName("app_id") val appId: String,
+    @SerialName("app_display_name") val appDisplayName: String,
+    @SerialName("device_display_name") val deviceDisplayName: String,
+    val lang: String = "en",
+    val data: PusherSetData,
+    val append: Boolean = false,
+)
+
+/** `format = "event_id_only"` (SPEC: privacy — see `push/PushGatewayPayload.kt`'s doc) is what
+ * keeps message text and sender out of the payload Synapse hands the gateway. */
+@Serializable
+data class PusherSetData(val url: String, val format: String? = null)
+
 // --- small JsonObject accessors (the content maps are untyped on purpose: a
 // bridge adds fields no client should need to know the full shape of). ---
 

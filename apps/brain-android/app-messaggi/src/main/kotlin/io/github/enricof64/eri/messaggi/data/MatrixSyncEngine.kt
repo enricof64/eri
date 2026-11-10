@@ -37,7 +37,11 @@ sealed interface StartChatResult {
 /**
  * Owns the Matrix session and the continuous `/sync` long-poll loop that
  * keeps [rooms] and [messages] current while the app is in the foreground
- * (SPEC for this phase: no push, no background sync — see [start]/[stop]).
+ * (SPEC for this phase: no background sync — see [start]/[stop]). A real
+ * push notification for a message that arrives while the app is backgrounded
+ * is a separate path, registered on the homeserver itself
+ * (`push/MessaggiPushManager.kt`) and answered with two targeted REST calls,
+ * never this loop — see that module's doc.
  */
 class MatrixSyncEngine(
     private val api: MatrixApi,
