@@ -37,6 +37,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
+import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomMatcher
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
@@ -78,7 +79,11 @@ private sealed interface OverlayRoute {
  * nothing to show at all (no synced rooms yet, or none left in the selected category). A plain,
  * pure function — unit-testable on its own, no Compose state involved. */
 internal fun pickDefaultRoomId(rooms: List<ChatRoom>, selectedCategory: String?): String? {
-    val candidates = if (selectedCategory == null) rooms else rooms.filter { room -> room.categories.any { it.id == selectedCategory } }
+    val notArchived = rooms.filterNot { it.archived }
+    // An archived chat (request A: "non la vedo in tutte") must never become the Fold pane's own
+    // silent default — that would show it right back in the main flow it was deliberately taken
+    // out of, with no "Tutte"/Archivio distinction left for Enrico to even notice.
+    val candidates = if (selectedCategory == null) notArchived else notArchived.filter { room -> room.categories.any { it.id == selectedCategory } }
     return candidates.maxByOrNull { it.sortTimestamp }?.roomId
 }
 
@@ -114,6 +119,12 @@ fun MessaggiApp(app: MessaggiContainer) {
     // off the first time Enrico opened then closed a chat with the filter on — the exact class of
     // bug #216 just fixed for the list scroll position (see `chatListState`'s own comment).
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    // Request A's separate "Archivio" destination — hoisted at the SAME level as `unreadOnly`
+    // right above, for the identical reason (see its own comment): `ChatListScreen` unmounts on
+    // every chat open/close on the narrow layout, so a toggle kept inside it would silently reset
+    // to off the first time Enrico opened then closed an archived chat with Archivio open.
+    var archiveMode by rememberSaveable { mutableStateOf(false) }
+    val channelOverrides by vm.channelOverrides.collectAsStateWithLifecycle()
     var overlay by remember { mutableStateOf<OverlayRoute?>(null) }
     // Bug fix (post-v1.0.50): "leaving a chat resets the list scroll to the top". Hoisted HERE,
     // at the same level as `openRoomId`, so `ChatListScreen`'s own `LazyColumn` keeps ONE
@@ -134,7 +145,11 @@ fun MessaggiApp(app: MessaggiContainer) {
     // discard his draft.
     var foldDefaultRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(rooms, selectedCategory) {
-        val candidates = if (selectedCategory == null) rooms else rooms.filter { room -> room.categories.any { it.id == selectedCategory } }
+        // `filterNot { it.archived }` here too (see [pickDefaultRoomId]'s own doc): a room
+        // archived WHILE it was already the held default must drop out and trigger a re-pick,
+        // same as one that simply left the category filter.
+        val candidates = (if (selectedCategory == null) rooms else rooms.filter { room -> room.categories.any { it.id == selectedCategory } })
+            .filterNot { it.archived }
         if (foldDefaultRoomId == null || candidates.none { it.roomId == foldDefaultRoomId }) {
             foldDefaultRoomId = pickDefaultRoomId(rooms, selectedCategory)
         }
@@ -189,8 +204,8 @@ fun MessaggiApp(app: MessaggiContainer) {
             // overlay the same way. `openRoom != null` (not `openRoomId != null`) is itself part
             // of the dangling-id fix above: a `room_id` that never resolves must never make back
             // a no-op on the list screen either.
-            BackHandler(enabled = openRoom != null || overlay != null) {
-                if (overlay != null) overlay = null else openRoomId = null
+            BackHandler(enabled = openRoom != null || overlay != null || archiveMode) {
+                if (overlay != null) overlay = null else if (openRoom != null) openRoomId = null else archiveMode = false
             }
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 if (maxWidth >= WIDE_LAYOUT_BREAKPOINT) {
@@ -209,6 +224,14 @@ fun MessaggiApp(app: MessaggiContainer) {
                         chatListState = chatListState,
                         unreadOnly = unreadOnly,
                         onToggleUnreadOnly = { unreadOnly = !unreadOnly },
+                        channelOverrides = channelOverrides,
+                        onSetChannelOverride = vm::setChannelOverride,
+                        onToggleArchive = vm::toggleArchive,
+                        onMute = vm::muteRoom,
+                        onUnmute = vm::unmuteRoom,
+                        archiveMode = archiveMode,
+                        onOpenArchive = { archiveMode = true },
+                        onCloseArchive = { archiveMode = false },
                     )
                 } else {
                     when {
@@ -245,6 +268,14 @@ fun MessaggiApp(app: MessaggiContainer) {
                             listState = chatListState,
                             unreadOnly = unreadOnly,
                             onToggleUnreadOnly = { unreadOnly = !unreadOnly },
+                            channelOverrides = channelOverrides,
+                            onSetChannelOverride = vm::setChannelOverride,
+                            onToggleArchive = vm::toggleArchive,
+                            onMute = vm::muteRoom,
+                            onUnmute = vm::unmuteRoom,
+                            archiveMode = archiveMode,
+                            onOpenArchive = { archiveMode = true },
+                            onCloseArchive = { archiveMode = false },
                         )
                         else -> key(openRoom.roomId) { ConversationHost(app, openRoom, categories, onBack = { openRoomId = null }) }
                     }
@@ -294,6 +325,17 @@ private fun WideLayout(
      * unchanged to this layout's [ChatListScreen] call below, same pattern as [selectedCategory]. */
     unreadOnly: Boolean = false,
     onToggleUnreadOnly: () -> Unit = {},
+    /** Swipe-actions round, forwarded unchanged to this layout's [ChatListScreen] call below —
+     * see [MessaggiApp]'s own doc on [channelOverrides]/[archiveMode] for why they are hoisted
+     * there, same reasoning as [unreadOnly] right above. */
+    channelOverrides: Map<String, Boolean> = emptyMap(),
+    onSetChannelOverride: (ChatRoom, Boolean?) -> Unit = { _, _ -> },
+    onToggleArchive: (ChatRoom) -> Unit = {},
+    onMute: (ChatRoom, MuteDuration) -> Unit = { _, _ -> },
+    onUnmute: (ChatRoom) -> Unit = {},
+    archiveMode: Boolean = false,
+    onOpenArchive: () -> Unit = {},
+    onCloseArchive: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -322,6 +364,9 @@ private fun WideLayout(
             avatars = app.avatars, onTogglePin = onTogglePin, isFoldWidth = isFoldWidth,
             onOpenSettings = onOpenSettings, listState = chatListState,
             unreadOnly = unreadOnly, onToggleUnreadOnly = onToggleUnreadOnly,
+            channelOverrides = channelOverrides, onSetChannelOverride = onSetChannelOverride,
+            onToggleArchive = onToggleArchive, onMute = onMute, onUnmute = onUnmute,
+            archiveMode = archiveMode, onOpenArchive = onOpenArchive, onCloseArchive = onCloseArchive,
             // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
             // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
             // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,

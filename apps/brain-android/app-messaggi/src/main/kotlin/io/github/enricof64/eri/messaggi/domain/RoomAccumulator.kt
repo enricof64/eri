@@ -15,6 +15,8 @@ import io.github.enricof64.eri.messaggi.data.relType
 import io.github.enricof64.eri.messaggi.data.relatesToEventId
 import io.github.enricof64.eri.messaggi.data.str
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Folds `/sync` batches into a chat-list + per-room timeline. Pure and
@@ -77,6 +79,14 @@ class RoomAccumulator(
      * `/sync`, not just at some later point. */
     private val dirtyRoomIds = mutableSetOf<String>()
 
+    /** The full set of currently-muted room ids, as of the last `m.push_rules` global account-data
+     * event seen (see [applySync]) — remembered here (not just applied to [rooms] on the spot) so
+     * a room created later in the SAME batch, or in a future one, still starts out with the
+     * correct [RoomState.muted] instead of the default `false` until its own next push-rule
+     * change happens to repeat it (which, per ordinary Matrix account-data semantics, may be
+     * never — the server does not resend an unchanged `m.push_rules`). */
+    private var mutedRoomIds: Set<String> = emptySet()
+
     private class RoomState {
         var name: String? = null
         var isPortal: Boolean = false
@@ -101,6 +111,28 @@ class RoomAccumulator(
          * and a tag event's content always *replaces* the whole tag set, never merges — so this
          * is simply reset to whatever the latest event says, like every other field here. */
         var pinned: Boolean = false
+        /** From the SAME `m.tag` account-data event as [pinned] (a tag event's content always
+         * REPLACES the whole tag set — see [pinned]'s own doc, the same convention applies here):
+         * `true` iff [ARCHIVE_TAG] is one of this room's tags (feature request: "metterla in
+         * archivio"). */
+        var archived: Boolean = false
+        /** Whether a Matrix push-rule override currently silences this room (feature request:
+         * "posso silenziare la chat") — set from the GLOBAL `m.push_rules` account-data event,
+         * never a per-room one (see [applySync]'s own doc on why that event is handled
+         * differently from [pinned]/[archived] above). */
+        var muted: Boolean = false
+        /** This user's own effective power level in this room, from the latest
+         * `m.room.power_levels` state event — see [isChannelByPowerLevel]'s own doc on the
+         * fallback chain this already resolves (`users[myUserId]` -> `users_default` -> spec
+         * default `0`). `0` (the spec default) until a `power_levels` event has actually been
+         * seen for this room. */
+        var myPowerLevel: Int = 0
+        /** The power level required to send `m.room.message` here — same event, see
+         * [isChannelByPowerLevel]'s own doc on its own fallback chain
+         * (`events["m.room.message"]` -> `events_default` -> spec default `0`). Defaulting to `0`
+         * alongside [myPowerLevel] defaulting to `0` means a room this client has no
+         * `power_levels` for at all is never misclassified as a channel (`0 < 0` is `false`). */
+        var sendMessageRequiredLevel: Int = 0
         /** Bumped every time a `limited` sync resets [messages] (see [applySync]). Lets a
          * [prependHistory] call started *before* that reset detect that its page is now stale
          * (fetched for a message list this room doesn't have anymore) and drop it instead of
@@ -121,9 +153,30 @@ class RoomAccumulator(
     }
 
     fun applySync(sync: SyncResponse) {
+        // GLOBAL account data (never per-room — see `SyncResponse.accountData`'s own doc), read
+        // BEFORE the `rooms?.join ?: return` below on purpose: a quiet long-poll with nothing new
+        // in any room still needs this to run on its own (muting a room from another Matrix
+        // client changes NOTHING else about that room, so it may well not appear in `rooms.join`
+        // at all on an incremental sync — see `MatrixApi.setRoomMuteRule`'s own doc on why the
+        // actual rule is the cross-client source of truth, not a per-room event this loop would
+        // otherwise see go by).
+        sync.accountData?.events?.firstOrNull { it.type == "m.push_rules" }?.let { ev ->
+            mutedRoomIds = extractMutedRoomIds(ev.content)
+            for ((roomId, st) in rooms) {
+                val newMuted = roomId in mutedRoomIds
+                if (st.muted != newMuted) {
+                    st.muted = newMuted
+                    dirtyRoomIds += roomId
+                }
+            }
+        }
         val joined = sync.rooms?.join ?: return
         for ((roomId, jr) in joined) {
-            val st = rooms.getOrPut(roomId) { RoomState() }
+            // A brand-new RoomState starts out already reflecting the last-known mute ruleset
+            // (see [mutedRoomIds]'s own doc) — never the field's bare `false` default, which
+            // would be wrong for a room muted before this client ever saw it (a cold/full sync
+            // delivers the global `m.push_rules` event and every room in the same batch).
+            val st = rooms.getOrPut(roomId) { RoomState().also { it.muted = roomId in mutedRoomIds } }
             dirtyRoomIds += roomId
             // A `limited: true` timeline means the homeserver skipped a chunk of this room's
             // history between the previous sync and this one (a stale `since` token after the
@@ -194,7 +247,37 @@ class RoomAccumulator(
                 st.messages.removeAll { it.eventId == target }
             }
             "m.room.message" -> addOrEditMessage(roomId, st, ev)
-            "m.tag" -> st.pinned = ev.content.obj("tags")?.containsKey("m.favourite") == true
+            // A tag event's content always REPLACES the whole tag set (see RoomState.pinned's
+            // own doc) — both flags are simply reset to whatever this latest event says, exactly
+            // like `pinned` alone used to be.
+            "m.tag" -> {
+                val tags = ev.content.obj("tags")
+                st.pinned = tags?.containsKey(FAVOURITE_TAG) == true
+                st.archived = tags?.containsKey(ARCHIVE_TAG) == true
+            }
+            "m.room.power_levels" -> {
+                val usersDefault = ev.content.int("users_default") ?: 0
+                val eventsDefault = ev.content.int("events_default") ?: 0
+                st.myPowerLevel = ev.content.obj("users")?.int(myUserId) ?: usersDefault
+                st.sendMessageRequiredLevel = ev.content.obj("events")?.int("m.room.message") ?: eventsDefault
+            }
+        }
+    }
+
+    /** The current `m.push_rules` global account-data content -> every room id with an `override`
+     * rule whose own `actions` array is empty (see `MatrixApi.setRoomMuteRule`'s own doc on why
+     * that specific shape IS "muted", not any override rule in general — a different override
+     * with real `actions` set, e.g. a highlight rule, is not a mute and must not be read as one).
+     * This event always carries Enrico's FULL current ruleset (same "replaces, never merges"
+     * convention [applyEvent]'s `m.tag` case already follows for room tags), so a room id simply
+     * missing from the result really does mean "not muted", never "not known yet". */
+    private fun extractMutedRoomIds(pushRulesContent: JsonObject): Set<String> {
+        val overrides = pushRulesContent.obj("global")?.get("override") as? JsonArray ?: return emptySet()
+        return overrides.mapNotNullTo(mutableSetOf()) { element ->
+            val rule = element as? JsonObject ?: return@mapNotNullTo null
+            val ruleId = rule.str("rule_id") ?: return@mapNotNullTo null
+            val actions = rule["actions"] as? JsonArray ?: return@mapNotNullTo null
+            ruleId.takeIf { actions.isEmpty() }
         }
     }
 
@@ -431,6 +514,7 @@ class RoomAccumulator(
                 ChatRoom(
                     id, displayNameFor(id, st), st.source, st.avatarMxc, preview, st.unreadCount,
                     accountCategoriesFor(id), st.pinned, otherPartyPhoneCandidate(st),
+                    st.archived, st.muted, st.myPowerLevel, st.sendMessageRequiredLevel,
                 )
             }
             .sortedWith(compareByDescending<ChatRoom> { it.pinned }.thenByDescending { it.sortTimestamp })
@@ -541,6 +625,34 @@ class RoomAccumulator(
         }
     }
 
+    /** Optimistic local flip of [RoomState.archived] (feature request: "metterla in archivio"),
+     * same reasoning as [setPinned] right above it — applied right after the tag `PUT`/`DELETE`
+     * succeeds, instead of waiting for the echo on the next `/sync`. */
+    fun setArchived(roomId: String, archived: Boolean) {
+        rooms[roomId]?.let {
+            it.archived = archived
+            dirtyRoomIds += roomId
+        }
+    }
+
+    /** Optimistic local flip of [RoomState.muted] (feature request: "posso silenziare la chat"),
+     * same reasoning as [setPinned]/[setArchived] — the only one of the three NOT sourced from a
+     * per-room event, so there is no `applyEvent` case this mirrors; the real, cross-client truth
+     * still arrives later as the global `m.push_rules` account-data event (see [applySync]'s own
+     * doc), this just avoids a visible flicker/delay in [rooms] until that echoes back. */
+    fun setMutedLocally(roomId: String, muted: Boolean) {
+        rooms[roomId]?.let {
+            it.muted = muted
+            dirtyRoomIds += roomId
+        }
+    }
+
+    /** Every room this accumulator currently knows is muted (feature request: the timed 8h/1d/1w
+     * options) — `MatrixSyncEngine` intersects this against its own local expiry timestamps
+     * (`RoomLocalPrefs`) to decide which ones are due to be unmuted on a sync tick; see that
+     * engine's `checkExpiredMutes` doc. */
+    fun mutedRoomIds(): Set<String> = rooms.filterValues { it.muted }.keys
+
     /** Drains and returns every room touched since the last call (or since construction/[restore])
      * — see [dirtyRoomIds]'s own doc. Each call consumes the set: a room not touched again is not
      * returned a second time. */
@@ -560,7 +672,9 @@ class RoomAccumulator(
             roomId = roomId, name = st.name, isPortal = st.isPortal, isSpace = st.isSpace,
             isAccountSpace = st.isAccountSpace, bridgeBot = st.bridgeBot, loginId = st.loginId,
             source = st.source, avatarMxc = st.avatarMxc, unreadCount = st.unreadCount,
-            backfillToken = st.backfillToken, pinned = st.pinned, generation = st.generation,
+            backfillToken = st.backfillToken, pinned = st.pinned,
+            archived = st.archived, muted = st.muted, myPowerLevel = st.myPowerLevel,
+            sendMessageRequiredLevel = st.sendMessageRequiredLevel, generation = st.generation,
             members = st.members.toSet(), names = st.names.toMap(), spaceChildren = spaceChildren,
         )
         return RoomExport(snapshot, st.messages.toList())
@@ -587,6 +701,10 @@ class RoomAccumulator(
             st.unreadCount = snap.unreadCount
             st.backfillToken = snap.backfillToken
             st.pinned = snap.pinned
+            st.archived = snap.archived
+            st.muted = snap.muted
+            st.myPowerLevel = snap.myPowerLevel
+            st.sendMessageRequiredLevel = snap.sendMessageRequiredLevel
             st.generation = snap.generation
             st.members += snap.members
             st.names += snap.names
@@ -599,6 +717,12 @@ class RoomAccumulator(
                 spaceMemberships.getOrPut(childId) { mutableSetOf() } += snap.roomId
             }
         }
+        // Rebuilt from the restored rooms' own [RoomState.muted] (persisted per room, see
+        // `toExport`), not left at its freshly-constructed empty default — otherwise a room
+        // created in a later sync batch, before the NEXT `m.push_rules` change happens to repeat
+        // the ruleset, would wrongly start out unmuted even though [mutedRoomIds]'s whole point
+        // (see its own doc) is to carry that forward.
+        mutedRoomIds = rooms.filterValues { it.muted }.keys.toSet()
     }
 
     companion object {
@@ -607,6 +731,13 @@ class RoomAccumulator(
         const val SMS_RCS_LABEL = "SMS/RCS"
 
         private const val PERSONAL_FILTERING_SPACE_CHANNEL_ID = "__personal_filtering_space__"
+        /** Same tag ids `MatrixApi.setFavouriteTag`/`setArchivedTag` write — duplicated as plain
+         * string constants here rather than a shared import: this class takes no dependency on
+         * `MatrixApi` at all (class doc: "Pure and synchronous on purpose... no coroutines, no
+         * Android types"), and a Matrix tag id is a stable wire constant, not something that
+         * should route through the network-call layer just to be read back. */
+        private const val FAVOURITE_TAG = "m.favourite"
+        private const val ARCHIVE_TAG = "u.eri.archived"
         private const val UNNAMED_CHAT_LABEL = "Chat"
         private const val UNKNOWN_CONTACT_LABEL = "Contatto"
         private val BRIDGE_SUFFIX = Regex("""\s*\((WA|SMS|RCS)\)\s*$""", RegexOption.IGNORE_CASE)

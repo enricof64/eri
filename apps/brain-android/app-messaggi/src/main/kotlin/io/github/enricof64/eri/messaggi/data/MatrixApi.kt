@@ -22,6 +22,8 @@ import java.net.URLEncoder
 import java.util.UUID
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -195,11 +197,28 @@ class MatrixApi(private val client: HttpClient) {
 
     /** Sets or clears the `m.favourite` room tag (P3 feedback point 2, "pin a chat") — a plain
      * Matrix room tag (account data), so pinning is visible from any other Matrix client too, not
-     * just this app. `DELETE` on a tag that was never set is a no-op per the spec (not an error). */
-    suspend fun setFavouriteTag(homeserverUrl: String, token: String, userId: String, roomId: String, pinned: Boolean) {
+     * just this app. Thin wrapper over [setTag]; kept as its own named method since every call
+     * site already spells "favourite"/"pinned", not a tag name. */
+    suspend fun setFavouriteTag(homeserverUrl: String, token: String, userId: String, roomId: String, pinned: Boolean) =
+        setTag(homeserverUrl, token, userId, roomId, FAVOURITE_TAG, pinned)
+
+    /** Sets or clears the archive tag ("possiamo metterla in archivio"): a plain Matrix room tag,
+     * same reasoning as [setFavouriteTag] — visible from any other Matrix client, not a local-only
+     * flag. [ARCHIVE_TAG] is namespaced under `u.` (a client-defined tag), not `m.lowpriority`:
+     * that one already has a different, established meaning in other Matrix clients (sort low,
+     * still shown) and nothing here can tell whether Enrico already uses it for that elsewhere —
+     * reusing it for "hide from the list" would silently repurpose whatever it already means to
+     * him. */
+    suspend fun setArchivedTag(homeserverUrl: String, token: String, userId: String, roomId: String, archived: Boolean) =
+        setTag(homeserverUrl, token, userId, roomId, ARCHIVE_TAG, archived)
+
+    /** `PUT`/`DELETE .../user/{id}/rooms/{id}/tags/{tag}` — the one shape [setFavouriteTag] and
+     * [setArchivedTag] both are. `DELETE` on a tag that was never set is a no-op per the spec (not
+     * an error). */
+    private suspend fun setTag(homeserverUrl: String, token: String, userId: String, roomId: String, tag: String, on: Boolean) {
         val base = normalizeServerUrl(homeserverUrl)
-        val path = "$base/_matrix/client/v3/user/${encode(userId)}/rooms/${encode(roomId)}/tags/m.favourite"
-        val response = if (pinned) {
+        val path = "$base/_matrix/client/v3/user/${encode(userId)}/rooms/${encode(roomId)}/tags/${encode(tag)}"
+        val response = if (on) {
             client.put(path) {
                 header("Authorization", "Bearer $token")
                 contentType(ContentType.Application.Json)
@@ -209,6 +228,50 @@ class MatrixApi(private val client: HttpClient) {
             client.delete(path) { header("Authorization", "Bearer $token") }
         }
         if (!response.status.isSuccess()) {
+            val err = runCatching { response.body<MatrixError>() }.getOrNull()
+            throw MatrixApiException(response.status.value, err?.errcode, err?.error)
+        }
+    }
+
+    /** Mutes/unmutes a room (feature request: "posso silenziare la chat o il gruppo") via a plain
+     * Matrix push-rule override — the idiomatic mechanism (also what Element uses): an `override`
+     * rule whose own id IS the room id, matching `room_id`, with `actions: []` (deliver nothing).
+     * Synced as global account data (`m.push_rules`), so this is visible/effective from any other
+     * Matrix client too — same "not a local flag" reasoning as [setFavouriteTag]. Used for BOTH
+     * "per sempre" (the rule alone, no expiry) and the timed options (8h/1d/1w — the rule is set
+     * the same way here, and the caller is responsible for also remembering a local expiry and
+     * calling this again with [muted] = false once it passes; see `MatrixSyncEngine.setMuted`'s
+     * own doc on why Matrix push rules have no built-in expiry). `DELETE` on a rule that was never
+     * set is a no-op per the spec, same as [setTag]. */
+    suspend fun setRoomMuteRule(homeserverUrl: String, token: String, roomId: String, muted: Boolean) {
+        val base = normalizeServerUrl(homeserverUrl)
+        val path = "$base/_matrix/client/v3/pushrules/global/override/${encode(roomId)}"
+        val response = if (muted) {
+            client.put(path) {
+                header("Authorization", "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(
+                    buildJsonObject {
+                        put(
+                            "conditions",
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("kind", "event_match")
+                                        put("key", "room_id")
+                                        put("pattern", roomId)
+                                    },
+                                )
+                            },
+                        )
+                        put("actions", buildJsonArray { })
+                    },
+                )
+            }
+        } else {
+            client.delete(path) { header("Authorization", "Bearer $token") }
+        }
+        if (!response.status.isSuccess() && response.status != HttpStatusCode.NotFound) {
             val err = runCatching { response.body<MatrixError>() }.getOrNull()
             throw MatrixApiException(response.status.value, err?.errcode, err?.error)
         }
@@ -348,5 +411,10 @@ class MatrixApi(private val client: HttpClient) {
          * cache (`MessaggiLocalStore`) is what keeps that name available across a restart, since a
          * lazy-loaded resync after one no longer resends it (see `RoomAccumulator.restore`'s doc). */
         const val SYNC_FILTER = """{"room":{"state":{"lazy_load_members":true},"timeline":{"lazy_load_members":true}}}"""
+
+        const val FAVOURITE_TAG = "m.favourite"
+
+        /** See [setArchivedTag]'s own doc for why this is a client-namespaced tag, not `m.lowpriority`. */
+        const val ARCHIVE_TAG = "u.eri.archived"
     }
 }

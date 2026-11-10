@@ -328,6 +328,93 @@ class RoomAccumulatorTest {
         assertEquals(listOf("!wa:example.org", "!sms:example.org"), acc.rooms().map { it.roomId })
     }
 
+    @Test fun archiveTagArchivesAChatAndRemovingItUnarchives() {
+        // Feature request ("metterla in archivio"): the `u.eri.archived` tag, same account-data
+        // mechanism as `m.favourite` right above — see [ARCHIVE_TAG]'s own doc for why a custom
+        // tag, not `m.lowpriority`.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        assertFalse(acc.rooms().first { it.roomId == "!portal:example.org" }.archived)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_ARCHIVE_TAG))
+        assertTrue(acc.rooms().first { it.roomId == "!portal:example.org" }.archived)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_ARCHIVE_TAG_REMOVED))
+        assertFalse(acc.rooms().first { it.roomId == "!portal:example.org" }.archived)
+    }
+
+    @Test fun pinAndArchiveTagsOnTheSameTagEventBothApply() {
+        // A `m.tag` event's content always REPLACES the whole tag set (see [RoomState.pinned]'s
+        // own doc) — both flags must be read from the SAME event, not clobber each other.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PIN_AND_ARCHIVE_TAGS))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertTrue(room.pinned)
+        assertTrue(room.archived)
+    }
+
+    @Test fun powerLevelsBelowSendRequirementExposesTheChannelSignal() {
+        // Feature request: auto-detect a broadcast channel — a room where `events_default` is
+        // raised above this user's own (here absent, so `users_default`-fallback) level. Verified
+        // against the real shape read from the live homeserver (see `isChannelByPowerLevel`'s own
+        // doc); the content below uses only generic numbers, never the real room this was derived
+        // from.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_POWER_LEVELS_CHANNEL))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertEquals(0, room.myPowerLevel)
+        assertEquals(50, room.sendMessageRequiredLevel)
+    }
+
+    @Test fun ordinaryPowerLevelsNeverLooksLikeAChannel() {
+        // The discriminator's own "does not false-positive on a normal room" half: `events_default:
+        // 0` — the spec default everyone (including an absent user) already has.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_POWER_LEVELS_NORMAL))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertEquals(0, room.myPowerLevel)
+        assertEquals(0, room.sendMessageRequiredLevel)
+    }
+
+    @Test fun roomWithNoPowerLevelsEventSeenStaysAtTheSpecDefault() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertEquals(0, room.myPowerLevel)
+        assertEquals(0, room.sendMessageRequiredLevel)
+    }
+
+    @Test fun globalPushRulesMuteOverrideMutesTheMatchingRoomOnly() {
+        // Feature request ("posso silenziare la chat") — `m.push_rules` is GLOBAL account data
+        // (never per-room, unlike `m.tag`), read from the top-level `account_data` block.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WHATSAPP_AND_GMESSAGES))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MUTE_WA_ROOM))
+        assertTrue(acc.rooms().first { it.roomId == "!wa:example.org" }.muted)
+        assertFalse(acc.rooms().first { it.roomId == "!sms:example.org" }.muted)
+    }
+
+    @Test fun pushRulesRulesetAlwaysReplacesNeverMergesSoARoomMissingFromItIsUnmuted() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WHATSAPP_AND_GMESSAGES))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MUTE_WA_ROOM))
+        assertTrue(acc.rooms().first { it.roomId == "!wa:example.org" }.muted)
+        // The NEXT `m.push_rules` carries an empty override list — the full current ruleset, not
+        // a diff — so the room must come back unmuted, not stay muted because nothing "removed" it.
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PUSH_RULES_EMPTY))
+        assertFalse(acc.rooms().first { it.roomId == "!wa:example.org" }.muted)
+    }
+
+    @Test fun aRoomCreatedInTheSameBatchAsAnExistingMuteRulesetStartsOutMuted() {
+        // Covers a cold/full sync: `m.push_rules` and the room's own `m.bridge` can arrive in the
+        // SAME batch — the room must not have to wait for a LATER `m.push_rules` change to learn
+        // it is already muted (see [RoomAccumulator]'s own `mutedRoomIds` doc).
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MUTE_AND_PORTAL_SAME_BATCH))
+        assertTrue(acc.rooms().first { it.roomId == "!portal:example.org" }.muted)
+    }
+
     @Test fun contactPhoneCandidateIsExposedForAPhoneShapedOtherMember() {
         val acc = RoomAccumulator(me)
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PHONE_SHAPED_MEMBER))
@@ -817,6 +904,115 @@ class RoomAccumulatorTest {
             "!wa:example.org": {
               "account_data": { "events": [
                 {"type":"m.tag","content":{"tags":{"m.favourite":{}}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_ARCHIVE_TAG = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "account_data": { "events": [
+                {"type":"m.tag","content":{"tags":{"u.eri.archived":{}}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_ARCHIVE_TAG_REMOVED = """
+        {
+          "next_batch": "s3",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "account_data": { "events": [
+                {"type":"m.tag","content":{"tags":{}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_PIN_AND_ARCHIVE_TAGS = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "account_data": { "events": [
+                {"type":"m.tag","content":{"tags":{"m.favourite":{},"u.eri.archived":{}}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // Generic numbers only — never the real room's `power_levels` this rule was derived from
+        // (see `isChannelByPowerLevel`'s own doc). `!example-me:example.org` is absent from
+        // `users`, so its own level falls back to `users_default`.
+        val SYNC_POWER_LEVELS_CHANNEL = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.power_levels","content":{"users_default":0,"events_default":50,"users":{"@bridgebot:example.org":100}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_POWER_LEVELS_NORMAL = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.power_levels","content":{"users_default":0,"events_default":0,"users":{"@bridgebot:example.org":100}}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // `m.push_rules` is GLOBAL account data — top-level, never inside a room's own
+        // `account_data` (that's where `m.tag` lives) — see `RoomAccumulator.applySync`'s doc.
+        val SYNC_MUTE_WA_ROOM = """
+        {
+          "next_batch": "s2",
+          "account_data": { "events": [
+            {"type":"m.push_rules","content":{"global":{"override":[
+              {"rule_id":"!wa:example.org","default":false,"enabled":true,"conditions":[{"kind":"event_match","key":"room_id","pattern":"!wa:example.org"}],"actions":[]}
+            ]}}}
+          ] }
+        }
+        """.trimIndent()
+
+        val SYNC_PUSH_RULES_EMPTY = """
+        {
+          "next_batch": "s3",
+          "account_data": { "events": [
+            {"type":"m.push_rules","content":{"global":{"override":[]}}}
+          ] }
+        }
+        """.trimIndent()
+
+        val SYNC_MUTE_AND_PORTAL_SAME_BATCH = """
+        {
+          "next_batch": "s1",
+          "account_data": { "events": [
+            {"type":"m.push_rules","content":{"global":{"override":[
+              {"rule_id":"!portal:example.org","default":false,"enabled":true,"conditions":[{"kind":"event_match","key":"room_id","pattern":"!portal:example.org"}],"actions":[]}
+            ]}}}
+          ] },
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"}}}
               ] }
             }
           } }

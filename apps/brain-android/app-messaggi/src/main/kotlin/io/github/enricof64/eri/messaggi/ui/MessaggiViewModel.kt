@@ -7,10 +7,12 @@ import io.github.enricof64.eri.messaggi.data.MatrixApiException
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
+import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class LoginUi(val loading: Boolean = false, val error: String? = null)
@@ -31,6 +33,15 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
 
     private val _login = MutableStateFlow(LoginUi())
     val login: StateFlow<LoginUi> = _login.asStateFlow()
+
+    /** The "Sposta in Canali"/"Togli da Canali" manual override (feature request: "posso farlo
+     * anche a mano io stesso dai settings della chat") — roomId -> override, read once from
+     * [io.github.enricof64.eri.messaggi.data.RoomLocalPrefs] at construction (see
+     * [io.github.enricof64.eri.messaggi.data.RoomLocalPrefs.allForceChannelOverrides]'s own doc on
+     * why that scan happens exactly once) and kept in memory from then on, updated incrementally
+     * by [setChannelOverride] — never re-scanned. */
+    private val _channelOverrides = MutableStateFlow(app.roomPrefs.allForceChannelOverrides())
+    val channelOverrides: StateFlow<Map<String, Boolean>> = _channelOverrides.asStateFlow()
 
     fun signIn(homeserverUrl: String, username: String, password: String) {
         if (_login.value.loading) return
@@ -72,5 +83,29 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     /** P3 feedback point 2: long-press a chat row to pin/unpin it. */
     fun togglePin(room: ChatRoom) {
         viewModelScope.launch { app.engine.setPinned(room.roomId, !room.pinned) }
+    }
+
+    /** Swipe-actions "Archivia"/"Dearchivia" (feature request: "metterla in archivio"). */
+    fun toggleArchive(room: ChatRoom) {
+        viewModelScope.launch { app.engine.setArchived(room.roomId, !room.archived) }
+    }
+
+    /** Swipe-actions "Silenzia" (feature request: "per sempre, o per tipo 8 ore, 1 giorno, 1
+     * settimana") — see [MatrixSyncEngine.setMuted]'s own doc. */
+    fun muteRoom(room: ChatRoom, duration: MuteDuration) {
+        viewModelScope.launch { app.engine.setMuted(room.roomId, duration) }
+    }
+
+    /** Swipe-actions "Silenzia" toggle's off state — lifts whichever mute (forever or still-timed)
+     * is currently active. */
+    fun unmuteRoom(room: ChatRoom) {
+        viewModelScope.launch { app.engine.setMuted(room.roomId, null) }
+    }
+
+    /** Swipe-actions "Sposta in Canali"/"Togli da Canali" manual override — purely local, see
+     * [channelOverrides]'s own doc; `null` clears back to the automatic power-level detection. */
+    fun setChannelOverride(room: ChatRoom, override: Boolean?) {
+        app.roomPrefs.setForceChannelFor(room.roomId, override)
+        _channelOverrides.update { current -> if (override == null) current - room.roomId else current + (room.roomId to override) }
     }
 }

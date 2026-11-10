@@ -72,4 +72,32 @@ class FilterRoomsTest {
         val allRead = rooms.map { it.copy(unreadCount = 0) }
         assertEquals(emptyList(), filterRooms(allRead, selectedCategory = null, unreadOnly = true, query = ""))
     }
+
+    // Feature request: "la metto in archivio... non la vedo in tutte, ma va in una sezione
+    // archivio" — [showArchived] is a fourth, independent condition (see [filterRooms]'s own doc).
+
+    @Test fun archivedRoomsAreExcludedFromTheNormalListByDefault() {
+        val withOneArchived = rooms.map { if (it.roomId == "!1") it.copy(archived = true) else it }
+        val result = filterRooms(withOneArchived, selectedCategory = null, unreadOnly = false, query = "")
+        assertEquals(listOf("!2", "!3", "!4", "!5"), result.map { it.roomId })
+    }
+
+    @Test fun archiveDestinationShowsOnlyArchivedRooms() {
+        val withOneArchived = rooms.map { if (it.roomId == "!1") it.copy(archived = true) else it }
+        val result = filterRooms(withOneArchived, selectedCategory = null, unreadOnly = false, query = "", showArchived = true)
+        assertEquals(listOf("!1"), result.map { it.roomId })
+    }
+
+    @Test fun archiveDestinationStillCombinesWithCategoryAndSearch() {
+        val archived = rooms.map { it.copy(archived = true) }
+        val byCategory = filterRooms(archived, selectedCategory = waFirst.id, unreadOnly = false, query = "", showArchived = true)
+        assertEquals(listOf("!1", "!2"), byCategory.map { it.roomId })
+        val bySearch = filterRooms(archived, selectedCategory = null, unreadOnly = false, query = "grazie", showArchived = true)
+        assertEquals(listOf("!3"), bySearch.map { it.roomId })
+    }
+
+    @Test fun defaultListNeverLeaksAnArchivedRoomEvenWhenEveryOtherFilterWouldMatchIt() {
+        val archived = rooms.map { it.copy(archived = true) }
+        assertEquals(emptyList(), filterRooms(archived, selectedCategory = null, unreadOnly = false, query = ""))
+    }
 }

@@ -1,23 +1,31 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -29,12 +37,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,15 +57,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,10 +76,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.AvatarLoader
 import io.github.enricof64.eri.messaggi.data.MatrixApi
@@ -71,7 +92,9 @@ import io.github.enricof64.eri.messaggi.data.MatrixSession
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.messaggi.domain.isChannelByPowerLevel
 import io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage
 import io.github.enricof64.eri.shared.profile.InMemorySecretStorage
 import io.github.enricof64.eri.ui.components.BrainBadge
@@ -173,18 +196,39 @@ fun ChatListScreen(
      * scroll position. Defaults to `false`/no-op so every preview below keeps working unchanged. */
     unreadOnly: Boolean = false,
     onToggleUnreadOnly: () -> Unit = {},
+    /** Request B's manual "Sposta in Canali"/"Togli da Canali" override — see [isChannelRoom]'s
+     * own doc. Hoisted the same way [unreadOnly] is (see that parameter's own doc): this screen
+     * unmounts on every chat open/close on the narrow layout, so a `remember` kept inside it would
+     * lose a just-applied override the first time Enrico did exactly that. */
+    channelOverrides: Map<String, Boolean> = emptyMap(),
+    onSetChannelOverride: (ChatRoom, Boolean?) -> Unit = { _, _ -> },
+    /** Request A's "Archivia"/"Dearchivia" swipe action. */
+    onToggleArchive: (ChatRoom) -> Unit = {},
+    /** Request A's "Silenzia" swipe action — [onMute] for one of the four [MuteDuration] options,
+     * [onUnmute] for the toggle's off state (room already muted). */
+    onMute: (ChatRoom, MuteDuration) -> Unit = { _, _ -> },
+    onUnmute: (ChatRoom) -> Unit = {},
+    /** The separate "Archivio" destination (request A: "non la vedo in tutte, ma va in una
+     * sezione archivio") — `true` shows ONLY archived rooms (still narrowable by the search box),
+     * with a dedicated back-style header instead of [MessaggiListHeader]. Hoisted to the SAME
+     * level as [unreadOnly]/[channelOverrides] above, for the identical reason. */
+    archiveMode: Boolean = false,
+    onOpenArchive: () -> Unit = {},
+    onCloseArchive: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
-    val filtered = remember(rooms, selectedCategory, unreadOnly, query) {
-        filterRooms(rooms, selectedCategory, unreadOnly, query)
+    val filtered = remember(rooms, selectedCategory, unreadOnly, query, archiveMode) {
+        filterRooms(rooms, selectedCategory, unreadOnly, query, showArchived = archiveMode)
     }
-    val pinnedRooms = remember(filtered) { filtered.filter { it.pinned } }
-    val channelRooms = remember(filtered) { filtered.filter { isChannelRoom(it) } }
-    val chatRooms = remember(filtered) { filtered.filterNot { it.pinned || isChannelRoom(it) } }
-    // ERI card (DESIGN.md §3): only on "Tutte" with an empty search box, otherwise it would be
-    // summarising a narrower slice of chats than the one line it shows actually describes.
-    val showEriCard = selectedCategory == null && query.isBlank()
+    val groups = remember(filtered, channelOverrides) { groupRooms(filtered, channelOverrides) }
+    val pinnedRooms = groups.pinned
+    val channelRooms = groups.channels
+    val chatRooms = groups.chat
+    // ERI card (DESIGN.md §3): only on "Tutte" with an empty search box and never in the
+    // separate Archivio destination, otherwise it would be summarising a narrower slice of chats
+    // than the one line it shows actually describes (or summarising the wrong section entirely).
+    val showEriCard = selectedCategory == null && query.isBlank() && !archiveMode
     val unreadRoomCount = remember(rooms) { rooms.count { it.unreadCount > 0 } }
     // The "Non lette" chip's own count: narrowed to [selectedCategory] (so "WA IT" + the chip
     // together never show a number that belongs to a different account than the one on screen),
@@ -201,6 +245,7 @@ fun ChatListScreen(
     val pinnedTitle = stringResource(R.string.group_pinned)
     val chatTitle = stringResource(R.string.group_chat)
     val channelsTitle = stringResource(R.string.group_channels)
+    val archivedCount = remember(rooms) { rooms.count { it.archived } }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -211,8 +256,10 @@ fun ChatListScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             // Fold (DESIGN.md §4): the "Nuovo" entry point moves into the header as a pill
-            // button instead — a second one floating here too would be redundant.
-            if (!isFoldWidth) {
+            // button instead — a second one floating here too would be redundant. Also hidden in
+            // the separate Archivio destination (request A): that destination is a place to find
+            // and act on an already-archived chat, not to start a new one.
+            if (!isFoldWidth && !archiveMode) {
                 ExtendedFloatingActionButton(
                     onClick = onNewChat,
                     containerColor = c.t1, contentColor = c.bg,
@@ -224,19 +271,28 @@ fun ChatListScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().background(c.bg).padding(padding)) {
-            MessaggiListHeader(isFoldWidth, onNewChat, onEriSummaryTap, onOpenSettings, onSignOut)
+            if (archiveMode) {
+                ArchiveListHeader(onBack = onCloseArchive)
+            } else {
+                MessaggiListHeader(isFoldWidth, onNewChat, onEriSummaryTap, onOpenSettings, onSignOut, archivedCount, onOpenArchive)
+            }
             BrainSearchField(
                 value = query, onValueChange = { query = it },
                 placeholder = stringResource(R.string.search_placeholder),
                 height = if (isFoldWidth) 42.dp else 46.dp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
-            FilterChipsRow(
-                categories = categories, rooms = rooms, selected = selectedCategory, onSelectCategory = onSelectCategory,
-                showCategoryChips = showCategoryChips, unreadOnly = unreadOnly, unreadRoomCount = toggleUnreadCount,
-                onToggleUnreadOnly = onToggleUnreadOnly,
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-            )
+            // Request A: the Archivio destination is a flat, filterable-by-search list — no
+            // account chips (it already spans every account), no "Non lette" toggle (an archived
+            // chat's own unread state is secondary to just finding/unarchiving it there).
+            if (!archiveMode) {
+                FilterChipsRow(
+                    categories = categories, rooms = rooms, selected = selectedCategory, onSelectCategory = onSelectCategory,
+                    showCategoryChips = showCategoryChips, unreadOnly = unreadOnly, unreadRoomCount = toggleUnreadCount,
+                    onToggleUnreadOnly = onToggleUnreadOnly,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                )
+            }
             if (syncError != null) {
                 Text(
                     stringResource(R.string.sync_error, syncError), color = c.rose, style = BrainType.meta,
@@ -265,9 +321,10 @@ fun ChatListScreen(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                         )
                     }
-                    chatGroup(pinnedTitle, pinnedRooms, categories, avatars, onOpen, onTogglePin, selectedRoomId)
-                    chatGroup(chatTitle, chatRooms, categories, avatars, onOpen, onTogglePin, selectedRoomId)
-                    chatGroup(channelsTitle, channelRooms, categories, avatars, onOpen, onTogglePin, selectedRoomId)
+                    val rowActions = RowSwipeActions(channelOverrides, onSetChannelOverride, onToggleArchive, onMute, onUnmute)
+                    chatGroup(pinnedTitle, pinnedRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
+                    chatGroup(chatTitle, chatRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
+                    chatGroup(channelsTitle, channelRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
                 }
             }
         }
@@ -293,6 +350,11 @@ private fun MessaggiListHeader(
     onEriSummaryTap: () -> Unit,
     onOpenSettings: () -> Unit,
     onSignOut: () -> Unit,
+    /** Request A's "Archivio" destination — a `tune`-menu entry, same reasoning as
+     * [onOpenSettings]: a real door on this screen, not a 4th group buried in the main scroll
+     * (see [ChatListScreen]'s own doc on [ChatListScreen.archiveMode]). */
+    archivedCount: Int = 0,
+    onOpenArchive: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val eriSummaryCd = stringResource(R.string.eri_summary_cd)
@@ -323,6 +385,10 @@ private fun MessaggiListHeader(
             BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), { settingsMenuOpen = true }, size = 40.dp)
             DropdownMenu(expanded = settingsMenuOpen, onDismissRequest = { settingsMenuOpen = false }) {
                 DropdownMenuItem(
+                    text = { Text(stringResource(R.string.archive_destination, archivedCount)) },
+                    onClick = { settingsMenuOpen = false; onOpenArchive() },
+                )
+                DropdownMenuItem(
                     text = { Text(stringResource(R.string.open_settings)) },
                     onClick = { settingsMenuOpen = false; onOpenSettings() },
                 )
@@ -332,6 +398,25 @@ private fun MessaggiListHeader(
                 )
             }
         }
+    }
+}
+
+/** The separate Archivio destination's own header (request A: "non la vedo in tutte, ma va in
+ * una sezione archivio" — see [ChatListScreen]'s own doc on [ChatListScreen.archiveMode] for why
+ * this is a distinct destination rather than a 4th group card). Deliberately plain: a back arrow
+ * + title, no ERI orb (nothing here for it to summarise — archived chats are, by definition, the
+ * ones Enrico chose to stop seeing day to day), no `tune` menu (sign-out/settings already have a
+ * door on the normal Lista header this one replaces). */
+@Composable
+private fun ArchiveListHeader(onBack: () -> Unit) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        BrainOutlineIconButton(Icons.Rounded.ArrowBack, stringResource(R.string.back), onBack, size = 40.dp)
+        Text(stringResource(R.string.archive_title), style = BrainType.display.copy(fontSize = 22.sp), color = c.t1)
     }
 }
 
@@ -480,32 +565,81 @@ private fun ChatRoom.matchesSearch(query: String): Boolean {
 
 /** [ChatListScreen]'s own `filtered` computation, pulled out as a plain function so it is
  * unit-testable without Compose (same shape as [pickDefaultRoomId] in MessaggiApp.kt). The three
- * conditions are independent and all apply together — a room must pass EVERY one of them
+ * ORIGINAL conditions are independent and all apply together — a room must pass EVERY one of them
  * (category, unread-only, search), never just one: this is what lets "WA IT" + "Non lette"
  * narrow down to unread WA IT chats specifically, the whole point of keeping the unread toggle a
- * separate control from the account chips (see [ChatListScreen]'s own doc). */
-internal fun filterRooms(rooms: List<ChatRoom>, selectedCategory: String?, unreadOnly: Boolean, query: String): List<ChatRoom> =
+ * separate control from the account chips (see [ChatListScreen]'s own doc).
+ *
+ * [showArchived] (feature request: "la metto in archivio... non la vedo in tutte, ma va in una
+ * sezione archivio") is a fourth, ALSO independent condition, added on top rather than folded into
+ * the other three: the normal Lista screen always passes `false` (archived rooms never show
+ * there, regardless of category/unread/search), and the separate Archivio destination always
+ * passes `true` (showing ONLY archived rooms, still narrowable by the same search box) — never
+ * both or neither. Defaults to `false` so every existing call site/test keeps its old behaviour
+ * unchanged. */
+internal fun filterRooms(
+    rooms: List<ChatRoom>,
+    selectedCategory: String?,
+    unreadOnly: Boolean,
+    query: String,
+    showArchived: Boolean = false,
+): List<ChatRoom> =
     rooms.filter { room ->
-        (selectedCategory == null || room.categories.any { it.id == selectedCategory }) &&
+        room.archived == showArchived &&
+            (selectedCategory == null || room.categories.any { it.id == selectedCategory }) &&
             (!unreadOnly || room.unreadCount > 0) &&
             (query.isBlank() || room.matchesSearch(query))
     }
 
-/** DESIGN.md §3 "CANALI": WhatsApp channels/newsletters, grouped apart from 1:1/group chats so
- * they do not bury a person's messages. [io.github.enricof64.eri.messaggi.domain.RoomAccumulator]
- * does not capture any signal today that would tell a channel/newsletter portal apart from an
- * ordinary one — no field it reads off `/sync` carries that distinction, the same honest gap that
- * class already documents for WhatsApp communities — so this always returns `false`, and the
- * CANALI card never renders in practice. It is kept as its own named predicate (README: "trivial
- * read-only helper functions... if the domain model doesn't already expose them cleanly") rather
- * than hard-coded away, so a future PR that adds the real signal only has to change this one
- * function, not the grouping logic around it. */
-private fun isChannelRoom(room: ChatRoom): Boolean = false
+/** DESIGN.md §3 "CANALI": WhatsApp broadcast channels/newsletters, grouped apart from 1:1/group
+ * chats so they do not bury a person's messages. Real signal (added this round, replacing the
+ * earlier always-`false` stub — see the git history of this function for that honest gap and why
+ * it existed): a room where the current user's own effective power level is LESS than the level
+ * required to send a message there — "I am in this room but cannot post in it", which is exactly
+ * a read-only broadcast channel's defining property, and a general Matrix-native signal rather
+ * than a WhatsApp-bridge-specific heuristic (see
+ * [io.github.enricof64.eri.messaggi.domain.isChannelByPowerLevel]'s own doc for how this was
+ * derived and verified against real `power_levels` content).
+ *
+ * [overrides] is the manual "Sposta in Canali"/"Togli da Canali" override (feature request:
+ * "posso farlo anche a mano io stesso dai settings della chat") — checked FIRST and, when present
+ * for this room, wins outright over the automatic signal: Enrico himself said auto-detection alone
+ * would not be perfect, so a deliberate manual call must never be second-guessed by the power
+ * level underneath it. */
+internal fun isChannelRoom(room: ChatRoom, overrides: Map<String, Boolean> = emptyMap()): Boolean =
+    overrides[room.roomId] ?: isChannelByPowerLevel(room.myPowerLevel, room.sendMessageRequiredLevel)
 
-/** DESIGN.md §3 "Muted indicator": same honest-limit situation as [isChannelRoom] — Matrix mutes
- * a room via a push-rule override, which this app's sync loop does not read today, so there is no
- * signal here either. Kept separate, named, and always `false` for the same reason. */
-private fun isMutedRoom(room: ChatRoom): Boolean = false
+/** DESIGN.md §3 "Muted indicator": real signal now (see [ChatRoom.muted]'s own doc on where it
+ * comes from — a Matrix push-rule override, read back from `/sync`'s global account data), no
+ * longer the earlier always-`false` stub. */
+private fun isMutedRoom(room: ChatRoom): Boolean = room.muted
+
+/** The three mutually-exclusive groups [ChatListScreen] lays out (Fissate/Chat/Canali) — pulled
+ * out as its own pure function so the exclusivity is unit-testable on its own and, more
+ * importantly, GUARANTEED: before this function existed, [ChatListScreen] computed
+ * `pinnedRooms = filtered.filter { it.pinned }` and `channelRooms = filtered.filter { isChannelRoom(it) }`
+ * independently, so a room that was BOTH pinned AND a channel would show up in both groups —
+ * harmless while [isChannelRoom] was a stub that always returned `false`, but a real crash
+ * (`LazyColumn` throws on a duplicate `item` key — see [chatGroup]'s own `key` lambda) the moment
+ * it stopped being one, which this round makes it. Pinned wins over channel (same precedence the
+ * pre-existing code already implied): a pinned broadcast channel is still something Enrico chose
+ * to keep at the top, not something to bury in Canali just because it happens to also be
+ * read-only for him. */
+internal data class RoomGroups(val pinned: List<ChatRoom>, val chat: List<ChatRoom>, val channels: List<ChatRoom>)
+
+internal fun groupRooms(rooms: List<ChatRoom>, channelOverrides: Map<String, Boolean> = emptyMap()): RoomGroups {
+    val pinned = mutableListOf<ChatRoom>()
+    val channels = mutableListOf<ChatRoom>()
+    val chat = mutableListOf<ChatRoom>()
+    for (room in rooms) {
+        when {
+            room.pinned -> pinned += room
+            isChannelRoom(room, channelOverrides) -> channels += room
+            else -> chat += room
+        }
+    }
+    return RoomGroups(pinned, chat, channels)
+}
 
 /** DESIGN.md §3: the preview's leading kind-icon. `null` (no icon) for anything else — including
  * every media type other than a photo or a voice note, which DESIGN.md does not call out one for. */
@@ -563,6 +697,7 @@ private fun LazyListScope.chatGroup(
     avatars: AvatarLoader,
     onOpen: (ChatRoom) -> Unit,
     onTogglePin: (ChatRoom) -> Unit,
+    rowActions: RowSwipeActions,
     selectedRoomId: String? = null,
 ) {
     if (rooms.isEmpty()) return
@@ -570,12 +705,203 @@ private fun LazyListScope.chatGroup(
         Overline(title, Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
     }
     itemsIndexed(rooms, key = { _, room -> "row-${room.roomId}" }) { _, room ->
-        ListaRow(
-            room, categories, avatars,
-            onClick = { onOpen(room) }, onLongPress = { onTogglePin(room) },
+        SwipeableListaRow(
+            room = room, categories = categories, avatars = avatars,
+            onOpen = onOpen, onTogglePin = onTogglePin, rowActions = rowActions,
             selected = room.roomId == selectedRoomId,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp),
         )
+    }
+}
+
+/** Bundles every swipe-action callback [chatGroup]'s rows need, so it (and [itemsIndexed] inside
+ * it) takes one parameter instead of five — see [ChatListScreen]'s own doc on
+ * [ChatListScreen.channelOverrides]/`onSetChannelOverride`/`onToggleArchive`/`onMute`/`onUnmute`
+ * for what each one means. */
+private data class RowSwipeActions(
+    val channelOverrides: Map<String, Boolean>,
+    val onSetChannelOverride: (ChatRoom, Boolean?) -> Unit,
+    val onToggleArchive: (ChatRoom) -> Unit,
+    val onMute: (ChatRoom, MuteDuration) -> Unit,
+    val onUnmute: (ChatRoom) -> Unit,
+)
+
+/** Which manual override to APPLY next for [room], given a tap on "Sposta in Canali"/"Togli da
+ * Canali" (request B: "posso farlo anche a mano"). A pure function so this is unit-testable with
+ * made-up levels/overrides, no gesture/Compose state involved: the next override is simply the
+ * OPPOSITE of [room]'s current (possibly already-overridden) classification — EXCEPT that if that
+ * opposite happens to already match what the automatic power-level signal alone would say, the
+ * override clears back to `null` instead of persisting a redundant local flag ("only meaningfully
+ * different from the auto-detected state", per the feature request). */
+internal fun nextChannelOverride(room: ChatRoom, overrides: Map<String, Boolean>): Boolean? {
+    val next = !isChannelRoom(room, overrides)
+    val auto = isChannelByPowerLevel(room.myPowerLevel, room.sendMessageRequiredLevel)
+    return if (next == auto) null else next
+}
+
+/** Holds [SwipeActionsRow]'s own open/closed horizontal offset — NOT exclusive across rows (see
+ * [SwipeActionsRow]'s own doc on why). */
+@Stable
+private class SwipeRevealState {
+    val offsetX = Animatable(0f)
+    var maxOffsetPx = 0f
+    val isOpen: Boolean get() = offsetX.value < -0.5f
+    suspend fun close() = offsetX.animateTo(0f, tween(SWIPE_ANIMATION_MS))
+}
+
+@Composable
+private fun rememberSwipeRevealState(): SwipeRevealState = remember { SwipeRevealState() }
+
+private const val SWIPE_ANIMATION_MS = 180
+
+/**
+ * [ChatListScreen]'s own `ListaRow` + the swipe-left-to-reveal actions behind it (feature request
+ * A: "se scrollo verso sinistra la chat, posso accedere ai settings della chat stessa"), shared
+ * with request B's manual "Canali" override.
+ *
+ * A hand-rolled horizontal drag ([Modifier.draggable], not Material3's `SwipeToDismissBox`): that
+ * API (see `TaskRowItem` in app-tasks / `Lists.kt` in app-phone for this app family's own uses of
+ * it) is shaped for ONE action per swipe direction that fires and the row either stays or is
+ * gone — not a ROW of several buttons staying revealed behind the card while swiped, which is
+ * what three independent actions (Archivia/Silenzia/Canali) need here; forcing that shape into
+ * `SwipeToDismissBox`'s `confirmValueChange` (which snaps back immediately, see `TaskRowItem`'s
+ * own `state` — exactly the opposite of "stay open") would have fought the API more than this
+ * plain drag does.
+ *
+ * Each row owns its own [SwipeRevealState] — NOT a single shared "only one open at a time"
+ * controller. A reasonable simplification (not the full WhatsApp-style behaviour) for a
+ * single-user app whose list is never more than a few dozen rows deep; the row's own tap handler
+ * still closes ITSELF first on a tap while open, rather than opening the room underneath a still-
+ * revealed tray, which is the behaviour that actually matters here.
+ */
+@Composable
+private fun SwipeableListaRow(
+    room: ChatRoom,
+    categories: List<ChatCategory>,
+    avatars: AvatarLoader,
+    onOpen: (ChatRoom) -> Unit,
+    onTogglePin: (ChatRoom) -> Unit,
+    rowActions: RowSwipeActions,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val swipe = rememberSwipeRevealState()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val actionsWidth = SWIPE_ACTION_WIDTH * 3
+    swipe.maxOffsetPx = with(density) { -actionsWidth.toPx() }
+    val isChannel = isChannelRoom(room, rowActions.channelOverrides)
+    Box(modifier.fillMaxWidth()) {
+        Row(
+            Modifier.matchParentSize().clip(RoundedCornerShape(Radii.tile)),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            SwipeActionButton(
+                icon = if (room.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                label = stringResource(if (room.archived) R.string.action_unarchive else R.string.action_archive),
+                width = SWIPE_ACTION_WIDTH,
+                onClick = { scope.launch { swipe.close() }; rowActions.onToggleArchive(room) },
+            )
+            if (room.muted) {
+                SwipeActionButton(
+                    icon = Icons.Rounded.NotificationsActive,
+                    label = stringResource(R.string.action_unmute),
+                    width = SWIPE_ACTION_WIDTH,
+                    onClick = { scope.launch { swipe.close() }; rowActions.onUnmute(room) },
+                )
+            } else {
+                var durationMenuOpen by remember { mutableStateOf(false) }
+                Box(Modifier.fillMaxHeight()) {
+                    SwipeActionButton(
+                        icon = Icons.Rounded.NotificationsOff,
+                        label = stringResource(R.string.action_mute),
+                        width = SWIPE_ACTION_WIDTH,
+                        onClick = { durationMenuOpen = true },
+                    )
+                    MuteDurationMenu(
+                        expanded = durationMenuOpen,
+                        onDismiss = { durationMenuOpen = false },
+                        onSelect = { duration -> durationMenuOpen = false; scope.launch { swipe.close() }; rowActions.onMute(room, duration) },
+                    )
+                }
+            }
+            SwipeActionButton(
+                icon = Icons.Rounded.Campaign,
+                label = stringResource(if (isChannel) R.string.action_remove_from_channels else R.string.action_move_to_channels),
+                width = SWIPE_ACTION_WIDTH,
+                onClick = {
+                    scope.launch { swipe.close() }
+                    rowActions.onSetChannelOverride(room, nextChannelOverride(room, rowActions.channelOverrides))
+                },
+            )
+        }
+        Box(
+            Modifier.offset { IntOffset(swipe.offsetX.value.roundToInt(), 0) }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        scope.launch { swipe.offsetX.snapTo((swipe.offsetX.value + delta).coerceIn(swipe.maxOffsetPx, 0f)) }
+                    },
+                    onDragStopped = { velocity ->
+                        scope.launch {
+                            val shouldOpen = swipe.offsetX.value < swipe.maxOffsetPx / 2 || velocity < -VELOCITY_OPEN_THRESHOLD
+                            swipe.offsetX.animateTo(if (shouldOpen) swipe.maxOffsetPx else 0f, tween(SWIPE_ANIMATION_MS))
+                        }
+                    },
+                ),
+        ) {
+            ListaRow(
+                room, categories, avatars,
+                // A tap while the tray is open closes it instead of opening the room underneath —
+                // see this composable's own doc on why that matters more than a shared
+                // "only one open at a time" controller across rows.
+                onClick = { if (swipe.isOpen) scope.launch { swipe.close() } else onOpen(room) },
+                onLongPress = { onTogglePin(room) },
+                selected = selected,
+            )
+        }
+    }
+}
+
+private val SWIPE_ACTION_WIDTH = 72.dp
+private const val VELOCITY_OPEN_THRESHOLD = 800f
+
+/** One button of the swipe-reveal tray — neutral/monochrome (icon + label both `c.t2`/`c.t1`),
+ * never rose: archiving/muting/re-categorising are view-organisation actions, not destructive
+ * ones, so they stay out of the rose-for-destructive convention the rest of this design language
+ * reserves for an actual delete (see the restyle's own "colour only from the orb, badges, and
+ * rose for destructive" rule). */
+@Composable
+private fun SwipeActionButton(icon: ImageVector, label: String, width: Dp, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    Column(
+        Modifier.width(width).fillMaxHeight().background(c.s2)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = c.t1, modifier = Modifier.size(20.dp))
+        Text(
+            label, style = BrainType.meta.copy(fontSize = 10.sp), color = c.t2,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/** The "Silenzia" duration picker (feature request: "per sempre, o per tipo 8 ore, 1 giorno, 1
+ * settimana") — a plain `DropdownMenu` anchored on the action button, same reusable pattern
+ * [MessaggiListHeader]'s own `tune` menu already uses, rather than a new sheet/dialog shape.
+ * Order: forever first (the one Enrico said first — "per sempre, o..."), then shortest to longest
+ * timed option, matching his own phrasing order ("8 ore, 1 giorno, 1 settimana"). */
+@Composable
+private fun MuteDurationMenu(expanded: Boolean, onDismiss: () -> Unit, onSelect: (MuteDuration) -> Unit) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.mute_forever)) }, onClick = { onSelect(MuteDuration.FOREVER) })
+        DropdownMenuItem(text = { Text(stringResource(R.string.mute_8h)) }, onClick = { onSelect(MuteDuration.HOURS_8) })
+        DropdownMenuItem(text = { Text(stringResource(R.string.mute_1d)) }, onClick = { onSelect(MuteDuration.DAY_1) })
+        DropdownMenuItem(text = { Text(stringResource(R.string.mute_1w)) }, onClick = { onSelect(MuteDuration.WEEK_1) })
     }
 }
 

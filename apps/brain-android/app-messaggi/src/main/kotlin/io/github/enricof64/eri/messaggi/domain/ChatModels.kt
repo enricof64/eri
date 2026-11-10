@@ -131,10 +131,70 @@ data class ChatRoom(
      * hidden behind a LID with no number anywhere in sight (see
      * [RoomAccumulator.otherPartyPhoneCandidate]'s doc) — the UI then does nothing, never guesses. */
     val contactPhoneCandidate: String? = null,
+    /** From the `u.eri.archived` room tag (feature request: "metterla in archivio") — same account-
+     * data mechanism as [pinned], see [RoomAccumulator]'s own doc on why a custom tag, not
+     * `m.lowpriority`. A room never shows in the normal Fissate/Chat/Canali groups while this is
+     * `true`; only the separate Archivio destination (see `ChatListScreen`'s own doc) does. */
+    val archived: Boolean = false,
+    /** Whether a Matrix push-rule override currently silences this room (feature request:
+     * "posso silenziare la chat") — the actual, server-side, cross-client truth (see
+     * [RoomAccumulator]'s own doc on where this is read from `/sync`'s global account data), not
+     * a local-only flag. Covers BOTH "per sempre" and an active timed mute; the timed options'
+     * own expiry is a local-only detail the UI/engine track separately (see
+     * `RoomLocalPrefs.muteExpiryAtFor`'s doc) — this field alone cannot distinguish the two, which
+     * is fine: the row only ever needs to know "silenced right now or not". */
+    val muted: Boolean = false,
+    /** This room's `m.room.power_levels` content, resolved for THIS user (`users[myUserId]`,
+     * falling back to `users_default`, falling back to the Matrix spec default of `0` if the
+     * whole state event is missing — see [isChannelByPowerLevel]'s own doc). `0` (the universal
+     * default) for a room whose `power_levels` this client has not seen yet. */
+    val myPowerLevel: Int = 0,
+    /** The power level required to send `m.room.message` in this room: `events["m.room.message"]`
+     * if the event sets one, else `events_default`, else the spec default `0` — same fallback
+     * chain as [myPowerLevel]. See [isChannelByPowerLevel]'s own doc. */
+    val sendMessageRequiredLevel: Int = 0,
 ) {
     /** Sort key for the unified chronological list: rooms with no message yet sink to the bottom. */
     val sortTimestamp: Long get() = lastMessage?.timestampMillis ?: 0L
 }
+
+/**
+ * The general, Matrix-native broadcast/channel signal (feature request: auto-detect a WhatsApp
+ * broadcast channel like a subscribed newsletter, and route it into "Canali" instead of burying
+ * it among normal chats): true when the current user's own effective power level in a room is
+ * LESS than the level required to send a message there — "I am in this room but cannot post in
+ * it", exactly a read-only broadcast channel's defining property. Not a WhatsApp-bridge-specific
+ * heuristic: any room shaped this way (a moderated space, a future non-WhatsApp broadcast room,
+ * ...) is caught the same way, with no per-bridge special-casing. Verified against real
+ * `power_levels` content read from the live homeserver: a genuine broadcast channel sets
+ * `events_default` above the (absent, so default `0`) level this user has there; two ordinary
+ * rooms compared alongside it (a multi-person group, a 1:1) both set `events_default: 0`, so
+ * everyone — including a user with no explicit entry — can post, and neither false-positives.
+ *
+ * A pure function over the two already-resolved ints (see [ChatRoom.myPowerLevel]/
+ * [ChatRoom.sendMessageRequiredLevel]) rather than raw JSON, so it is trivial to unit-test with
+ * made-up levels, no `power_levels` event shape involved.
+ */
+fun isChannelByPowerLevel(myPowerLevel: Int, sendMessageRequiredLevel: Int): Boolean =
+    myPowerLevel < sendMessageRequiredLevel
+
+/** The "Silenzia" duration options (feature request: "per sempre, o per tipo 8 ore, 1 giorno,
+ * 1 settimana"). [FOREVER] sets the Matrix push-rule override with no local expiry tracked at
+ * all (see `MatrixApi.setRoomMuteRule`'s doc); the other three ALSO set that same rule (so
+ * notifications are actually silenced for the window, not just hidden in this app's own UI), but
+ * additionally remember a local wake-up timestamp — see [muteExpiryAtMillis]. */
+enum class MuteDuration(val millis: Long?) {
+    FOREVER(null),
+    HOURS_8(8 * 60 * 60 * 1000L),
+    DAY_1(24 * 60 * 60 * 1000L),
+    WEEK_1(7 * 24 * 60 * 60 * 1000L),
+}
+
+/** The absolute wake-up instant for a timed mute started at [nowMillis], or `null` for
+ * [MuteDuration.FOREVER] (nothing to schedule — see that case's own doc). A pure function so the
+ * 8h/1d/1w arithmetic is unit-testable without a clock/Android dependency. */
+fun muteExpiryAtMillis(duration: MuteDuration, nowMillis: Long): Long? =
+    duration.millis?.let { nowMillis + it }
 
 /** The persistable shape of [RoomAccumulator]'s internal `RoomState` — everything EXCEPT its
  * message list (that travels separately in [RoomExport.messages], one row per message, so an
@@ -165,6 +225,14 @@ data class RoomSnapshot(
     val unreadCount: Int = 0,
     val backfillToken: String? = null,
     val pinned: Boolean = false,
+    /** Mirrors [ChatRoom.archived] (the `u.eri.archived` tag) — added together with [muted]/
+     * [myPowerLevel]/[sendMessageRequiredLevel] below; `BrainJson`'s `coerceInputValues` means a
+     * row written by an older APK (before this field existed) just decodes it at this default
+     * (`false`/`0`), same as any other field added here, never a crash or a migration. */
+    val archived: Boolean = false,
+    val muted: Boolean = false,
+    val myPowerLevel: Int = 0,
+    val sendMessageRequiredLevel: Int = 0,
     val generation: Int = 0,
     val members: Set<String> = emptySet(),
     val names: Map<String, String> = emptyMap(),

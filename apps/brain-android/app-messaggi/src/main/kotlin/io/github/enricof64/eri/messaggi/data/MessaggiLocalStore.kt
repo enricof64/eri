@@ -131,7 +131,14 @@ class MessaggiDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
 
     private companion object {
         const val DB_NAME = "messaggi.db"
-        const val DB_VERSION = 1
+        // Bumped to 2 (swipe-actions round): `RoomSnapshot` gained `archived`/`muted`/
+        // `myPowerLevel`/`sendMessageRequiredLevel`, all derived from state/account-data events
+        // Matrix only RESENDS on change (`m.tag`, `m.room.power_levels`, `m.push_rules`) — a row
+        // cached under version 1 would otherwise decode with every one of those at its default
+        // (never archived, never a channel, never muted) and stay wrong until that room's state
+        // happened to change again, which could be never. `onUpgrade`'s own doc already says to
+        // just wipe and let the next full `/sync` repopulate everything correctly — see there.
+        const val DB_VERSION = 2
         const val KEY_USER_ID = "user_id"
         const val KEY_NEXT_BATCH = "next_batch"
     }

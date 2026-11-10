@@ -4,7 +4,9 @@ import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.MessagingAccount
+import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
+import io.github.enricof64.eri.messaggi.domain.muteExpiryAtMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +63,12 @@ class MatrixSyncEngine(
      * wires in the real one. `null` degrades gracefully to the pre-persistence behaviour (always a
      * full sync on a cold accumulator, nothing written to disk), never a crash. */
     private val localStore: MessaggiLocalStore? = null,
+    /** Device-local per-room metadata (the "Canali" manual override, a timed mute's own expiry —
+     * see [RoomLocalPrefs]'s own doc). Same `null`-by-default reasoning as [localStore]/
+     * [resolveContact]: no Android context needed in a plain unit test; `MessaggiContainer` wires
+     * in the real one. `null` degrades [setMuted]'s timed options to the push-rule alone, with no
+     * local expiry remembered — effectively "per sempre" until manually unmuted — never a crash. */
+    private val roomPrefs: RoomLocalPrefs? = null,
 ) {
     private var loop: Job? = null
 
@@ -137,8 +145,11 @@ class MatrixSyncEngine(
         if (account != null && token != null) runCatching { api.logout(account.homeserverUrl, token) }
         session.clear()
         // A signed-out device must not keep another session's cached message content around —
-        // see MessaggiDatabase.clear's doc.
+        // see MessaggiDatabase.clear's doc. Same for the per-room local-only facts in [roomPrefs]
+        // (a stale "Canali" override or mute-expiry timestamp surviving into someone else's
+        // session on a shared device).
         withContext(Dispatchers.IO) { localStore?.clear() }
+        roomPrefs?.clear()
         accumulator = null
         currentSince = null
         _rooms.value = emptyList()
@@ -233,6 +244,14 @@ class MatrixSyncEngine(
                     persist(acc, sync.nextBatch)
                     _syncError.value = null
                     _hasSyncedOnce.value = true
+                    // Timed mute expiry (8h/1d/1w — feature request, see MuteDuration's own doc):
+                    // checked on every live sync tick, i.e. only while the app is in the
+                    // foreground (class doc: "no background sync" is this engine's own stated
+                    // design, not new for this feature) — an honest, stated simplification: a
+                    // mute set for 8h while the app then stays killed/backgrounded for days keeps
+                    // silencing push notifications past that window until it is next opened, see
+                    // [checkExpiredMutes]'s own doc.
+                    checkExpiredMutes()
                 } catch (e: CancellationException) {
                     // Normal lifecycle teardown (app backgrounded, scope torn down by onStop/a
                     // config change) — not a sync problem, so it must never reach _syncError.
@@ -381,6 +400,60 @@ class MatrixSyncEngine(
             _rooms.value = acc.rooms()
         }
         currentSince?.let { persist(acc, it) }
+    }
+
+    /** Archives/unarchives a chat (feature request: "metterla in archivio") via the `u.eri.archived`
+     * room tag — same shape as [setPinned] right above it, see [MatrixApi.setArchivedTag]'s doc. */
+    suspend fun setArchived(roomId: String, archived: Boolean) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        val acc = accumulator ?: return
+        api.setArchivedTag(account.homeserverUrl, token, account.userId, roomId, archived)
+        synchronized(accLock) {
+            acc.setArchived(roomId, archived)
+            _rooms.value = acc.rooms()
+        }
+        currentSince?.let { persist(acc, it) }
+    }
+
+    /** Mutes/unmutes a chat (feature request: "posso silenziare la chat... per sempre, o per tipo
+     * 8 ore, 1 giorno, 1 settimana") via the Matrix push-rule override (see
+     * [MatrixApi.setRoomMuteRule]'s doc). [duration] `null` unmutes outright (also clearing any
+     * pending timed expiry); otherwise the rule is always set the same way, and — only for a
+     * duration whose [MuteDuration.millis] is non-null (not [MuteDuration.FOREVER]) — a local
+     * wake-up timestamp is ALSO remembered in [roomPrefs], consumed later by
+     * [checkExpiredMutes]. */
+    suspend fun setMuted(roomId: String, duration: MuteDuration?) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        val acc = accumulator ?: return
+        val muted = duration != null
+        api.setRoomMuteRule(account.homeserverUrl, token, roomId, muted)
+        synchronized(accLock) {
+            acc.setMutedLocally(roomId, muted)
+            _rooms.value = acc.rooms()
+        }
+        currentSince?.let { persist(acc, it) }
+        val expiryAt = duration?.let { muteExpiryAtMillis(it, System.currentTimeMillis()) }
+        roomPrefs?.setMuteExpiryAtFor(roomId, expiryAt)
+    }
+
+    /** Lifts every timed mute (8h/1d/1w) whose [RoomLocalPrefs] expiry has passed — see
+     * [setMuted]'s own doc on what gets remembered there, and this class's own doc / [setMuted]'s
+     * own call site in [start] for the honest "foreground-only" limitation: this only ever runs
+     * on a live sync tick, so a mute that should have lifted while the app was killed/backgrounded
+     * stays in effect (push notifications stay suppressed) until the app is next opened and
+     * completes a sync. A no-op without [roomPrefs] (tests, or a caller that never wired one in)
+     * or with nothing currently due. */
+    private suspend fun checkExpiredMutes() {
+        val prefs = roomPrefs ?: return
+        val acc = accumulator ?: return
+        val now = System.currentTimeMillis()
+        val mutedNow = synchronized(accLock) { acc.mutedRoomIds() }
+        val due = prefs.allMuteExpiries().filterKeys { it in mutedNow }.filterValues { it <= now }
+        for (roomId in due.keys) {
+            setMuted(roomId, null)
+        }
     }
 
     /** Sends a bridge bot command to start a new chat (P3 punch list point 2) — plain text in the

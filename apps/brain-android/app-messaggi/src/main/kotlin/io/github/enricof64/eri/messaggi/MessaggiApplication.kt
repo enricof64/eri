@@ -16,6 +16,7 @@ import io.github.enricof64.eri.messaggi.data.MessaggiDatabase
 import io.github.enricof64.eri.messaggi.data.MessaggiLocalStore
 import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.PendingSmsStore
+import io.github.enricof64.eri.messaggi.data.RoomLocalPrefs
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.push.MessaggiNotificationChannel
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
@@ -46,7 +47,10 @@ class MessaggiContainer(context: Context) {
     /** Persistenza locale (cache di stanze + messaggi): mostra la cronologia subito all'avvio,
      * poi sincronizza in background — vedi `MatrixSyncEngine.start`/`MessaggiLocalStore`. */
     val localStore = MessaggiLocalStore(MessaggiDatabase(context))
-    val engine = MatrixSyncEngine(api, session, scope, resolveContact = contactResolver::nameFor, localStore = localStore)
+    /** Swipe-actions round: the "Canali" manual override and a timed mute's own expiry — see
+     * [RoomLocalPrefs]'s own doc on why these are local-only, never in [localStore]. */
+    val roomPrefs = RoomLocalPrefs(context)
+    val engine = MatrixSyncEngine(api, session, scope, resolveContact = contactResolver::nameFor, localStore = localStore, roomPrefs = roomPrefs)
     val avatars = AvatarLoader(api, session)
     val imageThumbnails = ImageThumbnailLoader(api, session)
     val fullImages = FullImageLoader(api, session)

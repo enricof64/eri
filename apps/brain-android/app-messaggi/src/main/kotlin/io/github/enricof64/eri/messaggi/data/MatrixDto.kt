@@ -36,11 +36,17 @@ data class LoginResponse(
     @SerialName("home_server") val homeServer: String? = null,
 )
 
-/** A `GET /sync` reply. `rooms` is null on an empty/initial reply with nothing joined yet. */
+/** A `GET /sync` reply. `rooms` is null on an empty/initial reply with nothing joined yet.
+ * [accountData] is the GLOBAL (not per-room) account data block — only `m.push_rules` is read
+ * from it today (see `RoomAccumulator.applySync`'s own doc: the room-level mute override this
+ * app sets lands here, never inside a `rooms.join.*.account_data` entry like `m.tag` does), and
+ * only present at all when something in it changed since the last `/sync` (ordinary Matrix
+ * account-data semantics — the server does not resend it unchanged). */
 @Serializable
 data class SyncResponse(
     @SerialName("next_batch") val nextBatch: String,
     val rooms: SyncRooms? = null,
+    @SerialName("account_data") val accountData: EventChunk? = null,
 )
 
 // `rooms.invite` is read by nobody here on purpose: double-puppeting joins a bridge-created DM
