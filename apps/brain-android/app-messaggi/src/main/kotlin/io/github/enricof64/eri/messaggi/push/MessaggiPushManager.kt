@@ -3,7 +3,6 @@ package io.github.enricof64.eri.messaggi.push
 import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
-import io.github.enricof64.eri.messaggi.BuildConfig
 import io.github.enricof64.eri.messaggi.messaggiContainer
 import org.unifiedpush.android.connector.UnifiedPush
 
@@ -11,11 +10,11 @@ import org.unifiedpush.android.connector.UnifiedPush
  * ERI Messaggi's own UnifiedPush registration. Unlike the brain-assist family's
  * `:core:push` (`PushRegistrar`/`PushController`), there is no server of ours in the loop here:
  * the pusher is registered directly on the Matrix homeserver (`POST pushers/set`), and Synapse
- * pushes straight to ntfy's own Matrix push-gateway endpoint — see [PushGatewayPayload]'s doc.
- * Only the UnifiedPush *connector* plumbing is shared with the rest of the family: the
- * distributor another ERI app already picked on this phone is reused as-is (SPEC §4.A: the
- * distributor choice is per-device, not per-app) — `:core:push`'s `UnifiedPushDistributor` isn't
- * pulled in just for that, since `UnifiedPush.register`/`.unregister` are already this thin.
+ * pushes straight to the gateway the distributor's own endpoint lives on — see
+ * [NtfyMatrixGateway] for how that URL is derived and [PushGatewayPayload]'s doc for the payload
+ * shape. Only the UnifiedPush *connector* calls are shared with the rest of the family;
+ * `:core:push`'s `PushRegistrar`/`AppPushService` are NOT, since those target a brain-assist-style
+ * server and a `{title, body}` message shape Synapse's push gateway payload never has.
  *
  * One Matrix session at a time (unlike Second Brain's several profiles — see `MatrixSession`),
  * so a single fixed [INSTANCE] is enough; there is no per-profile bookkeeping to do.
@@ -32,29 +31,36 @@ object MessaggiPushManager {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** `BuildConfig.PUSH_GATEWAY_URL` (`brain.messaggi.pushGatewayUrl`/`BRAIN_MESSAGGI_PUSH_GATEWAY_URL`,
-     * e.g. an ntfy instance's `/_matrix/push/v1/notify`) — no personal value baked into this
-     * source (see this repo's own rule on that). Empty on a fork that sets no gateway: push
-     * simply never registers. */
-    private fun gatewayUrl(): String? = BuildConfig.PUSH_GATEWAY_URL.takeIf { it.isNotBlank() }
-
     /**
      * Called at app start (already signed in from a previous run) and right after a successful
-     * sign-in. A no-op without a Matrix session, without a push gateway configured for this
-     * build, or without a UnifiedPush distributor already saved on this phone — this app never
-     * shows its own distributor picker; it only activates once another ERI app has (SPEC §4.A:
-     * one choice per device).
+     * sign-in. A no-op without a Matrix session. The UnifiedPush connector's own
+     * `getSavedDistributor`/`getAckDistributor` are backed by a database private to THIS app
+     * (verified against the connector's own sources — `SQLiteOpenHelper` on the app's own data
+     * dir), never shared with another ERI app that already picked a distributor, so this cannot
+     * just check for one and otherwise do nothing: it always calls
+     * `tryUseCurrentOrDefaultDistributor`, which reuses this app's own saved choice if it has
+     * one, or silently picks the one distributor installed with no dialog if there is exactly
+     * one (ntfy, in practice — the only case this phone has). With zero or more than one
+     * installed it asks nothing (no Activity here to ask with) and push simply stays off; an
+     * explicit opt-in UI, if ever added, would be the only thing that needs an Activity.
+     *
+     * The `Context` overload is deprecated in the connector in favour of the `Activity` one
+     * (which CAN show a picker when there is more than one distributor) — accepted here on
+     * purpose: there is no Activity at any of this function's call sites (app start, right after
+     * sign-in), and the auto-pick behaviour this needs still works through it.
      */
     fun registerAll(context: Context) {
         val app = context.applicationContext
         if (app.messaggiContainer.session.current() == null) return
-        if (gatewayUrl() == null) return
-        if (UnifiedPush.getAckDistributor(app) == null && UnifiedPush.getSavedDistributor(app) == null) {
-            Log.i(TAG, "no UnifiedPush distributor on this phone yet: push stays off until another ERI app enables one")
-            return
+        @Suppress("DEPRECATION")
+        UnifiedPush.tryUseCurrentOrDefaultDistributor(app) { ok ->
+            if (ok) {
+                runCatching { UnifiedPush.register(app, instance = INSTANCE, messageForDistributor = "ERI Messaggi") }
+                    .onFailure { Log.w(TAG, "register: ${it.message}") }
+            } else {
+                Log.i(TAG, "no UnifiedPush distributor could be auto-selected (none installed, or more than one with no Activity to ask): push stays off")
+            }
         }
-        runCatching { UnifiedPush.register(app, instance = INSTANCE, messageForDistributor = "ERI Messaggi") }
-            .onFailure { Log.w(TAG, "register: ${it.message}") }
     }
 
     /**
@@ -68,7 +74,10 @@ object MessaggiPushManager {
         val container = app.messaggiContainer
         val account = container.session.current() ?: return
         val token = container.session.accessToken() ?: return
-        val gateway = gatewayUrl() ?: return
+        val gateway = NtfyMatrixGateway.from(url) ?: run {
+            Log.w(TAG, "endpoint is not an ntfy-shaped http(s) URL: no pusher registered")
+            return
+        }
         val store = prefs(app)
         val oldPushkey = store.getString(KEY_SYNCED_PUSHKEY, null)
         val oldUser = store.getString(KEY_SYNCED_USER, null)

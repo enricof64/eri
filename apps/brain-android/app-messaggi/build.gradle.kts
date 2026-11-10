@@ -31,10 +31,6 @@ val messaggiApplicationId = setting("brain.messaggi.applicationId", "BRAIN_MESSA
 val messaggiAppName = setting("brain.messaggi.appName", "BRAIN_MESSAGGI_APP_NAME") ?: "ERI Messaggi"
 /** The Matrix homeserver pre-filled on the login screen; empty = the user types it. */
 val defaultHomeserverUrl = setting("brain.messaggi.homeserverUrl", "BRAIN_MESSAGGI_HOMESERVER_URL") ?: ""
-/** The UnifiedPush/Matrix push-gateway's own notify endpoint (e.g. ntfy's own
- * `/_matrix/push/v1/notify`) — a fork with a different gateway (or none) sets this; empty means
- * `MessaggiPushManager` never registers a pusher (see its own doc). */
-val pushGatewayUrl = setting("brain.messaggi.pushGatewayUrl", "BRAIN_MESSAGGI_PUSH_GATEWAY_URL") ?: ""
 
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -45,7 +41,6 @@ android {
         applicationId = messaggiApplicationId
         resValue("string", "app_name", messaggiAppName)
         buildConfigField("String", "DEFAULT_HOMESERVER_URL", quoted(defaultHomeserverUrl))
-        buildConfigField("String", "PUSH_GATEWAY_URL", quoted(pushGatewayUrl))
     }
 
     buildFeatures {
