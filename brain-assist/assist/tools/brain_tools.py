@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict, List
 from zoneinfo import ZoneInfo
 
-from .. import brain, dates, sources
+from .. import brain, caller, dates, sources
 from ..config import settings
 from ..errors import ApiError
 from ..tasks import service as task_service
@@ -243,10 +243,21 @@ register(ServerTool(
 # ── task ─────────────────────────────────────────────────────────────────────
 # SPEC §36: the caller's own task store (CalDAV on their Nextcloud, or their
 # own Vikunja as an optional integration), resolved from THEIR connectors.
+#
+# "Caller" here means whoever is actually asking, not the principal's own
+# identity: in a couple_group the principal is the SHARED group token (by
+# design — check_role_scope refuses one that carries either person's own
+# scopes), which has no connectors of its own. Without this, "crea una lista
+# che condivide con Chiara" always resolved to the group account instead of
+# whichever of the two actually asked (found via real logs: user=family,
+# tasks.not_linked, 2026-11-10). caller.acting_user() is a no-op outside a
+# couple_group (falls back to principal.user_id exactly as before), so this
+# only changes behaviour for the one case it was wrong.
 async def _tasks_ctx(ctx: ToolContext):
     """The caller's task store, or None (not linked). Raises nothing."""
+    uid = caller.acting_user(ctx.principal, ctx.channel) or ctx.principal.user_id
     try:
-        return await task_service.for_principal(ctx.principal)
+        return await task_service.for_user(uid)
     except ApiError:
         return None
 

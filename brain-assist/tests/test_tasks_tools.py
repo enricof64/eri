@@ -51,6 +51,33 @@ def test_add_list_update(dav):  # noqa: F811
     assert "Cosa cambio" in run("task_update", "alice", {"id": ref})
 
 
+def test_couple_group_uses_the_actual_sender_not_the_shared_account(dav):  # noqa: F811
+    """A couple_group's principal is the SHARED token (`team`, no connector of
+    its own — see check_role_scope: it must carry no individual human scope).
+    Before the fix, `_tasks_ctx` read `ctx.principal.user_id` directly, so
+    every task_add from this channel resolved to `team` and failed
+    `tasks.not_linked` even though the real sender (alice) has her own
+    Nextcloud linked — exactly the bug found live (user=family, 2026-11-10)."""
+    ctx = ToolContext(
+        principal=Principal(user_id="team", scopes=("team",), token_name="t", declared_scope="team"),
+        channel={"role": "couple_group", "sender_user": "alice"},
+        user_text="", turn_id="t1")
+    out = asyncio.run(REGISTRY["task_add"].handler(ctx, {"title": "Lista regali", "list": "Casa"}))
+    assert out.startswith("Task creato: [")
+    assert any("Lista regali" in v[1] for v in dav.cal("alice", "casa").objects.values())  # alice's own store
+
+
+def test_couple_group_falls_back_to_the_token_when_sender_is_not_a_person(dav):  # noqa: F811
+    """`caller.acting_user` itself falls back to the principal when the
+    channel's sender isn't a registered human (or there's no channel at
+    all) — unchanged behaviour for every call this fix doesn't touch."""
+    ctx = ToolContext(
+        principal=Principal(user_id="alice", scopes=("alice",), token_name="t", declared_scope="alice"),
+        user_text="", turn_id="t1")
+    out = asyncio.run(REGISTRY["task_add"].handler(ctx, {"title": "Pane"}))
+    assert out.startswith("Task creato: [")
+
+
 def test_not_linked_is_a_sentence(dav):  # noqa: F811
     for tool, args in (("task_list", {}), ("task_add", {"title": "x"}), ("task_update", {"id": "a"})):
         rep, token = open_report()
