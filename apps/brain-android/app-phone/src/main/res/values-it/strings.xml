@@ -320,6 +320,8 @@
     <!-- p2.9 contact page (SPEC §189.33) -->
     <string name="sec_phone">Telefono</string>
     <string name="sec_linked">App collegate</string>
+    <!-- Obj 4: la riga "ERI Messaggi" sotto "App collegate" -->
+    <string name="sec_eri_messaggi">ERI Messaggi</string>
     <string name="sec_email">E-mail</string>
     <string name="sec_address">Indirizzi</string>
     <string name="sec_dates">Date importanti</string>

@@ -71,6 +71,7 @@ import io.github.enricof64.eri.phone.BuildConfig
 import io.github.enricof64.eri.phone.PhoneContainer
 import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.data.CallWatch
+import io.github.enricof64.eri.phone.data.EriMessaggiLink
 import io.github.enricof64.eri.phone.data.EriPill
 import io.github.enricof64.eri.phone.data.PhoneCalls
 import io.github.enricof64.eri.phone.data.RoleGate
@@ -80,6 +81,7 @@ import io.github.enricof64.eri.phone.domain.ChannelChoices
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.Recents
+import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainCardHeader
@@ -369,6 +371,13 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onVideo = { n -> if (!app.calls.video(n, vm.simFor(ct.numbers))) Toast.makeText(ctx, R.string.video_failed, Toast.LENGTH_SHORT).show() },
             onLinked = { a, row -> app.contactReader.linkedIntent(a, row)?.let { runCatching { ctx.startActivity(it) } } },
             onCloneChat = { open = null; call(ct.numbers.first(), ct.name, CallChannel.WHATSAPP_CLONE, ct.numbers) },
+            // Obj 4: "ERI Messaggi" row — explicit Intent into app-messaggi's MainActivity with
+            // the contact's number in E.164 (same normalization as everywhere else in this
+            // module), null (hidden row) when that app is not installed.
+            onEriMessaggi = { number ->
+                EriMessaggiLink.intent(ctx, BuildConfig.MESSAGGI_PACKAGE, PhoneNumbers.toE164(number) ?: number)
+                    ?.let { runCatching { ctx.startActivity(it) } }
+            },
             onStar = if (ct.id >= 0) ({ on -> if (app.contactReader.setStarred(ct.id, on)) { viewTick++; vm.reload() } }) else null,
             onShare = view?.let { v -> { app.contactReader.shareIntent(v)?.let { runCatching { ctx.startActivity(it) } }; Unit } },
         )

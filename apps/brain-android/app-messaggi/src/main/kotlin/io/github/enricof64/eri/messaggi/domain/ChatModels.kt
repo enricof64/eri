@@ -8,10 +8,16 @@ enum class RoomSource {
     ;
 
     companion object {
-        /** `protocol.id` as mautrix sets it: "whatsapp" or "gmessages". */
+        /** `protocol.id` as mautrix sets it. Verified live in Postgres, 2026-11-10: the account's
+         * own space (the "personal filtering space") carries the bare `"gmessages"` id, but every
+         * actual portal room carries `"gmessages-rcs"` or `"gmessages-sms"` instead — the bare id
+         * alone (the only thing this matched before this fix) classified every single SMS/RCS
+         * portal as [OTHER], which silently broke the chat-list source badge (fell back to the
+         * generic "Chat"/grey icon) for all of them; [categories]/[accounts] still worked because
+         * those are driven by the *account space*'s own bridge event, never a portal's. */
         fun fromProtocolId(id: String?): RoomSource = when (id) {
             "whatsapp" -> WHATSAPP
-            "gmessages" -> SMS_RCS
+            "gmessages", "gmessages-rcs", "gmessages-sms" -> SMS_RCS
             else -> OTHER
         }
     }

@@ -12,8 +12,8 @@
          whatever name the bridge gave) — see AndroidContactNameResolver. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Real push notifications (Matrix pusher -> ntfy): required from Android 13 to show the
-         notification a push triggers. No in-app rationale/runtime prompt is wired yet (that
-         needs an Activity, owned by another change's routing work) — without the grant, pushes
+         notification a push triggers. Runtime prompt requested from MainActivity (routing work,
+         this PR) alongside READ_CONTACTS/READ_PHONE_STATE below — without the grant, pushes
          still register and arrive, `AppNotifications.canNotify` just skips showing them. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Media round (P1): send a recorded voice note and the current location. Both are
@@ -25,6 +25,20 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Obj 2 (native-SMS bypass of mautrix-gmessages, to pick a SIM explicitly): SEND_SMS is
+         the actual send, READ_PHONE_STATE is what SubscriptionManager.getActiveSubscriptionInfoList
+         needs to list SIMs/their country at all — see NativeSmsSims. READ_PHONE_STATE is
+         requested at startup (see MainActivity, same low-stakes reasoning as READ_CONTACTS);
+         SEND_SMS is requested lazily the first time the "SMS IT (solo SMS)" chip is picked
+         (a real "send a text message" grant, not something to ask for before there is anything
+         to explain it with). -->
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- This is not a dialer/SMS-default app and has no telephony requirement of its own beyond
+         the native-SMS bypass above — without this, SEND_SMS/READ_PHONE_STATE would otherwise
+         make the Play Store imply a hard `android.hardware.telephony` requirement, which would
+         wrongly hide the app from a tablet/Wi-Fi-only device. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <application
         android:name=".MessaggiApplication"

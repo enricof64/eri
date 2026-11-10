@@ -5,12 +5,15 @@ import android.content.Context
 import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.messaggi.data.AndroidContactNameResolver
 import io.github.enricof64.eri.messaggi.data.AvatarLoader
+import io.github.enricof64.eri.messaggi.data.ComposerPrefs
 import io.github.enricof64.eri.messaggi.data.FullImageLoader
 import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.MatrixApi
 import io.github.enricof64.eri.messaggi.data.MatrixSession
 import io.github.enricof64.eri.messaggi.data.MatrixSyncEngine
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
+import io.github.enricof64.eri.messaggi.data.PendingSmsStore
+import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.push.MessaggiNotificationChannel
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
 import io.github.enricof64.eri.security.KeystoreSecretStorage
@@ -19,6 +22,7 @@ import io.github.enricof64.eri.shared.net.brainHttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** Hand-written dependencies, as in the other apps: no DI framework. */
@@ -31,7 +35,9 @@ class MessaggiContainer(context: Context) {
      * full `/sync` — see that module's doc for why. */
     val api = MatrixApi(http)
     /** Public for the same reason as [api]: a push notification resolves a DM's contact name
-     * the same way the room list does, without starting the sync engine for it. */
+     * the same way the room list does, without starting the sync engine for it. Also what the
+     * "Nuovo messaggio" composer's live address-book filter reads (Obj 1) — see
+     * [AndroidContactNameResolver.contactsSnapshot]. */
     val contactResolver = AndroidContactNameResolver(context)
     val session = MatrixSession(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
     val engine = MatrixSyncEngine(api, session, scope, resolveContact = contactResolver::nameFor)
@@ -42,6 +48,17 @@ class MessaggiContainer(context: Context) {
     // re-fetchable copy of what is already on the homeserver, not data of its own — exactly what
     // the cache directory is for, including the OS's own low-space cleanup of it.
     val mediaFiles = MediaFileCache(api, session, context.cacheDir)
+    val composerPrefs = ComposerPrefs(context)
+
+    /** Native-SMS bubble overlay (Obj 2) — see [PendingSmsStore]'s own doc. */
+    val pendingSms = PendingSmsStore()
+
+    /** One-shot router target set by `MainActivity` from a launch intent's extras (Obj 3, and the
+     * notifications module's own `room_id` extra) — `null` once `MessaggiApp` has consumed it.
+     * Lives here (not in a ViewModel) because `MainActivity.onNewIntent` can fire before any
+     * ViewModel exists for the current composition. In-memory only: a process-death relaunch
+     * never re-delivers a stale target (see `MainActivity`'s `savedInstanceState == null` guard). */
+    val pendingLaunch = MutableStateFlow<LaunchTarget?>(null)
 
     /** Runs the contacts query ahead of time, off `Dispatchers.Default`/off `MatrixSyncEngine`'s
      * own lock (see [AndroidContactNameResolver]'s doc) — called once at startup (covers

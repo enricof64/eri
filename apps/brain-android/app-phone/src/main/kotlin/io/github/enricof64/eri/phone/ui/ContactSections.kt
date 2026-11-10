@@ -54,6 +54,11 @@ fun ContactSections(
     onVideo: (String) -> Unit,
     onLinked: (LinkedApp, Long) -> Unit,
     onCloneChat: () -> Unit,
+    /** Obj 4: "ERI Messaggi" row right under "App collegate" — [number] is the contact's first
+     * phone number ([ContactView.phones] has already guaranteed there is at least one when this
+     * row shows at all). `null` = the row is not offered at all (kept optional so other
+     * `ContactSections` call sites, if any are ever added, do not have to wire it). */
+    onEriMessaggi: ((String) -> Unit)? = null,
 ) {
     val ctx = LocalContext.current
     fun open(i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
@@ -81,6 +86,13 @@ fun ContactSections(
                 )
                 ValueRow(title, if (a.packageName == LinkedApp.CLONE) stringResource(R.string.whatsapp_clone_hint) else null, false, *acts.toTypedArray())
             }
+        }
+        // Obj 4: right under "App collegate" — any contact with a phone number can be opened
+        // (or started) in ERI Messaggi, same `v.phones.isNotEmpty()` gate as the "Telefono"
+        // section above.
+        if (onEriMessaggi != null && v.phones.isNotEmpty()) Section(stringResource(R.string.sec_eri_messaggi)) {
+            val number = v.phones.first().value
+            ValueRow("ERI Messaggi", null, false, Act(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.message)) { onEriMessaggi(number) })
         }
         if (v.emails.isNotEmpty()) Section(stringResource(R.string.sec_email)) {
             v.emails.forEach { e -> ValueRow(e.value, label(e), false,

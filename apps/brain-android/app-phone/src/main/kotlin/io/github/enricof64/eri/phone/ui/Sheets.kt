@@ -115,6 +115,8 @@ fun ContactSheet(
     onCloneChat: () -> Unit = {},
     onStar: ((Boolean) -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    /** Obj 4: the "ERI Messaggi" row — `null` hides it (e.g. ERI Messaggi is not installed). */
+    onEriMessaggi: ((String) -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -184,7 +186,7 @@ fun ContactSheet(
             }
             // §189.33: the whole contact, section by section; the plain numbers while it loads
             if (view != null) ContactSections(view, onCall = { n -> onCall(n, CallChannel.CELLULAR) }, onVideo = onVideo,
-                onLinked = onLinked, onCloneChat = onCloneChat)
+                onLinked = onLinked, onCloneChat = onCloneChat, onEriMessaggi = onEriMessaggi)
             else contact.numbers.forEach { n ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(n, style = BrainType.mono.copy(fontSize = BrainType.body.fontSize), color = c.t1, modifier = Modifier.weight(1f))
