@@ -69,6 +69,14 @@ class RoomAccumulator(
      * retracting a state relation), so this is kept in sync both ways, not just added to. */
     private val spaceMemberships = LinkedHashMap<String, MutableSet<String>>()
 
+    /** Rooms touched since the last [drainDirty] — every mutator below (`applySync`,
+     * [prependHistory], [markRead], [setPinned]) adds to this instead of writing straight to a
+     * local store itself: this class stays Android-free (class doc) and knows nothing of SQLite.
+     * `MatrixSyncEngine` drains it after every change it makes and hands the result to
+     * `MessaggiLocalStore` — see that engine's doc for why that write happens before its next
+     * `/sync`, not just at some later point. */
+    private val dirtyRoomIds = mutableSetOf<String>()
+
     private class RoomState {
         var name: String? = null
         var isPortal: Boolean = false
@@ -116,6 +124,7 @@ class RoomAccumulator(
         val joined = sync.rooms?.join ?: return
         for ((roomId, jr) in joined) {
             val st = rooms.getOrPut(roomId) { RoomState() }
+            dirtyRoomIds += roomId
             // A `limited: true` timeline means the homeserver skipped a chunk of this room's
             // history between the previous sync and this one (a stale `since` token after the
             // app was backgrounded a while on a busy room, or a bridge backfill burst) — the
@@ -385,6 +394,7 @@ class RoomAccumulator(
     fun prependHistory(roomId: String, olderChronological: List<MatrixEvent>, nextToken: String?, expectedGeneration: Int) {
         val st = rooms.getOrPut(roomId) { RoomState() }
         if (st.generation != expectedGeneration) return
+        dirtyRoomIds += roomId
         for (ev in olderChronological) {
             val stateKey = ev.stateKey
             when {
@@ -514,7 +524,10 @@ class RoomAccumulator(
     }
 
     fun markRead(roomId: String) {
-        rooms[roomId]?.unreadCount = 0
+        rooms[roomId]?.let {
+            it.unreadCount = 0
+            dirtyRoomIds += roomId
+        }
     }
 
     /** Optimistic local flip of [RoomState.pinned] (P3 feedback point 2), applied immediately so
@@ -522,7 +535,70 @@ class RoomAccumulator(
      * — `MatrixSyncEngine.setPinned` calls this right after the `PUT`/`DELETE` to the homeserver
      * succeeds. A no-op for a room this accumulator has not seen (nothing to flip). */
     fun setPinned(roomId: String, pinned: Boolean) {
-        rooms[roomId]?.pinned = pinned
+        rooms[roomId]?.let {
+            it.pinned = pinned
+            dirtyRoomIds += roomId
+        }
+    }
+
+    /** Drains and returns every room touched since the last call (or since construction/[restore])
+     * — see [dirtyRoomIds]'s own doc. Each call consumes the set: a room not touched again is not
+     * returned a second time. */
+    fun drainDirty(): List<RoomExport> {
+        val ids = dirtyRoomIds.toList()
+        dirtyRoomIds.clear()
+        return ids.mapNotNull { id -> rooms[id]?.let { toExport(id, it) } }
+    }
+
+    private fun toExport(roomId: String, st: RoomState): RoomExport {
+        val spaceChildren = spaceMemberships.entries
+            .asSequence()
+            .filter { (_, parents) -> roomId in parents }
+            .map { (childId, _) -> childId }
+            .toSet()
+        val snapshot = RoomSnapshot(
+            roomId = roomId, name = st.name, isPortal = st.isPortal, isSpace = st.isSpace,
+            isAccountSpace = st.isAccountSpace, bridgeBot = st.bridgeBot, loginId = st.loginId,
+            source = st.source, avatarMxc = st.avatarMxc, unreadCount = st.unreadCount,
+            backfillToken = st.backfillToken, pinned = st.pinned, generation = st.generation,
+            members = st.members.toSet(), names = st.names.toMap(), spaceChildren = spaceChildren,
+        )
+        return RoomExport(snapshot, st.messages.toList())
+    }
+
+    /** Rebuilds this (freshly constructed, otherwise-empty) accumulator from a previous
+     * [drainDirty] export — see `MatrixSyncEngine.start`'s doc for when this runs (once, before
+     * the sync loop's first iteration of a cold app start) and [RoomSnapshot]'s doc for why this
+     * is not just "replay the same events again": a snapshot IS the already-folded state, not a
+     * log of events to fold. Never marks anything dirty — a restore is not a change to persist
+     * back, it is the previous persist coming home. */
+    fun restore(exports: List<RoomExport>) {
+        for (export in exports) {
+            val snap = export.snapshot
+            val st = RoomState()
+            st.name = snap.name
+            st.isPortal = snap.isPortal
+            st.isSpace = snap.isSpace
+            st.isAccountSpace = snap.isAccountSpace
+            st.bridgeBot = snap.bridgeBot
+            st.loginId = snap.loginId
+            st.source = snap.source
+            st.avatarMxc = snap.avatarMxc
+            st.unreadCount = snap.unreadCount
+            st.backfillToken = snap.backfillToken
+            st.pinned = snap.pinned
+            st.generation = snap.generation
+            st.members += snap.members
+            st.names += snap.names
+            st.messages += export.messages
+            rooms[snap.roomId] = st
+            // Rebuild the reverse (child -> parent spaces) map from this space's own forward
+            // (space -> children) list — see RoomSnapshot.spaceChildren's doc. A no-op list for a
+            // room that isn't a space (the overwhelmingly common case).
+            for (childId in snap.spaceChildren) {
+                spaceMemberships.getOrPut(childId) { mutableSetOf() } += snap.roomId
+            }
+        }
     }
 
     companion object {

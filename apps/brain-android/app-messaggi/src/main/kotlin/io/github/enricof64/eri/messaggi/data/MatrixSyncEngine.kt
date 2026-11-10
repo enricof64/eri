@@ -7,6 +7,7 @@ import io.github.enricof64.eri.messaggi.domain.MessagingAccount
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 sealed interface SignInState {
     data object SignedOut : SignInState
@@ -52,6 +56,11 @@ class MatrixSyncEngine(
      * so tests/other callers don't need an Android context; `MessaggiContainer` wires in the real
      * one (`AndroidContactNameResolver`). */
     private val resolveContact: (String) -> String? = { null },
+    /** The on-device cache (`MessaggiLocalStore`/`MessaggiDatabase`) — `null` by default so this
+     * class, like [resolveContact], needs no Android context in a plain unit test; `MessaggiContainer`
+     * wires in the real one. `null` degrades gracefully to the pre-persistence behaviour (always a
+     * full sync on a cold accumulator, nothing written to disk), never a crash. */
+    private val localStore: MessaggiLocalStore? = null,
 ) {
     private var loop: Job? = null
 
@@ -63,6 +72,23 @@ class MatrixSyncEngine(
     // always made outside the lock.
     @Volatile private var accumulator: RoomAccumulator? = null
     private val accLock = Any()
+
+    /** The last `/sync` `next_batch` this engine knows about — the in-memory mirror of what
+     * [localStore] has on disk (see [persist]), seeded from the cache on a cold accumulator (see
+     * [buildAccumulator]) and otherwise kept purely in RAM across `start`/`stop` cycles within the
+     * same process (replacing the old `MatrixSession.since()`/`saveSince()` prefs pair — see that
+     * class's doc for why living there, written separately from the room state it resumes, was
+     * the wrong place). `null` only ever means "no cache, no sync has completed yet" — a true cold
+     * start with nothing to resume from. */
+    @Volatile private var currentSince: String? = null
+
+    /** Serializes every "drain [accumulator]'s dirty rooms, then write them to [localStore]"
+     * sequence — the sync loop's own tick, [loadOlder], [markRead], [setPinned] — so persisted
+     * writes commit in the same order their underlying drains happened. Without this, a slow
+     * [loadOlder] page fetched before a newer sync tick could still drain/write AFTER it, clobbering
+     * that tick's fresher room state with an older one on disk (see the module's own design notes
+     * on this point). */
+    private val persistMutex = Mutex()
 
     private val _signIn = MutableStateFlow<SignInState>(if (session.current() != null) SignInState.SignedIn else SignInState.SignedOut)
     val signIn: StateFlow<SignInState> = _signIn.asStateFlow()
@@ -93,13 +119,15 @@ class MatrixSyncEngine(
     suspend fun login(homeserverUrl: String, username: String, password: String) {
         val login = api.login(homeserverUrl, username, password)
         session.save(homeserverUrl, login)
-        accumulator = RoomAccumulator(login.userId, resolveContact)
+        val acc = buildAccumulator(login.userId)
+        accumulator = acc
         _signIn.value = SignInState.SignedIn
-        _rooms.value = emptyList()
-        _categories.value = emptyList()
-        _accounts.value = emptyList()
-        _messages.value = emptyMap()
-        _hasSyncedOnce.value = false
+        // A cache for THIS SAME account (e.g. re-logging in after an Expired token, see
+        // `session.current()`'s doc) shows its content immediately, same as a cold app start — see
+        // `buildAccumulator`'s doc. A genuinely fresh login (no cache yet, or a different account —
+        // `MessaggiLocalStore.load` already wiped a mismatched one) starts empty, exactly as before.
+        publish(acc)
+        _hasSyncedOnce.value = currentSince != null
     }
 
     suspend fun logout() {
@@ -108,7 +136,11 @@ class MatrixSyncEngine(
         val token = session.accessToken()
         if (account != null && token != null) runCatching { api.logout(account.homeserverUrl, token) }
         session.clear()
+        // A signed-out device must not keep another session's cached message content around —
+        // see MessaggiDatabase.clear's doc.
+        withContext(Dispatchers.IO) { localStore?.clear() }
         accumulator = null
+        currentSince = null
         _rooms.value = emptyList()
         _categories.value = emptyList()
         _accounts.value = emptyList()
@@ -117,25 +149,75 @@ class MatrixSyncEngine(
         _signIn.value = SignInState.SignedOut
     }
 
+    /** Builds a fresh [RoomAccumulator] for [userId], restored from [localStore] when there is a
+     * matching cache (point 1 of the persistence round: the chat list shows cached content
+     * immediately, no empty "Sincronizzazione…" screen, before a single network call is made —
+     * see `ChatListScreen`'s `!hasSyncedOnce -> SyncingState()`) and seeds [currentSince] from it
+     * so the next `/sync` is incremental, not a full resync of every room. No cache (brand-new
+     * install, or a different account — see `MessaggiLocalStore.load`'s doc) leaves [currentSince]
+     * `null`: the next `/sync` is a full one, exactly today's behaviour, and populates the cache
+     * as it goes (point 4: migration from a version with no cache needs nothing special). */
+    private suspend fun buildAccumulator(userId: String): RoomAccumulator {
+        val acc = RoomAccumulator(userId, resolveContact)
+        val cached = localStore?.let { store -> withContext(Dispatchers.IO) { store.load(userId) } }
+        if (cached != null) {
+            acc.restore(cached.rooms)
+            currentSince = cached.nextBatch
+        } else {
+            currentSince = null
+        }
+        return acc
+    }
+
+    /** Pushes every derived flow from [acc]'s CURRENT state — used both right after
+     * [buildAccumulator] (cached content, before any network call) and after every live `/sync`
+     * batch. Takes [accLock] itself: unlike the sync loop's own call site, [buildAccumulator]'s
+     * caller has not already taken it (there is no concurrent writer yet for a `acc` nobody else
+     * has a reference to), but locking unconditionally here is simpler than two call shapes. */
+    private fun publish(acc: RoomAccumulator) {
+        val rooms = synchronized(accLock) { acc.rooms() }
+        _rooms.value = rooms
+        _categories.value = acc.categories()
+        _accounts.value = acc.accounts()
+        _messages.value = rooms.associate { it.roomId to acc.messagesFor(it.roomId) }
+    }
+
+    /** Drains [acc]'s dirty rooms and writes them to [localStore] together with [nextBatch] — see
+     * [persistMutex]'s doc for why this whole sequence, not just the disk write, is serialized.
+     * A no-op without [localStore] (tests, or any future caller that never wired one in). */
+    private suspend fun persist(acc: RoomAccumulator, nextBatch: String) {
+        val store = localStore ?: return
+        val account = session.current() ?: return
+        persistMutex.withLock {
+            val dirty = synchronized(accLock) { acc.drainDirty() }
+            withContext(Dispatchers.IO) { store.writeBatch(account.userId, nextBatch, dirty) }
+        }
+    }
+
     /** Called from `onStart`: resumes (or starts) the long-poll loop. A no-op if already running. */
     fun start() {
         if (loop?.isActive == true) return
         val account = session.current() ?: return
-        // `accumulator` is in-memory only; `session.since()` survives a process death. If the
-        // process was killed and restarted (very possible on Android), we would otherwise come
-        // back with a *fresh, empty* accumulator but still ask the homeserver for an *incremental*
-        // sync from the old token — that sync only contains rooms with new activity, so every
-        // other room would vanish from the list until something new arrives in it. Whenever we
-        // have to create a new accumulator here, force a full sync instead, no matter what
-        // `since` token is on disk.
+        // `accumulator` is in-memory only; a process restart loses it. Whenever that happened
+        // (`isFreshAccumulator`), [buildAccumulator] is what tries to resume from [localStore]
+        // instead of forcing a full resync — see its own doc. Resuming `start()` within the SAME
+        // process (app backgrounded then foregrounded) skips straight to the loop: `accumulator`
+        // and [currentSince] are both already right where the last iteration left them.
         val isFreshAccumulator = accumulator == null
-        val acc = accumulator ?: RoomAccumulator(account.userId, resolveContact).also { accumulator = it }
         loop = scope.launch {
-            var since = if (isFreshAccumulator) null else session.since()
+            val acc = if (isFreshAccumulator) {
+                buildAccumulator(account.userId).also {
+                    accumulator = it
+                    publish(it)
+                    _hasSyncedOnce.value = currentSince != null
+                }
+            } else {
+                accumulator!!
+            }
             while (true) {
                 val token = session.accessToken() ?: break
                 try {
-                    val sync = api.sync(account.homeserverUrl, token, since, timeoutMs = 25_000)
+                    val sync = api.sync(account.homeserverUrl, token, currentSince, timeoutMs = 25_000)
                     synchronized(accLock) {
                         acc.applySync(sync)
                         val rooms = acc.rooms()
@@ -144,8 +226,11 @@ class MatrixSyncEngine(
                         _accounts.value = acc.accounts()
                         _messages.value = rooms.associate { it.roomId to acc.messagesFor(it.roomId) }
                     }
-                    since = sync.nextBatch
-                    session.saveSince(since)
+                    currentSince = sync.nextBatch
+                    // Written before the next `/sync` call, never just fired-and-forgotten: a
+                    // crash or kill right after this line loses nothing already received (point 3
+                    // of the persistence round).
+                    persist(acc, sync.nextBatch)
                     _syncError.value = null
                     _hasSyncedOnce.value = true
                 } catch (e: CancellationException) {
@@ -281,6 +366,7 @@ class MatrixSyncEngine(
             acc.setPinned(roomId, pinned)
             _rooms.value = acc.rooms()
         }
+        currentSince?.let { persist(acc, it) }
     }
 
     /** Sends a bridge bot command to start a new chat (P3 punch list point 2) — plain text in the
@@ -347,6 +433,7 @@ class MatrixSyncEngine(
             val page = api.olderMessages(account.homeserverUrl, token, roomId, from, limit = BACKFILL_PAGE_SIZE)
             if (page.chunk.isEmpty()) {
                 synchronized(accLock) { acc.prependHistory(roomId, emptyList(), nextToken = null, expectedGeneration) }
+                currentSince?.let { persist(acc, it) }
                 return gained
             }
             // `dir=b` returns the chunk newest-first; replay oldest-first so an edit/redaction in
@@ -357,6 +444,7 @@ class MatrixSyncEngine(
                 _messages.update { it + (roomId to acc.messagesFor(roomId)) }
                 acc.messagesFor(roomId).size
             }
+            currentSince?.let { persist(acc, it) }
             if (after > before) {
                 gained = true
                 return gained
@@ -373,6 +461,11 @@ class MatrixSyncEngine(
             acc.markRead(roomId)
             _rooms.value = acc.rooms()
         }
+        // Fire-and-forget (unlike `setPinned`'s awaited persist): this is a purely local flag the
+        // server never echoes back, so losing it to a crash before the next write is a cosmetic
+        // "unread count came back" at worst, not a correctness issue worth making every tap on a
+        // chat wait on a disk write for.
+        currentSince?.let { since -> scope.launch { persist(acc, since) } }
     }
 
     /** Pulls a room id out of a `matrix.to` link in one of the bridge bot's own replies, e.g.

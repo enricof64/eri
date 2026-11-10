@@ -46,12 +46,25 @@ class MatrixApi(private val client: HttpClient) {
         client.post("$base/_matrix/client/v3/logout") { header("Authorization", "Bearer $token") }
     }
 
-    /** `timeoutMs` is the server's long-poll budget; a fresh account has no [since] (full sync). */
+    /** `timeoutMs` is the server's long-poll budget; a fresh account has no [since] (full sync).
+     *
+     * [SYNC_FILTER] is sent inline (`filter=<url-encoded JSON>`), never `POST /user/{id}/filter`
+     * (that creates a *persistent* filter object on Enrico's own account for no benefit here).
+     * Measured live against the real homeserver, 2026-11-10, 402 joined rooms: `lazy_load_members`
+     * ALONE (default ~10-event timeline, unchanged) shrank a cold/initial sync from 8,025,756 to
+     * 7,338,671 bytes (-8.6%), member events in it from 5,105 to 4,094 (-20%) — the win this filter
+     * is actually for. Raising `timeline.limit` on TOP of that, as a first try at 20 and 30, made
+     * the SAME cold sync bigger instead (9,434,914 and 10,813,068 bytes): more senders per room
+     * means more lazy-loaded member events to resolve them, and that growth outweighs the lazy
+     * saving once the window is bigger than the ~10 Synapse already defaults to. So this filter
+     * does NOT also raise `timeline.limit` — the measured win is state-side (fewer resent
+     * `m.room.member` events), not timeline-side, and only lazy-loading delivers it. */
     suspend fun sync(homeserverUrl: String, token: String, since: String?, timeoutMs: Long): SyncResponse {
         val base = normalizeServerUrl(homeserverUrl)
         val query = buildString {
             append("timeout=").append(timeoutMs)
             if (since != null) append("&since=").append(encode(since))
+            append("&filter=").append(encode(SYNC_FILTER))
         }
         val response = client.get("$base/_matrix/client/v3/sync?$query") { header("Authorization", "Bearer $token") }
         return response.bodyOrThrow()
@@ -327,4 +340,13 @@ class MatrixApi(private val client: HttpClient) {
     }
 
     private fun encode(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    private companion object {
+        /** `lazy_load_members` on both the room `state` and `timeline` sections — see [sync]'s own
+         * doc for the live measurement behind not also touching `timeline.limit`. Member state for
+         * a sender this client has never seen stops arriving once it has been seen once; the local
+         * cache (`MessaggiLocalStore`) is what keeps that name available across a restart, since a
+         * lazy-loaded resync after one no longer resends it (see `RoomAccumulator.restore`'s doc). */
+        const val SYNC_FILTER = """{"room":{"state":{"lazy_load_members":true},"timeline":{"lazy_load_members":true}}}"""
+    }
 }

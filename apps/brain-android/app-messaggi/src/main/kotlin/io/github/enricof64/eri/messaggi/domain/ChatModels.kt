@@ -1,6 +1,9 @@
 package io.github.enricof64.eri.messaggi.domain
 
+import kotlinx.serialization.Serializable
+
 /** Which bridge a room comes from, read from its `m.bridge` state event's `protocol.id`. */
+@Serializable
 enum class RoomSource {
     WHATSAPP,
     SMS_RCS,
@@ -40,6 +43,7 @@ enum class RoomSource {
  * For anything that actually needs Enrico's TRUE identity rather than the display fallback (e.g.
  * whether a message can be edited — only one he, not a ghost, can ever have the credentials for),
  * compare `sender` to the account's own MXID directly instead of trusting [mine]. */
+@Serializable
 data class ChatMessage(
     val eventId: String,
     val roomId: String,
@@ -131,3 +135,51 @@ data class ChatRoom(
     /** Sort key for the unified chronological list: rooms with no message yet sink to the bottom. */
     val sortTimestamp: Long get() = lastMessage?.timestampMillis ?: 0L
 }
+
+/** The persistable shape of [RoomAccumulator]'s internal `RoomState` — everything EXCEPT its
+ * message list (that travels separately in [RoomExport.messages], one row per message, so an
+ * incremental persist never has to rewrite a whole room's history to update one field like
+ * [unreadCount] or [backfillToken]). Round-tripped through [RoomAccumulator.drainDirty] /
+ * [RoomAccumulator.restore] so a process restart resumes from exactly the state the live `/sync`
+ * loop had built, not from an empty accumulator — see `MatrixSyncEngine.start`'s doc.
+ *
+ * Persisting this (not just the derived [ChatRoom]/[ChatCategory] lists) is what lets
+ * [RoomAccumulator.restore] resume an INCREMENTAL `/sync` after a restart: [MatrixApi]'s
+ * `lazy_load_members` filter (see its own doc) only resends a member's `m.room.member` once per
+ * connection lifetime, so [names]/[members] have to survive the restart themselves, in the cache,
+ * or a contact/sender name silently reverts to a placeholder the next time this room's state is
+ * read — never observed live (every portal on the real homeserver carries its own `m.room.name`,
+ * verified 2026-11-10: 404/404), but [names] still backs [RoomAccumulator.resolvedMemberName] for
+ * group senders and [RoomAccumulator.isOwnGhost], both still exercised daily. */
+@Serializable
+data class RoomSnapshot(
+    val roomId: String,
+    val name: String? = null,
+    val isPortal: Boolean = false,
+    val isSpace: Boolean = false,
+    val isAccountSpace: Boolean = false,
+    val bridgeBot: String? = null,
+    val loginId: String? = null,
+    val source: RoomSource = RoomSource.OTHER,
+    val avatarMxc: String? = null,
+    val unreadCount: Int = 0,
+    val backfillToken: String? = null,
+    val pinned: Boolean = false,
+    val generation: Int = 0,
+    val members: Set<String> = emptySet(),
+    val names: Map<String, String> = emptyMap(),
+    /** This room's own `m.space.child` children, ONLY meaningful when this snapshot's room is
+     * itself a space — [RoomAccumulator.spaceMemberships] is keyed the other way around (by
+     * child), so [RoomAccumulator.restore] rebuilds that reverse map from this field instead of
+     * persisting it directly; without this, every account category would vanish on restart until
+     * the next live `m.space.child` event happened to repeat it (which a normal, non-gappy
+     * incremental sync never does). */
+    val spaceChildren: Set<String> = emptySet(),
+)
+
+/** One room's full export for [RoomAccumulator.drainDirty] / [MessaggiLocalStore.writeBatch] —
+ * [messages] is the room's RAW stored list (the same placeholder `senderName`/`mine` values
+ * [RoomAccumulator.addOrEditMessage] inserts, never the display-resolved ones [ChatRoom.lastMessage]/
+ * [RoomAccumulator.messagesFor] compute on every read), so re-resolving them after
+ * [RoomAccumulator.restore] behaves identically to a live room that was never persisted. */
+data class RoomExport(val snapshot: RoomSnapshot, val messages: List<ChatMessage>)
