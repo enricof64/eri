@@ -38,12 +38,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.compose.material.icons.rounded.Info
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.enricof64.eri.BuildConfig
 import io.github.enricof64.eri.container
 import io.github.enricof64.eri.ui.theme.BrainColors
 import io.github.enricof64.eri.ui.theme.Space
@@ -79,6 +82,10 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
     var legal by remember { mutableStateOf(false) }
     var askOverlay by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
+    // ERI Telefono è il dialer predefinito: scheda e import sono già suoi (CallHandoff).
+    // Letto a ogni ricomposizione dopo un resume (refresh), non in cima: può cambiare
+    // mentre le impostazioni restano aperte (l'utente va a cambiare dialer e torna).
+    val eriTelefonoHandles = remember(refresh) { CallHandoff.eriTelefonoHandlesCalls(ctx) }
 
     fun bindProfile() { if (s.profileId == null) s.profileId = profiles.active?.id }
 
@@ -136,19 +143,60 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
             }
             // ricomposizione a ogni modifica delle impostazioni (le proprietà leggono le prefs)
             if (rev < 0) return@Column
-            Toggle("Scheda chiamante", "Contatto, note, task aperti sopra la chiamata", s.cardEnabled) { on ->
+            if (eriTelefonoHandles) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(Space.md))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "La scheda chiamante la mostra ERI Telefono", style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    "È il dialer predefinito: ha la sua scheda contatto nativa durante la chiamata. " +
+                                        "L'interruttore qui sotto resta come l'hai messo, ma senza effetto mentre dura così " +
+                                        "(l'import delle registrazioni non cambia: segue ShizuCallRecorder, non il dialer).",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                        EriTelefonoLink.intent(ctx, BuildConfig.PHONE_PACKAGE)?.let { intent ->
+                            Row(Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { ctx.startActivity(intent) }) { Text("Apri ERI Telefono") }
+                            }
+                        }
+                    }
+                }
+            }
+            Toggle(
+                "Scheda chiamante", "Contatto, note, task aperti sopra la chiamata", s.cardEnabled,
+                enabled = !eriTelefonoHandles,
+            ) { on ->
                 if (on) request(Pending.CARD) else { s.cardEnabled = false; CallerCard.hide(ctx); CallsWork.ensure(ctx) }
             }
             if (s.cardEnabled) {
-                val overlay = remember(refresh) { Settings.canDrawOverlays(ctx) }
-                Status(
-                    if (overlay) "Sopra le altre app: consentito"
-                    else "Sopra le altre app: no — mostro una notifica al suo posto",
-                    if (overlay) null else ("Consenti" to { askOverlay = true }),
-                )
+                // Mentre ERI Telefono è il dialer predefinito la scheda non si mostra mai
+                // (CallHandoff): il permesso overlay e la notifica di ripiego non c'entrano.
+                if (!eriTelefonoHandles) {
+                    val overlay = remember(refresh) { Settings.canDrawOverlays(ctx) }
+                    Status(
+                        if (overlay) "Sopra le altre app: consentito"
+                        else "Sopra le altre app: no — mostro una notifica al suo posto",
+                        if (overlay) null else ("Consenti" to { askOverlay = true }),
+                    )
+                }
+                // I permessi del telefono servono anche all'import: non gated su eriTelefonoHandles.
                 val perms = remember(refresh) { ctx.hasPhonePerms() }
                 if (!perms) Status("Permessi del telefono mancanti", "Concedi" to { rationale = Pending.CARD })
             }
+            // NON gated su eriTelefonoHandles: ShizuCallRecorder (quello di cui importa questo
+            // toggle) registra per conto suo, a prescindere da quale app sia il dialer predefinito.
             Toggle("Importa registrazioni", "Da ShizuCallRecorder: trascrizione e riassunto sul server", s.importEnabled) { on ->
                 if (on) request(Pending.IMPORT) else { s.importEnabled = false; CallsWork.ensure(ctx) }
             }
@@ -241,13 +289,13 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Toggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun Toggle(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 
