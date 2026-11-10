@@ -160,7 +160,7 @@ fun ConversationScreen(
     val mediaTooLargeTemplate = stringResource(R.string.media_too_large)
     val micPermissionDeniedMessage = stringResource(R.string.mic_permission_denied)
     val locationPermissionDeniedMessage = stringResource(R.string.location_permission_denied)
-    val audioController = remember { AudioPlaybackController(scope) }
+    val audioController = remember { AudioPlaybackController(scope, context.applicationContext) }
     DisposableEffect(Unit) { onDispose { audioController.release() } }
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so

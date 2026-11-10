@@ -1,0 +1,95 @@
+package io.github.enricof64.eri.messaggi
+
+import android.media.AudioDeviceInfo
+import io.github.enricof64.eri.messaggi.data.EarpieceRoute
+import io.github.enricof64.eri.messaggi.data.hasExternalAudioRoute
+import io.github.enricof64.eri.messaggi.data.isNearProximity
+import io.github.enricof64.eri.messaggi.data.routeFor
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * [ProximityEarpieceRouter][io.github.enricof64.eri.messaggi.data.ProximityEarpieceRouter]
+ * itself needs a real [android.hardware.SensorManager]/[android.media.AudioManager] and isn't
+ * worth a Robolectric dependency just for this — so the three decisions it makes are pulled out
+ * as pure functions over plain ints/floats (never a real [AudioDeviceInfo], which can't be
+ * constructed off-device) and tested directly here.
+ */
+class ProximityRoutingTest {
+
+    // --- isNearProximity: AOSP's own "< 5cm, capped at the sensor's own max" rule ---
+
+    @Test fun nearOnABinarySensorWhoseMaxIsTheNearValue() {
+        assertTrue(isNearProximity(distanceCm = 0f, sensorMaximumRange = 5f))
+    }
+
+    @Test fun farAtExactlyTheSensorsMaximumRange() {
+        assertFalse(isNearProximity(distanceCm = 5f, sensorMaximumRange = 5f))
+    }
+
+    @Test fun nearOnAWideRangeSensorBelowTheFiveCmCap() {
+        assertTrue(isNearProximity(distanceCm = 3f, sensorMaximumRange = 8f))
+    }
+
+    @Test fun farOnAWideRangeSensorAboveTheFiveCmCap() {
+        assertFalse(isNearProximity(distanceCm = 8f, sensorMaximumRange = 8f))
+    }
+
+    // --- hasExternalAudioRoute ---
+
+    @Test fun noExternalRouteWithOnlyBuiltInDevices() {
+        assertFalse(
+            hasExternalAudioRoute(
+                listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER),
+            ),
+        )
+    }
+
+    @Test fun wiredHeadsetCountsAsExternal() {
+        assertTrue(
+            hasExternalAudioRoute(
+                listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_WIRED_HEADSET),
+            ),
+        )
+    }
+
+    @Test fun bluetoothA2dpCountsAsExternal() {
+        assertTrue(
+            hasExternalAudioRoute(
+                listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP),
+            ),
+        )
+    }
+
+    /** A paired car kit/hands-free device reports `TYPE_BLUETOOTH_SCO` as soon as it is
+     * connected — long before (or without) any call/SCO audio actually using it. Counting it as
+     * "external" would permanently disable the feature for anyone with a car paired, which is
+     * worse than the rare case this is meant to protect (an active SCO call route). */
+    @Test fun bluetoothScoAloneDoesNotCountAsExternal() {
+        assertFalse(
+            hasExternalAudioRoute(
+                listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_SCO),
+            ),
+        )
+    }
+
+    // --- routeFor: the four combinations ---
+
+    @Test fun nearAndNoExternalRouteGoesToEarpiece() {
+        assertEquals(EarpieceRoute.EARPIECE, routeFor(near = true, externalRouteActive = false))
+    }
+
+    @Test fun farAndNoExternalRouteGoesToSpeaker() {
+        assertEquals(EarpieceRoute.SPEAKER, routeFor(near = false, externalRouteActive = false))
+    }
+
+    @Test fun nearWithAnExternalRouteLeavesItAlone() {
+        assertEquals(EarpieceRoute.DEFAULT, routeFor(near = true, externalRouteActive = true))
+    }
+
+    @Test fun farWithAnExternalRouteLeavesItAlone() {
+        assertEquals(EarpieceRoute.DEFAULT, routeFor(near = false, externalRouteActive = true))
+    }
+}

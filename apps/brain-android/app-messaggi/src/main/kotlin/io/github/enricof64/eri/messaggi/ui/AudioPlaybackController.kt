@@ -1,9 +1,12 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import android.content.Context
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.enricof64.eri.messaggi.data.ProximityEarpieceRouter
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -20,8 +23,12 @@ import kotlinx.coroutines.launch
  * doc on why: this homeserver does not support HTTP `Range`, so seeking against the live
  * authenticated URL would not work correctly) — [seekTo] is therefore a plain, always-correct
  * local-file seek.
+ *
+ * WhatsApp-style earpiece routing (see [ProximityEarpieceRouter]): [context] is only used to
+ * reach [android.hardware.SensorManager]/[android.media.AudioManager], so the caller passes
+ * `applicationContext` — no Activity lifecycle is needed for either.
  */
-class AudioPlaybackController(private val scope: CoroutineScope) {
+class AudioPlaybackController(private val scope: CoroutineScope, context: Context) {
     var playingEventId by mutableStateOf<String?>(null)
         private set
     var isPlaying by mutableStateOf(false)
@@ -33,6 +40,7 @@ class AudioPlaybackController(private val scope: CoroutineScope) {
 
     private var player: MediaPlayer? = null
     private var tickerJob: Job? = null
+    private val proximityRouter = ProximityEarpieceRouter(context)
 
     /** Play/pause for [eventId]'s bubble. Switching to a different message's bubble while one is
      * already playing stops that one first. */
@@ -48,11 +56,23 @@ class AudioPlaybackController(private val scope: CoroutineScope) {
         reset()
         val mp = MediaPlayer()
         try {
+            // VOICE_COMMUNICATION/SPEECH, not the default MUSIC/media attributes: this is what
+            // makes the earpiece route sound right (correct gain staging for an in-call-style
+            // output) instead of just quieter media audio — and it must be set before prepare(),
+            // same as setDataSource.
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
             mp.setDataSource(file.absolutePath)
             mp.setOnCompletionListener { reset() }
             mp.prepare()
+            proximityRouter.start(mp)
             mp.start()
         } catch (e: Exception) {
+            proximityRouter.stop()
             runCatching { mp.release() }
             return
         }
@@ -71,12 +91,16 @@ class AudioPlaybackController(private val scope: CoroutineScope) {
     }
 
     private fun pauseCurrent() {
+        proximityRouter.stop()
         player?.let { runCatching { it.pause() } }
         isPlaying = false
     }
 
     private fun resumeCurrent() {
-        player?.let { runCatching { it.start() } }
+        player?.let {
+            proximityRouter.start(it)
+            runCatching { it.start() }
+        }
         isPlaying = true
     }
 
@@ -86,6 +110,7 @@ class AudioPlaybackController(private val scope: CoroutineScope) {
     }
 
     private fun reset() {
+        proximityRouter.stop()
         tickerJob?.cancel()
         tickerJob = null
         player?.let { runCatching { it.release() } }
