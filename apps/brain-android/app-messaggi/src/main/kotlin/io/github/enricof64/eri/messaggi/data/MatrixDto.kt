@@ -4,9 +4,14 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 // Matrix Client-Server API (v1.12) wire types — only the fields ERI Messaggi
 // reads or writes. Every model is lenient (`BrainJson`: ignoreUnknownKeys,
@@ -117,6 +122,14 @@ data class EditRelatesTo(@SerialName("rel_type") val relType: String = "m.replac
 @Serializable
 data class SendMessageResponse(@SerialName("event_id") val eventId: String)
 
+/** `POST /_matrix/media/v3/upload` reply. */
+@Serializable
+data class UploadResponse(@SerialName("content_uri") val contentUri: String)
+
+/** `GET /_matrix/client/v1/media/config` reply (see [MatrixApi.mediaConfig]'s doc). */
+@Serializable
+data class MediaConfigResponse(@SerialName("m.upload.size") val uploadSize: Long)
+
 @Serializable
 data class MatrixError(val errcode: String? = null, val error: String? = null)
 
@@ -153,8 +166,97 @@ data class PusherSetData(val url: String, val format: String? = null)
 // bridge adds fields no client should need to know the full shape of). ---
 
 fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+fun JsonObject.long(key: String): Long? = this[key]?.jsonPrimitive?.longOrNull
+fun JsonObject.int(key: String): Int? = this[key]?.jsonPrimitive?.intOrNull
 fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 fun JsonElement.asObjectOrNull(): JsonObject? = this as? JsonObject
+
+// --- media/location accessors, shared by RoomAccumulator for both the fresh-message and the
+// `m.replace` edit path (see addOrEditMessage) ---
+
+/** `content.info`, e.g. `{"mimetype": "image/jpeg", "w": 932, "h": 582, "size": 102146}`. */
+fun JsonObject.info(): JsonObject? = obj("info")
+
+/** `content.url`: the `mxc://` location of the main file, for `m.image`/`m.video`/`m.audio`/
+ * `m.file`. Never the thumbnail — this bridge pair does not send one (see [ChatMessage]'s doc). */
+fun JsonObject.mediaUrl(): String? = str("url")
+
+/** `content.geo_uri` for an `m.location` message. */
+fun JsonObject.geoUri(): String? = str("geo_uri")
+
+/** `content["org.matrix.msc3245.voice"]` present (even as an empty object) marks a voice note
+ * rather than a plain audio file attachment — exactly the MSC both mautrix-whatsapp and
+ * mautrix-gmessages read on the way out (verified live in each bridge's own advertised
+ * `com.beeper.room_features`, 2026-11-09). */
+fun JsonObject.isVoiceMessage(): Boolean = containsKey("org.matrix.msc3245.voice")
+
+/** Builds an `m.room.message` content for an already-uploaded `mxc://` file (P1 points 1-5: image,
+ * video, audio/voice; [isVoice] adds `org.matrix.msc3245.voice` — see
+ * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.sendAudio]'s doc on what that marker
+ * decides bridge-side). [body]/[filename] are the same string on purpose: neither bridge shows a
+ * caption UI distinct from the filename for a plain (uncaptioned) send, and this is simpler than
+ * tracking which of the two a future caption feature should change. */
+fun mediaMessageContent(
+    msgtype: String,
+    mxcUrl: String,
+    filename: String,
+    mimeType: String,
+    sizeBytes: Long,
+    widthPx: Int? = null,
+    heightPx: Int? = null,
+    durationMillis: Long? = null,
+    isVoice: Boolean = false,
+): JsonObject = buildJsonObject {
+    put("msgtype", msgtype)
+    put("body", filename)
+    put("filename", filename)
+    put("url", mxcUrl)
+    putJsonObject("info") {
+        put("mimetype", mimeType)
+        put("size", sizeBytes)
+        widthPx?.let { put("w", it) }
+        heightPx?.let { put("h", it) }
+        durationMillis?.let { put("duration", it) }
+    }
+    if (isVoice) {
+        putJsonObject("org.matrix.msc3245.voice") {}
+        durationMillis?.let { putJsonObject("org.matrix.msc1767.audio") { put("duration", it) } }
+    }
+}
+
+/** Builds an `m.location` content (P1 point 6). [body]/[formattedBody] mirror exactly the shape
+ * a real incoming WhatsApp location carries on this homeserver (verified live, 2026-11-09, shape
+ * sanitized here with placeholder coordinates — never the real ones a contact actually sent:
+ * `"Location: 45.12345° N 7.65432° E\n\nhttps://maps.google.com/?q=45.12345,7.65432"` plus an
+ * HTML link) — matching it means an older/other Matrix client that ignores `geo_uri` still shows a
+ * usable Google Maps link instead of a bare coordinate string, and gives any bridge that falls
+ * back to plain text on the way out (see [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.
+ * sendLocation]'s doc: SMS/RCS does not support `m.location` at all) something real to deliver
+ * instead of a geo URI the other side cannot click. [latitude]/[longitude] must already be
+ * formatted with [java.util.Locale.ROOT] by the caller — a locale that uses `,` for the decimal
+ * separator would otherwise corrupt `geo_uri` silently. */
+fun locationMessageContent(latitude: String, longitude: String): JsonObject {
+    val mapsUrl = "https://maps.google.com/?q=$latitude,$longitude"
+    val body = "Location: $latitude, $longitude\n\n$mapsUrl"
+    return buildJsonObject {
+        put("msgtype", "m.location")
+        put("body", body)
+        put("format", "org.matrix.custom.html")
+        put("formatted_body", "Location: <a href=\"$mapsUrl\">$latitude, $longitude</a><br>")
+        put("geo_uri", "geo:$latitude,$longitude")
+    }
+}
+
+/** `mxc://server/mediaId` -> `(server, mediaId)`, or `null` for anything not shaped like that —
+ * shared by every loader that fetches real media bytes ([AvatarLoader], [MediaFileCache],
+ * [ImageThumbnailLoader]) so the one parsing rule lives in one place. */
+fun parseMxcUrl(url: String): Pair<String, String>? {
+    if (!url.startsWith("mxc://")) return null
+    val rest = url.removePrefix("mxc://")
+    val slash = rest.indexOf('/')
+    if (slash <= 0 || slash == rest.length - 1) return null
+    return rest.substring(0, slash) to rest.substring(slash + 1)
+}
 
 /** `m.relates_to.rel_type`, e.g. `"m.replace"` for an edit. */
 fun JsonObject.relType(): String? = obj("m.relates_to")?.str("rel_type")

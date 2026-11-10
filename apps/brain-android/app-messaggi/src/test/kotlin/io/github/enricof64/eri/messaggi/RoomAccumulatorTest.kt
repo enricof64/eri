@@ -8,6 +8,7 @@ import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.shared.model.BrainJson
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -93,6 +94,105 @@ class RoomAccumulatorTest {
         assertEquals(1, messages.size)
         assertEquals("corrected text", messages.first().body)
         assertTrue(messages.first().edited)
+    }
+
+    @Test fun imageMessageCarriesUrlAndDimensions() {
+        // P1 (media round): shapes below are modelled on a real `m.image` sampled live from this
+        // homeserver, 2026-11-09 (sanitized: fake mxc id, no real filename/content) —
+        // `{"h":582,"mimetype":"image/jpeg","size":102146,"w":932}`.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val image = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$img1", originServerTs = 2000,
+            content = buildJsonObject {
+                put("msgtype", "m.image")
+                put("body", "image.jpg")
+                put("url", "mxc://example.org/fakeMediaId1")
+                putJsonObject("info") { put("mimetype", "image/jpeg"); put("size", 102146L); put("w", 932); put("h", 582) }
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(image), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$img1" }
+        assertEquals("mxc://example.org/fakeMediaId1", msg.mediaUrl)
+        assertEquals("image/jpeg", msg.mediaMimeType)
+        assertEquals(102146L, msg.mediaSizeBytes)
+        assertEquals(932, msg.mediaWidth)
+        assertEquals(582, msg.mediaHeight)
+    }
+
+    @Test fun voiceMessageCarriesDurationAndTheVoiceMarker() {
+        // Modelled on a real voice-note `m.audio` on this homeserver (the `m.new_content` of an
+        // edit, which is how the bridge finalizes an upload — see RoomAccumulator's own doc on
+        // why the edit path copies these same fields).
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val audio = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$aud1", originServerTs = 2000,
+            content = buildJsonObject {
+                put("msgtype", "m.audio")
+                put("body", "")
+                put("url", "mxc://example.org/fakeMediaId2")
+                putJsonObject("info") { put("mimetype", "audio/ogg; codecs=opus"); put("size", 68431L); put("duration", 27000L) }
+                putJsonObject("org.matrix.msc3245.voice") {}
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(audio), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$aud1" }
+        assertEquals(27000L, msg.mediaDurationMillis)
+        assertTrue(msg.mediaIsVoice)
+    }
+
+    @Test fun locationMessageCarriesGeoUri() {
+        // Modelled on the SHAPE of a real incoming WhatsApp location on this homeserver (the
+        // coordinates below are placeholders, never the real ones): `geo_uri` is exactly what
+        // `MatrixSyncEngine.sendLocation`/`locationMessageContent` build on the way out too.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val location = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$loc1", originServerTs = 2000,
+            content = buildJsonObject {
+                put("msgtype", "m.location")
+                put("body", "Location: 45.12345, 7.65432") // privacy-guard: allow (invented coordinates)
+                put("geo_uri", "geo:45.12345,7.65432") // privacy-guard: allow (invented coordinates)
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(location), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$loc1" }
+        assertEquals("geo:45.12345,7.65432", msg.geoUri) // privacy-guard: allow (invented coordinates)
+    }
+
+    @Test fun editOfAVoiceNotePreservesMediaFieldsNotRepeatedInTheEdit() {
+        // The edit path must `?:` onto the existing media fields, never flatly overwrite them: a
+        // hypothetical caption-only edit carries no `url`/`info` at all, and must not blank out
+        // the original media — see RoomAccumulator.addOrEditMessage's own doc.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val audio = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$aud2", originServerTs = 2000,
+            content = buildJsonObject {
+                put("msgtype", "m.audio")
+                put("body", "")
+                put("url", "mxc://example.org/fakeMediaId3")
+                putJsonObject("info") { put("mimetype", "audio/ogg; codecs=opus"); put("duration", 5000L) }
+                putJsonObject("org.matrix.msc3245.voice") {}
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(audio), nextToken = null, acc.generationOf("!portal:example.org"))
+        val captionOnlyEdit = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$edit2", originServerTs = 2500,
+            content = buildJsonObject {
+                put("msgtype", "m.text")
+                put("body", "* edited caption")
+                put("m.new_content", buildJsonObject { put("msgtype", "m.text"); put("body", "edited caption") })
+                put("m.relates_to", buildJsonObject { put("rel_type", "m.replace"); put("event_id", "\$aud2") })
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(captionOnlyEdit), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$aud2" }
+        assertEquals("edited caption", msg.body)
+        assertEquals("mxc://example.org/fakeMediaId3", msg.mediaUrl)
+        assertEquals(5000L, msg.mediaDurationMillis)
+        assertTrue(msg.mediaIsVoice)
     }
 
     @Test fun redactionRemovesTheTargetMessage() {

@@ -7,18 +7,23 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
+import io.ktor.utils.io.readAvailable
+import java.io.File
 import java.net.URLEncoder
 import java.util.UUID
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Any non-2xx reply from the homeserver, with Synapse's own `errcode`/`error` when it sent one. */
 class MatrixApiException(val status: Int, val errcode: String?, message: String?) : Exception(message ?: "HTTP $status")
@@ -65,6 +70,93 @@ class MatrixApi(private val client: HttpClient) {
         return response.bodyOrThrow()
     }
 
+    /** Sends an arbitrary `m.room.message` [content] — the generic path [sendText] above is a
+     * special case of (point 1-5 of this phase: images, video, audio/voice, location all go
+     * through this one, built by [MatrixSyncEngine] from an already-uploaded `mxc://` url or a
+     * `geo_uri`, never from raw bytes — this method itself knows nothing about msgtypes). */
+    suspend fun sendContent(homeserverUrl: String, token: String, roomId: String, content: JsonObject): SendMessageResponse {
+        val base = normalizeServerUrl(homeserverUrl)
+        val txnId = UUID.randomUUID().toString()
+        val response = client.put(
+            "$base/_matrix/client/v3/rooms/${encode(roomId)}/send/m.room.message/${encode(txnId)}",
+        ) {
+            header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(content)
+        }
+        return response.bodyOrThrow()
+    }
+
+    /** `m.upload.size` (bytes) — Synapse's own hard cap, almost always tighter than either
+     * bridge's own `max_size` (verified live, 2026-11-09: 50 MiB here against each bridge's
+     * 100 MiB-2 GiB) and the real constraint a sender hits first. Callers check a file against
+     * this BEFORE spending time reading/uploading it. */
+    suspend fun mediaConfig(homeserverUrl: String, token: String): Long {
+        val base = normalizeServerUrl(homeserverUrl)
+        val response = client.get("$base/_matrix/client/v1/media/config") { header("Authorization", "Bearer $token") }
+        val body: MediaConfigResponse = response.bodyOrThrow()
+        return body.uploadSize
+    }
+
+    /** Uploads raw [bytes] and returns the resulting `mxc://` url. Verified live, 2026-11-09:
+     * upload itself was never moved behind the v1-authenticated-media MSC (that only changed
+     * download/thumbnail/config) — it has needed a Bearer token on the plain `v3` path since the
+     * original Matrix spec, so there is no `v1` upload endpoint to prefer (confirmed: `v1/media/
+     * upload` 400s `M_UNRECOGNIZED` on this homeserver). [bytes] is read fully into memory by the
+     * caller first (see [MatrixSyncEngine]'s doc on why that is an acceptable trade-off here, not
+     * streamed from a `Uri` in this class — a deliberate simplicity choice for a single-user app
+     * bounded by [mediaConfig]'s own 50 MiB cap, not an oversight). */
+    suspend fun uploadMedia(homeserverUrl: String, token: String, bytes: ByteArray, filename: String, contentType: String): String {
+        val base = normalizeServerUrl(homeserverUrl)
+        val response = client.post("$base/_matrix/media/v3/upload?filename=${encode(filename)}") {
+            header("Authorization", "Bearer $token")
+            header("Content-Type", contentType)
+            setBody(bytes)
+        }
+        val body: UploadResponse = response.bodyOrThrow()
+        return body.contentUri
+    }
+
+    /** Full-resolution raw bytes of an `mxc://` file — unlike [mediaThumbnail], no resizing, for
+     * the full-screen image viewer (P1: images only; audio/video go through
+     * [downloadMediaToFile] instead, see that method's doc for why). Read fully into memory: the
+     * caller ([io.github.enricof64.eri.messaggi.ui.ImageViewerScreen]) downsamples before
+     * decoding a real `Bitmap`, so this is bounded by whatever the original photo's file size is,
+     * not by its decoded pixel count. */
+    suspend fun mediaDownload(homeserverUrl: String, token: String, mxcServer: String, mediaId: String): ByteArray {
+        val base = normalizeServerUrl(homeserverUrl)
+        val response = client.get(
+            "$base/_matrix/client/v1/media/download/${encode(mxcServer)}/${encode(mediaId)}",
+        ) { header("Authorization", "Bearer $token") }
+        if (!response.status.isSuccess()) throw MatrixApiException(response.status.value, null, null)
+        return response.body()
+    }
+
+    /** Streams an `mxc://` file straight to [dest] (audio/video for [MediaFileCache]): a local
+     * file lets [android.media.MediaPlayer]/`VideoView` seek correctly, which streaming the
+     * authenticated URL directly to them cannot — verified live, 2026-11-09, with a `Range`
+     * request against this same homeserver: it replies `200`/full body, not `206`, with no
+     * `Accept-Ranges` header at all. Streamed to disk in 8 KiB chunks rather than buffered whole
+     * in memory (unlike [mediaDownload]/[uploadMedia]): video can be tens of MiB, and this one
+     * path is exercised on every voice-note/video open, not just once per sent message. */
+    suspend fun downloadMediaToFile(homeserverUrl: String, token: String, mxcServer: String, mediaId: String, dest: File) {
+        val base = normalizeServerUrl(homeserverUrl)
+        client.prepareGet(
+            "$base/_matrix/client/v1/media/download/${encode(mxcServer)}/${encode(mediaId)}",
+        ) { header("Authorization", "Bearer $token") }.execute { response ->
+            if (!response.status.isSuccess()) throw MatrixApiException(response.status.value, null, null)
+            val channel = response.bodyAsChannel()
+            val buffer = ByteArray(8192)
+            dest.outputStream().use { out ->
+                while (true) {
+                    val read = channel.readAvailable(buffer)
+                    if (read == -1) break
+                    if (read > 0) out.write(buffer, 0, read)
+                }
+            }
+        }
+    }
+
     /** Sends an edit (P3 feedback point 4): `m.new_content` + `m.relates_to: m.replace` on the
      * same room, a fresh transaction id, targeting [eventId]. Caller gates WHO may call this
      * (own-message check, WhatsApp-only, the bridge's 15-minute edit window) — this method itself
@@ -109,15 +201,17 @@ class MatrixApi(private val client: HttpClient) {
         }
     }
 
-    /** Raw bytes of a cropped thumbnail for an `mxc://` avatar (P2 feedback point 2: contact
-     * photos) — Synapse 1.145 serves `/v1/media/thumbnail` only with a Bearer token; the older,
-     * unauthenticated `/v3/media/thumbnail` 404s on this homeserver (verified live, 2026-11-09).
-     * [sizePx] is both width and height; `method=crop` matches a circular avatar's aspect. */
-    suspend fun mediaThumbnail(homeserverUrl: String, token: String, mxcServer: String, mediaId: String, sizePx: Int): ByteArray {
+    /** Raw bytes of a thumbnail for an `mxc://` file — Synapse 1.145 serves `/v1/media/thumbnail`
+     * only with a Bearer token; the older, unauthenticated `/v3/media/thumbnail` 404s on this
+     * homeserver (verified live, 2026-11-09). [method] is `"crop"` (a circular avatar: [width]/
+     * [height] equal, see [AvatarLoader]) or `"scale"` (an image bubble thumbnail that should
+     * keep its own aspect — see [ImageThumbnailLoader] — never upscaled past the source, which
+     * `scale` already guarantees). */
+    suspend fun mediaThumbnail(homeserverUrl: String, token: String, mxcServer: String, mediaId: String, width: Int, height: Int, method: String): ByteArray {
         val base = normalizeServerUrl(homeserverUrl)
         val response = client.get(
             "$base/_matrix/client/v1/media/thumbnail/${encode(mxcServer)}/${encode(mediaId)}" +
-                "?width=$sizePx&height=$sizePx&method=crop",
+                "?width=$width&height=$height&method=${encode(method)}",
         ) { header("Authorization", "Bearer $token") }
         if (!response.status.isSuccess()) throw MatrixApiException(response.status.value, null, null)
         return response.body()

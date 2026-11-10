@@ -16,6 +16,15 @@
          needs an Activity, owned by another change's routing work) — without the grant, pushes
          still register and arrive, `AppNotifications.canNotify` just skips showing them. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Media round (P1): send a recorded voice note and the current location. Both are
+         requested at runtime, right when Enrico taps the record/location button, never at
+         startup — see ConversationScreen. Deliberately NOT declaring READ_MEDIA_IMAGES/
+         READ_MEDIA_VIDEO: ActivityResultContracts.PickVisualMedia (the system Photo Picker) needs
+         no storage permission at all, on any supported Android version — see MediaPicking.kt's
+         doc, so a future reader does not "fix" an apparent omission. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:name=".MessaggiApplication"
