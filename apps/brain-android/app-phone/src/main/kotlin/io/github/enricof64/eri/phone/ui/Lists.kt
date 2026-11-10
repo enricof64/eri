@@ -330,6 +330,9 @@ private fun kindColor(k: RecentKind, c: io.github.enricof64.eri.ui.theme.BrainPa
     RecentKind.OUTGOING, RecentKind.BLOCKED -> c.t3
 }
 
+/** One letter's worth of contacts, in display order. "#" groups names with no leading letter. */
+private data class ContactBucket(val letter: String, val contacts: List<PhoneContact>)
+
 @Composable
 fun ContactsScreen(
     contacts: List<PhoneContact>,
@@ -337,33 +340,108 @@ fun ContactsScreen(
     onGrant: () -> Unit,
     channelOf: (PhoneContact) -> CallChannel,
     onOpen: (PhoneContact) -> Unit,
+    /**
+     * Fold open (DESIGN.md §4, same pattern as Recenti in stage 2): a row only selects
+     * (highlighted on s2) instead of navigating away — the restyled detail pane is stage 4, so a
+     * wide-screen tap both selects the row and opens the existing pre-redesign ContactSheet
+     * [onOpen] already opens, exactly as Recenti kept its ⓘ/long-press entry point working.
+     */
+    wide: Boolean = false,
+    selectedId: Long? = null,
+    onSelect: (Long) -> Unit = {},
 ) {
     if (!granted) return PermissionEmpty(stringResource(R.string.perm_contacts), onGrant)
     val c = BrainTheme.colors
     var q by remember { mutableStateOf("") }
+    // T9.textSearch already matches a query against both the name and the numbers (digits-only
+    // query parts are checked against c.numbers) — DESIGN.md §3's "name and number" filter needed
+    // no change here, only reuse; see T9Test.textSearchByWordPrefixAndDigits.
     val shown = remember(contacts, q) { T9.textSearch(q, contacts) }
+    // Letter cards only while browsing: while searching the handful of matches are shown as one
+    // card, unlabelled, same as the old flat list did (`last != letter && q.isBlank()`).
+    val grouped = q.isBlank()
+    val buckets = remember(shown, grouped) {
+        if (!grouped) {
+            // No empty card on a search with zero matches — just the "no match" line below.
+            if (shown.isEmpty()) emptyList() else listOf(ContactBucket("", shown))
+        } else {
+            val out = LinkedHashMap<String, MutableList<PhoneContact>>()
+            shown.forEach { ct ->
+                val letter = (T9.fold(ct.name).firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() } ?: '#').toString()
+                out.getOrPut(letter) { mutableListOf() } += ct
+            }
+            out.map { (letter, list) -> ContactBucket(letter, list) }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         BrainSearchField(q, { q = it }, stringResource(R.string.search_contacts), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 140.dp)) {
-            var last: Char? = null
-            shown.forEach { ct ->
-                val letter = T9.fold(ct.name).firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() } ?: '#'
-                if (letter != last && q.isBlank()) {
-                    item(key = "l-$letter-${ct.id}") { Overline(letter.toString(), Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp)) }
-                    last = letter
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp)) {
+            buckets.forEach { bucket ->
+                if (grouped) item(key = "l-${bucket.letter}") {
+                    Overline(bucket.letter, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp))
                 }
-                item(key = ct.id) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onOpen(ct) }.padding(horizontal = 20.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        ContactAvatar(ct.name, 42.dp, photoUri = ct.photoUri, originKey = ct.name)
-                        Text(ct.name, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        ChannelBadge(channelOf(ct))
+                item(key = "c-${bucket.letter.ifEmpty { "search" }}") {
+                    // Card: s1, 1dp `line` border, radius `Radii.tile` (20dp per DESIGN.md §1) — same card styling as Recenti's day-groups.
+                    // Note: unlike the old per-row LazyColumn items, every contact of one letter composes
+                    // together as a single item (needed for the shared card background/border). Fine at
+                    // phone-address-book size; would want per-row items again if a letter ever got huge.
+                    val shape = RoundedCornerShape(io.github.enricof64.eri.ui.theme.Radii.tile)
+                    Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)) {
+                        bucket.contacts.forEachIndexed { i, ct ->
+                            key(ct.id) {
+                                ContactRow(ct, channelOf(ct), wide = wide, selected = wide && selectedId == ct.id,
+                                    onClick = { if (wide) onSelect(ct.id); onOpen(ct) })
+                            }
+                            if (i < bucket.contacts.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = c.line)
+                        }
                     }
                 }
             }
+            // Only a search can empty this list today (an address book with zero contacts was
+            // already blank before this PR, with no message — keep that, don't invent one).
+            if (shown.isEmpty() && q.isNotBlank()) item { Text(stringResource(R.string.no_contacts_found), style = BrainType.bodySmall, color = c.t3,
+                modifier = Modifier.fillMaxWidth().padding(40.dp), textAlign = TextAlign.Center) }
         }
+    }
+}
+
+/**
+ * One row of a letter card (DESIGN.md §3): flat avatar, name, and the channel badge that was
+ * already here (kept — it's existing behaviour, not something §3 asked to add or remove). Two
+ * things in the spec's row are not rendered, not invented:
+ * - relation/role: [PhoneContact] (what this list is built from) carries no such field — only the
+ *   per-contact [io.github.enricof64.eri.phone.domain.ContactView] loaded for the detail sheet has
+ *   `relations`, and loading the full address-book row set for every contact just to show this list
+ *   would be a data-sourcing change, out of scope for a UI-only restyle.
+ * - the lilac "ERI knows about them" dot: a Brain caller card (with its own `relation`) DOES exist
+ *   — `PhoneViewModel.brainFor`/`brainOf`, already used on the keypad — but by design (PhoneProvider's
+ *   own §189.5 comment: "the Brain is asked about ONE number, the one on screen") it is a one-shot
+ *   network call per number, not a bulk flag. Firing it for every row of the whole address book the
+ *   moment this tab opens would be a data-sourcing change (new network calls, numbers leaving the
+ *   phone for ones that are not on screen) that a UI-only restyle has no business making, and reading
+ *   only whatever happens to already be cached from past lookups would give an inconsistent, partial
+ *   dot — the fake heuristic the brief explicitly rules out. Not wired; a real fix needs a bulk
+ *   "does the Brain know about this contact" signal from brain-assist, which does not exist today.
+ */
+@Composable
+private fun ContactRow(
+    ct: PhoneContact,
+    channel: CallChannel,
+    wide: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.fillMaxWidth().background(if (selected) c.s2 else c.s1).clickable { onClick() }
+            .heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ContactAvatar(ct.name, 40.dp, photoUri = ct.photoUri, originKey = ct.name, flat = true)
+        // Same name style as Recenti's row (15/500), not the plain default body text.
+        Text(ct.name, style = BrainType.body.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp), color = c.t1,
+            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ChannelBadge(channel)
     }
 }
 

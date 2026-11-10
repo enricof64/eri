@@ -142,9 +142,12 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var confirmClearAll by remember { mutableStateOf(false) }
     // swipe-to-delete with undo: rows hidden now, deleted when the snackbar goes away
     var hidden by remember { mutableStateOf(emptySet<Long>()) }
-    // Fold open (DESIGN.md §4): Recenti only, for now — a row selects instead of calling (stage 4 has the detail pane)
+    // Fold open (DESIGN.md §4): Recenti (stage 2) and Contatti (stage 3) wire it so far — a row
+    // selects (shown on s2) instead of navigating away (Contatti) or calling (Recenti). The
+    // detail/scheda pane itself is stage 4 and does not exist yet in restyled form.
     val wide = LocalConfiguration.current.screenWidthDp >= FOLD_BREAKPOINT_DP
     var selectedRecentId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var selectedContactId by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(PERMISSIONS.associateWith { app.provider.has(it) }) }
@@ -291,8 +294,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 Tab.CONTACTS -> R.string.tab_contacts; Tab.FAVOURITES -> R.string.tab_favourites
             }), onTune = { settings = true },
                 onDeleteSweep = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({ confirmClearAll = true }) else null,
-                // DESIGN.md §4 (Fold, Recenti only for now): the large title drops to 28sp when the pane is this narrow
-                titleSize = if (wide && tab == Tab.RECENTS) 28.sp else 32.sp)
+                // DESIGN.md §4 (Fold, list panes): the large title drops to 28sp when the pane is this narrow
+                titleSize = if (wide && (tab == Tab.RECENTS || tab == Tab.CONTACTS)) 28.sp else 32.sp)
             AnimatedContent(tab, Modifier.weight(1f), transitionSpec = {
                 (fadeIn() + slideInVertically { it / 24 }) togetherWith fadeOut()
             }, label = "tab") { t ->
@@ -331,7 +334,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                         simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
                         wide = wide, selectedId = selectedRecentId, onSelect = { selectedRecentId = it })
                     Tab.CONTACTS -> ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
-                        { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it })
+                        { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it },
+                        wide = wide, selectedId = selectedContactId, onSelect = { selectedContactId = it })
                     Tab.FAVOURITES -> FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                         { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
                         onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it })

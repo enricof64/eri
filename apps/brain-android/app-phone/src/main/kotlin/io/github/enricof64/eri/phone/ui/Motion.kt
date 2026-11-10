@@ -167,7 +167,10 @@ fun ContactAvatar(
         contentAlignment = Alignment.Center,
     ) {
         val inner = if (ring) size - (if (halo) 9.dp else 6.dp) else size
-        if (photo != null && !flat) {
+        if (photo != null) {
+            // [flat] still shows the real photo when there is one (Contatti, stage 3) — only
+            // initials-without-a-photo get the flat contactColor tint; a flat avatar never drops
+            // a photo the pre-redesign screen already showed. No ring either way when [flat].
             Image(photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(inner).clip(CircleShape))
         } else if (flat) {
             val tint = contactColor(name, c)
