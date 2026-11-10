@@ -208,13 +208,13 @@ fun BrainSearchField(
     }
 }
 
-/** Badge: t1 fill, bg text, 18 high; nothing at zero, 99+ above. */
+/** Badge: t1 fill (or [color]), bg text, 18 high; nothing at zero, 99+ above. */
 @Composable
-fun BrainBadge(count: Int, modifier: Modifier = Modifier, height: Dp = 18.dp) {
+fun BrainBadge(count: Int, modifier: Modifier = Modifier, height: Dp = 18.dp, color: Color = BrainTheme.colors.t1) {
     if (count <= 0) return
     val c = BrainTheme.colors
     Box(
-        modifier.height(height).widthIn(min = height).clip(CircleShape).background(c.t1).padding(horizontal = 5.dp),
+        modifier.height(height).widthIn(min = height).clip(CircleShape).background(color).padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) { Text(if (count > 99) "99+" else count.toString(), style = BrainType.navLabel.copy(fontSize = BrainType.navLabel.fontSize * 0.95f), color = c.bg, maxLines = 1) }
 }

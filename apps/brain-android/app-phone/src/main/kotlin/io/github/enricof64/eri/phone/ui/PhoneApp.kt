@@ -11,9 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -57,13 +55,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -274,7 +270,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (settings) {
                 BackHandler { settings = false }
-                Header(stringResource(R.string.tab_eri), onOrb = {}, onOrbLong = { pill() }, onBack = { settings = false })
+                SettingsHeader(stringResource(R.string.tab_eri)) { settings = false }
                 EriScreen(app, vm, ui.connected, isDefault, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
                     onPermissions = { ask.launch(PERMISSIONS) })
                 return@Column
@@ -282,12 +278,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             Header(stringResource(when (tab) {
                 Tab.KEYPAD -> R.string.app_title; Tab.RECENTS -> R.string.tab_recents
                 Tab.CONTACTS -> R.string.tab_contacts; Tab.FAVOURITES -> R.string.tab_favourites
-            }), onOrb = { settings = true }, onOrbLong = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
-                extra = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({
-                    IconButton(onClick = { confirmClearAll = true }) {
-                        Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.delete_all_calls), tint = c.t2)
-                    }
-                }) else null)
+            }), onTune = { settings = true },
+                onDeleteSweep = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({ confirmClearAll = true }) else null)
             AnimatedContent(tab, Modifier.weight(1f), transitionSpec = {
                 (fadeIn() + slideInVertically { it / 24 }) togetherWith fadeOut()
             }, label = "tab") { t ->
@@ -301,7 +293,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                         sims = sims, sim = simOverride, onSim = { simOverride = it },
                         onAddContact = { addContact(it) }, onOrbLongPress = { pill(number) },
                         onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
-                        modifier = Modifier.padding(bottom = 66.dp + navBottom),
+                        modifier = Modifier.padding(bottom = 110.dp + navBottom),
                     )
                     Tab.RECENTS -> RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
                         onCall = { r -> call(r.number, r.name, null) },
@@ -332,10 +324,13 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 76.dp + navBottom))
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 94.dp + navBottom))
         if (!settings) PhoneNavBar(
             selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
-            onSelect = { tab = Tab.entries[it] }, bottomInset = navBottom, modifier = Modifier.align(Alignment.BottomCenter),
+            onSelect = { tab = Tab.entries[it] }, bottomInset = navBottom,
+            onOrbTap = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
+            onOrbLongPress = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 
@@ -418,21 +413,34 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * The large title of Preferiti/Recenti/Tastiera/Contatti (DESIGN.md §2): 32sp/600, −1.1
+ * tracking, with `tune` → Impostazioni and (Recenti only, non-empty) `delete_sweep` as 40dp
+ * outlined circles. The orb no longer lives here: it moved to [PhoneNavBar], raised in the
+ * bottom pill, so it can be reached from every tab without hiding the title.
+ */
 @Composable
-private fun Header(title: String, onOrb: () -> Unit, onOrbLong: () -> Unit, onBack: (() -> Unit)? = null,
-                   extra: (@Composable () -> Unit)? = null) {
+private fun Header(title: String, onTune: () -> Unit, onDeleteSweep: (() -> Unit)? = null) {
     val c = BrainTheme.colors
-    val eri = stringResource(R.string.tab_eri)
-    Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.close), tint = c.t1) }
-        Text(title, style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
-        extra?.invoke()
-        Box(Modifier.size(44.dp).clip(CircleShape).combinedClickable(onClick = onOrb, onLongClick = onOrbLong)
-            .semantics { contentDescription = eri }, contentAlignment = Alignment.Center) {
-            EriOrb(size = 34.dp, style = OrbStyle.TopBar)
+        Text(title, style = BrainType.display.copy(fontSize = 32.sp, lineHeight = 34.sp), color = c.t1, modifier = Modifier.weight(1f))
+        if (onDeleteSweep != null) {
+            io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.DeleteSweep, stringResource(R.string.delete_all_calls), onDeleteSweep, size = 40.dp)
+            Spacer(Modifier.width(8.dp))
         }
+        io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp)
+    }
+}
+
+/** The back-navigable header of Impostazioni (unchanged for now: DESIGN.md §3 «Impostazioni» is a later PR). */
+@Composable
+private fun SettingsHeader(title: String, onBack: () -> Unit) {
+    val c = BrainTheme.colors
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.close), tint = c.t1) }
+        Text(title, style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
     }
 }
 

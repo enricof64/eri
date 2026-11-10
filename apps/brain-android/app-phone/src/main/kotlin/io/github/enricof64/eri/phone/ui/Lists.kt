@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,6 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -313,32 +316,76 @@ fun FavouritesScreen(
 }
 
 
-/** The plain bottom bar (SPEC §189.2): Preferiti · Recenti · Tastiera · Contatti — the orb is the call button, not a tab. */
+/**
+ * The floating bottom pill (DESIGN.md §2): Preferiti · Recenti · **ERI orb, raised** ·
+ * Tastiera · Contatti — the orb is the way to ERI (tap or long-press), not a tab. [selected]
+ * and [onSelect] use [Tab]'s ordinal directly (FAVOURITES=0, RECENTS=1, KEYPAD=2, CONTACTS=3);
+ * the orb sits visually between RECENTS and KEYPAD but is never one of them.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PhoneNavBar(selected: Int, missed: Int, onSelect: (Int) -> Unit, bottomInset: Dp, modifier: Modifier = Modifier) {
+fun PhoneNavBar(
+    selected: Int,
+    missed: Int,
+    onSelect: (Int) -> Unit,
+    bottomInset: Dp,
+    onOrbTap: () -> Unit,
+    onOrbLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val c = BrainTheme.colors
-    val items = listOf(
+    val tod = remember { io.github.enricof64.eri.ui.theme.TimeOfDay.now() }
+    val left = listOf(
         Triple(R.string.tab_favourites, Icons.Rounded.StarBorder, Icons.Rounded.Star),
         Triple(R.string.tab_recents, Icons.Outlined.AccessTime, Icons.Rounded.AccessTime),
+    )
+    val right = listOf(
         Triple(R.string.tab_keypad, Icons.Outlined.Dialpad, Icons.Rounded.Dialpad),
         Triple(R.string.tab_contacts, Icons.Rounded.PersonOutline, Icons.Rounded.Person),
     )
-    Column(modifier.fillMaxWidth().background(c.glass)) {
-        androidx.compose.material3.HorizontalDivider(thickness = 1.dp, color = c.line)
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            items.forEachIndexed { i, (label, icon, on) ->
-                val sel = i == selected
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onSelect(i) }.padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box {
-                        Icon(if (sel) on else icon, null, tint = if (sel) c.t1 else c.t3, modifier = Modifier.size(23.dp))
-                        if (i == 1 && missed > 0) io.github.enricof64.eri.ui.components.BrainBadge(missed,
-                            Modifier.align(Alignment.TopEnd).padding(start = 14.dp), height = 15.dp)
-                    }
-                    Text(stringResource(label), style = BrainType.navLabel, color = if (sel) c.t1 else c.t3, maxLines = 1)
-                }
+    val eri = stringResource(R.string.talk_to_eri)
+    Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 18.dp + bottomInset)) {
+        Row(
+            Modifier.fillMaxWidth().height(66.dp).clip(RoundedCornerShape(33.dp)).background(c.glass)
+                .border(1.dp, c.line2, RoundedCornerShape(33.dp)).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            left.forEachIndexed { i, (label, icon, on) -> PhoneNavItem(label, icon, on, i == selected, if (i == 1) missed else 0, Modifier.weight(1f)) { onSelect(i) } }
+            Spacer(Modifier.width(62.dp))
+            right.forEachIndexed { i, (label, icon, on) ->
+                val idx = left.size + i
+                PhoneNavItem(label, icon, on, idx == selected, 0, Modifier.weight(1f)) { onSelect(idx) }
             }
         }
-        Spacer(Modifier.height(bottomInset))
+        Box(
+            Modifier.align(Alignment.TopCenter).offset(y = (-24).dp).size(62.dp).clip(CircleShape)
+                .combinedClickable(onClick = onOrbTap, onLongClick = onOrbLongPress)
+                .semantics { contentDescription = eri },
+            contentAlignment = Alignment.Center,
+        ) {
+            io.github.enricof64.eri.ui.components.EriOrb(
+                size = 62.dp,
+                style = io.github.enricof64.eri.ui.components.OrbStyle(core = 0.6f, halo = true, bias = tod.bias),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhoneNavItem(
+    label: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean, badge: Int, modifier: Modifier, onClick: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).clickable { onClick() }.padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Box {
+            Icon(if (selected) selectedIcon else icon, null, tint = if (selected) c.t1 else c.t3, modifier = Modifier.size(23.dp))
+            if (badge > 0) io.github.enricof64.eri.ui.components.BrainBadge(badge,
+                Modifier.align(Alignment.TopEnd).padding(start = 14.dp), height = 16.dp, color = c.rose)
+        }
+        Text(stringResource(label), style = BrainType.navLabel, color = if (selected) c.t1 else c.t3, maxLines = 1)
     }
 }

@@ -11,6 +11,8 @@
     <string name="tab_contacts">Contatti</string>
     <string name="tab_favourites">Preferiti</string>
     <string name="tab_eri">ERI</string>
+    <string name="open_settings">Impostazioni</string>
+    <string name="talk_to_eri">Parla con ERI</string>
     <string name="call">Chiama</string>
     <string name="call_failed">Impossibile avviare la chiamata.</string>
     <string name="delete">Cancella</string>
