@@ -86,7 +86,13 @@ class InCallActivity : ComponentActivity() {
                 }
             }
         } else {
-            proximity?.let { if (it.isHeld) it.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY) }
+            // Plain release(), not RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY: that flag keeps the
+            // screen dark until the sensor reports "far" again, which is exactly the black
+            // screen for several seconds a call leaves behind when the phone is still near a
+            // face/pocket/case right as it ends (bug report, 2026-11-10) — the user has just
+            // asked to see the screen (hanging up, switching to speaker...), there's nothing
+            // left to protect against an accidental cheek-touch for.
+            proximity?.let { if (it.isHeld) it.release() }
             proximity = null
         }
     }
