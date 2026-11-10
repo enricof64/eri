@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import io.github.enricof64.eri.messaggi.data.AvatarLoader
 import io.github.enricof64.eri.ui.components.Avatar
+import io.github.enricof64.eri.ui.components.MessagingApp
+import io.github.enricof64.eri.ui.components.MessagingAppBadge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -42,9 +45,20 @@ import kotlinx.coroutines.withContext
  * [phoneCandidate] is `null` whenever [io.github.enricof64.eri.messaggi.domain.RoomAccumulator]
  * found nothing phone-shaped for the other party (a common case for a WhatsApp contact hidden
  * behind a LID, see its own doc) — step 2. is then simply skipped, never guessed.
+ *
+ * [app] overlays the DESIGN.md §2 app badge (WhatsApp/SMS colour + icon, optional account index)
+ * at the bottom-right — `null` leaves the avatar exactly as it was before that badge existed, for
+ * any caller (e.g. [ComposerScreen]'s contact rows, stage 4) not yet showing a per-room source.
  */
 @Composable
-fun ChatAvatar(displayName: String, avatarMxc: String?, phoneCandidate: String?, avatars: AvatarLoader, size: Dp = 44.dp) {
+fun ChatAvatar(
+    displayName: String,
+    avatarMxc: String?,
+    phoneCandidate: String?,
+    avatars: AvatarLoader,
+    size: Dp = 44.dp,
+    app: MessagingApp? = null,
+) {
     val context = LocalContext.current
     var photo by remember(avatarMxc, phoneCandidate) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(avatarMxc, phoneCandidate) {
@@ -53,10 +67,13 @@ fun ChatAvatar(displayName: String, avatarMxc: String?, phoneCandidate: String?,
         photo = fromBridge ?: phoneCandidate?.let { loadContactPhoto(context, it) }
     }
     val bitmap = photo
-    if (bitmap != null) {
-        Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape))
-    } else {
-        Avatar(initials = initialsOf(displayName), size = size)
+    Box(Modifier.size(size)) {
+        if (bitmap != null) {
+            Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(CircleShape))
+        } else {
+            Avatar(initials = initialsOf(displayName), size = size)
+        }
+        if (app != null) MessagingAppBadge(app)
     }
 }
 

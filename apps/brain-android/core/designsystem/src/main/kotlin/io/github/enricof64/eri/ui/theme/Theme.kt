@@ -100,6 +100,11 @@ data class BrainPalette(
     val roseContainer: Color,
     /** Deep amber background (approval / warning cards). */
     val amberDeep: Color,
+    /** App token (ERI Messaggi redesign-handoff/DESIGN.md §1): WhatsApp's badge fill.
+     * Buttons and text never use it — only the app badge on an avatar. */
+    val wa: Color,
+    /** App token (DESIGN.md §1): SMS/RCS's badge fill. Same rule as [wa]. */
+    val sms: Color,
 ) {
     /** Data mapping (DESIGN.md): Family = aqua, Work = lilac, Personal = amber. */
     val family: Color get() = aqua
@@ -116,6 +121,7 @@ val DarkPalette = BrainPalette(
     amber = Color(0xFFF4B860), lilac = Color(0xFFB3A6FF), aqua = Color(0xFF7FD6C8), rose = Color(0xFFFF8A80),
     amberContainer = BrainColors.AmberContainer, aquaContainer = BrainColors.AquaContainer,
     lilacContainer = BrainColors.LilacContainer, roseContainer = BrainColors.RoseContainer, amberDeep = BrainColors.AmberDeep,
+    wa = Color(0xFF3DDC84), sms = Color(0xFF8AB4F8),
 )
 
 private val InkLight = Color(0xFF111214)
@@ -130,6 +136,7 @@ val LightPalette = BrainPalette(
     amber = Color(0xFFB97A12), lilac = Color(0xFF6C5BD6), aqua = Color(0xFF22907F), rose = Color(0xFFCF4A40),
     amberContainer = Color(0xFFF5E6CC), aquaContainer = Color(0xFFD6EEEA),
     lilacContainer = Color(0xFFE6E2FA), roseContainer = Color(0xFFF9E0DD), amberDeep = Color(0xFFFBF1DF),
+    wa = Color(0xFF1FA855), sms = Color(0xFF3B6FD8),
 )
 
 /** The user's choice (Settings): follow the system, or force one theme. */

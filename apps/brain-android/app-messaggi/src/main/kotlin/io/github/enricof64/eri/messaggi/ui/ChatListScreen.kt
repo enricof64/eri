@@ -16,15 +16,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Chat
-import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Textsms
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -40,8 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,7 +43,6 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.AvatarLoader
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
-import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.ui.components.BrainBadge
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -148,7 +141,7 @@ fun ChatListScreen(
                 }
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(filtered, key = { it.roomId }) { room ->
-                        ChatRow(room, avatars, onClick = { onOpen(room) }, onLongPress = { onTogglePin(room) })
+                        ChatRow(room, categories, avatars, onClick = { onOpen(room) }, onLongPress = { onTogglePin(room) })
                     }
                 }
             }
@@ -177,7 +170,7 @@ private fun ChatRoom.matchesSearch(query: String): Boolean {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(room: ChatRoom, avatars: AvatarLoader, onClick: () -> Unit, onLongPress: () -> Unit) {
+private fun ChatRow(room: ChatRoom, categories: List<ChatCategory>, avatars: AvatarLoader, onClick: () -> Unit, onLongPress: () -> Unit) {
     val c = BrainTheme.colors
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongPress)
@@ -185,16 +178,8 @@ private fun ChatRow(room: ChatRoom, avatars: AvatarLoader, onClick: () -> Unit, 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box {
-            ChatAvatar(room.displayName, room.avatarMxc, room.contactPhoneCandidate, avatars)
-            val presentation = sourcePresentation(room.source)
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(16.dp).background(c.bg, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(presentation.icon, contentDescription = presentation.label, tint = presentation.color, modifier = Modifier.size(12.dp))
-            }
-        }
+        val app = messagingAppFor(room.source, messagingAppIndexFor(room, categories))
+        ChatAvatar(room.displayName, room.avatarMxc, room.contactPhoneCandidate, avatars, app = app)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (room.pinned) {
@@ -263,29 +248,6 @@ private fun firstTwoGraphemes(s: String): String {
     if (firstLen >= s.length) return String(Character.toChars(first))
     val second = s.codePointAt(firstLen)
     return String(Character.toChars(first)) + String(Character.toChars(second))
-}
-
-/** Icon + accent colour + label for one [ChatRow]'s little source badge (P3 feedback point 3:
- * "a different badge per source, not a generic one"). One bundle, one place: adding a future
- * bridge (Instagram, Telegram, ...) is one new [RoomSource] value plus one new branch here —
- * nothing else in the UI needs to change. [icon] is deliberately NOT the real WhatsApp logo (a
- * registered mark): Material Icons Extended — already a project dependency, see build.gradle.kts
- * — has no neutral brand glyph for it, and vendoring a third-party asset (even an open one) would
- * need a THIRD_PARTY_NOTICES row and trips the repo's licence-check CI job for no real gain here;
- * [Icons.Rounded.Chat]/[Icons.Rounded.Textsms]/[Icons.Rounded.Forum] are three genuinely different
- * silhouettes (filled bubble / bubble-with-dots / double bubble), each already standard shorthand
- * for "chat"/"SMS"/"other messaging" in countless open-source apps, which is exactly the kind of
- * generic equivalent asked for instead of the proprietary mark. */
-internal data class SourcePresentation(val icon: ImageVector, val color: Color, val label: String)
-
-@Composable
-internal fun sourcePresentation(source: RoomSource): SourcePresentation {
-    val c = BrainTheme.colors
-    return when (source) {
-        RoomSource.WHATSAPP -> SourcePresentation(Icons.Rounded.Chat, c.aqua, "WhatsApp")
-        RoomSource.SMS_RCS -> SourcePresentation(Icons.Rounded.Textsms, c.lilac, "SMS/RCS")
-        RoomSource.OTHER -> SourcePresentation(Icons.Rounded.Forum, c.t3, "Chat")
-    }
 }
 
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
