@@ -71,6 +71,17 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
         }
     }
 
+    /** Roadmap item 4 ("Collega ERI" row in [SettingsScreen]): unlinks the ERI/brain-assist
+     * profile — SEPARATE from [signOut] above, which only ever touches the Matrix session.
+     * `app-phone`'s own Impostazioni has no equivalent row at all (connect-only); added here
+     * because the task explicitly asks for a disconnect action and it is one call into
+     * [io.github.enricof64.eri.shared.profile.ProfileStore.remove], already exercised by every
+     * other app's "cambia profilo"/"rimuovi profilo" flow — not a new mechanism. */
+    fun disconnectEri() {
+        val id = app.profiles.state.value.active?.id ?: return
+        viewModelScope.launch { app.profiles.remove(id) }
+    }
+
     /** Clears the one-shot router target once `MessaggiApp`'s routing effect has acted on it
      * (opened a room, or opened the composer pre-filled) — see [LaunchTarget]'s doc. */
     fun clearPendingLaunch() {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
@@ -40,6 +42,7 @@ import io.github.enricof64.eri.messaggi.BuildConfig
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.MatrixSession
 import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -57,12 +60,23 @@ import io.github.enricof64.eri.ui.theme.ThemeMode
  * already dropped from under it (e.g. a token revoked server-side) — shown as "not signed in"
  * rather than crashing on a null field; in practice `MessaggiApp` never shows this screen outside
  * [io.github.enricof64.eri.messaggi.data.SignInState.SignedIn], so this is a defensive-only case.
+ *
+ * Roadmap item 4 ("Collega ERI", prerequisite for items 5/7 — transcription/summary and
+ * proactive reminders, since those call brain-assist and need ERI's own auth, not just this
+ * screen's Matrix login above): a SECOND, independent card for the ERI/brain-assist account
+ * link, below the Matrix one. [eriConnected] is `core:onboarding`'s own profile state
+ * (`ProfileStore`/`PersistentProfileStore`), not a new status to track — [onConnectEri] opens
+ * the SAME skippable onboarding flow `MainActivity.Root` shows on first run (token / QR paste;
+ * see `EriOnboarding` there), [onDisconnectEri] removes the linked profile.
  */
 @Composable
 fun SettingsScreen(
     account: MatrixSession.Account?,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
+    eriConnected: Boolean,
+    onConnectEri: () -> Unit,
+    onDisconnectEri: () -> Unit,
 ) {
     val c = BrainTheme.colors
     Column(
@@ -93,6 +107,35 @@ fun SettingsScreen(
         Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
             BrainButton(stringResource(R.string.sign_out), onSignOut, icon = Icons.AutoMirrored.Rounded.Logout, filled = false)
         }
+
+        // Roadmap item 4: ERI/brain-assist link, a card of its own — separate from the Matrix
+        // account above, same minimal "status + one action" shape as the account card.
+        Column(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Rounded.Hub, null, tint = c.t2, modifier = Modifier.size(20.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(stringResource(R.string.eri_profile_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DataDot(if (eriConnected) c.aqua else c.t3)
+                        Text(
+                            stringResource(if (eriConnected) R.string.eri_connected else R.string.eri_not_connected),
+                            style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            if (eriConnected) {
+                BrainButton(stringResource(R.string.eri_disconnect), onDisconnectEri, filled = false)
+            } else {
+                BrainButton(stringResource(R.string.eri_connect), onConnectEri)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -138,14 +181,37 @@ private val previewAccount = MatrixSession.Account(
     homeserverUrl = "https://matrix.example.org", userId = "@alice:example.org", deviceId = "PREVIEWDEVICE",
 )
 
-@Preview(name = "Impostazioni — dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
+@Preview(name = "Impostazioni — dark, ERI non collegato", showBackground = true, backgroundColor = 0xFF0C0D0F)
 @Composable
 private fun SettingsScreenDarkPreview() {
-    BrainTheme(ThemeMode.DARK) { SettingsScreen(account = previewAccount, onSignOut = {}, onBack = {}) }
+    BrainTheme(ThemeMode.DARK) {
+        SettingsScreen(account = previewAccount, onSignOut = {}, onBack = {}, eriConnected = false, onConnectEri = {}, onDisconnectEri = {})
+    }
 }
 
-@Preview(name = "Impostazioni — light", showBackground = true, backgroundColor = 0xFFF7F7F5)
+@Preview(name = "Impostazioni — light, ERI non collegato", showBackground = true, backgroundColor = 0xFFF7F7F5)
 @Composable
 private fun SettingsScreenLightPreview() {
-    BrainTheme(ThemeMode.LIGHT) { SettingsScreen(account = previewAccount, onSignOut = {}, onBack = {}) }
+    BrainTheme(ThemeMode.LIGHT) {
+        SettingsScreen(account = previewAccount, onSignOut = {}, onBack = {}, eriConnected = false, onConnectEri = {}, onDisconnectEri = {})
+    }
+}
+
+// Roadmap item 4 — the "Collega ERI" card's other state, both themes (placeholder only: no real
+// profile data, same as [previewAccount] above).
+
+@Preview(name = "Impostazioni — dark, ERI collegato", showBackground = true, backgroundColor = 0xFF0C0D0F)
+@Composable
+private fun SettingsScreenEriConnectedDarkPreview() {
+    BrainTheme(ThemeMode.DARK) {
+        SettingsScreen(account = previewAccount, onSignOut = {}, onBack = {}, eriConnected = true, onConnectEri = {}, onDisconnectEri = {})
+    }
+}
+
+@Preview(name = "Impostazioni — light, ERI collegato", showBackground = true, backgroundColor = 0xFFF7F7F5)
+@Composable
+private fun SettingsScreenEriConnectedLightPreview() {
+    BrainTheme(ThemeMode.LIGHT) {
+        SettingsScreen(account = previewAccount, onSignOut = {}, onBack = {}, eriConnected = true, onConnectEri = {}, onDisconnectEri = {})
+    }
 }

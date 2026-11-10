@@ -31,6 +31,11 @@ val messaggiApplicationId = setting("brain.messaggi.applicationId", "BRAIN_MESSA
 val messaggiAppName = setting("brain.messaggi.appName", "BRAIN_MESSAGGI_APP_NAME") ?: "ERI Messaggi"
 /** The Matrix homeserver pre-filled on the login screen; empty = the user types it. */
 val defaultHomeserverUrl = setting("brain.messaggi.homeserverUrl", "BRAIN_MESSAGGI_HOMESERVER_URL") ?: ""
+/** The ERI/brain-assist server pre-filled in «Collega ERI» (roadmap item 4) — SAME property/env
+ * name as every other app (`app-phone`, `app-notes`, ...), not a `messaggi`-prefixed one: it is
+ * one server for the whole family, read once per app from this shared setting. Empty = the
+ * person types it or scans a QR. */
+val defaultServerUrl = setting("brain.defaultServerUrl", "BRAIN_DEFAULT_SERVER_URL") ?: ""
 
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
@@ -41,6 +46,7 @@ android {
         applicationId = messaggiApplicationId
         resValue("string", "app_name", messaggiAppName)
         buildConfigField("String", "DEFAULT_HOMESERVER_URL", quoted(defaultHomeserverUrl))
+        buildConfigField("String", "DEFAULT_SERVER_URL", quoted(defaultServerUrl))
     }
 
     buildFeatures {
@@ -60,6 +66,12 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:network"))
     implementation(project(":core:designsystem"))
+    // «Collega ERI» (roadmap item 4): the same account-linking flow (OnboardingScreen/
+    // OnboardingViewModel/QR scan) already used by app-phone/app-notes/app-tasks, reused wholesale
+    // rather than reimplemented — see MainActivity's `EriOnboarding`. The Matrix login above is
+    // this app's own, separate identity and keeps working with no ERI profile at all; the link
+    // only unlocks brain-assist-backed features (draft/riassunti, Monica — roadmap items 5/7).
+    implementation(project(":core:onboarding"))
     // Real push notifications (SPEC: Matrix pusher -> ntfy's Matrix push gateway): the
     // UnifiedPush connector + channel/permission helpers shared with the rest of the family —
     // see `push/MessaggiPushManager.kt` for why the registration itself is NOT `:core:push`'s

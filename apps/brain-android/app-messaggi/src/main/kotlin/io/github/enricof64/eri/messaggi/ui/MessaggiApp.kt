@@ -109,7 +109,15 @@ internal fun pickDefaultRoomId(rooms: List<ChatRoom>, selectedCategory: String?,
  * target room is actually known" — see its own comment on the `BackHandler` this fixes.
  */
 @Composable
-fun MessaggiApp(app: MessaggiContainer) {
+fun MessaggiApp(
+    app: MessaggiContainer,
+    /** Roadmap item 4: the "Collega ERI" row inside [SettingsScreen] re-enters the SAME
+     * skippable onboarding `MainActivity.Root` shows on first run — that state lives up there
+     * (it must survive this whole composable unmounting while the onboarding screen is shown),
+     * so it is threaded down as a callback, same pattern as every other cross-cutting action
+     * here (`onSignOut`, `onNewChat`, ...). */
+    onConnectEri: () -> Unit = {},
+) {
     val vm = viewModel(key = "messaggi") { MessaggiViewModel(app) }
     val signIn by vm.signInState.collectAsStateWithLifecycle()
     val login by vm.login.collectAsStateWithLifecycle()
@@ -118,6 +126,12 @@ fun MessaggiApp(app: MessaggiContainer) {
     val syncError by vm.syncError.collectAsStateWithLifecycle()
     val hasSyncedOnce by vm.hasSyncedOnce.collectAsStateWithLifecycle()
     val pendingLaunch by vm.pendingLaunch.collectAsStateWithLifecycle()
+    // Roadmap item 4: the ERI/brain-assist account link — SEPARATE from `signIn` above (the
+    // Matrix identity). Read directly from the container, same as `app.session.current()` already
+    // is below for the Matrix account row — this is a status-only concern, not routing state, so
+    // it does not belong on `MessaggiViewModel`.
+    val eriProfiles by app.profiles.state.collectAsStateWithLifecycle()
+    val eriConnected = eriProfiles.active != null
     var openRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     // Feature request ("un filtro per i messaggi non letti"): hoisted here, at the SAME level as
@@ -245,6 +259,9 @@ fun MessaggiApp(app: MessaggiContainer) {
                         archiveMode = archiveMode,
                         onOpenArchive = { archiveMode = true },
                         onCloseArchive = { archiveMode = false },
+                        eriConnected = eriConnected,
+                        onConnectEri = onConnectEri,
+                        onDisconnectEri = vm::disconnectEri,
                     )
                 } else {
                     when {
@@ -271,6 +288,9 @@ fun MessaggiApp(app: MessaggiContainer) {
                             account = app.session.current(),
                             onSignOut = { overlay = null; vm.signOut() },
                             onBack = { overlay = null },
+                            eriConnected = eriConnected,
+                            onConnectEri = onConnectEri,
+                            onDisconnectEri = vm::disconnectEri,
                         )
                         openRoom == null -> ChatListScreen(
                             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
@@ -355,6 +375,11 @@ private fun WideLayout(
     archiveMode: Boolean = false,
     onOpenArchive: () -> Unit = {},
     onCloseArchive: () -> Unit = {},
+    /** Roadmap item 4 — forwarded unchanged to this layout's [SettingsScreen] call below, same
+     * pattern as [onOpenSettings] right above it. */
+    eriConnected: Boolean = false,
+    onConnectEri: () -> Unit = {},
+    onDisconnectEri: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -416,6 +441,9 @@ private fun WideLayout(
                     account = app.session.current(),
                     onSignOut = { onCloseOverlay(); onSignOut() },
                     onBack = onCloseOverlay,
+                    eriConnected = eriConnected,
+                    onConnectEri = onConnectEri,
+                    onDisconnectEri = onDisconnectEri,
                 )
                 isFoldWidth -> {
                     // DESIGN.md §4 "Never 'Seleziona una chat'": this branch replaces the plain

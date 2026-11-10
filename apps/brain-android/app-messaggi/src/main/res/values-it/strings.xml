@@ -94,6 +94,15 @@
     <string name="close_cd">Chiudi</string>
     <string name="pending_sms_waiting_room">Ancora nessuna chat per questo numero: si aprirà da sola quando ne comparirà una.</string>
     <string name="pending_sms_existing_room">Invio come SMS nativo apposta (bypassa il bridge) — la chat normale di questo numero non cambia.</string>
+    <!-- Roadmap item 4 ("Collega ERI"): il collegamento ERI/brain-assist, separato e opzionale. -->
+    <string name="eri_onboarding_subtitle">ERI Messaggi funziona anche senza. Collega un profilo per sbloccare quello che sa ERI — risposte, riassunti, Monica — sopra le tue chat.</string>
+    <string name="qr_camera_denied">Nessuna fotocamera: incolla il contenuto del QR o il token nel campo token.</string>
+    <string name="qr_invalid">Non è un QR di profilo: %1$s</string>
+    <string name="eri_profile_title">ERI</string>
+    <string name="eri_connected">Collegato: ERI può suggerire risposte, riassumere e cercare informazioni sopra le tue chat.</string>
+    <string name="eri_not_connected">Non collegato. ERI Messaggi funziona comunque; collegandolo sblocchi le funzioni di ERI.</string>
+    <string name="eri_connect">Collega ERI</string>
+    <string name="eri_disconnect">Scollega ERI</string>
     <plurals name="eri_card_summary">
         <item quantity="one">%1$d chat con messaggi nuovi.</item>
         <item quantity="other">%1$d chat con messaggi nuovi.</item>

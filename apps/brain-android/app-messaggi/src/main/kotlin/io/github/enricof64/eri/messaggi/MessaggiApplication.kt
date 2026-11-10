@@ -22,7 +22,9 @@ import io.github.enricof64.eri.messaggi.push.MessaggiNotificationChannel
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
 import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
+import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +46,19 @@ class MessaggiContainer(context: Context) {
      * [AndroidContactNameResolver.contactsSnapshot]. */
     val contactResolver = AndroidContactNameResolver(context)
     val session = MatrixSession(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
+    /** Roadmap item 4 («Collega ERI»): the SEPARATE, optional ERI/brain-assist account link — the
+     * [session]/[MatrixSession] above is this app's own, real identity and keeps working with no
+     * ERI profile at all. Same mechanism as every other app in the family
+     * (`core:onboarding`'s [PersistentProfileStore]/[BrainRepository], reused wholesale — see
+     * `MainActivity`'s `EriOnboarding`): a fresh [PrefsKeyValueStorage]/[KeystoreSecretStorage]
+     * pair, same as [session]'s own — distinct key names inside the same SharedPreferences/
+     * Keystore files, no collision (see `Profiles.kt`: `profiles.v1`/`profiles.active`/`token.*`
+     * vs `MatrixSession`'s `matrix_*`). A dedicated HTTP client, never [http]: that one is
+     * Matrix-only and must never pick up brain-assist's auth/response-observer plumbing (or vice
+     * versa) when a future PR (items 5/7) adds it. */
+    val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
+    private val brainHttp = brainHttpClient()
+    val repository = BrainRepository(profiles, brainHttp)
     /** Persistenza locale (cache di stanze + messaggi): mostra la cronologia subito all'avvio,
      * poi sincronizza in background — vedi `MatrixSyncEngine.start`/`MessaggiLocalStore`. */
     val localStore = MessaggiLocalStore(MessaggiDatabase(context))

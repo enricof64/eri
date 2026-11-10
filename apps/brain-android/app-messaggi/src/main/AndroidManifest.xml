@@ -44,7 +44,12 @@
          camera APP needs its own CAMERA grant, this app never does. Declaring it anyway and then
          not holding it would make ACTION_IMAGE_CAPTURE throw SecurityException on some devices;
          see AssistMediaActivity's own (different) flow for why that app DOES declare it — it is
-         not the same case. -->
+         not the same case.
+         Roadmap item 4 («Collega ERI»): this app DOES end up holding CAMERA from here on, merged
+         in transitively from `:core:onboarding`'s QR scanner (zxing-android-embedded's own
+         manifest) — same as app-phone/app-notes, no explicit declaration needed here. Requested
+         at runtime only when Enrico actually taps "scan a QR" in MainActivity's `EriOnboarding`;
+         the paragraph above is still accurate for the unrelated TakePicture() flow. -->
 
     <application
         android:name=".MessaggiApplication"

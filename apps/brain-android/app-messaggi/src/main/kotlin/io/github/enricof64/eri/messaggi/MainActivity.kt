@@ -5,14 +5,34 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.edit
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.ui.MessaggiApp
+import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.shared.profile.ProfileInvite
+import io.github.enricof64.eri.ui.OnboardingViewModel
+import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
+import io.github.enricof64.eri.ui.onboarding.QrScanResult
+import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
 
 class MainActivity : ComponentActivity() {
@@ -65,7 +85,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BrainAppTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    MessaggiApp(applicationContext.messaggiContainer)
+                    Root(applicationContext.messaggiContainer)
                 }
             }
         }
@@ -104,4 +124,60 @@ class MainActivity : ComponentActivity() {
         applicationContext.messaggiContainer.engine.stop()
         super.onStop()
     }
+}
+
+/**
+ * Roadmap item 4 («Collega ERI»): the app's TWO separate identities, same split as app-phone's
+ * own `Root`/`PhoneApp`. [MessaggiApp] below owns the Matrix identity (sign-in, chat list,
+ * conversations) and keeps working with no ERI profile at all — it is this function's job only to
+ * gate the SKIPPABLE first-run «Collega ERI» splash in front of it, exactly like `phone_onboarding`
+ * does for `app-phone`: a fresh install sees it once, «indietro» skips it for good (the flag is
+ * per-install, not per-sign-in — signing out of Matrix or linking/unlinking ERI later never brings
+ * it back), and [MessaggiApp]'s own Impostazioni screen is the ongoing way back in.
+ */
+@Composable
+private fun Root(app: MessaggiContainer) {
+    val profiles by app.profiles.state.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val firstRun = remember { ctx.getSharedPreferences("messaggi_onboarding", android.content.Context.MODE_PRIVATE) }
+    var connecting by remember { mutableStateOf(profiles.active == null && !firstRun.getBoolean("skipped", false)) }
+    fun skip() { connecting = false; firstRun.edit { putBoolean("skipped", true) } }
+    // A profile just got linked (first run, or the "Collega ERI" row in Impostazioni below):
+    // close the onboarding screen on its own, same as app-phone.
+    LaunchedEffect(profiles.active?.id) { if (profiles.active != null) connecting = false }
+    if (connecting && profiles.active == null) {
+        BackHandler { skip() }
+        EriOnboarding(app) { skip() }
+        return
+    }
+    MessaggiApp(app, onConnectEri = { connecting = true })
+}
+
+/** Optional: ERI Messaggi works without it (Matrix sign-in, handled entirely inside
+ * [MessaggiApp], is the app's real identity) — same flow as ERI Telefono/Note/Task (token / QR
+ * paste; no «Accedi con <provider>» here, matching app-phone's own reference integration, which
+ * also omits `oidcApp`). */
+@Composable
+private fun EriOnboarding(app: MessaggiContainer, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val res = LocalResources.current
+    val vm = viewModel(key = "eri_onboarding") { OnboardingViewModel(app.repository) }
+    var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+    val cameraDenied = stringResource(R.string.qr_camera_denied)
+    val scanQr = rememberQrScanner { r ->
+        when (r) {
+            is QrScanResult.Read -> when (val p = r.parse) {
+                is InviteParse.Ok -> invite = p.invite
+                is InviteParse.Invalid -> Toast.makeText(ctx, res.getString(R.string.qr_invalid, p.reason), Toast.LENGTH_LONG).show()
+            }
+            QrScanResult.CameraDenied -> Toast.makeText(ctx, cameraDenied, Toast.LENGTH_LONG).show()
+            QrScanResult.Cancelled -> Unit
+        }
+    }
+    OnboardingScreen(
+        vm = vm, isFirstProfile = true, onDone = { invite = null }, onBack = onBack, onScanQr = scanQr, invite = invite,
+        firstProfileTitle = stringResource(R.string.app_name),
+        firstProfileSubtitle = stringResource(R.string.eri_onboarding_subtitle),
+        defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
+    )
 }

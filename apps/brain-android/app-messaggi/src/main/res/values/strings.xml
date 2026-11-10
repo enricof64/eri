@@ -95,6 +95,16 @@
     <string name="close_cd">Close</string>
     <string name="pending_sms_waiting_room">No chat for this number yet — it will open on its own once one appears.</string>
     <string name="pending_sms_existing_room">Sending as a native SMS on purpose (bypasses the bridge) — the normal chat for this number is unaffected.</string>
+    <!-- Roadmap item 4 ("Collega ERI"): the separate, optional ERI/brain-assist account link —
+         same copy as ERI Telefono's own onboarding/status strings, adapted to this app. -->
+    <string name="eri_onboarding_subtitle">ERI Messaggi works without it. Connect a profile to unlock what ERI knows — draft replies, summaries, Monica — on top of your chats.</string>
+    <string name="qr_camera_denied">No camera: paste the QR content or the token in the token field.</string>
+    <string name="qr_invalid">Not a profile QR: %1$s</string>
+    <string name="eri_profile_title">ERI</string>
+    <string name="eri_connected">Connected: ERI can draft replies, summarise and look things up on top of your chats.</string>
+    <string name="eri_not_connected">Not connected. ERI Messaggi works anyway; connecting unlocks ERI-powered features.</string>
+    <string name="eri_connect">Connect ERI</string>
+    <string name="eri_disconnect">Disconnect ERI</string>
     <plurals name="eri_card_summary">
         <item quantity="one">%1$d chat with new messages.</item>
         <item quantity="other">%1$d chats with new messages.</item>

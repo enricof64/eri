@@ -179,10 +179,12 @@
     "tests": [
       ":core:model:testDebugUnitTest",
       ":core:network:testDebugUnitTest",
+      ":core:onboarding:testDebugUnitTest",
       ":app-messaggi:testDebugUnitTest"
     ],
     "lint": [
       ":app-messaggi:lintDebug",
+      ":core:onboarding:lintDebug",
       ":core:designsystem:lintDebug",
       ":core:model:lintDebug",
       ":core:network:lintDebug"
