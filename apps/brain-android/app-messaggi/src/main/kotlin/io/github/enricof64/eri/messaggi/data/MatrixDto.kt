@@ -2,8 +2,11 @@ package io.github.enricof64.eri.messaggi.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -274,3 +277,112 @@ fun JsonObject.relatesToEventId(): String? = obj("m.relates_to")?.str("event_id"
 
 /** `m.new_content`: the replacement content of an `m.replace` edit. */
 fun JsonObject.newContent(): JsonObject? = obj("m.new_content")
+
+// --- "@" mentions (feature request: ERI Messaggi had zero mention support — no "mention"/
+// "m.mentions" anywhere in the module before this). Verified against mautrix-whatsapp's own
+// bridgev2 source (`pkg/msgconv/from-whatsapp.go` `addMentions`, `pkg/msgconv/from-matrix.go`
+// `convertPill`/`parseText`, read live off GitHub for this feature, 2026-11-10) rather than
+// guessed from the Matrix spec alone — see this module's own PR description for the full
+// reasoning. Two findings that are NOT what a spec-only reading would suggest: ---
+
+/** Every `(userId, inner text)` pair from a `https://matrix.to/#/@user:server` pill anchor in
+ * [html] (the companion "intentional mentions" convention alongside the modern `m.mentions` key —
+ * [mentionDisplayPairs]'s own doc explains why BOTH matter here). A plain regex scan, not a full
+ * HTML parser: every pill this app itself ever sends ([mentionMessageContent]) and every one
+ * mautrix-whatsapp itself ever produces on the way in (`fmt.Sprintf("<a href=\"%s\">%s</a>",
+ * mxid.URI().MatrixToURL(), html.EscapeString(displayname))`, `from-whatsapp.go` line 121) is
+ * exactly this shape. `RegexOption.DOT_MATCHES_ALL` since nothing stops a long caption's pill
+ * text from containing a literal newline. Deduplicated by id, first-seen wins. */
+private val MATRIX_TO_PILL = Regex("""<a\s+href="https://matrix\.to/#/(@[^"]+)">(.*?)</a>""", RegexOption.DOT_MATCHES_ALL)
+
+fun extractMatrixToPillPairs(html: String): List<Pair<String, String>> =
+    MATRIX_TO_PILL.findAll(html).map { it.groupValues[1] to unescapeMentionHtmlEntities(it.groupValues[2]) }.distinctBy { it.first }.toList()
+
+private fun unescapeMentionHtmlEntities(s: String): String =
+    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+
+/** `(userId, display text)` for every "@" mention [this] (an `m.room.message` `content`, or an
+ * `m.new_content` for an edit) carries — the matrix.to pill's own inner text from
+ * `formatted_body` when there is one, falling back to the bare MXID as a placeholder for an id
+ * listed only in the modern `m.mentions.user_ids` key with no matching pill (rare: a real
+ * incoming WhatsApp mention always carries both — `addMentions` above writes the SAME
+ * `displayname` into both `Body`/`FormattedBody` in one pass, so this is mostly a defensive
+ * fallback, not the common case).
+ *
+ * DELIBERATELY NOT resolved through this app's own contact-resolution chain here (unlike
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.membersFor]'s composer-autocomplete
+ * list, which IS resolved that way): `addMentions` never puts a raw MXID/ghost-id in the VISIBLE
+ * text, only in the pill's `href` — the visible pill text is already the bridge's own resolved
+ * `displayname` (`cmp.Or(login.RemoteProfile.Name, ghost.Name)`), and it is also the EXACT literal
+ * substring `addMentions` already substituted into the plain-text `body` too (same `ReplaceAll`
+ * call, same replacement value) — which is what makes it directly usable for highlighting a
+ * received mention in place (see
+ * [io.github.enricof64.eri.messaggi.domain.mentionHighlightRanges]'s own doc). Re-resolving it
+ * through a DIFFERENT name (a local contact match that differs from the bridge's own pushname,
+ * say) would silently break that exact-substring match, for no benefit: there was never a raw id
+ * to hide in the first place. Order-preserving, pill pairs first. */
+fun JsonObject.mentionDisplayPairs(): List<Pair<String, String>> {
+    val pillPairs = if (str("format") == "org.matrix.custom.html") {
+        str("formatted_body")?.let { extractMatrixToPillPairs(it) } ?: emptyList()
+    } else {
+        emptyList()
+    }
+    val pillIds = pillPairs.mapTo(mutableSetOf()) { it.first }
+    val extraFromMentions = (obj("m.mentions")?.get("user_ids") as? JsonArray)
+        ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+        ?.filter { it !in pillIds }
+        ?.map { it to it }
+        ?: emptyList()
+    return pillPairs + extraFromMentions
+}
+
+/** Builds an `m.room.message` `m.text` content for an outgoing message, optionally carrying one
+ * or more "@" [mentions] (`userId` to the exact literal text already present in [plainBody] at
+ * that mention's spot, e.g. `"@Marco"` — the composer inserts it that way, see
+ * [io.github.enricof64.eri.messaggi.ui.ConversationScreen]'s own doc). Sends BOTH the modern
+ * stable `m.mentions` key AND a `formatted_body` matrix.to pill per mention
+ * (`format: "org.matrix.custom.html"`) — NOT redundant, and NOT just "send both to be safe":
+ * verified live off mautrix-whatsapp's own source (`pkg/msgconv/from-matrix.go`,
+ * `constructTextMessage` -> `parseText` -> `format.NewContext` walking `FormattedBody`'s own HTML
+ * via `convertPill`), the bridge's outgoing-to-WhatsApp conversion reads `formatted_body`'s pills
+ * ONLY — `content.Mentions`/`m.mentions.user_ids` alone, with NO pill, is never walked for a real
+ * WhatsApp mention at all (it only reaches `parseText` as `allowed_mentions`, an ALLOW-LIST filter
+ * applied to pills that DO exist — `convertPill` renders a pill back to plain `displayname` text,
+ * no WhatsApp mention, if `allowed_mentions != nil` and the pill's own mxid is NOT in it). So:
+ *  - the pill is REQUIRED — without it, [plainBody]'s own literal "@Marco" text reaches WhatsApp
+ *    completely unprocessed (no real mention, no highlight on the recipient's end at all);
+ *  - `m.mentions.user_ids` is sent anyway for two reasons: it is the modern spec-correct way
+ *    every other Matrix client's own notification routing expects an intentional mention to be
+ *    marked, and listing the SAME ids as the pills (never a subset) means it can only ever ALLOW
+ *    them through the bridge's own filter above, never accidentally suppress one.
+ * [mentions] is deduplicated by userId before building either field. Never changes the payload
+ * shape when [mentions] is empty — plain `{"msgtype":"m.text","body":...}`, identical to the
+ * pre-this-feature behaviour. NOT verified against a real WhatsApp round-trip (does the
+ * recipient's phone actually show a real `@` notification) — that needs a real device, same
+ * honest limit as every other bridge-dependent feature in this module; see the PR description. */
+fun mentionMessageContent(plainBody: String, mentions: List<Pair<String, String>>): JsonObject {
+    if (mentions.isEmpty()) {
+        return buildJsonObject {
+            put("msgtype", "m.text")
+            put("body", plainBody)
+        }
+    }
+    val distinct = mentions.distinctBy { it.first }
+    var html = htmlEscapeMention(plainBody)
+    for ((userId, displayText) in distinct) {
+        val escapedText = htmlEscapeMention(displayText)
+        html = html.replace(escapedText, "<a href=\"https://matrix.to/#/$userId\">$escapedText</a>")
+    }
+    return buildJsonObject {
+        put("msgtype", "m.text")
+        put("body", plainBody)
+        put("format", "org.matrix.custom.html")
+        put("formatted_body", html)
+        putJsonObject("m.mentions") {
+            put("user_ids", buildJsonArray { distinct.forEach { add(it.first) } })
+        }
+    }
+}
+
+private fun htmlEscapeMention(s: String): String =
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")

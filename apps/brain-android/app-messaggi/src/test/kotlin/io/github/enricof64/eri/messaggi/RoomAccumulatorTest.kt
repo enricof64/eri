@@ -4,8 +4,11 @@ import io.github.enricof64.eri.messaggi.data.MatrixEvent
 import io.github.enricof64.eri.messaggi.data.SyncResponse
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
+import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.shared.model.BrainJson
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -730,6 +733,119 @@ class RoomAccumulatorTest {
         acc.prependHistory("!portal:example.org", listOf(staleOlderPage), nextToken = "stale_token_must_not_win", expectedGeneration = staleGeneration)
         assertFalse(acc.messagesFor("!portal:example.org").any { it.body == "from before the gap" })
         assertEquals(correctToken, acc.backfillToken("!portal:example.org"))
+    }
+
+    // ── "@" mention support (feature request: this module had zero before — no "mention"/
+    // "m.mentions" anywhere in it). Shapes below model a real incoming WhatsApp mention as
+    // mautrix-whatsapp's own bridgev2 code actually produces it (`pkg/msgconv/from-whatsapp.go`
+    // `addMentions`, read live off GitHub for this feature): the SAME resolved display name goes
+    // into both the plain-text `body` (no leading "@") and the `formatted_body` matrix.to pill. ──
+
+    @Test fun incomingMessageWithAPillAndMMentionsParsesTheMention() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val mention = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$mention1", originServerTs = 2000,
+            content = buildJsonObject {
+                put("msgtype", "m.text")
+                put("body", "Ciao Marco, tutto ok?")
+                put("format", "org.matrix.custom.html")
+                put("formatted_body", """Ciao <a href="https://matrix.to/#/@marco:example.org">Marco</a>, tutto ok?""")
+                putJsonObject("m.mentions") { put("user_ids", buildJsonArray { add("@marco:example.org") }) }
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(mention), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$mention1" }
+        assertEquals(listOf(RoomMention("@marco:example.org", "Marco")), msg.mentions)
+    }
+
+    @Test fun messageWithNoMentionAtAllHasAnEmptyMentionsList() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        assertEquals(emptyList(), acc.messagesFor("!portal:example.org").first { it.eventId == "\$1" }.mentions)
+    }
+
+    @Test fun aCaptionOnlyEditWithNoMentionOfItsOwnKeepsTheOriginalMentions() {
+        // Same `?:`-onto-the-old-value reasoning as every other field `addOrEditMessage` already
+        // carries forward on a caption-only edit (media fields, geo_uri, ...) — see this test's
+        // sibling media ones above.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val mention = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$mention2", originServerTs = 2000,
+            content = buildJsonObject {
+                put("msgtype", "m.text")
+                put("body", "Ciao Marco")
+                put("format", "org.matrix.custom.html")
+                put("formatted_body", """Ciao <a href="https://matrix.to/#/@marco:example.org">Marco</a>""")
+                putJsonObject("m.mentions") { put("user_ids", buildJsonArray { add("@marco:example.org") }) }
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(mention), nextToken = null, acc.generationOf("!portal:example.org"))
+        val captionOnlyEdit = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$mention2edit", originServerTs = 2500,
+            content = buildJsonObject {
+                put("msgtype", "m.text")
+                put("body", "* Ciao Marco!!")
+                put("m.new_content", buildJsonObject { put("msgtype", "m.text"); put("body", "Ciao Marco!!") })
+                put("m.relates_to", buildJsonObject { put("rel_type", "m.replace"); put("event_id", "\$mention2") })
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(captionOnlyEdit), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$mention2" }
+        assertEquals("Ciao Marco!!", msg.body)
+        assertEquals(listOf(RoomMention("@marco:example.org", "Marco")), msg.mentions)
+    }
+
+    @Test fun anEditThatNamesItsOwnMentionsReplacesTheOriginalSet() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val mention = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$mention3", originServerTs = 2000,
+            content = buildJsonObject {
+                put("msgtype", "m.text")
+                put("body", "Ciao Marco")
+                put("format", "org.matrix.custom.html")
+                put("formatted_body", """Ciao <a href="https://matrix.to/#/@marco:example.org">Marco</a>""")
+                putJsonObject("m.mentions") { put("user_ids", buildJsonArray { add("@marco:example.org") }) }
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(mention), nextToken = null, acc.generationOf("!portal:example.org"))
+        val editMentioningSomeoneElse = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$mention3edit", originServerTs = 2500,
+            content = buildJsonObject {
+                put("msgtype", "m.text")
+                put("body", "* Ciao Giulia")
+                put(
+                    "m.new_content",
+                    buildJsonObject {
+                        put("msgtype", "m.text")
+                        put("body", "Ciao Giulia")
+                        put("format", "org.matrix.custom.html")
+                        put("formatted_body", """Ciao <a href="https://matrix.to/#/@giulia:example.org">Giulia</a>""")
+                        putJsonObject("m.mentions") { put("user_ids", buildJsonArray { add("@giulia:example.org") }) }
+                    },
+                )
+                put("m.relates_to", buildJsonObject { put("rel_type", "m.replace"); put("event_id", "\$mention3") })
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(editMentioningSomeoneElse), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$mention3" }
+        assertEquals(listOf(RoomMention("@giulia:example.org", "Giulia")), msg.mentions)
+    }
+
+    // ── [RoomAccumulator.membersFor] (the composer's "@" autocomplete candidates). ──
+
+    @Test fun membersForExcludesTheBridgeBotEnricoAndHisOwnGhostKeepingOnlyTheRealContact() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_UNNAMED_DM_WITH_OWN_GHOST))
+        val members = acc.membersFor("!ownghost-dm:example.org")
+        assertEquals(listOf(RoomMention("@whatsapp_lid-9:example.org", "Giulia")), members)
+    }
+
+    @Test fun membersForIsEmptyForARoomThisAccumulatorHasNotSeen() {
+        val acc = RoomAccumulator(me)
+        assertEquals(emptyList(), acc.membersFor("!unknown:example.org"))
     }
 
     private companion object {

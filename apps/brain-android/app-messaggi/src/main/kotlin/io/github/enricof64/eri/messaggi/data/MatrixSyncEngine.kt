@@ -7,6 +7,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.MessagingAccount
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
+import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.muteExpiryAtMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -280,12 +281,37 @@ class MatrixSyncEngine(
         loop = null
     }
 
-    suspend fun send(roomId: String, body: String) {
+    /** [mentions] empty keeps today's EXACT plain-text behaviour ([MatrixApi.sendText], the
+     * generic `SendMessageRequest(body)` path) — never changes the payload shape for an ordinary
+     * message. One or more "@" mentions (feature request — see [RoomAccumulator.membersFor]'s
+     * own doc on where the composer gets them from) switches to [MatrixApi.sendContent] with
+     * [mentionMessageContent]'s own `m.mentions` + matrix.to pill content instead; the literal
+     * text matched for each pill is `"@${it.displayName}"` — exactly what the composer inserted
+     * into [body] for that selection (see [io.github.enricof64.eri.messaggi.ui.ConversationScreen]'s
+     * own doc), which is also exactly the invariant [RoomMention]'s own doc states
+     * [io.github.enricof64.eri.messaggi.domain.ChatMessage.mentions] relies on later for
+     * highlighting this very message once it echoes back through `/sync`. */
+    suspend fun send(roomId: String, body: String, mentions: List<RoomMention> = emptyList()) {
         val account = session.current() ?: return
         val token = session.accessToken() ?: return
-        api.sendText(account.homeserverUrl, token, roomId, body)
+        if (mentions.isEmpty()) {
+            api.sendText(account.homeserverUrl, token, roomId, body)
+        } else {
+            val content = mentionMessageContent(body, mentions.map { it.userId to "@${it.displayName}" })
+            api.sendContent(account.homeserverUrl, token, roomId, content)
+        }
         // The sync loop's own long-poll will pick the echo up (own messages are not
         // optimistically inserted: it keeps the single source of truth in one place).
+    }
+
+    /** Current joined members of [roomId] eligible for the composer's "@" mention autocomplete
+     * (see [RoomAccumulator.membersFor]'s own doc) — a synchronous read under [accLock], same
+     * shape as [markRead]/other plain reads, no network call: the member list is already in the
+     * live accumulator from `/sync` (lazy-loaded). Empty for a room this engine has not built an
+     * accumulator for yet (not signed in, or nothing synced). */
+    fun membersFor(roomId: String): List<RoomMention> {
+        val acc = accumulator ?: return emptyList()
+        return synchronized(accLock) { acc.membersFor(roomId) }
     }
 
     @Volatile private var cachedMaxUploadSize: Long? = null

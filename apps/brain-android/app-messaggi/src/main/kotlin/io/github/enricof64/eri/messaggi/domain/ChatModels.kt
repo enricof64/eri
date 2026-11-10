@@ -2,6 +2,24 @@ package io.github.enricof64.eri.messaggi.domain
 
 import kotlinx.serialization.Serializable
 
+/** One "@" mention participant — [userId] is the full MXID (what the wire `m.mentions.user_ids`/
+ * matrix.to pill actually needs); [displayName] means something slightly different depending on
+ * which side of the feature produced it (feature request: "@" mention support — see
+ * [io.github.enricof64.eri.messaggi.data.MatrixDto.kt]'s own `mentionDisplayPairs`/
+ * `mentionMessageContent` doc for the verified mautrix-whatsapp wire behaviour behind both):
+ *  - from [RoomAccumulator.membersFor] (the composer's autocomplete candidates): a normalized
+ *    contact name with NO leading `@` — the same [RoomAccumulator.resolvedMemberName] chain a
+ *    message bubble's own sender name already goes through, never a raw MXID. The composer adds
+ *    the `@` itself when inserting a selection into the draft.
+ *  - from [ChatMessage.mentions] (an already-sent/received message): the EXACT literal text
+ *    already present in that message's [ChatMessage.body] at the mention's spot — WITH a leading
+ *    `@` for a message Enrico composed here (the composer never strips it), WITHOUT one for a
+ *    real incoming WhatsApp mention (mautrix-whatsapp's own bridge code drops the `@` when it
+ *    substitutes the WhatsApp "@<number>" token for the resolved name — verified in
+ *    `pkg/msgconv/from-whatsapp.go`'s `addMentions`). Never a raw MXID either way. */
+@Serializable
+data class RoomMention(val userId: String, val displayName: String)
+
 /** Which bridge a room comes from, read from its `m.bridge` state event's `protocol.id`. */
 @Serializable
 enum class RoomSource {
@@ -93,7 +111,32 @@ data class ChatMessage(
      * `m.file` event where the bridge genuinely never set it (see [fileDisplayName]'s own
      * `body`/placeholder fallback for that case). */
     val mediaFilename: String? = null,
+    /** "@" mentions this message carries (feature request: "@" mention support — today's module
+     * had zero: no "mention"/"m.mentions" anywhere in it before this). Parsed once by
+     * [RoomAccumulator.addOrEditMessage] from the raw event content ([RoomMention]'s own doc on
+     * what [RoomMention.displayName] means here) and never re-resolved on a later read, UNLIKE
+     * [senderName]/[mine] — see [RoomMention]'s own doc for why: it is already the exact literal
+     * text present in [body], and re-resolving it through a different name would just break that
+     * match. Empty for the overwhelming majority of messages. */
+    val mentions: List<RoomMention> = emptyList(),
 )
+
+/** Every [body] span that one of [mentions] literally refers to (feature request: visually
+ * highlighting a received/sent "@" mention in the bubble) — a plain, best-effort
+ * [String.indexOf] of each [RoomMention.displayName] exactly as stored (see that type's own doc:
+ * it IS the literal substring, with or without a leading `@` depending on which side produced the
+ * message). A mention whose text does not occur verbatim in [body] (vanishingly rare given how it
+ * is produced, but not impossible — an `m.mentions`-only id with no matching pill, see
+ * [io.github.enricof64.eri.messaggi.data.MatrixDto.kt]'s `mentionDisplayPairs` doc) is simply
+ * skipped, never highlighted at the wrong range. Pure function, no Compose/Android dependency, so
+ * it is unit-testable with plain strings; [io.github.enricof64.eri.messaggi.ui.ConversationScreen]
+ * turns the result into bold `AnnotatedString` spans. */
+fun mentionHighlightRanges(body: String, mentions: List<RoomMention>): List<IntRange> =
+    mentions.mapNotNull { mention ->
+        if (mention.displayName.isBlank()) return@mapNotNull null
+        val idx = body.indexOf(mention.displayName)
+        if (idx < 0) null else idx until (idx + mention.displayName.length)
+    }.sortedBy { it.first }
 
 /** The real filename to show for an `m.file` attachment (bug fix — see [ChatMessage.mediaFilename]'s
  * own doc): [mediaFilename] first, then [ChatMessage.body] (near-certainly the filename too, per

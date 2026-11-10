@@ -9,6 +9,7 @@ import io.github.enricof64.eri.messaggi.data.isVoiceMessage
 import io.github.enricof64.eri.messaggi.data.long
 import io.github.enricof64.eri.messaggi.data.int
 import io.github.enricof64.eri.messaggi.data.mediaUrl
+import io.github.enricof64.eri.messaggi.data.mentionDisplayPairs
 import io.github.enricof64.eri.messaggi.data.newContent
 import io.github.enricof64.eri.messaggi.data.obj
 import io.github.enricof64.eri.messaggi.data.redactedEventId
@@ -364,6 +365,15 @@ class RoomAccumulator(
                     mediaIsVoice = newContent.isVoiceMessage() || st.messages[idx].mediaIsVoice,
                     geoUri = newContent.geoUri() ?: st.messages[idx].geoUri,
                     mediaFilename = newContent.str("filename") ?: st.messages[idx].mediaFilename,
+                    // Same `?:`-onto-the-old-value reasoning as every other field above: an edit
+                    // that is purely textual (a caption fix with no mention at all in the new
+                    // text) should not retroactively ERASE a mention the ORIGINAL send carried —
+                    // only a `newContent` that itself names at least one mention replaces the set
+                    // (per the Matrix `m.new_content` convention: it replaces the whole content,
+                    // but an edit with no mentions of its own saying nothing about them is far
+                    // more likely "I fixed a typo" than "I meant to un-mention everyone").
+                    mentions = newContent.mentionDisplayPairs().map { (uid, name) -> RoomMention(uid, name) }
+                        .ifEmpty { st.messages[idx].mentions },
                 )
             }
             return
@@ -388,6 +398,7 @@ class RoomAccumulator(
             mediaIsVoice = ev.content.isVoiceMessage(),
             geoUri = ev.content.geoUri(),
             mediaFilename = ev.content.str("filename"),
+            mentions = ev.content.mentionDisplayPairs().map { (uid, name) -> RoomMention(uid, name) },
         )
         st.messages += msg
         st.messages.sortBy { it.timestampMillis }
@@ -663,6 +674,30 @@ class RoomAccumulator(
     fun messagesFor(roomId: String): List<ChatMessage> {
         val st = rooms[roomId] ?: return emptyList()
         return st.messages.map { it.copy(senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st)) }
+    }
+
+    /** Every joined member of [roomId] eligible to be "@"-mentioned from the composer (feature
+     * request: typing "@" to autocomplete a group member) — the bridge bot and Enrico's own
+     * account/ghosts excluded, the exact same filter [otherPartyId] already applies to a 1:1's
+     * "other member" (see [isOwnGhost]'s own doc on why "non-Enrico" alone is not enough there
+     * either: a handful of 1:1s still land Enrico's own messages on a ghost of his own number).
+     * Each name resolved through the exact same [resolvedMemberName] chain a message bubble's
+     * sender name already goes through (contact match, bridge-name fallback, never a raw MXID —
+     * see [RoomMention]'s own doc on why this differs from [ChatMessage.mentions], which is
+     * deliberately NOT resolved this way), so the autocomplete list and a bubble's sender name are
+     * never out of sync about what to call someone. Reuses [RoomState.members]/[RoomState.names]
+     * — already populated by the live `/sync` (lazy-loaded member events for this room's senders,
+     * see [MatrixApi]'s own `SYNC_FILTER` doc) — no separate fetch. A member who has never sent a
+     * message in the synced window has no lazy-loaded name yet and resolves to
+     * [UNKNOWN_CONTACT_LABEL] here, the same honest limit [resolvedMemberName] already has
+     * everywhere else. Sorted by name for a stable, scannable dropdown; empty for a room this
+     * accumulator has not seen, or a 1:1 with no other member yet (nothing to mention). */
+    fun membersFor(roomId: String): List<RoomMention> {
+        val st = rooms[roomId] ?: return emptyList()
+        return st.members
+            .filter { it != myUserId && it != st.bridgeBot && !isOwnGhost(it, st) }
+            .map { uid -> RoomMention(uid, resolvedMemberName(uid, st)) }
+            .sortedBy { it.displayName }
     }
 
     /** Returns `true` iff this room was manually marked unread and that flag was just cleared —

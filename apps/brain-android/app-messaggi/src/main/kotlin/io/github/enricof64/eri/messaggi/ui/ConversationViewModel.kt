@@ -7,6 +7,7 @@ import io.github.enricof64.eri.messaggi.data.NativeSmsSender
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.PendingSms
+import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.push.MessaggiNotifier
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -190,19 +191,31 @@ class ConversationViewModel(
         }
     }
 
-    fun send(body: String) {
+    /** [mentions] is the SUBSET of the composer's locally-tracked selections whose "@" text is
+     * still actually present in [body] (see [io.github.enricof64.eri.messaggi.ui.activeMentions]'s
+     * own doc — the composer filters before calling this, so a mention manually deleted from the
+     * draft never reaches here as a stale entry). Empty keeps today's exact plain-text send (see
+     * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.send]'s own doc). */
+    fun send(body: String, mentions: List<RoomMention> = emptyList()) {
         val text = body.trim()
         if (text.isEmpty() || _ui.value.sending) return
         _ui.value = _ui.value.copy(sending = true, error = null)
         viewModelScope.launch {
             try {
-                app.engine.send(roomId, text)
+                app.engine.send(roomId, text, mentions)
                 _ui.value = _ui.value.copy(sending = false)
             } catch (e: Exception) {
                 _ui.value = _ui.value.copy(sending = false, error = e.message)
             }
         }
     }
+
+    /** Current joined members of this room eligible for the composer's "@" mention autocomplete
+     * — see [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.membersFor]'s own doc. A
+     * thin, synchronous passthrough (no suspend needed: it is already an in-memory read on the
+     * engine's side), called by [io.github.enricof64.eri.messaggi.ui.ConversationScreen] whenever
+     * the draft changes, same as [canSendComposer] already is for every keystroke. */
+    fun membersFor(): List<RoomMention> = app.engine.membersFor(roomId)
 
     /** Edits an already-sent message (P3 feedback point 4). [ConversationScreen] only ever offers
      * this for a message that passes its own `editable` check (true sender match, WhatsApp room,

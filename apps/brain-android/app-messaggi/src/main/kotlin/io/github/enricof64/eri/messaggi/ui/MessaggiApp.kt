@@ -539,7 +539,14 @@ private fun ConversationHost(
         fileSupported = room.source == RoomSource.WHATSAPP,
         uploadingMedia = ui.uploadingMedia,
         onBack = onBack,
-        onSend = vm::send,
+        onSend = { body, mentions -> vm.send(body, mentions) },
+        // "@" mention autocomplete candidates (feature request) — recomputed whenever [messages]
+        // changes, same reasoning [ownCategory]/[headerBadge] above already apply elsewhere in
+        // this function: a plain-function read ([RoomAccumulator.membersFor] is synchronous, no
+        // network call), not a separate reactive StateFlow, so a membership-only change with no
+        // new message in between is not picked up until the next one arrives — an honest, minor
+        // limit, not worth a new StateFlow just for a dropdown.
+        roomMembers = remember(messages) { vm.membersFor() },
         onLoadOlder = vm::loadOlder,
         onEdit = vm::edit,
         onStageImage = vm::stageImage,
@@ -686,7 +693,10 @@ private fun PendingComposeHost(
         locationSupported = false,
         uploadingMedia = false,
         onBack = onBack,
-        onSend = vm::send,
+        // No Matrix room exists yet (Obj 2's own "no room yet" screen — see this host's own
+        // doc), so there is no member list to autocomplete from; [mentions] is always empty here
+        // and [PendingComposeViewModel.send] itself has no mention parameter to forward it to.
+        onSend = { body, _ -> vm.send(body) },
         onLoadOlder = {},
         onEdit = { _, _ -> },
         onSendAudio = { file, _ -> file.delete() },

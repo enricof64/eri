@@ -1,12 +1,17 @@
 package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.ui.PickedMedia
 import io.github.enricof64.eri.messaggi.ui.StagedAttachment
+import io.github.enricof64.eri.messaggi.ui.activeMentions
 import io.github.enricof64.eri.messaggi.ui.canSendComposer
 import io.github.enricof64.eri.messaggi.ui.isGroupConversation
+import io.github.enricof64.eri.messaggi.ui.trailingMentionQuery
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -88,5 +93,52 @@ class ConversationScreenTest {
 
     @Test fun stagedAttachmentWithACaptionCanSend() {
         assertTrue(canSendComposer(draft = "guarda qui", stagedAttachment = stagedPhoto))
+    }
+
+    // ── [trailingMentionQuery] (feature request: "@" mention autocomplete — this composer's
+    // `draft` is a plain `String`, no cursor tracking, so only the END of the text is checked). ──
+
+    @Test fun noAtSignAtAllIsNoMentionQuery() {
+        assertNull(trailingMentionQuery("ciao a tutti"))
+    }
+
+    @Test fun aTrailingBareAtSignIsAnEmptyQuery() {
+        assertEquals("", trailingMentionQuery("ciao @"))
+    }
+
+    @Test fun aTrailingAtSignWithPartialTextIsThatQuery() {
+        assertEquals("mar", trailingMentionQuery("ciao @mar"))
+    }
+
+    @Test fun anAtSignFollowedByWhitespaceIsNoLongerTheTrailingToken() {
+        // The user kept typing past the mention — "@mar " is no longer a live query.
+        assertNull(trailingMentionQuery("ciao @mar "))
+    }
+
+    @Test fun anAtSignGluedToThePrecedingCharacterIsNotAMentionTrigger() {
+        // Same convention WhatsApp/Element use — an email-shaped "name@host" never triggers it.
+        assertNull(trailingMentionQuery("mario@example.com"))
+    }
+
+    @Test fun anAtSignAtTheVeryStartOfTheDraftIsStillAValidTrigger() {
+        assertEquals("", trailingMentionQuery("@"))
+    }
+
+    // ── [activeMentions] (re-filters the composer's tracked selections against the FINAL draft
+    // right before sending — Enrico can select a suggestion then delete it before hitting send). ──
+
+    private val marco = RoomMention("@marco:example.org", "Marco")
+    private val giulia = RoomMention("@giulia:example.org", "Giulia")
+
+    @Test fun keepsAMentionWhoseTextIsStillInTheDraft() {
+        assertEquals(listOf(marco), activeMentions("Ciao @Marco, come va?", listOf(marco)))
+    }
+
+    @Test fun dropsAMentionWhoseTextWasDeletedFromTheDraft() {
+        assertEquals(emptyList<RoomMention>(), activeMentions("Ciao, come va?", listOf(marco)))
+    }
+
+    @Test fun keepsOnlyTheMentionsStillPresentOutOfSeveral() {
+        assertEquals(listOf(giulia), activeMentions("Ciao @Giulia", listOf(marco, giulia)))
     }
 }

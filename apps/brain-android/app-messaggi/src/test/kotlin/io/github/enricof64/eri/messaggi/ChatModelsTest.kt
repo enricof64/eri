@@ -2,8 +2,10 @@ package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.domain.fileDisplayName
+import io.github.enricof64.eri.messaggi.domain.mentionHighlightRanges
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -83,5 +85,41 @@ class ChatModelsTest {
         // The caller (mediaPreviewText/FileBubble) is the one that falls back to a generic
         // placeholder string — this property itself never invents one.
         assertNull(fileMessage(mediaFilename = null, body = "").fileDisplayName)
+    }
+
+    // ── [mentionHighlightRanges] (feature request: "@" mention support — visually recognizing a
+    // received/sent mention). [RoomMention.displayName] here is, per its own doc, the EXACT
+    // literal text already present in the body — WITH a leading "@" for Enrico's own composed
+    // messages (the composer never strips it), WITHOUT one for a real incoming WhatsApp mention
+    // (mautrix-whatsapp's own bridge replaces the WhatsApp "@<number>" token with the bare
+    // resolved name — verified in `pkg/msgconv/from-whatsapp.go`'s `addMentions`). ──
+
+    @Test fun findsABareNameAsAReceivedWhatsappMentionWouldHaveIt() {
+        val ranges = mentionHighlightRanges("Ciao Marco, ci vediamo dopo?", listOf(RoomMention("@marco:example.org", "Marco")))
+        assertEquals(listOf(5 until 10), ranges)
+    }
+
+    @Test fun findsAnAtPrefixedNameAsEnricosOwnSentMentionWouldHaveIt() {
+        val ranges = mentionHighlightRanges("Ciao @Marco, ci vediamo dopo?", listOf(RoomMention("@marco:example.org", "@Marco")))
+        assertEquals(listOf(5 until 11), ranges)
+    }
+
+    @Test fun skipsAMentionWhoseTextIsNotLiterallyInTheBody() {
+        // The honest fallback case [JsonObject.mentionDisplayPairs] documents: an
+        // `m.mentions`-only id with no matching pill resolves to the bare userId as a
+        // placeholder, which is never going to be a literal substring of a real message body.
+        val ranges = mentionHighlightRanges("Ciao a tutti", listOf(RoomMention("@ghost:example.org", "@ghost:example.org")))
+        assertEquals(emptyList<IntRange>(), ranges)
+    }
+
+    @Test fun findsMultipleMentionsSortedByPosition() {
+        val mentions = listOf(RoomMention("@bob:example.org", "Bob"), RoomMention("@alice:example.org", "Alice"))
+        val ranges = mentionHighlightRanges("Alice e Bob sono qui", mentions)
+        assertEquals(listOf(0 until 5, 8 until 11), ranges)
+    }
+
+    @Test fun blankDisplayNameIsSkippedRatherThanMatchingEverything() {
+        val ranges = mentionHighlightRanges("Ciao a tutti", listOf(RoomMention("@ghost:example.org", "")))
+        assertEquals(emptyList<IntRange>(), ranges)
     }
 }

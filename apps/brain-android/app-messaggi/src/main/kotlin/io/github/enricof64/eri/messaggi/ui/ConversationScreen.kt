@@ -74,6 +74,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,8 +101,10 @@ import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
+import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.domain.fileDisplayName
+import io.github.enricof64.eri.messaggi.domain.mentionHighlightRanges
 import io.github.enricof64.eri.ui.components.BrainOutlineIconButton
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.MessagingApp
@@ -179,7 +184,11 @@ fun ConversationScreen(
     fileSupported: Boolean = false,
     uploadingMedia: Boolean,
     onBack: () -> Unit,
-    onSend: (String) -> Unit,
+    /** [List<RoomMention>] is whichever of [roomMembers] the composer's "@" autocomplete actually
+     * selected AND are still present in the sent text (see [activeMentions]'s own doc) — empty
+     * for an ordinary message, same payload-shape guarantee
+     * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.send]'s own doc makes. */
+    onSend: (String, List<RoomMention>) -> Unit,
     onLoadOlder: () -> Unit,
     onEdit: (eventId: String, newBody: String) -> Unit,
     /** Bug fix (real-device report: "quando scatto un'immagine... invia immediatamente...
@@ -294,6 +303,12 @@ fun ConversationScreen(
      * of 250dp ([VOICE_BUBBLE_WIDTH]) — `false` (the phone/plain-wide presentation,
      * unchanged from before this stage) everywhere this isn't explicitly passed. */
     isFoldWidth: Boolean = false,
+    /** The current room's joined members eligible for the composer's "@" mention autocomplete
+     * (feature request: "@" mention support) — see
+     * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.membersFor]'s own doc. Empty on
+     * [PendingComposeHost]'s "no room yet" screen (nothing to mention) and on a 1:1 with no other
+     * member seen yet — never a crash either way, the autocomplete just has nothing to suggest. */
+    roomMembers: List<RoomMention> = emptyList(),
 ) {
     val c = BrainTheme.colors
     val context = LocalContext.current
@@ -330,6 +345,14 @@ fun ConversationScreen(
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    // "@" mention support (feature request): every [RoomMention] the composer's autocomplete has
+    // actually inserted into [draft] so far, keyed by nothing more than this list — a plain
+    // `remember`, not `rememberSaveable`, same precedent [editingMessage] right above already
+    // sets for a type with no natural Saver (see [activeMentions]'s own doc on why a stale entry
+    // here, e.g. after a rotation loses it or after Enrico manually deletes the "@Name" text, is
+    // harmless: it is always re-filtered against the CURRENT [draft] right before sending, never
+    // trusted blindly).
+    var selectedMentions by remember { mutableStateOf<List<RoomMention>>(emptyList()) }
     // DESIGN.md §3's own explicit bug report: "today 'Edo' appears above every message" — fixed
     // by [isGroupConversation] below, which this used to get wrong too (counting ALL distinct
     // senders, including Enrico's own account/ghost, misclassified a real 1:1 — see that
@@ -470,6 +493,12 @@ fun ConversationScreen(
                                     // ambiguous "what does Send do now" state.
                                     onClearStagedAttachment()
                                     editingMessage = msg
+                                    // Edits never carry a mention of their own ([onEdit] has no
+                                    // [RoomMention] parameter — out of scope this round, same as
+                                    // every other edit limit already documented on [onEdit]'s own
+                                    // call site): any pending autocomplete selection from whatever
+                                    // was being composed before this long-press is now stale.
+                                    selectedMentions = emptyList()
                                     draft = msg.body
                                 },
                                 imageThumbnails = imageThumbnails, mediaFiles = mediaFiles, pdfThumbnails = pdfThumbnails, audioController = audioController,
@@ -504,7 +533,7 @@ fun ConversationScreen(
                     stringResource(R.string.editing_message), color = c.t3, style = BrainType.meta,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { editingMessage = null; draft = "" }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { editingMessage = null; selectedMentions = emptyList(); draft = "" }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
                 }
             }
@@ -628,6 +657,29 @@ fun ConversationScreen(
             )
         }
 
+        // "@" mention autocomplete (feature request) — the trailing "@query" token at the END of
+        // [draft] only (see [trailingMentionQuery]'s own doc on why: this composer tracks no
+        // cursor position, a plain `String`, not a `TextFieldValue`), filtered against
+        // [roomMembers] (naturally empty in a 1:1 with no other member yet, or on
+        // [PendingComposeHost]'s "no room yet" screen — the row below just never shows).
+        val mentionQuery = remember(draft) { trailingMentionQuery(draft) }
+        val mentionCandidates = remember(mentionQuery, roomMembers) {
+            if (mentionQuery == null) {
+                emptyList()
+            } else {
+                roomMembers.filter { it.displayName.contains(mentionQuery, ignoreCase = true) }.take(MENTION_SUGGESTION_LIMIT)
+            }
+        }
+        if (mentionCandidates.isNotEmpty()) {
+            MentionSuggestions(mentionCandidates) { member ->
+                val at = draft.lastIndexOf('@')
+                if (at >= 0) {
+                    draft = draft.substring(0, at) + "@${member.displayName} "
+                    selectedMentions = selectedMentions.filterNot { it.userId == member.userId } + member
+                }
+            }
+        }
+
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -744,9 +796,15 @@ fun ConversationScreen(
                             // "INVIA CON" chip is selected beats silently dropping it.
                             stagedAttachment != null -> onSendStagedAttachment(draft)
                             nativeChannel != null && selectedSendChannelId == nativeChannel.id -> onSendNative(nativeChannel, draft)
-                            else -> onSend(draft)
+                            // Re-filtered against the final [draft] right before sending (see
+                            // [activeMentions]'s own doc) — never the raw [selectedMentions] list
+                            // as tracked: a mention Enrico manually deleted the "@Name" text for
+                            // must not reach the wire as a stale `m.mentions` entry with nothing
+                            // in the body to back it.
+                            else -> onSend(draft, activeMentions(draft, selectedMentions))
                         }
                         editingMessage = null
+                        selectedMentions = emptyList()
                         draft = ""
                     },
                     enabled = canSendComposer(draft, stagedAttachment) && !sending && !uploadingMedia,
@@ -776,6 +834,66 @@ private const val ERI_CARD_LONG_MESSAGE_CHARS = 280
  * button's own `enabled`) can never drift apart on the same question. */
 internal fun canSendComposer(draft: String, stagedAttachment: StagedAttachment?): Boolean =
     draft.isNotBlank() || stagedAttachment != null
+
+/** At most this many suggestions in the "@" autocomplete dropdown (feature request) — a group
+ * rarely has more than a handful of members worth scrolling through for this, and capping it
+ * keeps the dropdown from pushing the composer itself off-screen on a small phone. */
+private const val MENTION_SUGGESTION_LIMIT = 5
+
+/** The trailing "@query" token at the END of [text] — e.g. `"Ciao @mar"` -> `"mar"`,
+ * `"Ciao @"` -> `""`, `"Ciao"` -> `null`, `"mario@example.com"` -> `null` (an "@" preceded by a
+ * non-whitespace, non-start character is not a mention trigger — the same convention WhatsApp's
+ * own client and Element both use). Drives the composer's "@" mention autocomplete (feature
+ * request: ERI Messaggi had zero mention support before this). Matched ONLY at the END of
+ * [text], never mid-string: this composer's draft is a plain `String` via a `BasicTextField`, not
+ * a `TextFieldValue` with a tracked cursor position (see [ConversationScreen]'s own `draft`
+ * declaration) — covering every possible cursor position would need migrating that whole field,
+ * a much larger change than this feature needs for the overwhelmingly common case of typing a
+ * mention as the very next thing. A pure function, unit-testable without Compose. */
+internal fun trailingMentionQuery(text: String): String? {
+    val at = text.lastIndexOf('@')
+    if (at < 0) return null
+    if (at > 0 && !text[at - 1].isWhitespace()) return null
+    val query = text.substring(at + 1)
+    if (query.any { it.isWhitespace() }) return null
+    return query
+}
+
+/** The subset of [tracked] (every [RoomMention] the composer's autocomplete has inserted into the
+ * draft SO FAR — see [ConversationScreen]'s own `selectedMentions` doc) whose own "@" text is
+ * still actually present in [text] right now — called right before a send, never trusting
+ * [tracked] blindly: Enrico can select a suggestion and then simply backspace over it (or the
+ * whole draft) before hitting send, and a stale mention must never reach
+ * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.send] with nothing left in the body to
+ * back it (an `m.mentions.user_ids` entry/pill for a name that is not actually in the message
+ * would be, at best, confusing, and mautrix-whatsapp's own outbound conversion needs the pill to
+ * actually be there to produce a real WhatsApp mention at all — see
+ * [io.github.enricof64.eri.messaggi.data.mentionMessageContent]'s own doc). A pure function,
+ * unit-testable without Compose. */
+internal fun activeMentions(text: String, tracked: List<RoomMention>): List<RoomMention> =
+    tracked.filter { text.contains("@${it.displayName}") }
+
+/** The "@" autocomplete dropdown itself (feature request) — a plain `Column` of rows right above
+ * the composer, DESIGN.md's own established "no new colours" rule: `s2`/`t1`/`line2`, the exact
+ * same tokens [SendWithChip] right below already uses for its own pill, nothing invented for this
+ * feature. Both themes work for free — every colour here comes from [BrainTheme.colors], which is
+ * already theme-aware. */
+@Composable
+private fun MentionSuggestions(candidates: List<RoomMention>, onSelect: (RoomMention) -> Unit) {
+    val c = BrainTheme.colors
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(14.dp)).background(c.s2)
+            .border(BorderStroke(1.dp, c.line2), RoundedCornerShape(14.dp)),
+    ) {
+        candidates.forEach { member ->
+            Text(
+                member.displayName, color = c.t1, style = BrainType.body,
+                modifier = Modifier.fillMaxWidth().clickable { onSelect(member) }.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
 
 /** No inline media rendering (SPEC for this phase) — a photo/video/voice/file message shows a
  * short labelled placeholder instead of an empty-looking bubble or a raw filename, used only when
@@ -1078,7 +1196,16 @@ private fun MessageBubble(
                     "m.audio" -> AudioBubble(msg, mediaFiles, audioController, fg, bg, onTranscribeUnavailable, width = voiceBubbleWidth)
                     "m.file" -> FileBubble(msg, mediaFiles, pdfThumbnails, fg, onOpen = onOpenFile, onFailed = onFileOpenFailed)
                     "m.location" -> LocationBubble(msg, fg)
-                    else -> Text(displayBody(msg), color = fg, style = BrainType.body)
+                    else -> if (msg.mentions.isEmpty()) {
+                        Text(displayBody(msg), color = fg, style = BrainType.body)
+                    } else {
+                        // Visually recognizing a received "@" mention (feature request) — bold,
+                        // not a new colour, per DESIGN.md's monochrome-with-sparse-color rule
+                        // (same choice already made for every other restyle accent in this
+                        // module). Only the plain-text `m.text` bubble: a caption on a media
+                        // bubble would need its own span-aware renderer, out of scope this round.
+                        Text(mentionHighlightedText(displayBody(msg), msg.mentions), color = fg, style = BrainType.body)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (msg.edited) {
@@ -1204,6 +1331,18 @@ private fun displayBody(msg: ChatMessage): String = when (msg.msgtype) {
     else -> msg.body
 }
 
+/** [body] with every [mentionHighlightRanges] span rendered semibold (feature request: visually
+ * recognizing a received "@" mention) — bold/semibold, never a new colour, per the restyle's own
+ * monochrome-with-sparse-color rule. A plain function (not `@Composable`): `buildAnnotatedString`
+ * needs no composition context. */
+private fun mentionHighlightedText(body: String, mentions: List<RoomMention>): AnnotatedString =
+    buildAnnotatedString {
+        append(body)
+        for (range in mentionHighlightRanges(body, mentions)) {
+            addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), range.first, range.last + 1)
+        }
+    }
+
 // ── Previews ─────────────────────────────────────────────────────────────────────────────────
 // No Compose screenshot-test harness in this repo (see the module README): a Preview that
 // compiles cleanly stands in for one. Names/numbers below are fictional placeholders, never real
@@ -1291,7 +1430,7 @@ private fun ConversationScreenPreviewContent(
         fileSupported = true,
         uploadingMedia = false,
         onBack = {},
-        onSend = {},
+        onSend = { _, _ -> },
         onLoadOlder = {},
         onEdit = { _, _ -> },
         onSendAudio = { _, _ -> },
@@ -1411,7 +1550,7 @@ private fun FoldThreePaneContent() {
             ConversationScreen(
                 title = "Alice", messages = previewOneOnOneMessages, sending = false, error = null,
                 myUserId = "@enrico:example.org", editable = true, locationSupported = true, fileSupported = true,
-                uploadingMedia = false, onBack = {}, onSend = {}, onLoadOlder = {}, onEdit = { _, _ -> },
+                uploadingMedia = false, onBack = {}, onSend = { _, _ -> }, onLoadOlder = {}, onEdit = { _, _ -> },
                 onSendAudio = { _, _ -> }, onSendLocation = { _, _ -> }, onSendFile = {},
                 maxUploadSizeBytes = { 50L * 1024 * 1024 }, imageThumbnails = thumbnails, fullImages = fullImages, mediaFiles = mediaFiles,
                 pdfThumbnails = pdfThumbnails,
