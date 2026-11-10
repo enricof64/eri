@@ -11,16 +11,17 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import io.github.enricof64.eri.phone.domain.CallOrigin
 import io.github.enricof64.eri.phone.domain.RingPulse
-import io.github.enricof64.eri.phone.domain.CallRing
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.AudioRoute
 import io.github.enricof64.eri.phone.domain.AudioUi
@@ -83,8 +86,12 @@ import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.phone.domain.TalkLevels
 import io.github.enricof64.eri.phone.domain.TalkMotion
+import io.github.enricof64.eri.phone.domain.inCallOrbMode
 import io.github.enricof64.eri.shared.model.CallerInfo
 import io.github.enricof64.eri.shared.model.CallerLookup
+import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.ui.components.VoiceOrb
+import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
@@ -119,13 +126,16 @@ class CallActions(
     val selectAccount: (String, String) -> Unit = { _, _ -> },
 )
 
+/** DESIGN.md §4: mirrors PhoneApp.kt's own `FOLD_BREAKPOINT_DP` (not shared: this screen is a separate Activity). */
+private const val FOLD_BREAKPOINT_DP = 840
+
 /**
- * ERI Telefono's own in-call screen, when it is the default dialer (SPEC §189.9). The orb
- * is the centrepiece and breathes with the voices (bigger when you speak, lilac when they
- * do; stylised unless the Shizuku recorder gives the real levels). Under the name, what ERI
- * knows: the caller card's line, or the online lookup for an unknown number («probabile
- * spam»). Ringing: answer / decline / decline with a message. Long press on the orb = the
- * ERI pill with the number as context.
+ * ERI Telefono's own in-call screen, when it is the default dialer (SPEC §189.9). Restyled
+ * DESIGN.md §3 "In chiamata": a status pill, the name/number, the 220dp ERI orb (`rings`) at
+ * the centre — thinking while ringing, idle on hold/muted, otherwise speaking/listening with
+ * the real voices when «Orb con le voci vere» is on — the collapsed "Cosa sa ERI" card, the
+ * 3×2 control grid and an icon-only end-call circle. Fold (§4): orb on the left, controls on
+ * the right. Long press on the orb = the ERI pill with the number as context.
  */
 @Composable
 fun CallScreen(
@@ -143,16 +153,16 @@ fun CallScreen(
     replyTexts: List<String> = emptyList(),
     initialKeypad: Boolean = false,
     onKeypad: (Boolean) -> Unit = {},
-    /** §189.30: the real levels come from the meter (opt-in), not from a recording. */
+    /** §189.30: the real levels come from the meter (opt-in), not from a recording — also "Orb con le voci vere". */
     metering: Boolean = false,
-    /** §189.30: the contact's photo (thumbnail URI), shown in the orb-palette halo. */
-    photoUri: String? = null,
     /** §189.30: where the call was started (keypad button, avatar): the screen grows out of it. */
     entry: CallOrigin.Mark? = null,
     /** §189.32: «Scheda contatto» on the caller card (null = not offered). */
     onOpenContact: (() -> Unit)? = null,
     /** §189.32: why the waves are stylised (Shizuku off, meter off…), under the badge. */
     meterStatus: io.github.enricof64.eri.phone.recording.MeterStatus? = null,
+    /** DESIGN.md §3: Registra's own running timer while actively recording (0 = not recording / unknown). */
+    recordingSinceMillis: Long = 0,
 ) {
     val c = BrainTheme.colors
     val p = CallModel.primary(calls) ?: return
@@ -166,12 +176,15 @@ fun CallScreen(
     var routes by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf(false) }
     var seconds by remember { mutableLongStateOf(0L) }
+    var recSeconds by remember { mutableLongStateOf(0L) }
     var real by remember { mutableStateOf(false) }
     val talk = remember { Talk() }
     val motion = remember(p.id) { TalkMotion(seed = p.number.hashCode()) }
     val phaseNow by rememberUpdatedState(phase)
     val mutedNow by rememberUpdatedState(audio.muted)
     val connectedAt by rememberUpdatedState(p.connectedAtMillis)
+    val recordingNow by rememberUpdatedState(recording)
+    val recordingSince by rememberUpdatedState(recordingSinceMillis)
 
     LaunchedEffect(Unit) {
         var last = 0L
@@ -186,14 +199,11 @@ fun CallScreen(
             talk.remote = InCallOrb.remoteDominant(l, talk.remote)
             talk.you.advance(dt, l.you, t); talk.them.advance(dt, l.them, t)
             seconds = if (connectedAt > 0) (System.currentTimeMillis() - connectedAt) / 1000 else 0
+            recSeconds = if (recordingNow && recordingSince > 0) (System.currentTimeMillis() - recordingSince) / 1000 else 0
             talk.frame = now
         }
     }
     @Suppress("UNUSED_VARIABLE") val tick = talk.frame
-    // §189.32: a likely-spam caller rings with a red ring
-    val spam = lookup?.verdict == "spam" || lookup?.verdict == "likely_spam"
-    val ringState = if (phase == CallPhase.INCOMING && spam) io.github.enricof64.eri.phone.domain.RingState.FAILED
-        else CallRing.state(phase, p.disconnectCode)
     // §189.30: haptics at the moments that matter (connected, ended), never per frame
     val view = LocalView.current
     var lastPhase by remember { mutableStateOf(phase) }
@@ -216,20 +226,24 @@ fun CallScreen(
     }
     val enter = rememberEntry(animate = entry != null)
     var orbCenter by remember { mutableStateOf(Offset.Unspecified) }
+    // DESIGN.md §3: the orb's own mode, driven by the real voices only when metering is on
+    // (InCallOrb.remoteDominant already decides who the orb follows; haptics off here — ticking
+    // on every speaker turn would buzz every few seconds, unlike the deliberate phase-change ticks above).
+    val orbVisuals = rememberVoiceVisuals(
+        mode = inCallOrbMode(phase, audio.muted, metering, talk.remote),
+        inputLevel = { talk.levels.you }, outputLevel = { talk.levels.them }, haptics = false,
+    )
+    val orbStyle = OrbStyle.VoiceMode.copy(interactive = false)
+    // DESIGN.md §4: mirrors PhoneApp.kt's own FOLD_BREAKPOINT_DP — this screen is a separate
+    // Activity (InCallActivity, singleInstance), not part of PhoneApp's composable tree, so the
+    // threshold is mirrored here rather than shared (same reasoning PhoneApp.kt's own comment gives).
+    val wide = LocalConfiguration.current.screenWidthDp >= FOLD_BREAKPOINT_DP
 
     Column(
         Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c.bg, c.s1, c.bg))).statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(c.s2).padding(horizontal = 12.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (recording) DataDotRec()
-            Text(stringResource(when {
-                real && metering && !recording -> R.string.live_badge_meter
-                real -> R.string.live_badge_real
-                else -> R.string.live_badge_stylised
-            }), style = BrainType.overline, color = c.t2)
-        }
+        StatusPill(phase, seconds, p.disconnectCause)
         if (!real && phase == CallPhase.ACTIVE) meterStatus?.let { ms -> meterReason(ms)?.let { r ->
             // §189.34: NO_SHIZUKU said why but offered no way out — one tap opens Shizuku, same as the recorder's own help
             val ctx = LocalContext.current
@@ -271,22 +285,6 @@ fun CallScreen(
         Spacer(Modifier.height(8.dp))
         Text(p.title, style = BrainType.display, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
         if (p.name != null) Text(p.number, style = BrainType.mono, color = c.t3)
-        // the Brain's caller card (compact, tap to expand); for an unknown number the online lookup
-        if (brain?.contact != null && !p.emergency) CallerCardCompact(brain, Modifier.padding(horizontal = 24.dp, vertical = 4.dp), onOpenContact)
-        else knowledge(brain, lookup, p.emergency)?.let { line ->
-            Text(line, style = BrainType.bodySmall, color = if (lookup?.verdict?.contains("spam") == true) c.rose else c.t2,
-                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp))
-        }
-        Text(
-            when (phase) {
-                CallPhase.INCOMING -> stringResource(R.string.phase_incoming)
-                CallPhase.DIALING -> stringResource(R.string.phase_dialing)
-                CallPhase.ACTIVE -> Recents.duration(seconds)
-                CallPhase.HOLD -> stringResource(R.string.phase_hold)
-                CallPhase.ENDED -> p.disconnectCause ?: stringResource(R.string.phase_ended)
-            },
-            style = BrainType.label, color = if (phase == CallPhase.HOLD) c.amber else c.t2,
-        )
         // a call waiting for its SIM («chiedi ogni volta», or placed by another app): pick one, or end it
         if (p.state == CallState.SELECT_ACCOUNT) {
             Spacer(Modifier.weight(1f))
@@ -313,35 +311,94 @@ fun CallScreen(
             Spacer(Modifier.height(24.dp))
             return@Column
         }
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            // §189.34: always a square, however little height a crowded screen leaves it — a non-square
-            // box turned the photo into a stadium shape and clipped most of the ring's breathing glow
-            val diameter = minOf(200.dp, maxWidth, maxHeight)
-            Box(Modifier.size(diameter).onGloballyPositioned { orbCenter = it.boundsInWindow().center }
-                .graphicsLayer {
-                    // §189.30/§189.32: the ring grows out of the call button or the avatar the call came from
-                    val t = enter.value
-                    val m = entry
-                    var sc = if (m != null) mix(CallOrigin.startScale(m, 200.dp.toPx()), 1f, t) else mix(0.85f, 1f, t)
-                    if (m != null && orbCenter.isSpecified) {
-                        translationX = (m.centerX - orbCenter.x) * (1 - t)
-                        translationY = (m.centerY - orbCenter.y) * (1 - t)
+        // DESIGN.md §3: the orb (replaces the old photo ring + stylised waves entirely) — [m] is
+        // a plain content lambda, not a ColumnScope/RowScope extension, so both the phone's single
+        // Column and the Fold's side-by-side Row/Column can pass their own `Modifier.weight(1f)`.
+        val orbContent: @Composable (Modifier) -> Unit = { m ->
+            BoxWithConstraints(m, contentAlignment = Alignment.Center) {
+                // §189.34: always a square, however little height a crowded screen leaves it
+                val diameter = minOf(220.dp, maxWidth, maxHeight)
+                Box(Modifier.size(diameter).onGloballyPositioned { orbCenter = it.boundsInWindow().center }
+                    .graphicsLayer {
+                        // §189.30/§189.32: the ring grows out of the call button or the avatar the call came from
+                        val t = enter.value
+                        val m2 = entry
+                        var sc = if (m2 != null) mix(CallOrigin.startScale(m2, 220.dp.toPx()), 1f, t) else mix(0.85f, 1f, t)
+                        if (m2 != null && orbCenter.isSpecified) {
+                            translationX = (m2.centerX - orbCenter.x) * (1 - t)
+                            translationY = (m2.centerY - orbCenter.y) * (1 - t)
+                        }
+                        sc *= 1f + 0.05f * ring.floatValue
+                        scaleX = sc; scaleY = sc
                     }
-                    sc *= 1f + 0.05f * ring.floatValue
-                    scaleX = sc; scaleY = sc
+                    .combinedOrb(onLong = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); actions.pill(p.number) })) {
+                    VoiceOrb(orbVisuals, size = diameter, style = orbStyle)
                 }
-                // no outer clip here: CallRingAvatar already clips its own photo to a circle, and the
-                // ring's halo draws a little past its radius on purpose (clipping it here hid the breathing)
-                .combinedOrb(onLong = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); actions.pill(p.number) })) {
-                CallRingAvatar(p.name ?: p.number, photoUri, diameter, ringState,
-                    breath = { CallRing.breath(talk.levels) }, pulse = { ring.floatValue })
             }
         }
-        if (phase != CallPhase.INCOMING) DualWave(talk, Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 28.dp),
-            you = stringResource(R.string.you))
-        Spacer(Modifier.height(14.dp))
+        // the Brain's caller card (compact, tap to expand); for an unknown number the online lookup
+        val cardContent: @Composable () -> Unit = {
+            if (brain?.contact != null && !p.emergency) CallerCardCompact(brain, Modifier.padding(horizontal = 24.dp, vertical = 4.dp), onOpenContact)
+            else knowledge(brain, lookup, p.emergency)?.let { line ->
+                Text(line, style = BrainType.bodySmall, color = if (lookup?.verdict?.contains("spam") == true) c.rose else c.t2,
+                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp))
+            }
+        }
+        val gridContent: @Composable () -> Unit = {
+            Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Control(Icons.Rounded.MicOff, stringResource(R.string.ctl_mute), audio.muted, dim = !acts.mute) { if (acts.mute) actions.mute(!audio.muted) }
+                    Control(Icons.Rounded.Dialpad, stringResource(R.string.ctl_keypad), keypad, dim = !acts.keypad) { if (acts.keypad) keypad = !keypad }
+                    Box {
+                        val icon = when (audio.route) {
+                            AudioRoute.BLUETOOTH -> Icons.Rounded.Bluetooth
+                            AudioRoute.WIRED -> Icons.Rounded.Headset
+                            else -> Icons.AutoMirrored.Rounded.VolumeUp
+                        }
+                        Control(icon, routeLabel(audio), audio.route == AudioRoute.SPEAKER || audio.route == AudioRoute.BLUETOOTH) {
+                            val next = CallModel.speakerTap(audio)
+                            if (next == null) routes = true else actions.route(next)
+                        }
+                        DropdownMenu(routes, { routes = false }) {
+                            val bt = actions.bluetoothDevices()
+                            audio.available.filter { it != AudioRoute.BLUETOOTH || bt.isEmpty() }.forEach { r ->
+                                DropdownMenuItem(text = { Text(routeName(r, audio)) }, onClick = { routes = false; actions.route(r) })
+                            }
+                            // one row per Bluetooth device (car, earbuds…), as AOSP's audio route chooser
+                            bt.forEach { (addr, name) ->
+                                DropdownMenuItem(text = { Text(name) }, onClick = { routes = false; actions.routeTo(addr) })
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Control(Icons.Rounded.Pause, stringResource(R.string.ctl_hold), p.state == CallState.HOLDING, dim = !acts.hold) {
+                        if (acts.hold) actions.hold(p.id, p.state != CallState.HOLDING)
+                    }
+                    val canRecord = acts.record && recorder == RecorderAvailability.READY
+                    // DESIGN.md §3: rose-tonal + the recording's own running timer, instead of the generic inverted chip.
+                    Control(
+                        Icons.Rounded.FiberManualRecord, stringResource(if (recording) R.string.ctl_record_stop else R.string.ctl_record),
+                        on = recording, dim = !canRecord, tint = if (!recording && canRecord) c.rose else null, activeTonal = c.rose,
+                        visibleLabel = if (recording) Recents.duration(recSeconds) else stringResource(R.string.ctl_record),
+                    ) { if (canRecord || recording) actions.record() else actions.recorderHelp() }
+                    when {
+                        acts.merge -> Control(Icons.AutoMirrored.Rounded.CallMerge, stringResource(R.string.ctl_merge), false) { actions.merge(p.id) }
+                        acts.swap && held != null -> Control(Icons.Rounded.SwapCalls, stringResource(R.string.ctl_swap), false) { actions.swap(p.id, held.id) }
+                        else -> Control(Icons.Rounded.AddIcCall, stringResource(R.string.ctl_add), false, dim = !acts.addCall) { if (acts.addCall) actions.addCall() }
+                    }
+                }
+                if (!acts.record || recorder != RecorderAvailability.READY) {
+                    if (!recording && !p.emergency) Text(stringResource(recorderReason(recorder)), style = BrainType.meta.copy(fontSize = 11.5.sp), color = c.t3,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
 
         if (phase == CallPhase.INCOMING) {
+            orbContent(Modifier.weight(1f).fillMaxWidth())
+            cardContent()
+            Spacer(Modifier.height(14.dp))
             AnimatedVisibility(replies) {
                 Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val defaults = listOf(stringResource(R.string.reply_busy), stringResource(R.string.reply_later), stringResource(R.string.reply_driving))
@@ -359,55 +416,60 @@ fun CallScreen(
             return@Column
         }
 
-        Column(Modifier.widthIn(max = 380.dp).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Control(Icons.Rounded.MicOff, stringResource(R.string.ctl_mute), audio.muted, dim = !acts.mute) { if (acts.mute) actions.mute(!audio.muted) }
-                Control(Icons.Rounded.Dialpad, stringResource(R.string.ctl_keypad), keypad, dim = !acts.keypad) { if (acts.keypad) keypad = !keypad }
-                Box {
-                    val icon = when (audio.route) {
-                        AudioRoute.BLUETOOTH -> Icons.Rounded.Bluetooth
-                        AudioRoute.WIRED -> Icons.Rounded.Headset
-                        else -> Icons.AutoMirrored.Rounded.VolumeUp
-                    }
-                    Control(icon, routeLabel(audio), audio.route == AudioRoute.SPEAKER || audio.route == AudioRoute.BLUETOOTH) {
-                        val next = CallModel.speakerTap(audio)
-                        if (next == null) routes = true else actions.route(next)
-                    }
-                    DropdownMenu(routes, { routes = false }) {
-                        val bt = actions.bluetoothDevices()
-                        audio.available.filter { it != AudioRoute.BLUETOOTH || bt.isEmpty() }.forEach { r ->
-                            DropdownMenuItem(text = { Text(routeName(r, audio)) }, onClick = { routes = false; actions.route(r) })
-                        }
-                        // one row per Bluetooth device (car, earbuds…), as AOSP's audio route chooser
-                        bt.forEach { (addr, name) ->
-                            DropdownMenuItem(text = { Text(name) }, onClick = { routes = false; actions.routeTo(addr) })
-                        }
-                    }
+        // DESIGN.md §4: the Fold uses the full width — orb left, controls (card/grid/end-call) right.
+        if (wide) {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    orbContent(Modifier.weight(1f).fillMaxWidth())
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    cardContent()
+                    Spacer(Modifier.height(18.dp))
+                    gridContent()
+                    Spacer(Modifier.height(18.dp))
+                    RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Control(Icons.Rounded.Pause, stringResource(R.string.ctl_hold), p.state == CallState.HOLDING, dim = !acts.hold) {
-                    if (acts.hold) actions.hold(p.id, p.state != CallState.HOLDING)
-                }
-                val canRecord = acts.record && recorder == RecorderAvailability.READY
-                Control(Icons.Rounded.FiberManualRecord, stringResource(if (recording) R.string.ctl_record_stop else R.string.ctl_record),
-                    recording, dim = !canRecord, tint = if (!recording && canRecord) c.rose else null) {
-                    if (canRecord || recording) actions.record() else actions.recorderHelp()
-                }
-                when {
-                    acts.merge -> Control(Icons.AutoMirrored.Rounded.CallMerge, stringResource(R.string.ctl_merge), false) { actions.merge(p.id) }
-                    acts.swap && held != null -> Control(Icons.Rounded.SwapCalls, stringResource(R.string.ctl_swap), false) { actions.swap(p.id, held.id) }
-                    else -> Control(Icons.Rounded.AddIcCall, stringResource(R.string.ctl_add), false, dim = !acts.addCall) { if (acts.addCall) actions.addCall() }
-                }
-            }
-            if (!acts.record || recorder != RecorderAvailability.READY) {
-                if (!recording && !p.emergency) Text(stringResource(recorderReason(recorder)), style = BrainType.meta, color = c.t3,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            }
+        } else {
+            orbContent(Modifier.weight(1f).fillMaxWidth())
+            cardContent()
+            Spacer(Modifier.height(14.dp))
+            gridContent()
+            Spacer(Modifier.height(18.dp))
+            RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(18.dp))
-        RoundButton(Icons.Rounded.CallEnd, stringResource(R.string.ctl_end), c.rose) { actions.end(p.id) }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * DESIGN.md §3: a dot + the call's status, replacing the old live/stylised debug badge and the
+ * separate phase-label line — a dot + "Chiamata in corso…" while ringing/connecting, "In
+ * chiamata · m:ss" (aqua) once connected, "In attesa" (amber) on hold.
+ */
+@Composable
+private fun StatusPill(phase: CallPhase, seconds: Long, disconnectCause: String?) {
+    val c = BrainTheme.colors
+    val ringingText = stringResource(if (phase == CallPhase.INCOMING) R.string.phase_incoming else R.string.phase_dialing)
+    val activeText = "${stringResource(R.string.call_active_prefix)} · ${Recents.duration(seconds)}"
+    val holdText = stringResource(R.string.phase_hold)
+    val endedText = disconnectCause ?: stringResource(R.string.phase_ended)
+    val (text, dotColor) = when (phase) {
+        CallPhase.DIALING, CallPhase.INCOMING -> ringingText.uppercase() to c.t3
+        CallPhase.ACTIVE -> activeText.uppercase() to c.aqua
+        CallPhase.HOLD -> holdText.uppercase() to c.amber
+        CallPhase.ENDED -> endedText to c.t3
+    }
+    val textColor = when (phase) { CallPhase.ACTIVE -> c.aqua; CallPhase.HOLD -> c.amber; else -> c.t2 }
+    Row(
+        Modifier.padding(top = 10.dp).clip(CircleShape).background(c.s2).padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+        Text(text, style = BrainType.overline, color = textColor)
     }
 }
 
@@ -463,14 +525,12 @@ private fun SmallAction(label: String, onClick: () -> Unit) {
         .padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
+/** DESIGN.md §3: End call — a 76dp circle with NO label (icon only, the contentDescription carries the name). */
 @Composable
 private fun RoundButton(icon: ImageVector, label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(76.dp).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = c.bg, modifier = Modifier.size(34.dp))
-        }
-        Text(label, style = BrainType.navLabel, color = c.t2)
+    Box(Modifier.size(76.dp).clip(CircleShape).background(color).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = c.bg, modifier = Modifier.size(34.dp))
     }
 }
 

@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.phone.domain
 
+import io.github.enricof64.eri.ui.components.OrbMode
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
@@ -139,4 +140,17 @@ object InCallOrb {
         l.you > l.them + 0.15f -> false
         else -> wasRemote
     }
+}
+
+/**
+ * DESIGN.md §3 "In chiamata": the ERI orb's mode during a call — `thinking` while
+ * ringing/connecting, `idle` on hold or muted, otherwise `speaking`/`listening` with
+ * [InCallOrb.remoteDominant] — but only when [metering] ("Orb con le voci vere") is on;
+ * off (the default), the spec's own fallback applies: thinking while ringing, idle otherwise.
+ */
+fun inCallOrbMode(phase: CallPhase, muted: Boolean, metering: Boolean, remoteDominant: Boolean): OrbMode = when {
+    phase == CallPhase.DIALING || phase == CallPhase.INCOMING -> OrbMode.THINKING
+    phase == CallPhase.HOLD || muted -> OrbMode.IDLE
+    phase == CallPhase.ACTIVE && metering -> if (remoteDominant) OrbMode.SPEAKING else OrbMode.LISTENING
+    else -> OrbMode.IDLE
 }

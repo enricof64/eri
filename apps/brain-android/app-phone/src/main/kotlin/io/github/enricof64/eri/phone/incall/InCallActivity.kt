@@ -255,10 +255,10 @@ class InCallActivity : ComponentActivity() {
             onKeypad = { keypadOpen = it },
             replyTexts = replies,
             metering = metering,
-            photoUri = photo,
             entry = entry,
             onOpenContact = { contactOpen = true },
             meterStatus = meterStatus,
+            recordingSinceMillis = recState?.startedAtMillis ?: 0,
         )
     }
 }

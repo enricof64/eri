@@ -3,7 +3,9 @@ package io.github.enricof64.eri.phone.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -35,11 +37,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.phone.R
+import io.github.enricof64.eri.phone.domain.BriefText
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.shared.model.CallerInfo
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -132,32 +136,44 @@ fun AfterCallSheet(
 }
 
 /**
- * The Brain's caller card in the call screens (SPEC §189.19, §189.32): one clean line (the
- * server's brief: «Sentiti un mese fa: la caldaia»), on tap the brief's lines (≤3: last talk,
- * open tasks, one fact — never raw Brain text with tags or provenance) and «Scheda contatto»,
- * which opens the full contact page over the call. Nothing when the Brain does not know the number.
+ * The Brain's caller card in the call screens (SPEC §189.19, §189.32; restyled DESIGN.md §3
+ * "Cosa sa ERI" — reusing the SAME `BriefText.summary()`/`todoLines()` data source as the
+ * contact page's own card, just a one-line-by-default, tap-to-expand presentation here): one
+ * clean line, on tap the open tasks and «Scheda contatto», which opens the full contact page
+ * over the call. Nothing when the Brain does not know the number.
  */
 @Composable
 fun CallerCardCompact(info: CallerInfo?, modifier: Modifier = Modifier, onOpenContact: (() -> Unit)? = null) {
     val ct = info?.contact ?: return
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(false) }
-    val lines = remember(ct) { io.github.enricof64.eri.phone.domain.BriefText.lines(ct) }
-    val head = lines.firstOrNull() ?: listOfNotNull(
-        ct.relation?.takeIf { it.isNotBlank() },
-        ct.birthdayInDays?.takeIf { it in 0..14 }?.let { pluralStringResource(R.plurals.brain_birthday, it, it) },
-    ).joinToString(" · ").ifBlank { stringResource(R.string.brain_card_title) }
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.s2.copy(alpha = 0.7f)).clickable { open = !open }
-        .padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val summary = remember(ct) { BriefText.summary(ct) }
+    val todos = remember(ct) { BriefText.todoLines(ct) }
+    val head = summary ?: stringResource(R.string.cosa_sa_eri_empty)
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(c.lilac.copy(alpha = 0.08f).compositeOver(c.s1))
+            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape).clickable { open = !open }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EriOrb(size = 18.dp, style = OrbStyle.Avatar, animate = false)
             Text(head, style = BrainType.bodySmall, color = c.t1,
-                maxLines = if (open) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = c.t3, modifier = Modifier.size(18.dp))
         }
         AnimatedVisibility(open) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                lines.drop(1).forEach { l -> Text(l, style = BrainType.meta, color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                if (todos.isNotEmpty()) {
+                    Spacer(Modifier.size(2.dp))
+                    todos.forEach { t ->
+                        Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.RadioButtonUnchecked, null, tint = c.amber, modifier = Modifier.size(16.dp))
+                            Text(t, style = BrainType.meta, color = c.t2)
+                        }
+                    }
+                }
                 ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
                     Text(pluralStringResource(R.plurals.brain_birthday, it, it), style = BrainType.meta, color = c.amber)
                 }

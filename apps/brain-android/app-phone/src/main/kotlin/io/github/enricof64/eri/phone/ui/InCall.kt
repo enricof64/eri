@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -260,15 +261,24 @@ internal fun DataDotRec() {
 }
 
 @Composable
-internal fun Control(icon: ImageVector, label: String, on: Boolean, dim: Boolean = false, tint: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
+internal fun Control(
+    icon: ImageVector, label: String, on: Boolean, dim: Boolean = false, tint: androidx.compose.ui.graphics.Color? = null,
+    /** DESIGN.md §3: Registra while recording is rose-coloured — a tonal chip, not the generic inverted-chip look. */
+    activeTonal: androidx.compose.ui.graphics.Color? = null,
+    /** The visible caption, when it differs from [label] (Registra's own running timer; [label] stays the a11y name). */
+    visibleLabel: String = label,
+    onClick: () -> Unit,
+) {
     val c = BrainTheme.colors
-    val bg by animateColorAsState(if (on) c.t1 else c.s2, tween(180), label = "ctl")
+    val targetBg = if (on) (activeTonal?.copy(alpha = 0.16f)?.let { it.compositeOver(c.s2) } ?: c.t1) else c.s2
+    val bg by animateColorAsState(targetBg, tween(180), label = "ctl")
+    val fg = tint ?: (if (on) (activeTonal ?: c.bg) else if (dim) c.t3 else c.t1)
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.size(64.dp).clip(CircleShape).background(bg).clickable(role = Role.Switch, onClick = onClick),
             contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = tint ?: if (on) c.bg else if (dim) c.t3 else c.t1, modifier = Modifier.size(26.dp))
+            Icon(icon, label, tint = fg, modifier = Modifier.size(26.dp))
         }
-        Text(label, style = BrainType.navLabel, color = if (dim) c.t3 else c.t2)
+        Text(visibleLabel, style = BrainType.navLabel, color = if (on && activeTonal != null) activeTonal else if (dim) c.t3 else c.t2)
     }
 }
 

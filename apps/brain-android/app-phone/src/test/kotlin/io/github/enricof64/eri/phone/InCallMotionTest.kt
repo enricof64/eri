@@ -10,6 +10,8 @@ import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.RecorderGate
 import io.github.enricof64.eri.phone.domain.TalkLevels
 import io.github.enricof64.eri.phone.domain.TalkMotion
+import io.github.enricof64.eri.phone.domain.inCallOrbMode
+import io.github.enricof64.eri.ui.components.OrbMode
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.sin
@@ -56,6 +58,20 @@ class InCallMotionTest {
         assertTrue(InCallOrb.remoteDominant(TalkLevels(0.1f, 0.8f), wasRemote = false))
         assertTrue(!InCallOrb.remoteDominant(TalkLevels(0.8f, 0.1f), wasRemote = true))
         assertTrue(InCallOrb.remoteDominant(TalkLevels(0.5f, 0.45f), wasRemote = true))
+    }
+
+    // DESIGN.md §3: thinking while ringing, idle on hold/muted, speaking/listening only
+    // when the "Orb con le voci vere" setting (metering) is on; idle otherwise (the spec's
+    // own stated fallback before stage 8 builds the toggle's own Impostazioni UI).
+    @Test fun orbModeFollowsPhaseAndMetering() {
+        assertEquals(OrbMode.THINKING, inCallOrbMode(CallPhase.DIALING, muted = false, metering = false, remoteDominant = false))
+        assertEquals(OrbMode.THINKING, inCallOrbMode(CallPhase.INCOMING, muted = false, metering = true, remoteDominant = true))
+        assertEquals(OrbMode.IDLE, inCallOrbMode(CallPhase.HOLD, muted = false, metering = true, remoteDominant = true))
+        assertEquals(OrbMode.IDLE, inCallOrbMode(CallPhase.ACTIVE, muted = true, metering = true, remoteDominant = true))
+        assertEquals(OrbMode.IDLE, inCallOrbMode(CallPhase.ACTIVE, muted = false, metering = false, remoteDominant = true))
+        assertEquals(OrbMode.SPEAKING, inCallOrbMode(CallPhase.ACTIVE, muted = false, metering = true, remoteDominant = true))
+        assertEquals(OrbMode.LISTENING, inCallOrbMode(CallPhase.ACTIVE, muted = false, metering = true, remoteDominant = false))
+        assertEquals(OrbMode.IDLE, inCallOrbMode(CallPhase.ENDED, muted = false, metering = true, remoteDominant = true))
     }
 
     @Test fun historyKeepsThePeakOfEachStep() {
