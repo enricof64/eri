@@ -120,6 +120,20 @@ class MessaggiNotifierTest {
         assertEquals(NotificationBody.Localized(R.string.media_file), MessaggiNotifier.notificationBodyFor(event))
     }
 
+    // Bug fix: "📎 " with no name — same root cause as the file bubble showing plainly "File"
+    // (see [io.github.enricof64.eri.messaggi.domain.ChatMessage.fileDisplayName]'s own doc): a
+    // live bridge can leave `body` generic/blank while `content.filename` carries the real name.
+
+    @Test fun filePrefersTheRealFilenameFieldOverABlankBody() {
+        val event = messageEvent(msgtype = "m.file", body = "File") { put("filename", "fattura.pdf") }
+        assertEquals(NotificationBody.Text("📎 fattura.pdf"), MessaggiNotifier.notificationBodyFor(event))
+    }
+
+    @Test fun fileFallsBackToBodyWhenFilenameIsAbsent() {
+        val event = messageEvent(msgtype = "m.file", body = "contratto.pdf")
+        assertEquals(NotificationBody.Text("📎 contratto.pdf"), MessaggiNotifier.notificationBodyFor(event))
+    }
+
     @Test fun locationShowsTheLocationLabel() {
         val event = messageEvent(msgtype = "m.location", body = "Location: 45.00000, 7.00000")
         assertEquals(NotificationBody.Localized(R.string.media_location), MessaggiNotifier.notificationBodyFor(event))

@@ -95,8 +95,16 @@ internal fun shortChipLabel(category: ChatCategory): String {
 
 /** Total unread count across [rooms] — "Tutte"'s own badge on both [AccountFilterChipsRow]
  * (Lista's phone-width account chips) and the Fold rail's own "Tutte" item ([FoldRail],
- * restyle stage 5) — one shared helper so the two can never drift on what "unread" means. */
-internal fun totalUnreadCount(rooms: List<ChatRoom>): Int = rooms.sumOf { it.unreadCount }
+ * restyle stage 5) — one shared helper so the two can never drift on what "unread" means.
+ *
+ * Bug fix (feature request: "se è silenziato vuol dire che non me ne frega niente" — a muted
+ * room still inflated this total): [ChatRoom.muted] rooms are excluded from every AGGREGATE
+ * total, per WhatsApp's own convention — see [unreadCountFor]/[channelUnreadCount] right below
+ * for the same exclusion, and `ChatListScreen.ListaRow`'s own doc for the one place a muted
+ * room's REAL count still shows (its own row, rendered passive/outline, never folded into a
+ * total). The "Non lette" filter chip's own RESULTS are deliberately NOT filtered this way
+ * (`filterRooms` is untouched) — only aggregate COUNT badges are. */
+internal fun totalUnreadCount(rooms: List<ChatRoom>): Int = rooms.filterNot { it.muted }.sumOf { it.unreadCount }
 
 /** The "Canali" chip's own badge — a NEUTRAL [MessagingApp] (`t3`, not any [RoomSource]'s own
  * colour), shared by the phone chip row ([AccountFilterChipsRow]) and the Fold rail ([FoldRail]):
@@ -116,10 +124,11 @@ internal fun channelsMessagingApp(): MessagingApp {
  * chip's own badge, same convention as [totalUnreadCount]/[unreadCountFor] right below) —
  * [isChannelRoom] itself already folds in [channelOverrides] (the manual "Sposta in
  * Canali"/"Togli da Canali" override), so this never drifts from what tapping the chip actually
- * shows. */
+ * shows. Muted rooms excluded — see [totalUnreadCount]'s own doc. */
 internal fun channelUnreadCount(rooms: List<ChatRoom>, channelOverrides: Map<String, Boolean> = emptyMap()): Int =
-    rooms.filter { room -> isChannelRoom(room, channelOverrides) }.sumOf { it.unreadCount }
+    rooms.filter { room -> isChannelRoom(room, channelOverrides) && !room.muted }.sumOf { it.unreadCount }
 
-/** Unread count for one [category] across [rooms] — same sharing reason as [totalUnreadCount]. */
+/** Unread count for one [category] across [rooms] — same sharing reason as [totalUnreadCount],
+ * muted rooms excluded the same way. */
 internal fun unreadCountFor(category: ChatCategory, rooms: List<ChatRoom>): Int =
-    rooms.filter { room -> room.categories.any { it.id == category.id } }.sumOf { it.unreadCount }
+    rooms.filter { room -> room.categories.any { it.id == category.id } && !room.muted }.sumOf { it.unreadCount }

@@ -7,6 +7,8 @@ import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.ui.channelUnreadCount
 import io.github.enricof64.eri.messaggi.ui.messagingAppIndexFor
 import io.github.enricof64.eri.messaggi.ui.shortChipLabel
+import io.github.enricof64.eri.messaggi.ui.totalUnreadCount
+import io.github.enricof64.eri.messaggi.ui.unreadCountFor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -77,11 +79,12 @@ class MessagingAppPresentationTest {
         unread: Int,
         myPowerLevel: Int = 0,
         sendMessageRequiredLevel: Int = 0,
+        muted: Boolean = false,
     ) = ChatRoom(
         roomId = id, displayName = id, source = category.source,
         lastMessage = ChatMessage(eventId = "\$$id", roomId = id, sender = "@preview:example.org", senderName = id, body = "hi", timestampMillis = 0L, mine = false),
         unreadCount = unread, categories = setOf(category),
-        myPowerLevel = myPowerLevel, sendMessageRequiredLevel = sendMessageRequiredLevel,
+        myPowerLevel = myPowerLevel, sendMessageRequiredLevel = sendMessageRequiredLevel, muted = muted,
     )
 
     @Test fun channelUnreadCountSumsOnlyChannelRoomsAcrossEveryAccount() {
@@ -97,5 +100,33 @@ class MessagingAppPresentationTest {
         val rooms = listOf(roomWithPowerLevels("!manual", waFirst, unread = 4))
         assertEquals(0, channelUnreadCount(rooms))
         assertEquals(4, channelUnreadCount(rooms, channelOverrides = mapOf("!manual" to true)))
+    }
+
+    // ── Muted-room exclusion from every aggregate total (feature request: "se è silenziato vuol
+    // dire che non me ne frega niente" — a muted room must not inflate an unread total). ──
+
+    @Test fun totalUnreadCountExcludesMutedRooms() {
+        val rooms = listOf(
+            roomWithPowerLevels("!loud", waFirst, unread = 3),
+            roomWithPowerLevels("!muted", waFirst, unread = 7, muted = true),
+        )
+        assertEquals(3, totalUnreadCount(rooms))
+    }
+
+    @Test fun unreadCountForExcludesMutedRooms() {
+        val rooms = listOf(
+            roomWithPowerLevels("!loud", waFirst, unread = 3),
+            roomWithPowerLevels("!muted", waFirst, unread = 7, muted = true),
+            roomWithPowerLevels("!other-account", waSecond, unread = 9),
+        )
+        assertEquals(3, unreadCountFor(waFirst, rooms))
+    }
+
+    @Test fun channelUnreadCountExcludesMutedChannels() {
+        val rooms = listOf(
+            roomWithPowerLevels("!channel-loud", waFirst, unread = 2, sendMessageRequiredLevel = 50),
+            roomWithPowerLevels("!channel-muted", waFirst, unread = 6, sendMessageRequiredLevel = 50, muted = true),
+        )
+        assertEquals(2, channelUnreadCount(rooms))
     }
 }

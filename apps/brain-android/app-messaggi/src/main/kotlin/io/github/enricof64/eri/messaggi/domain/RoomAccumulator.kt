@@ -363,6 +363,7 @@ class RoomAccumulator(
                     mediaDurationMillis = newInfo?.long("duration") ?: st.messages[idx].mediaDurationMillis,
                     mediaIsVoice = newContent.isVoiceMessage() || st.messages[idx].mediaIsVoice,
                     geoUri = newContent.geoUri() ?: st.messages[idx].geoUri,
+                    mediaFilename = newContent.str("filename") ?: st.messages[idx].mediaFilename,
                 )
             }
             return
@@ -386,6 +387,7 @@ class RoomAccumulator(
             mediaDurationMillis = info?.long("duration"),
             mediaIsVoice = ev.content.isVoiceMessage(),
             geoUri = ev.content.geoUri(),
+            mediaFilename = ev.content.str("filename"),
         )
         st.messages += msg
         st.messages.sortBy { it.timestampMillis }

@@ -67,6 +67,8 @@
     <string name="reply_with_eri_unavailable">Le risposte suggerite da ERI non sono ancora disponibili — un round futuro già previsto.</string>
     <string name="composer_send_with_label">INVIA CON</string>
     <string name="eri_chat_summary_long">C\'è un messaggio lungo qui — tocca per un riassunto rapido.</string>
+    <string name="staged_photo_ready">Foto pronta — aggiungi una didascalia e invia.</string>
+    <string name="staged_video_ready">Video pronto — aggiungi una didascalia e invia.</string>
     <string name="recording_start">Registra messaggio vocale</string>
     <string name="recording_stop">Interrompi e invia la registrazione</string>
     <string name="recording_too_short">Registrazione troppo breve — tieni premuto un po\' più a lungo.</string>

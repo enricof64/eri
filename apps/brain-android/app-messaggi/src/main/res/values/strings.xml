@@ -68,6 +68,8 @@
     <string name="reply_with_eri_unavailable">ERI-drafted replies aren\'t available yet — a planned future round.</string>
     <string name="composer_send_with_label">SEND WITH</string>
     <string name="eri_chat_summary_long">There\'s a long message here — tap for a quick summary.</string>
+    <string name="staged_photo_ready">Photo ready — add a caption and send.</string>
+    <string name="staged_video_ready">Video ready — add a caption and send.</string>
     <string name="recording_start">Record voice message</string>
     <string name="recording_stop">Stop recording and send</string>
     <string name="recording_too_short">Recording too short — try holding it a bit longer.</string>

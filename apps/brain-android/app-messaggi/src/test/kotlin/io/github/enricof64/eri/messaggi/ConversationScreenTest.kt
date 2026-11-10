@@ -1,6 +1,9 @@
 package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import io.github.enricof64.eri.messaggi.ui.PickedMedia
+import io.github.enricof64.eri.messaggi.ui.StagedAttachment
+import io.github.enricof64.eri.messaggi.ui.canSendComposer
 import io.github.enricof64.eri.messaggi.ui.isGroupConversation
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -62,5 +65,28 @@ class ConversationScreenTest {
 
     @Test fun emptyHistoryIsNotAGroup() {
         assertFalse(isGroupConversation(emptyList()))
+    }
+
+    // ── [canSendComposer] (FIX 5, real-device report: "quando scatto un'immagine...
+    // invia immediatamente... invece dovrebbe tornare sul messaggio" — a staged photo with an
+    // empty draft must still count as something to send, same as WhatsApp). ──
+
+    private val stagedPhoto = StagedAttachment(PickedMedia(bytes = ByteArray(0), filename = "foto.jpg", mimeType = "image/jpeg"), isVideo = false)
+
+    @Test fun blankDraftWithNoStagedAttachmentCannotSend() {
+        assertFalse(canSendComposer(draft = "", stagedAttachment = null))
+    }
+
+    @Test fun nonBlankDraftAloneCanSend() {
+        assertTrue(canSendComposer(draft = "ciao", stagedAttachment = null))
+    }
+
+    @Test fun stagedAttachmentAloneWithABlankDraftCanStillSend() {
+        // The exact bug this fixes: a just-taken photo with no caption typed yet.
+        assertTrue(canSendComposer(draft = "", stagedAttachment = stagedPhoto))
+    }
+
+    @Test fun stagedAttachmentWithACaptionCanSend() {
+        assertTrue(canSendComposer(draft = "guarda qui", stagedAttachment = stagedPhoto))
     }
 }

@@ -66,6 +66,7 @@ import io.github.enricof64.eri.messaggi.data.MediaFileCache
 import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.WaveformExtractor
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import io.github.enricof64.eri.messaggi.domain.fileDisplayName
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -81,7 +82,9 @@ fun mediaPreviewText(msg: ChatMessage): String = when (msg.msgtype) {
     "m.image" -> stringResource(R.string.media_photo)
     "m.video" -> stringResource(R.string.media_video)
     "m.audio" -> if (msg.mediaIsVoice) stringResource(R.string.media_voice) else stringResource(R.string.media_audio)
-    "m.file" -> if (msg.body.isNotBlank()) "📎 ${msg.body}" else stringResource(R.string.media_file)
+    // Bug fix: prefer the real filename (`content.filename`, see [ChatMessage.fileDisplayName]'s
+    // own doc) over the bare `body`, which a live bridge can leave generic/blank.
+    "m.file" -> msg.fileDisplayName?.let { "📎 $it" } ?: stringResource(R.string.media_file)
     "m.location" -> stringResource(R.string.media_location)
     else -> msg.body
 }
@@ -380,7 +383,9 @@ fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, pdfThumbnails: PdfT
         return
     }
     var downloading by remember(mxcUrl) { mutableStateOf(false) }
-    val filename = msg.body.ifBlank { stringResource(R.string.media_file) }
+    // Bug fix: prefer the real filename (`content.filename`) over the bare `body`, which a live
+    // bridge can leave generic/blank — see [ChatMessage.fileDisplayName]'s own doc.
+    val filename = msg.fileDisplayName ?: stringResource(R.string.media_file)
     val kind = fileKindFor(msg.mediaMimeType, filename)
     val isPdf = kind == FileKind.PDF
 

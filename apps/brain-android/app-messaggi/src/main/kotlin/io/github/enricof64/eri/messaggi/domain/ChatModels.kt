@@ -83,7 +83,25 @@ data class ChatMessage(
     /** `content.geo_uri` for an `m.location` message, e.g. `"geo:45.123,7.654"`. Null for every
      * other msgtype. */
     val geoUri: String? = null,
+    /** `content.filename` for an `m.file` attachment — the ORIGINAL filename, distinct from
+     * [body] (bug fix: a real-device report showed the file bubble labelled plainly "File"). Per
+     * the Matrix spec `body` is the primary/caption field and `filename` is only set when `body`
+     * holds something else (a caption) — but `mediaMessageContent`'s own doc notes this app sends
+     * the two as the SAME string on the way out, and the live bridges were seen leaving `body`
+     * generic/blank on the way in while `filename` carried the real name, so [fileDisplayName]
+     * prefers this field first. Null for every msgtype that isn't `m.file`, and also null for an
+     * `m.file` event where the bridge genuinely never set it (see [fileDisplayName]'s own
+     * `body`/placeholder fallback for that case). */
+    val mediaFilename: String? = null,
 )
+
+/** The real filename to show for an `m.file` attachment (bug fix — see [ChatMessage.mediaFilename]'s
+ * own doc): [mediaFilename] first, then [ChatMessage.body] (near-certainly the filename too, per
+ * the Matrix spec, whenever the bridge left `filename` unset), and only a generic placeholder when
+ * literally neither is populated. Never used for any other msgtype — those have their own
+ * localized preview text ([io.github.enricof64.eri.messaggi.ui.mediaPreviewText]'s own doc). */
+val ChatMessage.fileDisplayName: String?
+    get() = mediaFilename?.takeIf { it.isNotBlank() } ?: body.takeIf { it.isNotBlank() }
 
 /** One discovered account/bridge filter: a Matrix "personal filtering space" (one per bridged
  * login) — never a WhatsApp *community* space, those are excluded on purpose (see

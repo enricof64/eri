@@ -54,6 +54,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.AvatarLoader
 import io.github.enricof64.eri.messaggi.data.FileOpening
@@ -95,6 +99,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.messaggi.domain.fileDisplayName
 import io.github.enricof64.eri.ui.components.BrainOutlineIconButton
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.MessagingApp
@@ -106,6 +111,7 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -115,11 +121,18 @@ import kotlinx.coroutines.launch
  * the edge of the window (clock skew, a slow tap), surfaced as the normal [onEdit] error. */
 private const val EDIT_MAX_AGE_MILLIS = 15 * 60 * 1000L
 
-/** One conversation: header, ERI summary card, history (oldest first) with day separators, and a
- * composer that can send text, images/video, voice notes, locations, a generic file/PDF
- * attachment and a camera shot (restyle stage 3, DESIGN.md §3 "Chat" + Part B). New messages
- * arrive on their own from the sync loop (ERI Messaggi's single source of truth — see
- * MatrixSyncEngine).
+/** Debounce window for the "mark read again while the chat is already open" bug fix (see this
+ * screen's own `LaunchedEffect` below) — long enough to coalesce a burst of several messages
+ * arriving close together (a busy group) into one read receipt, short enough that Enrico reading
+ * a single new message does not sit "unread" server-side for long. */
+private const val MARK_READ_DEBOUNCE_MILLIS = 1_500L
+
+/** One conversation: header, history (oldest first) with day separators, and a composer that can
+ * send text, images/video, voice notes, locations, a generic file/PDF attachment and a camera
+ * shot (restyle stage 3, DESIGN.md §3 "Chat" + Part B). New messages arrive on their own from the
+ * sync loop (ERI Messaggi's single source of truth — see MatrixSyncEngine). The ERI summary card
+ * and the Fold pane's "Rispondi con ERI" card are currently NOT rendered (bug fix round: both
+ * promised an AI feature with no real backend behind it yet, see [ChatEriSummaryCard]'s own doc).
  *
  * [ChatMessage.mine] drives which side a bubble sits on — for DISPLAY only, see [ChatMessage]'s
  * own doc: editability ([editable]/[myUserId] below) deliberately does NOT reuse it, since a
@@ -169,14 +182,34 @@ fun ConversationScreen(
     onSend: (String) -> Unit,
     onLoadOlder: () -> Unit,
     onEdit: (eventId: String, newBody: String) -> Unit,
-    onSendImage: (PickedMedia) -> Unit,
-    onSendVideo: (PickedMedia) -> Unit,
+    /** Bug fix (real-device report: "quando scatto un'immagine... invia immediatamente...
+     * invece dovrebbe tornare sul messaggio"): a picked/captured image or video lands here to be
+     * STAGED for review, not sent straight away — see [stagedAttachment]'s own doc. Replaces the
+     * earlier `onSendImage`/`onSendVideo` (both auto-sent). Default no-op so [PendingComposeHost]
+     * (`attachmentsEnabled = false` there, so neither picker/camera entry point is even reachable)
+     * and every preview below keep compiling unchanged. */
+    onStageImage: (PickedMedia) -> Unit = {},
+    onStageVideo: (PickedMedia) -> Unit = {},
     onSendAudio: (file: File, durationMillis: Long) -> Unit,
     onSendLocation: (latitude: Double, longitude: Double) -> Unit,
     /** Restyle stage 3, Part B point 1: a generic file/PDF attachment, picked via
      * `ActivityResultContracts.OpenDocument()`. A no-op default so [fileSupported] staying
      * `false` (every call site this round except a real WhatsApp room) never needs to pass one. */
     onSendFile: (PickedMedia) -> Unit = {},
+    /** The one image/video currently staged for review (bug fix — see
+     * [ConversationViewModel.stagedAttachment]'s own doc), or `null` most of the time. */
+    stagedAttachment: StagedAttachment? = null,
+    onClearStagedAttachment: () -> Unit = {},
+    /** Sends [stagedAttachment] plus, if the current draft is non-blank, a separate follow-up
+     * text message — see [ConversationViewModel.sendStagedAttachment]'s own doc on why two
+     * messages, not a caption field on the media event itself. */
+    onSendStagedAttachment: (caption: String) -> Unit = {},
+    /** Bug fix (the OTHER half of "apro la chat, esco, mi restano notifiche come non lette" —
+     * see this screen's own `LaunchedEffect`/`DisposableEffect` below): re-sends the read receipt
+     * whenever a new message lands while this screen is actually visible, and once more when it
+     * stops being visible or is left for good. Default no-op so [PendingComposeHost] (no live
+     * Matrix room behind it, nothing to mark read) keeps compiling unchanged. */
+    onMarkRead: () -> Unit = {},
     maxUploadSizeBytes: suspend () -> Long,
     imageThumbnails: ImageThumbnailLoader,
     fullImages: FullImageLoader,
@@ -246,11 +279,13 @@ fun ConversationScreen(
     // carries plain text and nothing else, same honest limit it already had before this round;
     // see ConversationHost/PendingComposeHost's own call sites). ──
     attachmentsEnabled: Boolean = true,
-    /** Restyle stage 3: the ERI summary card (DESIGN.md §3) is shown "when there are unread
-     * messages or long messages" — [initialUnreadCount] must be captured by the caller BEFORE
-     * [ConversationViewModel.init]'s own `markRead` call zeroes the room's live unread count (see
-     * `ConversationHost`'s own `remember(room.roomId)` snapshot), or this would never show at all:
-     * by the time this screen's first frame renders, the room is already marked read. */
+    /** Restyle stage 3: fed the ERI summary card (DESIGN.md §3), currently NOT rendered (bug fix
+     * round — see this screen's own doc and [ChatEriSummaryCard]'s). Kept as a real parameter
+     * (not removed) for when that card comes back: [initialUnreadCount] must be captured by the
+     * caller BEFORE [ConversationViewModel.init]'s own `markRead` call zeroes the room's live
+     * unread count (see `ConversationHost`'s own `remember(room.roomId)` snapshot), or it would
+     * never reflect a real pre-open count at all — that capture-timing requirement does not go
+     * away just because nothing currently reads this value inside this screen's body. */
     initialUnreadCount: Int = 0,
     /** DESIGN.md §4 restyle stage 5 — the Fold chat pane: a 72dp outlined-button header instead
      * of [ChatHeader]'s back-arrow one (there is nothing to go "back" to — the list pane stays
@@ -264,7 +299,15 @@ fun ConversationScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var draft by remember { mutableStateOf("") }
+    // Bug fix (real-device report: "mentre sto scrivendo un messaggio, se giro il telefono...
+    // mi cancella tutto il testo"): plain `remember` does NOT survive the Activity being
+    // destroyed+recreated on a rotation (this app declares no `android:configChanges`, same root
+    // cause already documented on [ConversationViewModel.audioController] for the post-v1.0.50
+    // "audio stops on rotation" fix) — `rememberSaveable` does. A `String` needs no custom
+    // `Saver` (unlike that audio case, which needed a whole ViewModel because a `MediaPlayer`
+    // isn't `Saveable` at all): this is the simplest correct fix for a plain primitive, not a
+    // ViewModel hoist.
+    var draft by rememberSaveable { mutableStateOf("") }
     var viewerMxcUrl by remember { mutableStateOf<String?>(null) }
     var playerMxcUrl by remember { mutableStateOf<String?>(null) }
     var mediaError by remember { mutableStateOf<String?>(null) }
@@ -283,7 +326,6 @@ fun ConversationScreen(
     val micPermissionDeniedMessage = stringResource(R.string.mic_permission_denied)
     val locationPermissionDeniedMessage = stringResource(R.string.location_permission_denied)
     val transcribeUnavailableMessage = stringResource(R.string.transcribe_unavailable)
-    val replyWithEriUnavailableMessage = stringResource(R.string.reply_with_eri_unavailable)
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
@@ -337,6 +379,37 @@ fun ConversationScreen(
             .collect { stillAtOldestEdge -> if (stillAtOldestEdge != null) loadOlder.value() }
     }
 
+    // Bug fix (real-device report: "apro la chat, esco, mi restano notifiche come non lette"):
+    // [ConversationViewModel.init]'s own `markRead` only ever fires once, at open — a message
+    // that lands WHILE this screen is already open (far more common in a busy group/broadcast
+    // than in a quiet 1:1) was never receipted again. Keyed on the NEWEST message's own eventId,
+    // never on `messages.size`: a `loadOlder` backfill also grows that size by prepending OLDER
+    // history, which must never retrigger this. The key restart IS the debounce (several messages
+    // arriving in a burst keep cancelling/restarting this delay, so only one call goes out once
+    // they stop) — no separate timer/job needed. Gated on the screen genuinely being RESUMED
+    // (not merely STARTED): collecting+marking this straight from the ViewModel instead — whose
+    // `viewModelScope` outlives the Activity — would receipt a message that arrived while the
+    // phone sits in a pocket, the opposite of "Enrico is looking at it".
+    val markRead = rememberUpdatedState(onMarkRead)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(messages.lastOrNull()?.eventId) {
+        if (messages.isEmpty()) return@LaunchedEffect
+        delay(MARK_READ_DEBOUNCE_MILLIS)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) markRead.value()
+    }
+    // The other half: once more when the screen stops being visible (`ON_STOP` — covers the case
+    // above firing its own debounced call too late, i.e. the delay elapsing AFTER the app was
+    // already backgrounded, which the check right above this deliberately skips) or is left for
+    // good (`onDispose` — back navigation, switching to a different chat).
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) markRead.value() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            markRead.value()
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(c.bg)) {
         if (isFoldWidth) {
             FoldChatHeader(
@@ -357,19 +430,14 @@ fun ConversationScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
-        // DESIGN.md §3 "ERI summary": shown when there are unread messages or long messages — a
-        // placeholder/local heuristic for this UI-only sub-feature (same precedent as
-        // [ChatListScreen]'s own card): no LLM/API call happens on this screen, the real
-        // AI-generated summary is a brain-assist feature, out of scope here.
-        val showEriCard = remember(messages, initialUnreadCount) {
-            initialUnreadCount > 0 || messages.takeLast(ERI_CARD_LOOKBACK).any { it.msgtype == "m.text" && it.body.length > ERI_CARD_LONG_MESSAGE_CHARS }
-        }
-        if (showEriCard) {
-            ChatEriSummaryCard(
-                unreadCount = initialUnreadCount, onClick = onEriSummaryTap,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-        }
+        // Bug fix round (real-device report: "apro la chat... non c'è nessun messaggio, quindi
+        // non capisco"): this card used to render here, triggered by a FROZEN [initialUnreadCount]
+        // snapshot and/or a bare character-count heuristic over recent history — including
+        // already-read messages — with no indication of which message it was even about, and a
+        // tap action that did nothing (no real summary exists yet). Intentionally disabled
+        // pending the real brain-assist-backed summary (see this PR's own description, items
+        // 4/5/7 of the project roadmap): [ChatEriSummaryCard] itself is left defined below, not
+        // deleted, for whichever future PR wires it to that backend.
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             // DESIGN.md §3 "Bubbles: max width 80%", DESIGN.md §4 (restyle stage 5) "max width
@@ -397,6 +465,10 @@ fun ConversationScreen(
                                 msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
                             MessageBubble(
                                 msg, showSenderName = isGroup, maxWidth = bubbleMaxWidth, voiceBubbleWidth = voiceBubbleWidth, canEdit = canEdit, onStartEdit = {
+                                    // A staged attachment (bug fix) makes no sense alongside
+                                    // editing an old message — discard it rather than leave an
+                                    // ambiguous "what does Send do now" state.
+                                    onClearStagedAttachment()
                                     editingMessage = msg
                                     draft = msg.body
                                 },
@@ -449,9 +521,11 @@ fun ConversationScreen(
                 val mimeType = context.contentResolver.getType(uri).orEmpty()
                 val outcome = if (mimeType.startsWith("video/")) readPickedVideo(context, uri, max) else readPickedImage(context, uri, max)
                 when (outcome) {
+                    // Bug fix: STAGES the pick instead of sending it immediately — same
+                    // review-before-send step the camera shortcut below now also gets.
                     is PickOutcome.Ready -> {
                         mediaError = null
-                        if (mimeType.startsWith("video/")) onSendVideo(outcome.media) else onSendImage(outcome.media)
+                        if (mimeType.startsWith("video/")) onStageVideo(outcome.media) else onStageImage(outcome.media)
                     }
                     is PickOutcome.TooLarge -> mediaError = tooLargeMessage(mediaTooLargeTemplate, outcome.maxBytes)
                     PickOutcome.Failed -> mediaError = mediaPickFailedMessage
@@ -475,12 +549,15 @@ fun ConversationScreen(
             }
         }
 
-        // Restyle stage 3, Part B point 4: in-the-moment camera capture, sent exactly like a
-        // picked gallery image (same `readPickedImage` downstream path, just fed the camera's own
-        // output Uri instead of a picker result). The temp file's path (not the `File`/`Uri`
-        // themselves — neither survives process death cleanly) is kept in `rememberSaveable`:
-        // the system camera app routinely kills this process while it is in the foreground, and
-        // without this the capture result would arrive with nothing left to read it into.
+        // Restyle stage 3, Part B point 4: in-the-moment camera capture — STAGED for review
+        // (bug fix, real-device report: "quando scatto un'immagine... invia immediatamente...
+        // invece dovrebbe tornare sul messaggio"), same `readPickedImage` downstream path and the
+        // SAME staging step the gallery picker above now also goes through, just fed the
+        // camera's own output Uri instead of a picker result. The temp file's path (not the
+        // `File`/`Uri` themselves — neither survives process death cleanly) is kept in
+        // `rememberSaveable`: the system camera app routinely kills this process while it is in
+        // the foreground, and without this the capture result would arrive with nothing left to
+        // read it into.
         var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
         val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
             val path = pendingCameraPath
@@ -491,7 +568,7 @@ fun ConversationScreen(
                 scope.launch {
                     val max = maxUploadSizeBytes()
                     when (val outcome = readPickedImage(context, uri, max)) {
-                        is PickOutcome.Ready -> { mediaError = null; onSendImage(outcome.media) }
+                        is PickOutcome.Ready -> { mediaError = null; onStageImage(outcome.media) }
                         is PickOutcome.TooLarge -> mediaError = tooLargeMessage(mediaTooLargeTemplate, outcome.maxBytes)
                         PickOutcome.Failed -> mediaError = mediaPickFailedMessage
                     }
@@ -535,12 +612,13 @@ fun ConversationScreen(
 
         val busy = sending || uploadingMedia || isRecording
 
-        // DESIGN.md §4 (restyle stage 5), Fold chat pane only — see [ReplyWithEriCard]'s own doc.
-        if (isFoldWidth) {
-            ReplyWithEriCard(
-                onClick = { mediaError = replyWithEriUnavailableMessage },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+        // Bug fix round: same reasoning as the removed ChatEriSummaryCard above — "Rispondi con
+        // ERI" promises an AI-drafted reply that does not exist yet (no backend call happens
+        // here, see [ReplyWithEriCard]'s own doc). Intentionally disabled pending the real
+        // backend; [ReplyWithEriCard] itself is left defined below, not deleted.
+
+        if (stagedAttachment != null) {
+            StagedAttachmentPreview(stagedAttachment, onRemove = onClearStagedAttachment)
         }
 
         if (roomChannelLabel != null) {
@@ -628,7 +706,10 @@ fun ConversationScreen(
                 }
             }
 
-            if (draft.isBlank()) {
+            // Bug fix: a staged attachment (FIX 5) must show Send even with an empty draft — a
+            // photo with no caption is a perfectly normal send, same as WhatsApp — see
+            // [canSendComposer]'s own doc (pulled out as a plain function for that reason).
+            if (!canSendComposer(draft, stagedAttachment)) {
                 IconButton(
                     onClick = {
                         if (isRecording) {
@@ -651,18 +732,24 @@ fun ConversationScreen(
             } else {
                 IconButton(
                     onClick = {
-                        if (draft.isBlank() || sending) return@IconButton
+                        if (sending || uploadingMedia) return@IconButton
                         val editing = editingMessage
                         val nativeChannel = nativeSmsChannel
                         when {
                             editing != null -> onEdit(editing.eventId, draft)
+                            // Checked BEFORE the native-SMS branch below: that bypass cannot
+                            // carry an attachment at all (plain `SmsManager` text only, see
+                            // [ConversationViewModel.sendStagedAttachment]'s own doc) — sending
+                            // the image through the normal bridge path regardless of which
+                            // "INVIA CON" chip is selected beats silently dropping it.
+                            stagedAttachment != null -> onSendStagedAttachment(draft)
                             nativeChannel != null && selectedSendChannelId == nativeChannel.id -> onSendNative(nativeChannel, draft)
                             else -> onSend(draft)
                         }
                         editingMessage = null
                         draft = ""
                     },
-                    enabled = draft.isNotBlank() && !sending,
+                    enabled = canSendComposer(draft, stagedAttachment) && !sending && !uploadingMedia,
                     modifier = Modifier.size(44.dp).clip(CircleShape).background(c.t1),
                 ) {
                     Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
@@ -680,6 +767,15 @@ fun ConversationScreen(
  * every recomposition for a placeholder heuristic would be pure waste). */
 private const val ERI_CARD_LOOKBACK = 20
 private const val ERI_CARD_LONG_MESSAGE_CHARS = 280
+
+/** Bug fix (FIX 5): whether the composer's trailing button should be "Send" (and enabled) rather
+ * than the mic — pulled out as a plain function, not inlined at its two call sites, so the core
+ * behavioural change ("a staged photo with an empty draft is still a real send, same as
+ * WhatsApp — it is no longer true that an empty draft always means 'nothing to send'") is
+ * unit-testable without Compose, and so the two call sites (the mic-vs-send branch, the Send
+ * button's own `enabled`) can never drift apart on the same question. */
+internal fun canSendComposer(draft: String, stagedAttachment: StagedAttachment?): Boolean =
+    draft.isNotBlank() || stagedAttachment != null
 
 /** No inline media rendering (SPEC for this phase) — a photo/video/voice/file message shows a
  * short labelled placeholder instead of an empty-looking bubble or a raw filename, used only when
@@ -842,6 +938,43 @@ private fun ChatEriSummaryCard(unreadCount: Int, onClick: () -> Unit, modifier: 
     ) {
         EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
         Text(text, style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Bug fix (FIX 5, real-device report: "quando scatto un'immagine... invia immediatamente...
+ * invece dovrebbe tornare sul messaggio"): the WhatsApp-style "staged, awaiting caption + explicit
+ * send" row for a just-picked/just-captured [StagedAttachment], shown right above the composer —
+ * see [ConversationViewModel.stagedAttachment]'s own doc. Deliberately a simple icon+label chip,
+ * not a real decoded thumbnail: this is a bug-fix round, not a redesign, and the behavioural fix
+ * (stage, don't auto-send) does not need one to be correct — a future stage can add a real
+ * preview image on top of this same staging mechanism. */
+@Composable
+private fun StagedAttachmentPreview(staged: StagedAttachment, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(c.s2)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(c.s1),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (staged.isVideo) Icons.Rounded.Videocam else Icons.Rounded.PhotoLibrary,
+                contentDescription = null, tint = c.t2, modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            stringResource(if (staged.isVideo) R.string.staged_video_ready else R.string.staged_photo_ready),
+            style = BrainType.bodySmall, color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
+        }
     }
 }
 
@@ -1065,7 +1198,9 @@ private fun displayBody(msg: ChatMessage): String = when (msg.msgtype) {
     "m.image" -> stringResource(R.string.media_photo)
     "m.video" -> stringResource(R.string.media_video)
     "m.audio" -> stringResource(R.string.media_voice)
-    "m.file" -> if (msg.body.isNotBlank()) "📎 ${msg.body}" else stringResource(R.string.media_file)
+    // Bug fix: same `filename`-first fallback as [mediaPreviewText]/[FileBubble] — see
+    // [io.github.enricof64.eri.messaggi.domain.ChatMessage.fileDisplayName]'s own doc.
+    "m.file" -> msg.fileDisplayName?.let { "📎 $it" } ?: stringResource(R.string.media_file)
     else -> msg.body
 }
 
@@ -1134,7 +1269,13 @@ private val previewGroupMessages = listOf(
 )
 
 @Composable
-private fun ConversationScreenPreviewContent(messages: List<ChatMessage>, title: String) {
+private fun ConversationScreenPreviewContent(
+    messages: List<ChatMessage>,
+    title: String,
+    /** Bug fix (FIX 5): a non-null value here previews [StagedAttachmentPreview] above the
+     * composer, exactly as it renders once a real camera/gallery pick is staged. */
+    stagedAttachment: StagedAttachment? = null,
+) {
     val (thumbnails, fullImages, mediaFiles, pdfThumbnails) = previewLoaders()
     val previewScope = rememberCoroutineScope()
     val previewContext = LocalContext.current
@@ -1153,11 +1294,10 @@ private fun ConversationScreenPreviewContent(messages: List<ChatMessage>, title:
         onSend = {},
         onLoadOlder = {},
         onEdit = { _, _ -> },
-        onSendImage = {},
-        onSendVideo = {},
         onSendAudio = { _, _ -> },
         onSendLocation = { _, _ -> },
         onSendFile = {},
+        stagedAttachment = stagedAttachment,
         maxUploadSizeBytes = { 50L * 1024 * 1024 },
         imageThumbnails = thumbnails,
         fullImages = fullImages,
@@ -1183,6 +1323,23 @@ private fun ConversationScreenOneOnOneDarkPreview() {
 @Composable
 private fun ConversationScreenOneOnOneLightPreview() {
     BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.LIGHT) { ConversationScreenPreviewContent(previewOneOnOneMessages, "Alice") }
+}
+
+// Bug fix (FIX 5, real-device report: "quando scatto un'immagine... invia immediatamente...
+// invece dovrebbe tornare sul messaggio"): the staged-attachment preview row above the composer.
+
+private val previewStagedPhoto = StagedAttachment(PickedMedia(bytes = ByteArray(0), filename = "foto.jpg", mimeType = "image/jpeg"), isVideo = false)
+
+@Preview(name = "Chat 1:1 — foto in attesa, dark", showBackground = true, backgroundColor = 0xFF0C0D0F, heightDp = 900)
+@Composable
+private fun ConversationScreenStagedAttachmentDarkPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.DARK) { ConversationScreenPreviewContent(previewOneOnOneMessages, "Alice", stagedAttachment = previewStagedPhoto) }
+}
+
+@Preview(name = "Chat 1:1 — foto in attesa, light", showBackground = true, backgroundColor = 0xFFF7F7F5, heightDp = 900)
+@Composable
+private fun ConversationScreenStagedAttachmentLightPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.LIGHT) { ConversationScreenPreviewContent(previewOneOnOneMessages, "Alice", stagedAttachment = previewStagedPhoto) }
 }
 
 @Preview(name = "Chat gruppo — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, heightDp = 700)
@@ -1255,7 +1412,7 @@ private fun FoldThreePaneContent() {
                 title = "Alice", messages = previewOneOnOneMessages, sending = false, error = null,
                 myUserId = "@enrico:example.org", editable = true, locationSupported = true, fileSupported = true,
                 uploadingMedia = false, onBack = {}, onSend = {}, onLoadOlder = {}, onEdit = { _, _ -> },
-                onSendImage = {}, onSendVideo = {}, onSendAudio = { _, _ -> }, onSendLocation = { _, _ -> }, onSendFile = {},
+                onSendAudio = { _, _ -> }, onSendLocation = { _, _ -> }, onSendFile = {},
                 maxUploadSizeBytes = { 50L * 1024 * 1024 }, imageThumbnails = thumbnails, fullImages = fullImages, mediaFiles = mediaFiles,
                 pdfThumbnails = pdfThumbnails,
                 onTitleClick = {}, avatars = previewAvatarLoader(), headerSubtitle = "WA FR · +33 6 39 98 xx xx",

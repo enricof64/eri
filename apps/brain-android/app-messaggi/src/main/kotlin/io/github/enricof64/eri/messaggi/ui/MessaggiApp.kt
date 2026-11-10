@@ -493,6 +493,7 @@ private fun ConversationHost(
     val vm = viewModel(key = "conversation-${room.roomId}") { ConversationViewModel(app, room.roomId, contactMatchKey, room.contactPhoneCandidate) }
     val messages by vm.messages.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val stagedAttachment by vm.stagedAttachment.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Restyle stage 3, DESIGN.md §3 "ERI summary": captured ONCE, BEFORE `viewModel()` above's
     // own `init { markRead(...) }` zeroes [ChatRoom.unreadCount] for real — see ConversationScreen's
@@ -541,8 +542,12 @@ private fun ConversationHost(
         onSend = vm::send,
         onLoadOlder = vm::loadOlder,
         onEdit = vm::edit,
-        onSendImage = { media -> vm.sendImage(media.bytes, media.filename, media.mimeType, media.widthPx, media.heightPx) },
-        onSendVideo = { media -> vm.sendVideo(media.bytes, media.filename, media.mimeType, media.durationMillis, media.widthPx, media.heightPx) },
+        onStageImage = vm::stageImage,
+        onStageVideo = vm::stageVideo,
+        stagedAttachment = stagedAttachment,
+        onClearStagedAttachment = vm::clearStagedAttachment,
+        onSendStagedAttachment = vm::sendStagedAttachment,
+        onMarkRead = vm::markReadNow,
         onSendAudio = { file, durationMillis ->
             val bytes = runCatching { file.readBytes() }.getOrNull()
             file.delete()
@@ -684,8 +689,6 @@ private fun PendingComposeHost(
         onSend = vm::send,
         onLoadOlder = {},
         onEdit = { _, _ -> },
-        onSendImage = {},
-        onSendVideo = {},
         onSendAudio = { file, _ -> file.delete() },
         onSendLocation = { _, _ -> },
         maxUploadSizeBytes = { 0L },

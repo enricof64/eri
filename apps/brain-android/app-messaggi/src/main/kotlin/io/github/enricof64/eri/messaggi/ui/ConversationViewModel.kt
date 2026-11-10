@@ -7,6 +7,7 @@ import io.github.enricof64.eri.messaggi.data.NativeSmsSender
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.PendingSms
+import io.github.enricof64.eri.messaggi.push.MessaggiNotifier
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -101,6 +102,92 @@ class ConversationViewModel(
 
     init {
         app.engine.markRead(roomId)
+        // Bug fix, the OTHER half of "mi restano notifiche come non lette": `MessaggiNotifier`
+        // posts one notification per room that otherwise only ever clears on a TAP
+        // (`setAutoCancel` — see its own doc) — clear it the moment this room is actually open,
+        // same reasoning as the read receipt right above, not a separate concern.
+        MessaggiNotifier.cancelFor(app.appContext, roomId)
+    }
+
+    /** Re-sends the read receipt AND re-clears this room's own notification (bug fix, real-device
+     * report: "apro la chat, esco, mi restano notifiche come non lette" — [init]'s own calls
+     * above only ever fire ONCE, at open, so a message that lands WHILE the chat is already
+     * open — the common case in a busy group or broadcast channel, far more than in a quiet 1:1
+     * — was never receipted (or had its notification cleared) again). Called again by
+     * [ConversationScreen] whenever its own `messages` list grows while the screen is actually
+     * visible (debounced there, a plain passthrough here — no debounce logic belongs in a
+     * ViewModel whose [viewModelScope] outlives the Activity: collecting this list and marking it
+     * read directly from here would receipt a message that arrived while the phone sits in a
+     * pocket) and once more when the screen stops being visible or is left for good. A thin
+     * wrapper, not duplicated logic — both calls are exactly what [init] already makes. */
+    fun markReadNow() {
+        app.engine.markRead(roomId)
+        MessaggiNotifier.cancelFor(app.appContext, roomId)
+    }
+
+    private val _stagedAttachment = MutableStateFlow<StagedAttachment?>(null)
+
+    /** The one picked/captured image or video currently staged for review (bug fix, real-device
+     * report: "quando scatto un'immagine... invia immediatamente... invece dovrebbe tornare sul
+     * messaggio" — a camera shot, and a gallery pick, both used to call [sendImage]/[sendVideo]
+     * directly). Owned here, not a plain `remember` in [ConversationScreen] — same reasoning as
+     * [audioController]'s own doc on why THAT moved to this ViewModel: an Activity recreation
+     * (rotation) does not survive a `remember`, and a `ByteArray` this size cannot go through
+     * `rememberSaveable` either — losing a just-taken photo on a rotation would be a worse
+     * regression than the bug this fixes. */
+    val stagedAttachment: StateFlow<StagedAttachment?> = _stagedAttachment.asStateFlow()
+
+    fun stageImage(media: PickedMedia) {
+        _stagedAttachment.value = StagedAttachment(media, isVideo = false)
+    }
+
+    fun stageVideo(media: PickedMedia) {
+        _stagedAttachment.value = StagedAttachment(media, isVideo = true)
+    }
+
+    fun clearStagedAttachment() {
+        _stagedAttachment.value = null
+    }
+
+    /** Sends [stagedAttachment] (a no-op if there is none) plus, if [caption] is non-blank, a
+     * separate follow-up text message AFTER it — chosen over a caption field ON the media event
+     * itself: `mediaMessageContent`'s own doc notes `body`/`filename` are sent as the SAME string
+     * on purpose today, and neither bridge's own caption support was re-verified live this round
+     * (unlike `locationSupported`/`fileSupported`, which were) — see this PR's own description.
+     * A two-message send is the honest option here, never a caption silently dropped.
+     *
+     * Both sends happen in ONE [launchMediaSend] coroutine, image/video strictly BEFORE the text
+     * — not [sendImage]/[send] called back-to-back from here, which would race two independent
+     * [viewModelScope] coroutines against each other: the plain-text PUT has nothing to upload
+     * first and can easily land before the media one finishes, putting the caption ABOVE the
+     * photo instead of "sotto" it, exactly backwards from the real-device report this fixes. A
+     * failed upload restores [stagedAttachment] (never silently drops the photo) and never sends
+     * the orphaned caption at all — [launchMediaSend]'s own `catch` surfaces the error the same
+     * way every other media send already does.
+     *
+     * Always sends through the normal bridge path, regardless of which "INVIA CON" chip happens
+     * to be selected: the native-SMS bypass ([sendNative]) cannot carry an attachment at all
+     * (plain `SmsManager` text only), and silently dropping the image to honour that selection
+     * would be strictly worse than sending it through the one channel that actually can. */
+    fun sendStagedAttachment(caption: String) {
+        val staged = _stagedAttachment.value ?: return
+        if (_ui.value.uploadingMedia || _ui.value.sending) return
+        _stagedAttachment.value = null
+        val text = caption.trim()
+        val media = staged.media
+        launchMediaSend {
+            try {
+                if (staged.isVideo) {
+                    app.engine.sendVideo(roomId, media.bytes, media.filename, media.mimeType, media.durationMillis, media.widthPx, media.heightPx)
+                } else {
+                    app.engine.sendImage(roomId, media.bytes, media.filename, media.mimeType, media.widthPx, media.heightPx)
+                }
+            } catch (e: Exception) {
+                _stagedAttachment.value = staged
+                throw e
+            }
+            if (text.isNotEmpty()) app.engine.send(roomId, text)
+        }
     }
 
     fun send(body: String) {
@@ -214,3 +301,7 @@ class ConversationViewModel(
         }
     }
 }
+
+/** One picked/captured image or video staged for review (bug fix: FIX 5 — see
+ * [ConversationViewModel.stagedAttachment]'s own doc). */
+data class StagedAttachment(val media: PickedMedia, val isVideo: Boolean)

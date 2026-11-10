@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import io.github.enricof64.eri.core.designsystem.R as DS
 import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.messaggi.MainActivity
@@ -47,7 +48,7 @@ object MessaggiNotifier {
         val title = roomTitle(container, account.homeserverUrl, token, account.userId, roomId)
         val body = resolve(context, notificationBodyFor(event))
 
-        val requestCode = roomId.hashCode()
+        val requestCode = notificationIdFor(roomId)
         val pendingIntent = PendingIntent.getActivity(
             context,
             requestCode,
@@ -66,6 +67,22 @@ object MessaggiNotifier {
         // one notification per room: a second message before the first is opened replaces it,
         // same as the chat/notes apps' own conversation notifications, rather than stacking.
         AppNotifications.post(context, requestCode, builder, TAG)
+    }
+
+    /** Shared with [cancelFor] (bug fix below) — a plain `roomId.hashCode()`, pulled out so the
+     * two can never drift on what id means "this room's own notification". */
+    private fun notificationIdFor(roomId: String): Int = roomId.hashCode()
+
+    /** Cancels [roomId]'s own notification (bug fix, real-device report: "mi restano notifiche
+     * come non lette" — a message arriving while the chat is ALREADY open posts a new
+     * notification that otherwise only ever clears on a tap, via `setAutoCancel` above). Called
+     * from [io.github.enricof64.eri.messaggi.ui.ConversationViewModel] alongside the read receipt
+     * itself — both when the room is first opened AND every time that receipt is re-sent while
+     * the chat stays open (see that class's own doc) — so a notification that lands mid-session
+     * is cleared the same moment, not just once at open. A no-op (never throws) for an id that
+     * was never posted or is already gone. */
+    fun cancelFor(context: Context, roomId: String) {
+        NotificationManagerCompat.from(context).cancel(notificationIdFor(roomId))
     }
 
     private suspend fun roomTitle(
@@ -124,8 +141,15 @@ object MessaggiNotifier {
                 else NotificationBody.Localized(R.string.media_audio)
             // Same "📎 <filename>" shape as mediaPreviewText/FileBubble — reused verbatim rather
             // than the plain icon+label used for the other media types, since the filename is
-            // usually the one useful thing a file attachment's notification can show.
-            "m.file" -> if (!text.isNullOrBlank()) NotificationBody.Text("📎 ${text.take(BODY_MAX_LENGTH)}") else NotificationBody.Localized(R.string.media_file)
+            // usually the one useful thing a file attachment's notification can show. Bug fix:
+            // prefers `content.filename` over `body` first — same fallback order as
+            // [io.github.enricof64.eri.messaggi.domain.ChatMessage.fileDisplayName], a bare `📎 `
+            // with no name at all had the identical root cause (a live bridge can leave `body`
+            // generic/blank while `filename` carries the real name).
+            "m.file" -> {
+                val filename = content.str("filename")?.takeIf { it.isNotBlank() } ?: text
+                if (!filename.isNullOrBlank()) NotificationBody.Text("📎 ${filename.take(BODY_MAX_LENGTH)}") else NotificationBody.Localized(R.string.media_file)
+            }
             "m.location" -> NotificationBody.Localized(R.string.media_location)
             else -> NotificationBody.Text(text?.take(BODY_MAX_LENGTH) ?: GENERIC_BODY)
         }

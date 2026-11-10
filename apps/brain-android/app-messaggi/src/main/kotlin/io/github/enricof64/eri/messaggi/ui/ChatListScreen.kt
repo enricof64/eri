@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -232,11 +233,20 @@ fun ChatListScreen(
     val pinnedRooms = groups.pinned
     val channelRooms = groups.channels
     val chatRooms = groups.chat
-    // ERI card (DESIGN.md §3): only on "Tutte" with an empty search box and never in the
-    // separate Archivio destination, otherwise it would be summarising a narrower slice of chats
-    // than the one line it shows actually describes (or summarising the wrong section entirely).
-    val showEriCard = selectedCategory == null && query.isBlank() && !archiveMode
-    val unreadRoomCount = remember(rooms) { rooms.count { it.showsAsUnread } }
+    // Bug fix (feature request: "se è silenziato vuol dire che non me ne frega niente"): this
+    // card's own count is an aggregate total, same exclusion as [totalUnreadCount]/
+    // [unreadCountFor]/[channelUnreadCount] — a muted room must not inflate it. Unlike those
+    // three (shared with the Fold rail), this one has no sibling surface to stay in sync with, so
+    // it is filtered locally rather than through MessagingAppPresentation.kt. Declared BEFORE
+    // [showEriCard] right below, which now reads it: with the exclusion applied, "Tutte" could
+    // otherwise show a card reading "0 chat con messaggi nuovi" whenever every unread chat left
+    // happened to be a muted one.
+    val unreadRoomCount = remember(rooms) { rooms.count { it.showsAsUnread && !it.muted } }
+    // ERI card (DESIGN.md §3): only on "Tutte" with an empty search box, never in the separate
+    // Archivio destination (otherwise it would be summarising a narrower slice of chats than the
+    // one line it shows actually describes, or summarising the wrong section entirely), and only
+    // when [unreadRoomCount] is actually above zero (bug fix right above).
+    val showEriCard = selectedCategory == null && query.isBlank() && !archiveMode && unreadRoomCount > 0
     // The "Non lette" chip's own count: narrowed to [selectedCategory] (so "WA IT" + the chip
     // together never show a number that belongs to a different account than the one on screen),
     // but NOT to [query] — same "independent of the free-text search" rule [AccountFilterChipsRow]
@@ -245,7 +255,12 @@ fun ChatListScreen(
     val categoryRooms = remember(rooms, selectedCategory, channelOverrides) {
         rooms.filter { room -> matchesCategorySelection(room, selectedCategory, channelOverrides) }
     }
-    val toggleUnreadCount = remember(categoryRooms) { categoryRooms.count { it.showsAsUnread } }
+    // Bug fix: same muted exclusion as [unreadRoomCount] right above — this is the chip's own
+    // AGGREGATE badge, not the filter's results ([filterRooms] itself is untouched and still
+    // returns a muted-but-unread room when the toggle is on, per WhatsApp's own convention: muting
+    // silences notifications, it does not hide a chat from an explicit "show me unread" request).
+    // This number can therefore legitimately differ from the row count [filterRooms] returns.
+    val toggleUnreadCount = remember(categoryRooms) { categoryRooms.count { it.showsAsUnread && !it.muted } }
     // Resolved here, not inline at the LazyColumn call site below: [chatGroup] is a plain
     // (non-@Composable) LazyListScope extension, and the Compose compiler refuses a @Composable
     // call (stringResource) as an argument expression to one.
@@ -1085,7 +1100,12 @@ private fun ListaRow(
                 Text(formatTime(room.lastMessage.timestampMillis), style = BrainType.mono.copy(fontSize = 11.sp), color = if (unread) c.t1 else c.t3)
             }
             if (room.unreadCount > 0) {
-                BrainBadge(room.unreadCount, height = 20.dp)
+                // Bug fix (feature request: "se è silenziato vuol dire che non me ne frega
+                // niente"): a muted room's OWN row still shows its real count (never hidden —
+                // only excluded from AGGREGATE totals, see [totalUnreadCount]'s own doc), but
+                // passive/outline rather than the usual alert-style solid fill, so it reads as
+                // informational rather than demanding attention.
+                if (room.muted) MutedUnreadBadge(room.unreadCount, cardColor, height = 20.dp) else BrainBadge(room.unreadCount, height = 20.dp)
             } else if (room.manuallyMarkedUnread) {
                 // Manually marked unread with no REAL new messages: a plain dot, never a
                 // fabricated "1" — see this function's own doc.
@@ -1102,6 +1122,29 @@ private fun ListaRow(
 private fun UnreadDot(modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     Box(modifier.size(10.dp).clip(CircleShape).background(c.t1))
+}
+
+/** A muted room's own passive/outline unread count (see [ListaRow]'s own doc) — the exact outline
+ * recipe PR #219 established for the account-index badge, so this reads consistently as
+ * "informational, not demanding attention" rather than inventing a second convention: fill takes
+ * the surrounding card's own colour (opaque, so the digit stays legible — this row is always on
+ * [cardColor], never the bare screen `bg`), a `t2` ring, `t2` text. Kept local to this screen
+ * (never [BrainBadge] itself) — it is this one call site's own styling choice, not a second
+ * shared design-system primitive. */
+@Composable
+private fun MutedUnreadBadge(count: Int, cardColor: Color, modifier: Modifier = Modifier, height: Dp = 20.dp) {
+    if (count <= 0) return
+    val c = BrainTheme.colors
+    Box(
+        modifier.height(height).widthIn(min = height).clip(CircleShape).background(cardColor)
+            .border(1.dp, c.t2, CircleShape).padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (count > 99) "99+" else count.toString(),
+            style = BrainType.navLabel.copy(fontSize = BrainType.navLabel.fontSize * 0.95f), color = c.t2, maxLines = 1,
+        )
+    }
 }
 
 /** Restyle stage 4 fix: a word that starts with a digit or a symbol (a business name like
@@ -1187,6 +1230,10 @@ private fun previewRoom(
     /** Feature request: swipe right to mark unread with no real new message — exercises the
      * "plain dot, never a fake badge number" rule (see [ListaRow]'s own doc). */
     manuallyMarkedUnread: Boolean = false,
+    /** Bug fix (feature request: "se è silenziato vuol dire che non me ne frega niente") — see
+     * [ListaRow]'s own doc on the passive/outline badge this triggers on the row, and
+     * [totalUnreadCount]'s own doc on the exclusion from every aggregate total. */
+    muted: Boolean = false,
 ) = ChatRoom(
     roomId = id, displayName = name, source = source,
     lastMessage = ChatMessage(
@@ -1195,13 +1242,16 @@ private fun previewRoom(
     ),
     unreadCount = unread, categories = setOf(category), pinned = pinned,
     myPowerLevel = myPowerLevel, sendMessageRequiredLevel = sendMessageRequiredLevel,
-    manuallyMarkedUnread = manuallyMarkedUnread,
+    manuallyMarkedUnread = manuallyMarkedUnread, muted = muted,
 )
 
 private val previewRooms = listOf(
     previewRoom("!1", "Alice", RoomSource.WHATSAPP, previewCategories[0], "Ci vediamo stasera?", unread = 2, pinned = true, minutesAgo = 4),
     previewRoom("!2", "Bob", RoomSource.WHATSAPP, previewCategories[0], "Il codice è 48213, grazie!", unread = 1, minutesAgo = 20),
-    previewRoom("!3", "Team Cantina", RoomSource.SMS_RCS, previewCategories[1], "Vocale ricevuto", msgtype = "m.audio", voice = true, minutesAgo = 60),
+    // Muted WITH real unread messages (bug fix): its own row still shows the real count (4),
+    // passive/outline rather than [BrainBadge]'s usual solid fill — see [MutedUnreadBadge]'s own
+    // doc — but is excluded from [unreadRoomCount]/the chip badges above it.
+    previewRoom("!3", "Team Cantina", RoomSource.SMS_RCS, previewCategories[1], "Vocale ricevuto", unread = 4, msgtype = "m.audio", voice = true, minutesAgo = 60, muted = true),
     previewRoom("!4", "Carla", RoomSource.WHATSAPP, previewCategories[0], "Foto inviata", msgtype = "m.image", minutesAgo = 180),
     // Swipe-right-to-mark-unread preview: zero real unread messages, only the manual flag — shows
     // the plain dot ([ListaRow]'s own doc), never a fabricated "1".
@@ -1264,8 +1314,10 @@ private fun ChatListScreenChannelsSelectedLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { ChatListScreenPreviewContent(selectedCategory = CHANNELS_FILTER_ID) }
 }
 
-// "Non lette" ON (previewRooms: Alice/Bob/Canale Notizie unread, Team Cantina/Carla read — only
-// the unread three stay visible here, same [filterRooms] a real tap on the toggle would apply).
+// "Non lette" ON (previewRooms: Alice/Bob/Canale Notizie unread, Carla read, Team Cantina
+// MUTED but still genuinely unread — the toggle's own RESULTS still include it, per WhatsApp's
+// own convention [filterRooms]'s doc explains; only the AGGREGATE badges above the list exclude
+// it. Four rooms stay visible, Team Cantina's own badge rendered passive/outline).
 
 @Preview(name = "Lista — non lette, dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
 @Composable
