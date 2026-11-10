@@ -138,7 +138,9 @@ class MessaggiDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         // (never archived, never a channel, never muted) and stay wrong until that room's state
         // happened to change again, which could be never. `onUpgrade`'s own doc already says to
         // just wipe and let the next full `/sync` repopulate everything correctly — see there.
-        const val DB_VERSION = 2
+        // Bumped to 3 (swipe-right-to-mark-unread round): `RoomSnapshot` gained
+        // `manuallyMarkedUnread`, same reasoning — `m.marked_unread` is only resent on change.
+        const val DB_VERSION = 3
         const val KEY_USER_ID = "user_id"
         const val KEY_NEXT_BATCH = "next_batch"
     }

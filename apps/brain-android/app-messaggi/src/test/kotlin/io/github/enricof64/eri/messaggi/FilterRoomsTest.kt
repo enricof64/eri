@@ -91,6 +91,15 @@ class FilterRoomsTest {
         assertEquals(emptyList(), filterRooms(allRead, selectedCategory = null, unreadOnly = true, query = ""))
     }
 
+    // Feature request ("come su whatsapp... rimettere la chat come da leggere"): "Non lette" must
+    // also match a room with ZERO real unread messages but the manual flag set — see
+    // [io.github.enricof64.eri.messaggi.domain.ChatRoom.showsAsUnread]'s own doc.
+    @Test fun unreadOnlyMatchesAManuallyMarkedUnreadRoomWithZeroRealCount() {
+        val manuallyUnread = rooms.map { if (it.roomId == "!2") it.copy(manuallyMarkedUnread = true) else it }
+        val result = filterRooms(manuallyUnread, selectedCategory = null, unreadOnly = true, query = "")
+        assertEquals(setOf("!1", "!2", "!3", "!5"), result.map { it.roomId }.toSet())
+    }
+
     // Feature request: "la metto in archivio... non la vedo in tutte, ma va in una sezione
     // archivio" — [showArchived] is a fourth, independent condition (see [filterRooms]'s own doc).
 

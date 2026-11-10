@@ -60,4 +60,34 @@ class MatrixApiTest {
         assertEquals("https", seen.single().url.protocol.name)
         assertEquals("matrix.example", seen.single().url.host)
     }
+
+    // Feature request ("come su whatsapp... rimettere la chat come da leggere"): [MatrixApi.setMarkedUnread]
+    // — the stable `m.marked_unread` room account-data event. Unlike [setTag]'s own PUT/DELETE
+    // pair, there is no spec DELETE for a plain account-data event: clearing it is ALSO a PUT,
+    // just with `{"unread": false}` (see that function's own doc).
+    @Test fun setMarkedUnreadPutsTheAccountDataEndpointWithTheUnreadFlagInTheBody() = runTest {
+        val userId = "@enrico:example.org"
+        val roomId = "!test:example.org"
+        api().setMarkedUnread("https://matrix.example", "sbmcp_t", userId, roomId, unread = true)
+
+        val req = seen.single()
+        assertEquals(HttpMethod.Put, req.method)
+        val segments = req.url.encodedPath.split("/").map { URLDecoder.decode(it, "UTF-8") }
+        assertEquals(
+            listOf("", "_matrix", "client", "v3", "user", userId, "rooms", roomId, "account_data", "m.marked_unread"),
+            segments,
+        )
+        assertEquals("Bearer sbmcp_t", req.headers[HttpHeaders.Authorization])
+        assertTrue(req.body.contentType.toString().startsWith("application/json"))
+        assertEquals("{\"unread\":true}", req.body.toByteArray().decodeToString())
+    }
+
+    @Test fun setMarkedUnreadFalseIsAlsoAPutNeverADelete() = runTest {
+        // The "clear" direction (feature request: opening a manually-marked-unread room auto-
+        // clears it) — same HTTP verb, same endpoint, just a different JSON value, never DELETE.
+        api().setMarkedUnread("https://matrix.example", "sbmcp_t", "@enrico:example.org", "!test:example.org", unread = false)
+        val req = seen.single()
+        assertEquals(HttpMethod.Put, req.method)
+        assertEquals("{\"unread\":false}", req.body.toByteArray().decodeToString())
+    }
 }

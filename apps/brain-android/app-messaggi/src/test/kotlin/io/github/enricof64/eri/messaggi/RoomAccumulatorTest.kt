@@ -352,6 +352,88 @@ class RoomAccumulatorTest {
         assertTrue(room.archived)
     }
 
+    @Test fun markedUnreadAccountDataEventSetsTheManualFlag() {
+        // Feature request ("come su whatsapp... rimettere la chat come da leggere"): the stable
+        // `m.marked_unread` room account-data event, read the same way `m.tag`/`m.favourite`
+        // already is (per-room account data, not the GLOBAL `m.push_rules` block).
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        assertFalse(acc.rooms().first { it.roomId == "!portal:example.org" }.manuallyMarkedUnread)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MARKED_UNREAD))
+        assertTrue(acc.rooms().first { it.roomId == "!portal:example.org" }.manuallyMarkedUnread)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MARKED_UNREAD_CLEARED))
+        assertFalse(acc.rooms().first { it.roomId == "!portal:example.org" }.manuallyMarkedUnread)
+    }
+
+    @Test fun markedUnreadDoesNotInflateTheRealUnreadCount() {
+        // See [ChatRoom.manuallyMarkedUnread]'s own doc: this is a SEPARATE signal, never a fake
+        // bump of the real, server-computed count — a badge must keep showing the truth.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MARKED_UNREAD))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertTrue(room.manuallyMarkedUnread)
+        assertEquals(0, room.unreadCount)
+        assertTrue(room.showsAsUnread)
+    }
+
+    @Test fun markedUnreadThenAStaleRealZeroCountOnTheNextSyncDoesNotClearTheManualFlag() {
+        // The regression this round must not reintroduce, in reverse: PR #223 fixed the server's
+        // own `notification_count` silently clobbering a just-READ chat back to unread. The
+        // manual flag here is the opposite direction — Enrico asked for it on purpose — and must
+        // be equally immune to the server's real count doing the opposite (clearing it) on a sync
+        // that has nothing to do with this flag at all. `m.marked_unread` and
+        // `unread_notifications.notification_count` are independent signals on the wire; this
+        // locks in that [RoomAccumulator.applySync] never lets one touch the other.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.markRead("!portal:example.org") // real count genuinely 0 before marking manually unread.
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MARKED_UNREAD))
+        assertTrue(acc.rooms().first { it.roomId == "!portal:example.org" }.manuallyMarkedUnread)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_STALE_ZERO_COUNT_AFTER_MARKED_UNREAD))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertTrue(room.manuallyMarkedUnread)
+        assertTrue(room.showsAsUnread)
+    }
+
+    @Test fun markReadClearsTheManualFlagAndReportsItWasSet() {
+        // [RoomAccumulator.markRead] return value: `MatrixSyncEngine.markRead` uses it to decide
+        // whether it also owes the homeserver a `m.marked_unread: {"unread": false}` PUT.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MARKED_UNREAD))
+        assertTrue(acc.markRead("!portal:example.org"))
+        assertFalse(acc.rooms().first { it.roomId == "!portal:example.org" }.manuallyMarkedUnread)
+        // A second call: nothing left to clear, so it reports `false` this time.
+        assertFalse(acc.markRead("!portal:example.org"))
+    }
+
+    @Test fun markedUnreadSurvivesADrainDirtyRestoreRoundTrip() {
+        // Persisted (unlike `readUpToEventId`) — see [RoomState.manuallyMarkedUnread]'s own doc on
+        // why: `m.marked_unread` is only resent by the server when it changes.
+        val original = RoomAccumulator(me)
+        original.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        original.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MARKED_UNREAD))
+        val exports = original.drainDirty()
+
+        val restored = RoomAccumulator(me)
+        restored.restore(exports)
+        assertTrue(restored.rooms().first { it.roomId == "!portal:example.org" }.manuallyMarkedUnread)
+    }
+
+    @Test fun anMTagEventInTheSameBatchDoesNotResetTheManuallyUnreadFlag() {
+        // `m.tag` and `m.marked_unread` are different account-data event TYPES in the same
+        // `account_data.events` array — one must never reset the other (unlike `pinned`/`archived`,
+        // which legitimately share ONE event's content, see [RoomState.pinned]'s own doc).
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_MARKED_UNREAD))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_FAVOURITE_TAG))
+        val room = acc.rooms().first { it.roomId == "!portal:example.org" }
+        assertTrue(room.manuallyMarkedUnread)
+        assertTrue(room.pinned)
+    }
+
     @Test fun powerLevelsBelowSendRequirementExposesTheChannelSignal() {
         // Feature request: auto-detect a broadcast channel — a room where `events_default` is
         // raised above this user's own (here absent, so `users_default`-fallback) level. Verified
@@ -1160,6 +1242,50 @@ class RoomAccumulatorTest {
                 {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
                 {"type":"m.room.member","state_key":"@whatsapp_lid-123:example.org","content":{"membership":"join","displayname":"+39 612345678 (WA)"}}
               ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // Feature request ("come su whatsapp... rimettere la chat come da leggere"): the stable
+        // `m.marked_unread` room account-data event — same per-room `account_data` shape
+        // SYNC_FAVOURITE_TAG/SYNC_ARCHIVE_TAG above already exercise, just a different event type.
+        val SYNC_MARKED_UNREAD = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "account_data": { "events": [
+                {"type":"m.marked_unread","content":{"unread":true}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_MARKED_UNREAD_CLEARED = """
+        {
+          "next_batch": "s3",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "account_data": { "events": [
+                {"type":"m.marked_unread","content":{"unread":false}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // A sync with NO new timeline event and a real `notification_count: 0` alongside the
+        // marked-unread flag — the regression this round must not reintroduce, in reverse (see
+        // markedUnreadThenAStaleRealZeroCountOnTheNextSyncDoesNotClearTheManualFlag's own doc):
+        // the server's own count has nothing to do with this flag and must never clear it.
+        val SYNC_STALE_ZERO_COUNT_AFTER_MARKED_UNREAD = """
+        {
+          "next_batch": "s4",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "unread_notifications": {"notification_count": 0}
             }
           } }
         }

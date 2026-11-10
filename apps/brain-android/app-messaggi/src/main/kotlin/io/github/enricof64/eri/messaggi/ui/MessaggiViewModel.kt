@@ -102,6 +102,25 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
         viewModelScope.launch { app.engine.setMuted(room.roomId, null) }
     }
 
+    /** Swipe-RIGHT action (feature request: "come su whatsapp... rimettere la chat come da
+     * leggere") — forces [ChatRoom.manuallyMarkedUnread] on via the `m.marked_unread` account-data
+     * event. The row's own toggle also calls this with `false` ("Segna come letto") when the room
+     * is already showing unread — see [MessaggiViewModel.markRead]'s own doc on why that path
+     * reuses the real mark-as-read flow instead of this one directly. */
+    fun markRoomUnread(room: ChatRoom) {
+        viewModelScope.launch { app.engine.setManuallyUnread(room.roomId, true) }
+    }
+
+    /** The "Segna come letto" half of the same swipe-right toggle, for a room ALREADY showing
+     * unread (really, manually, or both) — reuses [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.markRead]
+     * (the exact same "I've opened this and read it" flow [ConversationViewModel] fires on open:
+     * a real read receipt AND clearing `m.marked_unread`), rather than a second, narrower local
+     * flip here that would only ever touch the manual flag and leave a genuinely unread chat's
+     * real count untouched. */
+    fun markRead(room: ChatRoom) {
+        app.engine.markRead(room.roomId)
+    }
+
     /** Swipe-actions "Sposta in Canali"/"Togli da Canali" manual override — purely local, see
      * [channelOverrides]'s own doc; `null` clears back to the automatic power-level detection. */
     fun setChannelOverride(room: ChatRoom, override: Boolean?) {

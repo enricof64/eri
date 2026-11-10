@@ -417,6 +417,27 @@ class MatrixSyncEngine(
         currentSince?.let { persist(acc, it) }
     }
 
+    /** Swipe-RIGHT action (feature request: "come su whatsapp... rimettere la chat come da
+     * leggere") via the stable `m.marked_unread` room account-data event — same shape as
+     * [setPinned]/[setArchived] right above it: the network call first, then the local optimistic
+     * flip ([RoomAccumulator.setManuallyUnread]) so the list's unread styling updates immediately
+     * instead of waiting for this to echo back on the next `/sync`. See
+     * [MatrixApi.setMarkedUnread]'s own doc for why this is the spec-correct mechanism (not a
+     * locally-faked [RoomAccumulator] unread count, which [RoomAccumulator.applySync]'s real
+     * `unread_notifications.notification_count` would just overwrite on the very next sync — the
+     * same class of bug [markRead] below exists to fix, in reverse). */
+    suspend fun setManuallyUnread(roomId: String, unread: Boolean) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        val acc = accumulator ?: return
+        api.setMarkedUnread(account.homeserverUrl, token, account.userId, roomId, unread)
+        synchronized(accLock) {
+            acc.setManuallyUnread(roomId, unread)
+            _rooms.value = acc.rooms()
+        }
+        currentSince?.let { persist(acc, it) }
+    }
+
     /** Mutes/unmutes a chat (feature request: "posso silenziare la chat... per sempre, o per tipo
      * 8 ore, 1 giorno, 1 settimana") via the Matrix push-rule override (see
      * [MatrixApi.setRoomMuteRule]'s doc). [duration] `null` unmutes outright (also clearing any
@@ -569,13 +590,21 @@ class MatrixSyncEngine(
      * A failed send (offline, homeserver hiccup) is swallowed, never surfaced as a UI error — this
      * is best-effort, not a critical operation, and self-corrects the next time [markRead] succeeds
      * for the same room (e.g. next time Enrico opens it); only logged for debuggability, same
-     * convention as [io.github.enricof64.eri.messaggi.push.MessaggiPushManager]. */
+     * convention as [io.github.enricof64.eri.messaggi.push.MessaggiPushManager].
+     *
+     * Also auto-clears a manual "mark as unread" (feature request: swipe-right — see
+     * [setManuallyUnread]'s own doc) the SAME way, fired alongside the read receipt: opening a
+     * room is "I've now seen this" regardless of which signal (a real unread count, or Enrico's
+     * own manual flag) said it was unread, same as every other client that implements
+     * `m.marked_unread` (WhatsApp included) auto-clears its own equivalent on open. Only fired when
+     * [RoomAccumulator.markRead]'s return says the room actually HAD the flag set — no point PUTting
+     * `{"unread": false}` for a room that was never manually marked. */
     fun markRead(roomId: String) {
         val acc = accumulator ?: return
-        val lastEventId = synchronized(accLock) {
-            acc.markRead(roomId)
+        val (lastEventId, wasManuallyUnread) = synchronized(accLock) {
+            val wasManuallyUnread = acc.markRead(roomId)
             _rooms.value = acc.rooms()
-            acc.lastEventIdFor(roomId)
+            acc.lastEventIdFor(roomId) to wasManuallyUnread
         }
         currentSince?.let { since -> scope.launch { persist(acc, since) } }
         val account = session.current()
@@ -584,6 +613,12 @@ class MatrixSyncEngine(
             scope.launch {
                 runCatching { api.sendReadReceipt(account.homeserverUrl, token, roomId, lastEventId) }
                     .onFailure { Log.w(TAG, "read receipt for $roomId: ${it.message}") }
+            }
+        }
+        if (account != null && token != null && wasManuallyUnread) {
+            scope.launch {
+                runCatching { api.setMarkedUnread(account.homeserverUrl, token, account.userId, roomId, false) }
+                    .onFailure { Log.w(TAG, "clear marked-unread for $roomId: ${it.message}") }
             }
         }
     }

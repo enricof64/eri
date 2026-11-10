@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
@@ -174,6 +175,7 @@ data class PusherSetData(val url: String, val format: String? = null)
 fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
 fun JsonObject.long(key: String): Long? = this[key]?.jsonPrimitive?.longOrNull
 fun JsonObject.int(key: String): Int? = this[key]?.jsonPrimitive?.intOrNull
+fun JsonObject.bool(key: String): Boolean? = this[key]?.jsonPrimitive?.booleanOrNull
 fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
 fun JsonElement.asObjectOrNull(): JsonObject? = this as? JsonObject
 

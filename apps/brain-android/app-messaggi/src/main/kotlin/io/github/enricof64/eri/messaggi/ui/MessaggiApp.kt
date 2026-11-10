@@ -240,6 +240,8 @@ fun MessaggiApp(app: MessaggiContainer) {
                         onToggleArchive = vm::toggleArchive,
                         onMute = vm::muteRoom,
                         onUnmute = vm::unmuteRoom,
+                        onMarkUnread = vm::markRoomUnread,
+                        onMarkRead = vm::markRead,
                         archiveMode = archiveMode,
                         onOpenArchive = { archiveMode = true },
                         onCloseArchive = { archiveMode = false },
@@ -284,6 +286,8 @@ fun MessaggiApp(app: MessaggiContainer) {
                             onToggleArchive = vm::toggleArchive,
                             onMute = vm::muteRoom,
                             onUnmute = vm::unmuteRoom,
+                            onMarkUnread = vm::markRoomUnread,
+                            onMarkRead = vm::markRead,
                             archiveMode = archiveMode,
                             onOpenArchive = { archiveMode = true },
                             onCloseArchive = { archiveMode = false },
@@ -344,6 +348,10 @@ private fun WideLayout(
     onToggleArchive: (ChatRoom) -> Unit = {},
     onMute: (ChatRoom, MuteDuration) -> Unit = { _, _ -> },
     onUnmute: (ChatRoom) -> Unit = {},
+    /** Swipe-RIGHT action — forwarded unchanged to this layout's [ChatListScreen] call below, same
+     * pattern as [onMute]/[onUnmute] right above. */
+    onMarkUnread: (ChatRoom) -> Unit = {},
+    onMarkRead: (ChatRoom) -> Unit = {},
     archiveMode: Boolean = false,
     onOpenArchive: () -> Unit = {},
     onCloseArchive: () -> Unit = {},
@@ -377,6 +385,7 @@ private fun WideLayout(
             unreadOnly = unreadOnly, onToggleUnreadOnly = onToggleUnreadOnly,
             channelOverrides = channelOverrides, onSetChannelOverride = onSetChannelOverride,
             onToggleArchive = onToggleArchive, onMute = onMute, onUnmute = onUnmute,
+            onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
             archiveMode = archiveMode, onOpenArchive = onOpenArchive, onCloseArchive = onCloseArchive,
             // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
             // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which

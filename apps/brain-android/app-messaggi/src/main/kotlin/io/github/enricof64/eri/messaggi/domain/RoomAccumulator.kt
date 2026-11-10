@@ -2,6 +2,7 @@ package io.github.enricof64.eri.messaggi.domain
 
 import io.github.enricof64.eri.messaggi.data.MatrixEvent
 import io.github.enricof64.eri.messaggi.data.SyncResponse
+import io.github.enricof64.eri.messaggi.data.bool
 import io.github.enricof64.eri.messaggi.data.geoUri
 import io.github.enricof64.eri.messaggi.data.info
 import io.github.enricof64.eri.messaggi.data.isVoiceMessage
@@ -135,6 +136,20 @@ class RoomAccumulator(
          * never a per-room one (see [applySync]'s own doc on why that event is handled
          * differently from [pinned]/[archived] above). */
         var muted: Boolean = false
+        /** From the stable `m.marked_unread` room *account-data* event (feature request: "come
+         * su whatsapp... rimettere la chat come da leggere" — swipe right to force a chat back to
+         * unread even though it has genuinely been read). The spec-defined, purpose-built flag for
+         * exactly this UI (originally MSC2867, now stable) — a per-account signal independent of
+         * the server's own `unread_notifications.notification_count`
+         * ([RoomState.readUpToEventId]'s own doc covers that separate, server-computed number).
+         * PERSISTED (unlike [readUpToEventId]): a `/sync` only resends an account-data event when
+         * it actually changes (ordinary Matrix account-data semantics, same rule [mutedRoomIds]'s
+         * own doc already relies on for `m.push_rules`), so this must survive a restore the same
+         * way [pinned]/[archived]/[muted] do, or a process restart followed by a plain incremental
+         * sync would silently forget a manually-marked-unread chat was ever marked at all — the
+         * exact opposite failure mode of what [readUpToEventId] guards against, and the reason it
+         * is deliberately NOT treated the same way as that field. */
+        var manuallyMarkedUnread: Boolean = false
         /** This user's own effective power level in this room, from the latest
          * `m.room.power_levels` state event — see [isChannelByPowerLevel]'s own doc on the
          * fallback chain this already resolves (`users[myUserId]` -> `users_default` -> spec
@@ -283,6 +298,16 @@ class RoomAccumulator(
                 val tags = ev.content.obj("tags")
                 st.pinned = tags?.containsKey(FAVOURITE_TAG) == true
                 st.archived = tags?.containsKey(ARCHIVE_TAG) == true
+            }
+            // Per-room account data, separate from `m.tag` above on purpose: `m.marked_unread`'s
+            // content is its own `{"unread": bool}` shape, not one more tag in that event's tag
+            // set — see [RoomState.manuallyMarkedUnread]'s own doc. `MARKED_UNREAD_LEGACY_TYPE` is
+            // the unstable MSC2867 name some older clients still write instead of the now-stable
+            // one; accepting either on READ (never writing the legacy one — [MatrixApi.setMarkedUnread]
+            // always writes the stable name) means a flag another Matrix client set is honoured
+            // here too, same "visible from any other client" spirit as [pinned]/[archived]/[muted].
+            "m.marked_unread", MARKED_UNREAD_LEGACY_TYPE -> {
+                st.manuallyMarkedUnread = ev.content.bool("unread") ?: false
             }
             "m.room.power_levels" -> {
                 val usersDefault = ev.content.int("users_default") ?: 0
@@ -541,9 +566,11 @@ class RoomAccumulator(
                 val preview = (st.messages.lastOrNull { it.msgtype != "m.notice" } ?: st.messages.lastOrNull())
                     ?.let { it.copy(senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st)) }
                 ChatRoom(
-                    id, displayNameFor(id, st), st.source, st.avatarMxc, preview, st.unreadCount,
-                    accountCategoriesFor(id), st.pinned, otherPartyPhoneCandidate(st),
-                    st.archived, st.muted, st.myPowerLevel, st.sendMessageRequiredLevel,
+                    roomId = id, displayName = displayNameFor(id, st), source = st.source, avatarMxc = st.avatarMxc,
+                    lastMessage = preview, unreadCount = st.unreadCount, categories = accountCategoriesFor(id),
+                    pinned = st.pinned, contactPhoneCandidate = otherPartyPhoneCandidate(st),
+                    archived = st.archived, muted = st.muted, myPowerLevel = st.myPowerLevel,
+                    sendMessageRequiredLevel = st.sendMessageRequiredLevel, manuallyMarkedUnread = st.manuallyMarkedUnread,
                 )
             }
             .sortedWith(compareByDescending<ChatRoom> { it.pinned }.thenByDescending { it.sortTimestamp })
@@ -636,10 +663,28 @@ class RoomAccumulator(
         return st.messages.map { it.copy(senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st)) }
     }
 
-    fun markRead(roomId: String) {
+    /** Returns `true` iff this room was manually marked unread and that flag was just cleared —
+     * `MatrixSyncEngine.markRead` uses that to decide whether it also owes the homeserver a
+     * `m.marked_unread: {"unread": false}` PUT (see its own doc: both the real read receipt and
+     * this one are "I've now seen this room" signals, fired together, but there is no point firing
+     * the second one for a room that was never manually marked in the first place). */
+    fun markRead(roomId: String): Boolean {
+        val st = rooms[roomId] ?: return false
+        st.unreadCount = 0
+        st.readUpToEventId = st.messages.lastOrNull()?.eventId
+        val wasManuallyUnread = st.manuallyMarkedUnread
+        st.manuallyMarkedUnread = false
+        dirtyRoomIds += roomId
+        return wasManuallyUnread
+    }
+
+    /** Optimistic local flip of [RoomState.manuallyMarkedUnread] (feature request: swipe right to
+     * mark a chat back as unread), same reasoning as [setPinned]/[setArchived]/[setMutedLocally]
+     * right below it — applied right after the `m.marked_unread` account-data `PUT` succeeds,
+     * instead of waiting for it to echo back on the next `/sync`. */
+    fun setManuallyUnread(roomId: String, unread: Boolean) {
         rooms[roomId]?.let {
-            it.unreadCount = 0
-            it.readUpToEventId = it.messages.lastOrNull()?.eventId
+            it.manuallyMarkedUnread = unread
             dirtyRoomIds += roomId
         }
     }
@@ -713,7 +758,8 @@ class RoomAccumulator(
             source = st.source, avatarMxc = st.avatarMxc, unreadCount = st.unreadCount,
             backfillToken = st.backfillToken, pinned = st.pinned,
             archived = st.archived, muted = st.muted, myPowerLevel = st.myPowerLevel,
-            sendMessageRequiredLevel = st.sendMessageRequiredLevel, generation = st.generation,
+            sendMessageRequiredLevel = st.sendMessageRequiredLevel, manuallyMarkedUnread = st.manuallyMarkedUnread,
+            generation = st.generation,
             members = st.members.toSet(), names = st.names.toMap(), spaceChildren = spaceChildren,
         )
         return RoomExport(snapshot, st.messages.toList())
@@ -742,6 +788,7 @@ class RoomAccumulator(
             st.pinned = snap.pinned
             st.archived = snap.archived
             st.muted = snap.muted
+            st.manuallyMarkedUnread = snap.manuallyMarkedUnread
             st.myPowerLevel = snap.myPowerLevel
             st.sendMessageRequiredLevel = snap.sendMessageRequiredLevel
             st.generation = snap.generation
@@ -777,6 +824,9 @@ class RoomAccumulator(
          * should route through the network-call layer just to be read back. */
         private const val FAVOURITE_TAG = "m.favourite"
         private const val ARCHIVE_TAG = "u.eri.archived"
+        /** The unstable MSC2867 account-data type name — see [applyEvent]'s own `m.marked_unread`
+         * case doc on why this is accepted on read, never written. */
+        private const val MARKED_UNREAD_LEGACY_TYPE = "com.famedly.marked_unread"
         private const val UNNAMED_CHAT_LABEL = "Chat"
         private const val UNKNOWN_CONTACT_LABEL = "Contatto"
         private val BRIDGE_SUFFIX = Regex("""\s*\((WA|SMS|RCS)\)\s*$""", RegexOption.IGNORE_CASE)

@@ -233,6 +233,26 @@ class MatrixApi(private val client: HttpClient) {
         }
     }
 
+    /** Sets or clears the stable `m.marked_unread` room account-data event (feature request: "come
+     * su whatsapp... rimettere la chat come da leggere") — the spec-defined, purpose-built way to
+     * say "show this room's UI as unread" independent of the server's own `notification_count`
+     * (see [io.github.enricof64.eri.messaggi.domain.RoomAccumulator]'s own doc on why this is the
+     * right mechanism and NOT a local-only fake unread count, which would just get overwritten by
+     * the next `/sync`'s real count the same way the bug [sendReadReceipt] fixes did, in reverse).
+     * Unlike [setTag]/[setArchivedTag], there is no spec `DELETE` for a plain account-data event —
+     * clearing it is a `PUT` with `{"unread": false}`, same request every time, never a different
+     * HTTP verb. Body shape per the (originally MSC2867, now stable) spec: `{"unread": <bool>}`. */
+    suspend fun setMarkedUnread(homeserverUrl: String, token: String, userId: String, roomId: String, unread: Boolean) {
+        val base = normalizeServerUrl(homeserverUrl)
+        val path = "$base/_matrix/client/v3/user/${encode(userId)}/rooms/${encode(roomId)}/account_data/${encode(MARKED_UNREAD_TYPE)}"
+        val response = client.put(path) {
+            header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("unread", unread) })
+        }
+        response.checkSuccess()
+    }
+
     /** Sends a read receipt (`m.read`) for [eventId] in [roomId] — tells the homeserver Enrico has
      * read up to that point, so the room's own `unread_notifications.notification_count` on the
      * NEXT `/sync` reflects that instead of re-reporting the stale pre-read count. This is exactly
@@ -438,5 +458,8 @@ class MatrixApi(private val client: HttpClient) {
 
         /** See [setArchivedTag]'s own doc for why this is a client-namespaced tag, not `m.lowpriority`. */
         const val ARCHIVE_TAG = "u.eri.archived"
+
+        /** The stable spec name (originally MSC2867) — see [setMarkedUnread]'s own doc. */
+        const val MARKED_UNREAD_TYPE = "m.marked_unread"
     }
 }

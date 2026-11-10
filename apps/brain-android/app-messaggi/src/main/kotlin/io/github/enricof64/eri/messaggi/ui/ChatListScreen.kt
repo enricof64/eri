@@ -43,6 +43,8 @@ import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MarkChatRead
+import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -208,6 +210,11 @@ fun ChatListScreen(
      * [onUnmute] for the toggle's off state (room already muted). */
     onMute: (ChatRoom, MuteDuration) -> Unit = { _, _ -> },
     onUnmute: (ChatRoom) -> Unit = {},
+    /** Swipe-RIGHT action (feature request: "come su whatsapp... rimettere la chat come da
+     * leggere") — see [SwipeableListaRow]'s own doc on the toggle: [onMarkUnread] fires for a room
+     * currently showing read, [onMarkRead] for one already showing unread. */
+    onMarkUnread: (ChatRoom) -> Unit = {},
+    onMarkRead: (ChatRoom) -> Unit = {},
     /** The separate "Archivio" destination (request A: "non la vedo in tutte, ma va in una
      * sezione archivio") — `true` shows ONLY archived rooms (still narrowable by the search box),
      * with a dedicated back-style header instead of [MessaggiListHeader]. Hoisted to the SAME
@@ -229,7 +236,7 @@ fun ChatListScreen(
     // separate Archivio destination, otherwise it would be summarising a narrower slice of chats
     // than the one line it shows actually describes (or summarising the wrong section entirely).
     val showEriCard = selectedCategory == null && query.isBlank() && !archiveMode
-    val unreadRoomCount = remember(rooms) { rooms.count { it.unreadCount > 0 } }
+    val unreadRoomCount = remember(rooms) { rooms.count { it.showsAsUnread } }
     // The "Non lette" chip's own count: narrowed to [selectedCategory] (so "WA IT" + the chip
     // together never show a number that belongs to a different account than the one on screen),
     // but NOT to [query] — same "independent of the free-text search" rule [AccountFilterChipsRow]
@@ -238,7 +245,7 @@ fun ChatListScreen(
     val categoryRooms = remember(rooms, selectedCategory, channelOverrides) {
         rooms.filter { room -> matchesCategorySelection(room, selectedCategory, channelOverrides) }
     }
-    val toggleUnreadCount = remember(categoryRooms) { categoryRooms.count { it.unreadCount > 0 } }
+    val toggleUnreadCount = remember(categoryRooms) { categoryRooms.count { it.showsAsUnread } }
     // Resolved here, not inline at the LazyColumn call site below: [chatGroup] is a plain
     // (non-@Composable) LazyListScope extension, and the Compose compiler refuses a @Composable
     // call (stringResource) as an argument expression to one.
@@ -321,7 +328,7 @@ fun ChatListScreen(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                         )
                     }
-                    val rowActions = RowSwipeActions(channelOverrides, onSetChannelOverride, onToggleArchive, onMute, onUnmute)
+                    val rowActions = RowSwipeActions(channelOverrides, onSetChannelOverride, onToggleArchive, onMute, onUnmute, onMarkUnread, onMarkRead)
                     chatGroup(pinnedTitle, pinnedRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
                     chatGroup(chatTitle, chatRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
                     chatGroup(channelsTitle, channelRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
@@ -643,7 +650,7 @@ internal fun filterRooms(
     rooms.filter { room ->
         room.archived == showArchived &&
             matchesCategorySelection(room, selectedCategory, channelOverrides) &&
-            (!unreadOnly || room.unreadCount > 0) &&
+            (!unreadOnly || room.showsAsUnread) &&
             (query.isBlank() || room.matchesSearch(query))
     }
 
@@ -780,6 +787,12 @@ private data class RowSwipeActions(
     val onToggleArchive: (ChatRoom) -> Unit,
     val onMute: (ChatRoom, MuteDuration) -> Unit,
     val onUnmute: (ChatRoom) -> Unit,
+    /** Swipe-RIGHT single action (feature request: "come su whatsapp... rimettere la chat come
+     * da leggere") — see [SwipeableListaRow]'s own doc on why it is a toggle, not a one-way action:
+     * [onMarkUnread] for a room currently showing read, [onMarkRead] for one already showing
+     * unread (really, manually, or both). */
+    val onMarkUnread: (ChatRoom) -> Unit = {},
+    val onMarkRead: (ChatRoom) -> Unit = {},
 )
 
 /** Which manual override to APPLY next for [room], given a tap on "Sposta in Canali"/"Togli da
@@ -795,13 +808,20 @@ internal fun nextChannelOverride(room: ChatRoom, overrides: Map<String, Boolean>
     return if (next == auto) null else next
 }
 
-/** Holds [SwipeActionsRow]'s own open/closed horizontal offset — NOT exclusive across rows (see
- * [SwipeActionsRow]'s own doc on why). */
+/** Holds [SwipeableListaRow]'s own open/closed horizontal offset — NOT exclusive across rows (see
+ * that composable's own doc on why). [leftMaxPx] (<= 0) is how far LEFT the row can slide to
+ * reveal the Archivia/Silenzia/Canali tray behind it (swipe-left, PR #221); [rightMaxPx] (>= 0,
+ * feature request: swipe-right to mark unread) is how far RIGHT it can slide to reveal the single
+ * mark-unread/mark-read action on the other side. Either bound can be `0f` (no tray that
+ * direction — [rightMaxPx] is `0f` outright when [SwipeableListaRow] decides the row has nothing
+ * to show there, see its own doc), which already makes [isOpen] and the drag's own `coerceIn`
+ * degrade correctly to "that direction never opens" with no separate branch needed. */
 @Stable
 private class SwipeRevealState {
     val offsetX = Animatable(0f)
-    var maxOffsetPx = 0f
-    val isOpen: Boolean get() = offsetX.value < -0.5f
+    var leftMaxPx = 0f
+    var rightMaxPx = 0f
+    val isOpen: Boolean get() = offsetX.value < -0.5f || offsetX.value > 0.5f
     suspend fun close() = offsetX.animateTo(0f, tween(SWIPE_ANIMATION_MS))
 }
 
@@ -811,9 +831,12 @@ private fun rememberSwipeRevealState(): SwipeRevealState = remember { SwipeRevea
 private const val SWIPE_ANIMATION_MS = 180
 
 /**
- * [ChatListScreen]'s own `ListaRow` + the swipe-left-to-reveal actions behind it (feature request
- * A: "se scrollo verso sinistra la chat, posso accedere ai settings della chat stessa"), shared
- * with request B's manual "Canali" override.
+ * [ChatListScreen]'s own `ListaRow` + the swipe-to-reveal actions behind it on BOTH sides:
+ * swipe-LEFT (PR #221, feature request A: "se scrollo verso sinistra la chat, posso accedere ai
+ * settings della chat stessa") reveals the Archivia/Silenzia/Canali tray; swipe-RIGHT (feature
+ * request: "come su whatsapp... rimettere la chat come da leggere") reveals a single
+ * mark-unread/mark-read action, the opposite direction from the first three on purpose — WhatsApp
+ * itself uses the same left/right split for "more actions" vs. "the one you want most often".
  *
  * A hand-rolled horizontal drag ([Modifier.draggable], not Material3's `SwipeToDismissBox`): that
  * API (see `TaskRowItem` in app-tasks / `Lists.kt` in app-phone for this app family's own uses of
@@ -822,7 +845,18 @@ private const val SWIPE_ANIMATION_MS = 180
  * what three independent actions (Archivia/Silenzia/Canali) need here; forcing that shape into
  * `SwipeToDismissBox`'s `confirmValueChange` (which snaps back immediately, see `TaskRowItem`'s
  * own `state` — exactly the opposite of "stay open") would have fought the API more than this
- * plain drag does.
+ * plain drag does. The same drag state machine now just has a SECOND, independent bound
+ * ([SwipeRevealState.rightMaxPx]) on the positive side, rather than a second parallel gesture
+ * system — [draggable]'s `coerceIn` and this composable's `onDragStopped` already treat negative
+ * and positive the same way, symmetrically.
+ *
+ * The right-side action is a TOGGLE, not a one-way "mark unread": a room already showing unread
+ * (really, manually, or both — [ChatRoom.showsAsUnread]) shows "Segna come letto" instead, which
+ * calls the EXACT SAME flow opening the room would (a real read receipt AND clearing
+ * `m.marked_unread`, see [MessaggiViewModel.markRead]'s own doc) — chosen over omitting the
+ * reverse action entirely (Enrico can always just open the chat to mark it read) because it costs
+ * a handful of lines and matches WhatsApp's own swipe-right behaviour exactly, which is the
+ * explicit reference this feature request named.
  *
  * Each row owns its own [SwipeRevealState] — NOT a single shared "only one open at a time"
  * controller. A reasonable simplification (not the full WhatsApp-style behaviour) for a
@@ -844,9 +878,11 @@ private fun SwipeableListaRow(
     val swipe = rememberSwipeRevealState()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val actionsWidth = SWIPE_ACTION_WIDTH * 3
-    swipe.maxOffsetPx = with(density) { -actionsWidth.toPx() }
+    val leftActionsWidth = SWIPE_ACTION_WIDTH * 3
+    swipe.leftMaxPx = with(density) { -leftActionsWidth.toPx() }
     val isChannel = isChannelRoom(room, rowActions.channelOverrides)
+    val isUnread = room.showsAsUnread
+    swipe.rightMaxPx = with(density) { SWIPE_ACTION_WIDTH.toPx() }
     Box(modifier.fillMaxWidth()) {
         Row(
             Modifier.matchParentSize().clip(RoundedCornerShape(Radii.tile)),
@@ -891,26 +927,48 @@ private fun SwipeableListaRow(
                 },
             )
         }
+        Row(
+            Modifier.matchParentSize().clip(RoundedCornerShape(Radii.tile)),
+            horizontalArrangement = Arrangement.Start,
+        ) {
+            SwipeActionButton(
+                icon = if (isUnread) Icons.Rounded.MarkChatRead else Icons.Rounded.MarkChatUnread,
+                label = stringResource(if (isUnread) R.string.action_mark_read else R.string.action_mark_unread),
+                width = SWIPE_ACTION_WIDTH,
+                onClick = {
+                    scope.launch { swipe.close() }
+                    if (isUnread) rowActions.onMarkRead(room) else rowActions.onMarkUnread(room)
+                },
+            )
+        }
         Box(
             Modifier.offset { IntOffset(swipe.offsetX.value.roundToInt(), 0) }
                 .draggable(
                     orientation = Orientation.Horizontal,
                     state = rememberDraggableState { delta ->
-                        scope.launch { swipe.offsetX.snapTo((swipe.offsetX.value + delta).coerceIn(swipe.maxOffsetPx, 0f)) }
+                        scope.launch { swipe.offsetX.snapTo((swipe.offsetX.value + delta).coerceIn(swipe.leftMaxPx, swipe.rightMaxPx)) }
                     },
                     onDragStopped = { velocity ->
                         scope.launch {
-                            val shouldOpen = swipe.offsetX.value < swipe.maxOffsetPx / 2 || velocity < -VELOCITY_OPEN_THRESHOLD
-                            swipe.offsetX.animateTo(if (shouldOpen) swipe.maxOffsetPx else 0f, tween(SWIPE_ANIMATION_MS))
+                            val current = swipe.offsetX.value
+                            // Settled by the SIGN of the current offset, not just its magnitude:
+                            // a fling that overshoots past zero (e.g. from a left-open row) must
+                            // settle back to 0, never jump straight to the opposite tray.
+                            val target = when {
+                                current < 0f -> if (current < swipe.leftMaxPx / 2 || velocity < -VELOCITY_OPEN_THRESHOLD) swipe.leftMaxPx else 0f
+                                current > 0f -> if (current > swipe.rightMaxPx / 2 || velocity > VELOCITY_OPEN_THRESHOLD) swipe.rightMaxPx else 0f
+                                else -> 0f
+                            }
+                            swipe.offsetX.animateTo(target, tween(SWIPE_ANIMATION_MS))
                         }
                     },
                 ),
         ) {
             ListaRow(
                 room, categories, avatars,
-                // A tap while the tray is open closes it instead of opening the room underneath —
-                // see this composable's own doc on why that matters more than a shared
-                // "only one open at a time" controller across rows.
+                // A tap while a tray is open (either side) closes it instead of opening the room
+                // underneath — see this composable's own doc on why that matters more than a
+                // shared "only one open at a time" controller across rows.
                 onClick = { if (swipe.isOpen) scope.launch { swipe.close() } else onOpen(room) },
                 onLongPress = { onTogglePin(room) },
                 selected = selected,
@@ -964,7 +1022,12 @@ private fun MuteDurationMenu(expanded: Boolean, onDismiss: () -> Unit, onSelect:
 /** DESIGN.md §3 "Row": min height 70dp, 48dp avatar + app badge, name (600 weight if unread, 500
  * otherwise), mono time (`t1` if unread), a preview line with a leading kind-icon, an unread pill,
  * and a muted indicator next to the name — never the account's own phone number (see
- * [previewTextFor]'s doc). */
+ * [previewTextFor]'s doc). "Unread" here means [ChatRoom.showsAsUnread] (a real nonzero
+ * [ChatRoom.unreadCount] OR the manual swipe-right flag) for every STYLING decision (bold name,
+ * `t1` time) — but the trailing indicator itself still distinguishes the two: a real count shows
+ * the actual [BrainBadge] number, a manual-only mark (zero real unread messages) shows a plain
+ * dot instead, never a fabricated nonzero count (feature request: "come su whatsapp... rimettere
+ * la chat come da leggere" — see [ChatRoom.manuallyMarkedUnread]'s own doc). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ListaRow(
@@ -980,7 +1043,7 @@ private fun ListaRow(
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
-    val unread = room.unreadCount > 0
+    val unread = room.showsAsUnread
     val shape = RoundedCornerShape(Radii.tile)
     val cardColor = if (selected) c.s2 else c.s1
     Row(
@@ -1021,9 +1084,24 @@ private fun ListaRow(
             if (room.lastMessage != null) {
                 Text(formatTime(room.lastMessage.timestampMillis), style = BrainType.mono.copy(fontSize = 11.sp), color = if (unread) c.t1 else c.t3)
             }
-            if (room.unreadCount > 0) BrainBadge(room.unreadCount, height = 20.dp)
+            if (room.unreadCount > 0) {
+                BrainBadge(room.unreadCount, height = 20.dp)
+            } else if (room.manuallyMarkedUnread) {
+                // Manually marked unread with no REAL new messages: a plain dot, never a
+                // fabricated "1" — see this function's own doc.
+                UnreadDot()
+            }
         }
     }
+}
+
+/** The manual-mark-unread indicator (see [ListaRow]'s own doc) — deliberately NOT [BrainBadge]
+ * with a fake count: [BrainBadge] ends in a real client-visible number ("1", "99+") that a
+ * careful user would expect to correspond to an actual unread message. */
+@Composable
+private fun UnreadDot(modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    Box(modifier.size(10.dp).clip(CircleShape).background(c.t1))
 }
 
 /** Restyle stage 4 fix: a word that starts with a digit or a symbol (a business name like
@@ -1106,6 +1184,9 @@ private fun previewRoom(
      * — used by the "Canali" chip's own previews below. */
     myPowerLevel: Int = 0,
     sendMessageRequiredLevel: Int = 0,
+    /** Feature request: swipe right to mark unread with no real new message — exercises the
+     * "plain dot, never a fake badge number" rule (see [ListaRow]'s own doc). */
+    manuallyMarkedUnread: Boolean = false,
 ) = ChatRoom(
     roomId = id, displayName = name, source = source,
     lastMessage = ChatMessage(
@@ -1114,6 +1195,7 @@ private fun previewRoom(
     ),
     unreadCount = unread, categories = setOf(category), pinned = pinned,
     myPowerLevel = myPowerLevel, sendMessageRequiredLevel = sendMessageRequiredLevel,
+    manuallyMarkedUnread = manuallyMarkedUnread,
 )
 
 private val previewRooms = listOf(
@@ -1121,6 +1203,9 @@ private val previewRooms = listOf(
     previewRoom("!2", "Bob", RoomSource.WHATSAPP, previewCategories[0], "Il codice è 48213, grazie!", unread = 1, minutesAgo = 20),
     previewRoom("!3", "Team Cantina", RoomSource.SMS_RCS, previewCategories[1], "Vocale ricevuto", msgtype = "m.audio", voice = true, minutesAgo = 60),
     previewRoom("!4", "Carla", RoomSource.WHATSAPP, previewCategories[0], "Foto inviata", msgtype = "m.image", minutesAgo = 180),
+    // Swipe-right-to-mark-unread preview: zero real unread messages, only the manual flag — shows
+    // the plain dot ([ListaRow]'s own doc), never a fabricated "1".
+    previewRoom("!6", "Davide", RoomSource.WHATSAPP, previewCategories[0], "Ok perfetto, a dopo!", minutesAgo = 240, manuallyMarkedUnread = true),
     // The "Canali" chip's own preview room (feature request: a direct filter chip for it) — a
     // generic placeholder channel name, never a real one (see the repo's privacy rules).
     previewRoom(

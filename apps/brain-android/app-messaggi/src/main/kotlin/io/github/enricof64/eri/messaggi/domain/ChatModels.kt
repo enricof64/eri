@@ -153,9 +153,26 @@ data class ChatRoom(
      * if the event sets one, else `events_default`, else the spec default `0` — same fallback
      * chain as [myPowerLevel]. See [isChannelByPowerLevel]'s own doc. */
     val sendMessageRequiredLevel: Int = 0,
+    /** From the stable `m.marked_unread` room account-data event (feature request: "come su
+     * whatsapp... rimettere la chat come da leggere" — swipe right to force a chat back to unread
+     * even though it has genuinely been read). Deliberately kept SEPARATE from [unreadCount]
+     * rather than folded into it: a UI that needs "is this unread at all" should use [showsAsUnread]
+     * below; one that needs the real server-computed number (a badge, an ERI summary) must keep
+     * reading [unreadCount] alone, never a fabricated nonzero value — see
+     * [io.github.enricof64.eri.messaggi.data.MatrixApi.setMarkedUnread]'s own doc on why this is
+     * the spec-correct mechanism, not a local fake count. */
+    val manuallyMarkedUnread: Boolean = false,
 ) {
     /** Sort key for the unified chronological list: rooms with no message yet sink to the bottom. */
     val sortTimestamp: Long get() = lastMessage?.timestampMillis ?: 0L
+
+    /** Whether this room should read as "unread" anywhere in the UI (the "Non lette" filter, the
+     * bold name / `t1` time in [io.github.enricof64.eri.messaggi.ui.ChatListScreen]'s own
+     * `ListaRow`): a REAL nonzero [unreadCount] OR the manual [manuallyMarkedUnread] flag, either
+     * one. Never used to pick what number/indicator to actually render — a badge must keep showing
+     * [unreadCount] as-is (zero genuinely means zero new messages), and the manual-only case shows
+     * a plain dot instead of a fabricated count — see `ListaRow`'s own doc. */
+    val showsAsUnread: Boolean get() = unreadCount > 0 || manuallyMarkedUnread
 }
 
 /**
@@ -231,6 +248,11 @@ data class RoomSnapshot(
      * (`false`/`0`), same as any other field added here, never a crash or a migration. */
     val archived: Boolean = false,
     val muted: Boolean = false,
+    /** Mirrors [ChatRoom.manuallyMarkedUnread] — persisted (unlike
+     * [RoomAccumulator.RoomState.readUpToEventId]) for the reason that field's own doc gives: a
+     * `/sync` only resends an account-data event when it changes, so this has to survive a restart
+     * on its own, the same way [pinned]/[archived]/[muted] already do. */
+    val manuallyMarkedUnread: Boolean = false,
     val myPowerLevel: Int = 0,
     val sendMessageRequiredLevel: Int = 0,
     val generation: Int = 0,

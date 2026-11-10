@@ -37,6 +37,8 @@
     <string name="action_unmute">Unmute</string>
     <string name="action_move_to_channels">Move to Channels</string>
     <string name="action_remove_from_channels">Remove from Channels</string>
+    <string name="action_mark_unread">Mark as unread</string>
+    <string name="action_mark_read">Mark as read</string>
     <string name="mute_forever">Forever</string>
     <string name="mute_8h">8 hours</string>
     <string name="mute_1d">1 day</string>
