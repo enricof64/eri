@@ -51,6 +51,13 @@
          at runtime only when Enrico actually taps "scan a QR" in MainActivity's `EriOnboarding`;
          the paragraph above is still accurate for the unrelated TakePicture() flow. -->
 
+    <!-- "Usa il profilo di ERI Brain" (EriOnboarding's extraAction): ImportSharedProfile needs
+         this package visible to resolve/launch it — same single entry app-phone's own manifest
+         declares for the same shortcut. -->
+    <queries>
+        <package android:name="${secondBrainPackage}" />
+    </queries>
+
     <application
         android:name=".MessaggiApplication"
         android:allowBackup="false"

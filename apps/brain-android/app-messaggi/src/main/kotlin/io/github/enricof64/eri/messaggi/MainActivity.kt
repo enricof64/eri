@@ -10,23 +10,32 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.ui.MessaggiApp
+import io.github.enricof64.eri.profileshare.ImportSharedProfile
+import io.github.enricof64.eri.profileshare.ProfileSharePlatform
 import io.github.enricof64.eri.shared.profile.InviteParse
 import io.github.enricof64.eri.shared.profile.ProfileInvite
 import io.github.enricof64.eri.ui.OnboardingViewModel
@@ -155,7 +164,8 @@ private fun Root(app: MessaggiContainer) {
 
 /** Optional: ERI Messaggi works without it (Matrix sign-in, handled entirely inside
  * [MessaggiApp], is the app's real identity) — same flow as ERI Telefono/Note/Task (token / QR
- * paste; no «Accedi con <provider>» here, matching app-phone's own reference integration, which
+ * paste, plus the "Usa il profilo di ERI Brain" shortcut when one is already signed in on this
+ * device; no «Accedi con <provider>» here, matching app-phone's own reference integration, which
  * also omits `oidcApp`). */
 @Composable
 private fun EriOnboarding(app: MessaggiContainer, onBack: () -> Unit) {
@@ -163,7 +173,12 @@ private fun EriOnboarding(app: MessaggiContainer, onBack: () -> Unit) {
     val res = LocalResources.current
     val vm = viewModel(key = "eri_onboarding") { OnboardingViewModel(app.repository) }
     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+    val notShared = stringResource(R.string.second_brain_profile_not_shared)
     val cameraDenied = stringResource(R.string.qr_camera_denied)
+    val importProfile = rememberLauncherForActivityResult(ImportSharedProfile(BuildConfig.SECOND_BRAIN_PACKAGE)) { shared ->
+        if (shared != null) invite = shared else Toast.makeText(ctx, notShared, Toast.LENGTH_SHORT).show()
+    }
+    val canImport = remember { ProfileSharePlatform.canShare(ctx, BuildConfig.SECOND_BRAIN_PACKAGE) }
     val scanQr = rememberQrScanner { r ->
         when (r) {
             is QrScanResult.Read -> when (val p = r.parse) {
@@ -179,5 +194,11 @@ private fun EriOnboarding(app: MessaggiContainer, onBack: () -> Unit) {
         firstProfileTitle = stringResource(R.string.app_name),
         firstProfileSubtitle = stringResource(R.string.eri_onboarding_subtitle),
         defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
+        extraAction = if (canImport) {
+            {
+                OutlinedButton(onClick = { importProfile.launch(Unit) }, shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(stringResource(R.string.use_second_brain_profile)) }
+            }
+        } else null,
     )
 }

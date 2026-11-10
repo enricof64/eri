@@ -29,6 +29,10 @@ fun setting(property: String, env: String): String? =
 /** This app's id (`.debug` is appended for debug builds). */
 val messaggiApplicationId = setting("brain.messaggi.applicationId", "BRAIN_MESSAGGI_APPLICATION_ID") ?: "io.github.enricof64.eri.messaggi"
 val messaggiAppName = setting("brain.messaggi.appName", "BRAIN_MESSAGGI_APP_NAME") ?: "ERI Messaggi"
+/** Second Brain's id: its profile can be shared with this app (same suffix rule) — the
+ * «Usa il profilo di ERI Brain» shortcut in EriOnboarding, same property/env name and default
+ * as app-phone's own `secondBrainApplicationId`, read once per app. */
+val secondBrainApplicationId = setting("brain.secondBrain.applicationId", "BRAIN_SECOND_BRAIN_APPLICATION_ID") ?: "io.github.enricof64.eri"
 /** The Matrix homeserver pre-filled on the login screen; empty = the user types it. */
 val defaultHomeserverUrl = setting("brain.messaggi.homeserverUrl", "BRAIN_MESSAGGI_HOMESERVER_URL") ?: ""
 /** The ERI/brain-assist server pre-filled in «Collega ERI» (roadmap item 4) — SAME property/env
@@ -47,6 +51,17 @@ android {
         resValue("string", "app_name", messaggiAppName)
         buildConfigField("String", "DEFAULT_HOMESERVER_URL", quoted(defaultHomeserverUrl))
         buildConfigField("String", "DEFAULT_SERVER_URL", quoted(defaultServerUrl))
+    }
+
+    buildTypes {
+        getByName("debug") {
+            buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted("$secondBrainApplicationId.debug"))
+            manifestPlaceholders["secondBrainPackage"] = "$secondBrainApplicationId.debug"
+        }
+        getByName("release") {
+            buildConfigField("String", "SECOND_BRAIN_PACKAGE", quoted(secondBrainApplicationId))
+            manifestPlaceholders["secondBrainPackage"] = secondBrainApplicationId
+        }
     }
 
     buildFeatures {

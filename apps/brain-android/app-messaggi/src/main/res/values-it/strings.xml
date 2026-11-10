@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="login_subtitle">Accedi con il tuo account Matrix per vedere WhatsApp e SMS/RCS in un unico posto.</string>
+    <string name="use_second_brain_profile">Usa il profilo di ERI Brain</string>
+    <string name="second_brain_profile_not_shared">ERI Brain non ha condiviso un profilo.</string>
     <string name="login_homeserver">Homeserver</string>
     <string name="login_username">Nome utente</string>
     <string name="login_password">Password</string>

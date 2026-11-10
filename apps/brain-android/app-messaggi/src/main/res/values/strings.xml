@@ -2,6 +2,8 @@
 <resources>
     <!-- app_name comes from build.gradle.kts (resValue, Gradle property brain.messaggi.appName). -->
     <string name="login_subtitle">Sign in with your Matrix account to see WhatsApp and SMS/RCS in one place.</string>
+    <string name="use_second_brain_profile">Use the ERI Brain profile</string>
+    <string name="second_brain_profile_not_shared">ERI Brain did not share a profile.</string>
     <string name="login_homeserver">Homeserver</string>
     <string name="login_username">Username</string>
     <string name="login_password">Password</string>
