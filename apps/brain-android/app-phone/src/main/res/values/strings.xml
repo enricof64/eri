@@ -316,6 +316,8 @@
     <!-- p2.9 contact page (SPEC §189.33) -->
     <string name="sec_phone">Phone</string>
     <string name="sec_linked">Linked apps</string>
+    <!-- Obj 4: the "ERI Messaggi" row under "Linked apps" -->
+    <string name="sec_eri_messaggi">ERI Messaggi</string>
     <string name="sec_email">E-mail</string>
     <string name="sec_address">Addresses</string>
     <string name="sec_dates">Important dates</string>

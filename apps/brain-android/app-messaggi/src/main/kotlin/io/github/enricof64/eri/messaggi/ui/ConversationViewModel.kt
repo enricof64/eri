@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -23,11 +24,41 @@ data class ConversationUi(
     val uploadingMedia: Boolean = false,
 )
 
-class ConversationViewModel(private val app: MessaggiContainer, private val roomId: String) : ViewModel() {
+/** Obj 2's native-SMS bubble "disappears" once a real (bridge-synced) message with the same body
+ * from Enrico lands in this room within this window — otherwise a pending bubble that the bridge
+ * does end up echoing on its own (unverified either way on a real device, see the module
+ * README's native-SMS section) would stay doubled forever. Generous on purpose: a slow
+ * SMSC/bridge re-sync, not a tight race. */
+private const val PENDING_SMS_DEDUPE_WINDOW_MILLIS = 10 * 60 * 1000L
+
+/** Cosmetic only (see [ChatMessage.senderName]'s own doc: only ever read for `mine == false`) —
+ * a native-SMS bubble is always `mine == true`, so this is never actually shown. */
+private const val MY_SMS_SENDER_NAME = "Tu"
+
+class ConversationViewModel(
+    private val app: MessaggiContainer,
+    private val roomId: String,
+    /** [io.github.enricof64.eri.shared.calls.PhoneNumbers.matchKey] of the room's other party —
+     * from [io.github.enricof64.eri.messaggi.domain.ChatRoom.contactPhoneCandidate], passed in by
+     * `ConversationHost` (see its own doc). `null` whenever the bridge exposed nothing
+     * phone-shaped for this room's other party: there is then simply no native-SMS overlay to
+     * merge in (Obj 2), same "nothing to guess" rule as everywhere else this candidate is used. */
+    private val contactMatchKey: String? = null,
+) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> =
-        app.engine.messages
-            .map { it[roomId] ?: emptyList() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        combine(
+            app.engine.messages.map { it[roomId] ?: emptyList() },
+            app.pendingSms.byKey,
+        ) { real, pendingByKey ->
+            val pending = contactMatchKey?.let { pendingByKey[it] }.orEmpty()
+                .filterNot { p ->
+                    real.any { r ->
+                        r.mine && r.body == p.body && r.timestampMillis >= p.timestampMillis &&
+                            r.timestampMillis - p.timestampMillis < PENDING_SMS_DEDUPE_WINDOW_MILLIS
+                    }
+                }
+            if (pending.isEmpty()) real else (real + pending.map { it.toChatMessage(MY_SMS_SENDER_NAME) }).sortedBy { it.timestampMillis }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Enrico's TRUE Matrix identity — never the display-only [ChatMessage.mine] fallback (see
      * its own doc). Used only to gate editing (P3 feedback point 4): a message a ghost actually

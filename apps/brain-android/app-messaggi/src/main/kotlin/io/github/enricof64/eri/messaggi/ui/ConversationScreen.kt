@@ -136,6 +136,9 @@ fun ConversationScreen(
     /** `null` = the title is not tappable (no phone-shaped contact candidate for this room — see
      * [io.github.enricof64.eri.messaggi.domain.ChatRoom.contactPhoneCandidate]'s doc). */
     onTitleClick: (() -> Unit)?,
+    /** Obj 2's "no Matrix room yet" screen (`PendingComposeHost`) uses this for a persistent "in
+     * attesa" line under the title — `null` on every ordinary, already-synced room. */
+    banner: String? = null,
 ) {
     val c = BrainTheme.colors
     val context = LocalContext.current
@@ -223,6 +226,12 @@ fun ConversationScreen(
                 title, style = MaterialTheme.typography.titleMedium, color = c.t1,
                 modifier = Modifier.padding(start = 4.dp)
                     .clickable(enabled = onTitleClick != null) { onTitleClick?.invoke() },
+            )
+        }
+        if (banner != null) {
+            Text(
+                banner, color = c.t3, style = BrainType.meta,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
 

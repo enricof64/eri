@@ -39,12 +39,15 @@
     <string name="location_permission_denied">Location permission denied — can\'t send your location.</string>
     <string name="select_chat_hint">Select a chat</string>
     <string name="new_chat">New message</string>
-    <string name="new_chat_no_accounts">No account ready yet — sign in to WhatsApp or Google Messages from the bridge first.</string>
-    <string name="new_chat_pick_account">Start from</string>
-    <string name="new_chat_number_hint">Number with country code (+39…)</string>
-    <string name="new_chat_start">Start</string>
+    <string name="new_chat_no_accounts">No channel ready yet — sign in to WhatsApp or Google Messages from the bridge first, or add an Italian SIM for native SMS.</string>
     <string name="cancel">Cancel</string>
     <string name="chat_pinned">Pinned</string>
     <string name="contact_not_found">No matching contact</string>
     <string name="editing_message">Editing message</string>
+    <string name="composer_to_label">To</string>
+    <string name="composer_with_label">With:</string>
+    <string name="composer_no_channel">No channel</string>
+    <string name="composer_send_to">Send to %1$s</string>
+    <string name="pending_sms_waiting_room">No chat for this number yet — it will open on its own once one appears.</string>
+    <string name="pending_sms_existing_room">Sending as a native SMS on purpose (bypasses the bridge) — the normal chat for this number is unaffected.</string>
 </resources>

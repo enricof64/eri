@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import io.github.enricof64.eri.messaggi.domain.ComposerContact
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 
 /**
@@ -82,5 +83,40 @@ class AndroidContactNameResolver(context: Context) {
             }
         }
         return out
+    }
+
+    // Separate from [cache]/[loaded] above (which only ever need name-by-matchKey for a lookup):
+    // the composer's live contact filter (Obj 1) needs the actual (name, number) pairs to list and
+    // search, not a collapsed map. Loaded on its own, off the main thread (same contract as
+    // [preload]: call from `Dispatchers.IO`), and cached for this resolver's lifetime for the same
+    // reason [cache] is — the address book does not change mid-session often enough to justify
+    // re-querying it every time the composer screen opens.
+    @Volatile private var contactsSnapshot: List<ComposerContact>? = null
+
+    /** Every (name, number) pair in the address book, one row per raw number (a contact with two
+     * numbers appears twice — the composer's filter searches/shows them independently, same as
+     * Android's own "Nuovo messaggio"), sorted by name. Empty without READ_CONTACTS — never
+     * triggers the runtime prompt itself (see [MainActivity][io.github.enricof64.eri.messaggi.MainActivity]). */
+    fun contactsSnapshot(): List<ComposerContact> {
+        contactsSnapshot?.let { return it }
+        if (!hasPermission()) return emptyList()
+        val loaded = runCatching {
+            val out = ArrayList<ComposerContact>()
+            app.contentResolver.query(
+                Phone.CONTENT_URI,
+                arrayOf(Phone.DISPLAY_NAME_PRIMARY, Phone.NUMBER),
+                null, null, "${Phone.DISPLAY_NAME_PRIMARY} ASC",
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val name = c.getString(0)?.trim().orEmpty()
+                    val number = c.getString(1)?.trim().orEmpty()
+                    if (name.isEmpty() || number.isEmpty()) continue
+                    out += ComposerContact(name, number)
+                }
+            }
+            out
+        }.getOrDefault(emptyList())
+        contactsSnapshot = loaded
+        return loaded
     }
 }

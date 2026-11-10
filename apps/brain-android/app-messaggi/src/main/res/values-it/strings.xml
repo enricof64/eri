@@ -38,12 +38,15 @@
     <string name="location_permission_denied">Permesso posizione negato — non posso inviare la posizione.</string>
     <string name="select_chat_hint">Seleziona una chat</string>
     <string name="new_chat">Nuovo messaggio</string>
-    <string name="new_chat_no_accounts">Nessun account pronto: accedi prima a WhatsApp o Google Messaggi dal bridge.</string>
-    <string name="new_chat_pick_account">Inizia da</string>
-    <string name="new_chat_number_hint">Numero con prefisso (+39…)</string>
-    <string name="new_chat_start">Inizia</string>
+    <string name="new_chat_no_accounts">Nessun canale pronto: accedi prima a WhatsApp o Google Messaggi dal bridge, oppure aggiungi una SIM italiana per l\'SMS nativo.</string>
     <string name="cancel">Annulla</string>
     <string name="chat_pinned">In cima</string>
     <string name="contact_not_found">Nessun contatto corrispondente</string>
     <string name="editing_message">Modifica messaggio</string>
+    <string name="composer_to_label">A</string>
+    <string name="composer_with_label">Con:</string>
+    <string name="composer_no_channel">Nessun canale</string>
+    <string name="composer_send_to">Invia a %1$s</string>
+    <string name="pending_sms_waiting_room">Ancora nessuna chat per questo numero: si aprirà da sola quando ne comparirà una.</string>
+    <string name="pending_sms_existing_room">Invio come SMS nativo apposta (bypassa il bridge) — la chat normale di questo numero non cambia.</string>
 </resources>
