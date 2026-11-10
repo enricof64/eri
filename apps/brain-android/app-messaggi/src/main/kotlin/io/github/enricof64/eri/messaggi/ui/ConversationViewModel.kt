@@ -56,6 +56,26 @@ class ConversationViewModel(
      * lane. `null` whenever [contactMatchKey] is (same "nothing to guess" source). */
     private val contactPhoneCandidate: String? = null,
 ) : ViewModel() {
+    /** Bug fix (post-v1.0.50, real-device report: "se mentre sto play un messaggio audio cambia
+     * l'orientamento del telefono, stoppa il play dell'audio" — rotating the phone mid-playback
+     * stopped it). This used to be a plain `remember { AudioPlaybackController(...) } ` inside
+     * [ConversationScreen], which does NOT survive the Activity being destroyed+recreated on a
+     * rotation (this app declares no `android:configChanges`, so that is Android's own default
+     * behaviour) — the screen's `DisposableEffect.onDispose` released the [MediaPlayer] on every
+     * such recreation, discarding playback state. A [ViewModel] DOES survive a configuration
+     * change (its [androidx.lifecycle.ViewModelStore] is retained across it), so it now lives
+     * here instead, built once (field-initializer order stands in for `init`) and released in
+     * [onCleared] — which fires exactly when this conversation is actually left for good (back
+     * navigation, or the room closing), never on a mere rotation. [viewModelScope] stands in for
+     * the `rememberCoroutineScope()` the composable used to pass, [MessaggiContainer.appContext]
+     * for `context.applicationContext` (same value; [MessaggiContainer] already resolves it once
+     * in its own constructor). */
+    val audioController = AudioPlaybackController(viewModelScope, app.appContext)
+
+    override fun onCleared() {
+        audioController.release()
+    }
+
     val messages: StateFlow<List<ChatMessage>> =
         combine(
             app.engine.messages.map { it[roomId] ?: emptyList() },

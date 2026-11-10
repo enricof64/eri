@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +61,11 @@ private val FOLD_WIDTH_BREAKPOINT = 840.dp
 private sealed interface OverlayRoute {
     data class Composer(val prefillNumber: String? = null, val autoConfirm: Boolean = false) : OverlayRoute
     data class PendingCompose(val number: String, val channel: ComposerChannel.NativeSms, val wasNewNumber: Boolean) : OverlayRoute
+
+    /** Bug fix (post-v1.0.50): the header's `tune` icon's "Impostazioni" entry used to be a
+     * deliberate no-op (see [ChatListScreen]'s own doc) — now a real screen, same overlay
+     * mechanism as [Composer]/[PendingCompose] above it (no room id, no params to carry). */
+    object Settings : OverlayRoute
 }
 
 /** DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5): the Fold chat pane's own default
@@ -102,6 +108,14 @@ fun MessaggiApp(app: MessaggiContainer) {
     var openRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var overlay by remember { mutableStateOf<OverlayRoute?>(null) }
+    // Bug fix (post-v1.0.50): "leaving a chat resets the list scroll to the top". Hoisted HERE,
+    // at the same level as `openRoomId`, so `ChatListScreen`'s own `LazyColumn` keeps ONE
+    // `LazyListState` across every entry/exit of composition that `openRoomId` toggling
+    // null<->non-null causes (narrow layout) — see `ChatListScreen`'s own doc on its `listState`
+    // parameter for why an internally-`remember`'d one there was the bug. Both call sites below
+    // (narrow and `WideLayout`'s) pass this SAME instance, so scroll position also survives a
+    // width-class transition (phone <-> Fold), not just a chat open/close.
+    val chatListState = rememberLazyListState()
     // DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5): the Fold chat pane's own
     // default room, held SEPARATELY from [openRoomId] on purpose — seeding it straight into
     // `openRoomId` would (a) leak into the narrow/cover-screen layout, which must keep showing the
@@ -182,8 +196,10 @@ fun MessaggiApp(app: MessaggiContainer) {
                         onOpenRoom = { id -> openRoomId = id; overlay = null },
                         onPendingCompose = { number, channel, wasNew -> overlay = OverlayRoute.PendingCompose(number, channel, wasNew) },
                         onCloseOverlay = { overlay = null },
+                        onOpenSettings = { overlay = OverlayRoute.Settings },
                         isFoldWidth = maxWidth >= FOLD_WIDTH_BREAKPOINT,
                         foldDefaultRoomId = foldDefaultRoomId,
+                        chatListState = chatListState,
                     )
                 } else {
                     when {
@@ -206,11 +222,18 @@ fun MessaggiApp(app: MessaggiContainer) {
                                 // ComposerScreen's default.
                             )
                         }
+                        overlay is OverlayRoute.Settings -> SettingsScreen(
+                            account = app.session.current(),
+                            onSignOut = { overlay = null; vm.signOut() },
+                            onBack = { overlay = null },
+                        )
                         openRoom == null -> ChatListScreen(
                             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
                             onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
                             showCategoryChips = true, onOpen = { openRoomId = it.roomId }, onSignOut = vm::signOut,
                             onNewChat = { overlay = OverlayRoute.Composer() }, avatars = app.avatars, onTogglePin = vm::togglePin,
+                            onOpenSettings = { overlay = OverlayRoute.Settings },
+                            listState = chatListState,
                         )
                         else -> key(openRoom.roomId) { ConversationHost(app, openRoom, categories, onBack = { openRoomId = null }) }
                     }
@@ -239,12 +262,23 @@ private fun WideLayout(
     onOpenRoom: (String) -> Unit,
     onPendingCompose: (String, ComposerChannel.NativeSms, Boolean) -> Unit,
     onCloseOverlay: () -> Unit,
+    /** Bug fix (post-v1.0.50): the header's `tune` icon's "Impostazioni" entry — see
+     * [OverlayRoute.Settings]'s own doc. */
+    onOpenSettings: () -> Unit,
     isFoldWidth: Boolean = false,
     /** DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5) — see [MessaggiApp]'s own doc
      * on this value. Only ever consulted at Fold width; ignored at the plain 600-840dp wide width,
      * which keeps the [R.string.select_chat_hint] empty state exactly as it had before this
      * stage. */
     foldDefaultRoomId: String? = null,
+    /** Bug fix (post-v1.0.50): the SAME [androidx.compose.foundation.lazy.LazyListState]
+     * [MessaggiApp] hoists for the narrow layout's own `ChatListScreen` call — passed through so
+     * the Lista pane's scroll position also survives a width-class transition (phone <-> Fold),
+     * not just this layout's own chat-open/close (which never unmounts this pane's `ChatListScreen`
+     * call to begin with, see [MessaggiApp]'s own doc — but the SAME instance either way is the
+     * only way scroll position agrees between the two layouts if the window straddles the
+     * breakpoint). */
+    chatListState: androidx.compose.foundation.lazy.LazyListState,
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -271,6 +305,7 @@ private fun WideLayout(
             onSelectCategory = onSelectCategory, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
             showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut, onNewChat = onNewChat,
             avatars = app.avatars, onTogglePin = onTogglePin, isFoldWidth = isFoldWidth,
+            onOpenSettings = onOpenSettings, listState = chatListState,
             // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
             // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
             // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
@@ -295,6 +330,11 @@ private fun WideLayout(
                     // second screen rather than the one-off modal flow it is — ComposerScreen caps
                     // its own width/height and centers itself instead (see its own doc).
                     isFoldWidth = isFoldWidth,
+                )
+                overlay is OverlayRoute.Settings -> SettingsScreen(
+                    account = app.session.current(),
+                    onSignOut = { onCloseOverlay(); onSignOut() },
+                    onBack = onCloseOverlay,
                 )
                 isFoldWidth -> {
                     // DESIGN.md §4 "Never 'Seleziona una chat'": this branch replaces the plain
@@ -407,6 +447,10 @@ private fun ConversationHost(
         imageThumbnails = app.imageThumbnails,
         fullImages = app.fullImages,
         mediaFiles = app.mediaFiles,
+        // Bug fix (post-v1.0.50): owned by the ViewModel now, not a plain `remember` in
+        // ConversationScreen — see ConversationViewModel.audioController's own doc (the rotation
+        // bug this fixes).
+        audioController = vm.audioController,
         // P3 feedback point 3: tap the title to open the contact's native Android contact card —
         // `null` whenever RoomAccumulator found nothing phone-shaped for the other party (common
         // for a WhatsApp contact hidden behind a LID); openNativeContactCard itself also just
@@ -538,6 +582,7 @@ private fun PendingComposeHost(
         imageThumbnails = app.imageThumbnails,
         fullImages = app.fullImages,
         mediaFiles = app.mediaFiles,
+        audioController = vm.audioController,
         onTitleClick = null,
         banner = stringResource(
             if (wasNewNumber) R.string.pending_sms_waiting_room else R.string.pending_sms_existing_room,

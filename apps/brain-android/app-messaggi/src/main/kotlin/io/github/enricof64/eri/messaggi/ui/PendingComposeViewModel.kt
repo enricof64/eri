@@ -37,6 +37,17 @@ class PendingComposeViewModel(
 ) : ViewModel() {
     private val matchKey: String = PhoneNumbers.matchKey(number) ?: number
 
+    /** This lane carries plain text only today (see this class's own doc) so nothing here ever
+     * actually plays a voice note — but [ConversationScreen] takes an [AudioPlaybackController]
+     * unconditionally (see [ConversationViewModel.audioController]'s own doc on why that moved
+     * out of a plain `remember`), so this screen needs one too, built and released the same
+     * config-change-safe way. */
+    val audioController = AudioPlaybackController(viewModelScope, app.appContext)
+
+    override fun onCleared() {
+        audioController.release()
+    }
+
     val messages: StateFlow<List<ChatMessage>> = app.pendingSms.byKey
         .map { byKey -> byKey[matchKey].orEmpty().sortedBy { it.timestampMillis }.map { it.toChatMessage(MY_SMS_SENDER_NAME) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

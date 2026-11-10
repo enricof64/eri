@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -142,6 +144,14 @@ fun ChatListScreen(
      * `null` everywhere else (phone, the plain 600-840dp wide layout): there is no second pane to
      * stay in sync with there. */
     selectedRoomId: String? = null,
+    /** Bug fix (post-v1.0.50): "leaving a chat resets the list scroll to the top". Hoisted up to
+     * [MessaggiApp] so this screen's `LazyColumn` keeps the SAME [LazyListState] across every
+     * entry/exit of composition (`openRoomId` toggling null<->non-null unmounts/remounts this
+     * whole composable — see [MessaggiApp]'s own doc) — an internally-`remember`'d one here would
+     * be a brand new instance every time, which is exactly the bug. Defaults to a fresh state so
+     * every preview below (and any future caller that genuinely has no shared scroll position to
+     * restore) keeps working unchanged. */
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
@@ -215,7 +225,7 @@ fun ChatListScreen(
                 // not composed eagerly inside one big item: a live homeserver can carry several
                 // hundred portals (see RoomAccumulator's own doc), and each row's [ChatAvatar]
                 // fires a real avatar fetch — only the rows actually on screen should ever do that.
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+                else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
                     if (showEriCard) item(key = "eri-card") {
                         EriSummaryCard(
                             text = pluralStringResource(R.plurals.eri_card_summary, unreadRoomCount, unreadRoomCount),

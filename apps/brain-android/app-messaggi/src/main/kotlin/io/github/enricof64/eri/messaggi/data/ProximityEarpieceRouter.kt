@@ -64,6 +64,16 @@ fun routeFor(near: Boolean, externalRouteActive: Boolean): EarpieceRoute = when 
  *
  * [start] is idempotent — calling it again (e.g. pause → resume on the same bubble) always
  * unregisters first, so the listener is never registered twice for one playback.
+ *
+ * Bug fix (post-v1.0.50, real-device report: "se avvicino all'orecchio succede nulla" — bringing
+ * the phone to the ear did nothing): this used to call [MediaPlayer.setPreferredDevice], which
+ * Android's own docs describe as only a HINT the audio policy is free to ignore — and on a real
+ * device it did. [AudioManager.setCommunicationDevice] (API 31+) is the documented, actually
+ * effective API for forcing a specific output during a communication-style session; this app's
+ * `minSdk` is 31, so no version gate is needed. It is a property of the [AudioManager] itself,
+ * not of any one [MediaPlayer] — [stop] below must therefore explicitly release the forced route
+ * with [AudioManager.clearCommunicationDevice] (nothing like a `MediaPlayer.release()` does that
+ * implicitly for us here), or it would keep forcing speaker/earpiece after playback stops.
  */
 class ProximityEarpieceRouter(context: Context) {
     private val sensorManager = context.getSystemService(SensorManager::class.java)
@@ -72,21 +82,24 @@ class ProximityEarpieceRouter(context: Context) {
 
     private var listener: SensorEventListener? = null
 
-    /** Registers the proximity listener for [player] and immediately forces the speaker route —
-     * [MediaPlayer] with `USAGE_VOICE_COMMUNICATION` otherwise defaults to the earpiece with no
-     * external route present (AOSP's own in-call strategy), which is the exact inverse of the
-     * loudspeaker-by-default behaviour this feature must preserve until the ear actually gets
-     * close. No-ops (but still applies the speaker route) when the device has no proximity
-     * sensor at all. */
+    /** Registers the proximity listener and immediately forces the speaker route — a
+     * [MediaPlayer] with `USAGE_VOICE_COMMUNICATION` (see [io.github.enricof64.eri.messaggi.ui.
+     * AudioPlaybackController]) otherwise defaults to the earpiece with no external route present
+     * (AOSP's own in-call strategy), which is the exact inverse of the loudspeaker-by-default
+     * behaviour this feature must preserve until the ear actually gets close. [player] itself is
+     * no longer touched directly (see this class's own doc on why routing moved to the
+     * [AudioManager] level) — kept as a parameter only so call sites read the same way as before
+     * ("start routing for THIS playback"). No-ops (but still applies the speaker route) when the
+     * device has no proximity sensor at all. */
     fun start(player: MediaPlayer) {
         stop()
-        applyRoute(near = false, player = player)
+        applyRoute(near = false)
         val sensor = proximitySensor ?: return
         val mgr = sensorManager ?: return
         val l = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val near = isNearProximity(event.values[0], sensor.maximumRange)
-                applyRoute(near, player)
+                applyRoute(near)
             }
 
             override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
@@ -95,22 +108,29 @@ class ProximityEarpieceRouter(context: Context) {
         mgr.registerListener(l, sensor, SensorManager.SENSOR_DELAY_NORMAL)
     }
 
-    /** Unregisters the listener — called whenever playback stops for any reason (pause,
-     * completion, replaced by another bubble, screen leaving composition): never leaves a
-     * listener registered with nothing playing. */
+    /** Unregisters the listener AND releases the forced communication device — called whenever
+     * playback stops for any reason (pause, completion, replaced by another bubble, screen
+     * leaving composition): never leaves a listener registered, or a forced route active, with
+     * nothing playing. */
     fun stop() {
         listener?.let { sensorManager?.unregisterListener(it) }
         listener = null
+        runCatching { audioManager?.clearCommunicationDevice() }
     }
 
-    private fun applyRoute(near: Boolean, player: MediaPlayer) {
-        val devices = audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) ?: return
+    private fun applyRoute(near: Boolean) {
+        val manager = audioManager ?: return
+        val devices = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
         val external = hasExternalAudioRoute(devices.map { it.type })
         val target = when (routeFor(near, external)) {
             EarpieceRoute.EARPIECE -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
             EarpieceRoute.SPEAKER -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
             EarpieceRoute.DEFAULT -> null
         }
-        runCatching { player.setPreferredDevice(target) }
+        if (target != null) {
+            runCatching { manager.setCommunicationDevice(target) }
+        } else {
+            runCatching { manager.clearCommunicationDevice() }
+        }
     }
 }

@@ -54,7 +54,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -181,6 +180,13 @@ fun ConversationScreen(
     imageThumbnails: ImageThumbnailLoader,
     fullImages: FullImageLoader,
     mediaFiles: MediaFileCache,
+    /** Bug fix (post-v1.0.50): owned by [ConversationViewModel] now, not a plain `remember` here
+     * — see that class's own doc on [ConversationViewModel.audioController] for why a rotation
+     * used to stop playback. This screen is purely a consumer: it neither builds nor releases it
+     * (the ViewModel's `onCleared` does that), just reads its play/pause/position state and
+     * forwards taps to [AudioPlaybackController.toggle]/[AudioPlaybackController.seekTo] via
+     * [MessageBubble]/[AudioBubble]. */
+    audioController: AudioPlaybackController,
     /** `null` = the title is not tappable (no phone-shaped contact candidate for this room — see
      * [io.github.enricof64.eri.messaggi.domain.ChatRoom.contactPhoneCandidate]'s doc). */
     onTitleClick: (() -> Unit)?,
@@ -274,8 +280,6 @@ fun ConversationScreen(
     val locationPermissionDeniedMessage = stringResource(R.string.location_permission_denied)
     val transcribeUnavailableMessage = stringResource(R.string.transcribe_unavailable)
     val replyWithEriUnavailableMessage = stringResource(R.string.reply_with_eri_unavailable)
-    val audioController = remember { AudioPlaybackController(scope, context.applicationContext) }
-    DisposableEffect(Unit) { onDispose { audioController.release() } }
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
@@ -1119,6 +1123,9 @@ private val previewGroupMessages = listOf(
 @Composable
 private fun ConversationScreenPreviewContent(messages: List<ChatMessage>, title: String) {
     val (thumbnails, fullImages, mediaFiles) = previewLoaders()
+    val previewScope = rememberCoroutineScope()
+    val previewContext = LocalContext.current
+    val audioController = remember { AudioPlaybackController(previewScope, previewContext.applicationContext) }
     ConversationScreen(
         title = title,
         messages = messages,
@@ -1148,6 +1155,7 @@ private fun ConversationScreenPreviewContent(messages: List<ChatMessage>, title:
         roomChannelLabel = "WA FR",
         nativeSmsChannel = null,
         initialUnreadCount = 2,
+        audioController = audioController,
     )
 }
 
@@ -1212,6 +1220,9 @@ private val foldPreviewRooms = listOf(
 private fun FoldThreePaneContent() {
     val c = BrainTheme.colors
     val (thumbnails, fullImages, mediaFiles) = previewLoaders()
+    val previewScope = rememberCoroutineScope()
+    val previewContext = LocalContext.current
+    val audioController = remember { AudioPlaybackController(previewScope, previewContext.applicationContext) }
     Row(Modifier.fillMaxSize().background(c.bg)) {
         FoldRail(
             categories = foldPreviewCategories, rooms = foldPreviewRooms, selected = null, onSelect = {},
@@ -1234,6 +1245,7 @@ private fun FoldThreePaneContent() {
                 maxUploadSizeBytes = { 50L * 1024 * 1024 }, imageThumbnails = thumbnails, fullImages = fullImages, mediaFiles = mediaFiles,
                 onTitleClick = {}, avatars = previewAvatarLoader(), headerSubtitle = "WA FR · +33 6 39 98 xx xx",
                 roomChannelLabel = "WA FR", nativeSmsChannel = null, initialUnreadCount = 2, isFoldWidth = true,
+                audioController = audioController,
             )
         }
     }
