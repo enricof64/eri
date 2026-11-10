@@ -142,12 +142,17 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var confirmClearAll by remember { mutableStateOf(false) }
     // swipe-to-delete with undo: rows hidden now, deleted when the snackbar goes away
     var hidden by remember { mutableStateOf(emptySet<Long>()) }
-    // Fold open (DESIGN.md §4): Recenti (stage 2) and Contatti (stage 3) wire it so far — a row
-    // selects (shown on s2) instead of navigating away (Contatti) or calling (Recenti). The
-    // detail/scheda pane itself is stage 4 and does not exist yet in restyled form.
+    // Fold open (DESIGN.md §4): Recenti (stage 2) and Contatti (stage 3) select a row (s2)
+    // instead of navigating away/calling; the right-hand detail pane itself (stage 4, the
+    // restyled Scheda contatto) is wired below, where `wideDetailTab`/`scheda(...)` are defined.
     val wide = LocalConfiguration.current.screenWidthDp >= FOLD_BREAKPOINT_DP
     var selectedRecentId by rememberSaveable { mutableStateOf<Long?>(null) }
     var selectedContactId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // A contact left open on one Fold tab must not turn into a full-screen overlay (hiding the
+    // nav pill) the moment the tab changes to Tastiera/Preferiti, nor silently follow the person
+    // from Recenti's selection into Contatti with the wrong row highlighted: every tab switch
+    // starts the new tab with nothing selected.
+    fun switchTab(t: Tab) { tab = t; open = null; selectedRecentId = null; selectedContactId = null }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(PERMISSIONS.associateWith { app.provider.has(it) }) }
@@ -187,8 +192,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         granted = PERMISSIONS.associateWith { app.provider.has(it) }
         vm.onResume()
     }
-    LaunchedEffect(dialRequest) { dialRequest?.let { number = it; vm.setQuery(it); tab = Tab.KEYPAD; settings = false; onDialHandled() } }
-    LaunchedEffect(tabRequest) { tabRequest?.let { tab = it; settings = false; onTabHandled() } }
+    LaunchedEffect(dialRequest) { dialRequest?.let { number = it; vm.setQuery(it); switchTab(Tab.KEYPAD); settings = false; onDialHandled() } }
+    LaunchedEffect(tabRequest) { tabRequest?.let { switchTab(it); settings = false; onTabHandled() } }
     val failed = stringResource(R.string.call_failed)
     val previewName = stringResource(R.string.preview_name)
     val noPill = stringResource(R.string.pill_missing)
@@ -280,6 +285,59 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
     val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() }
 
+    // p2.10 (DESIGN.md §3/§4): the restyled «Scheda contatto» — ONE source of truth (`open`,
+    // already set by every tap-through: Keypad's onOpenHit, Recenti's ⓘ/row, Contatti's row,
+    // Favourites' long-press). On the Fold (`wide`) with the Contatti/Recenti tab active it is
+    // the right-hand detail pane (§4); everywhere else (narrow, or Keypad/Tastiera/Favourites
+    // even on the Fold — their own Fold layout is a later stage) it is a full-screen overlay
+    // with a back button, like the contact editor.
+    val ct = open
+    var schedaViewTick by remember(ct?.id) { mutableStateOf(0) }
+    val schedaView by androidx.compose.runtime.produceState<io.github.enricof64.eri.phone.domain.ContactView?>(null, ct?.id, schedaViewTick) {
+        value = ct?.id?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.contactReader.read(id) } }
+    }
+    LaunchedEffect(ct?.id) { ct?.numbers?.firstOrNull()?.let { vm.brainFor(it) } }
+    // The two-pane layout exists for the whole tab (even with nothing selected — the "Seleziona
+    // una persona" empty state), not only once a contact is open: gating this on `ct != null`
+    // would make the Fold fall back to the full-width list until the first tap, and the empty
+    // state's own `else` branch dead code.
+    val wideDetailTab = wide && (tab == Tab.RECENTS || tab == Tab.CONTACTS)
+    val overlayContact = ct?.takeIf { !wideDetailTab }
+
+    @Composable
+    fun scheda(ctP: PhoneContact, wideP: Boolean, onBackP: (() -> Unit)?) {
+        ContactSchedaScreen(
+            contact = ctP, view = schedaView, channel = ChannelChoices.channelFor(choices, ctP.numbers),
+            installed = installed, hasClone = hasClone, brain = vm.brainOf(ctP.numbers.first()), connected = ui.connected,
+            recents = ui.recents, simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
+            wide = wideP, onBack = onBackP,
+            onEdit = if (ctP.id >= 0) ({
+                val d = writer.load(ctP.id)
+                if (d != null) { open = null; accounts = writer.accounts(); editing = d to ctP.id }
+            }) else null,
+            onChannel = { vm.setChannel(ctP, it) },
+            sims = sims, sim = simChoices.let { vm.simFor(ctP.numbers) }, onSim = { vm.setSim(ctP.numbers, it) },
+            onCall = { n, ch -> if (!wideP) open = null; call(n, ctP.name, ch, ctP.numbers) },
+            onVideo = { n -> if (!app.calls.video(n, vm.simFor(ctP.numbers))) Toast.makeText(ctx, R.string.video_failed, Toast.LENGTH_SHORT).show() },
+            onAddContact = if (ctP.id < 0) ({ open = null; addContact(ctP.numbers.first()) }) else null,
+            onPill = { pill(ctP.numbers.first()) },
+            onLinked = { a, row -> app.contactReader.linkedIntent(a, row)?.let { runCatching { ctx.startActivity(it) } } },
+            onCloneChat = { if (!wideP) open = null; call(ctP.numbers.first(), ctP.name, CallChannel.WHATSAPP_CLONE, ctP.numbers) },
+            onEriMessaggi = { number ->
+                EriMessaggiLink.intent(ctx, BuildConfig.MESSAGGI_PACKAGE, PhoneNumbers.toE164(number) ?: number)
+                    ?.let { runCatching { ctx.startActivity(it) } }
+            },
+            onStar = if (ctP.id >= 0) ({ on -> if (app.contactReader.setStarred(ctP.id, on)) { schedaViewTick++; vm.reload() } }) else null,
+            onShare = schedaView?.let { v -> { app.contactReader.shareIntent(v)?.let { runCatching { ctx.startActivity(it) } }; Unit } },
+            blocked = if (vm.canBlock()) blockTick.let { vm.isBlocked(ctP.numbers.first()) } else null,
+            onBlock = { b -> setBlocked(ctP.numbers.first(), b) },
+            alwaysRecord = if (app.recorder.enabled) autoChosen.let { app.autoRecord.isChosen(ctP.numbers) } else null,
+            onAlwaysRecord = { on -> app.autoRecord.setChosen(ctP.numbers, on) },
+            onDelete = if (ctP.id >= 0) ({ confirmDeleteContact = ctP }) else null,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (settings) {
@@ -311,31 +369,47 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                         onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
                         modifier = Modifier.padding(bottom = 110.dp + navBottom),
                     )
-                    Tab.RECENTS -> RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
-                        onCall = { r -> call(r.number, r.name, null) },
-                        onOpen = { r ->
-                            open = ui.contacts.firstOrNull { ct -> ct.numbers.any { ChannelChoices.keyOf(it) == ChannelChoices.keyOf(r.number) } }
-                                ?: PhoneContact(-r.id, r.name ?: r.number, listOf(r.number))
-                        },
-                        onDelete = { ids -> delete { vm.deleteCalls(ids) } },
-                        hidden = hidden,
-                        onSwipeDelete = { ids ->
-                            hidden = hidden + ids
-                            scope.launch {
-                                val r = snackbar.showSnackbar(callDeleted, undoLabel, duration = SnackbarDuration.Short)
-                                if (r == SnackbarResult.ActionPerformed) hidden = hidden - ids.toSet()
-                                else delete { vm.deleteCalls(ids).also { ok -> if (!ok) hidden = hidden - ids.toSet() } }
-                            }
-                        },
-                        onAddContact = { addContact(it) },
-                        verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
-                        blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
-                        onBlock = { n, b -> setBlocked(n, b) },
-                        simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
-                        wide = wide, selectedId = selectedRecentId, onSelect = { selectedRecentId = it })
-                    Tab.CONTACTS -> ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
-                        { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it },
-                        wide = wide, selectedId = selectedContactId, onSelect = { selectedContactId = it })
+                    Tab.RECENTS -> {
+                        val list: @Composable () -> Unit = {
+                            RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
+                                onCall = { r -> call(r.number, r.name, null) },
+                                onOpen = { r ->
+                                    open = ui.contacts.firstOrNull { c -> c.numbers.any { ChannelChoices.keyOf(it) == ChannelChoices.keyOf(r.number) } }
+                                        ?: PhoneContact(-r.id, r.name ?: r.number, listOf(r.number))
+                                },
+                                onDelete = { ids -> delete { vm.deleteCalls(ids) } },
+                                hidden = hidden,
+                                onSwipeDelete = { ids ->
+                                    hidden = hidden + ids
+                                    scope.launch {
+                                        val r = snackbar.showSnackbar(callDeleted, undoLabel, duration = SnackbarDuration.Short)
+                                        if (r == SnackbarResult.ActionPerformed) hidden = hidden - ids.toSet()
+                                        else delete { vm.deleteCalls(ids).also { ok -> if (!ok) hidden = hidden - ids.toSet() } }
+                                    }
+                                },
+                                onAddContact = { addContact(it) },
+                                verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
+                                blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
+                                onBlock = { n, b -> setBlocked(n, b) },
+                                simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
+                                wide = wide, selectedId = selectedRecentId, onSelect = { selectedRecentId = it })
+                        }
+                        if (wideDetailTab) Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f)) { list() }
+                            Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
+                        } else list()
+                    }
+                    Tab.CONTACTS -> {
+                        val list: @Composable () -> Unit = {
+                            ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
+                                { c -> ChannelChoices.channelFor(choices, c.numbers) }, { open = it },
+                                wide = wide, selectedId = selectedContactId, onSelect = { selectedContactId = it })
+                        }
+                        if (wideDetailTab) Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f)) { list() }
+                            Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
+                        } else list()
+                    }
                     Tab.FAVOURITES -> FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                         { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
                         onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it })
@@ -343,58 +417,21 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 94.dp + navBottom))
-        if (!settings) PhoneNavBar(
+        // The overlay Scheda (narrow, or Keypad/Favourites even on the Fold) is a full-screen
+        // page like the contact editor: no bottom pill under it.
+        if (!settings && overlayContact == null) PhoneNavBar(
             selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
-            onSelect = { tab = Tab.entries[it] }, bottomInset = navBottom,
+            onSelect = { switchTab(Tab.entries[it]) }, bottomInset = navBottom,
             onOrbTap = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
             onOrbLongPress = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        overlayContact?.let { c ->
+            BackHandler { open = null }
+            scheda(c, wideP = false, onBackP = { open = null })
+        }
     }
 
-    open?.let { ct ->
-        LaunchedEffect(ct.id) { ct.numbers.firstOrNull()?.let { vm.brainFor(it) } }
-        // §189.33: every field of the aggregated contact; reloaded after a favourite change
-        var viewTick by remember(ct.id) { mutableStateOf(0) }
-        val view by androidx.compose.runtime.produceState<io.github.enricof64.eri.phone.domain.ContactView?>(null, ct.id, viewTick) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.contactReader.read(ct.id) }
-        }
-        ContactSheet(
-            contact = ct, channel = ChannelChoices.channelFor(choices, ct.numbers), installed = installed,
-            brain = vm.brainOf(ct.numbers.first()), connected = ui.connected,
-            onChannel = { vm.setChannel(ct, it) },
-            onCall = { n, ch -> open = null; call(n, ct.name, ch, ct.numbers) },
-            onPreview = { open = null; preview = ct.name to ct.numbers.first() },
-            onDismiss = { open = null },
-            // §189.33: observed, so the segment follows the tap at once
-            sims = sims, sim = simChoices.let { vm.simFor(ct.numbers) }, onSim = { vm.setSim(ct.numbers, it) },
-            onAddContact = if (ct.id < 0) ({ open = null; addContact(ct.numbers.first()) }) else null,
-            onPill = { pill(ct.numbers.first()) },
-            hasClone = hasClone,
-            onEdit = if (ct.id >= 0) ({
-                val d = writer.load(ct.id)
-                if (d != null) { open = null; accounts = writer.accounts(); editing = d to ct.id }
-            }) else null,
-            onDelete = if (ct.id >= 0) ({ confirmDeleteContact = ct }) else null,
-            blocked = if (vm.canBlock()) blockTick.let { vm.isBlocked(ct.numbers.first()) } else null,
-            onBlock = { b -> setBlocked(ct.numbers.first(), b) },
-            alwaysRecord = if (app.recorder.enabled) autoChosen.let { app.autoRecord.isChosen(ct.numbers) } else null,
-            onAlwaysRecord = { on -> app.autoRecord.setChosen(ct.numbers, on) },
-            view = view,
-            onVideo = { n -> if (!app.calls.video(n, vm.simFor(ct.numbers))) Toast.makeText(ctx, R.string.video_failed, Toast.LENGTH_SHORT).show() },
-            onLinked = { a, row -> app.contactReader.linkedIntent(a, row)?.let { runCatching { ctx.startActivity(it) } } },
-            onCloneChat = { open = null; call(ct.numbers.first(), ct.name, CallChannel.WHATSAPP_CLONE, ct.numbers) },
-            // Obj 4: "ERI Messaggi" row — explicit Intent into app-messaggi's MainActivity with
-            // the contact's number in E.164 (same normalization as everywhere else in this
-            // module), null (hidden row) when that app is not installed.
-            onEriMessaggi = { number ->
-                EriMessaggiLink.intent(ctx, BuildConfig.MESSAGGI_PACKAGE, PhoneNumbers.toE164(number) ?: number)
-                    ?.let { runCatching { ctx.startActivity(it) } }
-            },
-            onStar = if (ct.id >= 0) ({ on -> if (app.contactReader.setStarred(ct.id, on)) { viewTick++; vm.reload() } }) else null,
-            onShare = view?.let { v -> { app.contactReader.shareIntent(v)?.let { runCatching { ctx.startActivity(it) } }; Unit } },
-        )
-    }
     ui.afterCall?.let { p ->
         AfterCallSheet(
             who = p.name ?: p.number, connected = ui.connected,
@@ -415,6 +452,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onDismissRequest = { confirmDeleteContact = null },
             confirmButton = { TextButton({
                 confirmDeleteContact = null; open = null
+                if (selectedContactId == ct.id) selectedContactId = null
                 val run = { if (writer.delete(ct.id)) vm.reload() }
                 if (writer.canWrite()) run() else { pendingDeleteId = ct.id; askContacts.launch(Manifest.permission.WRITE_CONTACTS) }
             }) { Text(stringResource(R.string.delete_contact)) } },

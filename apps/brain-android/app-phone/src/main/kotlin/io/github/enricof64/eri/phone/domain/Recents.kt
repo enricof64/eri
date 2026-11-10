@@ -47,6 +47,10 @@ object Recents {
 
     private fun localDate(atMillis: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli(atMillis).atZone(zone).toLocalDate()
 
+    /** p2.10 (DESIGN.md §3 «Ultime chiamate»): this contact's own calls, by match key (prefix/spacing-proof). */
+    fun forNumbers(calls: List<RecentCall>, numbers: List<String>): List<RecentCall> =
+        calls.filter { c -> numbers.any { n -> PhoneNumbers.same(n, c.number) } }
+
     /** Section headers (DESIGN.md §3): «Oggi», «Ieri», the weekday name for the rest of the past week, then the date. */
     enum class Day { TODAY, YESTERDAY, THIS_WEEK, OLDER }
 

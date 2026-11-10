@@ -44,4 +44,30 @@ object BriefText {
         if (fact.isNotEmpty() && out.size < 3) out += fact
         return out.filter { it.isNotBlank() }.take(3)
     }
+
+    /**
+     * p2.10 (DESIGN.md §3 «Cosa sa ERI»): ONE note/summary line, distinct from [lines] — [lines]
+     * already folds a "Da fare: …" line in when there is no server [CallerContact.brief], and
+     * showing that same text again next to the separate to-do list below would duplicate it.
+     * The server's own `brief.fact`/`brief.last` first; for an older server (no `brief`) the
+     * last talk (same "date: topic" shape [lines] builds), then the description, then a note —
+     * an older server must not lose the last-talk line the pre-redesign card showed.
+     */
+    fun summary(c: CallerContact): String? {
+        c.brief?.fact?.takeIf { it.isNotBlank() }?.let { return firstSentence(it, 160) }
+        c.brief?.last?.takeIf { it.isNotBlank() }?.let { return firstSentence(it, 160) }
+        c.lastTalk?.let { lt ->
+            val topic = firstSentence(lt.text, 140)
+            val line = listOfNotNull(lt.date?.takeIf { it.isNotBlank() }, topic.takeIf { it.isNotEmpty() }).joinToString(": ")
+            if (line.isNotBlank()) return line
+        }
+        firstSentence(c.description, 160).takeIf { it.isNotEmpty() }?.let { return it }
+        return c.notes.firstNotNullOfOrNull { firstSentence(it.body, 160).takeIf { s -> s.isNotEmpty() } }
+    }
+
+    /** The «Da fare» items: the server's clean titles when it sends them, else the open tasks' own titles (+ due date). */
+    fun todoLines(c: CallerContact): List<String> {
+        c.brief?.tasks?.takeIf { it.isNotEmpty() }?.let { return it.map { t -> firstSentence(t, 90) }.filter { it.isNotEmpty() } }
+        return c.openTasks.map { t -> firstSentence(t.title, 90) + (t.dueDate?.let { " · $it" } ?: "") }.filter { it.isNotBlank() }
+    }
 }

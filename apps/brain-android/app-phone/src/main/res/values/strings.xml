@@ -103,7 +103,7 @@
     <string name="add_contact">Add to contacts</string>
     <string name="answer">Answer</string>
     <string name="decline">Decline</string>
-    <string name="ask_eri_about">Ask ERI about this person</string>
+    <string name="ask_eri">Ask ERI</string>
     <string name="call_log_write_title">The call log cannot be changed</string>
     <string name="call_log_write_body">Android lets only the default phone app delete calls when it is installed outside the Play Store («restricted» permission). Make ERI Telefono the default phone app (ERI page), or delete the calls from Samsung Phone.</string>
     <string name="cancel">Cancel</string>
@@ -316,18 +316,11 @@
     <string name="meter_why_starting">Real voices: starting…</string>
     <string name="meter_why_failed">Real voices: the phone gave no call audio</string>
     <string name="edit">Edit</string>
-    <!-- p2.9 contact page (SPEC §189.33) -->
-    <string name="sec_phone">Phone</string>
-    <string name="sec_linked">Linked apps</string>
-    <!-- Obj 4: the "ERI Messaggi" row under "Linked apps" -->
-    <string name="sec_eri_messaggi">ERI Messaggi</string>
-    <string name="sec_email">E-mail</string>
-    <string name="sec_address">Addresses</string>
-    <string name="sec_dates">Important dates</string>
+    <!-- p2.9 contact page (SPEC §189.33); p2.10 (DESIGN.md §3) merged the per-type cards
+         (phone/linked apps/e-mail/addresses/dates) into one "Info" list — those section-title
+         strings are gone, the remaining ones are now row labels inside it. -->
     <string name="sec_work">Work</string>
     <string name="sec_web">Websites</string>
-    <string name="sec_relations">Relations</string>
-    <string name="sec_groups">Groups</string>
     <string name="sec_notes">Notes</string>
     <string name="sec_accounts">Saved in</string>
     <string name="sms">SMS</string>
@@ -340,4 +333,13 @@
     <string name="unstar">Remove from favourites</string>
     <string name="share_contact">Share contact</string>
     <string name="video_failed">The video call could not start</string>
+    <!-- p2.10: restyled «Scheda contatto» (DESIGN.md §3/§4) -->
+    <string name="sec_info">Info</string>
+    <string name="cosa_sa_eri_empty">ERI has no notes on this contact yet.</string>
+    <string name="da_fare">To do</string>
+    <string name="come_chiamare">How to call</string>
+    <string name="ultime_chiamate">Recent calls</string>
+    <string name="preferenze">Preferences</string>
+    <string name="select_a_contact">Select a person</string>
+    <string name="scheda_no_calls">No calls with this contact yet.</string>
 </resources>

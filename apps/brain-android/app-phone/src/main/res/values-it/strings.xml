@@ -103,7 +103,7 @@
     <string name="add_contact">Aggiungi ai contatti</string>
     <string name="answer">Rispondi</string>
     <string name="decline">Rifiuta</string>
-    <string name="ask_eri_about">Chiedi a ERI di questa persona</string>
+    <string name="ask_eri">Chiedi a ERI</string>
     <string name="call_log_write_title">Il registro chiamate non si può modificare</string>
     <string name="call_log_write_body">Android lascia cancellare le chiamate solo all\'app Telefono predefinita quando è installata fuori dal Play Store (permesso «limitato»). Rendi ERI Telefono l\'app Telefono predefinita (pagina ERI), oppure cancellale da Samsung Telefono.</string>
     <string name="cancel">Annulla</string>
@@ -320,18 +320,10 @@
     <string name="meter_why_starting">Voci vere: avvio…</string>
     <string name="meter_why_failed">Voci vere: il telefono non ha dato l\'audio della chiamata</string>
     <string name="edit">Modifica</string>
-    <!-- p2.9 contact page (SPEC §189.33) -->
-    <string name="sec_phone">Telefono</string>
-    <string name="sec_linked">App collegate</string>
-    <!-- Obj 4: la riga "ERI Messaggi" sotto "App collegate" -->
-    <string name="sec_eri_messaggi">ERI Messaggi</string>
-    <string name="sec_email">E-mail</string>
-    <string name="sec_address">Indirizzi</string>
-    <string name="sec_dates">Date importanti</string>
+    <!-- p2.9 contact page (SPEC §189.33); p2.10 (DESIGN.md §3) merged the per-type cards in
+         ONE "Info" list — those section-title strings are gone, these are now row labels. -->
     <string name="sec_work">Lavoro</string>
     <string name="sec_web">Siti web</string>
-    <string name="sec_relations">Relazioni</string>
-    <string name="sec_groups">Gruppi</string>
     <string name="sec_notes">Note</string>
     <string name="sec_accounts">Salvato in</string>
     <string name="sms">SMS</string>
@@ -344,4 +336,13 @@
     <string name="unstar">Togli dai preferiti</string>
     <string name="share_contact">Condividi contatto</string>
     <string name="video_failed">Impossibile avviare la videochiamata</string>
+    <!-- p2.10: «Scheda contatto» restyling (DESIGN.md §3/§4) -->
+    <string name="sec_info">Info</string>
+    <string name="cosa_sa_eri_empty">ERI non ha ancora note su questo contatto.</string>
+    <string name="da_fare">Da fare</string>
+    <string name="come_chiamare">Come chiamare</string>
+    <string name="ultime_chiamate">Ultime chiamate</string>
+    <string name="preferenze">Preferenze</string>
+    <string name="select_a_contact">Seleziona una persona</string>
+    <string name="scheda_no_calls">Nessuna chiamata con questo contatto.</string>
 </resources>

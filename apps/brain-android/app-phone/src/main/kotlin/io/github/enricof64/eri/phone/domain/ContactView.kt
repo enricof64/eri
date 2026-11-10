@@ -46,6 +46,13 @@ data class ContactView(
 /** One row of ContactsContract.Data, with the account of its raw contact. */
 data class RawRow(val rowId: Long, val mime: String, val values: Map<String, String>, val accountType: String?)
 
+/**
+ * p2.10 (DESIGN.md §3): «Gruppi» is no longer a card of its own — this is the only remaining
+ * trace, a badge next to the name for the «In Case of Emergency» group, by its real title
+ * (an Android contact group this phone's address book actually has), never invented.
+ */
+val ContactView.isIce: Boolean get() = groups.any { it.equals("ICE", ignoreCase = true) }
+
 object ContactViews {
     private const val WA = "com.whatsapp"
     private const val WA_B = "com.whatsapp.w4b"

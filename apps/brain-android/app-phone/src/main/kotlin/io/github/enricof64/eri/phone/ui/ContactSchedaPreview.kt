@@ -1,0 +1,103 @@
+package io.github.enricof64.eri.phone.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.tooling.preview.Preview
+import io.github.enricof64.eri.phone.domain.CallChannel
+import io.github.enricof64.eri.phone.domain.ContactView
+import io.github.enricof64.eri.phone.domain.LabelledValue
+import io.github.enricof64.eri.phone.domain.LinkedApp
+import io.github.enricof64.eri.phone.domain.PhoneContact
+import io.github.enricof64.eri.phone.domain.RecentCall
+import io.github.enricof64.eri.phone.domain.RecentKind
+import io.github.enricof64.eri.phone.domain.SimState
+import io.github.enricof64.eri.phone.domain.SimUi
+import io.github.enricof64.eri.shared.model.CallerBrief
+import io.github.enricof64.eri.shared.model.CallerContact
+import io.github.enricof64.eri.shared.model.CallerInfo
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.ThemeMode
+
+// Fake data only (DESIGN.md §3/§4 preview, no real numbers/names — this repo is public).
+// Invented, in the format privacy-guard itself suggests (+1 555 01xx) — never a number or
+// name that looks real.
+private val previewContact = PhoneContact(10, "Lucia Bianchi", listOf("+1 555 0100"), starred = true)
+
+private val previewView = ContactView(
+    contactId = 10, lookupKey = "preview", name = "Lucia Bianchi",
+    phones = listOf(LabelledValue("+1 555 0100", "mobile")),
+    emails = listOf(LabelledValue("lucia@example.org", "home")),
+    addresses = listOf(LabelledValue("Via dell'Esempio 12, Milano", "home")),
+    events = listOf(LabelledValue("--11-02", "birthday")),
+    company = "Studio Esempio", jobTitle = "Architetto",
+    websites = listOf("example.org"),
+    groups = listOf("ICE"),
+    notes = listOf("Preferisce essere chiamata dopo le 18."),
+    accounts = listOf("Google · lucia@example.org", "DAVx⁵"),
+    linked = listOf(LinkedApp("com.whatsapp", messageRow = 1L, voiceRow = 2L)),
+    starred = true,
+)
+
+private val previewBrain = CallerInfo(
+    known = true,
+    contact = CallerContact(
+        id = "1", name = "Lucia Bianchi", relation = "Amica",
+        brief = CallerBrief(fact = "Allergica ai gatti.", tasks = listOf("Portare il regalo di compleanno")),
+        birthdayInDays = 3,
+    ),
+)
+
+private val previewRecents = listOf(
+    RecentCall(1, "+1 555 0100", "Lucia Bianchi", RecentKind.INCOMING, 1_762_000_000_000L - 3_600_000L, 184),
+    RecentCall(2, "+1 555 0100", "Lucia Bianchi", RecentKind.MISSED, 1_762_000_000_000L - 90_000_000L, 0),
+)
+
+private val previewSims = listOf(
+    SimUi("sim1", "IT", 0, SimState.OK, isDefault = true),
+    SimUi("sim2", "FR", 1, SimState.OK),
+)
+
+@Composable
+private fun ContactSchedaPreviewContent(wide: Boolean = false) {
+    ContactSchedaScreen(
+        contact = previewContact, view = previewView, channel = CallChannel.CELLULAR,
+        installed = setOf("com.whatsapp"), hasClone = false, brain = previewBrain, connected = true,
+        recents = previewRecents, simLabel = { id -> previewSims.firstOrNull { it.id == id }?.label },
+        wide = wide, onBack = if (wide) null else ({}),
+        onEdit = {}, onChannel = {}, sims = previewSims, sim = null, onSim = {},
+        onCall = { _, _ -> }, onVideo = {}, onAddContact = null, onPill = {},
+        onLinked = { _, _ -> }, onCloneChat = {}, onEriMessaggi = {},
+        onStar = {}, onShare = {}, blocked = false, onBlock = {},
+        alwaysRecord = true, onAlwaysRecord = {}, onDelete = {},
+    )
+}
+
+@Preview(name = "Scheda contatto — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 1400)
+@Composable
+private fun ContactSchedaDarkPreview() {
+    BrainTheme(ThemeMode.DARK) { ContactSchedaPreviewContent() }
+}
+
+@Preview(name = "Scheda contatto — light", showBackground = true, backgroundColor = 0xFFF7F7F5, widthDp = 400, heightDp = 1400)
+@Composable
+private fun ContactSchedaLightPreview() {
+    BrainTheme(ThemeMode.LIGHT) { ContactSchedaPreviewContent() }
+}
+
+/**
+ * Fold open (DESIGN.md §4): no back button, side-by-side header, the ULTIME CHIAMATE |
+ * PREFERENZE grid. 430dp, not the Fold's ~900dp artboard — this previews the PANE as the
+ * `Row(weight(1f), weight(1f))` in `PhoneApp.kt` actually sizes it, half the Fold minus the
+ * 12dp gutter between the two panes, not the full open-Fold width.
+ */
+@Preview(name = "Scheda contatto — fold (wide, pane width)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 430, heightDp = 1100)
+@Composable
+private fun ContactSchedaFoldPreview() {
+    BrainTheme(ThemeMode.DARK) { ContactSchedaPreviewContent(wide = true) }
+}
+
+/** Fold open, nothing selected (DESIGN.md §4 «Scheda vuota»): the 120dp interactive orb + rings. */
+@Preview(name = "Scheda contatto — fold empty", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 420, heightDp = 820)
+@Composable
+private fun ContactSchedaEmptyPreview() {
+    BrainTheme(ThemeMode.DARK) { ContactSchedaEmptyState() }
+}

@@ -1,9 +1,6 @@
 package io.github.enricof64.eri.phone.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.ui.draw.clip
@@ -15,26 +12,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.PsychologyAlt
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -55,15 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.CallChannel
-import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.shared.model.CallerInfo
 import io.github.enricof64.eri.ui.components.BrainButton
-import io.github.enricof64.eri.ui.components.BrainCard
-import io.github.enricof64.eri.ui.components.BrainCardHeader
-import io.github.enricof64.eri.ui.components.BrainSegmented
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbStyle
-import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
@@ -74,172 +55,6 @@ fun channelOptions(installed: Set<String>, clone: Boolean = false): List<CallCha
     if (clone) add(CallChannel.WHATSAPP_CLONE)
     if ("com.whatsapp.w4b" in installed) add(CallChannel.WHATSAPP_BUSINESS)
     if (installed.isNotEmpty()) add(CallChannel.WHATSAPP_ASK)
-}
-
-/**
- * A contact: the numbers, «Chiama con» (cellular / WhatsApp / Business / «chiedi»
- * for Samsung's Dual Messenger), and what the Brain knows — the same data as
- * ERI Brain's caller card (`/v1/app/caller`), asked for this number only.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ContactSheet(
-    contact: PhoneContact,
-    channel: CallChannel,
-    installed: Set<String>,
-    brain: CallerInfo?,
-    connected: Boolean,
-    onChannel: (CallChannel) -> Unit,
-    onCall: (number: String, channel: CallChannel) -> Unit,
-    onPreview: () -> Unit,
-    onDismiss: () -> Unit,
-    sims: List<io.github.enricof64.eri.phone.domain.SimUi> = emptyList(),
-    sim: String? = null,
-    onSim: (String?) -> Unit = {},
-    /** Set for a number that is not a contact yet (a recent): «Aggiungi ai contatti». */
-    onAddContact: (() -> Unit)? = null,
-    onPill: () -> Unit = {},
-    hasClone: Boolean = false,
-    onEdit: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null,
-    /** Blocking (default dialer only): null = not available. */
-    blocked: Boolean? = null,
-    onBlock: (Boolean) -> Unit = {},
-    /** «Registra sempre» for this contact (auto-recording rule «chosen»): null = recorder off. */
-    alwaysRecord: Boolean? = null,
-    onAlwaysRecord: (Boolean) -> Unit = {},
-    /** §189.33: every address-book field of the aggregated contact (null = still loading / not a contact). */
-    view: io.github.enricof64.eri.phone.domain.ContactView? = null,
-    onVideo: (String) -> Unit = {},
-    onLinked: (io.github.enricof64.eri.phone.domain.LinkedApp, Long) -> Unit = { _, _ -> },
-    onCloneChat: () -> Unit = {},
-    onStar: ((Boolean) -> Unit)? = null,
-    onShare: (() -> Unit)? = null,
-    /** Obj 4: the "ERI Messaggi" row — `null` hides it (e.g. ERI Messaggi is not installed). */
-    onEriMessaggi: ((String) -> Unit)? = null,
-) {
-    val c = BrainTheme.colors
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismiss, sheetState = state, containerColor = c.bg, contentColor = c.t1) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            ContactAvatar(contact.name, 84.dp, photoUri = contact.photoUri, halo = true, originKey = contact.name)
-            Spacer(Modifier.height(10.dp))
-            Text(contact.name, style = BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            view?.let { v -> listOfNotNull(v.nickname, listOfNotNull(v.jobTitle, v.company).joinToString(" · ").takeIf { it.isNotEmpty() })
-                .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, style = BrainType.meta, color = c.t3) } }
-            brain?.contact?.relation?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.meta, color = c.t3) }
-            Spacer(Modifier.height(18.dp))
-            val main = contact.numbers.first()
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BrainButton(stringResource(R.string.call), { onCall(main, CallChannel.CELLULAR) }, icon = Icons.Rounded.Call, height = 44.dp)
-                if (installed.isNotEmpty()) {
-                    val wa = if (channel.isWhatsApp) channel else CallChannel.WHATSAPP_ASK
-                    BrainButton(stringResource(channelShort(wa)), { onCall(main, wa) }, filled = false,
-                        icon = Icons.AutoMirrored.Rounded.Chat, height = 44.dp)
-                }
-                // v2 (§189.7): Meet / Nextcloud Talk; shown disabled so the layout is the final one
-                BrainButton(stringResource(R.string.video), {}, filled = false, icon = Icons.Rounded.Videocam, height = 44.dp, enabled = false)
-            }
-            Spacer(Modifier.height(18.dp))
-            val opts = channelOptions(installed, hasClone)
-            if (opts.size > 1) {
-                Overline(stringResource(R.string.call_with), Modifier.fillMaxWidth().padding(bottom = 6.dp))
-                BrainSegmented(opts.map { stringResource(channelShort(it)) }, opts.indexOf(channel).coerceAtLeast(0), { onChannel(opts[it]) })
-                Text(stringResource(if (connected) R.string.call_with_synced else R.string.call_with_local), style = BrainType.meta,
-                    color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                if (channel == CallChannel.WHATSAPP_ASK) Text(stringResource(R.string.call_with_ask_hint), style = BrainType.meta,
-                    color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
-                if (channel == CallChannel.WHATSAPP_CLONE) Text(stringResource(R.string.call_with_clone_hint), style = BrainType.meta,
-                    color = c.t3, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
-                Spacer(Modifier.height(16.dp))
-            }
-            if (sims.size >= 2) {
-                Overline(stringResource(R.string.sim_for_contact), Modifier.fillMaxWidth().padding(bottom = 6.dp))
-                val opts = listOf<String?>(null) + sims.filter { it.usable }.map { it.id }
-                BrainSegmented(opts.map { id -> sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) }
-                    ?: stringResource(R.string.sim_default) }, opts.indexOf(sim).coerceAtLeast(0), { onSim(opts[it]) })
-                Spacer(Modifier.height(16.dp))
-            }
-            onAddContact?.let { add ->
-                BrainButton(stringResource(R.string.add_contact), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(12.dp))
-            }
-            alwaysRecord?.let { on ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.always_record), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
-                    io.github.enricof64.eri.ui.components.BrainSwitch(on, onAlwaysRecord)
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            blocked?.let { b ->
-                BrainButton(stringResource(if (b) R.string.unblock else R.string.block), { onBlock(!b) }, filled = false,
-                    icon = Icons.Rounded.Block, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(12.dp))
-            }
-            if (onEdit != null || onDelete != null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    onEdit?.let { BrainButton(stringResource(R.string.edit_contact), it, filled = false, icon = Icons.Rounded.Edit, modifier = Modifier.weight(1f)) }
-                    onDelete?.let { BrainButton(stringResource(R.string.delete_contact), it, filled = false, icon = Icons.Rounded.DeleteOutline, modifier = Modifier.weight(1f)) }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            // §189.33: the whole contact, section by section; the plain numbers while it loads
-            if (view != null) ContactSections(view, onCall = { n -> onCall(n, CallChannel.CELLULAR) }, onVideo = onVideo,
-                onLinked = onLinked, onCloneChat = onCloneChat, onEriMessaggi = onEriMessaggi)
-            else contact.numbers.forEach { n ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(n, style = BrainType.mono.copy(fontSize = BrainType.body.fontSize), color = c.t1, modifier = Modifier.weight(1f))
-                    BrainButton(stringResource(R.string.call), { onCall(n, channel) }, filled = false, height = 34.dp)
-                }
-            }
-            if (onStar != null || onShare != null) {
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    onStar?.let { star ->
-                        val on = view?.starred ?: contact.starred
-                        BrainButton(stringResource(if (on) R.string.unstar else R.string.star), { star(!on) }, filled = false,
-                            icon = if (on) Icons.Rounded.Star else Icons.Rounded.StarBorder, modifier = Modifier.weight(1f))
-                    }
-                    onShare?.let { BrainButton(stringResource(R.string.share_contact), it, filled = false, icon = Icons.Rounded.Share, modifier = Modifier.weight(1f)) }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            BrainBrief(brain, connected)
-            Spacer(Modifier.height(10.dp))
-            BrainButton(stringResource(R.string.ask_eri_about), onPill, filled = false, icon = Icons.Rounded.PsychologyAlt,
-                modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            BrainButton(stringResource(R.string.preview_incall), onPreview, filled = false, icon = Icons.Rounded.PlayCircleOutline,
-                modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-}
-
-/** What the Brain knows about the person on the phone: the caller card's data, compact. */
-@Composable
-fun BrainBrief(info: CallerInfo?, connected: Boolean) {
-    val c = BrainTheme.colors
-    BrainCard {
-        BrainCardHeader(stringResource(R.string.brain_card_title), trailing = { EriOrb(size = 22.dp, style = OrbStyle.Avatar, animate = false) })
-        Spacer(Modifier.height(8.dp))
-        val ct = info?.contact
-        when {
-            !connected -> Text(stringResource(R.string.brain_not_connected), style = BrainType.bodySmall, color = c.t3)
-            info == null -> Text(stringResource(R.string.brain_loading), style = BrainType.bodySmall, color = c.t3)
-            ct == null -> Text(stringResource(R.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
-            else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                // §189.32: the clean brief, never raw Brain text
-                val lines = io.github.enricof64.eri.phone.domain.BriefText.lines(ct)
-                if (lines.isEmpty()) Text(stringResource(R.string.brain_unknown), style = BrainType.bodySmall, color = c.t3)
-                lines.forEach { Text(it, style = BrainType.bodySmall, color = c.t2) }
-                ct.birthdayInDays?.takeIf { it in 0..14 }?.let {
-                    Text(pluralStringResource(R.plurals.brain_birthday, it, it), style = BrainType.bodySmall, color = c.amber)
-                }
-            }
-        }
-    }
 }
 
 /**

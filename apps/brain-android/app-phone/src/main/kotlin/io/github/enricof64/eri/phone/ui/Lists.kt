@@ -149,9 +149,10 @@ fun RecentsScreen(
     now: Long = System.currentTimeMillis(),
     /**
      * Fold open (DESIGN.md §4): a row only selects (highlighted on s2) instead of calling — the
-     * real "Chiama" lives in the contact sheet [onOpen] already opens, so a tap on a wide screen
-     * both selects the row and opens that sheet. The restyled «Scheda contatto» is stage 4; this
-     * stage only has to not crash and to look right at fold width.
+     * real "Chiama" lives in the restyled «Scheda contatto» (`ContactScheda.kt`, stage 4) that
+     * [onOpen] opens: on a wide screen this both selects the row (`PhoneApp.kt` renders the
+     * Scheda in the right-hand pane for the selected id) and, on a narrow one, opens it full
+     * screen.
      */
     wide: Boolean = false,
     selectedId: Long? = null,
@@ -315,7 +316,8 @@ private fun SpamAvatar(size: Dp) {
     }
 }
 
-private fun kindIcon(k: RecentKind) = when (k) {
+/** Not `private`: the Scheda's own «Ultime chiamate» (ContactScheda.kt) reuses it, same package. */
+internal fun kindIcon(k: RecentKind) = when (k) {
     RecentKind.INCOMING -> Icons.AutoMirrored.Rounded.CallReceived
     RecentKind.OUTGOING -> Icons.AutoMirrored.Rounded.CallMade
     RecentKind.MISSED -> Icons.AutoMirrored.Rounded.CallMissed
@@ -324,7 +326,7 @@ private fun kindIcon(k: RecentKind) = when (k) {
 }
 
 /** DESIGN.md §3: received = aqua, outgoing = t3, missed = rose. Rejected follows missed; blocked (unspecified) stays neutral t3. */
-private fun kindColor(k: RecentKind, c: io.github.enricof64.eri.ui.theme.BrainPalette) = when (k) {
+internal fun kindColor(k: RecentKind, c: io.github.enricof64.eri.ui.theme.BrainPalette) = when (k) {
     RecentKind.INCOMING -> c.aqua
     RecentKind.MISSED, RecentKind.REJECTED -> c.rose
     RecentKind.OUTGOING, RecentKind.BLOCKED -> c.t3
@@ -342,9 +344,8 @@ fun ContactsScreen(
     onOpen: (PhoneContact) -> Unit,
     /**
      * Fold open (DESIGN.md §4, same pattern as Recenti in stage 2): a row only selects
-     * (highlighted on s2) instead of navigating away — the restyled detail pane is stage 4, so a
-     * wide-screen tap both selects the row and opens the existing pre-redesign ContactSheet
-     * [onOpen] already opens, exactly as Recenti kept its ⓘ/long-press entry point working.
+     * (highlighted on s2) — the restyled «Scheda contatto» (`ContactScheda.kt`, stage 4) that
+     * [onOpen] opens shows in the right-hand pane (`PhoneApp.kt`) when the row's id is selected.
      */
     wide: Boolean = false,
     selectedId: Long? = null,

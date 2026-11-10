@@ -44,7 +44,7 @@ private fun ContactsLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { ContactsPreviewContent() }
 }
 
-/** Fold open (DESIGN.md §4): same rows, the list pane only — a tap selects (s2) instead of navigating away. */
+/** Fold open (DESIGN.md §4): same rows, the list pane only — a tap selects (s2) instead of navigating away; the detail pane (stage 4) is its own preview, `ContactSchedaPreview.kt`. */
 @Preview(name = "Contatti — fold (wide)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 820)
 @Composable
 private fun ContactsFoldPreview() {

@@ -2,8 +2,8 @@ package io.github.enricof64.eri.phone.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.ContactView
 import io.github.enricof64.eri.phone.domain.LabelledValue
@@ -42,111 +46,122 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
 /**
- * p2.9 (SPEC §189.33): the contact's address-book data, section by section, as Samsung's
- * detail shows it: numbers (call / SMS / video), e-mail, addresses (maps), important dates,
- * work, websites, relations, groups, notes, linked apps (WhatsApp variants where the contact
- * is registered), accounts of origin. Empty sections are not shown.
+ * p2.10 (DESIGN.md §3 «Info»): ONE list, not the pre-redesign's separate cards per type
+ * (phone / linked apps / e-mail / addresses / dates): a type icon (call / apps / mail /
+ * location_on / cake) shows only on the first row of each type, every other row of that
+ * type gets none. Groups and accounts are gone from here — §3 moves them to the ICE badge
+ * ([io.github.enricof64.eri.phone.domain.isIce]) and the «Salvato in» footer. Work,
+ * websites, relations and notes still show (p2.9 kept them; dropping real address-book data
+ * on a UI-only restyle would not be a restyle, it would be data loss) as plain rows with no
+ * type icon — they are not one of the five types the spec names.
  */
 @Composable
-fun ContactSections(
+fun ContactInfoCard(
     v: ContactView,
-    onCall: (String) -> Unit,
     onVideo: (String) -> Unit,
     onLinked: (LinkedApp, Long) -> Unit,
     onCloneChat: () -> Unit,
-    /** Obj 4: "ERI Messaggi" row right under "App collegate" — [number] is the contact's first
-     * phone number ([ContactView.phones] has already guaranteed there is at least one when this
-     * row shows at all). `null` = the row is not offered at all (kept optional so other
-     * `ContactSections` call sites, if any are ever added, do not have to wire it). */
-    onEriMessaggi: ((String) -> Unit)? = null,
+    /** Obj 4: the "ERI Messaggi" row — [number] is the contact's first phone number. */
+    onEriMessaggi: ((String) -> Unit)?,
 ) {
     val ctx = LocalContext.current
     fun open(i: Intent) { runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (v.phones.isNotEmpty()) Section(stringResource(R.string.sec_phone)) {
-            v.phones.forEach { p ->
-                ValueRow(p.value, label(p), mono = true,
-                    Act(Icons.Rounded.Call, stringResource(R.string.call)) { onCall(p.value) },
-                    Act(Icons.Rounded.Sms, stringResource(R.string.sms)) { open(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", p.value, null))) },
-                    Act(Icons.Rounded.Videocam, stringResource(R.string.video)) { onVideo(p.value) })
-            }
+    val sms = stringResource(R.string.sms)
+    val video = stringResource(R.string.video)
+    val call = stringResource(R.string.call)
+    val email = stringResource(R.string.email)
+    val map = stringResource(R.string.map)
+    val message = stringResource(R.string.message)
+    val openLabel = stringResource(R.string.open)
+    val secWork = stringResource(R.string.sec_work)
+    val secWeb = stringResource(R.string.sec_web)
+    val secNotes = stringResource(R.string.sec_notes)
+    val cloneHint = stringResource(R.string.whatsapp_clone_hint)
+    val cloneRow = stringResource(R.string.whatsapp_clone_row)
+
+    val rows = buildList {
+        v.phones.forEach { p ->
+            add(InfoRow(InfoType.PHONE, p.value, label(p), true, listOf(
+                Act(Icons.AutoMirrored.Rounded.Chat, sms) { open(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", p.value, null))) },
+                Act(Icons.Rounded.Videocam, video) { onVideo(p.value) },
+            )))
         }
-        if (v.linked.isNotEmpty()) Section(stringResource(R.string.sec_linked)) {
-            v.linked.forEach { a ->
-                val title = when (a.packageName) {
-                    "com.whatsapp.w4b" -> "WhatsApp Business"
-                    LinkedApp.CLONE -> stringResource(R.string.whatsapp_clone_row)
-                    else -> "WhatsApp"
-                }
-                val acts = if (a.packageName == LinkedApp.CLONE) listOf(Act(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.message), onCloneChat))
-                else listOfNotNull(
-                    a.messageRow?.let { r -> Act(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.message)) { onLinked(a, r) } },
-                    a.voiceRow?.let { r -> Act(Icons.Rounded.Call, stringResource(R.string.call)) { onLinked(a, r) } },
-                    a.videoRow?.let { r -> Act(Icons.Rounded.Videocam, stringResource(R.string.video)) { onLinked(a, r) } },
-                )
-                ValueRow(title, if (a.packageName == LinkedApp.CLONE) stringResource(R.string.whatsapp_clone_hint) else null, false, *acts.toTypedArray())
+        v.linked.forEach { a ->
+            val title = when (a.packageName) {
+                "com.whatsapp.w4b" -> "WhatsApp Business"
+                LinkedApp.CLONE -> cloneRow
+                else -> "WhatsApp"
             }
+            val acts = if (a.packageName == LinkedApp.CLONE) listOf(Act(Icons.AutoMirrored.Rounded.Chat, message, onCloneChat))
+            else listOfNotNull(
+                a.messageRow?.let { r -> Act(Icons.AutoMirrored.Rounded.Chat, message) { onLinked(a, r) } },
+                a.voiceRow?.let { r -> Act(Icons.Rounded.Call, call) { onLinked(a, r) } },
+                a.videoRow?.let { r -> Act(Icons.Rounded.Videocam, video) { onLinked(a, r) } },
+            )
+            add(InfoRow(InfoType.APPS, title, if (a.packageName == LinkedApp.CLONE) cloneHint else null, false, acts))
         }
-        // Obj 4: right under "App collegate" — any contact with a phone number can be opened
-        // (or started) in ERI Messaggi, same `v.phones.isNotEmpty()` gate as the "Telefono"
-        // section above.
-        if (onEriMessaggi != null && v.phones.isNotEmpty()) Section(stringResource(R.string.sec_eri_messaggi)) {
+        if (onEriMessaggi != null && v.phones.isNotEmpty()) {
             val number = v.phones.first().value
-            ValueRow("ERI Messaggi", null, false, Act(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.message)) { onEriMessaggi(number) })
+            add(InfoRow(InfoType.APPS, "ERI Messaggi", null, false, listOf(Act(Icons.AutoMirrored.Rounded.Chat, message) { onEriMessaggi(number) })))
         }
-        if (v.emails.isNotEmpty()) Section(stringResource(R.string.sec_email)) {
-            v.emails.forEach { e -> ValueRow(e.value, label(e), false,
-                Act(Icons.Rounded.Email, stringResource(R.string.email)) { open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + e.value))) }) }
-        }
-        if (v.addresses.isNotEmpty()) Section(stringResource(R.string.sec_address)) {
-            v.addresses.forEach { a -> ValueRow(a.value, label(a), false,
-                Act(Icons.Rounded.Map, stringResource(R.string.map)) { open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(a.value)))) }) }
-        }
-        if (v.events.isNotEmpty()) Section(stringResource(R.string.sec_dates)) {
-            v.events.forEach { e -> ValueRow(e.value.removePrefix("--"), label(e), false) }
-        }
+        v.emails.forEach { e -> add(InfoRow(InfoType.EMAIL, e.value, label(e), false,
+            listOf(Act(Icons.Rounded.Email, email) { open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + e.value))) }))) }
+        v.addresses.forEach { a -> add(InfoRow(InfoType.ADDRESS, a.value, label(a), false,
+            listOf(Act(Icons.Rounded.Map, map) { open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(a.value)))) }))) }
+        v.events.forEach { e -> add(InfoRow(InfoType.DATE, e.value.removePrefix("--"), label(e), false, emptyList())) }
         val work = listOfNotNull(v.jobTitle, v.department, v.company)
-        if (work.isNotEmpty()) Section(stringResource(R.string.sec_work)) { ValueRow(work.joinToString(" · "), null, false) }
-        if (v.websites.isNotEmpty()) Section(stringResource(R.string.sec_web)) {
-            v.websites.forEach { w -> ValueRow(w, null, false, Act(Icons.Rounded.OpenInBrowser, stringResource(R.string.open)) {
-                open(Intent(Intent.ACTION_VIEW, Uri.parse(if (w.contains("://")) w else "https://$w")))
-            }) }
+        if (work.isNotEmpty()) add(InfoRow(InfoType.OTHER, work.joinToString(" · "), secWork, false, emptyList()))
+        v.websites.forEach { w -> add(InfoRow(InfoType.OTHER, w, secWeb, false,
+            listOf(Act(Icons.Rounded.OpenInBrowser, openLabel) { open(Intent(Intent.ACTION_VIEW, Uri.parse(if (w.contains("://")) w else "https://$w"))) }))) }
+        v.relations.forEach { r -> add(InfoRow(InfoType.OTHER, r.value, label(r), false, emptyList())) }
+        v.notes.forEach { n -> add(InfoRow(InfoType.OTHER, n, secNotes, false, emptyList())) }
+    }
+    if (rows.isEmpty()) return
+    BrainCard {
+        BrainCardHeader(stringResource(R.string.sec_info))
+        Spacer(Modifier.height(4.dp))
+        var last: InfoType? = null
+        rows.forEachIndexed { i, r ->
+            val icon = if (r.type != InfoType.OTHER && r.type != last) typeIcon(r.type) else null
+            last = r.type
+            InfoValueRow(r.value, r.label, r.mono, icon, r.acts)
+            if (i < rows.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 4.dp), thickness = 1.dp, color = BrainTheme.colors.line)
         }
-        if (v.relations.isNotEmpty()) Section(stringResource(R.string.sec_relations)) {
-            v.relations.forEach { r -> ValueRow(r.value, label(r), false) }
-        }
-        if (v.groups.isNotEmpty()) Section(stringResource(R.string.sec_groups)) { ValueRow(v.groups.joinToString(" · "), null, false) }
-        if (v.notes.isNotEmpty()) Section(stringResource(R.string.sec_notes)) { v.notes.forEach { ValueRow(it, null, false) } }
-        if (v.accounts.isNotEmpty()) Section(stringResource(R.string.sec_accounts)) { ValueRow(v.accounts.joinToString("\n"), null, false) }
     }
 }
 
+private enum class InfoType { PHONE, APPS, EMAIL, ADDRESS, DATE, OTHER }
+private data class InfoRow(val type: InfoType, val value: String, val label: String?, val mono: Boolean, val acts: List<Act>)
 private class Act(val icon: ImageVector, val label: String, val run: () -> Unit)
+
+private fun typeIcon(t: InfoType): ImageVector? = when (t) {
+    InfoType.PHONE -> Icons.Rounded.Call
+    InfoType.APPS -> Icons.Rounded.Apps
+    InfoType.EMAIL -> Icons.Rounded.Email
+    InfoType.ADDRESS -> Icons.Rounded.LocationOn
+    InfoType.DATE -> Icons.Rounded.Cake
+    InfoType.OTHER -> null
+}
 
 @Composable
 private fun label(v: LabelledValue): String = v.customLabel ?: typeLabel(v.typeKey)
 
+/** Value at 14.5sp + label at 12sp/t3 (DESIGN.md §3); a 24dp leading slot keeps every row aligned whether it carries a type icon or not. */
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    BrainCard {
-        BrainCardHeader(title)
-        Spacer(Modifier.height(4.dp))
-        content()
-    }
-}
-
-@Composable
-private fun ValueRow(value: String, label: String?, mono: Boolean, vararg acts: Act) {
+private fun InfoValueRow(value: String, label: String?, mono: Boolean, icon: ImageVector?, acts: List<Act>) {
     val c = BrainTheme.colors
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(value, style = if (mono) BrainType.mono.copy(fontSize = BrainType.body.fontSize) else BrainType.bodySmall, color = c.t1,
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(icon, null, tint = c.t2, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(value, style = (if (mono) BrainType.mono else BrainType.body).copy(fontSize = 14.5.sp), color = c.t1,
                 maxLines = 6, overflow = TextOverflow.Ellipsis)
-            label?.let { Text(it, style = BrainType.meta, color = c.t3) }
+            label?.let { Text(it, style = BrainType.meta.copy(fontSize = 12.sp), color = c.t3) }
         }
         acts.forEach { a ->
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = a.run), contentAlignment = Alignment.Center) {
-                Icon(a.icon, a.label, tint = c.t2, modifier = Modifier.size(21.dp))
+            Box(Modifier.size(40.dp).clip(CircleShape).background(c.s2).clickable(onClick = a.run), contentAlignment = Alignment.Center) {
+                Icon(a.icon, a.label, tint = c.t2, modifier = Modifier.size(19.dp))
             }
         }
     }
