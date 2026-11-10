@@ -287,21 +287,27 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
 
     // p2.10 (DESIGN.md §3/§4): the restyled «Scheda contatto» — ONE source of truth (`open`,
     // already set by every tap-through: Keypad's onOpenHit, Recenti's ⓘ/row, Contatti's row,
-    // Favourites' long-press). On the Fold (`wide`) with the Contatti/Recenti tab active it is
-    // the right-hand detail pane (§4); everywhere else (narrow, or Keypad/Tastiera/Favourites
-    // even on the Fold — their own Fold layout is a later stage) it is a full-screen overlay
-    // with a back button, like the contact editor.
+    // Favourites' long-press). On the Fold (`wide`) with the Contatti/Recenti/Tastiera tab
+    // active it is the right-hand detail pane (§4); everywhere else (narrow, or
+    // Favourites even on the Fold — its own Fold layout is a later stage) it is a full-screen
+    // overlay with a back button, like the contact editor.
     val ct = open
-    var schedaViewTick by remember(ct?.id) { mutableStateOf(0) }
-    val schedaView by androidx.compose.runtime.produceState<io.github.enricof64.eri.phone.domain.ContactView?>(null, ct?.id, schedaViewTick) {
-        value = ct?.id?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.contactReader.read(id) } }
+    // p2.11 (DESIGN.md §4 Tastiera): on the Fold there is no row to tap — typing IS the
+    // selection — so the live top T9 match stands in for `ct` when nothing was explicitly
+    // opened. Narrow Keypad is untouched: `overlayContact` below still gates on `ct` alone, so a
+    // match while dialling on a normal phone never force-opens the full-screen Scheda.
+    val keypadMatch = if (wide && tab == Tab.KEYPAD) hits.firstOrNull()?.contact else null
+    val detailTarget = ct ?: keypadMatch
+    var schedaViewTick by remember(detailTarget?.id) { mutableStateOf(0) }
+    val schedaView by androidx.compose.runtime.produceState<io.github.enricof64.eri.phone.domain.ContactView?>(null, detailTarget?.id, schedaViewTick) {
+        value = detailTarget?.id?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.contactReader.read(id) } }
     }
-    LaunchedEffect(ct?.id) { ct?.numbers?.firstOrNull()?.let { vm.brainFor(it) } }
+    LaunchedEffect(detailTarget?.id) { detailTarget?.numbers?.firstOrNull()?.let { vm.brainFor(it) } }
     // The two-pane layout exists for the whole tab (even with nothing selected — the "Seleziona
     // una persona" empty state), not only once a contact is open: gating this on `ct != null`
     // would make the Fold fall back to the full-width list until the first tap, and the empty
     // state's own `else` branch dead code.
-    val wideDetailTab = wide && (tab == Tab.RECENTS || tab == Tab.CONTACTS)
+    val wideDetailTab = wide && (tab == Tab.RECENTS || tab == Tab.CONTACTS || tab == Tab.KEYPAD)
     val overlayContact = ct?.takeIf { !wideDetailTab }
 
     @Composable
@@ -353,22 +359,33 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             }), onTune = { settings = true },
                 onDeleteSweep = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({ confirmClearAll = true }) else null,
                 // DESIGN.md §4 (Fold, list panes): the large title drops to 28sp when the pane is this narrow
-                titleSize = if (wide && (tab == Tab.RECENTS || tab == Tab.CONTACTS)) 28.sp else 32.sp)
+                titleSize = if (wideDetailTab) 28.sp else 32.sp)
             AnimatedContent(tab, Modifier.weight(1f), transitionSpec = {
                 (fadeIn() + slideInVertically { it / 24 }) togetherWith fadeOut()
             }, label = "tab") { t ->
                 when (t) {
-                    Tab.KEYPAD -> KeypadScreen(
-                        number, { number = it; vm.setQuery(it) }, if (number.isEmpty()) emptyList() else hits,
-                        { h -> ChannelChoices.channelFor(choices, h.contact.numbers) },
-                        onCall = { n, name, ch -> call(n, name ?: nameOf(n), ch) },
-                        onOpenHit = { open = it.contact },
-                        brainLine = brainLine, hasWhatsApp = installed.isNotEmpty(),
-                        sims = sims, sim = simOverride, onSim = { simOverride = it },
-                        onAddContact = { addContact(it) }, onOrbLongPress = { pill(number) },
-                        onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
-                        modifier = Modifier.padding(bottom = 110.dp + navBottom),
-                    )
+                    Tab.KEYPAD -> {
+                        val keypad: @Composable () -> Unit = {
+                            KeypadScreen(
+                                number, { number = it; vm.setQuery(it) }, if (number.isEmpty()) emptyList() else hits,
+                                { h -> ChannelChoices.channelFor(choices, h.contact.numbers) },
+                                onCall = { n, name, ch -> call(n, name ?: nameOf(n), ch) },
+                                onOpenHit = { open = it.contact },
+                                brainLine = brainLine, hasWhatsApp = installed.isNotEmpty(),
+                                sims = sims, sim = simOverride, onSim = { simOverride = it },
+                                onAddContact = { addContact(it) }, onOrbLongPress = { pill(number) },
+                                onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
+                                compact = wideDetailTab,
+                                // DESIGN.md §4: the floating nav pill stays visible in the list pane too — the
+                                // list panes' own ~140dp clearance, not the narrow-overlay's 110dp (p2.10).
+                                modifier = Modifier.padding(bottom = (if (wideDetailTab) 140.dp else 110.dp) + navBottom),
+                            )
+                        }
+                        if (wideDetailTab) Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f)) { keypad() }
+                            Box(Modifier.weight(1f)) { if (detailTarget != null) scheda(detailTarget, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
+                        } else keypad()
+                    }
                     Tab.RECENTS -> {
                         val list: @Composable () -> Unit = {
                             RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },

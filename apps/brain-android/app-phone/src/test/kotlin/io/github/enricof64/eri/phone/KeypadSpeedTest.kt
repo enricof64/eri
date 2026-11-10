@@ -9,6 +9,7 @@ import io.github.enricof64.eri.phone.domain.RecentKind
 import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.phone.domain.T9
 import io.github.enricof64.eri.phone.ui.Paste
+import io.github.enricof64.eri.phone.ui.pairGroup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -50,6 +51,15 @@ class KeypadSpeedTest {
             DialPlan.plan("112", CallChannel.WHATSAPP, isEmergency = true, canCall = true, installed = emptySet(), defaultDialer = true, simId = "a"))
         assertEquals(DialAction.Cellular("0639980001", false, simId = "b"),
             DialPlan.plan("0639980001", CallChannel.CELLULAR, false, true, emptySet(), simId = "b"))
+    }
+
+    // DESIGN.md §3: "55 50 12 34 56" — pairs from the left, display-only (never fed back into dialling).
+    @Test fun pairGroupsDigitsFromTheLeft() {
+        assertEquals("55 50 12 34 56", pairGroup("5550123456"))
+        assertEquals("+15 55 01 00", pairGroup("+15550100"))
+        assertEquals("", pairGroup(""))
+        assertEquals("1", pairGroup("1"))
+        assertEquals("*31#", pairGroup("*31#"))
     }
 
     @Test fun groupsKeepEveryIdForDelete() {

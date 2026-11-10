@@ -65,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -84,6 +85,7 @@ import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.T9
 import io.github.enricof64.eri.phone.domain.T9Hit
+import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
@@ -111,12 +113,13 @@ private class KeyTones(context: Context) {
 }
 
 /**
- * The keypad (One UI's big round keys, ERI's monochrome surfaces). Top: T9
- * suggestions, the number (shrinks as it grows; long press = paste), the Brain's
- * line, the SIM chip and «+ contatto». Bottom, ALWAYS visible like Samsung's:
- * [video, «presto»] [the ERI orb as the call button] [⌫ tap = one digit, long
- * press = all]. Keys size themselves to the height (cover screen and inner
- * screen of a Fold). A key press only appends a character: tone and haptic are
+ * The keypad (DESIGN.md §3: One UI's big round keys, ERI's monochrome surfaces). Top: T9
+ * suggestions, the number (36sp, paired-digit grouping, shrinks as it grows; long press =
+ * paste), the Brain's line, the [DialPill] (matched contact, or the SIM when nothing matches)
+ * and «+ contatto». Bottom, ALWAYS visible like Samsung's: [video, «presto»] [the ERI orb as
+ * the call button] [⌫ tap = one digit, long press = all]. Keys size themselves to the height
+ * (cover screen and inner screen of a Fold; [compact] = the Fold's list pane, DESIGN.md §4:
+ * 68dp keys instead of 76dp). A key press only appends a character: tone and haptic are
  * fire-and-forget, the T9 search runs off the main thread in the ViewModel.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -138,6 +141,8 @@ fun KeypadScreen(
     modifier: Modifier = Modifier,
     /** Long press on 1: voicemail. */
     onVoicemail: () -> Unit = {},
+    /** DESIGN.md §4 (Fold): this screen is the list pane, 68dp keys instead of 76dp. */
+    compact: Boolean = false,
 ) {
     val c = BrainTheme.colors
     val ctx = LocalContext.current
@@ -154,20 +159,29 @@ fun KeypadScreen(
     var menu by remember { mutableStateOf(false) }
     var showHits by rememberSaveable { mutableStateOf(true) }
 
+    // DESIGN.md §3: the best T9 match becomes the pill under the number; the rest (if any)
+    // stay in the collapsible list below it, so a second/third candidate is never lost — only
+    // the one already promoted to the pill is not shown twice.
+    val topHit = hits.firstOrNull()
+    val restHits = hits.drop(1)
+
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // keys: 4 rows + gaps must fit under the number (~100 dp), at least one suggestion row
-        // (~60 dp) and the 92 dp action row
-        val key = ((maxHeight - 160.dp - 92.dp) / 4 - 10.dp).coerceIn(50.dp, 76.dp)
+        // (~60 dp) and the 92 dp action row. DESIGN.md §4: 68dp max in the Fold's list pane.
+        val maxKey = if (compact) 68.dp else 76.dp
+        val key = ((maxHeight - 160.dp - 92.dp) / 4 - 10.dp).coerceIn(50.dp, maxKey)
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             // the number is ALWAYS on top (owner, 09/11: the suggestions used to push it off-screen)
+            // DESIGN.md §3: 36sp, paired digits ("55 50 12 34 56"); shrinks only once it would
+            // otherwise overflow — the pairing itself is display-only, never fed back into `number`.
             val size = when {
-                number.length <= 11 -> 38.sp
+                number.length <= 11 -> 36.sp
                 number.length <= 15 -> 30.sp
                 else -> 24.sp
             }
             Box(Modifier.fillMaxWidth()) {
                 Text(
-                    number.ifEmpty { " " }, style = BrainType.display.copy(fontSize = size, fontWeight = FontWeight.Medium),
+                    pairGroup(number).ifEmpty { " " }, style = BrainType.display.copy(fontSize = size, fontWeight = FontWeight.Medium),
                     color = c.t1, maxLines = 1, overflow = TextOverflow.StartEllipsis, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                         .combinedClickable(onClick = {}, onLongClick = { menu = true }, onLongClickLabel = pasteLabel),
@@ -185,27 +199,35 @@ fun KeypadScreen(
                     Text(brainLine.orEmpty(), style = BrainType.meta, color = c.t2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (SimPicker.showChip(sims)) SimChip(sims, sim, onSim)
-                if (number.isNotEmpty()) {
+            // DESIGN.md §3: one pill — the matched contact (tap = call), or, with nothing typed
+            // (or no match), the active/default outgoing SIM ("FR · auto").
+            if (topHit != null || SimPicker.showChip(sims)) {
+                Box(Modifier.padding(top = 6.dp, bottom = 4.dp)) {
+                    DialPill(sims, sim, onSim, topHit, onCallHit = { h ->
+                        onCall(h.number ?: h.contact.numbers.first(), h.contact.name, null)
+                    })
+                }
+            }
+            if (number.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
                     SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_contact)) { onAddContact(number) }
                     if (hasWhatsApp) SmallChip(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.channel_wa)) {
                         onCall(number, null, CallChannel.WHATSAPP_ASK)
                     }
                 }
             }
-            // suggestions UNDER the number: a compact scrollable list (≈3 rows), collapsible
+            // further matches UNDER the pill: a compact scrollable list (≈3 rows), collapsible
             Column(Modifier.fillMaxWidth().weight(1f)) {
-                if (hits.isNotEmpty()) {
+                if (restHits.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().clip(CircleShape).clickable { showHits = !showHits }.padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(pluralStringResource(R.plurals.t9_matches, hits.size, hits.size), style = BrainType.meta, color = c.t3, modifier = Modifier.weight(1f))
+                        Text(pluralStringResource(R.plurals.t9_matches, restHits.size, restHits.size), style = BrainType.meta, color = c.t3, modifier = Modifier.weight(1f))
                         Icon(if (showHits) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             stringResource(if (showHits) R.string.hide else R.string.show), tint = c.t3, modifier = Modifier.size(18.dp))
                     }
                     if (showHits) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 156.dp)) {
-                        items(hits, key = { it.contact.id }) { h ->
+                        items(restHits, key = { it.contact.id }) { h ->
                             HitRow(h, channelOfHit(h), onClick = { onOpenHit(h) }, onCall = {
                                 onCall(h.number ?: h.contact.numbers.first(), h.contact.name, null)
                             })
@@ -243,6 +265,26 @@ fun KeypadScreen(
     }
 }
 
+/**
+ * Display-only pair grouping of the dialled number (DESIGN.md §3: "55 50 12 34 56", not one
+ * unbroken string). Deliberately the simple literal 2-digit grouping from the left — no
+ * libphonenumber, same philosophy as [io.github.enricof64.eri.shared.calls.PhoneNumbers] — and
+ * purely cosmetic: [number] itself (T9 search, dialling, validation) is never touched.
+ */
+internal fun pairGroup(number: String): String {
+    if (number.isEmpty()) return number
+    val sb = StringBuilder()
+    var digits = 0
+    for (ch in number) {
+        if (ch.isDigit()) {
+            if (digits > 0 && digits % 2 == 0) sb.append(' ')
+            sb.append(ch)
+            digits++
+        } else sb.append(ch)
+    }
+    return sb.toString()
+}
+
 /** A number from the clipboard: digits, +, *, # and nothing else (a pasted «Tel: 06 …» works). */
 object Paste {
     fun clean(raw: String?): String? {
@@ -260,17 +302,40 @@ object Paste {
     }
 }
 
+/**
+ * DESIGN.md §3's one pill, two faces: a T9 match (colour dot + name + number; tap calls them,
+ * long press still reaches the SIM picker so an override chosen earlier keeps applying — SIM
+ * selection itself is untouched, only its chip moved here), or, with nothing to match, the
+ * active/default outgoing SIM exactly as [SimPicker.chipLabel] already renders it ("FR · auto")
+ * — the same source the pre-restyle chip used, not reinvented.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SimChip(sims: List<SimUi>, sim: String?, onSim: (String?) -> Unit) {
+private fun DialPill(sims: List<SimUi>, sim: String?, onSim: (String?) -> Unit, topHit: T9Hit?, onCallHit: (T9Hit) -> Unit) {
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(false) }
     Box {
-        Row(
-            Modifier.height(30.dp).clip(CircleShape).background(c.s2).clickable { open = true }.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(Icons.Rounded.SimCard, null, tint = c.t2, modifier = Modifier.size(15.dp))
-            Text(SimPicker.chipLabel(sims, sim) ?: stringResource(R.string.sim_default), style = BrainType.label, color = c.t1)
+        if (topHit != null) {
+            val name = topHit.contact.name
+            val number = topHit.number ?: topHit.contact.numbers.first()
+            Row(
+                Modifier.height(40.dp).clip(CircleShape).background(c.s2)
+                    .combinedClickable(role = Role.Button, onClick = { onCallHit(topHit) }, onLongClick = { open = true })
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DataDot(contactColor(name, c))
+                Text(name, style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
+                Text(number, style = BrainType.mono, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else {
+            Row(
+                Modifier.height(40.dp).clip(CircleShape).background(c.s2).clickable { open = true }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Rounded.SimCard, null, tint = c.t2, modifier = Modifier.size(15.dp))
+                Text(SimPicker.chipLabel(sims, sim) ?: stringResource(R.string.sim_default), style = BrainType.label, color = c.t1)
+            }
         }
         // the picker: auto, each SIM; one that cannot call now is greyed with its reason (§189.25)
         DropdownMenu(open, { open = false }) {
@@ -301,7 +366,7 @@ private fun SmallChip(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DialKey(k: Char, onClick: () -> Unit, onLongClick: (() -> Unit)?, size: Dp = 78.dp) {
+private fun DialKey(k: Char, onClick: () -> Unit, onLongClick: (() -> Unit)?, size: Dp = 76.dp) {
     val c = BrainTheme.colors
     val letters = when (k) {
         '0' -> "+"
@@ -315,8 +380,9 @@ private fun DialKey(k: Char, onClick: () -> Unit, onLongClick: (() -> Unit)?, si
     val squeeze by animateFloatAsState(if (pressed && !reduce) 0.9f else 1f, spring(dampingRatio = 0.5f, stiffness = 1_200f), label = "keyPress")
     val glow by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 40 else 260), label = "keyGlow")
     Column(
+        // DESIGN.md §3: s2 surface (not s1 — this key is a control, not a card)
         Modifier.size(size).graphicsLayer { scaleX = squeeze; scaleY = squeeze }.clip(CircleShape)
-            .background(Brush.radialGradient(listOf(lerp(c.s1, c.lilac.copy(alpha = 0.55f), glow), c.s1)))
+            .background(Brush.radialGradient(listOf(lerp(c.s2, c.lilac.copy(alpha = 0.55f), glow), c.s2)))
             .combinedClickable(interactionSource = press, indication = ripple(color = c.lilac), role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = k.toString() },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -337,13 +403,15 @@ private fun SideButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
             .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = if (enabled) c.t2 else c.t3.copy(alpha = 0.4f), modifier = Modifier.size(26.dp)) }
+        // DESIGN.md §3: 30% opacity when there is nothing to act on, full otherwise
+    ) { Icon(icon, null, tint = c.t2.copy(alpha = if (enabled) 1f else 0.3f), modifier = Modifier.size(26.dp)) }
 }
 
-/** The call button: ERI's orb, alive, with a handset on top. */
+/** The call button (DESIGN.md §3): ERI's orb, alive, repurposed with a WHITE handset on top for
+ * contrast against the orb's own colours — not a button merely tinted in the orb's palette. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun OrbCallButton(label: String, enabled: Boolean, size: Dp = 84.dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun OrbCallButton(label: String, enabled: Boolean, size: Dp = 76.dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     // the orb GROWS into the call button when there is a number to call
     val scale by animateFloatAsState(if (enabled) 1f else 0.82f, Motion.soft(), label = "orbCall")
     val press = remember { MutableInteractionSource() }
@@ -358,7 +426,7 @@ fun OrbCallButton(label: String, enabled: Boolean, size: Dp = 84.dp, onLongClick
         contentAlignment = Alignment.Center,
     ) {
         EriOrb(size = size, mode = if (enabled) OrbMode.SPEAKING else OrbMode.IDLE, style = OrbStyle.ComposerButton)
-        Icon(Icons.Rounded.Call, null, tint = BrainTheme.colors.bg.copy(alpha = if (enabled) 0.92f else 0.55f), modifier = Modifier.size(32.dp))
+        Icon(Icons.Rounded.Call, null, tint = Color.White.copy(alpha = if (enabled) 0.92f else 0.55f), modifier = Modifier.size(32.dp))
     }
 }
 
