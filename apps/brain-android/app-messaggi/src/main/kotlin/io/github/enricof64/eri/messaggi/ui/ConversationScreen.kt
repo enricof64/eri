@@ -1,15 +1,20 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -19,20 +24,26 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -45,24 +56,44 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.messaggi.data.AvatarLoader
+import io.github.enricof64.eri.messaggi.data.FileOpening
 import io.github.enricof64.eri.messaggi.data.FullImageLoader
 import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.LocationFetcher
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
 import io.github.enricof64.eri.messaggi.data.VoiceRecorder
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import io.github.enricof64.eri.messaggi.domain.ComposerChannel
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.MessagingApp
+import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -75,18 +106,15 @@ import kotlinx.coroutines.launch
  * the edge of the window (clock skew, a slow tap), surfaced as the normal [onEdit] error. */
 private const val EDIT_MAX_AGE_MILLIS = 15 * 60 * 1000L
 
-/**
- * One conversation: history (oldest first), a «load older» trigger when the
- * list is scrolled to the top, and a composer that sends plain text. New
- * messages arrive on their own from the sync loop (ERI Messaggi's single
- * source of truth — see MatrixSyncEngine).
+/** One conversation: header, ERI summary card, history (oldest first) with day separators, and a
+ * composer that can send text, images/video, voice notes, locations, a generic file/PDF
+ * attachment and a camera shot (restyle stage 3, DESIGN.md §3 "Chat" + Part B). New messages
+ * arrive on their own from the sync loop (ERI Messaggi's single source of truth — see
+ * MatrixSyncEngine).
  *
  * [ChatMessage.mine] drives which side a bubble sits on — for DISPLAY only, see [ChatMessage]'s
  * own doc: editability ([editable]/[myUserId] below) deliberately does NOT reuse it, since a
- * ghost-attributed message must never become editable just because it is shown on the right. A
- * day separator is inserted between any two
- * consecutive messages on different calendar days; a group chat (more than one non-mine sender
- * seen in [messages]) also colours each sender's name consistently (P3 punch list point 6).
+ * ghost-attributed message must never become editable just because it is shown on the right.
  *
  * The list is laid out with `reverseLayout = true` (newest item at index 0, drawn at the
  * bottom) — the standard chat-UI layout, and not just a style choice: a normal top-to-bottom
@@ -112,14 +140,21 @@ fun ConversationScreen(
     /** Whether this ROOM supports editing at all (P3 feedback point 4: WhatsApp only, never
      * SMS/RCS) — combined per-message with [myUserId] and [EDIT_MAX_AGE_MILLIS] below. */
     editable: Boolean,
-    /** Whether the "Posizione" composer button sends for real (P1 point 6: WhatsApp only).
+    /** Whether the "Posizione" composer entry sends for real (P1 point 6: WhatsApp only).
      * Verified live, 2026-11-09, in each bridge's own advertised `com.beeper.room_features`:
      * mautrix-whatsapp declares `location_message: 2` (full support); mautrix-gmessages
-     * (SMS/RCS) declares none at all. On a room where this is `false` the button still shows
+     * (SMS/RCS) declares none at all. On a room where this is `false` the entry still shows
      * [R.string.location_unsupported] instead of silently sending an event that would just sit
      * in the room with nothing ever delivered to the other side — see
      * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.sendLocation]'s doc. */
     locationSupported: Boolean,
+    /** Whether a generic `m.file`/PDF attachment (restyle stage 3, Part B) sends for real. Only
+     * mautrix-whatsapp's own advertised capabilities were checked for voice/location this round
+     * (2026-11-09) — `m.file` itself was NOT separately re-verified live, so this stays gated the
+     * same honest way [locationSupported] already is (WhatsApp rooms only) rather than guessed
+     * open for SMS/RCS. Tapping "Documento" on an unsupported room shows
+     * [R.string.file_unsupported] instead of silently sending nothing. */
+    fileSupported: Boolean = false,
     uploadingMedia: Boolean,
     onBack: () -> Unit,
     onSend: (String) -> Unit,
@@ -127,8 +162,12 @@ fun ConversationScreen(
     onEdit: (eventId: String, newBody: String) -> Unit,
     onSendImage: (PickedMedia) -> Unit,
     onSendVideo: (PickedMedia) -> Unit,
-    onSendAudio: (file: java.io.File, durationMillis: Long) -> Unit,
+    onSendAudio: (file: File, durationMillis: Long) -> Unit,
     onSendLocation: (latitude: Double, longitude: Double) -> Unit,
+    /** Restyle stage 3, Part B point 1: a generic file/PDF attachment, picked via
+     * `ActivityResultContracts.OpenDocument()`. A no-op default so [fileSupported] staying
+     * `false` (every call site this round except a real WhatsApp room) never needs to pass one. */
+    onSendFile: (PickedMedia) -> Unit = {},
     maxUploadSizeBytes: suspend () -> Long,
     imageThumbnails: ImageThumbnailLoader,
     fullImages: FullImageLoader,
@@ -139,6 +178,53 @@ fun ConversationScreen(
     /** Obj 2's "no Matrix room yet" screen (`PendingComposeHost`) uses this for a persistent "in
      * attesa" line under the title — `null` on every ordinary, already-synced room. */
     banner: String? = null,
+    // ── restyle stage 3, DESIGN.md §3 "Chat" header (defaults: PendingComposeHost's "no room
+    // yet" screen, which has no avatar/badge/account to show — a plain back+title, same as
+    // before this restyle). ──
+    avatarMxc: String? = null,
+    contactPhoneCandidate: String? = null,
+    avatars: AvatarLoader? = null,
+    headerBadge: MessagingApp? = null,
+    /** Precomputed "WA FR · +33 6 39 98 xx xx"-style line (short chip label + full number, see
+     * [MessagingAppPresentation.shortChipLabel]) — computed by the caller ([ConversationHost]),
+     * which already has the room's [io.github.enricof64.eri.messaggi.domain.ChatCategory] and
+     * [io.github.enricof64.eri.messaggi.domain.ChatRoom.contactPhoneCandidate] at hand; this
+     * screen stays a dumb display layer. `null` hides the line entirely. */
+    headerSubtitle: String? = null,
+    /** DESIGN.md §3: a call button next to the header orb. ERI Messaggi has no calling feature of
+     * its own (it is a messaging bridge, not a dialer — `app-phone` is the calling app in this
+     * family) — wired as a no-op/TODO this round, same pattern as [onEriSummaryTap]. */
+    onCallClick: () -> Unit = {},
+    /** DESIGN.md §3: the header orb — "ERI on this chat". No-op/TODO this round, same pattern as
+     * [ChatListScreen]'s own header orb. */
+    onEriSummaryTap: () -> Unit = {},
+    // ── restyle stage 3 composer "INVIA CON" row (DESIGN.md §3) ──
+    /** The room's own account chip label (e.g. "WA FR", "SMS/RCS") — `null` hides the whole row.
+     * A Matrix room already fixes which bridge/account a message goes through (see
+     * [ComposerChannel]'s own doc: that type is for picking a BRAND NEW room's account, not an
+     * existing one's), so unlike "Nuovo messaggio" this is not a real choice among several
+     * bridge logins — it is shown for the same "which account am I sending from" visibility
+     * DESIGN.md asks for, selected by default and (for a WhatsApp room) the only chip at all. */
+    roomChannelLabel: String? = null,
+    roomChannelBadge: MessagingApp? = null,
+    /** The ONE real alternative available inside an already-open room (restyle stage 3, Part B
+     * wiring of an existing Obj 2 capability): bypass the bridge and send a plain SMS straight
+     * through a specific SIM, exactly like the composer's own "SMS IT (solo SMS)" chip — `null`
+     * on a WhatsApp room, or an SMS/RCS room with no Italian SIM active (see `NativeSmsSims`). */
+    nativeSmsChannel: ComposerChannel.NativeSms? = null,
+    selectedSendChannelId: String? = null,
+    onSelectSendChannel: (String) -> Unit = {},
+    onSendNative: (ComposerChannel.NativeSms, String) -> Unit = { _, _ -> },
+    // ── restyle stage 3, Part B: attachments gate (PendingComposeHost's native-SMS-only lane
+    // carries plain text and nothing else, same honest limit it already had before this round;
+    // see ConversationHost/PendingComposeHost's own call sites). ──
+    attachmentsEnabled: Boolean = true,
+    /** Restyle stage 3: the ERI summary card (DESIGN.md §3) is shown "when there are unread
+     * messages or long messages" — [initialUnreadCount] must be captured by the caller BEFORE
+     * [ConversationViewModel.init]'s own `markRead` call zeroes the room's live unread count (see
+     * `ConversationHost`'s own `remember(room.roomId)` snapshot), or this would never show at all:
+     * by the time this screen's first frame renders, the room is already marked read. */
+    initialUnreadCount: Int = 0,
 ) {
     val c = BrainTheme.colors
     val context = LocalContext.current
@@ -156,20 +242,24 @@ fun ConversationScreen(
     val mediaPickFailedMessage = stringResource(R.string.media_pick_failed)
     val locationUnsupportedMessage = stringResource(R.string.location_unsupported)
     val locationFailedMessage = stringResource(R.string.location_failed)
+    val fileUnsupportedMessage = stringResource(R.string.file_unsupported)
+    val fileOpenFailedMessage = stringResource(R.string.file_open_failed)
     val recordingTooShortMessage = stringResource(R.string.recording_too_short)
     val mediaTooLargeTemplate = stringResource(R.string.media_too_large)
     val micPermissionDeniedMessage = stringResource(R.string.mic_permission_denied)
     val locationPermissionDeniedMessage = stringResource(R.string.location_permission_denied)
+    val transcribeUnavailableMessage = stringResource(R.string.transcribe_unavailable)
     val audioController = remember { AudioPlaybackController(scope, context.applicationContext) }
     DisposableEffect(Unit) { onDispose { audioController.release() } }
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
-    // A bridge/system notice (see msgtype == "m.notice" below) is never rendered as a named
-    // bubble, but its sender would still inflate this count if it were included — excluded so a
-    // stray notice never misclassifies a real 1:1 DM as a group.
-    val isGroup = remember(messages) { messages.filter { it.msgtype != "m.notice" }.mapTo(mutableSetOf()) { it.sender }.size > 2 }
+    // DESIGN.md §3's own explicit bug report: "today 'Edo' appears above every message" — fixed
+    // by [isGroupConversation] below, which this used to get wrong too (counting ALL distinct
+    // senders, including Enrico's own account/ghost, misclassified a real 1:1 — see that
+    // function's own doc).
+    val isGroup = remember(messages) { isGroupConversation(messages) }
     val timelineItems = remember(messages) { buildTimelineItems(messages) }
     // Newest-first, to match `reverseLayout = true` below (a plain `List.asReversed()` view, not
     // a copy — cheap even for a long history).
@@ -215,45 +305,65 @@ fun ConversationScreen(
     }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = c.t1)
-            }
-            Text(
-                title, style = MaterialTheme.typography.titleMedium, color = c.t1,
-                modifier = Modifier.padding(start = 4.dp)
-                    .clickable(enabled = onTitleClick != null) { onTitleClick?.invoke() },
-            )
-        }
+        ChatHeader(
+            title = title, subtitle = headerSubtitle, avatarMxc = avatarMxc, contactPhoneCandidate = contactPhoneCandidate,
+            avatars = avatars, badge = headerBadge, onBack = onBack, onTitleClick = onTitleClick,
+            onCallClick = onCallClick, onEriSummaryTap = onEriSummaryTap,
+        )
         if (banner != null) {
             Text(
                 banner, color = c.t3, style = BrainType.meta,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             )
         }
+        // DESIGN.md §3 "ERI summary": shown when there are unread messages or long messages — a
+        // placeholder/local heuristic for this UI-only sub-feature (same precedent as
+        // [ChatListScreen]'s own card): no LLM/API call happens on this screen, the real
+        // AI-generated summary is a brain-assist feature, out of scope here.
+        val showEriCard = remember(messages, initialUnreadCount) {
+            initialUnreadCount > 0 || messages.takeLast(ERI_CARD_LOOKBACK).any { it.msgtype == "m.text" && it.body.length > ERI_CARD_LONG_MESSAGE_CHARS }
+        }
+        if (showEriCard) {
+            ChatEriSummaryCard(
+                unreadCount = initialUnreadCount, onClick = onEriSummaryTap,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
 
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(), state = listState, reverseLayout = true,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
-        ) {
-            items(reversedTimelineItems, key = { it.key }) { item ->
-                when (item) {
-                    is TimelineItem.DaySeparator -> DaySeparatorLine(item.label)
-                    is TimelineItem.Message -> {
-                        val msg = item.message
-                        val canEdit = editable && myUserId != null && msg.sender == myUserId &&
-                            msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
-                        MessageBubble(
-                            msg, showSenderColor = isGroup, canEdit = canEdit, onStartEdit = {
-                                editingMessage = msg
-                                draft = msg.body
-                            },
-                            imageThumbnails = imageThumbnails, mediaFiles = mediaFiles, audioController = audioController,
-                            onOpenImage = { viewerMxcUrl = it }, onOpenVideo = { playerMxcUrl = it },
-                        )
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // DESIGN.md §3 "Bubbles: max width 80%" — computed ONCE here (not per bubble/item):
+            // every [MessageBubble] below reads this same value, see that function's own doc.
+            val bubbleMaxWidth = maxWidth * 0.8f
+            LazyColumn(
+                Modifier.fillMaxSize(), state = listState, reverseLayout = true,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
+            ) {
+                items(reversedTimelineItems, key = { it.key }) { item ->
+                    when (item) {
+                        is TimelineItem.DaySeparator -> DaySeparatorLine(item.label)
+                        is TimelineItem.Message -> {
+                            val msg = item.message
+                            val canEdit = editable && myUserId != null && msg.sender == myUserId &&
+                                msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
+                            MessageBubble(
+                                msg, showSenderName = isGroup, maxWidth = bubbleMaxWidth, canEdit = canEdit, onStartEdit = {
+                                    editingMessage = msg
+                                    draft = msg.body
+                                },
+                                imageThumbnails = imageThumbnails, mediaFiles = mediaFiles, audioController = audioController,
+                                onOpenImage = { viewerMxcUrl = it }, onOpenVideo = { playerMxcUrl = it },
+                                onOpenFile = { file, filename, mimeType ->
+                                    val intent = FileOpening.openFileIntent(context, file, filename, mimeType)
+                                    if (intent == null) {
+                                        mediaError = fileOpenFailedMessage
+                                    } else {
+                                        runCatching { context.startActivity(intent) }.onFailure { mediaError = fileOpenFailedMessage }
+                                    }
+                                },
+                                onFileOpenFailed = { mediaError = fileOpenFailedMessage },
+                                onTranscribeUnavailable = { mediaError = transcribeUnavailableMessage },
+                            )
+                        }
                     }
                 }
             }
@@ -299,6 +409,55 @@ fun ConversationScreen(
             }
         }
 
+        // Restyle stage 3, Part B point 1: a generic file/PDF attachment. `OpenDocument` (not
+        // `GetContent`) is the modern picker that grants a real, revocable read URI without any
+        // storage permission — same "no extra permission" posture as `PickVisualMedia` already
+        // has for images/video (see MediaPicking.kt's own doc).
+        val pickDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val max = maxUploadSizeBytes()
+                when (val outcome = readPickedFile(context, uri, max)) {
+                    is PickOutcome.Ready -> { mediaError = null; onSendFile(outcome.media) }
+                    is PickOutcome.TooLarge -> mediaError = tooLargeMessage(mediaTooLargeTemplate, outcome.maxBytes)
+                    PickOutcome.Failed -> mediaError = mediaPickFailedMessage
+                }
+            }
+        }
+
+        // Restyle stage 3, Part B point 4: in-the-moment camera capture, sent exactly like a
+        // picked gallery image (same `readPickedImage` downstream path, just fed the camera's own
+        // output Uri instead of a picker result). The temp file's path (not the `File`/`Uri`
+        // themselves — neither survives process death cleanly) is kept in `rememberSaveable`:
+        // the system camera app routinely kills this process while it is in the foreground, and
+        // without this the capture result would arrive with nothing left to read it into.
+        var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
+        val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+            val path = pendingCameraPath
+            pendingCameraPath = null
+            val file = path?.let { File(it) }
+            if (success && file != null && file.length() > 0L) {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                scope.launch {
+                    val max = maxUploadSizeBytes()
+                    when (val outcome = readPickedImage(context, uri, max)) {
+                        is PickOutcome.Ready -> { mediaError = null; onSendImage(outcome.media) }
+                        is PickOutcome.TooLarge -> mediaError = tooLargeMessage(mediaTooLargeTemplate, outcome.maxBytes)
+                        PickOutcome.Failed -> mediaError = mediaPickFailedMessage
+                    }
+                    file.delete()
+                }
+            } else {
+                file?.delete()
+            }
+        }
+        fun launchCamera() {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "capture-${System.currentTimeMillis()}.jpg")
+            pendingCameraPath = file.absolutePath
+            takePicture.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
+        }
+
         val recorder = remember { VoiceRecorder(context, context.cacheDir) }
         var isRecording by remember { mutableStateOf(false) }
         val requestRecordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -325,39 +484,92 @@ fun ConversationScreen(
         }
 
         val busy = sending || uploadingMedia || isRecording
+
+        if (roomChannelLabel != null) {
+            SendWithRow(
+                roomLabel = roomChannelLabel, roomBadge = roomChannelBadge, nativeSms = nativeSmsChannel,
+                selectedId = selectedSendChannelId, onSelect = onSelectSendChannel,
+            )
+        }
+
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            IconButton(
-                onClick = { pickVisualMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
-                enabled = !busy,
-            ) {
-                Icon(Icons.Rounded.AttachFile, contentDescription = stringResource(R.string.attach_media), tint = c.t2)
-            }
-            IconButton(
-                onClick = {
-                    if (locationSupported) {
-                        requestLocationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-                    } else {
-                        mediaError = locationUnsupportedMessage
+            if (attachmentsEnabled) {
+                var attachMenuOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { attachMenuOpen = true }, enabled = !busy) {
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.attach_media), tint = c.t2)
                     }
-                },
-                enabled = !busy && !requestingLocation,
-            ) {
-                if (requestingLocation) {
-                    CircularProgressIndicator(color = c.t2, modifier = Modifier.size(18.dp))
-                } else {
-                    Icon(Icons.Rounded.LocationOn, contentDescription = stringResource(R.string.send_location), tint = c.t2)
+                    DropdownMenu(expanded = attachMenuOpen, onDismissRequest = { attachMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.attach_photo_video)) },
+                            leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null) },
+                            onClick = {
+                                attachMenuOpen = false
+                                pickVisualMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.attach_camera)) },
+                            leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
+                            onClick = { attachMenuOpen = false; launchCamera() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.attach_document)) },
+                            leadingIcon = { Icon(Icons.Rounded.InsertDriveFile, contentDescription = null) },
+                            onClick = {
+                                attachMenuOpen = false
+                                if (fileSupported) pickDocument.launch(arrayOf("*/*")) else mediaError = fileUnsupportedMessage
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.send_location)) },
+                            leadingIcon = {
+                                if (requestingLocation) CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                                else Icon(Icons.Rounded.LocationOn, contentDescription = null)
+                            },
+                            onClick = {
+                                attachMenuOpen = false
+                                if (locationSupported) {
+                                    requestLocationPermission.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+                                } else {
+                                    mediaError = locationUnsupportedMessage
+                                }
+                            },
+                        )
+                    }
                 }
             }
-            OutlinedTextField(
-                value = draft, onValueChange = { draft = it },
-                placeholder = { Text(stringResource(R.string.message_hint)) },
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-            )
+
+            // DESIGN.md §3 "a 46dp pill text field with a camera icon inside it" — plain
+            // `OutlinedTextField` cannot go below Material3's own 56dp minimum height, so this is
+            // a `BasicTextField` in a hand-drawn pill instead (same reason the rest of this
+            // family's denser inputs already do this).
+            Box(
+                Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(c.s2)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(onClick = { launchCamera() }, enabled = !busy && attachmentsEnabled, modifier = Modifier.size(22.dp)) {
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.attach_camera), tint = c.t3)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        if (draft.isEmpty()) Text(stringResource(R.string.message_hint), color = c.t3, style = BrainType.body)
+                        BasicTextField(
+                            value = draft, onValueChange = { draft = it },
+                            textStyle = BrainType.body.copy(color = c.t1),
+                            cursorBrush = SolidColor(c.aqua),
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 4,
+                        )
+                    }
+                }
+            }
+
             if (draft.isBlank()) {
                 IconButton(
                     onClick = {
@@ -370,11 +582,12 @@ fun ConversationScreen(
                         }
                     },
                     enabled = !sending && !uploadingMedia,
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(c.t1),
                 ) {
                     if (isRecording) {
                         Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.recording_stop), tint = c.rose)
                     } else {
-                        Icon(Icons.Rounded.Mic, contentDescription = stringResource(R.string.recording_start), tint = c.t2)
+                        Icon(Icons.Rounded.Mic, contentDescription = stringResource(R.string.recording_start), tint = c.bg)
                     }
                 }
             } else {
@@ -382,13 +595,19 @@ fun ConversationScreen(
                     onClick = {
                         if (draft.isBlank() || sending) return@IconButton
                         val editing = editingMessage
-                        if (editing != null) onEdit(editing.eventId, draft) else onSend(draft)
+                        val nativeChannel = nativeSmsChannel
+                        when {
+                            editing != null -> onEdit(editing.eventId, draft)
+                            nativeChannel != null && selectedSendChannelId == nativeChannel.id -> onSendNative(nativeChannel, draft)
+                            else -> onSend(draft)
+                        }
                         editingMessage = null
                         draft = ""
                     },
                     enabled = draft.isNotBlank() && !sending,
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(c.t1),
                 ) {
-                    Icon(Icons.Rounded.Send, contentDescription = stringResource(R.string.send), tint = c.aqua)
+                    Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
                 }
             }
         }
@@ -398,37 +617,186 @@ fun ConversationScreen(
     playerMxcUrl?.let { url -> VideoPlayerDialog(url, mediaFiles, onDismiss = { playerMxcUrl = null }) }
 }
 
-/** Synapse's own upload cap in a human-readable form (P1 point 4: "non bloccare l'UI su file
- * enormi" — this is the message Enrico sees when a picked file is rejected before it is even
- * read, not after a slow failed upload). [template] is [R.string.media_too_large] already
- * resolved via `stringResource` by the caller — see the doc on why this never calls
- * `context.getString` itself. */
+/** DESIGN.md §3 "ERI summary" lookback window and length threshold — a short recent slice, never
+ * the whole history (a conversation can have thousands of messages; re-scanning all of them on
+ * every recomposition for a placeholder heuristic would be pure waste). */
+private const val ERI_CARD_LOOKBACK = 20
+private const val ERI_CARD_LONG_MESSAGE_CHARS = 280
+
+/** No inline media rendering (SPEC for this phase) — a photo/video/voice/file message shows a
+ * short labelled placeholder instead of an empty-looking bubble or a raw filename, used only when
+ * [ChatMessage.mediaUrl] itself is missing (see [mediaPreviewText]'s own doc). */
 private fun tooLargeMessage(template: String, maxBytes: Long): String {
     val maxMb = maxBytes / (1024 * 1024)
     return String.format(java.util.Locale.getDefault(), template, maxMb)
 }
 
+/** DESIGN.md §3 "Header": back, 38dp avatar+badge, name 16sp/600 with the mono subtitle under it,
+ * a call button (no-op, see [ConversationScreen]'s own doc), then the 32dp ERI orb. */
+@Composable
+private fun ChatHeader(
+    title: String,
+    subtitle: String?,
+    avatarMxc: String?,
+    contactPhoneCandidate: String?,
+    avatars: AvatarLoader?,
+    badge: MessagingApp?,
+    onBack: () -> Unit,
+    onTitleClick: (() -> Unit)?,
+    onCallClick: () -> Unit,
+    onEriSummaryTap: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    val eriSummaryCd = stringResource(R.string.eri_summary_cd)
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = c.t1)
+        }
+        if (avatars != null) {
+            ChatAvatar(title, avatarMxc, contactPhoneCandidate, avatars, size = 38.dp, app = badge, badgeBorderColor = c.bg)
+            Spacer(modifier = Modifier.size(10.dp))
+        }
+        Column(
+            Modifier.weight(1f).clickable(enabled = onTitleClick != null) { onTitleClick?.invoke() },
+        ) {
+            Text(
+                title, style = BrainType.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = c.t1,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle, style = BrainType.mono.copy(fontSize = 10.5.sp), color = c.t3,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        IconButton(onClick = onCallClick) {
+            Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call_cd), tint = c.t1)
+        }
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onEriSummaryTap)
+                .semantics { contentDescription = eriSummaryCd },
+            contentAlignment = Alignment.Center,
+        ) { EriOrb(size = 32.dp, style = OrbStyle.TopBar) }
+    }
+}
+
+/** DESIGN.md §3 "ERI summary": lilac 8% over `s1`, lilac 22% border, same pattern as [ChatListScreen]'s
+ * own ERI card — a placeholder/local-heuristic line, no LLM/API call (see [ConversationScreen]'s
+ * own doc on [initialUnreadCount]). */
+@Composable
+private fun ChatEriSummaryCard(unreadCount: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    val text = if (unreadCount > 0) {
+        androidx.compose.ui.res.pluralStringResource(R.plurals.eri_chat_summary_unread, unreadCount, unreadCount)
+    } else {
+        stringResource(R.string.eri_chat_summary_long)
+    }
+    Row(
+        modifier.fillMaxWidth().clip(shape)
+            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
+            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
+        Text(text, style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+/** DESIGN.md §3 composer "INVIA CON" row: one chip per account genuinely available for sending in
+ * THIS room right now — the room's own account (always shown, always the default) plus, only on
+ * an SMS/RCS room with an Italian SIM active, the native-SMS bypass alternative (see
+ * [ConversationScreen]'s own doc on [ComposerChannel.NativeSms] for why this is the one real
+ * choice an already-open room can offer, unlike "Nuovo messaggio"'s full channel picker). */
+@Composable
+private fun SendWithRow(
+    roomLabel: String,
+    roomBadge: MessagingApp?,
+    nativeSms: ComposerChannel.NativeSms?,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(R.string.composer_send_with_label), color = c.t3, style = BrainType.meta)
+        SendWithChip(roomLabel, roomBadge, selected = selectedId == null || selectedId == ROOM_CHANNEL_ID) { onSelect(ROOM_CHANNEL_ID) }
+        if (nativeSms != null) {
+            SendWithChip(nativeSms.label, app = null, selected = selectedId == nativeSms.id) { onSelect(nativeSms.id) }
+        }
+    }
+}
+
+/** Stable id for "this room's own channel" selection — never persisted across rooms (see
+ * [io.github.enricof64.eri.messaggi.data.ComposerPrefs.channelIdFor]'s doc: it is keyed by
+ * roomId, this constant is only ever compared within one already-selected room). */
+internal const val ROOM_CHANNEL_ID = "this-room"
+
+@Composable
+private fun SendWithChip(label: String, app: MessagingApp?, selected: Boolean, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val bg = if (selected) c.t1 else Color.Transparent
+    val fg = if (selected) c.bg else c.t2
+    Row(
+        Modifier.clip(CircleShape).background(bg)
+            .border(BorderStroke(1.dp, if (selected) c.t1 else c.line2), CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (app != null) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(app.color), contentAlignment = Alignment.Center) {
+                Icon(app.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
+            }
+        }
+        Text(label, style = BrainType.label, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
-    msg: ChatMessage, showSenderColor: Boolean, canEdit: Boolean, onStartEdit: () -> Unit,
+    msg: ChatMessage, showSenderName: Boolean, maxWidth: Dp, canEdit: Boolean, onStartEdit: () -> Unit,
     imageThumbnails: ImageThumbnailLoader, mediaFiles: MediaFileCache, audioController: AudioPlaybackController,
     onOpenImage: (String) -> Unit, onOpenVideo: (String) -> Unit,
+    onOpenFile: (file: File, filename: String, mimeType: String?) -> Unit, onFileOpenFailed: () -> Unit,
+    onTranscribeUnavailable: () -> Unit,
 ) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
         return
     }
     val c = BrainTheme.colors
-    val bg = if (msg.mine) c.aquaContainer else c.s2
+    // DESIGN.md §3 "Bubbles": received = `s1` bg, radius 20/20/20/6 (tail bottom-left); sent =
+    // `t1` bg with `bg`-colour text, radius 20/20/6/20 (tail bottom-right).
+    val bg = if (msg.mine) c.t1 else c.s1
+    val fg = if (msg.mine) c.bg else c.t1
+    val shape = if (msg.mine) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp)
+    } else {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
+    }
     val align = if (msg.mine) Alignment.End else Alignment.Start
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalAlignment = align) {
-        if (!msg.mine) {
-            val nameColor = if (showSenderColor) senderColor(msg.sender) else c.t3
-            Text(msg.senderName, style = BrainType.meta, color = nameColor, modifier = Modifier.padding(bottom = 2.dp, start = 4.dp))
+        // DESIGN.md §3's own explicit bug fix: a sender name is shown ONLY in a real group chat
+        // with more than one non-mine sender — never in a 1:1, however many MXIDs a ghost/own-
+        // account quirk happens to add to the room (see [isGroupConversation]'s own doc).
+        if (!msg.mine && showSenderName) {
+            Text(msg.senderName, style = BrainType.meta, color = senderColor(msg.sender), modifier = Modifier.padding(bottom = 2.dp, start = 4.dp))
         }
         Box(
-            Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(16.dp)).background(bg)
+            Modifier.widthIn(max = maxWidth).clip(shape).background(bg)
                 // Long-press to edit (P3 feedback point 4) — only ever wired live when [canEdit];
                 // `combinedClickable` still needs an `onClick` even when there is nothing to do
                 // with a plain tap on a bubble.
@@ -437,17 +805,25 @@ private fun MessageBubble(
         ) {
             Column {
                 when (msg.msgtype) {
-                    "m.image" -> ImageBubble(msg, imageThumbnails, onOpen = onOpenImage)
-                    "m.video" -> VideoBubble(msg, onOpen = onOpenVideo)
-                    "m.audio" -> AudioBubble(msg, mediaFiles, audioController)
-                    "m.location" -> LocationBubble(msg)
-                    else -> Text(displayBody(msg), color = c.t1, style = BrainType.body)
+                    "m.image" -> Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
+                    "m.video" -> Box(Modifier.padding(4.dp)) { VideoBubble(msg, onOpen = onOpenVideo) }
+                    "m.audio" -> AudioBubble(msg, mediaFiles, audioController, fg, bg, onTranscribeUnavailable)
+                    "m.file" -> FileBubble(msg, mediaFiles, fg, onOpen = onOpenFile, onFailed = onFileOpenFailed)
+                    "m.location" -> LocationBubble(msg, fg)
+                    else -> Text(displayBody(msg), color = fg, style = BrainType.body)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (msg.edited) {
-                        Text(stringResource(R.string.edited_suffix), color = c.t3, style = BrainType.meta)
+                        // DESIGN.md §3: "time inside the bubble, mono 10sp, 60% opacity" — the
+                        // same 60% applies to this suffix, now that both sit directly on the
+                        // bubble's own `bg` (never the screen default `t3`, which disappears on
+                        // a sent `t1` bubble — see this function's own [fg] doc).
+                        Text(stringResource(R.string.edited_suffix), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
                     }
-                    Text(bubbleTimeFormatter.format(Instant.ofEpochMilli(msg.timestampMillis).atZone(ZoneId.systemDefault())), color = c.t3, style = BrainType.meta)
+                    Text(
+                        bubbleTimeFormatter.format(Instant.ofEpochMilli(msg.timestampMillis).atZone(ZoneId.systemDefault())),
+                        color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp),
+                    )
                 }
             }
         }
@@ -464,14 +840,17 @@ private fun NoticeLine(body: String) {
     }
 }
 
-/** "Oggi" / "Ieri" / "lun 3 nov" between two messages on different calendar days (P3 punch list
- * point 6) — there were none at all before, so a long conversation read as one undifferentiated
- * wall of bubbles. */
+/** DESIGN.md §3 "Day separators": a pill on `s2` with mono 10.5sp text, e.g. "MAR 27 OTT" — there
+ * were none at all before P3, and this restyle gives them the pill shape the design doc asks for
+ * (plain centered text before this). */
 @Composable
 private fun DaySeparatorLine(label: String) {
     val c = BrainTheme.colors
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = c.t3, style = BrainType.meta)
+        Text(
+            label.uppercase(), style = BrainType.mono.copy(fontSize = 10.5.sp), color = c.t3,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(c.s2).padding(horizontal = 12.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -520,10 +899,22 @@ private fun dayLabel(day: java.time.LocalDate): String {
     }
 }
 
+/** Whether [messages] belong to a real group chat (DESIGN.md §3's own explicit bug report:
+ * "today 'Edo' appears above every message" in a 1:1). Counts DISTINCT NON-MINE senders only
+ * (`mine`, see [ChatMessage]'s own doc, and a bridge/system `m.notice` is never a "sender" in
+ * this sense either) — the bug this fixes was counting ALL distinct senders including Enrico's
+ * own account/ghost: a 1:1 WhatsApp room with the live own-ghost-attribution quirk (see
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.isOwnGhost]'s doc) can carry THREE
+ * distinct MXIDs — `@enrico`, one of his own ghosts, and the other party — for what is still, to
+ * Enrico, a conversation with exactly one other person. `> 1`, not `> 2`: a true 1:1 has exactly
+ * one non-mine sender; two or more means an actual group. */
+internal fun isGroupConversation(messages: List<ChatMessage>): Boolean =
+    messages.asSequence().filter { !it.mine && it.msgtype != "m.notice" }.map { it.sender }.toSet().size > 1
+
 /** One of 4 accent colours from the palette, picked by a stable hash of the sender's own MXID —
  * same sender, same colour, every time this room is open, with no per-room bookkeeping needed. */
 @Composable
-private fun senderColor(sender: String): androidx.compose.ui.graphics.Color {
+private fun senderColor(sender: String): Color {
     val c = BrainTheme.colors
     val palette = listOf(c.amber, c.lilac, c.aqua, c.rose)
     return palette[(sender.hashCode().and(Int.MAX_VALUE)) % palette.size]
@@ -531,8 +922,9 @@ private fun senderColor(sender: String): androidx.compose.ui.graphics.Color {
 
 private val bubbleTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-/** No inline media rendering yet (SPEC for this phase) — a photo/video/voice/file message shows a
- * short labelled placeholder instead of an empty-looking bubble or a raw filename. */
+/** No inline media rendering for anything [MediaBubbles.kt]'s dedicated bubbles do not already
+ * cover (there is none left after this restyle — every msgtype has a real bubble now) — kept as
+ * the plain-text fallback for a media event with no [ChatMessage.mediaUrl] at all. */
 @Composable
 private fun displayBody(msg: ChatMessage): String = when (msg.msgtype) {
     "m.image" -> stringResource(R.string.media_photo)
@@ -540,4 +932,118 @@ private fun displayBody(msg: ChatMessage): String = when (msg.msgtype) {
     "m.audio" -> stringResource(R.string.media_voice)
     "m.file" -> if (msg.body.isNotBlank()) "📎 ${msg.body}" else stringResource(R.string.media_file)
     else -> msg.body
+}
+
+// ── Previews ─────────────────────────────────────────────────────────────────────────────────
+// No Compose screenshot-test harness in this repo (see the module README): a Preview that
+// compiles cleanly stands in for one. Names/numbers below are fictional placeholders, never real
+// data (see the repo's privacy rules) — same convention as ChatListScreen's own previews.
+
+@Composable
+private fun previewLoaders(): Triple<ImageThumbnailLoader, FullImageLoader, MediaFileCache> {
+    val api = io.github.enricof64.eri.messaggi.data.MatrixApi(io.ktor.client.HttpClient())
+    val session = io.github.enricof64.eri.messaggi.data.MatrixSession(
+        io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage(), io.github.enricof64.eri.shared.profile.InMemorySecretStorage(),
+    )
+    val cacheDir = LocalContext.current.cacheDir
+    return remember { Triple(ImageThumbnailLoader(api, session), FullImageLoader(api, session), MediaFileCache(api, session, cacheDir)) }
+}
+
+@Composable
+private fun previewAvatarLoader(): AvatarLoader {
+    val api = io.github.enricof64.eri.messaggi.data.MatrixApi(io.ktor.client.HttpClient())
+    val session = io.github.enricof64.eri.messaggi.data.MatrixSession(
+        io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage(), io.github.enricof64.eri.shared.profile.InMemorySecretStorage(),
+    )
+    return remember { AvatarLoader(api, session) }
+}
+
+private fun previewMessage(
+    eventId: String, sender: String, senderName: String, body: String, mine: Boolean,
+    minutesAgo: Long, msgtype: String = "m.text", mediaSizeBytes: Long? = null, mediaMimeType: String? = null,
+) = ChatMessage(
+    eventId = eventId, roomId = "!preview:example.org", sender = sender, senderName = senderName, body = body,
+    timestampMillis = System.currentTimeMillis() - minutesAgo * 60_000, mine = mine, msgtype = msgtype,
+    mediaSizeBytes = mediaSizeBytes, mediaMimeType = mediaMimeType,
+)
+
+/** A 1:1 chat (DESIGN.md §3's own bug report): text + image + voice note + file bubbles, both
+ * sides — confirms [isGroupConversation] keeps the sender name HIDDEN here even though the
+ * preview deliberately includes a third "own ghost"-shaped sender (see that function's own doc),
+ * and that a sent `t1` bubble's text/time/file-size stay legible ([MessageBubble]'s `fg`). */
+private val previewOneOnOneMessages = listOf(
+    previewMessage("\$1", "@alice:example.org", "Alice", "Ci vediamo stasera per cena?", mine = false, minutesAgo = 40),
+    previewMessage("\$2", "@enrico:example.org", "Enrico", "Sì, verso le 20!", mine = true, minutesAgo = 38),
+    previewMessage("\$3", "@enrico-ghost-1:example.org", "Enrico", "Porto anche il dolce", mine = true, minutesAgo = 37),
+    previewMessage("\$4", "@alice:example.org", "Alice", "Perfetto 🎉", mine = false, minutesAgo = 20, msgtype = "m.image"),
+    previewMessage("\$5", "@enrico:example.org", "Enrico", "Voice message.ogg", mine = true, minutesAgo = 15, msgtype = "m.audio"),
+    previewMessage("\$6", "@alice:example.org", "Alice", "contratto.pdf", mine = false, minutesAgo = 5, msgtype = "m.file", mediaSizeBytes = 204_800L, mediaMimeType = "application/pdf"),
+)
+
+/** A real group chat — the SAME [isGroupConversation] check, proving the fix is specific to a
+ * true 1:1 and not a blanket "never show names" regression: two distinct non-mine senders here
+ * means the sender name (colour-coded, see [senderColor]) is shown above every received bubble. */
+private val previewGroupMessages = listOf(
+    previewMessage("\$g1", "@alice:example.org", "Alice", "Qualcuno porta le bevande?", mine = false, minutesAgo = 30),
+    previewMessage("\$g2", "@bob:example.org", "Bob", "Ci penso io!", mine = false, minutesAgo = 28),
+    previewMessage("\$g3", "@enrico:example.org", "Enrico", "Grazie Bob 🙏", mine = true, minutesAgo = 27),
+)
+
+@Composable
+private fun ConversationScreenPreviewContent(messages: List<ChatMessage>, title: String) {
+    val (thumbnails, fullImages, mediaFiles) = previewLoaders()
+    ConversationScreen(
+        title = title,
+        messages = messages,
+        sending = false,
+        error = null,
+        myUserId = "@enrico:example.org",
+        editable = true,
+        locationSupported = true,
+        fileSupported = true,
+        uploadingMedia = false,
+        onBack = {},
+        onSend = {},
+        onLoadOlder = {},
+        onEdit = { _, _ -> },
+        onSendImage = {},
+        onSendVideo = {},
+        onSendAudio = { _, _ -> },
+        onSendLocation = { _, _ -> },
+        onSendFile = {},
+        maxUploadSizeBytes = { 50L * 1024 * 1024 },
+        imageThumbnails = thumbnails,
+        fullImages = fullImages,
+        mediaFiles = mediaFiles,
+        onTitleClick = {},
+        avatars = previewAvatarLoader(),
+        headerSubtitle = "WA FR · +33 6 39 98 xx xx",
+        roomChannelLabel = "WA FR",
+        nativeSmsChannel = null,
+        initialUnreadCount = 2,
+    )
+}
+
+@Preview(name = "Chat 1:1 — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, heightDp = 900)
+@Composable
+private fun ConversationScreenOneOnOneDarkPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.DARK) { ConversationScreenPreviewContent(previewOneOnOneMessages, "Alice") }
+}
+
+@Preview(name = "Chat 1:1 — light", showBackground = true, backgroundColor = 0xFFF7F7F5, heightDp = 900)
+@Composable
+private fun ConversationScreenOneOnOneLightPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.LIGHT) { ConversationScreenPreviewContent(previewOneOnOneMessages, "Alice") }
+}
+
+@Preview(name = "Chat gruppo — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, heightDp = 700)
+@Composable
+private fun ConversationScreenGroupDarkPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.DARK) { ConversationScreenPreviewContent(previewGroupMessages, "Cena di sabato") }
+}
+
+@Preview(name = "Chat gruppo — light", showBackground = true, backgroundColor = 0xFFF7F7F5, heightDp = 700)
+@Composable
+private fun ConversationScreenGroupLightPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.LIGHT) { ConversationScreenPreviewContent(previewGroupMessages, "Cena di sabato") }
 }

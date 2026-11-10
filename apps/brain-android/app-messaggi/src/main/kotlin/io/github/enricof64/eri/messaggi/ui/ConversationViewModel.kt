@@ -3,7 +3,11 @@ package io.github.enricof64.eri.messaggi.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.messaggi.MessaggiContainer
+import io.github.enricof64.eri.messaggi.data.NativeSmsSender
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import io.github.enricof64.eri.messaggi.domain.ComposerChannel
+import io.github.enricof64.eri.messaggi.domain.PendingSms
+import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +48,13 @@ class ConversationViewModel(
      * phone-shaped for this room's other party: there is then simply no native-SMS overlay to
      * merge in (Obj 2), same "nothing to guess" rule as everywhere else this candidate is used. */
     private val contactMatchKey: String? = null,
+    /** The room's other party RAW phone candidate (restyle stage 3, Part B wiring of the
+     * composer's "INVIA CON" row inside an already-open room — see [sendNative]'s own doc) —
+     * distinct from [contactMatchKey] (a normalized matching key, not necessarily a dial-able
+     * number): [io.github.enricof64.eri.shared.calls.PhoneNumbers.toE164] is applied to THIS at
+     * send time, the same way [PendingComposeViewModel.send] already does for the "no room yet"
+     * lane. `null` whenever [contactMatchKey] is (same "nothing to guess" source). */
+    private val contactPhoneCandidate: String? = null,
 ) : ViewModel() {
     val messages: StateFlow<List<ChatMessage>> =
         combine(
@@ -140,6 +151,31 @@ class ConversationViewModel(
 
     fun sendLocation(latitude: String, longitude: String) =
         launchMediaSend { app.engine.sendLocation(roomId, latitude, longitude) }
+
+    /** Restyle stage 3, Part B point 1: a generic file/PDF attachment — same upload+send wrapper
+     * as [sendImage]/[sendVideo]/[sendAudio], just for `m.file`. */
+    fun sendFile(bytes: ByteArray, filename: String, mimeType: String) =
+        launchMediaSend { app.engine.sendFile(roomId, bytes, filename, mimeType) }
+
+    /** Restyle stage 3: the composer's "INVIA CON" row inside an already-open SMS/RCS room,
+     * selecting the native-SMS bypass chip — the SAME Obj 2 capability
+     * [PendingComposeViewModel.send] already uses for a number with no room yet, just now also
+     * reachable from inside one. Never touches [app.engine.send]/the bridge at all (same as
+     * [PendingComposeViewModel]'s own doc on why: this is a deliberate bypass, not a fallback).
+     * The resulting local-only [io.github.enricof64.eri.messaggi.domain.PendingSms] bubble is
+     * already merged into THIS room's own [messages] above via [contactMatchKey] — no separate
+     * "pending lane" screen is needed here, unlike the no-room-yet case. */
+    fun sendNative(channel: ComposerChannel.NativeSms, body: String) {
+        val text = body.trim()
+        val candidate = contactPhoneCandidate
+        val matchKey = contactMatchKey
+        if (text.isEmpty() || candidate == null || matchKey == null) return
+        val e164 = PhoneNumbers.toE164(candidate) ?: candidate
+        val localId = app.pendingSms.add(matchKey, text)
+        NativeSmsSender.send(app.appContext, channel.subscriptionId, e164, text) { success ->
+            app.pendingSms.updateState(matchKey, localId, if (success) PendingSms.State.SENT else PendingSms.State.FAILED)
+        }
+    }
 
     fun loadOlder() {
         if (_ui.value.loadingOlder) return

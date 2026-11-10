@@ -52,6 +52,23 @@ class MediaMessageContentTest {
         assertFalse(content.containsKey("org.matrix.msc3245.voice"))
     }
 
+    @Test fun fileContentCarriesFilenameAndMimetype() {
+        // Restyle stage 3, Part B point 1: the generic `m.file` attachment — [mediaMessageContent]
+        // was already generic over msgtype before this round, it just had no caller using
+        // "m.file" yet (see MatrixSyncEngine.sendFile's own doc).
+        val content = mediaMessageContent(
+            msgtype = "m.file", mxcUrl = "mxc://example.org/fake4", filename = "contratto.pdf",
+            mimeType = "application/pdf", sizeBytes = 204_800L,
+        )
+        assertEquals("m.file", content["msgtype"]?.jsonPrimitive?.content)
+        assertEquals("contratto.pdf", content["filename"]?.jsonPrimitive?.content)
+        assertEquals("contratto.pdf", content["body"]?.jsonPrimitive?.content)
+        val info = content["info"]?.jsonObject!!
+        assertEquals("application/pdf", info["mimetype"]?.jsonPrimitive?.content)
+        assertEquals(204_800, info["size"]?.jsonPrimitive?.content?.toInt())
+        assertFalse(content.containsKey("org.matrix.msc3245.voice"))
+    }
+
     @Test fun locationContentMatchesTheRealIncomingWhatsAppShape() {
         // Mirrors the SHAPE of a real incoming WhatsApp location sampled live on this homeserver,
         // 2026-11-09 (coordinates below are placeholders, never the real ones) — see

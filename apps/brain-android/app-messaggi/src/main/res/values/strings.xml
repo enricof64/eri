@@ -30,10 +30,20 @@
     <string name="media_file">📎 File</string>
     <string name="media_location">📍 Location</string>
     <string name="edited_suffix">(edited)</string>
-    <string name="attach_media">Attach photo or video</string>
+    <string name="attach_media">Add attachment</string>
+    <string name="attach_photo_video">Photo or video</string>
+    <string name="attach_camera">Camera</string>
+    <string name="attach_document">Document</string>
     <string name="send_location">Send current location</string>
     <string name="location_unsupported">SMS/RCS does not support sending a location — WhatsApp only.</string>
     <string name="location_failed">Couldn\'t get your location. Check that location is on.</string>
+    <string name="file_unsupported">SMS/RCS does not support sending a file this round — WhatsApp only.</string>
+    <string name="file_open_failed">Couldn\'t open this file. Try a different app, or check it downloaded.</string>
+    <string name="transcribe_chip">Transcribe</string>
+    <string name="transcribe_unavailable">Transcription isn\'t available for chat messages yet — a planned future round.</string>
+    <string name="call_cd">Call</string>
+    <string name="composer_send_with_label">SEND WITH</string>
+    <string name="eri_chat_summary_long">There\'s a long message here — tap for a quick summary.</string>
     <string name="recording_start">Record voice message</string>
     <string name="recording_stop">Stop recording and send</string>
     <string name="recording_too_short">Recording too short — try holding it a bit longer.</string>
@@ -60,5 +70,9 @@
     <plurals name="eri_card_summary">
         <item quantity="one">%1$d chat with new messages.</item>
         <item quantity="other">%1$d chats with new messages.</item>
+    </plurals>
+    <plurals name="eri_chat_summary_unread">
+        <item quantity="one">%1$d unread message — tap for a quick summary.</item>
+        <item quantity="other">%1$d unread messages — tap for a quick summary.</item>
     </plurals>
 </resources>

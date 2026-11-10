@@ -1,0 +1,66 @@
+package io.github.enricof64.eri.messaggi
+
+import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import io.github.enricof64.eri.messaggi.ui.isGroupConversation
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * [isGroupConversation] (restyle stage 3, DESIGN.md §3's own explicit bug report: "today 'Edo'
+ * appears above every message" in a 1:1 chat) — the sender-name-above-every-bubble bug had two
+ * parts: [io.github.enricof64.eri.messaggi.ui.ConversationScreen] used to show a name on EVERY
+ * non-mine message regardless of this check at all (fixed separately, in the composable itself,
+ * not testable here without Robolectric), and this function itself used to count ALL distinct
+ * senders including Enrico's own account/ghost, which the "own-ghost" test below reproduces.
+ */
+class ConversationScreenTest {
+    private fun msg(sender: String, mine: Boolean, eventId: String = sender, msgtype: String = "m.text") =
+        ChatMessage(eventId = eventId, roomId = "!room:example.org", sender = sender, senderName = sender, body = "hi", timestampMillis = 0L, mine = mine, msgtype = msgtype)
+
+    @Test fun aPlainOneOnOneIsNotAGroup() {
+        val messages = listOf(
+            msg("@alice:example.org", mine = false, eventId = "\$1"),
+            msg("@enrico:example.org", mine = true, eventId = "\$2"),
+            msg("@alice:example.org", mine = false, eventId = "\$3"),
+        )
+        assertFalse(isGroupConversation(messages))
+    }
+
+    @Test fun ownGhostAttributionNeverMisclassifiesAOneOnOneAsAGroup() {
+        // The live bug this guards against (see RoomAccumulator.isOwnGhost's own doc): a WhatsApp
+        // 1:1 can carry Enrico's OWN messages under a ghost MXID distinct from his real account,
+        // interleaved with correctly-attributed ones. `mine=true` on the ghost-attributed message
+        // is what display already uses to put it on the right side (see ChatMessage's own doc) —
+        // [isGroupConversation] must therefore key off `mine`, never off the raw sender set, or
+        // this would read as three distinct people instead of two.
+        val messages = listOf(
+            msg("@alice:example.org", mine = false, eventId = "\$1"),
+            msg("@enrico:example.org", mine = true, eventId = "\$2"),
+            msg("@enrico-ghost-123:example.org", mine = true, eventId = "\$3"),
+            msg("@alice:example.org", mine = false, eventId = "\$4"),
+        )
+        assertFalse(isGroupConversation(messages))
+    }
+
+    @Test fun aBridgeNoticeIsNeverCountedAsASender() {
+        val messages = listOf(
+            msg("@alice:example.org", mine = false, eventId = "\$1"),
+            msg("@whatsappbot:example.org", mine = false, eventId = "\$2", msgtype = "m.notice"),
+        )
+        assertFalse(isGroupConversation(messages))
+    }
+
+    @Test fun twoDistinctNonMineSendersIsARealGroup() {
+        val messages = listOf(
+            msg("@alice:example.org", mine = false, eventId = "\$1"),
+            msg("@bob:example.org", mine = false, eventId = "\$2"),
+            msg("@enrico:example.org", mine = true, eventId = "\$3"),
+        )
+        assertTrue(isGroupConversation(messages))
+    }
+
+    @Test fun emptyHistoryIsNotAGroup() {
+        assertFalse(isGroupConversation(emptyList()))
+    }
+}

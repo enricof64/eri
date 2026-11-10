@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.messaggi.BuildConfig
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.messaggi.data.NativeSmsSims
 import io.github.enricof64.eri.messaggi.data.SignInState
 import io.github.enricof64.eri.messaggi.data.formatGeoCoordinate
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
@@ -176,7 +177,7 @@ fun MessaggiApp(app: MessaggiContainer) {
                             showCategoryChips = true, onOpen = { openRoomId = it.roomId }, onSignOut = vm::signOut,
                             onNewChat = { overlay = OverlayRoute.Composer() }, avatars = app.avatars, onTogglePin = vm::togglePin,
                         )
-                        else -> key(openRoom.roomId) { ConversationHost(app, openRoom, onBack = { openRoomId = null }) }
+                        else -> key(openRoom.roomId) { ConversationHost(app, openRoom, categories, onBack = { openRoomId = null }) }
                     }
                 }
             }
@@ -239,7 +240,7 @@ private fun WideLayout(
                     // every back navigation) — without it, `ConversationScreen`'s own `remember`'d
                     // state (the draft text, scroll position, "scrolled once yet") kept leaking from
                     // whichever chat was open before into the next one.
-                    key(openRoom.roomId) { ConversationHost(app, openRoom, onBack = onCloseConversation) }
+                    key(openRoom.roomId) { ConversationHost(app, openRoom, categories, onBack = onCloseConversation) }
                 }
                 else -> Text(stringResource(R.string.select_chat_hint), color = c.t3, style = MaterialTheme.typography.bodyMedium)
             }
@@ -248,15 +249,39 @@ private fun WideLayout(
 }
 
 @Composable
-private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, onBack: () -> Unit) {
+private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, categories: List<ChatCategory>, onBack: () -> Unit) {
     // See ConversationViewModel's own doc: merges in the native-SMS overlay (Obj 2) for whichever
     // matchKey this room's other party resolves to — `null` when nothing phone-shaped is known
     // for it, in which case there is simply no overlay to merge.
     val contactMatchKey = room.contactPhoneCandidate?.let { PhoneNumbers.matchKey(it) }
-    val vm = viewModel(key = "conversation-${room.roomId}") { ConversationViewModel(app, room.roomId, contactMatchKey) }
+    val vm = viewModel(key = "conversation-${room.roomId}") { ConversationViewModel(app, room.roomId, contactMatchKey, room.contactPhoneCandidate) }
     val messages by vm.messages.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // Restyle stage 3, DESIGN.md §3 "ERI summary": captured ONCE, BEFORE `viewModel()` above's
+    // own `init { markRead(...) }` zeroes [ChatRoom.unreadCount] for real — see ConversationScreen's
+    // own doc on [initialUnreadCount] for why reading `room.unreadCount` live here would never
+    // show the card at all (`rememberSaveable` keyed on the room id freezes this at whatever it
+    // was on the FIRST composition for this room, which is the pre-read value: the state update
+    // `markRead` causes only reaches this composable on a LATER recomposition, through `MessaggiApp`'s
+    // own `rooms` StateFlow collection — never synchronously inside this same call).
+    val initialUnreadCount = rememberSaveable(room.roomId) { room.unreadCount }
+    // DESIGN.md §3 header badge/subtitle — this room's own [ChatCategory] (for the account index,
+    // e.g. the second WhatsApp number) and short label ("WA FR"/"SMS/RCS" — see
+    // [shortChipLabel]'s own doc). `categories` must be the UNFILTERED list, same requirement
+    // [messagingAppIndexFor] already documents.
+    val ownCategory = remember(room, categories) { room.categories.firstOrNull { it.source == room.source } }
+    val headerBadge = messagingAppFor(room.source, messagingAppIndexFor(room, categories))
+    val roomChannelLabel = ownCategory?.let { shortChipLabel(it) } ?: room.displayName
+    val headerSubtitle = room.contactPhoneCandidate?.let { "$roomChannelLabel · $it" } ?: roomChannelLabel
+    // Restyle stage 3 composer "INVIA CON" row: the ONE real alternative an already-open room can
+    // offer (see ConversationScreen's own doc on [nativeSmsChannel]) — only on an SMS/RCS room
+    // with a phone-shaped other party AND an active Italian SIM; `null` (hiding the second chip)
+    // in every other case, never guessed.
+    val nativeSmsChannel = remember(room.roomId, contactMatchKey) {
+        if (room.source == RoomSource.SMS_RCS && contactMatchKey != null) NativeSmsSims.channel(context) else null
+    }
+    var selectedSendChannelId by rememberSaveable(room.roomId) { mutableStateOf(app.composerPrefs.channelIdFor(room.roomId) ?: ROOM_CHANNEL_ID) }
     ConversationScreen(
         title = room.displayName,
         messages = messages,
@@ -271,6 +296,10 @@ private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, onBack: () 
         // mautrix-gmessages for neither SMS nor RCS — see ConversationScreen's own doc on
         // [locationSupported] for what happens on the wire either way.
         locationSupported = room.source == RoomSource.WHATSAPP,
+        // Restyle stage 3, Part B: `m.file` was only re-verified live for WhatsApp this round —
+        // see ConversationScreen's own doc on [fileSupported], same honest-limit shape as
+        // [locationSupported] right above it.
+        fileSupported = room.source == RoomSource.WHATSAPP,
         uploadingMedia = ui.uploadingMedia,
         onBack = onBack,
         onSend = vm::send,
@@ -286,6 +315,7 @@ private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, onBack: () 
         onSendLocation = { latitude, longitude ->
             vm.sendLocation(formatGeoCoordinate(latitude), formatGeoCoordinate(longitude))
         },
+        onSendFile = { media -> vm.sendFile(media.bytes, media.filename, media.mimeType) },
         maxUploadSizeBytes = vm::maxUploadSizeBytes,
         imageThumbnails = app.imageThumbnails,
         fullImages = app.fullImages,
@@ -295,6 +325,18 @@ private fun ConversationHost(app: MessaggiContainer, room: ChatRoom, onBack: () 
         // for a WhatsApp contact hidden behind a LID); openNativeContactCard itself also just
         // does nothing if the number matches no contact, never a crash.
         onTitleClick = room.contactPhoneCandidate?.let { number -> { openNativeContactCard(context, number) } },
+        avatarMxc = room.avatarMxc,
+        contactPhoneCandidate = room.contactPhoneCandidate,
+        avatars = app.avatars,
+        headerBadge = headerBadge,
+        headerSubtitle = headerSubtitle,
+        roomChannelLabel = roomChannelLabel,
+        roomChannelBadge = headerBadge,
+        nativeSmsChannel = nativeSmsChannel,
+        selectedSendChannelId = selectedSendChannelId,
+        onSelectSendChannel = { id -> selectedSendChannelId = id; app.composerPrefs.setChannelIdFor(room.roomId, id) },
+        onSendNative = { channel, text -> vm.sendNative(channel, text) },
+        initialUnreadCount = initialUnreadCount,
     )
 }
 
@@ -409,5 +451,14 @@ private fun PendingComposeHost(
         banner = stringResource(
             if (wasNewNumber) R.string.pending_sms_waiting_room else R.string.pending_sms_existing_room,
         ),
+        // Restyle stage 3: this lane carries plain text only, same honest limit as before this
+        // round (see the [locationSupported] comment above) — the whole `+` attachments menu
+        // (gallery/camera/file/location) is hidden rather than offered and silently doing
+        // nothing, or offered and failing against `maxUploadSizeBytes = { 0L }` with a confusing
+        // "file too large" message.
+        attachmentsEnabled = false,
+        avatarMxc = null,
+        contactPhoneCandidate = number,
+        avatars = app.avatars,
     )
 }

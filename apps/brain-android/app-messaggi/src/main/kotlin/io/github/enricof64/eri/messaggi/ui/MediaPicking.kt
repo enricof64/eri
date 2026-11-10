@@ -51,6 +51,13 @@ suspend fun readPickedVideo(context: Context, uri: Uri, maxBytes: Long): PickOut
         PickedMedia(bytes = bytes, filename = filename, mimeType = mimeType, widthPx = width, heightPx = height, durationMillis = duration)
     }
 
+/** A generic file/PDF attachment (restyle stage 3, Part B — "poter inviare pdf per chat... tipo
+ * quello che si può già fare su whatsapp"), from `ActivityResultContracts.OpenDocument()`. No
+ * width/height/duration to read (unlike image/video) — same size-check + content-resolver-read
+ * shape as [readPickedImage]/[readPickedVideo], via the same [readPicked] helper. */
+suspend fun readPickedFile(context: Context, uri: Uri, maxBytes: Long): PickOutcome =
+    readPicked(context, uri, maxBytes) { bytes, mimeType, filename -> PickedMedia(bytes = bytes, filename = filename, mimeType = mimeType) }
+
 private suspend fun readPicked(
     context: Context, uri: Uri, maxBytes: Long,
     build: suspend (bytes: ByteArray, mimeType: String, filename: String) -> PickedMedia,

@@ -120,6 +120,33 @@ class RoomAccumulatorTest {
         assertEquals(582, msg.mediaHeight)
     }
 
+    @Test fun fileMessageCarriesFilenameMimetypeAndSize() {
+        // Restyle stage 3, Part B point 3: before this round, incoming `m.file` was never
+        // individually verified — it turns out [RoomAccumulator.addOrEditMessage] already read
+        // `msgtype`/`url`/`info` generically for ANY message, so this is a regression test
+        // locking that in, not a new code path. [ChatMessage.body] doubles as the filename, same
+        // as `mediaMessageContent` sets on the way out (see that function's own doc).
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val file = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$file1", originServerTs = 2000,
+            content = buildJsonObject {
+                put("msgtype", "m.file")
+                put("body", "contratto.pdf")
+                put("filename", "contratto.pdf")
+                put("url", "mxc://example.org/fakeMediaId9")
+                putJsonObject("info") { put("mimetype", "application/pdf"); put("size", 204800L) }
+            },
+        )
+        acc.prependHistory("!portal:example.org", listOf(file), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$file1" }
+        assertEquals("m.file", msg.msgtype)
+        assertEquals("contratto.pdf", msg.body)
+        assertEquals("mxc://example.org/fakeMediaId9", msg.mediaUrl)
+        assertEquals("application/pdf", msg.mediaMimeType)
+        assertEquals(204800L, msg.mediaSizeBytes)
+    }
+
     @Test fun voiceMessageCarriesDurationAndTheVoiceMarker() {
         // Modelled on a real voice-note `m.audio` on this homeserver (the `m.new_content` of an
         // edit, which is how the bridge finalizes an upload — see RoomAccumulator's own doc on

@@ -29,10 +29,20 @@
     <string name="media_file">📎 File</string>
     <string name="media_location">📍 Posizione</string>
     <string name="edited_suffix">(modificato)</string>
-    <string name="attach_media">Allega foto o video</string>
+    <string name="attach_media">Allega</string>
+    <string name="attach_photo_video">Foto o video</string>
+    <string name="attach_camera">Fotocamera</string>
+    <string name="attach_document">Documento</string>
     <string name="send_location">Invia posizione attuale</string>
     <string name="location_unsupported">SMS/RCS non supporta l\'invio della posizione — solo WhatsApp.</string>
     <string name="location_failed">Posizione non disponibile. Controlla che la localizzazione sia attiva.</string>
+    <string name="file_unsupported">SMS/RCS non supporta ancora l\'invio di file — solo WhatsApp.</string>
+    <string name="file_open_failed">Impossibile aprire questo file. Prova un\'altra app, o controlla che si sia scaricato.</string>
+    <string name="transcribe_chip">Trascrivi</string>
+    <string name="transcribe_unavailable">La trascrizione non è ancora disponibile per i messaggi di chat — un round futuro già previsto.</string>
+    <string name="call_cd">Chiama</string>
+    <string name="composer_send_with_label">INVIA CON</string>
+    <string name="eri_chat_summary_long">C\'è un messaggio lungo qui — tocca per un riassunto rapido.</string>
     <string name="recording_start">Registra messaggio vocale</string>
     <string name="recording_stop">Interrompi e invia la registrazione</string>
     <string name="recording_too_short">Registrazione troppo breve — tieni premuto un po\' più a lungo.</string>
@@ -59,5 +69,9 @@
     <plurals name="eri_card_summary">
         <item quantity="one">%1$d chat con messaggi nuovi.</item>
         <item quantity="other">%1$d chat con messaggi nuovi.</item>
+    </plurals>
+    <plurals name="eri_chat_summary_unread">
+        <item quantity="one">%1$d messaggio non letto — tocca per un riassunto rapido.</item>
+        <item quantity="other">%1$d messaggi non letti — tocca per un riassunto rapido.</item>
     </plurals>
 </resources>

@@ -39,6 +39,12 @@
          make the Play Store imply a hard `android.hardware.telephony` requirement, which would
          wrongly hide the app from a tablet/Wi-Fi-only device. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- Restyle stage 3, Part B: no CAMERA permission here on purpose. ActivityResultContracts.
+         TakePicture() delegates to the system camera app via an Intent + a FileProvider Uri — the
+         camera APP needs its own CAMERA grant, this app never does. Declaring it anyway and then
+         not holding it would make ACTION_IMAGE_CAPTURE throw SecurityException on some devices;
+         see AssistMediaActivity's own (different) flow for why that app DOES declare it — it is
+         not the same case. -->
 
     <application
         android:name=".MessaggiApplication"
@@ -70,5 +76,20 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- Restyle stage 3, Part B: a camera-capture temp file and a downloaded-attachment-to-
+             open file both need a content:// Uri handed to another app (the camera app, or
+             whatever "Apri con…" picks for a file bubble) — same authority/resource pattern as
+             `app-chat`/`androidApp`'s own FileProvider (see file_paths.xml for the two scoped
+             cache subfolders this grants, nothing wider). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

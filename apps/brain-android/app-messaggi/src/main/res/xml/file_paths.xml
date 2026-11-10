@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Restyle stage 3, Part B. Two scoped cache subfolders only — never the cache ROOT, which is
+     where MediaFileCache keeps every downloaded message attachment under an opaque
+     "msg-<server>-<mediaId>" name (no extension, see that class's own doc): granting the whole
+     cache dir would let whatever app Enrico picks in "Apri con…" browse every attachment this
+     app has ever downloaded, not just the one file bubble he tapped.
+       camera/ a just-captured photo (Part B point 4), granted only to the camera app for the shot
+       open/   a copy of ONE downloaded file bubble's attachment, named with its real filename
+               (sanitized — see FileOpening.kt), granted only to whichever app "Apri con…" picks -->
+<paths>
+    <cache-path name="camera" path="camera/" />
+    <cache-path name="open" path="open/" />
+</paths>

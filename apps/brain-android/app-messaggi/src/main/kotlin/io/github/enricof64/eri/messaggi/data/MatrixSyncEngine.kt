@@ -324,6 +324,20 @@ class MatrixSyncEngine(
     suspend fun sendAudio(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, isVoice: Boolean) =
         uploadAndSend(roomId, bytes, filename, mimeType, "m.audio", durationMillis = durationMillis, isVoice = isVoice)
 
+    /** Uploads then sends an `m.file` (restyle stage 3, Part B: generic file/PDF attachment — the
+     * same "WhatsApp-like" send Enrico asked for). [mediaMessageContent] already builds this
+     * generically (it is not hardcoded to image/video/audio), so this is the same one-liner as
+     * [sendImage]/[sendVideo]/[sendAudio]; the receiving side already parses `m.file` too (see
+     * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.addOrEditMessage], which reads
+     * `msgtype`/`url`/`info` generically for every message, not just the three kinds this module
+     * used to render). The caller ([io.github.enricof64.eri.messaggi.ui.ConversationScreen]) only
+     * offers this on a WhatsApp room (see [io.github.enricof64.eri.messaggi.ui.ConversationScreen]'s
+     * own `fileSupported` doc) — mautrix-gmessages' own `com.beeper.room_features` was not
+     * re-checked for `m.file` this round, so SMS/RCS stays gated the same honest way
+     * [sendLocation] already is, rather than guessed open. */
+    suspend fun sendFile(roomId: String, bytes: ByteArray, filename: String, mimeType: String) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.file")
+
     /** Sends an `m.location` (P1 point 6). mautrix-whatsapp fully supports this on the way out
      * (`location_message: 2` in its own advertised capabilities, verified live 2026-11-09);
      * mautrix-gmessages (SMS/RCS) advertises NO `location_message` capability at all, for either
