@@ -8,6 +8,7 @@ import io.github.enricof64.eri.messaggi.data.StartChatResult
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.MessagingAccount
+import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,9 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
             try {
                 app.engine.login(homeserverUrl, username, password)
                 app.engine.start()
+                // Real push notifications (SPEC): a no-op without a UnifiedPush distributor
+                // already saved on this phone — see MessaggiPushManager's doc.
+                MessaggiPushManager.registerAll(app.appContext)
                 _login.value = LoginUi()
             } catch (e: MatrixApiException) {
                 _login.value = LoginUi(error = e.message)
@@ -55,7 +59,12 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     }
 
     fun signOut() {
-        viewModelScope.launch { app.engine.logout() }
+        viewModelScope.launch {
+            // Tells the homeserver first (still has a valid token), then logs out — see
+            // MessaggiPushManager.forget's own doc on why the order matters.
+            MessaggiPushManager.forget(app.appContext)
+            app.engine.logout()
+        }
     }
 
     /** [onOpened] is only called once the bridge bot's reply actually named a room — see

@@ -60,6 +60,11 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:network"))
     implementation(project(":core:designsystem"))
+    // Real push notifications (SPEC: Matrix pusher -> ntfy's Matrix push gateway): the
+    // UnifiedPush connector + channel/permission helpers shared with the rest of the family —
+    // see `push/MessaggiPushManager.kt` for why the registration itself is NOT `:core:push`'s
+    // own `PushRegistrar` (that one targets a brain-assist-style server, not a Matrix homeserver).
+    implementation(project(":core:push"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

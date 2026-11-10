@@ -2,6 +2,7 @@ package io.github.enricof64.eri.messaggi
 
 import android.app.Application
 import android.content.Context
+import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.messaggi.data.AndroidContactNameResolver
 import io.github.enricof64.eri.messaggi.data.AvatarLoader
 import io.github.enricof64.eri.messaggi.data.FullImageLoader
@@ -10,6 +11,8 @@ import io.github.enricof64.eri.messaggi.data.MatrixApi
 import io.github.enricof64.eri.messaggi.data.MatrixSession
 import io.github.enricof64.eri.messaggi.data.MatrixSyncEngine
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
+import io.github.enricof64.eri.messaggi.push.MessaggiNotificationChannel
+import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
 import io.github.enricof64.eri.security.KeystoreSecretStorage
 import io.github.enricof64.eri.security.PrefsKeyValueStorage
 import io.github.enricof64.eri.shared.net.brainHttpClient
@@ -20,12 +23,18 @@ import kotlinx.coroutines.launch
 
 /** Hand-written dependencies, as in the other apps: no DI framework. */
 class MessaggiContainer(context: Context) {
+    val appContext: Context = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = brainHttpClient()
-    private val api = MatrixApi(http)
-    private val contacts = AndroidContactNameResolver(context)
+    /** Public: the push module (`MessaggiNotifier`/`MessaggiPushManager`) makes its own
+     * targeted calls (one event, a room's name) instead of going through `MatrixSyncEngine`'s
+     * full `/sync` — see that module's doc for why. */
+    val api = MatrixApi(http)
+    /** Public for the same reason as [api]: a push notification resolves a DM's contact name
+     * the same way the room list does, without starting the sync engine for it. */
+    val contactResolver = AndroidContactNameResolver(context)
     val session = MatrixSession(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
-    val engine = MatrixSyncEngine(api, session, scope, resolveContact = contacts::nameFor)
+    val engine = MatrixSyncEngine(api, session, scope, resolveContact = contactResolver::nameFor)
     val avatars = AvatarLoader(api, session)
     val imageThumbnails = ImageThumbnailLoader(api, session)
     val fullImages = FullImageLoader(api, session)
@@ -39,7 +48,7 @@ class MessaggiContainer(context: Context) {
      * "permission already granted from a previous run") and again right after the runtime
      * permission prompt resolves (see `MainActivity`). A no-op if the permission isn't granted. */
     fun preloadContacts() {
-        scope.launch(Dispatchers.IO) { contacts.preload() }
+        scope.launch(Dispatchers.IO) { contactResolver.preload() }
     }
 }
 
@@ -50,6 +59,11 @@ class MessaggiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = MessaggiContainer(this)
+        AppNotifications.createChannels(this, listOf(MessaggiNotificationChannel.definition()))
+        // Already signed in from a previous run: re-arm the Matrix pusher without waiting for
+        // the next sign-in (a no-op without a saved UnifiedPush distributor — see
+        // MessaggiPushManager's doc).
+        MessaggiPushManager.registerAll(this)
     }
 }
 
