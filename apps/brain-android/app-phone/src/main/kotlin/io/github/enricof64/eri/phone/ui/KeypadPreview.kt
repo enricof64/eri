@@ -2,10 +2,13 @@ package io.github.enricof64.eri.phone.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.SimState
@@ -58,17 +61,18 @@ private fun KeypadMatchLightPreview() {
 }
 
 /**
- * Fold open (DESIGN.md §4): the dialpad is the list pane, 68dp keys, and the matched contact's
- * own Scheda sits in the right pane (reusing stage 4's `scheda(...)`/`ContactSchedaEmptyState`
- * two-pane `Row`, wired in `PhoneApp.kt` — not re-previewed here, this only checks the pane's own
- * width, the same ~430dp `ContactSchedaFoldPreview` checks).
+ * Fold open (DESIGN.md §4): the dialpad is the list pane, 68dp keys, at its real 400dp width
+ * (stage 9 fixed the split from 50/50 to list 400dp + detail the rest), and the matched
+ * contact's own Scheda sits in the right pane (reusing stage 4's `scheda(...)`/
+ * `ContactSchedaEmptyState` two-pane `Row`, wired in `PhoneApp.kt` — not re-previewed here,
+ * PhoneNavRail is its own preview, `PhoneNavRailPreview.kt`).
  */
-@Preview(name = "Tastiera — fold (list pane, compact keys)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 430, heightDp = 820)
+@Preview(name = "Tastiera — fold (list 400dp, compact keys)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 820)
 @Composable
 private fun KeypadFoldPreview() {
     BrainTheme(ThemeMode.DARK) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.width(400.dp).fillMaxHeight()) {
                 KeypadPreviewContent(number = "15550100", hits = listOf(previewHit), compact = true)
             }
             Box(Modifier.weight(1f)) { ContactSchedaEmptyState() }

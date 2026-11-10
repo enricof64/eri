@@ -55,8 +55,12 @@ private fun RecentsLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { RecentsPreviewContent() }
 }
 
-/** Fold open (DESIGN.md §4): same rows, the list pane only — the detail pane (stage 4) is its own preview, `ContactSchedaPreview.kt`. */
-@Preview(name = "Recenti — fold (wide)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 820)
+/**
+ * Fold open (DESIGN.md §4): same rows, the list pane only, at its real 400dp width (stage 9
+ * fixed the split from 50/50 to rail 84dp + list 400dp + detail the rest) — the detail pane
+ * (stage 4) is its own preview, `ContactSchedaPreview.kt`.
+ */
+@Preview(name = "Recenti — fold (list pane, 400dp)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
 private fun RecentsFoldPreview() {
     BrainTheme(ThemeMode.DARK) {

@@ -11,13 +11,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -39,6 +43,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material.icons.rounded.Call
@@ -182,7 +187,10 @@ fun RecentsScreen(
         }
         out
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 140.dp)) {
+    // DESIGN.md §4: the Fold's `wide` list pane has no floating pill under it any more (it moved
+    // into PhoneNavRail, PhoneApp.kt), so the pill's 140dp clearance would just be dead space —
+    // trimmed to the plain breathing room Impostazioni's own list already uses (40dp).
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = if (wide) 40.dp else 140.dp)) {
         item(key = "filters") {
             Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 io.github.enricof64.eri.ui.components.BrainChip(stringResource(R.string.filter_all), !missedOnly, { missedOnly = false })
@@ -381,7 +389,8 @@ fun ContactsScreen(
     }
     Column(Modifier.fillMaxSize()) {
         BrainSearchField(q, { q = it }, stringResource(R.string.search_contacts), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 140.dp)) {
+        // Same trim as RecentsScreen above: no floating pill under the Fold's list pane any more.
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (wide) 40.dp else 140.dp)) {
             buckets.forEach { bucket ->
                 if (grouped) item(key = "l-${bucket.letter}") {
                     Overline(bucket.letter, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp))
@@ -555,7 +564,8 @@ fun FavouritesListScreen(
             modifier = Modifier.fillMaxWidth().padding(40.dp))
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp)) {
+    // FavouritesListScreen is the Fold-only list pane (always `wide`): same trim as Recenti/Contatti.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (wide) 40.dp else 140.dp)) {
         item(key = "favs") {
             val shape = RoundedCornerShape(Radii.tile)
             Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)) {
@@ -571,6 +581,87 @@ fun FavouritesListScreen(
     }
 }
 
+/**
+ * Fold open (DESIGN.md §4): the left-hand NavigationRail — 84dp wide, the ERI orb at 52dp
+ * (talk to ERI, same tap/long-press as [PhoneNavBar]'s raised orb), the 4 destinations as
+ * 68×60dp items with the selected one on `s2`, and `tune` at the bottom. Stage 1 (shell/nav,
+ * #202) explicitly deferred "the Fold ≥840dp layout" and no stage since built it — every tab
+ * kept rendering [PhoneNavBar]'s floating pill underneath its own wide list+detail split. This
+ * is that missing shell piece: `PhoneApp.kt` now renders this instead of the pill whenever
+ * `wide`, never both.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun PhoneNavRail(
+    selected: Int,
+    missed: Int,
+    settingsOpen: Boolean,
+    onSelect: (Int) -> Unit,
+    onOrbTap: () -> Unit,
+    onOrbLongPress: () -> Unit,
+    onTune: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = BrainTheme.colors
+    val tod = remember { io.github.enricof64.eri.ui.theme.TimeOfDay.now() }
+    val items = listOf(
+        Triple(R.string.tab_favourites, Icons.Rounded.StarBorder, Icons.Rounded.Star),
+        Triple(R.string.tab_recents, Icons.Outlined.AccessTime, Icons.Rounded.AccessTime),
+        Triple(R.string.tab_keypad, Icons.Outlined.Dialpad, Icons.Rounded.Dialpad),
+        Triple(R.string.tab_contacts, Icons.Rounded.PersonOutline, Icons.Rounded.Person),
+    )
+    val eri = stringResource(R.string.talk_to_eri)
+    Column(
+        modifier.width(84.dp).fillMaxHeight().background(c.bg)
+            .displayCutoutPadding().statusBarsPadding().navigationBarsPadding()
+            .padding(top = 16.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(52.dp).clip(CircleShape)
+                .combinedClickable(onClick = onOrbTap, onLongClick = onOrbLongPress)
+                .semantics { contentDescription = eri },
+            contentAlignment = Alignment.Center,
+        ) {
+            io.github.enricof64.eri.ui.components.EriOrb(
+                size = 52.dp,
+                style = io.github.enricof64.eri.ui.components.OrbStyle(core = 0.6f, halo = true, bias = tod.bias),
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        items.forEachIndexed { i, (label, icon, on) ->
+            PhoneNavRailItem(label, icon, on, !settingsOpen && i == selected, if (i == 1) missed else 0) { onSelect(i) }
+        }
+        Spacer(Modifier.weight(1f))
+        // Tune highlighted on `s2` while Impostazioni is open — the rail's own way back out is
+        // tapping a destination, so its "current page" indicator needs to move here too.
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).then(if (settingsOpen) Modifier.background(c.s2) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) { io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp) }
+    }
+}
+
+@Composable
+private fun PhoneNavRailItem(
+    label: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean, badge: Int, onClick: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    Column(
+        Modifier.size(68.dp, 60.dp).clip(RoundedCornerShape(16.dp))
+            .then(if (selected) Modifier.background(c.s2) else Modifier)
+            .clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Box {
+            Icon(if (selected) selectedIcon else icon, null, tint = if (selected) c.t1 else c.t3, modifier = Modifier.size(22.dp))
+            if (badge > 0) io.github.enricof64.eri.ui.components.BrainBadge(badge,
+                Modifier.align(Alignment.TopEnd).padding(start = 14.dp), height = 16.dp, color = c.rose)
+        }
+        Text(stringResource(label), style = BrainType.navLabel, color = if (selected) c.t1 else c.t3, maxLines = 1)
+    }
+}
 
 /**
  * The floating bottom pill (DESIGN.md §2): Preferiti · Recenti · **ERI orb, raised** ·

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -338,125 +339,149 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (settings) {
-                BackHandler { settings = false }
-                SettingsHeader(stringResource(R.string.open_settings)) { settings = false }
-                EriScreen(app, vm, ui.connected, isDefault, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
-                    onPermissions = { ask.launch(PERMISSIONS) })
-                return@Column
-            }
-            Header(stringResource(when (tab) {
-                Tab.KEYPAD -> R.string.app_title; Tab.RECENTS -> R.string.tab_recents
-                Tab.CONTACTS -> R.string.tab_contacts; Tab.FAVOURITES -> R.string.tab_favourites
-            }), onTune = { settings = true },
-                onDeleteSweep = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({ confirmClearAll = true }) else null,
-                // DESIGN.md §4 (Fold, list panes): the large title drops to 28sp when the pane is this narrow
-                titleSize = if (wideDetailTab) 28.sp else 32.sp)
-            AnimatedContent(tab, Modifier.weight(1f), transitionSpec = {
-                (fadeIn() + slideInVertically { it / 24 }) togetherWith fadeOut()
-            }, label = "tab") { t ->
-                when (t) {
-                    Tab.KEYPAD -> {
-                        val keypad: @Composable () -> Unit = {
-                            KeypadScreen(
-                                number, { number = it; vm.setQuery(it) }, if (number.isEmpty()) emptyList() else hits,
-                                { h -> ChannelChoices.channelFor(choices, h.contact.numbers) },
-                                onCall = { n, name, ch -> call(n, name ?: nameOf(n), ch) },
-                                onOpenHit = { open = it.contact },
-                                brainLine = brainLine, hasWhatsApp = installed.isNotEmpty(),
-                                sims = sims, sim = simOverride, onSim = { simOverride = it },
-                                onAddContact = { addContact(it) }, onOrbLongPress = { pill(number) },
-                                onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
-                                compact = wideDetailTab,
-                                // DESIGN.md §4: the floating nav pill stays visible in the list pane too — the
-                                // list panes' own ~140dp clearance, not the narrow-overlay's 110dp (p2.10).
-                                modifier = Modifier.padding(bottom = (if (wideDetailTab) 140.dp else 110.dp) + navBottom),
-                            )
-                        }
-                        if (wideDetailTab) Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f)) { keypad() }
-                            Box(Modifier.weight(1f)) { if (detailTarget != null) scheda(detailTarget, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
-                        } else keypad()
+        // DESIGN.md §4: the NavigationRail replaces the floating bottom pill entirely on the
+        // Fold — never both at once (stage 1, #202, explicitly deferred this; no stage since
+        // built it, so every tab's own wide list+detail split kept the pill underneath until
+        // now). `settings = false` on a rail tap: it is the only always-visible nav surface on
+        // the Fold, so picking a destination while Impostazioni is open must also leave it,
+        // same as tapping a tab would if the pill were still there to tap.
+        Row(Modifier.fillMaxSize()) {
+            if (wide) PhoneNavRail(
+                selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
+                settingsOpen = settings,
+                onSelect = { settings = false; switchTab(Tab.entries[it]) },
+                onOrbTap = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
+                onOrbLongPress = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
+                onTune = { settings = true },
+            )
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    if (settings) {
+                        BackHandler { settings = false }
+                        SettingsHeader(stringResource(R.string.open_settings)) { settings = false }
+                        EriScreen(app, vm, ui.connected, isDefault, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
+                            onPermissions = { ask.launch(PERMISSIONS) })
+                        return@Column
                     }
-                    Tab.RECENTS -> {
-                        val list: @Composable () -> Unit = {
-                            RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
-                                onCall = { r -> call(r.number, r.name, null) },
-                                onOpen = { r ->
-                                    open = ui.contacts.firstOrNull { c -> c.numbers.any { ChannelChoices.keyOf(it) == ChannelChoices.keyOf(r.number) } }
-                                        ?: PhoneContact(-r.id, r.name ?: r.number, listOf(r.number))
-                                },
-                                onDelete = { ids -> delete { vm.deleteCalls(ids) } },
-                                hidden = hidden,
-                                onSwipeDelete = { ids ->
-                                    hidden = hidden + ids
-                                    scope.launch {
-                                        val r = snackbar.showSnackbar(callDeleted, undoLabel, duration = SnackbarDuration.Short)
-                                        if (r == SnackbarResult.ActionPerformed) hidden = hidden - ids.toSet()
-                                        else delete { vm.deleteCalls(ids).also { ok -> if (!ok) hidden = hidden - ids.toSet() } }
-                                    }
-                                },
-                                onAddContact = { addContact(it) },
-                                verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
-                                blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
-                                onBlock = { n, b -> setBlocked(n, b) },
-                                simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
-                                wide = wide, selectedId = selectedRecentId, onSelect = { selectedRecentId = it })
-                        }
-                        if (wideDetailTab) Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f)) { list() }
-                            Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
-                        } else list()
-                    }
-                    Tab.CONTACTS -> {
-                        val list: @Composable () -> Unit = {
-                            ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
-                                { c -> ChannelChoices.channelFor(choices, c.numbers) }, { open = it },
-                                wide = wide, selectedId = selectedContactId, onSelect = { selectedContactId = it })
-                        }
-                        if (wideDetailTab) Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f)) { list() }
-                            Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
-                        } else list()
-                    }
-                    Tab.FAVOURITES -> {
-                        // DESIGN.md §4: "Preferiti: shows only favourites" — on the Fold this is
-                        // the same filtered single-column list as Recenti/Contatti (tap selects,
-                        // the Scheda opens in the detail pane), NOT the phone's 3-column grid
-                        // (that grid, and its tap-to-call, are a phone-only layout choice). The
-                        // selection id space is shared with Contatti's (`selectedContactId`,
-                        // already cleared on every tab switch and contact delete) rather than a
-                        // fourth saveable var — both tabs select the same [PhoneContact.id].
-                        if (wideDetailTab) Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f)) {
-                                FavouritesListScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
-                                    { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it },
-                                    wide = true, selectedId = selectedContactId, onSelect = { selectedContactId = it })
+                    Header(stringResource(when (tab) {
+                        Tab.KEYPAD -> R.string.app_title; Tab.RECENTS -> R.string.tab_recents
+                        Tab.CONTACTS -> R.string.tab_contacts; Tab.FAVOURITES -> R.string.tab_favourites
+                    }), onTune = { settings = true },
+                        onDeleteSweep = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({ confirmClearAll = true }) else null,
+                        // DESIGN.md §4 (Fold, list panes): the large title drops to 28sp when the pane is this narrow,
+                        // and `tune` itself drops out — it now lives at the bottom of PhoneNavRail, to its left.
+                        titleSize = if (wideDetailTab) 28.sp else 32.sp, showTune = !wideDetailTab)
+                    AnimatedContent(tab, Modifier.weight(1f), transitionSpec = {
+                        (fadeIn() + slideInVertically { it / 24 }) togetherWith fadeOut()
+                    }, label = "tab") { t ->
+                        when (t) {
+                            Tab.KEYPAD -> {
+                                val keypad: @Composable () -> Unit = {
+                                    KeypadScreen(
+                                        number, { number = it; vm.setQuery(it) }, if (number.isEmpty()) emptyList() else hits,
+                                        { h -> ChannelChoices.channelFor(choices, h.contact.numbers) },
+                                        onCall = { n, name, ch -> call(n, name ?: nameOf(n), ch) },
+                                        onOpenHit = { open = it.contact },
+                                        brainLine = brainLine, hasWhatsApp = installed.isNotEmpty(),
+                                        sims = sims, sim = simOverride, onSim = { simOverride = it },
+                                        onAddContact = { addContact(it) }, onOrbLongPress = { pill(number) },
+                                        onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
+                                        compact = wideDetailTab,
+                                        // The Fold's list pane has no floating pill under it any more (PhoneNavRail
+                                        // is to its left, not underneath): 40dp plain breathing room, not the old
+                                        // 140dp pill clearance. Narrow's 110dp (full-screen, pill still at the
+                                        // bottom there) is untouched.
+                                        modifier = Modifier.padding(bottom = (if (wideDetailTab) 40.dp else 110.dp) + navBottom),
+                                    )
+                                }
+                                if (wideDetailTab) Row(Modifier.fillMaxSize()) {
+                                    // DESIGN.md §4: list pane 400dp, detail pane the rest — not a 50/50 split
+                                    // (keeps the detail's cards clear of the hinge, which sits past 84+400=484dp).
+                                    Box(Modifier.width(400.dp).fillMaxHeight()) { keypad() }
+                                    Box(Modifier.weight(1f)) { if (detailTarget != null) scheda(detailTarget, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
+                                } else keypad()
                             }
-                            Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
-                        } else FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
-                            { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
-                            onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it },
-                            onAdd = { switchTab(Tab.CONTACTS) })
+                            Tab.RECENTS -> {
+                                val list: @Composable () -> Unit = {
+                                    RecentsScreen(ui.recents, granted[Manifest.permission.READ_CALL_LOG] == true, { ask.launch(PERMISSIONS) },
+                                        onCall = { r -> call(r.number, r.name, null) },
+                                        onOpen = { r ->
+                                            open = ui.contacts.firstOrNull { c -> c.numbers.any { ChannelChoices.keyOf(it) == ChannelChoices.keyOf(r.number) } }
+                                                ?: PhoneContact(-r.id, r.name ?: r.number, listOf(r.number))
+                                        },
+                                        onDelete = { ids -> delete { vm.deleteCalls(ids) } },
+                                        hidden = hidden,
+                                        onSwipeDelete = { ids ->
+                                            hidden = hidden + ids
+                                            scope.launch {
+                                                val r = snackbar.showSnackbar(callDeleted, undoLabel, duration = SnackbarDuration.Short)
+                                                if (r == SnackbarResult.ActionPerformed) hidden = hidden - ids.toSet()
+                                                else delete { vm.deleteCalls(ids).also { ok -> if (!ok) hidden = hidden - ids.toSet() } }
+                                            }
+                                        },
+                                        onAddContact = { addContact(it) },
+                                        verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
+                                        blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
+                                        onBlock = { n, b -> setBlocked(n, b) },
+                                        simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
+                                        wide = wide, selectedId = selectedRecentId, onSelect = { selectedRecentId = it })
+                                }
+                                if (wideDetailTab) Row(Modifier.fillMaxSize()) {
+                                    Box(Modifier.width(400.dp).fillMaxHeight()) { list() }
+                                    Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
+                                } else list()
+                            }
+                            Tab.CONTACTS -> {
+                                val list: @Composable () -> Unit = {
+                                    ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
+                                        { c -> ChannelChoices.channelFor(choices, c.numbers) }, { open = it },
+                                        wide = wide, selectedId = selectedContactId, onSelect = { selectedContactId = it })
+                                }
+                                if (wideDetailTab) Row(Modifier.fillMaxSize()) {
+                                    Box(Modifier.width(400.dp).fillMaxHeight()) { list() }
+                                    Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
+                                } else list()
+                            }
+                            Tab.FAVOURITES -> {
+                                // DESIGN.md §4: "Preferiti: shows only favourites" — on the Fold this is
+                                // the same filtered single-column list as Recenti/Contatti (tap selects,
+                                // the Scheda opens in the detail pane), NOT the phone's 3-column grid
+                                // (that grid, and its tap-to-call, are a phone-only layout choice). The
+                                // selection id space is shared with Contatti's (`selectedContactId`,
+                                // already cleared on every tab switch and contact delete) rather than a
+                                // fourth saveable var — both tabs select the same [PhoneContact.id].
+                                if (wideDetailTab) Row(Modifier.fillMaxSize()) {
+                                    Box(Modifier.width(400.dp).fillMaxHeight()) {
+                                        FavouritesListScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
+                                            { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it },
+                                            wide = true, selectedId = selectedContactId, onSelect = { selectedContactId = it })
+                                    }
+                                    Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
+                                } else FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
+                                    { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
+                                    onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it },
+                                    onAdd = { switchTab(Tab.CONTACTS) })
+                            }
+                        }
                     }
                 }
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = (if (wide) 16.dp else 94.dp) + navBottom))
+                // The overlay Scheda is a full-screen page like the contact editor (narrow only —
+                // every Fold tab, Favourites included, shows it in the detail pane instead, and
+                // `wide` never gets here with a non-null overlay: PhoneNavRail is to the left
+                // instead, drawn once above, outside this weighted pane).
+                if (!wide && !settings && overlayContact == null) PhoneNavBar(
+                    selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
+                    onSelect = { switchTab(Tab.entries[it]) }, bottomInset = navBottom,
+                    onOrbTap = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
+                    onOrbLongPress = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                overlayContact?.let { c ->
+                    BackHandler { open = null }
+                    scheda(c, wideP = false, onBackP = { open = null })
+                }
             }
-        }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 94.dp + navBottom))
-        // The overlay Scheda is a full-screen page like the contact editor (narrow only now —
-        // every `wideDetailTab` tab, Favourites included, shows it in the detail pane instead):
-        // no bottom pill under it.
-        if (!settings && overlayContact == null) PhoneNavBar(
-            selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
-            onSelect = { switchTab(Tab.entries[it]) }, bottomInset = navBottom,
-            onOrbTap = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
-            onOrbLongPress = { pill(number.takeIf { tab == Tab.KEYPAD && it.isNotEmpty() }) },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
-        overlayContact?.let { c ->
-            BackHandler { open = null }
-            scheda(c, wideP = false, onBackP = { open = null })
         }
     }
 
@@ -501,19 +526,24 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
  * The large title of Preferiti/Recenti/Tastiera/Contatti (DESIGN.md §2): 32sp/600, −1.1
  * tracking, with `tune` → Impostazioni and (Recenti only, non-empty) `delete_sweep` as 40dp
  * outlined circles. The orb no longer lives here: it moved to [PhoneNavBar], raised in the
- * bottom pill, so it can be reached from every tab without hiding the title.
+ * bottom pill, so it can be reached from every tab without hiding the title. [showTune] is
+ * false on the Fold's list pane (DESIGN.md §4): `tune` moved to the bottom of [PhoneNavRail]
+ * there, and showing it in both places would be a duplicate control, not a feature.
  */
 @Composable
-private fun Header(title: String, onTune: () -> Unit, onDeleteSweep: (() -> Unit)? = null, titleSize: androidx.compose.ui.unit.TextUnit = 32.sp) {
+private fun Header(
+    title: String, onTune: () -> Unit, onDeleteSweep: (() -> Unit)? = null,
+    titleSize: androidx.compose.ui.unit.TextUnit = 32.sp, showTune: Boolean = true,
+) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = BrainType.display.copy(fontSize = titleSize, lineHeight = (titleSize.value * 1.0625f).sp), color = c.t1, modifier = Modifier.weight(1f))
         if (onDeleteSweep != null) {
             io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.DeleteSweep, stringResource(R.string.delete_all_calls), onDeleteSweep, size = 40.dp)
-            Spacer(Modifier.width(8.dp))
+            if (showTune) Spacer(Modifier.width(8.dp))
         }
-        io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp)
+        if (showTune) io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp)
     }
 }
 

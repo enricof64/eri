@@ -85,9 +85,10 @@ private fun ContactSchedaLightPreview() {
 
 /**
  * Fold open (DESIGN.md §4): no back button, side-by-side header, the ULTIME CHIAMATE |
- * PREFERENZE grid. 430dp, not the Fold's ~900dp artboard — this previews the PANE as the
- * `Row(weight(1f), weight(1f))` in `PhoneApp.kt` actually sizes it, half the Fold minus the
- * 12dp gutter between the two panes, not the full open-Fold width.
+ * PREFERENZE grid. 430dp, not the Fold's ~900dp artboard — `PhoneApp.kt`'s real detail pane is
+ * `rail 84dp + list 400dp` wide minus the device's own width (the rest, not a 50/50 split, so it
+ * can clear the hinge), which a fixed preview width can only approximate; 430dp is a
+ * representative narrower case, not a measured one.
  */
 @Preview(name = "Scheda contatto — fold (wide, pane width)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 430, heightDp = 1100)
 @Composable

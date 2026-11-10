@@ -133,10 +133,10 @@ fun ContactSchedaScreen(
             .then(if (wide) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            // The floating nav pill stays on the Fold (only the narrow overlay hides it): the
-            // detail pane needs the same ~140dp clearance the list panes already use, or the
-            // last row (Elimina/the footer) ends up underneath it.
-            .padding(bottom = if (wide) 140.dp else 110.dp),
+            // DESIGN.md §4: the Fold's detail pane sits next to PhoneNavRail now, not above a
+            // floating pill (that only exists narrow, under the full-screen overlay this pane
+            // becomes there) — 40dp plain breathing room instead of the old 140dp pill clearance.
+            .padding(bottom = if (wide) 40.dp else 110.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // 1. Back + Modifica (DESIGN.md §3). On the Fold's detail pane [onBack] is null: no

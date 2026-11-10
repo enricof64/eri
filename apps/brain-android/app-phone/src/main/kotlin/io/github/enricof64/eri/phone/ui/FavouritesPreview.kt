@@ -52,11 +52,12 @@ private fun FavouritesLightPreview() {
 }
 
 /**
- * Fold open (DESIGN.md §4): "Preferiti: shows only favourites" — the list pane only (a tap
- * selects, s2, same as Contatti/Recenti); the detail pane is `ContactSchedaPreview.kt`'s own
- * preview. Deliberately NOT the 3-column grid above — that is phone-only.
+ * Fold open (DESIGN.md §4): "Preferiti: shows only favourites" — the list pane only, at its
+ * real 400dp width (a tap selects, s2, same as Contatti/Recenti); the detail pane is
+ * `ContactSchedaPreview.kt`'s own preview. Deliberately NOT the 3-column grid above — that is
+ * phone-only.
  */
-@Preview(name = "Preferiti — fold (wide)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 900, heightDp = 820)
+@Preview(name = "Preferiti — fold (list pane, 400dp)", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 820)
 @Composable
 private fun FavouritesFoldPreview() {
     BrainTheme(ThemeMode.DARK) { FavouritesListPreviewContent(selectedId = 2L) }
