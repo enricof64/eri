@@ -81,4 +81,8 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
+    // MatrixApiTest: verifies the exact request shape (method/path/headers/body) of a MatrixApi
+    // call against a fake transport, same pattern :core:network's own *ApiTest files use for
+    // BrainApi — no real network call, no server needed.
+    testImplementation(libs.ktor.client.mock)
 }

@@ -104,6 +104,20 @@ class RoomAccumulator(
         var source: RoomSource = RoomSource.OTHER
         var avatarMxc: String? = null
         var unreadCount: Int = 0
+        /** Set by [markRead] to the room's own latest known event id at the moment of the call —
+         * a short-lived "told (or about to tell) the server everything up to here is read" marker,
+         * consulted by [applySync] so a `/sync` response computed by the homeserver BEFORE it has
+         * processed our read receipt (an in-flight long-poll racing the receipt, or the receipt
+         * failing to send at all while offline — see `MatrixSyncEngine.markRead`'s own doc) does
+         * not flip [unreadCount] back to its stale `unread_notifications.notification_count`.
+         * Deliberately NOT persisted ([toExport]/[restore] leave it out): the real, durable fix is
+         * the network receipt itself ([io.github.enricof64.eri.messaggi.data.MatrixApi.sendReadReceipt]),
+         * not this field — this is only a short local bridge over the window before that receipt
+         * is known to have landed, and a stale guard surviving a process restart would be strictly
+         * worse than just falling back to whatever the server says. Cleared the moment the
+         * server's own count agrees (`0`) or a newer message arrives — see [applySync]'s own doc
+         * for exactly when. */
+        var readUpToEventId: String? = null
         var backfillToken: String? = null
         /** From an `m.tag` *account data* event on this room: `true` iff `m.favourite` is one of
          * its tags (P3 feedback point 2 — "pin a chat"). Matrix tags are account data, not room
@@ -198,7 +212,22 @@ class RoomAccumulator(
             // back from here is the oldest point this client has ever seen for the room, whether
             // that came from the initial full sync or from a later limited one.
             if (st.backfillToken == null) jr.timeline?.prevBatch?.let { st.backfillToken = it }
-            jr.unreadNotifications?.let { st.unreadCount = it.notificationCount }
+            // See [RoomState.readUpToEventId]'s own doc: skip the server's count ONLY when we
+            // have told it (or are about to) that everything up to the room's own latest message
+            // is read AND nothing newer has arrived locally since — otherwise apply it normally,
+            // same as before this guard existed, and drop the now-stale/no-longer-relevant guard.
+            // This is what stops the exact bug reported live: without it, a `/sync` the homeserver
+            // had already started computing before processing our read receipt (or one that never
+            // arrives at all, offline) kept re-reporting the old count, silently overwriting the
+            // local "read" right back to "unread" on the very next poll.
+            jr.unreadNotifications?.let { notif ->
+                val lastEventId = st.messages.lastOrNull()?.eventId
+                val stillCaughtUpLocally = st.readUpToEventId != null && st.readUpToEventId == lastEventId
+                if (!(stillCaughtUpLocally && notif.notificationCount != 0)) {
+                    st.unreadCount = notif.notificationCount
+                    st.readUpToEventId = null
+                }
+            }
         }
     }
 
@@ -610,9 +639,19 @@ class RoomAccumulator(
     fun markRead(roomId: String) {
         rooms[roomId]?.let {
             it.unreadCount = 0
+            it.readUpToEventId = it.messages.lastOrNull()?.eventId
             dirtyRoomIds += roomId
         }
     }
+
+    /** The most recent event id known for [roomId] — [RoomState.messages] is always kept sorted
+     * ascending by timestamp (see [addOrEditMessage]/[prependHistory]), so its last entry already
+     * IS the latest known message event; no separate "last event id" field needs tracking.
+     * `MatrixSyncEngine.markRead` uses this to send a real Matrix read receipt (`m.read`) for the
+     * right event — see that method's and [MatrixApi.sendReadReceipt]'s own doc for why that call
+     * exists at all. `null` for a room with no messages yet (nothing to mark as read server-side
+     * either, or a room this accumulator has not seen). */
+    fun lastEventIdFor(roomId: String): String? = rooms[roomId]?.messages?.lastOrNull()?.eventId
 
     /** Optimistic local flip of [RoomState.pinned] (P3 feedback point 2), applied immediately so
      * the chat list re-sorts without waiting for this tag change to echo back on the next `/sync`

@@ -233,6 +233,28 @@ class MatrixApi(private val client: HttpClient) {
         }
     }
 
+    /** Sends a read receipt (`m.read`) for [eventId] in [roomId] — tells the homeserver Enrico has
+     * read up to that point, so the room's own `unread_notifications.notification_count` on the
+     * NEXT `/sync` reflects that instead of re-reporting the stale pre-read count. This is exactly
+     * the piece that was missing before this fix (see [MatrixSyncEngine.markRead]'s own doc for
+     * the full mechanism): without it, the server has no record Enrico ever read anything, and the
+     * very next sync silently overwrites the local "unread = 0" right back with whatever stale
+     * count it still has — a chat opened and read comes back marked unread. Empty JSON body per
+     * the spec, same request shape as [setFavouriteTag]/[setArchivedTag]'s own `PUT` branch
+     * (through [setTag]) — [roomId]/[eventId] are URL-encoded the same way, since both can contain
+     * `!`/`$`/`:`. */
+    suspend fun sendReadReceipt(homeserverUrl: String, token: String, roomId: String, eventId: String) {
+        val base = normalizeServerUrl(homeserverUrl)
+        val response = client.post(
+            "$base/_matrix/client/v3/rooms/${encode(roomId)}/receipt/m.read/${encode(eventId)}",
+        ) {
+            header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        response.checkSuccess()
+    }
+
     /** Mutes/unmutes a room (feature request: "posso silenziare la chat o il gruppo") via a plain
      * Matrix push-rule override — the idiomatic mechanism (also what Element uses): an `override`
      * rule whose own id IS the room id, matching `room_id`, with `actions: []` (deliver nothing).

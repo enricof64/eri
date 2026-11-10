@@ -1,0 +1,63 @@
+package io.github.enricof64.eri.messaggi
+
+import io.github.enricof64.eri.messaggi.data.MatrixApi
+import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.headersOf
+import java.net.URLDecoder
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * [MatrixApi.sendReadReceipt]'s own request shape, against a fake transport rather than a real
+ * homeserver — same pattern `:core:network`'s own `*ApiTest` files (e.g. `ArtifactsApiTest`,
+ * `AgendaApiTest`) already use for `BrainApi`: a [MockEngine] records every [HttpRequestData] it
+ * is handed and replies with a canned body, so the real request a [MatrixApi] call builds can be
+ * asserted without a network call. No other `MatrixApi` function had a dedicated test before this
+ * one (every other call is only exercised indirectly through `RoomAccumulatorTest`'s wire-format
+ * fixtures), so this is also the first of its kind for this class.
+ */
+class MatrixApiTest {
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+    private val seen = mutableListOf<HttpRequestData>()
+
+    private fun api() =
+        MatrixApi(brainHttpClient(MockEngine { req -> seen += req; respond("{}", headers = json) }))
+
+    @Test fun sendReadReceiptPostsToTheReceiptEndpointWithTheBearerTokenAndAnEmptyBody() = runTest {
+        // Room/event ids carry `!`/`$`/`:`, which MUST be percent-encoded in the URL path (same as
+        // every other per-room MatrixApi call, e.g. setFavouriteTag/setArchivedTag/setRoomMuteRule
+        // — see sendReadReceipt's own doc). Asserted here against the DECODED path segments, not
+        // the raw encoded string, so this test does not depend on exactly which percent-escapes
+        // ktor's own URL builder happens to produce for characters `URLEncoder` already escaped.
+        val roomId = "!test:example.org"
+        val eventId = "\$ev1:example.org"
+        api().sendReadReceipt("https://matrix.example", "sbmcp_t", roomId, eventId)
+
+        val req = seen.single()
+        assertEquals(HttpMethod.Post, req.method)
+        val segments = req.url.encodedPath.split("/").map { URLDecoder.decode(it, "UTF-8") }
+        assertEquals(
+            listOf("", "_matrix", "client", "v3", "rooms", roomId, "receipt", "m.read", eventId),
+            segments,
+        )
+        assertEquals("Bearer sbmcp_t", req.headers[HttpHeaders.Authorization])
+        assertTrue(req.body.contentType.toString().startsWith("application/json"))
+        assertEquals("{}", req.body.toByteArray().decodeToString())
+    }
+
+    @Test fun sendReadReceiptNormalizesABareHostnameHomeserverUrl() = runTest {
+        // Same `normalizeServerUrl` every other MatrixApi call goes through — a plain host with
+        // no scheme (as the login screen accepts) must still resolve to a real https:// request.
+        api().sendReadReceipt("matrix.example", "sbmcp_t", "!r:example.org", "\$e:example.org")
+        assertEquals("https", seen.single().url.protocol.name)
+        assertEquals("matrix.example", seen.single().url.host)
+    }
+}

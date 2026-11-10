@@ -543,6 +543,43 @@ class RoomAccumulatorTest {
         assertEquals("token_after_the_gap", acc.backfillToken("!portal:example.org"))
     }
 
+    @Test fun markReadThenAStaleNotificationCountOnTheNextSyncDoesNotFlipBackToUnread() {
+        // Regression test for the live bug report: "chats I opened and read come back marked
+        // unread". Root cause (see RoomState.readUpToEventId's own doc): the homeserver computes
+        // `unread_notifications.notification_count` from real read receipts — before this fix,
+        // `MatrixSyncEngine.markRead` never sent one, so the very next `/sync` still reported the
+        // OLD count and this accumulator's own `applySync` (pre-fix: an unconditional
+        // `st.unreadCount = it.notificationCount`) silently clobbered the just-read "0" right back
+        // with it. The guard this test locks in: a sync reporting a stale non-zero count for a
+        // room nothing NEW has arrived in since `markRead` must not win.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        // A second incoming message (event "$2") brings the room to a real, nonzero unread count
+        // — the state Enrico's reported bug starts from: a chat he has genuinely not read yet.
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_INCREMENTAL_NEW_MESSAGE))
+        assertEquals(1, acc.rooms().first { it.roomId == "!portal:example.org" }.unreadCount)
+        acc.markRead("!portal:example.org")
+        assertEquals(0, acc.rooms().first { it.roomId == "!portal:example.org" }.unreadCount)
+        // No new timeline event, but the server still reports the pre-read count — exactly what a
+        // `/sync` the homeserver started computing before our read receipt landed (or one that
+        // never lands at all, offline) looks like.
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_STALE_UNREAD_AFTER_READ))
+        assertEquals(0, acc.rooms().first { it.roomId == "!portal:example.org" }.unreadCount)
+    }
+
+    @Test fun markReadThenAGenuinelyNewMessageStillShowsAsUnread() {
+        // The guard above must not mask REAL unread mail that arrives after the read: once a new
+        // message exists, the room's own latest known event id no longer matches
+        // `readUpToEventId`, so the server's count is trusted again, same as before this fix.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_INCREMENTAL_NEW_MESSAGE))
+        acc.markRead("!portal:example.org")
+        assertEquals(0, acc.rooms().first { it.roomId == "!portal:example.org" }.unreadCount)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_NEW_MESSAGE_AFTER_READ))
+        assertEquals(1, acc.rooms().first { it.roomId == "!portal:example.org" }.unreadCount)
+    }
+
     @Test fun drainDirtyReturnsOnlyRoomsTouchedSinceTheLastDrain() {
         val acc = RoomAccumulator(me)
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
@@ -648,6 +685,34 @@ class RoomAccumulatorTest {
             "!portal:example.org": {
               "timeline": { "events": [
                 {"type":"m.room.message","event_id":"${'$'}2","sender":"@whatsapp_ghost1:example.org","origin_server_ts":2000,"content":{"msgtype":"m.text","body":"how are you?"}}
+              ] },
+              "unread_notifications": {"notification_count": 1}
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // Regression fixtures for markReadThenA*Test (see those tests' own doc): no new timeline
+        // event, only a stale `unread_notifications.notification_count` repeating the pre-read
+        // value from SYNC_WITH_MANAGEMENT_ROOM.
+        val SYNC_STALE_UNREAD_AFTER_READ = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "unread_notifications": {"notification_count": 1}
+            }
+          } }
+        }
+        """.trimIndent()
+
+        val SYNC_NEW_MESSAGE_AFTER_READ = """
+        {
+          "next_batch": "s2",
+          "rooms": { "join": {
+            "!portal:example.org": {
+              "timeline": { "events": [
+                {"type":"m.room.message","event_id":"${'$'}3","sender":"@whatsapp_ghost1:example.org","origin_server_ts":3000,"content":{"msgtype":"m.text","body":"a genuinely new message"}}
               ] },
               "unread_notifications": {"notification_count": 1}
             }

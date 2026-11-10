@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.messaggi.data
 
+import android.util.Log
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
@@ -542,17 +543,49 @@ class MatrixSyncEngine(
         return gained
     }
 
+    /** Zeroes [roomId]'s unread badge immediately (local optimistic update, same reasoning as
+     * [setPinned]/[setArchived]/[setMuted]: instant UI feedback, nobody should wait on a network
+     * round trip just to see a badge clear) AND sends a real Matrix read receipt (`m.read`,
+     * [MatrixApi.sendReadReceipt]) for the room's own latest known event, fire-and-forget like the
+     * local persist below.
+     *
+     * The receipt is not optional cosmetics — it is what this method used to get wrong. Before
+     * this fix, nothing here ever told the homeserver Enrico had read anything: this was a purely
+     * local flag, and [RoomAccumulator.applySync] unconditionally overwrote [ChatRoom.unreadCount]
+     * from the server's own `unread_notifications.notification_count` on EVERY `/sync` response.
+     * Since the server computes that count from real read receipts it had never received, the
+     * very next sync tick after opening a chat reported the same stale pre-read count again and
+     * silently clobbered the local "0" right back — a chat Enrico had just opened and read came
+     * back marked unread on (almost) every sync poll, exactly the bug reported live. Sending the
+     * receipt here is what keeps the server's own count honest going forward, so that overwrite
+     * stops happening.
+     *
+     * The receipt is not instantaneous, though (network latency, or an already in-flight 25s
+     * long-poll the homeserver started computing before it arrives) — [RoomAccumulator.markRead]
+     * also sets [io.github.enricof64.eri.messaggi.domain.RoomAccumulator]'s own short local
+     * `readUpToEventId` guard (see that field's doc), which is what covers THAT narrower window
+     * (and a receipt that fails to send at all, below) without waiting on this call to land.
+     *
+     * A failed send (offline, homeserver hiccup) is swallowed, never surfaced as a UI error — this
+     * is best-effort, not a critical operation, and self-corrects the next time [markRead] succeeds
+     * for the same room (e.g. next time Enrico opens it); only logged for debuggability, same
+     * convention as [io.github.enricof64.eri.messaggi.push.MessaggiPushManager]. */
     fun markRead(roomId: String) {
         val acc = accumulator ?: return
-        synchronized(accLock) {
+        val lastEventId = synchronized(accLock) {
             acc.markRead(roomId)
             _rooms.value = acc.rooms()
+            acc.lastEventIdFor(roomId)
         }
-        // Fire-and-forget (unlike `setPinned`'s awaited persist): this is a purely local flag the
-        // server never echoes back, so losing it to a crash before the next write is a cosmetic
-        // "unread count came back" at worst, not a correctness issue worth making every tap on a
-        // chat wait on a disk write for.
         currentSince?.let { since -> scope.launch { persist(acc, since) } }
+        val account = session.current()
+        val token = session.accessToken()
+        if (account != null && token != null && lastEventId != null) {
+            scope.launch {
+                runCatching { api.sendReadReceipt(account.homeserverUrl, token, roomId, lastEventId) }
+                    .onFailure { Log.w(TAG, "read receipt for $roomId: ${it.message}") }
+            }
+        }
     }
 
     /** Pulls a room id out of a `matrix.to` link in one of the bridge bot's own replies, e.g.
@@ -571,6 +604,9 @@ class MatrixSyncEngine(
     }
 
     private companion object {
+        /** [markRead]'s own `Log.w` tag for a failed read-receipt send — see its doc. */
+        const val TAG = "MatrixSyncEngine"
+
         /** Fallback for [maxUploadSizeBytes] — the real `m.upload.size` verified live on this
          * homeserver, 2026-11-09 (50 MiB), used only when the `/media/config` call itself fails. */
         const val DEFAULT_MAX_UPLOAD_SIZE = 50L * 1024 * 1024
