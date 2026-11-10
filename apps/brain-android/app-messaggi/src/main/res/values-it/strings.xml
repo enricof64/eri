@@ -7,12 +7,14 @@
     <string name="login_sign_in">Accedi</string>
     <string name="sign_out">Esci</string>
     <string name="no_chats">Nessuna chat ancora.</string>
+    <string name="no_unread_chats">Nessuna chat non letta.</string>
     <string name="sync_error">Problema di sincronizzazione: %1$s</string>
     <string name="back">Indietro</string>
     <string name="send">Invia</string>
     <string name="message_hint">Messaggio</string>
     <string name="syncing">Sincronizzazione…</string>
     <string name="category_all">Tutte</string>
+    <string name="filter_unread_only">Non lette</string>
     <string name="categories_open">Categorie</string>
     <string name="search_placeholder">Cerca chat e messaggi</string>
     <string name="messaggi_list_title">Messaggi</string>

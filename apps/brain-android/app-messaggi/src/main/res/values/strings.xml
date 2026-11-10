@@ -8,12 +8,14 @@
     <string name="login_sign_in">Sign in</string>
     <string name="sign_out">Sign out</string>
     <string name="no_chats">No chats yet.</string>
+    <string name="no_unread_chats">No unread chats.</string>
     <string name="sync_error">Sync problem: %1$s</string>
     <string name="back">Back</string>
     <string name="send">Send</string>
     <string name="message_hint">Message</string>
     <string name="syncing">Syncing…</string>
     <string name="category_all">All</string>
+    <string name="filter_unread_only">Unread</string>
     <string name="categories_open">Categories</string>
     <string name="search_placeholder">Search chats and messages</string>
     <string name="messaggi_list_title">Messaggi</string>

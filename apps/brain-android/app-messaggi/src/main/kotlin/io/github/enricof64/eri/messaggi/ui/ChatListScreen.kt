@@ -105,6 +105,18 @@ import java.time.format.DateTimeFormatter
  * screens (and on the Fold list pane, same as the phone per DESIGN.md §4) it renders as the
  * account-filter chip row here instead.
  *
+ * The "Non lette" unread-only toggle (feature request: "un filtro per i messaggi non letti") is a
+ * SEPARATE control from the account chips, always rendered here regardless of [showCategoryChips]
+ * — never folded into that chip row. The account chips are single-select (one active at a time,
+ * inverted fill — see [AccountChip]): account and read-state are two independent filter
+ * dimensions, not one more mutually-exclusive option, so "WA IT" + "Non lette" must be
+ * combinable (unread WA IT chats only). A 6th chip in the same row would make that impossible
+ * (only one chip can be the active/inverted one), and on the wide/Fold layout there is no account
+ * chip row here at all ([showCategoryChips] false, account filtering lives in the rail) — the
+ * toggle still needs a home, and the rail is a different, account-only surface (DESIGN.md §4) that
+ * must not grow a read-state control. Rendered as a leading pill before the (optional) account
+ * chip row, same visual language ([AccountChip] itself, reused as-is).
+ *
  * [isFoldWidth] only changes presentation (title size, search field height, extended-FAB vs. an
  * inline pill button) — the groups/rows themselves are identical, see DESIGN.md §4.
  */
@@ -152,14 +164,20 @@ fun ChatListScreen(
      * every preview below (and any future caller that genuinely has no shared scroll position to
      * restore) keeps working unchanged. */
     listState: LazyListState = rememberLazyListState(),
+    /** The "Non lette" toggle below [AccountFilterChipsRow] — hoisted to the SAME level as
+     * [selectedCategory] (the caller, [MessaggiApp]), for the exact reason [listState] right above
+     * this is: this whole screen unmounts every time a chat opens on the narrow layout
+     * (`openRoomId` toggling null<->non-null — see [MessaggiApp]'s own doc), so a plain
+     * `remember`/`rememberSaveable` kept INSIDE this composable would reset the first time Enrico
+     * opened then closed a chat with the filter on — the same class of bug #216 fixed for the list
+     * scroll position. Defaults to `false`/no-op so every preview below keeps working unchanged. */
+    unreadOnly: Boolean = false,
+    onToggleUnreadOnly: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
-    val filtered = remember(rooms, selectedCategory, query) {
-        rooms.filter { room ->
-            (selectedCategory == null || room.categories.any { it.id == selectedCategory }) &&
-                (query.isBlank() || room.matchesSearch(query))
-        }
+    val filtered = remember(rooms, selectedCategory, unreadOnly, query) {
+        filterRooms(rooms, selectedCategory, unreadOnly, query)
     }
     val pinnedRooms = remember(filtered) { filtered.filter { it.pinned } }
     val channelRooms = remember(filtered) { filtered.filter { isChannelRoom(it) } }
@@ -168,6 +186,15 @@ fun ChatListScreen(
     // summarising a narrower slice of chats than the one line it shows actually describes.
     val showEriCard = selectedCategory == null && query.isBlank()
     val unreadRoomCount = remember(rooms) { rooms.count { it.unreadCount > 0 } }
+    // The "Non lette" chip's own count: narrowed to [selectedCategory] (so "WA IT" + the chip
+    // together never show a number that belongs to a different account than the one on screen),
+    // but NOT to [query] — same "independent of the free-text search" rule [AccountFilterChipsRow]
+    // already documents for its own badges, so this one stays in sync with that sibling
+    // convention rather than following its own rule.
+    val categoryRooms = remember(rooms, selectedCategory) {
+        if (selectedCategory == null) rooms else rooms.filter { room -> room.categories.any { it.id == selectedCategory } }
+    }
+    val toggleUnreadCount = remember(categoryRooms) { categoryRooms.count { it.unreadCount > 0 } }
     // Resolved here, not inline at the LazyColumn call site below: [chatGroup] is a plain
     // (non-@Composable) LazyListScope extension, and the Compose compiler refuses a @Composable
     // call (stringResource) as an argument expression to one.
@@ -204,12 +231,12 @@ fun ChatListScreen(
                 height = if (isFoldWidth) 42.dp else 46.dp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
-            if (showCategoryChips && categories.isNotEmpty()) {
-                AccountFilterChipsRow(
-                    categories = categories, rooms = rooms, selected = selectedCategory, onSelect = onSelectCategory,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                )
-            }
+            FilterChipsRow(
+                categories = categories, rooms = rooms, selected = selectedCategory, onSelectCategory = onSelectCategory,
+                showCategoryChips = showCategoryChips, unreadOnly = unreadOnly, unreadRoomCount = toggleUnreadCount,
+                onToggleUnreadOnly = onToggleUnreadOnly,
+                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+            )
             if (syncError != null) {
                 Text(
                     stringResource(R.string.sync_error, syncError), color = c.rose, style = BrainType.meta,
@@ -219,7 +246,12 @@ fun ChatListScreen(
             when {
                 !hasSyncedOnce -> SyncingState()
                 filtered.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.no_chats), color = c.t3, style = MaterialTheme.typography.bodyMedium)
+                    // The most common way to land here with the toggle on: every chat (in the
+                    // selected account, if any) is already read — [R.string.no_chats] alone would
+                    // read as "the sync is broken / there is nothing here at all", which is wrong
+                    // and worrying when the real reason is just "nothing unread right now".
+                    val message = if (unreadOnly) stringResource(R.string.no_unread_chats) else stringResource(R.string.no_chats)
+                    Text(message, color = c.t3, style = MaterialTheme.typography.bodyMedium)
                 }
                 // Every group is laid out through [chatGroup]'s own `item`/`itemsIndexed` calls,
                 // not composed eagerly inside one big item: a live homeserver can carry several
@@ -325,10 +357,53 @@ private fun EriSummaryCard(text: String, onClick: () -> Unit, modifier: Modifier
     }
 }
 
+/** The whole filter-chip header area: the "Non lette" unread-only toggle (always present, own
+ * independent on/off state — see [ChatListScreen]'s own doc on why this is a separate control,
+ * never a 6th account chip) followed by the optional account chip row ([showCategoryChips]). Both
+ * live in the SAME horizontal strip so they read as one filter bar, but they are two independent
+ * composables with two independent selection models underneath: [AccountFilterChipsRow] is
+ * single-select, this toggle is a plain boolean, and nothing here stops both being active at
+ * once. */
+@Composable
+private fun FilterChipsRow(
+    categories: List<ChatCategory>,
+    rooms: List<ChatRoom>,
+    selected: String?,
+    onSelectCategory: (String?) -> Unit,
+    showCategoryChips: Boolean,
+    unreadOnly: Boolean,
+    unreadRoomCount: Int,
+    onToggleUnreadOnly: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Reuses [AccountChip] as-is (app = null drops its leading badge) rather than inventing a
+        // second chip look for this toggle — same inverted-fill selection styling, same inline
+        // mono count convention the sibling account chips already use right next to it. The count
+        // is the number of CHATS this toggle will bring into view (unreadRoomCount, a room count),
+        // not [totalUnreadCount]'s summed message count the account chips show — a deliberately
+        // different number for a deliberately different question ("how many chats will I see" vs.
+        // "how many unread messages does this account have").
+        AccountChip(stringResource(R.string.filter_unread_only), selected = unreadOnly, unread = unreadRoomCount, app = null, onClick = onToggleUnreadOnly)
+        if (showCategoryChips && categories.isNotEmpty()) {
+            AccountFilterChipsRow(
+                categories = categories, rooms = rooms, selected = selected, onSelect = onSelectCategory,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
 /** DESIGN.md §3 account-filter chips: "Tutte" (no app badge, total unread) then one chip per
  * known [ChatCategory] (app badge + its own label + its own unread count). Unread counts come
  * from the full, unfiltered [rooms] — independent of the free-text search, like a chat app's tab
- * badges normally are. */
+ * badges normally are. [contentPadding] has no leading inset: this row is only ever placed right
+ * after the "Non lette" toggle in [FilterChipsRow], which already supplies the screen's own 20dp
+ * leading edge — doubling it here would open a visible gap between the toggle and "Tutte". */
 @Composable
 private fun AccountFilterChipsRow(
     categories: List<ChatCategory>,
@@ -340,7 +415,7 @@ private fun AccountFilterChipsRow(
     val totalUnread = remember(rooms) { totalUnreadCount(rooms) }
     LazyRow(
         modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(end = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
@@ -402,6 +477,19 @@ private fun ChatRoom.matchesSearch(query: String): Boolean {
     val q = query.trim()
     return displayName.contains(q, ignoreCase = true) || (lastMessage?.body?.contains(q, ignoreCase = true) == true)
 }
+
+/** [ChatListScreen]'s own `filtered` computation, pulled out as a plain function so it is
+ * unit-testable without Compose (same shape as [pickDefaultRoomId] in MessaggiApp.kt). The three
+ * conditions are independent and all apply together — a room must pass EVERY one of them
+ * (category, unread-only, search), never just one: this is what lets "WA IT" + "Non lette"
+ * narrow down to unread WA IT chats specifically, the whole point of keeping the unread toggle a
+ * separate control from the account chips (see [ChatListScreen]'s own doc). */
+internal fun filterRooms(rooms: List<ChatRoom>, selectedCategory: String?, unreadOnly: Boolean, query: String): List<ChatRoom> =
+    rooms.filter { room ->
+        (selectedCategory == null || room.categories.any { it.id == selectedCategory }) &&
+            (!unreadOnly || room.unreadCount > 0) &&
+            (query.isBlank() || room.matchesSearch(query))
+    }
 
 /** DESIGN.md §3 "CANALI": WhatsApp channels/newsletters, grouped apart from 1:1/group chats so
  * they do not bury a person's messages. [io.github.enricof64.eri.messaggi.domain.RoomAccumulator]
@@ -654,11 +742,12 @@ private fun previewAvatars(): AvatarLoader = remember {
 }
 
 @Composable
-private fun ChatListScreenPreviewContent(isFoldWidth: Boolean = false) {
+private fun ChatListScreenPreviewContent(isFoldWidth: Boolean = false, unreadOnly: Boolean = false) {
     ChatListScreen(
         rooms = previewRooms, categories = previewCategories, selectedCategory = null, onSelectCategory = {},
         syncError = null, hasSyncedOnce = true, showCategoryChips = !isFoldWidth, onOpen = {}, onSignOut = {}, onNewChat = {},
         avatars = previewAvatars(), onTogglePin = {}, isFoldWidth = isFoldWidth,
+        unreadOnly = unreadOnly, onToggleUnreadOnly = {},
     )
 }
 
@@ -672,6 +761,21 @@ private fun ChatListScreenDarkPreview() {
 @Composable
 private fun ChatListScreenLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { ChatListScreenPreviewContent() }
+}
+
+// "Non lette" ON (previewRooms: Alice/Bob unread, Team Cantina/Carla read — only the first two
+// stay visible here, same [filterRooms] a real tap on the toggle would apply).
+
+@Preview(name = "Lista — non lette, dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
+@Composable
+private fun ChatListScreenUnreadOnlyDarkPreview() {
+    BrainTheme(ThemeMode.DARK) { ChatListScreenPreviewContent(unreadOnly = true) }
+}
+
+@Preview(name = "Lista — non lette, light", showBackground = true, backgroundColor = 0xFFF7F7F5)
+@Composable
+private fun ChatListScreenUnreadOnlyLightPreview() {
+    BrainTheme(ThemeMode.LIGHT) { ChatListScreenPreviewContent(unreadOnly = true) }
 }
 
 @Preview(name = "Lista — Fold, dark", showBackground = true, backgroundColor = 0xFF0C0D0F, widthDp = 400, heightDp = 700)

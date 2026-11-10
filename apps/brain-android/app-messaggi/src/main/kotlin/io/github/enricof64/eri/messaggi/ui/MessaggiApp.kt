@@ -107,6 +107,13 @@ fun MessaggiApp(app: MessaggiContainer) {
     val pendingLaunch by vm.pendingLaunch.collectAsStateWithLifecycle()
     var openRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    // Feature request ("un filtro per i messaggi non letti"): hoisted here, at the SAME level as
+    // `selectedCategory` right above it, not kept local inside `ChatListScreen` — that screen
+    // unmounts every time a chat opens on the narrow layout (`openRoomId` toggling
+    // null<->non-null, see the `when` below), so a toggle kept inside it would silently reset to
+    // off the first time Enrico opened then closed a chat with the filter on — the exact class of
+    // bug #216 just fixed for the list scroll position (see `chatListState`'s own comment).
+    var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var overlay by remember { mutableStateOf<OverlayRoute?>(null) }
     // Bug fix (post-v1.0.50): "leaving a chat resets the list scroll to the top". Hoisted HERE,
     // at the same level as `openRoomId`, so `ChatListScreen`'s own `LazyColumn` keeps ONE
@@ -200,6 +207,8 @@ fun MessaggiApp(app: MessaggiContainer) {
                         isFoldWidth = maxWidth >= FOLD_WIDTH_BREAKPOINT,
                         foldDefaultRoomId = foldDefaultRoomId,
                         chatListState = chatListState,
+                        unreadOnly = unreadOnly,
+                        onToggleUnreadOnly = { unreadOnly = !unreadOnly },
                     )
                 } else {
                     when {
@@ -234,6 +243,8 @@ fun MessaggiApp(app: MessaggiContainer) {
                             onNewChat = { overlay = OverlayRoute.Composer() }, avatars = app.avatars, onTogglePin = vm::togglePin,
                             onOpenSettings = { overlay = OverlayRoute.Settings },
                             listState = chatListState,
+                            unreadOnly = unreadOnly,
+                            onToggleUnreadOnly = { unreadOnly = !unreadOnly },
                         )
                         else -> key(openRoom.roomId) { ConversationHost(app, openRoom, categories, onBack = { openRoomId = null }) }
                     }
@@ -279,6 +290,10 @@ private fun WideLayout(
      * only way scroll position agrees between the two layouts if the window straddles the
      * breakpoint). */
     chatListState: androidx.compose.foundation.lazy.LazyListState,
+    /** "Non lette" (feature request) — hoisted to [MessaggiApp], see its own doc; forwarded
+     * unchanged to this layout's [ChatListScreen] call below, same pattern as [selectedCategory]. */
+    unreadOnly: Boolean = false,
+    onToggleUnreadOnly: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -306,6 +321,7 @@ private fun WideLayout(
             showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut, onNewChat = onNewChat,
             avatars = app.avatars, onTogglePin = onTogglePin, isFoldWidth = isFoldWidth,
             onOpenSettings = onOpenSettings, listState = chatListState,
+            unreadOnly = unreadOnly, onToggleUnreadOnly = onToggleUnreadOnly,
             // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
             // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
             // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
