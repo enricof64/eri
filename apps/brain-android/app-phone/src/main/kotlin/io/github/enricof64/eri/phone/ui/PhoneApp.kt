@@ -287,10 +287,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
 
     // p2.10 (DESIGN.md §3/§4): the restyled «Scheda contatto» — ONE source of truth (`open`,
     // already set by every tap-through: Keypad's onOpenHit, Recenti's ⓘ/row, Contatti's row,
-    // Favourites' long-press). On the Fold (`wide`) with the Contatti/Recenti/Tastiera tab
-    // active it is the right-hand detail pane (§4); everywhere else (narrow, or
-    // Favourites even on the Fold — its own Fold layout is a later stage) it is a full-screen
-    // overlay with a back button, like the contact editor.
+    // Favourites' long-press/Fold row). On the Fold (`wide`) with the Contatti/Recenti/Tastiera/
+    // Favourites tab active it is the right-hand detail pane (§4); everywhere else (narrow) it is
+    // a full-screen overlay with a back button, like the contact editor.
     val ct = open
     // p2.11 (DESIGN.md §4 Tastiera): on the Fold there is no row to tap — typing IS the
     // selection — so the live top T9 match stands in for `ct` when nothing was explicitly
@@ -307,7 +306,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     // una persona" empty state), not only once a contact is open: gating this on `ct != null`
     // would make the Fold fall back to the full-width list until the first tap, and the empty
     // state's own `else` branch dead code.
-    val wideDetailTab = wide && (tab == Tab.RECENTS || tab == Tab.CONTACTS || tab == Tab.KEYPAD)
+    val wideDetailTab = wide && (tab == Tab.RECENTS || tab == Tab.CONTACTS || tab == Tab.KEYPAD || tab == Tab.FAVOURITES)
     val overlayContact = ct?.takeIf { !wideDetailTab }
 
     @Composable
@@ -427,15 +426,33 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                             Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
                         } else list()
                     }
-                    Tab.FAVOURITES -> FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
-                        { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
-                        onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it })
+                    Tab.FAVOURITES -> {
+                        // DESIGN.md §4: "Preferiti: shows only favourites" — on the Fold this is
+                        // the same filtered single-column list as Recenti/Contatti (tap selects,
+                        // the Scheda opens in the detail pane), NOT the phone's 3-column grid
+                        // (that grid, and its tap-to-call, are a phone-only layout choice). The
+                        // selection id space is shared with Contatti's (`selectedContactId`,
+                        // already cleared on every tab switch and contact delete) rather than a
+                        // fourth saveable var — both tabs select the same [PhoneContact.id].
+                        if (wideDetailTab) Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f)) {
+                                FavouritesListScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
+                                    { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it },
+                                    wide = true, selectedId = selectedContactId, onSelect = { selectedContactId = it })
+                            }
+                            Box(Modifier.weight(1f)) { if (ct != null) scheda(ct, wideP = true, onBackP = null) else ContactSchedaEmptyState() }
+                        } else FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
+                            { ct -> ChannelChoices.channelFor(choices, ct.numbers) },
+                            onCall = { ct -> call(ct.numbers.first(), ct.name, null, ct.numbers) }, onOpen = { open = it },
+                            onAdd = { switchTab(Tab.CONTACTS) })
+                    }
                 }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 94.dp + navBottom))
-        // The overlay Scheda (narrow, or Keypad/Favourites even on the Fold) is a full-screen
-        // page like the contact editor: no bottom pill under it.
+        // The overlay Scheda is a full-screen page like the contact editor (narrow only now —
+        // every `wideDetailTab` tab, Favourites included, shows it in the detail pane instead):
+        // no bottom pill under it.
         if (!settings && overlayContact == null) PhoneNavBar(
             selected = tab.ordinal, missed = Recents.missedCount(ui.recents, System.currentTimeMillis() - 86_400_000L),
             onSelect = { switchTab(Tab.entries[it]) }, bottomInset = navBottom,

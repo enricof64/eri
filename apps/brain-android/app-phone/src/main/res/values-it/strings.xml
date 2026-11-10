@@ -28,6 +28,7 @@
     <string name="yesterday">Ieri</string>
     <string name="no_recents">Ancora nessuna chiamata.</string>
     <string name="no_favourites">Nessun preferito: aggiungi la stella a un contatto nell\'app Contatti e compare qui.</string>
+    <string name="add_favourite">Aggiungi</string>
     <string name="no_contacts_found">Nessun contatto corrisponde.</string>
     <string name="search_contacts">Cerca contatti</string>
     <string name="channel_cell">Rete</string>

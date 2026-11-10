@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.CallMissed
 import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Person
@@ -64,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -84,8 +87,10 @@ import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainDashedEmpty
 import io.github.enricof64.eri.ui.components.BrainSearchField
 import io.github.enricof64.eri.ui.components.Overline
+import io.github.enricof64.eri.ui.components.dashedOutline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.Radii
 import java.text.DateFormat
 import java.util.Date
 
@@ -446,6 +451,17 @@ private fun ContactRow(
     }
 }
 
+/**
+ * Preferiti, phone layout (DESIGN.md §3): a fixed 3-column grid of cards, a 64dp avatar and the
+ * channel (WhatsApp/Rete) in mono 11sp with an icon, tap-to-call (reusing stage 4/5's channel
+ * preference — [onCall] passes a null [CallChannel], same as the old screen did, so
+ * `PhoneViewModel.call` resolves the stored "Via" choice itself). Long-press still opens the
+ * Scheda (pre-existing secondary gesture, kept — not something §3 asked to add or remove, and
+ * the only way to reach it from this grid without leaving the tab). The trailing cell is the
+ * dashed "Aggiungi" tile (§3): no in-app contact picker exists today (`no_favourites`'s own hint
+ * is "star a contact in the Contacts app"), so it hands off to the Contatti tab, consistent with
+ * that existing flow — see `onAdd` at the `PhoneApp.kt` call site.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavouritesScreen(
@@ -455,6 +471,81 @@ fun FavouritesScreen(
     channelOf: (PhoneContact) -> CallChannel,
     onCall: (PhoneContact) -> Unit,
     onOpen: (PhoneContact) -> Unit,
+    onAdd: () -> Unit,
+) {
+    if (!granted) return PermissionEmpty(stringResource(R.string.perm_contacts), onGrant)
+    val c = BrainTheme.colors
+    val favs = remember(contacts) { contacts.filter { it.starred } }
+    LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 140.dp)) {
+        // The hint spans the row above the Aggiungi tile instead of replacing the grid outright
+        // (the old screen's early-return did that) — an empty Preferiti must still show the one
+        // way to fill it, not just a sentence with no grid underneath.
+        if (favs.isEmpty()) item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
+            Text(stringResource(R.string.no_favourites), style = BrainType.bodySmall, color = c.t3, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 24.dp))
+        }
+        items(favs, key = { it.id }) { ct -> FavouriteCard(ct, channelOf(ct), onClick = { onCall(ct) }, onLongClick = { onOpen(ct) }) }
+        item(key = "add") { FavouriteAddTile(onAdd) }
+    }
+}
+
+/** One Preferiti card (DESIGN.md §3): avatar 64dp, first name, channel in mono 11sp + icon. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FavouriteCard(ct: PhoneContact, channel: CallChannel, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    Column(
+        Modifier.padding(6.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 14.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ContactAvatar(ct.name, 64.dp, photoUri = ct.photoUri, originKey = ct.name, flat = true)
+        Text(ct.name.substringBefore(' '), style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Monochrome (DESIGN.md §1): colour only from the orb, so the WhatsApp icon no longer
+            // tints aqua here the way `ChannelBadge` still does elsewhere — a deliberate, scoped
+            // deviation from the pre-restyle look, not an oversight.
+            Icon(if (channel.isWhatsApp) Icons.AutoMirrored.Rounded.Chat else Icons.Rounded.Call, null,
+                tint = c.t3, modifier = Modifier.size(12.dp))
+            Text(stringResource(channelShort(channel)), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
+        }
+    }
+}
+
+/** The trailing "Aggiungi" cell (DESIGN.md §3): same card geometry as [FavouriteCard], dashed. */
+@Composable
+private fun FavouriteAddTile(onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    Column(
+        Modifier.padding(6.dp).clip(RoundedCornerShape(Radii.tile)).dashedOutline(c.line2, Radii.tile)
+            .clickable(onClick = onClick, role = Role.Button).padding(vertical = 14.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(64.dp).clip(CircleShape).border(1.5.dp, c.line2, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Add, null, tint = c.t2, modifier = Modifier.size(26.dp))
+        }
+        Text(stringResource(R.string.add_favourite), style = BrainType.label, color = c.t2, maxLines = 1)
+    }
+}
+
+/**
+ * Preferiti, Fold list pane (DESIGN.md §4: "Preferiti: shows only favourites"). On the Fold this
+ * tab is NOT the phone's 3-column grid — the same single-column row list as Recenti/Contatti,
+ * filtered to favourites, where a tap selects (the Scheda opens in the detail pane next to it)
+ * rather than calling directly. A deliberate, spec-driven split between phone and Fold, not an
+ * inconsistency: see `PhoneApp.kt`'s `wideDetailTab`.
+ */
+@Composable
+fun FavouritesListScreen(
+    contacts: List<PhoneContact>,
+    granted: Boolean,
+    onGrant: () -> Unit,
+    channelOf: (PhoneContact) -> CallChannel,
+    onOpen: (PhoneContact) -> Unit,
+    wide: Boolean = false,
+    selectedId: Long? = null,
+    onSelect: (Long) -> Unit = {},
 ) {
     if (!granted) return PermissionEmpty(stringResource(R.string.perm_contacts), onGrant)
     val c = BrainTheme.colors
@@ -464,20 +555,16 @@ fun FavouritesScreen(
             modifier = Modifier.fillMaxWidth().padding(40.dp))
         return
     }
-    LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 140.dp)) {
-        items(favs, key = { it.id }) { ct ->
-            val ch = channelOf(ct)
-            Column(
-                Modifier.padding(6.dp).clip(RoundedCornerShape(22.dp)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(22.dp))
-                    .combinedClickable(onClick = { onCall(ct) }, onLongClick = { onOpen(ct) }).padding(vertical = 14.dp, horizontal = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ContactAvatar(ct.name, 60.dp, photoUri = ct.photoUri, originKey = ct.name)
-                Text(ct.name.substringBefore(' '), style = BrainType.label, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(if (ch.isWhatsApp) Icons.AutoMirrored.Rounded.Chat else Icons.Rounded.Call, null,
-                        tint = if (ch.isWhatsApp) c.aqua else c.t3, modifier = Modifier.size(12.dp))
-                    Text(stringResource(channelShort(ch)), style = BrainType.navLabel, color = c.t3)
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp)) {
+        item(key = "favs") {
+            val shape = RoundedCornerShape(Radii.tile)
+            Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)) {
+                favs.forEachIndexed { i, ct ->
+                    key(ct.id) {
+                        ContactRow(ct, channelOf(ct), wide = wide, selected = wide && selectedId == ct.id,
+                            onClick = { if (wide) onSelect(ct.id); onOpen(ct) })
+                    }
+                    if (i < favs.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = c.line)
                 }
             }
         }

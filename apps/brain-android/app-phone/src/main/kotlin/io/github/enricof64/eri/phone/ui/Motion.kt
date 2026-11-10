@@ -177,7 +177,10 @@ fun ContactAvatar(
             Box(
                 Modifier.size(inner).clip(CircleShape).background(tint.copy(alpha = 0.22f).compositeOver(c.s1)),
                 contentAlignment = Alignment.Center,
-            ) { Text(initials(name), style = BrainType.label, color = c.t1) }
+                // Same size-based style step as the non-flat branch below: Recenti/Contatti's 40dp
+                // rows keep `label`, but a bigger flat avatar (Preferiti's 64dp grid card, stage 6)
+                // needs `screenTitle` or the initials read as a dot inside the tint.
+            ) { Text(initials(name), style = if (size >= 56.dp) BrainType.screenTitle else BrainType.label, color = c.t1) }
         } else {
             val tint = contactColor(name, c)
             Box(

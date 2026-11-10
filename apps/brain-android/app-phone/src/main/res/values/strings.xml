@@ -29,6 +29,7 @@
     <string name="yesterday">Yesterday</string>
     <string name="no_recents">No calls yet.</string>
     <string name="no_favourites">No favourites: star a contact in the Contacts app and it shows up here.</string>
+    <string name="add_favourite">Add</string>
     <string name="no_contacts_found">No contacts match.</string>
     <string name="search_contacts">Search contacts</string>
     <string name="channel_cell">Mobile</string>
