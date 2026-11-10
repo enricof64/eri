@@ -14,7 +14,14 @@
     <string name="syncing">Sincronizzazione…</string>
     <string name="category_all">Tutte</string>
     <string name="categories_open">Categorie</string>
-    <string name="search_placeholder">Cerca</string>
+    <string name="search_placeholder">Cerca chat e messaggi</string>
+    <string name="messaggi_list_title">Messaggi</string>
+    <string name="eri_summary_cd">Riassunto di ERI</string>
+    <string name="open_settings">Impostazioni</string>
+    <string name="fab_new_label">Nuovo</string>
+    <string name="group_pinned">Fissate</string>
+    <string name="group_chat">Chat</string>
+    <string name="group_channels">Canali</string>
     <string name="media_photo">📷 Foto</string>
     <string name="media_video">🎥 Video</string>
     <string name="media_voice">🎤 Vocale</string>
@@ -49,4 +56,8 @@
     <string name="composer_send_to">Invia a %1$s</string>
     <string name="pending_sms_waiting_room">Ancora nessuna chat per questo numero: si aprirà da sola quando ne comparirà una.</string>
     <string name="pending_sms_existing_room">Invio come SMS nativo apposta (bypassa il bridge) — la chat normale di questo numero non cambia.</string>
+    <plurals name="eri_card_summary">
+        <item quantity="one">%1$d chat con messaggi nuovi.</item>
+        <item quantity="other">%1$d chat con messaggi nuovi.</item>
+    </plurals>
 </resources>

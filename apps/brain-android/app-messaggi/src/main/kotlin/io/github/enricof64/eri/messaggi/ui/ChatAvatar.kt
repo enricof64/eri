@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -28,6 +29,7 @@ import io.github.enricof64.eri.messaggi.data.AvatarLoader
 import io.github.enricof64.eri.ui.components.Avatar
 import io.github.enricof64.eri.ui.components.MessagingApp
 import io.github.enricof64.eri.ui.components.MessagingAppBadge
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,6 +51,11 @@ import kotlinx.coroutines.withContext
  * [app] overlays the DESIGN.md §2 app badge (WhatsApp/SMS colour + icon, optional account index)
  * at the bottom-right — `null` leaves the avatar exactly as it was before that badge existed, for
  * any caller (e.g. [ComposerScreen]'s contact rows, stage 4) not yet showing a per-room source.
+ *
+ * [badgeBorderColor] is [MessagingAppBadge]'s own `borderColor` passed straight through — the
+ * surface this avatar actually sits on (stage 1's own doc: "callers on a card/chip/sheet pass
+ * their own `s1`/`s2` instead of the default screen bg"). Defaults to the screen `bg` so every
+ * caller from before Lista's row-as-card restyle keeps looking exactly as it did.
  */
 @Composable
 fun ChatAvatar(
@@ -58,6 +65,7 @@ fun ChatAvatar(
     avatars: AvatarLoader,
     size: Dp = 44.dp,
     app: MessagingApp? = null,
+    badgeBorderColor: Color = BrainTheme.colors.bg,
 ) {
     val context = LocalContext.current
     var photo by remember(avatarMxc, phoneCandidate) { mutableStateOf<ImageBitmap?>(null) }
@@ -73,7 +81,7 @@ fun ChatAvatar(
         } else {
             Avatar(initials = initialsOf(displayName), size = size)
         }
-        if (app != null) MessagingAppBadge(app)
+        if (app != null) MessagingAppBadge(app, borderColor = badgeBorderColor)
     }
 }
 

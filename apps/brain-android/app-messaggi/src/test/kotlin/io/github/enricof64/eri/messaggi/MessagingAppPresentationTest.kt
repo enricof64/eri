@@ -4,6 +4,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.ui.messagingAppIndexFor
+import io.github.enricof64.eri.messaggi.ui.shortChipLabel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -44,5 +45,25 @@ class MessagingAppPresentationTest {
         // A room not yet linked to any account space (right after joining, or an unlinked
         // WhatsApp community chat — see RoomAccumulator's own doc) must never crash or guess.
         assertEquals(0, messagingAppIndexFor(room(RoomSource.WHATSAPP), listOf(waFirst, waSecond)))
+    }
+
+    @Test fun frenchWhatsappNumberShortensToWaFr() {
+        val category = ChatCategory("wa-fr", "WhatsApp (+33 6 39 98 00 01)", RoomSource.WHATSAPP)
+        assertEquals("WA FR", shortChipLabel(category))
+    }
+
+    @Test fun italianWhatsappNumberShortensToWaIt() {
+        val category = ChatCategory("wa-it", "+39 345 123 4567", RoomSource.WHATSAPP)
+        assertEquals("WA IT", shortChipLabel(category))
+    }
+
+    @Test fun unknownCallingCodeFallsBackToTheRawLabel() {
+        // A third WhatsApp number this stage has never seen — never guess a country for it.
+        val category = ChatCategory("wa-other", "+1 555 0100", RoomSource.WHATSAPP)
+        assertEquals("+1 555 0100", shortChipLabel(category))
+    }
+
+    @Test fun smsRcsLabelIsNeverRewritten() {
+        assertEquals("SMS/RCS", shortChipLabel(smsShared))
     }
 }

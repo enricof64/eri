@@ -43,6 +43,13 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
  * side (Fold cover screen, a phone in portrait): standard Material medium-width-class cutoff. */
 private val WIDE_LAYOUT_BREAKPOINT = 600.dp
 
+/** Fold (book-open) width class (redesign-handoff DESIGN.md §4) — wider than
+ * [WIDE_LAYOUT_BREAKPOINT] alone, which also covers an ordinary tablet/desktop window. Only
+ * changes the Lista pane's own presentation (title size, search field height, FAB variant — see
+ * [ChatListScreen]'s `isFoldWidth` doc); stage 2/5 of the redesign does not yet restyle the
+ * conversation pane next to it. */
+private val FOLD_WIDTH_BREAKPOINT = 840.dp
+
 /** The screen currently pushed over (narrow) / shown in the detail pane (wide), besides a plain
  * open conversation (tracked separately by `openRoomId`, same as before this round — see its own
  * comment below for why). Not `rememberSaveable`: [Composer.autoConfirm]/[PendingCompose.channel]
@@ -143,6 +150,7 @@ fun MessaggiApp(app: MessaggiContainer) {
                         onOpenRoom = { id -> openRoomId = id; overlay = null },
                         onPendingCompose = { number, channel, wasNew -> overlay = OverlayRoute.PendingCompose(number, channel, wasNew) },
                         onCloseOverlay = { overlay = null },
+                        isFoldWidth = maxWidth >= FOLD_WIDTH_BREAKPOINT,
                     )
                 } else {
                     when {
@@ -195,6 +203,7 @@ private fun WideLayout(
     onOpenRoom: (String) -> Unit,
     onPendingCompose: (String, ComposerChannel.NativeSms, Boolean) -> Unit,
     onCloseOverlay: () -> Unit,
+    isFoldWidth: Boolean = false,
 ) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxSize()) {
@@ -207,8 +216,10 @@ private fun WideLayout(
             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
             onSelectCategory = onSelectCategory, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
             showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut, onNewChat = onNewChat,
-            avatars = app.avatars, onTogglePin = onTogglePin,
-            modifier = Modifier.width(360.dp).fillMaxHeight(),
+            avatars = app.avatars, onTogglePin = onTogglePin, isFoldWidth = isFoldWidth,
+            // DESIGN.md §4: the Lista pane is 400dp on the Fold width class, 360dp otherwise
+            // (the plain tablet/desktop width this same list-detail layout already covered).
+            modifier = Modifier.width(if (isFoldWidth) 400.dp else 360.dp).fillMaxHeight(),
         )
         Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
         Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {

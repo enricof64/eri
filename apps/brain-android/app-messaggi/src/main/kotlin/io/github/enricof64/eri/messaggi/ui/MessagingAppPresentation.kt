@@ -51,8 +51,43 @@ internal fun messagingAppFor(source: RoomSource, index: Int = 0): MessagingApp {
  */
 internal fun messagingAppIndexFor(room: ChatRoom, allCategories: List<ChatCategory>): Int {
     val ownCategory = room.categories.firstOrNull { it.source == room.source } ?: return 0
-    val sameSource = allCategories.filter { it.source == room.source }
+    return messagingAppIndexForCategory(ownCategory, allCategories)
+}
+
+/** Same ordinal as [messagingAppIndexFor], for a bare [ChatCategory] rather than a room — the
+ * Lista account-filter chips (DESIGN.md §3) badge their own category directly, with no room to
+ * read it off of. */
+internal fun messagingAppIndexForCategory(category: ChatCategory, allCategories: List<ChatCategory>): Int {
+    val sameSource = allCategories.filter { it.source == category.source }
     if (sameSource.size <= 1) return 0
-    val ordinal = sameSource.indexOfFirst { it.id == ownCategory.id }
+    val ordinal = sameSource.indexOfFirst { it.id == category.id }
     return if (ordinal <= 0) 0 else ordinal + 1
+}
+
+/**
+ * The Lista account-filter chip's own label (DESIGN.md §3: "WA FR · WA IT · SMS FR · SMS IT").
+ * For a WhatsApp account, [ChatCategory.label] is
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.shortCategoryLabel]'s output — the
+ * bridge room name's parenthesised phone number (e.g. "+33 6 39 98 xx xx"), which is exactly
+ * right for the rail/the old per-row subtitle but is the same "number on every surface" problem
+ * DESIGN.md's row fix is about, just moved onto the filter instead of the row. This maps the
+ * number's calling code to the two countries Enrico's own WhatsApp numbers are actually in
+ * (+33 -> FR, +39 -> IT) — never guessed, there is no third one today — and falls back to the
+ * raw [ChatCategory.label] for anything else (a future third number, or a bridge-given name with
+ * no phone number in it at all), the same "don't fake what isn't known" rule
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator] already follows for communities.
+ *
+ * SMS/RCS is untouched: its one shared category's label is already the constant "SMS/RCS" (see
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.SMS_RCS_LABEL]), never a phone number
+ * — splitting it into "SMS FR"/"SMS IT" would need a per-room SIM field the domain model does not
+ * have yet (see [messagingAppIndexFor]'s own doc on the same gap).
+ */
+internal fun shortChipLabel(category: ChatCategory): String {
+    if (category.source != RoomSource.WHATSAPP) return category.label
+    val digits = category.label.filter { it.isDigit() }
+    return when {
+        digits.startsWith("33") -> "WA FR"
+        digits.startsWith("39") -> "WA IT"
+        else -> category.label
+    }
 }
