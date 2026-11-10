@@ -1,11 +1,14 @@
 package io.github.enricof64.eri.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -62,14 +65,22 @@ fun BoxScope.MessagingAppBadge(
 ) {
     val c = BrainTheme.colors
     if (app.index > 1) {
+        // Outline, not solid fill: a solid `t1` circle with a number is this design system's
+        // unread-indicator language (BrainBadge, Kit.kt) — using it here for "2nd account" read
+        // as "2 unread" to real users. The outline/fill split already distinguishes passive
+        // labels from active/alert state elsewhere (BrainChip's inactive outline vs. selected
+        // fill, Kit.kt) — reused here: fill takes the same `borderColor` the avatar ring below
+        // uses (opaque, so the digit stays legible over a photo avatar, never transparent), with
+        // a `t2` ring and `t2` text — a passive label, deliberately lower-contrast than `t1`.
         Box(
             Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp)
-                .size(13.dp).clip(CircleShape).background(c.t1),
+                .size(13.dp).clip(CircleShape).background(borderColor)
+                .border(1.dp, c.t2, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 app.index.toString(),
-                color = c.bg,
+                color = c.t2,
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
                 style = BrainType.mono,
@@ -92,9 +103,11 @@ fun BoxScope.MessagingAppBadge(
 
 /** Preview-only, theme-aware (each theme's own `wa`/`sms` value, not a fixed one) and
  * deliberately numberless — see AGENTS.md "Personal data": a real account's own number never
- * belongs in this repo, not even in a preview. */
+ * belongs in this repo, not even in a preview. [cardBg] is the surface this row sits on — pass
+ * `s1` to preview a chat-row/card host (ChatListScreen's `cardColor`) in addition to the default
+ * bare-screen `bg` host, since [borderColor] must match whichever one is real at the call site. */
 @Composable
-private fun MessagingAppBadgeRow() {
+private fun MessagingAppBadgeRow(cardBg: Color = BrainTheme.colors.bg) {
     val c = BrainTheme.colors
     val apps = listOf(
         MessagingApp("wa", c.wa, Icons.Rounded.Chat),
@@ -102,24 +115,36 @@ private fun MessagingAppBadgeRow() {
         MessagingApp("sms", c.sms, Icons.Rounded.Sms),
         MessagingApp("sms-2", c.sms, Icons.Rounded.Sms, index = 2),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(
+        Modifier.background(cardBg).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
         for (app in apps) {
             Box(Modifier.size(44.dp)) {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(c.s2))
-                MessagingAppBadge(app)
+                MessagingAppBadge(app, borderColor = cardBg)
             }
         }
+    }
+}
+
+@Composable
+private fun MessagingAppBadgeScreens() {
+    val c = BrainTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        MessagingAppBadgeRow() // on bg, e.g. ConversationScreen's header avatar
+        MessagingAppBadgeRow(cardBg = c.s1) // on a card, e.g. ChatListScreen's row cardColor
     }
 }
 
 @Preview(name = "MessagingAppBadge — dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
 @Composable
 private fun MessagingAppBadgeDarkPreview() {
-    BrainTheme(ThemeMode.DARK) { MessagingAppBadgeRow() }
+    BrainTheme(ThemeMode.DARK) { MessagingAppBadgeScreens() }
 }
 
 @Preview(name = "MessagingAppBadge — light", showBackground = true, backgroundColor = 0xFFF7F7F5)
 @Composable
 private fun MessagingAppBadgeLightPreview() {
-    BrainTheme(ThemeMode.LIGHT) { MessagingAppBadgeRow() }
+    BrainTheme(ThemeMode.LIGHT) { MessagingAppBadgeScreens() }
 }
