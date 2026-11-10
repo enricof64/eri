@@ -8,7 +8,9 @@ import io.github.enricof64.eri.core.designsystem.R as DS
 import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.messaggi.MainActivity
 import io.github.enricof64.eri.messaggi.MessaggiContainer
+import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.MatrixEvent
+import io.github.enricof64.eri.messaggi.data.isVoiceMessage
 import io.github.enricof64.eri.messaggi.data.str
 import io.github.enricof64.eri.messaggi.messaggiContainer
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
@@ -43,7 +45,7 @@ object MessaggiNotifier {
 
         val event = runCatching { container.api.getEvent(account.homeserverUrl, token, roomId, eventId) }.getOrNull()
         val title = roomTitle(container, account.homeserverUrl, token, account.userId, roomId)
-        val body = bodyFor(event)
+        val body = resolve(context, notificationBodyFor(event))
 
         val requestCode = roomId.hashCode()
         val pendingIntent = PendingIntent.getActivity(
@@ -93,13 +95,45 @@ object MessaggiNotifier {
         return container.contactResolver.nameFor(stripped) ?: stripped
     }
 
-    /** Plain-text body of an `m.room.message`. These rooms run with no end-to-end encryption
-     * (both bridges have `encryption.allow: false`, see `MatrixApi`'s own class doc), so a real
-     * `m.room.encrypted` event is not expected; it falls back to [GENERIC_BODY] like any other
-     * non-text event (a reaction, a membership change, ...) rather than guessing. */
-    private fun bodyFor(event: MatrixEvent?): String {
-        if (event == null || event.type != "m.room.message") return GENERIC_BODY
-        return event.content.str("body")?.take(BODY_MAX_LENGTH) ?: GENERIC_BODY
+    /** msgtype-aware body of an `m.room.message` — same taxonomy as
+     * [io.github.enricof64.eri.messaggi.ui.mediaPreviewText] (the chat list's one-line preview),
+     * reused here rather than re-derived: a bridged media message's `body` is typically just the
+     * bridge-chosen filename (e.g. "PTT-20261110-WA0001.ogg" for a voice note) or empty, which is
+     * what made the pre-fix notification ("only the sender's name, nothing else") unhelpful.
+     *
+     * Returns a [NotificationBody] rather than a resolved `String` so this stays a pure function
+     * of the event with no `Context`/`R.string` lookup — straightforward to unit-test without
+     * Robolectric (see [MediaBubblesTest]'s own doc on the same constraint for a sibling pure
+     * function in this module). [resolve] below does the actual string lookup.
+     *
+     * These rooms run with no end-to-end encryption (both bridges have `encryption.allow: false`,
+     * see `MatrixApi`'s own class doc), so a real `m.room.encrypted` event is not expected; it
+     * falls back to [GENERIC_BODY] like any other non-message event (a reaction, a membership
+     * change, ...) rather than guessing. Anything that is an `m.room.message` but not one of the
+     * known media msgtypes below (plain `m.text`, `m.notice`, or an unrecognized future msgtype)
+     * keeps the previous behavior: the literal `body`, truncated. */
+    internal fun notificationBodyFor(event: MatrixEvent?): NotificationBody {
+        if (event == null || event.type != "m.room.message") return NotificationBody.Text(GENERIC_BODY)
+        val content = event.content
+        val text = content.str("body")
+        return when (content.str("msgtype")) {
+            "m.image" -> NotificationBody.Localized(R.string.media_photo)
+            "m.video" -> NotificationBody.Localized(R.string.media_video)
+            "m.audio" ->
+                if (content.isVoiceMessage()) NotificationBody.Localized(R.string.media_voice)
+                else NotificationBody.Localized(R.string.media_audio)
+            // Same "📎 <filename>" shape as mediaPreviewText/FileBubble — reused verbatim rather
+            // than the plain icon+label used for the other media types, since the filename is
+            // usually the one useful thing a file attachment's notification can show.
+            "m.file" -> if (!text.isNullOrBlank()) NotificationBody.Text("📎 ${text.take(BODY_MAX_LENGTH)}") else NotificationBody.Localized(R.string.media_file)
+            "m.location" -> NotificationBody.Localized(R.string.media_location)
+            else -> NotificationBody.Text(text?.take(BODY_MAX_LENGTH) ?: GENERIC_BODY)
+        }
+    }
+
+    private fun resolve(context: Context, body: NotificationBody): String = when (body) {
+        is NotificationBody.Text -> body.text
+        is NotificationBody.Localized -> context.getString(body.resId)
     }
 
     /** Explicit-component intent: no `brain://messaggi/...` scheme is declared on `MainActivity`
@@ -116,4 +150,15 @@ object MessaggiNotifier {
             // MainActivity.kt/MessaggiApp.kt's navigation; this module's only job is to produce
             // the extra (see the repo's cross-PR file boundaries for this round of changes).
         }
+}
+
+/** What [MessaggiNotifier.notificationBodyFor] decided a notification body should be — a literal
+ * string already fully formed ([Text], e.g. the truncated message text or a "📎 filename" line)
+ * or a reference to one of this module's existing `media_*` string resources ([Localized], the
+ * same ones [io.github.enricof64.eri.messaggi.ui.mediaPreviewText] uses for the chat list
+ * preview) that still needs a `Context` to resolve. Kept outside [MessaggiNotifier] so a unit
+ * test can reference it without the object's other `private` members. */
+internal sealed interface NotificationBody {
+    data class Text(val text: String) : NotificationBody
+    data class Localized(val resId: Int) : NotificationBody
 }
