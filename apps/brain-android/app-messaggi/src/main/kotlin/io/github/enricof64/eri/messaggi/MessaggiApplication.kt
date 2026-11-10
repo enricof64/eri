@@ -12,6 +12,8 @@ import io.github.enricof64.eri.messaggi.data.MatrixApi
 import io.github.enricof64.eri.messaggi.data.MatrixSession
 import io.github.enricof64.eri.messaggi.data.MatrixSyncEngine
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
+import io.github.enricof64.eri.messaggi.data.MessaggiDatabase
+import io.github.enricof64.eri.messaggi.data.MessaggiLocalStore
 import io.github.enricof64.eri.messaggi.data.PendingSmsStore
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.push.MessaggiNotificationChannel
@@ -40,7 +42,10 @@ class MessaggiContainer(context: Context) {
      * [AndroidContactNameResolver.contactsSnapshot]. */
     val contactResolver = AndroidContactNameResolver(context)
     val session = MatrixSession(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
-    val engine = MatrixSyncEngine(api, session, scope, resolveContact = contactResolver::nameFor)
+    /** Persistenza locale (cache di stanze + messaggi): mostra la cronologia subito all'avvio,
+     * poi sincronizza in background — vedi `MatrixSyncEngine.start`/`MessaggiLocalStore`. */
+    val localStore = MessaggiLocalStore(MessaggiDatabase(context))
+    val engine = MatrixSyncEngine(api, session, scope, resolveContact = contactResolver::nameFor, localStore = localStore)
     val avatars = AvatarLoader(api, session)
     val imageThumbnails = ImageThumbnailLoader(api, session)
     val fullImages = FullImageLoader(api, session)

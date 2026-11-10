@@ -429,6 +429,54 @@ class RoomAccumulatorTest {
         assertEquals("token_after_the_gap", acc.backfillToken("!portal:example.org"))
     }
 
+    @Test fun drainDirtyReturnsOnlyRoomsTouchedSinceTheLastDrain() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val firstDrain = acc.drainDirty().map { it.snapshot.roomId }.toSet()
+        assertEquals(setOf("!management:example.org", "!portal:example.org"), firstDrain)
+        // Nothing touched since: a second drain right after the first is empty, not a repeat.
+        assertTrue(acc.drainDirty().isEmpty())
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_INCREMENTAL_NEW_MESSAGE))
+        assertEquals(setOf("!portal:example.org"), acc.drainDirty().map { it.snapshot.roomId }.toSet())
+    }
+
+    @Test fun restoreRoundTripsRoomsCategoriesAccountsAndMessagesIntoAFreshAccumulator() {
+        // The account space + its child portal (SYNC_WITH_ACCOUNT_SPACE) exercises the
+        // spaceChildren/spaceMemberships round trip (categories()/accounts() both depend on it)
+        // alongside the plain room/message round trip.
+        val original = RoomAccumulator(me)
+        original.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        original.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_ACCOUNT_SPACE))
+        val exports = original.drainDirty()
+        assertTrue(exports.isNotEmpty())
+
+        val restored = RoomAccumulator(me)
+        restored.restore(exports)
+
+        assertEquals(original.rooms(), restored.rooms())
+        assertEquals(original.categories(), restored.categories())
+        assertEquals(original.accounts().map { it.copy(managementRoomId = null) }, restored.accounts().map { it.copy(managementRoomId = null) })
+        for (room in original.rooms()) {
+            assertEquals(original.messagesFor(room.roomId), restored.messagesFor(room.roomId))
+        }
+        // A restore is not itself a change to persist back.
+        assertTrue(restored.drainDirty().isEmpty())
+    }
+
+    @Test fun aLimitedSyncsClearedMessageListSurvivesIntoItsExport() {
+        // The `dirtyRoomIds` entry a `limited` reset leaves behind is not special: whatever is
+        // actually in `messages` when drained is what gets persisted, cleared or not — this just
+        // confirms a drain right after a reset captures the POST-reset list, not the pre-reset one.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.drainDirty()
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_LIMITED_WITH_GAP))
+        val export = acc.drainDirty().first { it.snapshot.roomId == "!portal:example.org" }
+        assertEquals(1, export.messages.size)
+        assertEquals("the first message visible after the gap", export.messages.first().body)
+        assertEquals("token_after_the_gap", export.snapshot.backfillToken)
+    }
+
     @Test fun aBackfillPageFetchedBeforeAResetIsDroppedRatherThanReopeningTheGap() {
         // Simulates the real race: `MatrixSyncEngine.loadOlder` reads the backfill token (and
         // generation) under its lock, then makes the (slow) network call for that page with the
