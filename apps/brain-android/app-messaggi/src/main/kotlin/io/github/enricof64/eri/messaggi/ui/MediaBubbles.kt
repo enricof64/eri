@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -179,18 +180,26 @@ fun VideoBubble(msg: ChatMessage, onOpen: (mxcUrl: String) -> Unit) {
  * [ConversationScreen]'s doc on why a sent bubble's own accent would otherwise vanish against its
  * `t1` background), a REAL 28-bar waveform ([WaveformExtractor], not a flat/fake bar — see that
  * class's own doc for why a plausible-but-fake one would be worse than the honest flat fallback),
- * a duration that counts down while playing, and a "Trascrivi" chip wired as a clear "not yet
- * available" state (no transcription endpoint exists for chat messages today — see
- * [ConversationScreen]'s own doc / the PR description for the reasoning, and the separate planned
- * round this is NOT). Downloads the file to [MediaFileCache] first (see that class's doc on why —
- * this homeserver does not support `Range`, so a local file is what makes dragging the bar/decoding
- * PCM actually work) — the controls are disabled with a small spinner until that finishes.
- * [controller] is one shared player for the whole screen (see its own doc): starting this bubble
- * stops whichever other one was playing. */
+ * a duration that counts down while playing. Downloads the file to [MediaFileCache] first (see
+ * that class's doc on why — this homeserver does not support `Range`, so a local file is what
+ * makes dragging the bar/decoding PCM actually work) — the controls are disabled with a small
+ * spinner until that finishes. [controller] is one shared player for the whole screen (see its own
+ * doc): starting this bubble stops whichever other one was playing.
+ *
+ * Roadmap item 5 (on-demand transcription + summary): a "Trascrivi" chip (real backend now, see
+ * [ConversationViewModel.transcribe]'s own doc — this is the PR that wires it up; it used to be a
+ * permanent "not yet available" label) plus a "Riassumi" chip that appears ALONGSIDE it once
+ * [shouldOfferVoiceSummary] says this is a long enough voice note — see that function's own doc on
+ * the 30s threshold and the no-duration-metadata fallback. [aiState] renders a transcript and/or
+ * summary block under the controls, separated by a thin divider, in the bubble's own [fg] at
+ * reduced opacity (never the screen's default `t2`/`t3`, which disappear on a sent `t1` bubble —
+ * same reasoning [fg] itself already documents). */
 @Composable
 fun AudioBubble(
     msg: ChatMessage, mediaFiles: MediaFileCache, controller: AudioPlaybackController, fg: Color, bubbleBg: Color,
-    onTranscribeUnavailable: () -> Unit,
+    aiState: MessageAiState,
+    onTranscribe: () -> Unit,
+    onSummarize: () -> Unit,
     /** DESIGN.md §4 (restyle stage 5): 300dp on the Fold chat pane instead of the phone's 250dp —
      * see [ConversationScreen]'s own `voiceBubbleWidth` doc for why this is computed once by the
      * caller rather than read off a width class in here. */
@@ -254,11 +263,26 @@ fun AudioBubble(
                 style = BrainType.mono.copy(fontSize = 10.sp), color = fg.copy(alpha = 0.6f),
             )
         }
-        Text(
-            stringResource(R.string.transcribe_chip),
-            style = BrainType.meta, color = fg.copy(alpha = 0.6f),
-            modifier = Modifier.padding(top = 4.dp, start = 46.dp).clickable(onClick = onTranscribeUnavailable),
-        )
+        val longEnough = shouldOfferVoiceSummary(msg.mediaDurationMillis, (aiState as? MessageAiState.Done)?.transcript)
+        Row(
+            Modifier.padding(top = 4.dp, start = 46.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AiChip(
+                label = stringResource(R.string.transcribe_chip), loadingLabel = stringResource(R.string.transcribing_chip),
+                failedLabel = stringResource(R.string.transcribe_failed), state = aiState, forTranscript = true,
+                fg = fg, onClick = onTranscribe,
+            )
+            if (longEnough) {
+                AiChip(
+                    label = stringResource(R.string.summarize_chip), loadingLabel = stringResource(R.string.summarizing_chip),
+                    failedLabel = stringResource(R.string.summarize_failed), state = aiState, forTranscript = false,
+                    fg = fg, onClick = onSummarize,
+                )
+            }
+        }
+        if (aiState is MessageAiState.Done && (aiState.transcript != null || aiState.summary != null)) {
+            AiResultBlock(transcript = aiState.transcript, summary = aiState.summary, fg = fg, modifier = Modifier.padding(top = 6.dp, start = 46.dp))
+        }
     }
 }
 
@@ -266,6 +290,95 @@ fun AudioBubble(
  * directly for its own width-class-aware `voiceBubbleWidth` default (DESIGN.md §4, restyle
  * stage 5). */
 internal val VOICE_BUBBLE_WIDTH = 250.dp
+
+/** Roadmap item 5: the long-voice-note threshold for offering "Riassumi" ALONGSIDE "Trascrivi"
+ * (never instead of it — see [AudioBubble]'s own doc) — a judgment call within the task's given
+ * 30-45s range: 30s, the low end, errs toward offering the chip rather than withholding it, since
+ * a false positive here only ever adds one extra chip, never a wrong result. */
+internal const val LONG_VOICE_NOTE_MILLIS = 30_000L
+
+internal fun isLongVoiceNote(durationMillis: Long?): Boolean = durationMillis != null && durationMillis >= LONG_VOICE_NOTE_MILLIS
+
+/** [isLongVoiceNote] alone would never offer "Riassumi" on a voice note the bridge sent with no
+ * `info.duration` at all — once a [transcript] exists (from an earlier "Trascrivi" tap, or this
+ * same "Riassumi" tap chaining through it, see [ConversationViewModel.summarizeVoiceNote]'s own
+ * doc), its length against the SAME [ERI_CARD_LONG_MESSAGE_CHARS] threshold the text-message chip
+ * uses is a reasonable proxy for "this was a long voice note", applied after the fact instead of
+ * before — it only ever widens when the chip shows, never narrows it. */
+internal fun shouldOfferVoiceSummary(durationMillis: Long?, transcript: String?): Boolean =
+    isLongVoiceNote(durationMillis) || (transcript != null && transcript.length >= ERI_CARD_LONG_MESSAGE_CHARS)
+
+/** Visual state of one "AI chip" (Trascrivi/Riassumi — see [AiChip]), derived from the message's
+ * single [MessageAiState] relative to WHICH of the two actions this particular chip represents.
+ * Deliberate simplification: a [MessageAiState.Loading] shows BOTH chips as loading even though
+ * only one action is actually in flight for a given message (there is only ever one in-flight job
+ * per message — see [ConversationViewModel]'s own debounce) — a plain "ERI is working on this
+ * message" read, rather than tracking two independent loading flags for a state that collapses
+ * back into one [MessageAiState.Done] either way. */
+internal enum class AiChipVisualState { IDLE, LOADING, DONE, FAILED }
+
+internal fun aiChipStateFor(state: MessageAiState, forTranscript: Boolean): AiChipVisualState = when (state) {
+    MessageAiState.Idle -> AiChipVisualState.IDLE
+    MessageAiState.Loading -> AiChipVisualState.LOADING
+    is MessageAiState.Done -> if ((if (forTranscript) state.transcript else state.summary) != null) AiChipVisualState.DONE else AiChipVisualState.IDLE
+    is MessageAiState.Failed -> AiChipVisualState.FAILED
+}
+
+/** One "Trascrivi"/"Riassumi" chip (roadmap item 5) — a small tappable label under a bubble, same
+ * 60%-opacity-on-[fg] treatment the original always-unavailable "Trascrivi" chip already used
+ * (DESIGN.md's monochrome-with-sparse-accent rule: no new colour for this either). [onClick] is
+ * disabled while this chip reads as [AiChipVisualState.LOADING] (the ViewModel's own debounce
+ * already ignores a redundant tap, this just also stops the ripple/visual affordance from
+ * suggesting one would do anything). A failure swaps the label for [failedLabel] — EXCEPT the
+ * specific `no_profile`/`no_token` [BrainApiException] codes (ERI linking is optional in this
+ * app, SPEC §0): those get [needsProfileLabel] instead, a clearer "there is nothing wrong, you
+ * just haven't connected ERI" hint rather than a generic failure. Tapping a failed chip again
+ * simply retries the same action — no separate "retry" copy needed either way. */
+@Composable
+internal fun AiChip(
+    label: String, loadingLabel: String, failedLabel: String, state: MessageAiState, forTranscript: Boolean, fg: Color, onClick: () -> Unit,
+    needsProfileLabel: String = stringResource(R.string.ai_feature_needs_eri_profile),
+) {
+    val visual = aiChipStateFor(state, forTranscript)
+    val text = when (visual) {
+        AiChipVisualState.LOADING -> loadingLabel
+        AiChipVisualState.FAILED -> {
+            val code = (state as? MessageAiState.Failed)?.code
+            if (code == "no_profile" || code == "no_token") needsProfileLabel else failedLabel
+        }
+        AiChipVisualState.DONE, AiChipVisualState.IDLE -> label
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.clickable(enabled = visual != AiChipVisualState.LOADING, onClick = onClick),
+    ) {
+        if (visual == AiChipVisualState.LOADING) {
+            CircularProgressIndicator(color = fg, strokeWidth = 1.5.dp, modifier = Modifier.size(10.dp))
+        }
+        Text(text, style = BrainType.meta, color = fg.copy(alpha = if (visual == AiChipVisualState.DONE) 0.4f else 0.6f))
+    }
+}
+
+/** The transcript and/or summary text under a bubble (roadmap item 5, both [AudioBubble] and the
+ * long-text-message chip in [ConversationScreen]'s own `MessageBubble`) — a visually subordinate
+ * block, separated from whatever is above it by a thin 1dp [fg]-at-15%-opacity divider (never a
+ * new colour), the text itself at [fg]-at-85%-opacity (readable, but clearly secondary to the
+ * bubble's own primary text/controls at full [fg]). A summary (if both are present) gets its own
+ * leading divider too, so it reads as a second, separate block under the transcript rather than
+ * a continuation of it. */
+@Composable
+internal fun AiResultBlock(transcript: String?, summary: String?, fg: Color, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        if (transcript != null) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(fg.copy(alpha = 0.15f)))
+            Text(transcript, style = BrainType.bodySmall, color = fg.copy(alpha = 0.85f))
+        }
+        if (summary != null) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(fg.copy(alpha = 0.15f)))
+            Text(summary, style = BrainType.bodySmall, color = fg.copy(alpha = 0.85f), fontStyle = FontStyle.Italic)
+        }
+    }
+}
 
 /** 28 amplitude bars (DESIGN.md §3) — [waveform] is `null` while [AudioBubble] is still decoding
  * (or could not decode at all: [WaveformExtractor] returning `null` on genuine failure), in which

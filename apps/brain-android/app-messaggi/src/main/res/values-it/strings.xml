@@ -61,7 +61,12 @@
     <string name="file_unsupported">SMS/RCS non supporta ancora l\'invio di file — solo WhatsApp.</string>
     <string name="file_open_failed">Impossibile aprire questo file. Prova un\'altra app, o controlla che si sia scaricato.</string>
     <string name="transcribe_chip">Trascrivi</string>
-    <string name="transcribe_unavailable">La trascrizione non è ancora disponibile per i messaggi di chat — un round futuro già previsto.</string>
+    <string name="transcribing_chip">Trascrizione…</string>
+    <string name="transcribe_failed">Impossibile trascrivere questo vocale.</string>
+    <string name="summarize_chip">Riassumi</string>
+    <string name="summarizing_chip">Riassunto…</string>
+    <string name="summarize_failed">Impossibile riassumere questo messaggio.</string>
+    <string name="ai_feature_needs_eri_profile">Collega ERI (Impostazioni) per usarlo.</string>
     <string name="call_cd">Chiama</string>
     <string name="video_cd">Videochiamata</string>
     <string name="menu_cd">Altre opzioni</string>
@@ -114,5 +119,24 @@
     <plurals name="eri_chat_summary_unread">
         <item quantity="one">%1$d messaggio non letto — tocca per un riassunto rapido.</item>
         <item quantity="other">%1$d messaggi non letti — tocca per un riassunto rapido.</item>
+    </plurals>
+    <!-- Roadmap item 7: la card compatta "in attesa di risposta" della Lista — vedi ChatListScreen. -->
+    <string name="pending_replies_title">In attesa di una tua risposta</string>
+    <string name="pending_replies_unavailable">Non disponibile al momento.</string>
+    <string name="pending_replies_dismiss_cd">Nascondi questa card</string>
+    <string name="pending_replies_row_cd">%1$s, %2$s fa: %3$s</string>
+    <plurals name="pending_replies_more">
+        <item quantity="one">%1$d altro</item>
+        <item quantity="other">%1$d altri</item>
+    </plurals>
+    <string name="pending_replies_collapse">Mostra meno</string>
+    <string name="duration_less_than_hour">meno di un\'ora</string>
+    <plurals name="duration_hours">
+        <item quantity="one">%1$d ora</item>
+        <item quantity="other">%1$d ore</item>
+    </plurals>
+    <plurals name="duration_days">
+        <item quantity="one">%1$d giorno</item>
+        <item quantity="other">%1$d giorni</item>
     </plurals>
 </resources>

@@ -15,11 +15,15 @@ import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.Me
 import io.github.enricof64.eri.shared.model.Memory
 import io.github.enricof64.eri.shared.model.MemoryCreate
+import io.github.enricof64.eri.shared.model.MessageSummaryRequest
+import io.github.enricof64.eri.shared.model.MessageSummaryResponse
+import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.shared.model.TaskCreate
 import io.github.enricof64.eri.shared.model.TaskUpdate
 import io.github.enricof64.eri.shared.model.Today
 import io.github.enricof64.eri.shared.model.TodayParser
 import io.github.enricof64.eri.shared.model.extractList
+import io.github.enricof64.eri.shared.notes.Transcript
 import io.github.enricof64.eri.shared.push.PushRegistration
 import io.github.enricof64.eri.shared.push.PushSendResult
 import io.github.enricof64.eri.shared.push.PushStatus
@@ -222,6 +226,60 @@ class BrainApi(
             parameter("device_id", deviceId)
             if (app != null) parameter("app", app)
         }
+
+    // ── messaging AI (ERI Messaggi, roadmap items 5+7) ───────────────────────
+
+    /**
+     * On-demand voice-note transcript (roadmap item 5): `POST /v1/messaging/transcribe`,
+     * multipart. [eventId] is the message's own Matrix event id — sent as a QUERY parameter via
+     * [parameter], never concatenated into the path: a real event id contains `$`/`/`/`+`/`=`,
+     * which [HttpRequestBuilder.parameter] encodes correctly and a hand-built path string would
+     * not. Cached server-side by (profile, event_id, content hash) — safe to call again on a
+     * re-tap of the same bubble. 422 `audio.empty`, 413 `audio.too_large` (~25MB), 502
+     * `stt.unreachable`/`stt.error` all surface as a [BrainApiException] with that `code`.
+     */
+    suspend fun transcribeMessage(eventId: String, audio: ByteArray, mime: String, fileName: String, lang: String? = "it"): String =
+        decode(call {
+            http.submitFormWithBinaryData(
+                url = "$baseUrl/v1/messaging/transcribe",
+                formData = formData {
+                    lang?.takeIf { it.isNotBlank() }?.let { append("lang", it) }
+                    append("audio", audio, Headers.build {
+                        append(HttpHeaders.ContentType, mime)
+                        append(HttpHeaders.ContentDisposition, "filename=\"${multipartName(fileName)}\"")
+                    })
+                },
+            ) { auth(); parameter("event_id", eventId) }
+        }, Transcript.serializer()).text
+
+    /**
+     * On-demand 1-3 sentence Italian summary (roadmap item 5) of either a long text message's own
+     * body, or a transcript [transcribeMessage] already returned — caller's choice, both go
+     * through this one endpoint: `POST /v1/messaging/summarize`, [eventId] again as a query
+     * parameter. The server never errors on an LLM failure (always 200, with a truncated-text
+     * fallback) — only 422 `text.empty` for blank [text], which the caller should simply avoid
+     * sending in the first place.
+     */
+    suspend fun summarizeMessage(eventId: String, text: String): String = decode(call {
+        http.post("$baseUrl/v1/messaging/summarize") {
+            auth()
+            parameter("event_id", eventId)
+            contentType(ContentType.Application.Json)
+            setBody(BrainJson.encodeToString(MessageSummaryRequest.serializer(), MessageSummaryRequest(text)))
+        }
+    }, MessageSummaryResponse.serializer()).summary
+
+    /**
+     * Roadmap item 7: rooms Enrico hasn't replied to, oldest-first, already capped at 5 server-
+     * side — a plain JSON array, unlike every other list on this client (`extractList`/[getList]
+     * exist because most brain-assist list endpoints wrap theirs in an object key; this one does
+     * not). 403 `scope.primary_only` on a non-primary profile and 503
+     * `messaging.matrix_not_configured`/`messaging.owner_not_configured` on a misconfigured
+     * server both surface as a [BrainApiException] with that `code` — neither is a network
+     * problem, so [BrainApiException.isNetwork] stays false for both.
+     */
+    suspend fun pendingReplies(): List<PendingReply> =
+        getJson("/v1/messaging/pending-replies", ListSerializer(PendingReply.serializer()))
 
     // ── meccanica ───────────────────────────────────────────────────────────
 

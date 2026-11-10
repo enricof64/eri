@@ -41,6 +41,7 @@ import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomMatcher
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
+import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.ui.theme.BrainTheme
 
 /** Below this width there is no room for a permanent category rail + list + conversation side by
@@ -132,6 +133,10 @@ fun MessaggiApp(
     // it does not belong on `MessaggiViewModel`.
     val eriProfiles by app.profiles.state.collectAsStateWithLifecycle()
     val eriConnected = eriProfiles.active != null
+    // Roadmap item 7 ("who you haven't replied to") — fetched/held in the ViewModel itself, see
+    // its own doc on [MessaggiViewModel.pendingReplies] for why.
+    val pendingRepliesUi by vm.pendingReplies.collectAsStateWithLifecycle()
+    val pendingRepliesDismissed by vm.pendingRepliesDismissed.collectAsStateWithLifecycle()
     var openRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     // Feature request ("un filtro per i messaggi non letti"): hoisted here, at the SAME level as
@@ -141,6 +146,16 @@ fun MessaggiApp(
     // off the first time Enrico opened then closed a chat with the filter on — the exact class of
     // bug #216 just fixed for the list scroll position (see `chatListState`'s own comment).
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
+    // Roadmap item 7: the pending-replies card's own "altri N"/"mostra meno" toggle — hoisted at
+    // the SAME level as `unreadOnly` right above, for the identical reason (`ChatListScreen`
+    // unmounts on every chat open/close on the narrow layout). Purely a viewing convenience, not
+    // data (see `ChatListScreen`'s own doc on `pendingRepliesExpanded`), but hoisted anyway to
+    // match this file's own established discipline for state kept inside that screen.
+    var pendingRepliesExpanded by rememberSaveable { mutableStateOf(false) }
+    // See [PendingRepliesUi]'s own doc for what each state means; `ChatListScreen` itself only
+    // ever needs the resolved list + the one 503 flag.
+    val pendingReplies = (pendingRepliesUi as? PendingRepliesUi.Loaded)?.entries.orEmpty()
+    val pendingRepliesUnavailable = pendingRepliesUi is PendingRepliesUi.Unavailable
     // Request A's separate "Archivio" destination — hoisted at the SAME level as `unreadOnly`
     // right above, for the identical reason (see its own comment): `ChatListScreen` unmounts on
     // every chat open/close on the narrow layout, so a toggle kept inside it would silently reset
@@ -262,6 +277,12 @@ fun MessaggiApp(
                         eriConnected = eriConnected,
                         onConnectEri = onConnectEri,
                         onDisconnectEri = vm::disconnectEri,
+                        pendingReplies = pendingReplies,
+                        pendingRepliesUnavailable = pendingRepliesUnavailable,
+                        pendingRepliesDismissed = pendingRepliesDismissed,
+                        onDismissPendingReplies = vm::dismissPendingReplies,
+                        pendingRepliesExpanded = pendingRepliesExpanded,
+                        onTogglePendingRepliesExpanded = { pendingRepliesExpanded = !pendingRepliesExpanded },
                     )
                 } else {
                     when {
@@ -311,6 +332,13 @@ fun MessaggiApp(
                             archiveMode = archiveMode,
                             onOpenArchive = { archiveMode = true },
                             onCloseArchive = { archiveMode = false },
+                            pendingReplies = pendingReplies,
+                            pendingRepliesUnavailable = pendingRepliesUnavailable,
+                            pendingRepliesDismissed = pendingRepliesDismissed,
+                            onDismissPendingReplies = vm::dismissPendingReplies,
+                            pendingRepliesExpanded = pendingRepliesExpanded,
+                            onTogglePendingRepliesExpanded = { pendingRepliesExpanded = !pendingRepliesExpanded },
+                            onOpenRoomId = { id -> openRoomId = id },
                         )
                         else -> key(openRoom.roomId) { ConversationHost(app, openRoom, categories, onBack = { openRoomId = null }) }
                     }
@@ -380,6 +408,17 @@ private fun WideLayout(
     eriConnected: Boolean = false,
     onConnectEri: () -> Unit = {},
     onDisconnectEri: () -> Unit = {},
+    /** Roadmap item 7 — forwarded unchanged to this layout's [ChatListScreen] call below, same
+     * pattern as [eriConnected]/[onConnectEri] right above it. [onOpenRoom] (already a parameter
+     * of this layout) doubles as the pending-replies card's own room-open callback — see
+     * [ChatListScreen]'s own doc on `onOpenRoomId` for why a bare `room_id` is all that card ever
+     * has to open with. */
+    pendingReplies: List<PendingReply> = emptyList(),
+    pendingRepliesUnavailable: Boolean = false,
+    pendingRepliesDismissed: Boolean = false,
+    onDismissPendingReplies: () -> Unit = {},
+    pendingRepliesExpanded: Boolean = false,
+    onTogglePendingRepliesExpanded: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -412,6 +451,10 @@ private fun WideLayout(
             onToggleArchive = onToggleArchive, onMute = onMute, onUnmute = onUnmute,
             onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
             archiveMode = archiveMode, onOpenArchive = onOpenArchive, onCloseArchive = onCloseArchive,
+            pendingReplies = pendingReplies, pendingRepliesUnavailable = pendingRepliesUnavailable,
+            pendingRepliesDismissed = pendingRepliesDismissed, onDismissPendingReplies = onDismissPendingReplies,
+            pendingRepliesExpanded = pendingRepliesExpanded, onTogglePendingRepliesExpanded = onTogglePendingRepliesExpanded,
+            onOpenRoomId = onOpenRoom,
             // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
             // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
             // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
@@ -494,6 +537,9 @@ private fun ConversationHost(
     val messages by vm.messages.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val stagedAttachment by vm.stagedAttachment.collectAsStateWithLifecycle()
+    // Roadmap item 5 (on-demand transcription + summary) — see ConversationViewModel.messageAi's
+    // own doc.
+    val messageAi by vm.messageAi.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Restyle stage 3, DESIGN.md §3 "ERI summary": captured ONCE, BEFORE `viewModel()` above's
     // own `init { markRead(...) }` zeroes [ChatRoom.unreadCount] for real — see ConversationScreen's
@@ -591,6 +637,10 @@ private fun ConversationHost(
         onSendNative = { channel, text -> vm.sendNative(channel, text) },
         initialUnreadCount = initialUnreadCount,
         isFoldWidth = isFoldWidth,
+        messageAi = messageAi,
+        onTranscribe = vm::transcribe,
+        onSummarizeVoice = vm::summarizeVoiceNote,
+        onSummarizeText = vm::summarizeText,
     )
 }
 

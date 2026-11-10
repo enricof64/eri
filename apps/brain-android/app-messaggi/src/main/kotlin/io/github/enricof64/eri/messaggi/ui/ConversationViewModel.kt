@@ -10,6 +10,8 @@ import io.github.enricof64.eri.messaggi.domain.PendingSms
 import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.push.MessaggiNotifier
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
+import io.github.enricof64.eri.shared.net.BrainApiException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +19,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ConversationUi(
     val sending: Boolean = false,
@@ -29,6 +33,30 @@ data class ConversationUi(
      * covering a step that can take a lot longer than one PUT). */
     val uploadingMedia: Boolean = false,
 )
+
+/** Transcription (roadmap item 5)/summary (roadmap item 5) state for ONE message, keyed by its
+ * `event_id` in [ConversationViewModel.messageAi] — a `Map`, not a field on [ChatMessage] itself:
+ * [ChatMessage] is rebuilt from the sync engine on every emission (see [RoomAccumulator]), so
+ * anything stored directly on it would be lost the moment a new message arrives anywhere in the
+ * room. [Done] carries BOTH a transcript and a summary (either or both may be present) so a voice
+ * note that gets transcribed and then summarized keeps showing its transcript underneath, rather
+ * than the summary replacing it. */
+sealed interface MessageAiState {
+    data object Idle : MessageAiState
+    data object Loading : MessageAiState
+    data class Done(val transcript: String? = null, val summary: String? = null) : MessageAiState
+    /** [code] is the server's own `error.code` (or `"error"`/`"no_profile"` for a local failure)
+     * — never a human string: [ConversationScreen] maps it to copy via `stringResource`, the same
+     * "no raw message in a ViewModel" rule this screen's own `LocalContextGetResourceValueCall`
+     * doc already follows for every other error path. */
+    data class Failed(val code: String) : MessageAiState
+}
+
+/** `summarizeMessage`'s own 1-20000 char input cap (SPEC): a voice-note transcript near the
+ * server's ~25MB audio cap can easily run past 20k characters, which the server would otherwise
+ * reject with 422 `text.empty`-adjacent validation — truncating client-side is simpler and safer
+ * than surfacing that as a confusing failure on a chip that just said "Riassumi". */
+private const val MAX_SUMMARIZE_INPUT_CHARS = 20_000
 
 /** Obj 2's native-SMS bubble "disappears" once a real (bridge-synced) message with the same body
  * from Enrico lands in this room within this window — otherwise a pending bubble that the bridge
@@ -312,6 +340,107 @@ class ConversationViewModel(
                 _ui.value = _ui.value.copy(loadingOlder = false)
             }
         }
+    }
+
+    // ── on-demand transcription + summaries (roadmap item 5) ─────────────────
+
+    private val _messageAi = MutableStateFlow<Map<String, MessageAiState>>(emptyMap())
+
+    /** Transcript/summary state per message `event_id` — cached client-side for the lifetime of
+     * this screen/ViewModel (see [MessageAiState]'s own doc), same "ViewModel-held, not re-fetched
+     * on recomposition" convention [stagedAttachment] above already follows. */
+    val messageAi: StateFlow<Map<String, MessageAiState>> = _messageAi.asStateFlow()
+
+    private fun setMessageAi(eventId: String, state: MessageAiState) {
+        _messageAi.update { it + (eventId to state) }
+    }
+
+    /** "Trascrivi" on a voice-note bubble (roadmap item 5): [msg]'s own cached local file (already
+     * downloaded by [AudioBubble] itself to make playback work — see [MediaFileCache]'s own doc —
+     * so this never re-downloads it), sent to `POST /v1/messaging/transcribe`. A no-op while
+     * already [MessageAiState.Loading] for this event (double-tap debounce) or with no media url
+     * at all. Server-side cached by (profile, event_id, content hash), so a re-tap of an already
+     * transcribed bubble is a cheap, safe re-fetch — but this still only re-runs it on an explicit
+     * tap, never automatically. */
+    fun transcribe(msg: ChatMessage) {
+        val mxcUrl = msg.mediaUrl ?: return
+        if (_messageAi.value[msg.eventId] is MessageAiState.Loading) return
+        setMessageAi(msg.eventId, MessageAiState.Loading)
+        viewModelScope.launch {
+            try {
+                val transcript = fetchTranscript(msg, mxcUrl)
+                setMessageAi(msg.eventId, MessageAiState.Done(transcript = transcript, summary = doneOf(msg.eventId)?.summary))
+            } catch (e: BrainApiException) {
+                setMessageAi(msg.eventId, MessageAiState.Failed(e.code))
+            } catch (e: Exception) {
+                setMessageAi(msg.eventId, MessageAiState.Failed("error"))
+            }
+        }
+    }
+
+    /** "Riassumi" on a long TEXT message (roadmap item 5): [text] is that message's own body,
+     * [eventId] its `event_id` — a one-line wrapper over `POST /v1/messaging/summarize`, same
+     * debounce/caching rules as [transcribe]. */
+    fun summarizeText(eventId: String, text: String) {
+        if (text.isBlank() || _messageAi.value[eventId] is MessageAiState.Loading) return
+        setMessageAi(eventId, MessageAiState.Loading)
+        viewModelScope.launch {
+            try {
+                val summary = app.repository.api().summarizeMessage(eventId, text.take(MAX_SUMMARIZE_INPUT_CHARS))
+                setMessageAi(eventId, MessageAiState.Done(transcript = doneOf(eventId)?.transcript, summary = summary))
+            } catch (e: BrainApiException) {
+                setMessageAi(eventId, MessageAiState.Failed(e.code))
+            } catch (e: Exception) {
+                setMessageAi(eventId, MessageAiState.Failed("error"))
+            }
+        }
+    }
+
+    /** "Riassumi" on a long VOICE NOTE (roadmap item 5): if [msg] already has a transcript (Enrico
+     * tapped "Trascrivi" first), this just summarizes it. Otherwise — the "tap Riassumi directly
+     * on a not-yet-transcribed long voice note" case the PR description calls out as an explicit
+     * judgment call — it silently CHAINS transcribe then summarize under ONE [MessageAiState.Loading],
+     * rather than making Enrico tap twice: a voice note has no text to summarize until it has been
+     * transcribed anyway, so a single combined action reads as "Riassumi" doing the one sensible
+     * thing, not two separate steps bolted together. */
+    fun summarizeVoiceNote(msg: ChatMessage) {
+        if (_messageAi.value[msg.eventId] is MessageAiState.Loading) return
+        val existingTranscript = doneOf(msg.eventId)?.transcript
+        if (existingTranscript != null) {
+            summarizeText(msg.eventId, existingTranscript)
+            return
+        }
+        val mxcUrl = msg.mediaUrl ?: return
+        setMessageAi(msg.eventId, MessageAiState.Loading)
+        viewModelScope.launch {
+            try {
+                val transcript = fetchTranscript(msg, mxcUrl)
+                val summary = app.repository.api().summarizeMessage(msg.eventId, transcript.take(MAX_SUMMARIZE_INPUT_CHARS))
+                setMessageAi(msg.eventId, MessageAiState.Done(transcript = transcript, summary = summary))
+            } catch (e: BrainApiException) {
+                setMessageAi(msg.eventId, MessageAiState.Failed(e.code))
+            } catch (e: Exception) {
+                setMessageAi(msg.eventId, MessageAiState.Failed("error"))
+            }
+        }
+    }
+
+    private fun doneOf(eventId: String): MessageAiState.Done? = _messageAi.value[eventId] as? MessageAiState.Done
+
+    /** Shared by [transcribe] and [summarizeVoiceNote]'s own chain — reads [mxcUrl]'s local file
+     * (downloading it first if [AudioBubble] has not already, same [MediaFileCache.fileFor] it
+     * uses) off the main thread, then calls `POST /v1/messaging/transcribe` with the active ERI
+     * profile's client ([BrainRepository.api], SPEC: the same bearer every other brain-assist call
+     * in this app already uses). Throws [BrainApiException] (`no_profile`/`no_token` if ERI is not
+     * linked at all — ERI linking is optional in this app, SPEC §0) on any failure; callers map it
+     * to [MessageAiState.Failed]. */
+    private suspend fun fetchTranscript(msg: ChatMessage, mxcUrl: String): String {
+        val file = app.mediaFiles.fileFor(mxcUrl) ?: throw BrainApiException(0, "media_unavailable", "Voice note file unavailable")
+        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        val mime = msg.mediaMimeType?.takeIf { it.isNotBlank() } ?: "audio/ogg"
+        val extension = mime.substringAfter('/').takeIf { it.isNotBlank() && it.length <= 5 } ?: "ogg"
+        val fileName = msg.mediaFilename?.takeIf { it.isNotBlank() } ?: "voice-note.$extension"
+        return app.repository.api().transcribeMessage(msg.eventId, bytes, mime, fileName)
     }
 }
 

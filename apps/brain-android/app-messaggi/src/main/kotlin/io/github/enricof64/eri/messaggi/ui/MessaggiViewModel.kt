@@ -9,13 +9,35 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
+import io.github.enricof64.eri.shared.model.PendingReply
+import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class LoginUi(val loading: Boolean = false, val error: String? = null)
+
+/** Roadmap item 7 ("who you haven't replied to") Lista card state — see
+ * [MessaggiViewModel.pendingReplies]'s own doc. [Hidden] covers every case that should show
+ * NOTHING (no card at all, not even a dismissible one): no ERI profile linked at all, 403
+ * `scope.primary_only` on a secondary profile (SPEC: "not an error state to alarm the user with"),
+ * a plain network failure, or anything else unexpected — all fail quiet, per the task's own hard
+ * requirement. [Unavailable] is the ONE case the API contract calls out for a visible (but still
+ * dismissible, still compact) generic notice: 503 `messaging.matrix_not_configured`/
+ * `messaging.owner_not_configured`, a genuine server-side misconfiguration worth a line, not a
+ * silent nothing. [Loaded] with an empty list also renders nothing — "legitimately nothing
+ * pending" is not a notice-worthy state either. */
+sealed interface PendingRepliesUi {
+    data object Idle : PendingRepliesUi
+    data object Loading : PendingRepliesUi
+    data class Loaded(val entries: List<PendingReply>) : PendingRepliesUi
+    data object Unavailable : PendingRepliesUi
+    data object Hidden : PendingRepliesUi
+}
 
 /** Auth + the unified chat list; the sync loop itself lives in [MessaggiContainer.engine]
  * so it keeps running across configuration changes and is the single source of truth.
@@ -42,6 +64,76 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
      * by [setChannelOverride] — never re-scanned. */
     private val _channelOverrides = MutableStateFlow(app.roomPrefs.allForceChannelOverrides())
     val channelOverrides: StateFlow<Map<String, Boolean>> = _channelOverrides.asStateFlow()
+
+    // ── roadmap item 7: proactive "who you haven't replied to" (Lista card) ──
+
+    private val _pendingReplies = MutableStateFlow<PendingRepliesUi>(PendingRepliesUi.Idle)
+
+    /** Fetched here, in THIS screen-level ViewModel — never inside `ChatListScreen` itself: that
+     * composable unmounts every time a chat opens and closes on the narrow layout (see its own
+     * doc on [ChatListScreen.listState]/[ChatListScreen.unreadOnly] for the identical reason),
+     * so a fetch/dismiss state kept inside it would silently re-nag (and re-fetch) on every single
+     * chat open/close — exactly what the task's own "never nags" requirement forbids. */
+    val pendingReplies: StateFlow<PendingRepliesUi> = _pendingReplies.asStateFlow()
+
+    private val _pendingRepliesDismissed = MutableStateFlow(false)
+
+    /** Session-only "hide for now" (see [dismissPendingReplies]'s own doc) — local state is
+     * enough: the task only asks that it not persist server-side, and surviving the ViewModel's
+     * own lifetime (this screen's lifetime) already satisfies "never nags with something that
+     * can't be dismissed" without any extra storage. */
+    val pendingRepliesDismissed: StateFlow<Boolean> = _pendingRepliesDismissed.asStateFlow()
+
+    init {
+        // Fetched once at Lista's own startup, and again whenever the ERI/brain-assist profile
+        // actually changes (a fresh "Collega ERI", a profile switch, or a token refresh bumping
+        // `tokenRevision`) — `distinctUntilChanged` means a profile STATE emission that changes
+        // neither never re-fetches (e.g. a `rooms` collection elsewhere touching nothing here).
+        // Re-dismissing on a genuine profile change is deliberate: a card hidden because the OLD
+        // profile was a secondary account must not stay hidden forever once a DIFFERENT (possibly
+        // primary) profile gets linked.
+        viewModelScope.launch {
+            app.profiles.state.map { it.activeId to it.tokenRevision }.distinctUntilChanged().collect {
+                _pendingRepliesDismissed.value = false
+                refreshPendingReplies()
+            }
+        }
+    }
+
+    /** `GET /v1/messaging/pending-replies` — a no-op while already [PendingRepliesUi.Loading]
+     * (debounce, same pattern every other in-flight guard in this app family uses), and skipped
+     * entirely with no network call at all when no ERI profile is linked (ERI linking is optional
+     * in this app, SPEC §0 — a guaranteed `no_profile` round trip would be pure waste). See
+     * [PendingRepliesUi]'s own doc for how every HTTP outcome maps to a UI state. */
+    fun refreshPendingReplies() {
+        if (_pendingReplies.value is PendingRepliesUi.Loading) return
+        if (app.profiles.state.value.active == null) {
+            _pendingReplies.value = PendingRepliesUi.Hidden
+            return
+        }
+        _pendingReplies.value = PendingRepliesUi.Loading
+        viewModelScope.launch {
+            _pendingReplies.value = try {
+                PendingRepliesUi.Loaded(app.repository.api().pendingReplies())
+            } catch (e: BrainApiException) {
+                when {
+                    e.status == 503 -> PendingRepliesUi.Unavailable
+                    // `scope.primary_only` (secondary profile), `no_profile`/`no_token` (ERI not
+                    // linked after all, or a stale link), a plain network failure, or anything
+                    // else unexpected — all fail quiet, per the task's own hard requirement.
+                    else -> PendingRepliesUi.Hidden
+                }
+            } catch (e: Exception) {
+                PendingRepliesUi.Hidden
+            }
+        }
+    }
+
+    /** "Hide for now" (session-only, see [pendingRepliesDismissed]'s own doc) — the explicit
+     * design requirement that this card must always be dismissible. */
+    fun dismissPendingReplies() {
+        _pendingRepliesDismissed.value = true
+    }
 
     fun signIn(homeserverUrl: String, username: String, password: String) {
         if (_login.value.loading) return
@@ -79,6 +171,11 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
      * other app's "cambia profilo"/"rimuovi profilo" flow — not a new mechanism. */
     fun disconnectEri() {
         val id = app.profiles.state.value.active?.id ?: return
+        // The pending-replies card is primary-profile-only AI data (roadmap item 7) — clear it
+        // immediately rather than let it linger until the [init] profile-state collector's own
+        // `distinctUntilChanged` catches up (it will, on the next emission, but there is no reason
+        // to show stale data for even one frame).
+        _pendingReplies.value = PendingRepliesUi.Hidden
         viewModelScope.launch { app.profiles.remove(id) }
     }
 

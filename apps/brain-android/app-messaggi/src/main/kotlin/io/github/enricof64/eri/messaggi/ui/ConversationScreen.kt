@@ -309,6 +309,19 @@ fun ConversationScreen(
      * [PendingComposeHost]'s "no room yet" screen (nothing to mention) and on a 1:1 with no other
      * member seen yet — never a crash either way, the autocomplete just has nothing to suggest. */
     roomMembers: List<RoomMention> = emptyList(),
+    /** Roadmap item 5 (on-demand transcription + summary) — [messageAi] is
+     * [ConversationViewModel.messageAi]'s whole map, read per-bubble in the items loop below
+     * (keyed by `event_id`, defaulting to [MessageAiState.Idle] for every message with nothing in
+     * flight/done/failed yet — the overwhelming majority). The three callbacks are the exact
+     * three actions [MediaBubbles.kt]'s "Trascrivi"/"Riassumi" chips can trigger: a voice note's
+     * own transcription, a voice note's summary (chains through transcription first if needed —
+     * see [ConversationViewModel.summarizeVoiceNote]'s own doc), and a long text message's
+     * summary. Defaulted to no-ops/empty so [PendingComposeHost] (no AI feature on that screen)
+     * and every `@Preview` below keep compiling. */
+    messageAi: Map<String, MessageAiState> = emptyMap(),
+    onTranscribe: (ChatMessage) -> Unit = {},
+    onSummarizeVoice: (ChatMessage) -> Unit = {},
+    onSummarizeText: (eventId: String, text: String) -> Unit = { _, _ -> },
 ) {
     val c = BrainTheme.colors
     val context = LocalContext.current
@@ -340,7 +353,6 @@ fun ConversationScreen(
     val mediaTooLargeTemplate = stringResource(R.string.media_too_large)
     val micPermissionDeniedMessage = stringResource(R.string.mic_permission_denied)
     val locationPermissionDeniedMessage = stringResource(R.string.location_permission_denied)
-    val transcribeUnavailableMessage = stringResource(R.string.transcribe_unavailable)
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
@@ -512,7 +524,10 @@ fun ConversationScreen(
                                     }
                                 },
                                 onFileOpenFailed = { mediaError = fileOpenFailedMessage },
-                                onTranscribeUnavailable = { mediaError = transcribeUnavailableMessage },
+                                aiState = messageAi[msg.eventId] ?: MessageAiState.Idle,
+                                onTranscribe = { onTranscribe(msg) },
+                                onSummarizeVoice = { onSummarizeVoice(msg) },
+                                onSummarizeText = { onSummarizeText(msg.eventId, msg.body) },
                             )
                         }
                     }
@@ -824,7 +839,11 @@ fun ConversationScreen(
  * the whole history (a conversation can have thousands of messages; re-scanning all of them on
  * every recomposition for a placeholder heuristic would be pure waste). */
 private const val ERI_CARD_LOOKBACK = 20
-private const val ERI_CARD_LONG_MESSAGE_CHARS = 280
+/** `internal`, not `private`: roadmap item 5 reuses this SAME threshold for the real "Riassumi"
+ * chip's own long-text-message gate (see [MessageBubble]'s own call site, and
+ * [shouldOfferVoiceSummary] in `MediaBubbles.kt` for the long-voice-note fallback that also reads
+ * it) — one number for "what counts as long enough to summarize", not two that could drift apart. */
+internal const val ERI_CARD_LONG_MESSAGE_CHARS = 280
 
 /** Bug fix (FIX 5): whether the composer's trailing button should be "Send" (and enabled) rather
  * than the mic — pulled out as a plain function, not inlined at its two call sites, so the core
@@ -1157,7 +1176,16 @@ private fun MessageBubble(
     imageThumbnails: ImageThumbnailLoader, mediaFiles: MediaFileCache, pdfThumbnails: PdfThumbnailLoader, audioController: AudioPlaybackController,
     onOpenImage: (String) -> Unit, onOpenVideo: (String) -> Unit,
     onOpenFile: (file: File, filename: String, mimeType: String?) -> Unit, onFileOpenFailed: () -> Unit,
-    onTranscribeUnavailable: () -> Unit,
+    /** Roadmap item 5 (on-demand transcription + summary) — [aiState] is this ONE message's own
+     * [MessageAiState] (`Idle` for everything except the handful currently transcribing/
+     * summarizing/done/failed — see [ConversationViewModel.messageAi]'s own doc), the three
+     * callbacks forward a tap on "Trascrivi"/"Riassumi" to [ConversationViewModel.transcribe]/
+     * [ConversationViewModel.summarizeVoiceNote]/[ConversationViewModel.summarizeText]. Defaulted
+     * so this function's own `@Preview`s below (which render no real AI state) keep compiling. */
+    aiState: MessageAiState = MessageAiState.Idle,
+    onTranscribe: () -> Unit = {},
+    onSummarizeVoice: () -> Unit = {},
+    onSummarizeText: () -> Unit = {},
 ) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
@@ -1193,18 +1221,41 @@ private fun MessageBubble(
                 when (msg.msgtype) {
                     "m.image" -> Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
                     "m.video" -> Box(Modifier.padding(4.dp)) { VideoBubble(msg, onOpen = onOpenVideo) }
-                    "m.audio" -> AudioBubble(msg, mediaFiles, audioController, fg, bg, onTranscribeUnavailable, width = voiceBubbleWidth)
+                    "m.audio" -> AudioBubble(
+                        msg, mediaFiles, audioController, fg, bg, aiState,
+                        onTranscribe = onTranscribe, onSummarize = onSummarizeVoice, width = voiceBubbleWidth,
+                    )
                     "m.file" -> FileBubble(msg, mediaFiles, pdfThumbnails, fg, onOpen = onOpenFile, onFailed = onFileOpenFailed)
                     "m.location" -> LocationBubble(msg, fg)
-                    else -> if (msg.mentions.isEmpty()) {
-                        Text(displayBody(msg), color = fg, style = BrainType.body)
-                    } else {
-                        // Visually recognizing a received "@" mention (feature request) — bold,
-                        // not a new colour, per DESIGN.md's monochrome-with-sparse-color rule
-                        // (same choice already made for every other restyle accent in this
-                        // module). Only the plain-text `m.text` bubble: a caption on a media
-                        // bubble would need its own span-aware renderer, out of scope this round.
-                        Text(mentionHighlightedText(displayBody(msg), msg.mentions), color = fg, style = BrainType.body)
+                    else -> {
+                        val bodyText = displayBody(msg)
+                        if (msg.mentions.isEmpty()) {
+                            Text(bodyText, color = fg, style = BrainType.body)
+                        } else {
+                            // Visually recognizing a received "@" mention (feature request) —
+                            // bold, not a new colour, per DESIGN.md's monochrome-with-sparse-color
+                            // rule (same choice already made for every other restyle accent in
+                            // this module). Only the plain-text `m.text` bubble: a caption on a
+                            // media bubble would need its own span-aware renderer, out of scope
+                            // this round.
+                            Text(mentionHighlightedText(bodyText, msg.mentions), color = fg, style = BrainType.body)
+                        }
+                        // Roadmap item 5: "Riassumi" on a long TEXT message only (`m.text` — a
+                        // media event with no url that fell back to this same branch, e.g. a
+                        // `m.video` with no `info`, has nothing of its own worth summarizing).
+                        if (msg.msgtype == "m.text" && bodyText.length >= ERI_CARD_LONG_MESSAGE_CHARS) {
+                            Row(Modifier.padding(top = 4.dp)) {
+                                AiChip(
+                                    label = stringResource(R.string.summarize_chip), loadingLabel = stringResource(R.string.summarizing_chip),
+                                    failedLabel = stringResource(R.string.summarize_failed), state = aiState, forTranscript = false,
+                                    fg = fg, onClick = onSummarizeText,
+                                )
+                            }
+                            val summary = (aiState as? MessageAiState.Done)?.summary
+                            if (summary != null) {
+                                AiResultBlock(transcript = null, summary = summary, fg = fg, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

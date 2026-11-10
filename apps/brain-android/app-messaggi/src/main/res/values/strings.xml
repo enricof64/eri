@@ -62,7 +62,12 @@
     <string name="file_unsupported">SMS/RCS does not support sending a file this round — WhatsApp only.</string>
     <string name="file_open_failed">Couldn\'t open this file. Try a different app, or check it downloaded.</string>
     <string name="transcribe_chip">Transcribe</string>
-    <string name="transcribe_unavailable">Transcription isn\'t available for chat messages yet — a planned future round.</string>
+    <string name="transcribing_chip">Transcribing…</string>
+    <string name="transcribe_failed">Couldn\'t transcribe this voice note.</string>
+    <string name="summarize_chip">Summarize</string>
+    <string name="summarizing_chip">Summarizing…</string>
+    <string name="summarize_failed">Couldn\'t summarize this message.</string>
+    <string name="ai_feature_needs_eri_profile">Connect ERI (Settings) to use this.</string>
     <string name="call_cd">Call</string>
     <string name="video_cd">Video call</string>
     <string name="menu_cd">More options</string>
@@ -116,5 +121,26 @@
     <plurals name="eri_chat_summary_unread">
         <item quantity="one">%1$d unread message — tap for a quick summary.</item>
         <item quantity="other">%1$d unread messages — tap for a quick summary.</item>
+    </plurals>
+    <!-- Roadmap item 7 ("who you haven't replied to"): the Lista's compact pending-replies card
+         (GET /v1/messaging/pending-replies). SEPARATE from the eri_card_summary card above — see
+         ChatListScreen's own doc on why both coexist rather than one replacing the other. -->
+    <string name="pending_replies_title">Waiting on your reply</string>
+    <string name="pending_replies_unavailable">Not available right now.</string>
+    <string name="pending_replies_dismiss_cd">Hide this card</string>
+    <string name="pending_replies_row_cd">%1$s, %2$s ago: %3$s</string>
+    <plurals name="pending_replies_more">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
+    <string name="pending_replies_collapse">Show less</string>
+    <string name="duration_less_than_hour">less than an hour</string>
+    <plurals name="duration_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="duration_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
     </plurals>
 </resources>

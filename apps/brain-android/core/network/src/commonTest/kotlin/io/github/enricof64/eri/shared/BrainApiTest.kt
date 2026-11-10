@@ -109,4 +109,84 @@ class BrainApiTest {
         assertEquals("wss://assist.example.com/v1/assist/ws", assistWebSocketUrl("https://assist.example.com"))
         assertEquals("ws://192.168.0.10:8790/v1/assist/ws", assistWebSocketUrl("http://192.168.0.10:8790/"))
     }
+
+    // ── messaging AI (ERI Messaggi, roadmap items 5+7) ───────────────────────
+
+    @Test fun transcribeMessageSendsEventIdAsQueryParam() = runTest {
+        val a = api { respond("""{"text":"compra il pane"}""", headers = json) }
+        // A real Matrix event id (`$abc/def+==`) exercises exactly the "query parameter, never
+        // string concatenation" requirement this method's own doc calls out — `/`/`+`/`=` would
+        // corrupt a hand-built path.
+        val eventId = "\$abc/def+=="
+        val text = a.transcribeMessage(eventId, byteArrayOf(1, 2, 3), "audio/ogg", "voice-note.ogg")
+        assertEquals("compra il pane", text)
+        val r = seen.single()
+        assertEquals(HttpMethod.Post, r.method)
+        assertEquals("/v1/messaging/transcribe", r.url.encodedPath)
+        assertEquals(eventId, r.url.parameters["event_id"])
+        assertEquals("Bearer sbmcp_test", r.headers[HttpHeaders.Authorization])
+    }
+
+    @Test fun transcribeMessageErrorsKeepCode() = runTest {
+        val a = api { respond("""{"error":{"code":"audio.too_large","message":"too big"}}""", HttpStatusCode.PayloadTooLarge, json) }
+        val e = assertFailsWith<BrainApiException> { a.transcribeMessage("\$e1", byteArrayOf(), "audio/ogg", "f.ogg") }
+        assertEquals("audio.too_large", e.code)
+        assertEquals(413, e.status)
+    }
+
+    @Test fun summarizeMessagePostsJsonAndEventId() = runTest {
+        val a = api { respond("""{"summary":"Riassunto breve."}""", headers = json) }
+        val summary = a.summarizeMessage("\$e2", "un messaggio molto lungo" )
+        assertEquals("Riassunto breve.", summary)
+        val r = seen.single()
+        assertEquals(HttpMethod.Post, r.method)
+        assertEquals("/v1/messaging/summarize", r.url.encodedPath)
+        assertEquals("\$e2", r.url.parameters["event_id"])
+        assertTrue(r.body.toByteArray().decodeToString().contains("un messaggio molto lungo"))
+    }
+
+    @Test fun summarizeMessageNeverThrowsOnLlmFailureButKeeps422ForEmptyText() = runTest {
+        val a = api { respond("""{"error":{"code":"text.empty","message":"empty"}}""", HttpStatusCode.UnprocessableEntity, json) }
+        val e = assertFailsWith<BrainApiException> { a.summarizeMessage("\$e3", "") }
+        assertEquals("text.empty", e.code)
+        assertEquals(422, e.status)
+    }
+
+    @Test fun pendingRepliesDecodesABareArray() = runTest {
+        val a = api {
+            respond(
+                """[{"room_id":"!r1","contact_name":"Marco Neri","hours_since":20.5,"gloss":"chiedeva della palestra"}]""",
+                headers = json,
+            )
+        }
+        val list = a.pendingReplies()
+        assertEquals(1, list.size)
+        assertEquals("!r1", list.single().roomId)
+        assertEquals("Marco Neri", list.single().contactName)
+        assertEquals(20.5, list.single().hoursSince)
+        val r = seen.single()
+        assertEquals(HttpMethod.Get, r.method)
+        assertEquals("/v1/messaging/pending-replies", r.url.encodedPath)
+    }
+
+    @Test fun pendingRepliesEmptyArrayIsNotAnError() = runTest {
+        val a = api { respond("[]", headers = json) }
+        assertEquals(emptyList(), a.pendingReplies())
+    }
+
+    @Test fun pendingRepliesScopePrimaryOnlyIsNotNetworkOrAuthSpecial() = runTest {
+        val a = api { respond("""{"error":{"code":"scope.primary_only","message":"primary only"}}""", HttpStatusCode.Forbidden, json) }
+        val e = assertFailsWith<BrainApiException> { a.pendingReplies() }
+        assertEquals("scope.primary_only", e.code)
+        assertEquals(403, e.status)
+        assertTrue(e.isAuth)
+        assertTrue(!e.isNetwork)
+    }
+
+    @Test fun pendingRepliesMatrixNotConfiguredIs503() = runTest {
+        val a = api { respond("""{"error":{"code":"messaging.matrix_not_configured","message":"not configured"}}""", HttpStatusCode.ServiceUnavailable, json) }
+        val e = assertFailsWith<BrainApiException> { a.pendingReplies() }
+        assertEquals("messaging.matrix_not_configured", e.code)
+        assertEquals(503, e.status)
+    }
 }

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lock
@@ -56,6 +57,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -98,6 +100,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.domain.isChannelByPowerLevel
+import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage
 import io.github.enricof64.eri.shared.profile.InMemorySecretStorage
 import io.github.enricof64.eri.ui.components.BrainBadge
@@ -223,6 +226,25 @@ fun ChatListScreen(
     archiveMode: Boolean = false,
     onOpenArchive: () -> Unit = {},
     onCloseArchive: () -> Unit = {},
+    /** Roadmap item 7 ("who you haven't replied to") — [pendingReplies] is already the WHOLE
+     * answer from `GET /v1/messaging/pending-replies` (empty = legitimately nothing pending, see
+     * [PendingRepliesUi]'s own doc), [pendingRepliesUnavailable] is specifically the 503
+     * server-misconfigured case. Both fetched/held in [MessaggiViewModel], never here — see that
+     * class's own doc on [MessaggiViewModel.pendingReplies] for why (this screen unmounts on
+     * every chat open/close on the narrow layout). [pendingRepliesExpanded] is hoisted the same
+     * way [unreadOnly] is, for the identical reason. */
+    pendingReplies: List<PendingReply> = emptyList(),
+    pendingRepliesUnavailable: Boolean = false,
+    pendingRepliesDismissed: Boolean = false,
+    onDismissPendingReplies: () -> Unit = {},
+    pendingRepliesExpanded: Boolean = false,
+    onTogglePendingRepliesExpanded: () -> Unit = {},
+    /** Opens a room by ITS OWN `room_id`, not a [ChatRoom] (the pending-replies card never has a
+     * full [ChatRoom] object for its own rows — only the id the server sent). Same convention
+     * [MessaggiApp]'s own `onOpenRoom`/`onRoomFound` callbacks already use. Resolving a dangling
+     * id (a room the server named that this phone has not synced, or no longer has) is this
+     * screen's own job, never the caller's — see [resolvablePendingReplies]'s own doc. */
+    onOpenRoomId: (String) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
@@ -247,6 +269,14 @@ fun ChatListScreen(
     // one line it shows actually describes, or summarising the wrong section entirely), and only
     // when [unreadRoomCount] is actually above zero (bug fix right above).
     val showEriCard = selectedCategory == null && query.isBlank() && !archiveMode && unreadRoomCount > 0
+    // Roadmap item 7 ("who you haven't replied to") — a SEPARATE card from [showEriCard]/
+    // [EriSummaryCard] right above (real server data vs. a local placeholder heuristic — see
+    // [PendingRepliesCard]'s own doc), same visibility gate (Tutte only, empty search, not in
+    // Archivio) MINUS the unread-count condition (a room can be awaiting a reply with its own
+    // unread count at zero — Enrico read it, just never answered).
+    val resolvedPendingReplies = remember(pendingReplies, rooms) { resolvablePendingReplies(pendingReplies, rooms) }
+    val showPendingReplies = selectedCategory == null && query.isBlank() && !archiveMode && !pendingRepliesDismissed &&
+        (resolvedPendingReplies.isNotEmpty() || pendingRepliesUnavailable)
     // The "Non lette" chip's own count: narrowed to [selectedCategory] (so "WA IT" + the chip
     // together never show a number that belongs to a different account than the one on screen),
     // but NOT to [query] — same "independent of the free-text search" rule [AccountFilterChipsRow]
@@ -336,6 +366,14 @@ fun ChatListScreen(
                 // hundred portals (see RoomAccumulator's own doc), and each row's [ChatAvatar]
                 // fires a real avatar fetch — only the rows actually on screen should ever do that.
                 else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+                    if (showPendingReplies) item(key = "pending-replies-card") {
+                        PendingRepliesCard(
+                            entries = resolvedPendingReplies, unavailable = pendingRepliesUnavailable,
+                            expanded = pendingRepliesExpanded, onToggleExpanded = onTogglePendingRepliesExpanded,
+                            onDismiss = onDismissPendingReplies, onOpenRoom = onOpenRoomId,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                        )
+                    }
                     if (showEriCard) item(key = "eri-card") {
                         EriSummaryCard(
                             text = pluralStringResource(R.plurals.eri_card_summary, unreadRoomCount, unreadRoomCount),
@@ -462,6 +500,128 @@ private fun EriSummaryCard(text: String, onClick: () -> Unit, modifier: Modifier
         EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
         Text(text, style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
+}
+
+/** A room the server named in `GET /v1/messaging/pending-replies` that this phone has not (yet,
+ * or ever) synced — a different homeserver account, a room left in the meantime, or simply not
+ * synced yet — must never reach [ChatListScreen]'s own `onOpenRoomId`, which (same contract as
+ * [MessaggiApp]'s `openRoomId`/`LaunchTarget.OpenRoom` handling) is never set to an id that is not
+ * actually present among [rooms]: resolving it here, once, is simpler than teaching every single
+ * caller of this screen the same dangling-id check. A pure function, unit-testable on its own. */
+internal fun resolvablePendingReplies(entries: List<PendingReply>, rooms: List<ChatRoom>): List<PendingReply> {
+    val knownIds = rooms.asSequence().map { it.roomId }.toSet()
+    return entries.filter { it.roomId in knownIds }
+}
+
+/** At most this many rows shown directly before the "altri N" affordance — the server itself
+ * already caps the WHOLE list at 5 (SPEC), so the collapsed/expanded difference here is only ever
+ * 3 vs. up to 5, never a long scroll: a plain [Column], never a nested [LazyColumn] (which crashes
+ * with an infinite-height measurement error inside this screen's own outer `LazyColumn` item). */
+private const val PENDING_REPLIES_INLINE_ROWS = 3
+
+/** Roadmap item 7 ("who you haven't replied to") — same lilac-tinted ERI-card visual language as
+ * [EriSummaryCard] right above (DESIGN.md's "one AI-card look" rule: no second visual treatment
+ * invented for this feature). A SEPARATE card, not a replacement for [EriSummaryCard] — see
+ * [ChatListScreen]'s own doc on why both coexist: that one is a local placeholder heuristic over
+ * unread count, this one is real server data. [unavailable] renders the 503
+ * `messaging.matrix_not_configured`/`messaging.owner_not_configured` case as a short generic
+ * line instead of the usual rows — still dismissible, per the explicit design requirement that
+ * this card "never nags with something that can't be dismissed". */
+@Composable
+private fun PendingRepliesCard(
+    entries: List<PendingReply>,
+    unavailable: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onDismiss: () -> Unit,
+    onOpenRoom: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    Column(
+        modifier.fillMaxWidth().clip(shape)
+            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
+            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            EriOrb(size = 24.dp, style = OrbStyle.Avatar, animate = false)
+            Text(
+                stringResource(R.string.pending_replies_title), style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+                Icon(
+                    Icons.Rounded.Close, contentDescription = stringResource(R.string.pending_replies_dismiss_cd),
+                    tint = c.t3, modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        if (unavailable) {
+            Text(stringResource(R.string.pending_replies_unavailable), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 6.dp))
+            return@Column
+        }
+        val visible = if (expanded) entries else entries.take(PENDING_REPLIES_INLINE_ROWS)
+        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            visible.forEach { entry -> PendingReplyRow(entry, onClick = { onOpenRoom(entry.roomId) }) }
+        }
+        val hiddenCount = entries.size - PENDING_REPLIES_INLINE_ROWS
+        if (hiddenCount > 0) {
+            Text(
+                if (expanded) stringResource(R.string.pending_replies_collapse) else pluralStringResource(R.plurals.pending_replies_more, hiddenCount, hiddenCount),
+                style = BrainType.meta, color = c.aqua, modifier = Modifier.padding(top = 10.dp).clickable(onClick = onToggleExpanded),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PendingReplyRow(entry: PendingReply, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val hoursLabel = formatHoursAgo(entry.hoursSince)
+    val rowCd = stringResource(R.string.pending_replies_row_cd, entry.contactName, hoursLabel, entry.gloss)
+    Column(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).semantics { contentDescription = rowCd },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                entry.contactName, style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = c.t1,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(hoursLabel, style = BrainType.meta, color = c.t3)
+        }
+        Text(entry.gloss, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** How long ago [PendingReply.hoursSince] was, bucketed into "less than an hour"/N hours/N days —
+ * no existing duration-formatting helper in this module covers an elapsed-time-ago reading
+ * ([formatTime] below is a clock time, [formatDuration] in `MediaBubbles.kt` is a mm:ss playback
+ * position), so this is new, but pure/unit-testable on its own, same discipline as every other
+ * formatting helper in this file. Rounds to the nearest whole unit — never 0 ("0 hours ago" reads
+ * as broken, not precise), and rounds UP to at least 1 day past the 24h boundary rather than ever
+ * showing "24 hours". */
+internal sealed interface HoursAgoBucket {
+    data object LessThanAnHour : HoursAgoBucket
+    data class Hours(val count: Int) : HoursAgoBucket
+    data class Days(val count: Int) : HoursAgoBucket
+}
+
+internal fun hoursAgoBucket(hoursSince: Double): HoursAgoBucket {
+    val h = hoursSince.coerceAtLeast(0.0)
+    return when {
+        h < 1.0 -> HoursAgoBucket.LessThanAnHour
+        h < 23.5 -> HoursAgoBucket.Hours(h.roundToInt().coerceIn(1, 23))
+        else -> HoursAgoBucket.Days((h / 24.0).roundToInt().coerceAtLeast(1))
+    }
+}
+
+@Composable
+internal fun formatHoursAgo(hoursSince: Double): String = when (val bucket = hoursAgoBucket(hoursSince)) {
+    HoursAgoBucket.LessThanAnHour -> stringResource(R.string.duration_less_than_hour)
+    is HoursAgoBucket.Hours -> pluralStringResource(R.plurals.duration_hours, bucket.count, bucket.count)
+    is HoursAgoBucket.Days -> pluralStringResource(R.plurals.duration_days, bucket.count, bucket.count)
 }
 
 /** The whole filter-chip header area: the "Non lette" unread-only toggle (always present, own
