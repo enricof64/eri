@@ -493,6 +493,12 @@ services:
       # Voce: TTS_BASE=http://pocket-tts-proxy:8000/v1 e TTS_MODEL=tts-1 per
       # lo streaming vero (via LiteLLM l'audio arriva tutto insieme: primo
       # byte 2,3-2,8 s contro 0,26 s, misurato).
+      # Matrix (SPEC §190, job `matrix-monica`): MATRIX_HOMESERVER (nessun
+      # default: il dominio del proprio homeserver), MATRIX_TOKEN_FILE (il
+      # token del SUO account dedicato @brain-assist, 600 root-only — mai il
+      # token del proprietario), MATRIX_MONICA_MODE (default dry_run),
+      # MATRIX_MONICA_OWNER_MXID (vuoto = nessun invito accettato in
+      # automatico: resta un passo manuale).
       - path: ${BRAIN_ASSIST_ENV:-./brain-assist.env}
         required: false
     environment:

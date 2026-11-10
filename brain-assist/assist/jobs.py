@@ -514,6 +514,13 @@ async def job_agents_backup(params: Dict[str, Any]) -> Dict[str, Any]:
     return await job(params)
 
 
+async def job_matrix_monica(params: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §190: Matrix-bridged 1:1 chats -> durable Monica facts, allowlisted
+    by phone and queued when unsure. `MATRIX_MONICA_MODE=dry_run` (default)."""
+    from .matrix.monica_sync import job
+    return await job(params)
+
+
 JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "compleanni": job_compleanni,
     "briefing": job_briefing,
@@ -523,6 +530,7 @@ JOBS: Dict[str, Callable[[Dict[str, Any]], Awaitable[Dict[str, Any]]]] = {
     "proactive": job_proactive,
     "self-review": job_self_review,
     "agents-backup": job_agents_backup,
+    "matrix-monica": job_matrix_monica,
     # nome storico del job, prima del cambio di nome del progetto: il cron di
     # un impianto esistente lo chiama ancora cosi'
     "mail-jarvis": job_mail_autoreply,
