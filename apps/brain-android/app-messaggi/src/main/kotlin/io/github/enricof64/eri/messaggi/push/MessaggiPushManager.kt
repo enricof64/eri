@@ -4,7 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
 import io.github.enricof64.eri.messaggi.messaggiContainer
+import kotlinx.coroutines.launch
 import org.unifiedpush.android.connector.UnifiedPush
+import org.unifiedpush.android.connector.data.ResolvedDistributor
+import java.security.MessageDigest
 
 /**
  * ERI Messaggi's own UnifiedPush registration. Unlike the brain-assist family's
@@ -22,8 +25,14 @@ import org.unifiedpush.android.connector.UnifiedPush
 object MessaggiPushManager {
     private const val TAG = "MessaggiPush"
     private const val PREFS = "messaggi_push"
+    /** The endpoint the distributor last handed this instance — kept even when [syncPusher]
+     * below hasn't managed to register it yet (no session, a failed call), so [registerAll] can
+     * retry registering it on the CURRENT token without waiting for another `onNewEndpoint`
+     * callback, which only fires when the endpoint itself changes. */
+    private const val KEY_LAST_ENDPOINT = "last_endpoint"
+    /** The endpoint and token fingerprint the homeserver was last told about successfully. */
     private const val KEY_SYNCED_PUSHKEY = "synced_pushkey"
-    private const val KEY_SYNCED_USER = "synced_user_id"
+    private const val KEY_SYNCED_FP = "synced_token_fp"
 
     /** Fixed: one Matrix account signed in at a time (see the class doc). */
     const val INSTANCE = "messaggi"
@@ -31,57 +40,82 @@ object MessaggiPushManager {
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Short SHA-256 of the token: tells "same token" apart from a refreshed one without
+     * storing it (same trick `:core:push`'s `PushRegistrar.fingerprint` uses). */
+    private fun fingerprint(token: String): String =
+        MessageDigest.getInstance("SHA-256").digest(token.toByteArray())
+            .take(12).joinToString("") { "%02x".format(it) }
+
     /**
      * Called at app start (already signed in from a previous run) and right after a successful
-     * sign-in. A no-op without a Matrix session. The UnifiedPush connector's own
-     * `getSavedDistributor`/`getAckDistributor` are backed by a database private to THIS app
-     * (verified against the connector's own sources — `SQLiteOpenHelper` on the app's own data
-     * dir), never shared with another ERI app that already picked a distributor, so this cannot
-     * just check for one and otherwise do nothing: it always calls
-     * `tryUseCurrentOrDefaultDistributor`, which reuses this app's own saved choice if it has
-     * one, or silently picks the one distributor installed with no dialog if there is exactly
-     * one (ntfy, in practice — the only case this phone has). With zero or more than one
-     * installed it asks nothing (no Activity here to ask with) and push simply stays off; an
-     * explicit opt-in UI, if ever added, would be the only thing that needs an Activity.
+     * sign-in. A no-op without a Matrix session.
      *
-     * The `Context` overload is deprecated in the connector in favour of the `Activity` one
-     * (which CAN show a picker when there is more than one distributor) — accepted here on
-     * purpose: there is no Activity at any of this function's call sites (app start, right after
-     * sign-in), and the auto-pick behaviour this needs still works through it.
+     * Deliberately NOT `UnifiedPush.tryUseCurrentOrDefaultDistributor`: read against the
+     * connector's own sources (3.3.5), its `Context` overload falls through to
+     * `tryUseDefaultDistributor`, whose `ResolvedDistributor.ToSelect` branch (more than one
+     * distributor installed, none chosen yet) calls `context.startActivity(...)` on WHATEVER
+     * context it was given, with no `FLAG_ACTIVITY_NEW_TASK` — called with an application
+     * context (true at both of this function's call sites: app start, right after sign-in, see
+     * below) that throws, crashing the app at startup rather than just leaving push off. Calling
+     * [UnifiedPush.resolveDefaultDistributor] directly first avoids ever reaching that branch
+     * from here: its `Found` case only calls `saveDistributor` + `register` (no Activity
+     * involved), and `ToSelect`/`NoneAvailable` are logged and left for push to simply stay off
+     * — only an explicit opt-in UI, if ever added, would run from an Activity and could offer a
+     * picker for the ambiguous `ToSelect` case.
+     *
+     * On success this also re-syncs the pusher against whatever endpoint is already known
+     * ([KEY_LAST_ENDPOINT]) using the CURRENT token: the connector only triggers a new
+     * `onNewEndpoint` callback when the endpoint itself changes, so a re-login (new token, same
+     * device/distributor/endpoint) would otherwise never re-register — Synapse drops a pusher
+     * when its access token is invalidated (`AuthHandler.delete_access_token`, verified in the
+     * homeserver's own source), so the one tied to the OLD token is already gone by the time
+     * this runs; without this re-sync nothing would ever replace it.
      */
     fun registerAll(context: Context) {
         val app = context.applicationContext
-        if (app.messaggiContainer.session.current() == null) return
-        @Suppress("DEPRECATION")
-        UnifiedPush.tryUseCurrentOrDefaultDistributor(app) { ok ->
-            if (ok) {
+        val container = app.messaggiContainer
+        if (container.session.current() == null) return
+        when (val resolved = UnifiedPush.resolveDefaultDistributor(app)) {
+            is ResolvedDistributor.Found -> {
+                UnifiedPush.saveDistributor(app, resolved.packageName)
                 runCatching { UnifiedPush.register(app, instance = INSTANCE, messageForDistributor = "ERI Messaggi") }
                     .onFailure { Log.w(TAG, "register: ${it.message}") }
-            } else {
-                Log.i(TAG, "no UnifiedPush distributor could be auto-selected (none installed, or more than one with no Activity to ask): push stays off")
+                prefs(app).getString(KEY_LAST_ENDPOINT, null)?.let { endpoint ->
+                    container.scope.launch { syncPusher(app, endpoint) }
+                }
             }
+            ResolvedDistributor.ToSelect -> Log.i(TAG, "more than one UnifiedPush distributor installed, none chosen yet: needs a user pick (an Activity) this call site doesn't have — push stays off")
+            ResolvedDistributor.NoneAvailable -> Log.i(TAG, "no UnifiedPush distributor installed: push stays off")
         }
     }
 
-    /**
-     * The distributor gave (or renewed) an endpoint: (re-)register it as a Matrix pusher. The
-     * previous pushkey, if different (a token refresh, or a different account signed in since),
-     * is dropped first — otherwise the homeserver would keep two live pushers, one of them dead,
-     * until it eventually gives up on it on its own.
-     */
+    /** The distributor gave (or renewed) an endpoint. */
     suspend fun onNewEndpoint(context: Context, url: String) {
+        prefs(context).edit { putString(KEY_LAST_ENDPOINT, url) }
+        syncPusher(context, url)
+    }
+
+    /**
+     * Registers [endpoint] as a Matrix pusher for the CURRENT session, unless it is already the
+     * one registered with the current token's fingerprint (a no-op re-sync from [registerAll]
+     * at every app start would otherwise hit the homeserver every time for nothing). The
+     * previous pushkey, if different, is dropped first — otherwise the homeserver would keep two
+     * live pushers, one of them dead, until it eventually gives up on it on its own.
+     */
+    private suspend fun syncPusher(context: Context, endpoint: String) {
         val app = context.applicationContext
         val container = app.messaggiContainer
         val account = container.session.current() ?: return
         val token = container.session.accessToken() ?: return
-        val gateway = NtfyMatrixGateway.from(url) ?: run {
-            Log.w(TAG, "endpoint is not an ntfy-shaped http(s) URL: no pusher registered")
+        val gateway = NtfyMatrixGateway.from(endpoint) ?: run {
+            Log.w(TAG, "endpoint is not an http(s) URL a Matrix gateway could live on: no pusher registered")
             return
         }
         val store = prefs(app)
+        val fp = fingerprint(token)
         val oldPushkey = store.getString(KEY_SYNCED_PUSHKEY, null)
-        val oldUser = store.getString(KEY_SYNCED_USER, null)
-        if (oldPushkey != null && (oldPushkey != url || oldUser != account.userId)) {
+        if (oldPushkey == endpoint && store.getString(KEY_SYNCED_FP, null) == fp) return // already in sync
+        if (oldPushkey != null && oldPushkey != endpoint) {
             runCatching { container.api.removePusher(account.homeserverUrl, token, oldPushkey, APP_ID) }
                 .onFailure { Log.w(TAG, "remove stale pusher: ${it.message}") }
         }
@@ -89,14 +123,14 @@ object MessaggiPushManager {
             container.api.setPusher(
                 homeserverUrl = account.homeserverUrl,
                 token = token,
-                pushkey = url,
+                pushkey = endpoint,
                 gatewayUrl = gateway,
                 appId = APP_ID,
                 appDisplayName = "ERI Messaggi",
                 deviceDisplayName = account.deviceId,
             )
         }.onSuccess {
-            store.edit { putString(KEY_SYNCED_PUSHKEY, url); putString(KEY_SYNCED_USER, account.userId) }
+            store.edit { putString(KEY_SYNCED_PUSHKEY, endpoint); putString(KEY_SYNCED_FP, fp) }
             Log.i(TAG, "Matrix pusher registered")
         }.onFailure { Log.w(TAG, "set pusher: ${it.message}") }
     }
@@ -113,7 +147,9 @@ object MessaggiPushManager {
      * Sign-out: tells the homeserver first — it still has a valid token at this point — then
      * drops the local UnifiedPush instance, same ordering as the brain-assist family's
      * `PushRegistrar.forgetProfile` and for the same reason (the token is gone right after this
-     * call returns, from the caller's own `MatrixSyncEngine.logout()`).
+     * call returns, from the caller's own `MatrixSyncEngine.logout()` — which also drops any
+     * pusher tied to it homeserver-side, per the same Synapse behaviour [registerAll] documents;
+     * this explicit removal just beats that to it).
      */
     suspend fun forget(context: Context) {
         val app = context.applicationContext
