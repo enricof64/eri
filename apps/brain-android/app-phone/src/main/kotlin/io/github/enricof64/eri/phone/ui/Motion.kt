@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -112,12 +114,19 @@ private fun rememberThumb(uri: String?): ImageBitmap? {
     return v
 }
 
+/** The orb-palette tint a contact's initials sit on, picked by a hash of [name] (amber/lilac/aqua). */
+fun contactColor(name: String, c: io.github.enricof64.eri.ui.theme.BrainPalette): Color {
+    val tints = listOf(c.amber, c.lilac, c.aqua)
+    return tints[(name.hashCode() and 0x7fffffff) % tints.size]
+}
+
 /**
  * The contact's avatar. With a photo: the photo inside a thin halo in the orb's palette
  * (amber → lilac → aqua), theme-aware (the light theme's darker accents, a softer glow).
  * [halo] = the big avatars (contact sheet, call screen): the ring turns slowly and [pulse]
  * (0..1, the ring rhythm of an incoming call) swells the glow. Without a photo: initials on a
- * tint, as before, with the same halo when [halo].
+ * tint, as before, with the same halo when [halo]. [flat] (DESIGN.md §1 avatar rule, used by
+ * dense list rows such as Recenti) drops the ring/gradient for a flat `contactColor` at 22% over s1.
  */
 @Composable
 fun ContactAvatar(
@@ -127,11 +136,12 @@ fun ContactAvatar(
     halo: Boolean = false,
     pulse: () -> Float = { 0f },
     originKey: String? = null,
+    flat: Boolean = false,
 ) {
     val c = BrainTheme.colors
     val photo = rememberThumb(photoUri)
     val reduce = rememberReduceMotion()
-    val ring = halo || photo != null
+    val ring = !flat && (halo || photo != null)
     val spin = if (halo && !reduce) {
         val t = rememberInfiniteTransition(label = "halo")
         t.animateFloat(0f, 360f, infiniteRepeatable(tween(14_000, easing = LinearEasing)), label = "haloSpin")
@@ -157,11 +167,16 @@ fun ContactAvatar(
         contentAlignment = Alignment.Center,
     ) {
         val inner = if (ring) size - (if (halo) 9.dp else 6.dp) else size
-        if (photo != null) {
+        if (photo != null && !flat) {
             Image(photo, null, contentScale = ContentScale.Crop, modifier = Modifier.size(inner).clip(CircleShape))
+        } else if (flat) {
+            val tint = contactColor(name, c)
+            Box(
+                Modifier.size(inner).clip(CircleShape).background(tint.copy(alpha = 0.22f).compositeOver(c.s1)),
+                contentAlignment = Alignment.Center,
+            ) { Text(initials(name), style = BrainType.label, color = c.t1) }
         } else {
-            val tints = listOf(c.amber, c.lilac, c.aqua)
-            val tint = tints[(name.hashCode() and 0x7fffffff) % tints.size]
+            val tint = contactColor(name, c)
             Box(
                 Modifier.size(inner).clip(CircleShape)
                     .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.32f), c.s2)))

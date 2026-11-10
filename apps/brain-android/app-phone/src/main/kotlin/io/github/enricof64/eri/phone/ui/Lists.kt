@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,10 +49,12 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,17 +62,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.phone.R
 import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.RecentCall
+import io.github.enricof64.eri.phone.domain.RecentGroup
 import io.github.enricof64.eri.phone.domain.RecentKind
 import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.phone.domain.T9
@@ -118,6 +125,9 @@ fun PermissionEmpty(text: String, onGrant: () -> Unit) {
     }
 }
 
+/** One calendar day's worth of [RecentGroup]s, with the header already resolved to a display label. */
+private data class RecentBucket(val dateKey: String, val day: Recents.Day, val sampleMillis: Long, val groups: List<RecentGroup>)
+
 @Composable
 fun RecentsScreen(
     calls: List<RecentCall>,
@@ -137,6 +147,15 @@ fun RecentsScreen(
     /** G22: the SIM of each call, when the phone has two. */
     simLabel: (String?) -> String? = { null },
     now: Long = System.currentTimeMillis(),
+    /**
+     * Fold open (DESIGN.md §4): a row only selects (highlighted on s2) instead of calling — the
+     * real "Chiama" lives in the contact sheet [onOpen] already opens, so a tap on a wide screen
+     * both selects the row and opens that sheet. The restyled «Scheda contatto» is stage 4; this
+     * stage only has to not crash and to look right at fold width.
+     */
+    wide: Boolean = false,
+    selectedId: Long? = null,
+    onSelect: (Long) -> Unit = {},
 ) {
     if (!granted) return PermissionEmpty(stringResource(R.string.perm_call_log), onGrant)
     val c = BrainTheme.colors
@@ -146,89 +165,153 @@ fun RecentsScreen(
     }
     val timeFmt = remember { DateFormat.getTimeInstance(DateFormat.SHORT) }
     val dateFmt = remember { DateFormat.getDateInstance(DateFormat.MEDIUM) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 140.dp)) {
-        item {
-            Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val buckets = remember(groups, now) {
+        val out = ArrayList<RecentBucket>()
+        groups.forEach { g ->
+            val day = Recents.day(g.first.atMillis, now)
+            val dateKey = dateFmt.format(Date(g.first.atMillis)) // unique per calendar day, locale-stable enough for a grouping key
+            val last = out.lastOrNull()
+            if (last != null && last.dateKey == dateKey) out[out.lastIndex] = last.copy(groups = last.groups + g)
+            else out += RecentBucket(dateKey, day, g.first.atMillis, listOf(g))
+        }
+        out
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 140.dp)) {
+        item(key = "filters") {
+            Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 io.github.enricof64.eri.ui.components.BrainChip(stringResource(R.string.filter_all), !missedOnly, { missedOnly = false })
                 io.github.enricof64.eri.ui.components.BrainChip(stringResource(R.string.filter_missed), missedOnly, { missedOnly = true }, dot = c.rose)
             }
         }
-        var lastDay: Recents.Day? = null
-        var lastDate: String? = null
-        groups.forEach { g ->
-            val day = Recents.day(g.first.atMillis, now)
-            val date = dateFmt.format(Date(g.first.atMillis))
-            if (day != lastDay || (day == Recents.Day.OLDER && date != lastDate)) {
-                val label = when (day) { Recents.Day.TODAY -> "today"; Recents.Day.YESTERDAY -> "yesterday"; else -> date }
-                item(key = "h-${g.first.id}") {
-                    Overline(when (label) {
-                        "today" -> stringResource(R.string.today)
-                        "yesterday" -> stringResource(R.string.yesterday)
-                        else -> label
-                    }, Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
+        buckets.forEach { bucket ->
+            item(key = "h-${bucket.dateKey}") {
+                val label = when (bucket.day) {
+                    Recents.Day.TODAY -> stringResource(R.string.today)
+                    Recents.Day.YESTERDAY -> stringResource(R.string.yesterday)
+                    Recents.Day.THIS_WEEK -> Recents.weekdayName(bucket.sampleMillis)
+                    Recents.Day.OLDER -> bucket.dateKey
                 }
-                lastDay = day; lastDate = date
+                Overline(label, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp))
             }
-            item(key = g.first.id) {
-                val missed = g.first.kind == RecentKind.MISSED || g.first.kind == RecentKind.REJECTED
-                var menu by remember { mutableStateOf(false) }
-                val verdict = if (g.first.name == null) verdictOf(g.first.number) else null
-                val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-                    if (v == SwipeToDismissBoxValue.EndToStart) { onSwipeDelete(g.ids); true } else false
-                })
-                SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, backgroundContent = {
-                    // iPhone-style: red behind the row, «Elimina» on the right
-                    Row(Modifier.fillMaxSize().background(c.rose).padding(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.DeleteOutline, null, tint = c.bg)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.delete_call), style = BrainType.label, color = c.bg)
-                    }
-                }) {
-                Box(Modifier.background(c.bg)) {
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_call)) }, onClick = { menu = false; onDelete(g.ids) })
-                    if (g.first.name == null) DropdownMenuItem(text = { Text(stringResource(R.string.add_contact)) },
-                        onClick = { menu = false; onAddContact(g.first.number) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.details)) }, onClick = { menu = false; onOpen(g.first) })
-                    blocked?.let { isB ->
-                        val b = isB(g.first.number)
-                        DropdownMenuItem(text = { Text(stringResource(if (b) R.string.unblock else R.string.block)) },
-                            onClick = { menu = false; onBlock(g.first.number, !b) })
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().combinedClickable(onClick = { onCall(g.first) }, onLongClick = { menu = true })
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    ContactAvatar(g.title, 42.dp, originKey = g.title)
-                    Column(Modifier.weight(1f)) {
-                        Text(g.title + if (g.count > 1) "  (${g.count})" else "", style = BrainType.body, color = if (missed) c.rose else c.t1,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(kindIcon(g.first.kind), null, tint = if (missed) c.rose else c.t3, modifier = Modifier.size(14.dp))
-                            val meta = buildString {
-                                append(timeFmt.format(Date(g.first.atMillis)))
-                                if (g.first.durationSeconds > 0) append(" · ").append(Recents.duration(g.first.durationSeconds))
-                                if (g.first.name != null) append(" · ").append(g.first.number)
-                                simLabel(g.first.account)?.let { append(" · ").append(it) }
-                            }
-                            Text(meta, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            item(key = "c-${bucket.dateKey}") {
+                // Card: s1, 1dp `line` border, radius `Radii.tile` (20dp per DESIGN.md §1)
+                val shape = RoundedCornerShape(io.github.enricof64.eri.ui.theme.Radii.tile)
+                Column(Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)) {
+                    bucket.groups.forEachIndexed { i, g ->
+                        key(g.first.id) {
+                            RecentRow(
+                                g = g, verdict = if (g.first.name == null) verdictOf(g.first.number) else null,
+                                timeFmt = timeFmt, simLabel = simLabel,
+                                wide = wide, selected = wide && selectedId == g.first.id,
+                                onCall = { onCall(g.first) },
+                                onSelect = { onSelect(g.first.id); onOpen(g.first) },
+                                onOpen = { onOpen(g.first) }, onDelete = { onDelete(g.ids) },
+                                onAddContact = { onAddContact(g.first.number) },
+                                onSwipeDelete = { onSwipeDelete(g.ids) },
+                                blocked = blocked, onBlock = onBlock,
+                            )
                         }
-                        if (verdict == "spam" || verdict == "likely_spam") Text(stringResource(R.string.screen_likely_spam),
-                            style = BrainType.meta, color = c.rose)
+                        if (i < bucket.groups.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = c.line)
                     }
-                    Box(Modifier.size(40.dp).clip(CircleShape).clickable { onOpen(g.first) }, contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Info, stringResource(R.string.details), tint = c.t2, modifier = Modifier.size(22.dp))
-                    }
-                }
-                }
                 }
             }
         }
         if (groups.isEmpty()) item { Text(stringResource(R.string.no_recents), style = BrainType.bodySmall, color = c.t3,
             modifier = Modifier.fillMaxWidth().padding(40.dp), textAlign = TextAlign.Center) }
+    }
+}
+
+/** One row of a day's card (DESIGN.md §3): avatar, name + "×N", direction icon + mono metadata, ⓘ. */
+@Composable
+private fun RecentRow(
+    g: RecentGroup,
+    verdict: String?,
+    timeFmt: DateFormat,
+    simLabel: (String?) -> String?,
+    wide: Boolean,
+    selected: Boolean,
+    onCall: () -> Unit,
+    onSelect: () -> Unit,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    onAddContact: () -> Unit,
+    onSwipeDelete: () -> Unit,
+    blocked: ((String) -> Boolean)?,
+    onBlock: (String, Boolean) -> Unit,
+) {
+    val c = BrainTheme.colors
+    val missed = g.first.kind == RecentKind.MISSED || g.first.kind == RecentKind.REJECTED
+    // DESIGN.md §3 "unknown numbers": driven by the existing lookup verdict, only for numbers with no cached name
+    val spam = g.first.name == null && (verdict == "spam" || verdict == "likely_spam")
+    var menu by remember { mutableStateOf(false) }
+    val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        if (v == SwipeToDismissBoxValue.EndToStart) { onSwipeDelete(); true } else false
+    })
+    SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, backgroundContent = {
+        // iPhone-style: red behind the row, «Elimina» on the right
+        Row(Modifier.fillMaxSize().background(c.rose).padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.DeleteOutline, null, tint = c.bg)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.delete_call), style = BrainType.label, color = c.bg)
+        }
+    }) {
+        Box(Modifier.background(if (selected) c.s2 else c.s1)) {
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.delete_call)) }, onClick = { menu = false; onDelete() })
+                if (g.first.name == null) DropdownMenuItem(text = { Text(stringResource(R.string.add_contact)) },
+                    onClick = { menu = false; onAddContact() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.details)) }, onClick = { menu = false; onOpen() })
+                blocked?.let { isB ->
+                    val b = isB(g.first.number)
+                    DropdownMenuItem(text = { Text(stringResource(if (b) R.string.unblock else R.string.block)) },
+                        onClick = { menu = false; onBlock(g.first.number, !b) })
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth()
+                    .combinedClickable(onClick = { if (wide) onSelect() else onCall() }, onLongClick = { menu = true })
+                    .heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (spam) SpamAvatar(40.dp) else ContactAvatar(g.title, 40.dp, originKey = g.title, flat = true)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(g.title, style = BrainType.body.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp),
+                            color = if (missed) c.rose else c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        // mono "×2", not "(2)" — DESIGN.md §3
+                        if (g.count > 1) Text("×${g.count}", style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(kindIcon(g.first.kind), null, tint = kindColor(g.first.kind, c), modifier = Modifier.size(14.dp))
+                        val meta = buildString {
+                            append(timeFmt.format(Date(g.first.atMillis)))
+                            if (g.first.durationSeconds > 0) append(" · ").append(Recents.duration(g.first.durationSeconds))
+                            if (g.first.name != null) append(" · ").append(g.first.number)
+                            simLabel(g.first.account)?.let { append(" · ").append(it) }
+                            // NOTE: the design spec's example metadata also shows the call's channel
+                            // ("WhatsApp") and the number's country ("FR"). Neither is in RecentCall
+                            // today — WhatsApp calls don't reach CallLog and there is no country/region
+                            // helper (PhoneNumbers.kt deliberately skips libphonenumber). Not wired; see PR.
+                        }
+                        Text(meta, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (spam) Text(stringResource(R.string.screen_likely_spam), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.rose)
+                }
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable { onOpen() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Info, stringResource(R.string.details), tint = c.t2, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+    }
+}
+
+/** DESIGN.md §3 "unknown numbers": the "!" avatar in rose, replacing initials when a number with no cached name is flagged by the existing lookup. */
+@Composable
+private fun SpamAvatar(size: Dp) {
+    val c = BrainTheme.colors
+    Box(Modifier.size(size).clip(CircleShape).background(c.rose.copy(alpha = 0.22f).compositeOver(c.s1)), contentAlignment = Alignment.Center) {
+        Text("!", style = BrainType.label.copy(fontWeight = FontWeight.SemiBold), color = c.rose)
     }
 }
 
@@ -238,6 +321,13 @@ private fun kindIcon(k: RecentKind) = when (k) {
     RecentKind.MISSED -> Icons.AutoMirrored.Rounded.CallMissed
     RecentKind.REJECTED -> Icons.Rounded.CallEnd
     RecentKind.BLOCKED -> Icons.Rounded.Block
+}
+
+/** DESIGN.md §3: received = aqua, outgoing = t3, missed = rose. Rejected follows missed; blocked (unspecified) stays neutral t3. */
+private fun kindColor(k: RecentKind, c: io.github.enricof64.eri.ui.theme.BrainPalette) = when (k) {
+    RecentKind.INCOMING -> c.aqua
+    RecentKind.MISSED, RecentKind.REJECTED -> c.rose
+    RecentKind.OUTGOING, RecentKind.BLOCKED -> c.t3
 }
 
 @Composable

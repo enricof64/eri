@@ -83,6 +83,7 @@ dependencies {
     // experimental call recording (Apache-2.0): the API and the provider that receives Shizuku's binder
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(kotlin("test"))

@@ -55,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -88,6 +89,13 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
 enum class Tab { FAVOURITES, RECENTS, KEYPAD, CONTACTS }
+
+/**
+ * Fold open (DESIGN.md §4). `app-phone` has no dependency on `androidApp`'s WindowSizeClass
+ * helper (`ListDetailBreakpoint`), so the same 840dp threshold is mirrored here rather than
+ * pulling that module in for one number.
+ */
+private const val FOLD_BREAKPOINT_DP = 840
 
 private val PERMISSIONS = buildList {
     add(Manifest.permission.READ_CONTACTS); add(Manifest.permission.READ_CALL_LOG)
@@ -134,6 +142,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var confirmClearAll by remember { mutableStateOf(false) }
     // swipe-to-delete with undo: rows hidden now, deleted when the snackbar goes away
     var hidden by remember { mutableStateOf(emptySet<Long>()) }
+    // Fold open (DESIGN.md §4): Recenti only, for now — a row selects instead of calling (stage 4 has the detail pane)
+    val wide = LocalConfiguration.current.screenWidthDp >= FOLD_BREAKPOINT_DP
+    var selectedRecentId by rememberSaveable { mutableStateOf<Long?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var granted by remember { mutableStateOf(PERMISSIONS.associateWith { app.provider.has(it) }) }
@@ -279,7 +290,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                 Tab.KEYPAD -> R.string.app_title; Tab.RECENTS -> R.string.tab_recents
                 Tab.CONTACTS -> R.string.tab_contacts; Tab.FAVOURITES -> R.string.tab_favourites
             }), onTune = { settings = true },
-                onDeleteSweep = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({ confirmClearAll = true }) else null)
+                onDeleteSweep = if (tab == Tab.RECENTS && ui.recents.isNotEmpty()) ({ confirmClearAll = true }) else null,
+                // DESIGN.md §4 (Fold, Recenti only for now): the large title drops to 28sp when the pane is this narrow
+                titleSize = if (wide && tab == Tab.RECENTS) 28.sp else 32.sp)
             AnimatedContent(tab, Modifier.weight(1f), transitionSpec = {
                 (fadeIn() + slideInVertically { it / 24 }) togetherWith fadeOut()
             }, label = "tab") { t ->
@@ -315,7 +328,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                         verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
                         blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
                         onBlock = { n, b -> setBlocked(n, b) },
-                        simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null })
+                        simLabel = { id -> if (sims.size >= 2) sims.firstOrNull { it.id == id }?.let { io.github.enricof64.eri.phone.domain.SimPicker.short(it) } else null },
+                        wide = wide, selectedId = selectedRecentId, onSelect = { selectedRecentId = it })
                     Tab.CONTACTS -> ContactsScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
                         { ct -> ChannelChoices.channelFor(choices, ct.numbers) }, { open = it })
                     Tab.FAVOURITES -> FavouritesScreen(ui.contacts, granted[Manifest.permission.READ_CONTACTS] == true, { ask.launch(PERMISSIONS) },
@@ -420,11 +434,11 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
  * bottom pill, so it can be reached from every tab without hiding the title.
  */
 @Composable
-private fun Header(title: String, onTune: () -> Unit, onDeleteSweep: (() -> Unit)? = null) {
+private fun Header(title: String, onTune: () -> Unit, onDeleteSweep: (() -> Unit)? = null, titleSize: androidx.compose.ui.unit.TextUnit = 32.sp) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = BrainType.display.copy(fontSize = 32.sp, lineHeight = 34.sp), color = c.t1, modifier = Modifier.weight(1f))
+        Text(title, style = BrainType.display.copy(fontSize = titleSize, lineHeight = (titleSize.value * 1.0625f).sp), color = c.t1, modifier = Modifier.weight(1f))
         if (onDeleteSweep != null) {
             io.github.enricof64.eri.ui.components.BrainOutlineIconButton(Icons.Rounded.DeleteSweep, stringResource(R.string.delete_all_calls), onDeleteSweep, size = 40.dp)
             Spacer(Modifier.width(8.dp))
