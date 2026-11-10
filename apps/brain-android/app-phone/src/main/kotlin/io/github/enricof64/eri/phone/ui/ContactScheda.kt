@@ -85,8 +85,8 @@ import java.util.Date
  * with a back button, same pattern as [ContactEditor]/the in-call preview.
  *
  * «Anteprima schermata in chiamata» and the old sheet's second «Chiedi a ERI» button are
- * gone on purpose (§3's own words): the preview moves to Impostazioni (stage 8, not built
- * yet), and there is now exactly one «Chiedi a ERI» action — the tile below.
+ * gone on purpose (§3's own words): the preview moved to Impostazioni's AVANZATE group
+ * (stage 8), and there is now exactly one «Chiedi a ERI» action — the tile below.
  */
 @Composable
 fun ContactSchedaScreen(

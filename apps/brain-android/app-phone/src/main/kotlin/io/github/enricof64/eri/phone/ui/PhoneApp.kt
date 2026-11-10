@@ -79,12 +79,6 @@ import io.github.enricof64.eri.phone.domain.PhoneContact
 import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.domain.Recents
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
-import io.github.enricof64.eri.ui.components.BrainButton
-import io.github.enricof64.eri.ui.components.BrainCard
-import io.github.enricof64.eri.ui.components.BrainCardHeader
-import io.github.enricof64.eri.ui.components.BrainSwitch
-import io.github.enricof64.eri.ui.components.EriOrb
-import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 
@@ -347,7 +341,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (settings) {
                 BackHandler { settings = false }
-                SettingsHeader(stringResource(R.string.tab_eri)) { settings = false }
+                SettingsHeader(stringResource(R.string.open_settings)) { settings = false }
                 EriScreen(app, vm, ui.connected, isDefault, onConnect, onPreview = { settings = false; preview = (previewName to "+00 000 000 000") },
                     onPermissions = { ask.launch(PERMISSIONS) })
                 return@Column
@@ -523,231 +517,84 @@ private fun Header(title: String, onTune: () -> Unit, onDeleteSweep: (() -> Unit
     }
 }
 
-/** The back-navigable header of Impostazioni (unchanged for now: DESIGN.md §3 «Impostazioni» is a later PR). */
+/** DESIGN.md §3 "Impostazioni": back button + title at 22sp. */
 @Composable
 private fun SettingsHeader(title: String, onBack: () -> Unit) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.close), tint = c.t1) }
-        Text(title, style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
+        Text(title, style = BrainType.screenTitle.copy(fontSize = 22.sp, lineHeight = 24.sp), color = c.t1, modifier = Modifier.weight(1f))
     }
 }
 
 /**
- * ERI's page (the orb at the top right): profile, «telefono predefinito» (P2 opt-in, with the
- * way back), «ID chiamante e spam» (screening role + online lookup), recording, preview,
- * limits, permissions.
+ * DESIGN.md §3 "Impostazioni" — stateful wrapper (stage 8/9 of the restyle): collects every
+ * live flow/permission from [app]/[vm] and is the only place that reads or writes a
+ * preference. All layout lives in [ImpostazioniScreen] (stateless, previewable).
  */
 @Composable
 private fun EriScreen(
     app: PhoneContainer, vm: PhoneViewModel, connected: Boolean, isDefault: Boolean,
     onConnect: () -> Unit, onPreview: () -> Unit, onPermissions: () -> Unit,
 ) {
-    val c = BrainTheme.colors
     val ctx = LocalContext.current
-    var confirmRole by remember { mutableStateOf(false) }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.reload() }
     val spamOn by app.spam.on.collectAsStateWithLifecycle()
-    val recorder by app.recorder.availability.collectAsStateWithLifecycle()
+    val recorderAvailability by app.recorder.availability.collectAsStateWithLifecycle()
+    val replies by app.replies.list.collectAsStateWithLifecycle()
+    val defaultReplies = listOf(stringResource(R.string.reply_busy), stringResource(R.string.reply_later), stringResource(R.string.reply_driving))
+    val voipMap by app.voipPrefs.map.collectAsStateWithLifecycle()
+    val autoRecordMode by app.autoRecord.mode.collectAsStateWithLifecycle()
+    var recordingOn by remember { mutableStateOf(app.recorder.enabled) }
+    var meterOn by remember { mutableStateOf(app.recorder.meterEnabled) }
+    var voipOn by remember { mutableStateOf(app.voipPrefs.enabled) }
+    var wifiAutoSwitch by remember { mutableStateOf(app.wifiGuard.autoSwitch) }
+    var simDiag by remember { mutableStateOf<List<String>?>(null) }
+    // G4 (what the default dialer needs to ring at all) and §189.25 (full-screen intent) are
+    // re-read each recomposition, same as the pre-restyle screen did — no new state to track.
+    val notificationsOff = isDefault && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+    val phoneStateMissing = isDefault && !app.provider.has(Manifest.permission.READ_PHONE_STATE)
+    val fsiMissing = !FullScreen.allowed(ctx)
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BrainCard {
-            BrainCardHeader(stringResource(R.string.eri_profile_title), trailing = { EriOrb(size = 28.dp, style = OrbStyle.TopBar) })
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(if (connected) R.string.eri_connected else R.string.eri_not_connected), style = BrainType.bodySmall, color = c.t2)
-            if (!connected) { Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.eri_connect), onConnect) }
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.pill_hint), style = BrainType.meta, color = c.t3)
-        }
-        BrainCard {
-            BrainCardHeader(stringResource(R.string.role_title))
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(if (isDefault) R.string.role_on else R.string.role_off), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(10.dp))
-            if (isDefault) BrainButton(stringResource(R.string.role_back), { runCatching { ctx.startActivity(RoleGate.manageDefaultsIntent()) } }, filled = false)
-            else if (vm.roleAvailable()) BrainButton(stringResource(R.string.role_make), { confirmRole = true })
-        }
-        // G4: what the default dialer needs to ring at all, each with its deep link
-        if (isDefault && !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()) BrainCard {
-            BrainCardHeader(stringResource(R.string.notif_off_title))
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.notif_off_body), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(10.dp))
-            BrainButton(stringResource(R.string.grant), { runCatching {
-                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            } })
-        }
-        if (isDefault && !app.provider.has(Manifest.permission.READ_PHONE_STATE)) BrainCard {
-            BrainCardHeader(stringResource(R.string.phone_state_title))
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.phone_state_body), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(10.dp))
-            BrainButton(stringResource(R.string.grant), onPermissions)
-        }
-        if (isDefault) BrainCard {
-            BrainCardHeader(stringResource(R.string.blocked_title))
-            Spacer(Modifier.height(6.dp))
-            BrainButton(stringResource(R.string.blocked_manage), { runCatching {
-                ctx.startActivity(ctx.getSystemService(android.telecom.TelecomManager::class.java).createManageBlockedNumbersIntent()
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            } }, filled = false)
-        }
-        // checked before AND after the switch: the owner's Fold had the appop on «deny» (§189.25)
-        if (!FullScreen.allowed(ctx)) BrainCard {
-            BrainCardHeader(stringResource(R.string.fsi_title))
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.fsi_body), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(10.dp))
-            BrainButton(stringResource(R.string.grant), { runCatching { ctx.startActivity(FullScreen.settings(ctx)) } })
-        }
-        BrainCard {
-            BrainCardHeader(stringResource(R.string.replies_title))
-            Spacer(Modifier.height(6.dp))
-            val replies by app.replies.list.collectAsStateWithLifecycle()
-            val defaults = listOf(stringResource(R.string.reply_busy), stringResource(R.string.reply_later), stringResource(R.string.reply_driving))
-            var draft by remember(replies) { mutableStateOf(replies.ifEmpty { defaults } + List((3 - replies.ifEmpty { defaults }.size).coerceAtLeast(0)) { "" }) }
-            draft.forEachIndexed { i, t ->
-                androidx.compose.material3.OutlinedTextField(t, { v -> draft = draft.toMutableList().also { it[i] = v.take(160) } },
-                    Modifier.fillMaxWidth().padding(vertical = 3.dp), singleLine = true)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BrainButton(stringResource(R.string.save), { app.replies.set(draft) })
-                if (draft.size < 5) BrainButton(stringResource(R.string.add_reply), { draft = draft + "" }, filled = false)
-            }
-        }
-        BrainCard {
-            BrainCardHeader(stringResource(R.string.spam_title), trailing = { BrainSwitch(spamOn, { app.spam.set(it) }, enabled = connected) })
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.spam_body), style = BrainType.bodySmall, color = c.t2)
-        }
-        BrainCard {
-            var on by remember { mutableStateOf(app.recorder.enabled) }
-            BrainCardHeader(stringResource(R.string.rec_title), trailing = { BrainSwitch(on, { on = it; app.recorder.enabled = it }) })
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.rec_body), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(recorderReason(recorder)), style = BrainType.meta, color = c.t3)
-            if (recorder == RecorderAvailability.NO_PERMISSION) {
-                Spacer(Modifier.height(10.dp)); BrainButton(stringResource(R.string.rec_allow), { app.recorder.requestPermission() }, filled = false)
-            }
-            if (on) {
-                var wifi by remember { mutableStateOf(app.wifiGuard.autoSwitch) }
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.wifi_auto_title), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
-                    BrainSwitch(wifi, { wifi = it; app.wifiGuard.autoSwitch = it })
-                }
-                Text(stringResource(R.string.wifi_auto_body), style = BrainType.meta, color = c.t3)
-            }
-            // §189.25: Shizuku stops when USB is plugged/unplugged and at every reboot
-            if (on && recorder == RecorderAvailability.NO_SHIZUKU) {
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.shizuku_guide), style = BrainType.meta, color = c.t2)
-                Spacer(Modifier.height(8.dp))
-                BrainButton(stringResource(R.string.shizuku_open), {
-                    ctx.packageManager.getLaunchIntentForPackage(io.github.enricof64.eri.phone.recording.ShizukuApp.PACKAGE)?.let { runCatching { ctx.startActivity(it) } }
-                }, filled = false)
-            }
-            if (!connected && on) Text(stringResource(R.string.rec_needs_profile), style = BrainType.meta, color = c.t3)
-            if (on) {
-                Spacer(Modifier.height(10.dp))
-                val mode by app.autoRecord.mode.collectAsStateWithLifecycle()
-                io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.autorec_title))
-                Spacer(Modifier.height(6.dp))
-                val modes = io.github.enricof64.eri.phone.domain.AutoRecordMode.entries
-                io.github.enricof64.eri.ui.components.BrainSegmented(
-                    listOf(stringResource(R.string.autorec_off), stringResource(R.string.autorec_all), stringResource(R.string.autorec_unknown), stringResource(R.string.autorec_chosen)),
-                    modes.indexOf(mode), { app.autoRecord.setMode(modes[it]) })
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.autorec_hint), style = BrainType.meta, color = c.t3)
-            }
-        }
-        // §189.30: the orb with the real voices without recording (meter only, opt-in)
-        BrainCard {
-            var meter by remember { mutableStateOf(app.recorder.meterEnabled) }
-            BrainCardHeader(stringResource(R.string.meter_title), trailing = { BrainSwitch(meter, { meter = it; app.recorder.meterEnabled = it }) })
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.meter_body), style = BrainType.bodySmall, color = c.t2)
-            if (meter && !app.recorder.shellReady()) {
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.meter_needs_shizuku), style = BrainType.meta, color = c.t3)
-            }
-        }
-        // §189.27: record other apps' calls (Teams, WhatsApp…), a quiet notification, no overlay
-        BrainCard {
-            var voipOn by remember { mutableStateOf(app.voipPrefs.enabled) }
-            BrainCardHeader(stringResource(R.string.voip_title), trailing = {
-                BrainSwitch(voipOn, { voipOn = it; app.voipPrefs.enabled = it; io.github.enricof64.eri.phone.incall.VoipMonitorService.sync(ctx) })
-            })
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.voip_body), style = BrainType.bodySmall, color = c.t2)
-            if (voipOn) {
-                val voipMap by app.voipPrefs.map.collectAsStateWithLifecycle()
-                Spacer(Modifier.height(10.dp))
-                io.github.enricof64.eri.ui.components.Overline(stringResource(R.string.voip_apps))
-                io.github.enricof64.eri.phone.domain.VoipApps.KNOWN.forEach { (pkg, label) ->
-                    val pref = io.github.enricof64.eri.phone.domain.VoipPref.of(voipMap[pkg])
-                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
-                        val prefs = io.github.enricof64.eri.phone.domain.VoipPref.entries
-                        io.github.enricof64.eri.ui.components.BrainSegmented(
-                            listOf(stringResource(R.string.voip_ask), stringResource(R.string.voip_never)),
-                            prefs.indexOf(pref), { app.voipPrefs.set(pkg, prefs[it]) }, modifier = Modifier.width(200.dp))
-                    }
-                }
-            }
-        }
-        BrainCard {
-            BrainCardHeader(stringResource(R.string.eri_preview_title))
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.eri_preview_body), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(10.dp))
-            BrainButton(stringResource(R.string.preview_incall), onPreview, filled = false)
-        }
-        if (BuildConfig.DEBUG) BrainCard {
-            // §189.28: what each Android SIM source returns (ids masked) — for a screenshot when the chip misbehaves
-            var diag by remember { mutableStateOf<List<String>?>(null) }
-            BrainCardHeader(stringResource(R.string.sim_diag_title))
-            Spacer(Modifier.height(8.dp))
-            BrainButton(stringResource(R.string.sim_diag_run), {
-                diag = runCatching { app.calls.simSources().log }.getOrElse { listOf("error: ${it.message}") }
-            }, filled = false)
-            diag?.let { lines ->
-                Spacer(Modifier.height(8.dp))
-                Text(lines.joinToString("\n"), style = BrainType.mono, color = c.t2)
-            }
-        }
-        if (BuildConfig.DEBUG) BrainCard {
-            // G25: the debug-only call simulator (src/debug)
-            BrainCardHeader("Simulatore chiamate (debug)")
-            Spacer(Modifier.height(10.dp))
-            BrainButton("Apri il simulatore", { runCatching {
-                ctx.startActivity(android.content.Intent().setClassName(ctx.packageName, "io.github.enricof64.eri.phone.debug.SimulatorActivity")
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-            } }, filled = false)
-        }
-        BrainCard {
-            BrainCardHeader(stringResource(R.string.eri_limits_title))
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.eri_limits_body), style = BrainType.bodySmall, color = c.t2)
-        }
-        BrainCard {
-            BrainCardHeader(stringResource(R.string.eri_permissions_title))
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.eri_permissions_body), style = BrainType.bodySmall, color = c.t2)
-            Spacer(Modifier.height(10.dp))
-            BrainButton(stringResource(R.string.grant), onPermissions, filled = false)
-        }
-    }
-    if (confirmRole) AlertDialog(
-        onDismissRequest = { confirmRole = false },
-        confirmButton = { TextButton({ confirmRole = false; vm.roleRequestIntent()?.let { roleLauncher.launch(it) } }) { Text(stringResource(R.string.role_make_short)) } },
-        dismissButton = { TextButton({ confirmRole = false }) { Text(stringResource(R.string.cancel)) } },
-        title = { Text(stringResource(R.string.role_warn_title)) },
-        text = { Text(stringResource(R.string.role_warn_body)) },
+    ImpostazioniScreen(
+        connected = connected, isDefault = isDefault, roleAvailable = vm.roleAvailable(),
+        notificationsOff = notificationsOff, phoneStateMissing = phoneStateMissing, fsiMissing = fsiMissing,
+        spamOn = spamOn, replies = replies, defaultReplies = defaultReplies,
+        recorder = recorderAvailability, recordingOn = recordingOn, wifiAutoSwitch = wifiAutoSwitch,
+        meterOn = meterOn, meterNeedsShizuku = !app.recorder.shellReady(),
+        voipOn = voipOn, voipMap = voipMap, autoRecordMode = autoRecordMode,
+        debug = BuildConfig.DEBUG, simDiag = simDiag,
+        onConnect = onConnect, onPreviewInCall = onPreview, onPermissions = onPermissions,
+        onGrantNotifications = { runCatching {
+            ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } },
+        onGrantPhoneState = onPermissions,
+        onGrantFsi = { runCatching { ctx.startActivity(FullScreen.settings(ctx)) } },
+        onMakeDefault = { vm.roleRequestIntent()?.let { roleLauncher.launch(it) } },
+        onBackToSamsung = { runCatching { ctx.startActivity(RoleGate.manageDefaultsIntent()) } },
+        onManageBlocked = { runCatching {
+            ctx.startActivity(ctx.getSystemService(android.telecom.TelecomManager::class.java).createManageBlockedNumbersIntent()
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } },
+        onSaveReplies = { app.replies.set(it) },
+        onSpamChange = { app.spam.set(it) },
+        onRecordingChange = { recordingOn = it; app.recorder.enabled = it },
+        onAllowShizukuRecording = { app.recorder.requestPermission() },
+        onOpenShizuku = {
+            ctx.packageManager.getLaunchIntentForPackage(io.github.enricof64.eri.phone.recording.ShizukuApp.PACKAGE)?.let { runCatching { ctx.startActivity(it) } }
+        },
+        onWifiAutoChange = { wifiAutoSwitch = it; app.wifiGuard.autoSwitch = it },
+        onMeterChange = { meterOn = it; app.recorder.meterEnabled = it },
+        onVoipChange = { voipOn = it; app.voipPrefs.enabled = it; io.github.enricof64.eri.phone.incall.VoipMonitorService.sync(ctx) },
+        onVoipAppPref = { pkg, pref -> app.voipPrefs.set(pkg, pref) },
+        onAutoRecordMode = { app.autoRecord.setMode(it) },
+        onRunSimDiag = { simDiag = runCatching { app.calls.simSources().log }.getOrElse { listOf("error: ${it.message}") } },
+        onOpenSimulator = { runCatching {
+            ctx.startActivity(android.content.Intent().setClassName(ctx.packageName, "io.github.enricof64.eri.phone.debug.SimulatorActivity")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } },
+        modifier = Modifier.fillMaxSize(),
     )
 }

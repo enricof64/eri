@@ -13,6 +13,10 @@
     <string name="tab_favourites">Favourites</string>
     <string name="tab_eri">ERI</string>
     <string name="open_settings">Settings</string>
+    <!-- DESIGN.md §3 "Impostazioni": mono group titles. -->
+    <string name="settings_group_general">General</string>
+    <string name="settings_group_recording">Recording</string>
+    <string name="settings_group_advanced">Advanced</string>
     <string name="talk_to_eri">Talk to ERI</string>
     <string name="call">Call</string>
     <string name="call_failed">Could not start the call.</string>
@@ -43,7 +47,7 @@
     <string name="preview_incall">Preview the in-call screen</string>
     <string name="preview_name">Preview</string>
     <string name="brain_card_title">What ERI knows</string>
-    <string name="brain_not_connected">Connect ERI (tab ERI) to see notes, last talk and open tasks here.</string>
+    <string name="brain_not_connected">Connect ERI (Settings) to see notes, last talk and open tasks here.</string>
     <string name="brain_loading">Asking ERI…</string>
     <string name="brain_unknown">ERI does not know this number yet.</string>
     <string name="brain_last_talk">Last time (%1$s): %2$s</string>
@@ -95,7 +99,7 @@
     <string name="rec_body">Records calls placed from ERI through Shizuku and sends them straight to ERI (transcript, summary, caller card). Recording a call may require the other person\'s consent: tell them.</string>
     <string name="rec_allow">Allow in Shizuku</string>
     <string name="rec_needs_profile">Connect ERI first: the recordings go to your ERI.</string>
-    <string name="rec_off">Recording is off (ERI tab → Call recording).</string>
+    <string name="rec_off">Recording is off (Settings → Call recording).</string>
     <string name="rec_no_shizuku">Shizuku is not running: start it, then come back.</string>
     <string name="rec_old_shizuku">Shizuku is too old: update it.</string>
     <string name="rec_no_permission">Shizuku is running but has not allowed ERI Telefono yet.</string>
@@ -108,7 +112,7 @@
     <string name="decline">Decline</string>
     <string name="ask_eri">Ask ERI</string>
     <string name="call_log_write_title">The call log cannot be changed</string>
-    <string name="call_log_write_body">Android lets only the default phone app delete calls when it is installed outside the Play Store («restricted» permission). Make ERI Telefono the default phone app (ERI page), or delete the calls from Samsung Phone.</string>
+    <string name="call_log_write_body">Android lets only the default phone app delete calls when it is installed outside the Play Store («restricted» permission). Make ERI Telefono the default phone app (Settings), or delete the calls from Samsung Phone.</string>
     <string name="cancel">Cancel</string>
     <string name="ok">OK</string>
     <string name="ch_incoming">Incoming calls</string>
@@ -136,7 +140,7 @@
     <string name="role_make_short">Continue</string>
     <string name="role_back">Back to Samsung Phone</string>
     <string name="role_warn_title">Replace Samsung Phone?</string>
-    <string name="role_warn_body">ERI Telefono will show and answer all calls. While it is the default: Samsung\'s Text Call, Smart Call (spam ID) and automatic recording stop; emergency calls always work. To go back: ERI page → «Torna a Samsung Telefono», or Settings → Apps → Default apps → Phone.</string>
+    <string name="role_warn_body">ERI Telefono will show and answer all calls. While it is the default: Samsung\'s Text Call, Smart Call (spam ID) and automatic recording stop; emergency calls always work. To go back: this app\'s Settings → «Back to Samsung Phone», or the phone\'s Settings → Apps → Default apps → Phone.</string>
     <string name="route_bt">Bluetooth</string>
     <string name="route_earpiece">Phone</string>
     <string name="route_wired">Headset</string>
@@ -296,7 +300,7 @@
     <string name="sim_diag_title">SIM diagnostics (debug)</string>
     <string name="sim_diag_run">Read the SIMs</string>
     <!-- p2.8 (SPEC §189.30) -->
-    <string name="meter_title">Waves with the real voices</string>
+    <string name="meter_title">Orb with the real voices</string>
     <string name="meter_body">During a call the waves and the ring follow your voice and theirs, measured through Shizuku (each side calibrated on its own). Only the volume is read: nothing is recorded or saved. Also on when call recording is on. Off: stylised waves.</string>
     <string name="meter_needs_shizuku">Needs Shizuku running and allowed (as for recording).</string>
     <string name="live_badge_meter">LIVE · REAL VOICES · NOT RECORDING</string>
@@ -314,7 +318,7 @@
     <string name="contact_tags">Tags</string>
     <string name="after_save">Save</string>
     <string name="after_skip">Not now</string>
-    <string name="meter_why_off">Real voices: turn on «Waves with the real voices» (ERI page)</string>
+    <string name="meter_why_off">Real voices: turn on «Orb with the real voices» (Settings)</string>
     <string name="meter_why_shizuku">Real voices: Shizuku is not running or not allowed</string>
     <string name="meter_why_starting">Real voices: starting…</string>
     <string name="meter_why_failed">Real voices: the phone gave no call audio</string>

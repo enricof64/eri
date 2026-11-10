@@ -12,6 +12,10 @@
     <string name="tab_favourites">Preferiti</string>
     <string name="tab_eri">ERI</string>
     <string name="open_settings">Impostazioni</string>
+    <!-- DESIGN.md §3 "Impostazioni": titoli mono dei gruppi. -->
+    <string name="settings_group_general">Generale</string>
+    <string name="settings_group_recording">Registrazione</string>
+    <string name="settings_group_advanced">Avanzate</string>
     <string name="talk_to_eri">Parla con ERI</string>
     <string name="call">Chiama</string>
     <string name="call_failed">Impossibile avviare la chiamata.</string>
@@ -42,7 +46,7 @@
     <string name="preview_incall">Anteprima della schermata in chiamata</string>
     <string name="preview_name">Anteprima</string>
     <string name="brain_card_title">Cosa sa ERI</string>
-    <string name="brain_not_connected">Collega ERI (scheda ERI) per vedere qui note, ultima conversazione e task aperti.</string>
+    <string name="brain_not_connected">Collega ERI (Impostazioni) per vedere qui note, ultima conversazione e task aperti.</string>
     <string name="brain_loading">Chiedo a ERI…</string>
     <string name="brain_unknown">ERI non conosce ancora questo numero.</string>
     <string name="brain_last_talk">L\'ultima volta (%1$s): %2$s</string>
@@ -95,7 +99,7 @@
     <string name="rec_body">Registra le chiamate fatte da ERI tramite Shizuku e le manda direttamente a ERI (trascrizione, riassunto, scheda chiamante). Registrare una chiamata può richiedere il consenso dell\'altra persona: diglielo.</string>
     <string name="rec_allow">Consenti in Shizuku</string>
     <string name="rec_needs_profile">Prima collega ERI: le registrazioni vanno al tuo ERI.</string>
-    <string name="rec_off">Registrazione spenta (scheda ERI → Registrazione chiamate).</string>
+    <string name="rec_off">Registrazione spenta (Impostazioni → Registrazione chiamate).</string>
     <string name="rec_no_shizuku">Shizuku non è attivo: avvialo e torna qui.</string>
     <string name="rec_old_shizuku">Shizuku è troppo vecchio: aggiornalo.</string>
     <string name="rec_no_permission">Shizuku è attivo ma non ha ancora autorizzato ERI Telefono.</string>
@@ -108,7 +112,7 @@
     <string name="decline">Rifiuta</string>
     <string name="ask_eri">Chiedi a ERI</string>
     <string name="call_log_write_title">Il registro chiamate non si può modificare</string>
-    <string name="call_log_write_body">Android lascia cancellare le chiamate solo all\'app Telefono predefinita quando è installata fuori dal Play Store (permesso «limitato»). Rendi ERI Telefono l\'app Telefono predefinita (pagina ERI), oppure cancellale da Samsung Telefono.</string>
+    <string name="call_log_write_body">Android lascia cancellare le chiamate solo all\'app Telefono predefinita quando è installata fuori dal Play Store (permesso «limitato»). Rendi ERI Telefono l\'app Telefono predefinita (Impostazioni), oppure cancellale da Samsung Telefono.</string>
     <string name="cancel">Annulla</string>
     <string name="ok">OK</string>
     <string name="ch_incoming">Chiamate in arrivo</string>
@@ -136,7 +140,7 @@
     <string name="role_make_short">Continua</string>
     <string name="role_back">Torna a Samsung Telefono</string>
     <string name="role_warn_title">Sostituire Samsung Telefono?</string>
-    <string name="role_warn_body">ERI Telefono mostrerà e risponderà a tutte le chiamate. Finché è predefinita: Chiamata con testo, Smart Call (riconoscimento spam) e la registrazione automatica di Samsung si fermano; le chiamate di emergenza funzionano sempre. Per tornare indietro: pagina ERI → «Torna a Samsung Telefono», oppure Impostazioni → App → App predefinite → Telefono.</string>
+    <string name="role_warn_body">ERI Telefono mostrerà e risponderà a tutte le chiamate. Finché è predefinita: Chiamata con testo, Smart Call (riconoscimento spam) e la registrazione automatica di Samsung si fermano; le chiamate di emergenza funzionano sempre. Per tornare indietro: le Impostazioni di quest\'app → «Torna a Samsung Telefono», oppure le Impostazioni del telefono → App → App predefinite → Telefono.</string>
     <string name="route_bt">Bluetooth</string>
     <string name="route_earpiece">Telefono</string>
     <string name="route_wired">Cuffie</string>
@@ -300,7 +304,7 @@
     <string name="sim_diag_title">Diagnostica SIM (debug)</string>
     <string name="sim_diag_run">Leggi le SIM</string>
     <!-- p2.8 (SPEC §189.30) -->
-    <string name="meter_title">Onde con le voci vere</string>
+    <string name="meter_title">Orb con le voci vere</string>
     <string name="meter_body">In chiamata le onde e l\'anello seguono la tua voce e la sua, misurate tramite Shizuku (ogni lato calibrato a sé). Si legge solo il volume: niente viene registrato né salvato. Attivo anche con la registrazione accesa. Spento: onde stilizzate.</string>
     <string name="meter_needs_shizuku">Serve Shizuku avviato e autorizzato (come per la registrazione).</string>
     <string name="live_badge_meter">IN CHIAMATA · VOCI VERE · NON REGISTRA</string>
@@ -318,7 +322,7 @@
     <string name="contact_tags">Etichette</string>
     <string name="after_save">Salva</string>
     <string name="after_skip">Non ora</string>
-    <string name="meter_why_off">Voci vere: attiva «Onde con le voci vere» (pagina ERI)</string>
+    <string name="meter_why_off">Voci vere: attiva «Orb con le voci vere» (Impostazioni)</string>
     <string name="meter_why_shizuku">Voci vere: Shizuku non è avviato o non autorizzato</string>
     <string name="meter_why_starting">Voci vere: avvio…</string>
     <string name="meter_why_failed">Voci vere: il telefono non ha dato l\'audio della chiamata</string>
