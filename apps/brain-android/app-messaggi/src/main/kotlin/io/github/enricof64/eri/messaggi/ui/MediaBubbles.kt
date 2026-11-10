@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -54,16 +55,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
+import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.WaveformExtractor
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.ui.theme.ThemeMode
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -318,6 +323,18 @@ fun LocationBubble(msg: ChatMessage, fg: Color) {
     }
 }
 
+/** [FileBubble]'s PDF-only preview, see that function's own doc for the download-before-preview
+ * decision this implements. [Unavailable] and [Failed] render identically (the same PDF glyph —
+ * see [PdfPreviewBox]) but mean different things: [Unavailable] is still tappable (nothing has
+ * been tried yet), [Failed] is not (`PdfRenderer` already tried once and choked — on an
+ * encrypted/malformed file a retry would only fail the same way again, so this never loops). */
+internal sealed interface PdfPreviewStatus {
+    data object Unavailable : PdfPreviewStatus
+    data object Loading : PdfPreviewStatus
+    data class Ready(val bitmap: ImageBitmap) : PdfPreviewStatus
+    data object Failed : PdfPreviewStatus
+}
+
 /** File/generic attachment bubble (restyle stage 3, Part B point 2): filename, a document-type
  * icon ([fileKindFor]), a human-readable size, and a tap-to-download-then-open action. Does NOT
  * download eagerly on composition the way [AudioBubble] does — [AudioBubble]'s voice notes are
@@ -325,9 +342,38 @@ fun LocationBubble(msg: ChatMessage, fg: Color) {
  * 50 MB PDF, and downloading one just because Enrico scrolled past it would be exactly the kind
  * of surprise data use this app otherwise avoids (see [MediaFileCache]'s own doc on why media
  * download is already opt-in everywhere else: tapping to open a video/image is the opt-in there
- * too, this just makes it explicit for a case where the file is also often much bigger). */
+ * too, this just makes it explicit for a case where the file is also often much bigger).
+ *
+ * PDF preview, the one new thing this round adds: a [PdfPreviewBox] rendered ABOVE this same
+ * icon/filename/size row, which is untouched — kept exactly as before, including for every
+ * non-PDF [FileKind] (Word/Excel/PowerPoint/archives/generic), which this round deliberately does
+ * NOT touch: Android has no native renderer for those formats the way `PdfRenderer` exists for
+ * PDF, and pulling in a third-party one (e.g. Apache POI, a DOCX/XLSX renderer) just for a chat
+ * bubble thumbnail is a heavy dependency this app does not take on. That is a known, deliberate
+ * limitation, not an oversight — see the PR description.
+ *
+ * The download-before-preview decision (the actual hard part of this feature): generating a PDF
+ * thumbnail needs the file FULLY downloaded first (`PdfRenderer` opens a real
+ * `ParcelFileDescriptor` and reads the cross-reference table, which can sit anywhere in the byte
+ * stream — there is no "render from the first few KB" shortcut). A PDF can be the same 50 MB this
+ * function's own doc above already calls out, so this bubble must NEVER auto-download one just
+ * because it scrolled into view — that would be exactly the silent-bulk-download privacy surprise
+ * this class already avoids for the plain "tap to open" action, just worse (every PDF in a chat,
+ * not just the one tapped). The chosen compromise:
+ *   1. On first composition, check [MediaFileCache.cachedFileFor] — LOCAL ONLY, no network. If the
+ *      file is already on disk (Enrico opened it earlier, or another bubble for the same event
+ *      already fetched it), render the preview for free: zero NEW bytes over the wire.
+ *      ([PdfPreviewStatus.Unavailable] -> straight to [PdfPreviewStatus.Loading] without a tap.)
+ *   2. Otherwise the preview box shows the SAME PDF glyph the icon already uses, enlarged, as an
+ *      explicit "tap here to fetch a preview" affordance — a SEPARATE tap target from the
+ *      icon/filename row below it, which keeps its existing "download + open externally" meaning
+ *      untouched. Tapping the preview box downloads (via the exact same [MediaFileCache.fileFor]
+ *      the row below already uses — so if the row is tapped afterwards, the file is already
+ *      local and opens instantly) and renders, but does NOT open the file externally: it is a
+ *      preview, not an open action, and the row below stays the one and only way to actually open
+ *      it. */
 @Composable
-fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, fg: Color, onOpen: (file: File, filename: String, mimeType: String?) -> Unit, onFailed: () -> Unit) {
+fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, pdfThumbnails: PdfThumbnailLoader, fg: Color, onOpen: (file: File, filename: String, mimeType: String?) -> Unit, onFailed: () -> Unit) {
     val mxcUrl = msg.mediaUrl
     if (mxcUrl == null) {
         Text(mediaPreviewText(msg), style = BrainType.body, color = fg)
@@ -336,11 +382,49 @@ fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, fg: Color, onOpen: 
     var downloading by remember(mxcUrl) { mutableStateOf(false) }
     val filename = msg.body.ifBlank { stringResource(R.string.media_file) }
     val kind = fileKindFor(msg.mediaMimeType, filename)
+    val isPdf = kind == FileKind.PDF
+
+    // See this function's own doc: [previewRequested] becomes true either from an explicit tap on
+    // [PdfPreviewBox], or automatically (no tap needed) the moment this bubble discovers the file
+    // is ALREADY local — either way, exactly one [LaunchedEffect] below reacts to it.
+    var previewRequested by remember(mxcUrl) { mutableStateOf(false) }
+    var pdfStatus by remember(mxcUrl) { mutableStateOf<PdfPreviewStatus>(PdfPreviewStatus.Unavailable) }
+    if (isPdf) {
+        LaunchedEffect(mxcUrl) {
+            if (mediaFiles.cachedFileFor(mxcUrl) != null) previewRequested = true
+        }
+        LaunchedEffect(previewRequested) {
+            if (!previewRequested) return@LaunchedEffect
+            pdfStatus = PdfPreviewStatus.Loading
+            val file = mediaFiles.fileFor(mxcUrl)
+            pdfStatus = file?.let { f ->
+                pdfThumbnails.load(mxcUrl, f)?.let { PdfPreviewStatus.Ready(it.asImageBitmap()) } ?: PdfPreviewStatus.Failed
+            } ?: PdfPreviewStatus.Failed
+        }
+    }
+
+    Column(Modifier.width(MEDIA_BUBBLE_WIDTH), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (isPdf) {
+            PdfPreviewBox(status = pdfStatus, onRequestPreview = { previewRequested = true })
+        }
+        FileInfoRow(filename, humanReadableFileSize(msg.mediaSizeBytes), kind, fg, downloading, onClick = { downloading = true })
+    }
+    LaunchedEffect(downloading) {
+        if (!downloading) return@LaunchedEffect
+        val file = mediaFiles.fileFor(mxcUrl)
+        downloading = false
+        if (file != null) onOpen(file, filename, msg.mediaMimeType) else onFailed()
+    }
+}
+
+/** [FileBubble]'s icon/filename/size row, unchanged in look from before this round — pulled out
+ * into its own composable only so the `@Preview`s below can render it directly underneath a
+ * [PdfPreviewBox] without going through a real (network- and `PdfRenderer`-backed) [FileBubble]. */
+@Composable
+private fun FileInfoRow(filename: String, sizeText: String, kind: FileKind, fg: Color, downloading: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.width(MEDIA_BUBBLE_WIDTH)
-            .clickable(enabled = !downloading) {
-                downloading = true
-            }
+        Modifier.fillMaxWidth()
+            .clickable(enabled = !downloading, onClick = onClick)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -353,16 +437,41 @@ fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, fg: Color, onOpen: 
         }
         Column(Modifier.weight(1f)) {
             Text(filename, style = BrainType.bodySmall, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(humanReadableFileSize(msg.mediaSizeBytes), style = BrainType.meta, color = fg.copy(alpha = 0.6f))
+            Text(sizeText, style = BrainType.meta, color = fg.copy(alpha = 0.6f))
         }
     }
-    LaunchedEffect(downloading) {
-        if (!downloading) return@LaunchedEffect
-        val file = mediaFiles.fileFor(mxcUrl)
-        downloading = false
-        if (file != null) onOpen(file, filename, msg.mediaMimeType) else onFailed()
+}
+
+/** The visual half of [FileBubble]'s PDF preview, pulled out as its own stateless composable so
+ * it can be driven directly (with a mock [ImageBitmap], never a real rendered PDF page — see this
+ * module's `@Preview`s) without needing a real [PdfThumbnailLoader]/[MediaFileCache] download in
+ * the preview sandbox. Same 240dp-wide, rounded-14dp, 4dp-inset box [ImageBubble] uses for its own
+ * thumbnail (DESIGN.md §3 "Image bubble") — reused here rather than invented fresh, so a PDF
+ * preview reads as the same visual family as a photo thumbnail in the same scrollback. */
+@Composable
+private fun PdfPreviewBox(status: PdfPreviewStatus, onRequestPreview: () -> Unit) {
+    val c = BrainTheme.colors
+    val clickable = status is PdfPreviewStatus.Unavailable
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp).aspectRatio(PDF_PREVIEW_ASPECT)
+            .clip(RoundedCornerShape(14.dp)).background(c.s3)
+            .clickable(enabled = clickable, onClick = onRequestPreview),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (status) {
+            is PdfPreviewStatus.Ready -> Image(status.bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth())
+            PdfPreviewStatus.Loading -> CircularProgressIndicator(color = c.aqua, modifier = Modifier.size(24.dp))
+            PdfPreviewStatus.Unavailable, PdfPreviewStatus.Failed ->
+                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = c.t2, modifier = Modifier.size(36.dp))
+        }
     }
 }
+
+/** A4/Letter-ish portrait (210:297 ≈ 0.71) — the real page aspect isn't known until the render
+ * finishes, so the box uses a fixed close-enough default rather than resizing visibly once the
+ * bitmap arrives (same reasoning as [aspectRatioOf]'s own 3:4 default for an image with no known
+ * dimensions yet). */
+private const val PDF_PREVIEW_ASPECT = 0.71f
 
 /** A coarse file-kind classification for [FileBubble]'s icon — pure and unit-tested on purpose
  * (unlike [iconFor] below, which returns a Compose [ImageVector] that this module's
@@ -426,4 +535,63 @@ private fun formatDuration(millis: Long): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
+}
+
+// ── `@Preview`s, both themes: a file bubble WITH a PDF thumbnail and one WITHOUT (a non-PDF
+// kind, confirming the pre-existing icon+filename+size-only treatment is untouched). A REAL
+// rendered PDF page cannot be faked here — there is no actual file on disk in the preview
+// sandbox to hand `PdfRenderer`, and `PdfRenderer` itself only ever runs correctly on a real
+// device/emulator (same honesty standard as this module's other real-device-only checks, e.g.
+// `ProximityRoutingTest`'s own doc). The "with thumbnail" preview below stands in with a solid-
+// colour mock [Bitmap] fed straight into [PdfPreviewBox] — it proves the LAYOUT (240dp width,
+// 14dp rounding, 4dp inset, placement above [FileInfoRow]) is correct, nothing about
+// `PdfRenderer`'s own on-device behaviour. Placeholder strings only ("fattura.pdf"/"88 KB" and
+// a generic "documento.docx"), per this repo's privacy-guard convention — never a real person's
+// name or a filename that could look tied to one. ──
+
+private fun mockPdfThumbnailBitmap(): ImageBitmap {
+    val bitmap = createBitmap(240, 170, Bitmap.Config.ARGB_8888)
+    // A plain mid-grey fill — this is a LAYOUT stand-in, not an attempt to look like a real
+    // rendered page (see this section's own doc above).
+    bitmap.eraseColor(android.graphics.Color.rgb(176, 182, 190))
+    return bitmap.asImageBitmap()
+}
+
+@Composable
+private fun FileBubblePreviewRow(withPdfThumbnail: Boolean) {
+    val c = BrainTheme.colors
+    Column(Modifier.background(c.bg).padding(16.dp)) {
+        Column(Modifier.width(MEDIA_BUBBLE_WIDTH), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (withPdfThumbnail) {
+                PdfPreviewBox(status = PdfPreviewStatus.Ready(mockPdfThumbnailBitmap()), onRequestPreview = {})
+                FileInfoRow("fattura.pdf", "88 KB", FileKind.PDF, c.t1, downloading = false, onClick = {})
+            } else {
+                FileInfoRow("documento.docx", "212 KB", FileKind.DOCUMENT, c.t1, downloading = false, onClick = {})
+            }
+        }
+    }
+}
+
+@Preview(name = "File — con anteprima PDF — dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
+@Composable
+private fun FileBubblePdfPreviewDarkPreview() {
+    BrainTheme(ThemeMode.DARK) { FileBubblePreviewRow(withPdfThumbnail = true) }
+}
+
+@Preview(name = "File — con anteprima PDF — light", showBackground = true, backgroundColor = 0xFFF7F7F5)
+@Composable
+private fun FileBubblePdfPreviewLightPreview() {
+    BrainTheme(ThemeMode.LIGHT) { FileBubblePreviewRow(withPdfThumbnail = true) }
+}
+
+@Preview(name = "File — non-PDF, invariato — dark", showBackground = true, backgroundColor = 0xFF0C0D0F)
+@Composable
+private fun FileBubbleNonPdfPreviewDarkPreview() {
+    BrainTheme(ThemeMode.DARK) { FileBubblePreviewRow(withPdfThumbnail = false) }
+}
+
+@Preview(name = "File — non-PDF, invariato — light", showBackground = true, backgroundColor = 0xFFF7F7F5)
+@Composable
+private fun FileBubbleNonPdfPreviewLightPreview() {
+    BrainTheme(ThemeMode.LIGHT) { FileBubblePreviewRow(withPdfThumbnail = false) }
 }

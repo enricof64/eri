@@ -50,4 +50,22 @@ class MediaFileCache(private val api: MatrixApi, private val session: MatrixSess
             }.onFailure { dest.delete() }.getOrNull()
         }
     }
+
+    /** Local-only lookup for an `mxc://` url already downloaded by a PAST [fileFor] call — never
+     * touches the network, unlike [fileFor] itself. `null` both for a malformed url and for one
+     * never fetched; callers do not need to tell the two apart, both mean "nothing to show yet".
+     *
+     * This is what makes [io.github.enricof64.eri.messaggi.ui.FileBubble]'s PDF thumbnail
+     * generation safe to run unconditionally on every composition rather than only on an explicit
+     * tap: generating that thumbnail needs the WHOLE file already on disk (see that function's own
+     * doc on why — a PDF's cross-reference table can sit anywhere in the byte stream, so there is
+     * no cheap "peek at the first few KB" path), and the whole point of this class being "lazy, not
+     * eager" (see its own doc) is that scrolling past a bubble must never trigger a NEW download on
+     * its own. Checking here first lets a bubble light up its preview for free once the file is
+     * ALREADY local — e.g. Enrico tapped "apri" on it earlier this session — without ever deciding
+     * to call [fileFor] (and pay for a real fetch) just because the bubble recomposed. */
+    fun cachedFileFor(mxcUrl: String): File? {
+        val (server, mediaId) = parseMxcUrl(mxcUrl) ?: return null
+        return File(cacheDir, "msg-$server-$mediaId").takeIf { it.length() > 0L }
+    }
 }

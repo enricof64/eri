@@ -88,6 +88,7 @@ import io.github.enricof64.eri.messaggi.data.FullImageLoader
 import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.LocationFetcher
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
+import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.VoiceRecorder
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
@@ -180,6 +181,9 @@ fun ConversationScreen(
     imageThumbnails: ImageThumbnailLoader,
     fullImages: FullImageLoader,
     mediaFiles: MediaFileCache,
+    /** PDF-only preview thumbnail for [FileBubble] — see that function's own doc for the
+     * download-before-preview decision this exists to serve. */
+    pdfThumbnails: PdfThumbnailLoader,
     /** Bug fix (post-v1.0.50): owned by [ConversationViewModel] now, not a plain `remember` here
      * — see that class's own doc on [ConversationViewModel.audioController] for why a rotation
      * used to stop playback. This screen is purely a consumer: it neither builds nor releases it
@@ -396,7 +400,7 @@ fun ConversationScreen(
                                     editingMessage = msg
                                     draft = msg.body
                                 },
-                                imageThumbnails = imageThumbnails, mediaFiles = mediaFiles, audioController = audioController,
+                                imageThumbnails = imageThumbnails, mediaFiles = mediaFiles, pdfThumbnails = pdfThumbnails, audioController = audioController,
                                 onOpenImage = { viewerMxcUrl = it }, onOpenVideo = { playerMxcUrl = it },
                                 onOpenFile = { file, filename, mimeType ->
                                     val intent = FileOpening.openFileIntent(context, file, filename, mimeType)
@@ -899,7 +903,7 @@ private fun SendWithChip(label: String, app: MessagingApp?, selected: Boolean, o
 @Composable
 private fun MessageBubble(
     msg: ChatMessage, showSenderName: Boolean, maxWidth: Dp, voiceBubbleWidth: Dp = VOICE_BUBBLE_WIDTH, canEdit: Boolean, onStartEdit: () -> Unit,
-    imageThumbnails: ImageThumbnailLoader, mediaFiles: MediaFileCache, audioController: AudioPlaybackController,
+    imageThumbnails: ImageThumbnailLoader, mediaFiles: MediaFileCache, pdfThumbnails: PdfThumbnailLoader, audioController: AudioPlaybackController,
     onOpenImage: (String) -> Unit, onOpenVideo: (String) -> Unit,
     onOpenFile: (file: File, filename: String, mimeType: String?) -> Unit, onFileOpenFailed: () -> Unit,
     onTranscribeUnavailable: () -> Unit,
@@ -939,7 +943,7 @@ private fun MessageBubble(
                     "m.image" -> Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
                     "m.video" -> Box(Modifier.padding(4.dp)) { VideoBubble(msg, onOpen = onOpenVideo) }
                     "m.audio" -> AudioBubble(msg, mediaFiles, audioController, fg, bg, onTranscribeUnavailable, width = voiceBubbleWidth)
-                    "m.file" -> FileBubble(msg, mediaFiles, fg, onOpen = onOpenFile, onFailed = onFileOpenFailed)
+                    "m.file" -> FileBubble(msg, mediaFiles, pdfThumbnails, fg, onOpen = onOpenFile, onFailed = onFileOpenFailed)
                     "m.location" -> LocationBubble(msg, fg)
                     else -> Text(displayBody(msg), color = fg, style = BrainType.body)
                 }
@@ -1070,14 +1074,23 @@ private fun displayBody(msg: ChatMessage): String = when (msg.msgtype) {
 // compiles cleanly stands in for one. Names/numbers below are fictional placeholders, never real
 // data (see the repo's privacy rules) — same convention as ChatListScreen's own previews.
 
+/** The 4th preview loader ([PdfThumbnailLoader]) has no `api`/`session` of its own (see its own
+ * doc: it only ever renders an already-local [java.io.File]) — a plain data class rather than
+ * extending [Triple] to a non-existent `Quadruple`. */
+private data class PreviewLoaders(
+    val thumbnails: ImageThumbnailLoader, val fullImages: FullImageLoader, val mediaFiles: MediaFileCache, val pdfThumbnails: PdfThumbnailLoader,
+)
+
 @Composable
-private fun previewLoaders(): Triple<ImageThumbnailLoader, FullImageLoader, MediaFileCache> {
+private fun previewLoaders(): PreviewLoaders {
     val api = io.github.enricof64.eri.messaggi.data.MatrixApi(io.ktor.client.HttpClient())
     val session = io.github.enricof64.eri.messaggi.data.MatrixSession(
         io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage(), io.github.enricof64.eri.shared.profile.InMemorySecretStorage(),
     )
     val cacheDir = LocalContext.current.cacheDir
-    return remember { Triple(ImageThumbnailLoader(api, session), FullImageLoader(api, session), MediaFileCache(api, session, cacheDir)) }
+    return remember {
+        PreviewLoaders(ImageThumbnailLoader(api, session), FullImageLoader(api, session), MediaFileCache(api, session, cacheDir), PdfThumbnailLoader())
+    }
 }
 
 @Composable
@@ -1122,7 +1135,7 @@ private val previewGroupMessages = listOf(
 
 @Composable
 private fun ConversationScreenPreviewContent(messages: List<ChatMessage>, title: String) {
-    val (thumbnails, fullImages, mediaFiles) = previewLoaders()
+    val (thumbnails, fullImages, mediaFiles, pdfThumbnails) = previewLoaders()
     val previewScope = rememberCoroutineScope()
     val previewContext = LocalContext.current
     val audioController = remember { AudioPlaybackController(previewScope, previewContext.applicationContext) }
@@ -1149,6 +1162,7 @@ private fun ConversationScreenPreviewContent(messages: List<ChatMessage>, title:
         imageThumbnails = thumbnails,
         fullImages = fullImages,
         mediaFiles = mediaFiles,
+        pdfThumbnails = pdfThumbnails,
         onTitleClick = {},
         avatars = previewAvatarLoader(),
         headerSubtitle = "WA FR · +33 6 39 98 xx xx",
@@ -1219,7 +1233,7 @@ private val foldPreviewRooms = listOf(
 @Composable
 private fun FoldThreePaneContent() {
     val c = BrainTheme.colors
-    val (thumbnails, fullImages, mediaFiles) = previewLoaders()
+    val (thumbnails, fullImages, mediaFiles, pdfThumbnails) = previewLoaders()
     val previewScope = rememberCoroutineScope()
     val previewContext = LocalContext.current
     val audioController = remember { AudioPlaybackController(previewScope, previewContext.applicationContext) }
@@ -1243,6 +1257,7 @@ private fun FoldThreePaneContent() {
                 uploadingMedia = false, onBack = {}, onSend = {}, onLoadOlder = {}, onEdit = { _, _ -> },
                 onSendImage = {}, onSendVideo = {}, onSendAudio = { _, _ -> }, onSendLocation = { _, _ -> }, onSendFile = {},
                 maxUploadSizeBytes = { 50L * 1024 * 1024 }, imageThumbnails = thumbnails, fullImages = fullImages, mediaFiles = mediaFiles,
+                pdfThumbnails = pdfThumbnails,
                 onTitleClick = {}, avatars = previewAvatarLoader(), headerSubtitle = "WA FR · +33 6 39 98 xx xx",
                 roomChannelLabel = "WA FR", nativeSmsChannel = null, initialUnreadCount = 2, isFoldWidth = true,
                 audioController = audioController,

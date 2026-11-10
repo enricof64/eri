@@ -14,6 +14,7 @@ import io.github.enricof64.eri.messaggi.data.MatrixSyncEngine
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
 import io.github.enricof64.eri.messaggi.data.MessaggiDatabase
 import io.github.enricof64.eri.messaggi.data.MessaggiLocalStore
+import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.PendingSmsStore
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.push.MessaggiNotificationChannel
@@ -53,6 +54,10 @@ class MessaggiContainer(context: Context) {
     // re-fetchable copy of what is already on the homeserver, not data of its own — exactly what
     // the cache directory is for, including the OS's own low-space cleanup of it.
     val mediaFiles = MediaFileCache(api, session, context.cacheDir)
+    /** PDF preview thumbnails for [io.github.enricof64.eri.messaggi.ui.FileBubble] — no `api`/
+     * `session` of its own, see its own doc: it only ever renders a [mediaFiles] file already on
+     * disk. */
+    val pdfThumbnails = PdfThumbnailLoader()
     val composerPrefs = ComposerPrefs(context)
 
     /** Native-SMS bubble overlay (Obj 2) — see [PendingSmsStore]'s own doc. */
