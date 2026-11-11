@@ -2,13 +2,14 @@
 the app already has, and the proactive pending-replies signal. Fictional
 contacts/numbers only (`# privacy-guard: allow (invented)`, same convention
 as test_calls.py / test_matrix_monica_sync.py)."""
+import json
 import time
 
 import httpx
 import pytest
 
 from conftest import bearer
-from assist import messaging, orchestrator
+from assist import messaging, messaging_digest, orchestrator
 from assist.eval import policy as eval_policy
 from assist.history import service as history
 from assist.matrix import monica_sync as ms
@@ -20,6 +21,27 @@ def _clean():
     messaging.reset_cache()
     yield
     messaging.reset_cache()
+
+
+@pytest.fixture(autouse=True)
+def _digest_db(monkeypatch, tmp_path):
+    """The digest's own small SQLite store (`messaging_digest.py`'s module
+    docstring): one file per test, never the real `/data` default — same
+    convention as `test_matrix_monica_sync.py`'s own `MATRIX_MONICA_STATE_DB`
+    fixture."""
+    monkeypatch.setenv("MESSAGING_DIGEST_DB", str(tmp_path / "messaging_digest.db"))
+    yield
+
+
+def _digest_json(summary="", awaiting_reply=True, asking="", invitation="", request="",
+                 owner_committed=False, expires_on=None):
+    """A valid `messaging_digest.schema()`-shaped LLM reply, for tests that
+    need the digest extraction to actually succeed (as opposed to the old
+    plain-text gloss path, which `messaging_digest.parse` deliberately
+    cannot parse as JSON)."""
+    return json.dumps({"summary": summary, "awaiting_reply": awaiting_reply, "asking": asking,
+                       "invitation": invitation, "request": request,
+                       "owner_committed": owner_committed, "expires_on": expires_on})
 
 
 @pytest.fixture(autouse=True)
@@ -85,6 +107,67 @@ def test_select_pending_ignores_candidates_without_a_timestamp():
     cand, now = _cand(GHOST, 48)
     del cand["ts_ms"]
     assert messaging.select_pending([cand], OWNER, now, 20, 14, 5) == []
+
+
+def test_select_pending_excludes_a_self_ghost_even_though_its_mxid_is_not_the_literal_owner():
+    """Root cause #1's fix: `is_owner_sender` (stamped by `_room_candidate`, using
+    `matrix.monica_sync.is_own_sender`) must exclude a candidate even when its `sender` mxid is
+    NOT the literal `owner_mxid` string — the whole point of the self-ghost bug."""
+    own_ghost_mxid = "@whatsapp_lid-111:matrix"   # NOT equal to OWNER, but flagged as the owner
+    cand, now = _cand(own_ghost_mxid, 48, is_owner_sender=True)
+    assert messaging.select_pending([cand], OWNER, now, 20, 14, 5) == []
+
+
+def test_select_pending_keeps_a_contact_ghost_that_is_not_flagged_as_the_owner():
+    cand, now = _cand(GHOST, 48, is_owner_sender=False)
+    assert len(messaging.select_pending([cand], OWNER, now, 20, 14, 5)) == 1
+
+
+# ── merge_candidates_by_person: one entry per actual contact, not per room ──
+
+def test_merge_candidates_by_person_collapses_the_same_monica_contact():
+    c1, _ = _cand(GHOST, 24, room="!room1:matrix", contact_id="42")   # 24h ago: the NEWER message
+    c2, _ = _cand(GHOST, 72, room="!room2:matrix", contact_id="42")   # 72h ago: the OLDER one
+    out = messaging.merge_candidates_by_person([c1, c2])
+    assert len(out) == 1
+    assert out[0]["room_id"] == "!room1:matrix"   # the newer message (smaller hours_ago) wins
+
+
+def test_merge_candidates_by_person_keeps_the_candidate_with_the_newest_message():
+    older, _ = _cand(GHOST, 72, room="!older-room:matrix", contact_id="7")   # 72h ago = OLDER ts_ms
+    newer, _ = _cand(GHOST, 2, room="!newer-room:matrix", contact_id="7")    # 2h ago = NEWER ts_ms
+    out = messaging.merge_candidates_by_person([older, newer])
+    assert len(out) == 1 and out[0]["room_id"] == "!newer-room:matrix"
+
+
+def test_merge_candidates_by_person_merges_on_phone_key_without_a_monica_contact():
+    a, _ = _cand(GHOST, 24, room="!a:matrix", contact_id=None, phone_key="551234567")
+    b, _ = _cand(GHOST, 48, room="!b:matrix", contact_id=None, phone_key="551234567")
+    out = messaging.merge_candidates_by_person([a, b])
+    assert len(out) == 1
+
+
+def test_merge_candidates_by_person_merges_on_fallback_name_when_no_contact_or_phone():
+    a, _ = _cand(GHOST, 24, room="!a:matrix", contact_id=None, fallback_name="Marco Neri")  # privacy-guard: allow (invented)
+    b, _ = _cand(GHOST, 48, room="!b:matrix", contact_id=None, fallback_name="marco neri")  # case-insensitive, privacy-guard: allow (invented)
+    out = messaging.merge_candidates_by_person([a, b])
+    assert len(out) == 1
+
+
+def test_merge_candidates_by_person_never_merges_the_generic_contatto_placeholder():
+    """Two DIFFERENT unnamed contacts must not collapse into one just because both fell back to
+    the generic "contatto" label — `_person_key` explicitly excludes that placeholder."""
+    a, _ = _cand(GHOST, 24, room="!a:matrix", contact_id=None, fallback_name="contatto")
+    b, _ = _cand(GHOST, 48, room="!b:matrix", contact_id=None, fallback_name="contatto")
+    out = messaging.merge_candidates_by_person([a, b])
+    assert len(out) == 2
+
+
+def test_merge_candidates_by_person_distinct_contacts_stay_separate():
+    a, _ = _cand(GHOST, 24, room="!a:matrix", contact_id="1")
+    b, _ = _cand(GHOST, 48, room="!b:matrix", contact_id="2")
+    out = messaging.merge_candidates_by_person([a, b])
+    assert len(out) == 2
 
 
 # ── cache: TTL + content-keyed, bounded ─────────────────────────────────────
@@ -279,6 +362,35 @@ def _dm_state_lid(ghost_displayname="Marco Neri"):  # privacy-guard: allow (inve
            _member(GHOST, displayname=ghost_displayname), _member("@brain-assist:matrix")]
 
 
+# ── self-ghost fixtures (root cause #1, end to end) ─────────────────────────
+
+OWNER_PHONE_DIGITS = "5559876543"   # privacy-guard: allow (invented)
+OWN_GHOST = "@whatsapp_lid-777:matrix"
+
+
+def _bridge_event_with_receiver(receiver=None):
+    """Same portal as `_bridge_event()` (so the contact phone/Monica match still resolves to
+    `CONTACT_DETAIL`'s id 42), with an optional `fi.mau.receiver` — the owner's own bridge LOGIN
+    number (verified live: this is a DIFFERENT number from the contact's own, which is why one
+    room landing the owner's own message on its ghost doesn't also misname the contact)."""
+    content = {"creator": BOT, "bridgebot": BOT, "protocol": {"id": "whatsapp"},
+              "channel": {"id": "5551234567@lid", "displayname": "+5551234567 (WA)"}}  # privacy-guard: allow (invented)
+    if receiver is not None:
+        content["channel"]["fi.mau.receiver"] = receiver
+    return {"type": "m.bridge", "content": content}
+
+
+def _dm_state_own_ghost(receiver=f"+{OWNER_PHONE_DIGITS}"):  # privacy-guard: allow (invented)
+    """A 1:1 portal where the owner's own number shows up as OWN_GHOST instead of his literal
+    `OWNER` mxid — the double-puppet gap root cause #1 fixes. Only two humans
+    (`OWN_GHOST`, `GHOST`): no literal `OWNER` member here on purpose, so this fixture exercises
+    the plain self-ghost exclusion, not the "3 collapses to 2" eligibility case (that one is
+    `monica_sync`'s own `test_eligible_contact_accepts_a_room_hit_by_the_double_puppet_gap`)."""
+    return [_bridge_event_with_receiver(receiver), _member(BOT),
+           _member(OWN_GHOST, displayname=f"+{OWNER_PHONE_DIGITS} (WA)"),  # privacy-guard: allow (invented)
+           _member(GHOST), _member("@brain-assist:matrix")]
+
+
 def _configure_matrix(monkeypatch):
     monkeypatch.setenv("MATRIX_HOMESERVER", "http://matrix")
     monkeypatch.setenv("MATRIX_TOKEN", "test-matrix-token")
@@ -347,7 +459,7 @@ def test_pending_replies_end_to_end_overdue_room_is_glossed(client, fake, monkey
     _fake_phone_index(monkeypatch)
     fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
         _messages_with_last_sender(GHOST, 48)
-    fake.llm_reply("Ti chiede se vieni al matrimonio sabato.")
+    fake.llm_reply(_digest_json(summary="Ti chiede se vieni al matrimonio sabato."))
     r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
     assert r.status_code == 200
     data = r.json()
@@ -356,6 +468,133 @@ def test_pending_replies_end_to_end_overdue_room_is_glossed(client, fake, monkey
     assert data[0]["contact_name"] == "Fake Contact"
     assert data[0]["hours_since"] == pytest.approx(48.0, abs=0.1)
     assert data[0]["gloss"] == "Ti chiede se vieni al matrimonio sabato."
+
+
+def test_pending_replies_digest_prompt_is_anchored_on_the_last_messages_own_date(client, fake, monkeypatch):
+    """Wiring proof for the date-anchoring fix (`messaging_digest._extract`'s own doc): the
+    system prompt sent to the LLM must carry the room's own LAST MESSAGE date (derived from
+    `row["ts_ms"]`, 48h ago here), not just today's — otherwise a relative date in a stale
+    message ("venerdì") would resolve against today and never expire."""
+    _configure_matrix(monkeypatch)
+    _route_common(fake)
+    _fake_phone_index(monkeypatch)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(GHOST, 48)
+    fake.llm_reply(_digest_json(summary="x"))
+    client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert fake.llm_requests
+    system = fake.llm_requests[0]["messages"][0]["content"]
+    import datetime
+    # The SAME owner-timezone reading `messaging_digest._date_of` itself uses (not the host's
+    # local TZ, not a hardcoded "UTC") — so this test can never drift from the code it checks.
+    expected_last_date = datetime.datetime.fromtimestamp(
+        time.time() - 48 * 3600, messaging_digest._owner_tz()).date().isoformat()
+    assert expected_last_date in system
+
+
+# ── root cause #1 (self-ghost) and #2 (edit event), end to end through pending-replies ──────────
+
+def test_pending_replies_excludes_a_room_whose_latest_message_is_the_owners_own_self_ghost(client, fake, monkeypatch):
+    """The actual bug confirmed live against the real Matrix/Synapse DB: the owner's own
+    WhatsApp-sent message lands on a ghost of his own number (`OWN_GHOST`), not his literal
+    bridge-bot mxid (`OWNER`) — a plain `sender == owner_mxid` check never catches this. The
+    room's bridge event carries `fi.mau.receiver` for the owner's own login number, and
+    `OWN_GHOST`'s own room-member displayname is that same number with the bridge's "(WA)"
+    suffix. Expected: the room does NOT show up as pending at all."""
+    _configure_matrix(monkeypatch)
+    fake.routes["GET matrix/_matrix/client/v3/joined_rooms"] = \
+        lambda r: httpx.Response(200, json={"joined_rooms": [ROOM]})
+    fake.routes["GET matrix/_matrix/client/v3/account/whoami"] = \
+        lambda r: httpx.Response(200, json={"user_id": "@brain-assist:matrix"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/state"] = \
+        lambda r: httpx.Response(200, json=_dm_state_own_ghost())
+    fake.routes["GET mem0/v1/crm/contacts/42"] = lambda r: httpx.Response(200, json=CONTACT_DETAIL)
+    _fake_phone_index(monkeypatch)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(OWN_GHOST, 48)
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_pending_replies_self_ghost_exclusion_via_the_cross_room_receiver_union(client, fake, monkeypatch):
+    """The single-login gap (`matrix.monica_sync.own_login_keys_union`'s own doc): THIS room's
+    own `m.bridge` event omits `fi.mau.receiver` (per ChatModels.kt's own doc on the Android
+    side, some rooms on the same bridge/login just don't carry it), but a DIFFERENT joined room
+    does — the cross-room union must still catch the self-ghost here. `room_b` is otherwise a
+    throwaway (no `/messages` route needed: `!=2` humans makes it ineligible before
+    `_latest_human_message` would ever be called)."""
+    _configure_matrix(monkeypatch)
+    room_b = "!rb:matrix"
+    fake.routes["GET matrix/_matrix/client/v3/joined_rooms"] = \
+        lambda r: httpx.Response(200, json={"joined_rooms": [ROOM, room_b]})
+    fake.routes["GET matrix/_matrix/client/v3/account/whoami"] = \
+        lambda r: httpx.Response(200, json={"user_id": "@brain-assist:matrix"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/state"] = \
+        lambda r: httpx.Response(200, json=_dm_state_own_ghost(receiver=None))
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room_b}/state"] = lambda r: httpx.Response(
+        200, json=[_bridge_event_with_receiver(f"+{OWNER_PHONE_DIGITS}"),  # privacy-guard: allow (invented)
+                  _member(BOT), _member("@brain-assist:matrix")])
+    fake.routes["GET mem0/v1/crm/contacts/42"] = lambda r: httpx.Response(200, json=CONTACT_DETAIL)
+    _fake_phone_index(monkeypatch)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(OWN_GHOST, 48)
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_pending_replies_skips_an_edit_event_falling_back_to_the_owners_own_message_underneath(client, fake, monkeypatch):
+    """Root cause #2 — UNVERIFIED against production (this sandbox denies reading the live
+    Matrix/Synapse DB; the gap in `_latest_human_message` was real by code inspection, whether it
+    actually produced any observed garbage entry was not independently confirmed). The newest
+    event in the room is an EDIT (`m.relates_to.rel_type == "m.replace"`) from the contact,
+    sitting on top of an OLDER message that was actually the OWNER's own — skipping the edit
+    must fall through to that owner message, so the room must NOT be pending."""
+    _configure_matrix(monkeypatch)
+    _route_common(fake)
+    _fake_phone_index(monkeypatch)
+    now_ms = int(time.time() * 1000)
+
+    def handler(r):
+        return httpx.Response(200, json={"chunk": [
+            {"type": "m.room.message", "event_id": "$edit", "sender": GHOST,
+             "origin_server_ts": now_ms - int(1 * 3600 * 1000),
+             "content": {"msgtype": "m.text", "body": "* testo corretto",
+                        "m.relates_to": {"rel_type": "m.replace", "event_id": "$original"}}},
+            {"type": "m.room.message", "event_id": "$owner-msg", "sender": OWNER,
+             "origin_server_ts": now_ms - int(48 * 3600 * 1000),
+             "content": {"msgtype": "m.text", "body": "Ho già risposto io."}},
+        ], "end": "tok1"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = handler
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_pending_replies_does_not_skip_a_genuine_reply_event(client, fake, monkeypatch):
+    """The edit-skip check is deliberately narrow to `rel_type == "m.replace"`: a REPLY
+    (`m.relates_to.m.in_reply_to`, no `rel_type`) is a genuine fresh message and must still count
+    as pending."""
+    _configure_matrix(monkeypatch)
+    _route_common(fake)
+    _fake_phone_index(monkeypatch)
+    now_ms = int(time.time() * 1000)
+
+    def handler(r):
+        return httpx.Response(200, json={"chunk": [
+            {"type": "m.room.message", "event_id": "$reply", "sender": GHOST,
+             "origin_server_ts": now_ms - int(48 * 3600 * 1000),
+             "content": {"msgtype": "m.text", "body": "Confermo, ci sei anche tu?",
+                        "m.relates_to": {"m.in_reply_to": {"event_id": "$earlier"}}}},
+        ], "end": "tok1"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = handler
+    fake.llm_reply(_digest_json(summary="Ti chiede se confermi di esserci."))
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["gloss"] == "Ti chiede se confermi di esserci."
 
 
 def test_pending_replies_empty_when_last_message_is_mine(client, fake, monkeypatch):
@@ -369,18 +608,42 @@ def test_pending_replies_empty_when_last_message_is_mine(client, fake, monkeypat
     assert r.json() == []
 
 
-def test_pending_replies_non_text_message_gets_a_fixed_gloss_no_llm_call(client, fake, monkeypatch):
+def test_pending_replies_non_text_message_gets_a_content_aware_digest_gloss(client, fake, monkeypatch):
+    """The actual bug this PR fixes: before the digest, a non-text last message (a photo, a voice
+    note...) got nothing but the bare `_NONTEXT_GLOSS` label ("Foto"/"Nota vocale"), repeated with
+    zero real content — the product owner's own complaint. The digest reads a short transcript
+    (not just the one non-text message) and can say what it's actually about."""
     _configure_matrix(monkeypatch)
     _route_common(fake)
     _fake_phone_index(monkeypatch)
     fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
         _messages_with_last_sender(GHOST, 48, msgtype="m.audio", body=None)
+    fake.llm_reply(_digest_json(summary="Ti manda un vocale sul matrimonio di sabato."))
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["gloss"] == "Ti manda un vocale sul matrimonio di sabato."
+
+
+def test_pending_replies_non_text_message_falls_back_to_fixed_gloss_when_digest_fails(client, fake, monkeypatch):
+    """The digest must never make the card empty or stale: a failed/unusable LLM call for the
+    digest (plain, non-JSON text here, standing in for "LLM unavailable"/"nothing usable") falls
+    back to the OLD fixed msgtype label, same as before this PR — the entry is kept, not dropped."""
+    _configure_matrix(monkeypatch)
+    _route_common(fake)
+    _fake_phone_index(monkeypatch)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(GHOST, 48, msgtype="m.audio", body=None)
+    fake.llm_reply("not json at all")   # digest extraction: unparsable
     r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
     assert r.status_code == 200
     data = r.json()
     assert len(data) == 1
     assert data[0]["gloss"] == "Nota vocale"
-    assert "POST llm/v1/chat/completions" not in fake.paths()
+    # `_gloss_for`'s own fallback for a non-text message is the fixed label directly — no
+    # SECOND LLM call just to re-derive "Nota vocale" (`_NONTEXT_GLOSS` is a plain dict lookup).
+    assert len([p for p in fake.paths() if p == "POST llm/v1/chat/completions"]) == 1
 
 
 def test_pending_replies_lid_only_room_falls_back_to_room_displayname(client, fake, monkeypatch):
@@ -431,17 +694,99 @@ def test_pending_replies_phone_with_no_monica_match_falls_back_too(client, fake,
     assert data[0]["contact_name"] == "contatto"   # ghost member has no displayname in _dm_state()
 
 
-def test_pending_replies_second_call_within_ttl_does_not_re_call_llm(client, fake, monkeypatch):
+def test_pending_replies_second_call_same_event_does_not_recompute_the_digest(client, fake, monkeypatch):
+    """The digest's own cache key is `(room_id, user_id, last_event_id)` (`messaging_digest.py`'s
+    module docstring) — NOT a fixed TTL: the mocked room's "latest message" is always the SAME
+    event id (`$e1`, `_messages_with_last_sender`'s own fixture), so a second poll must hit the
+    cache and never call the LLM again, however long the wait between polls."""
     _configure_matrix(monkeypatch)
     _route_common(fake)
     _fake_phone_index(monkeypatch)
     fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
         _messages_with_last_sender(GHOST, 48)
-    fake.llm_reply("Prima gloss.")
-    fake.llm_reply("Seconda gloss (non dovrebbe servire).")
+    fake.llm_reply(_digest_json(summary="Prima gloss."))
+    fake.llm_reply(_digest_json(summary="Seconda gloss (non dovrebbe servire)."))
     r1 = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
     r2 = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
     assert r1.json()[0]["gloss"] == r2.json()[0]["gloss"] == "Prima gloss."
+    assert len([p for p in fake.paths() if p == "POST llm/v1/chat/completions"]) == 1
+
+
+def test_pending_replies_a_new_event_in_the_room_recomputes_the_digest(client, fake, monkeypatch):
+    """The other half of the same cache key: a DIFFERENT `last_event_id` (a genuinely new message
+    landed in the room) must recompute, not keep serving the stale digest."""
+    _configure_matrix(monkeypatch)
+    _route_common(fake)
+    _fake_phone_index(monkeypatch)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(GHOST, 48)
+    fake.llm_reply(_digest_json(summary="Prima gloss."))
+    r1 = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r1.json()[0]["gloss"] == "Prima gloss."
+
+    def new_event(r):
+        return httpx.Response(200, json={"chunk": [
+            {"type": "m.room.message", "event_id": "$e2", "sender": GHOST,
+             "origin_server_ts": int((time.time() - 48 * 3600) * 1000),
+             "content": {"msgtype": "m.text", "body": "Un messaggio nuovo."}}], "end": "tok2"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = new_event
+    fake.llm_reply(_digest_json(summary="Seconda gloss."))
+    r2 = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r2.json()[0]["gloss"] == "Seconda gloss."
+
+
+def test_pending_replies_digest_says_not_genuinely_awaiting_drops_the_entry(client, fake, monkeypatch):
+    """Product requirement, verbatim in this PR's task: the digest's own semantic verdict (the
+    contact's last message doesn't actually need a reply, or the owner's own later message
+    already answers it) must drop the room from the card entirely — deterministic timing alone
+    (`select_pending`) is not enough to catch this."""
+    _configure_matrix(monkeypatch)
+    _route_common(fake)
+    _fake_phone_index(monkeypatch)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(GHOST, 48, body="Ok, grazie!")
+    fake.llm_reply(_digest_json(summary="Ha solo ringraziato.", awaiting_reply=False))
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_pending_replies_an_expired_digest_drops_the_entry(client, fake, monkeypatch):
+    """A moot invitation (its own date already passed) must not keep surfacing just because the
+    deterministic `pending_max_age_days` window (14 days by default) hasn't elapsed yet."""
+    _configure_matrix(monkeypatch)
+    _route_common(fake)
+    _fake_phone_index(monkeypatch)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(GHOST, 48, body="Vieni a cena venerdì scorso?")
+    fake.llm_reply(_digest_json(summary="Invito a cena, ormai passato.", awaiting_reply=True,
+                                invitation="Cena venerdì scorso", expires_on="2000-01-01"))
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_pending_replies_merges_two_rooms_of_the_same_contact_into_one_entry(client, fake, monkeypatch):
+    """Product requirement: the SAME contact bridged through two of the owner's own rooms (e.g.
+    two of his own numbers both members of a group with them) must show once, not twice."""
+    _configure_matrix(monkeypatch)
+    room_a, room_b = "!ra:matrix", "!rb:matrix"
+    fake.routes["GET matrix/_matrix/client/v3/joined_rooms"] = \
+        lambda r: httpx.Response(200, json={"joined_rooms": [room_a, room_b]})
+    fake.routes["GET matrix/_matrix/client/v3/account/whoami"] = \
+        lambda r: httpx.Response(200, json={"user_id": "@brain-assist:matrix"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room_a}/state"] = lambda r: httpx.Response(200, json=_dm_state())
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room_b}/state"] = lambda r: httpx.Response(200, json=_dm_state())
+    fake.routes["GET mem0/v1/crm/contacts/42"] = lambda r: httpx.Response(200, json=CONTACT_DETAIL)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room_a}/messages"] = _messages_with_last_sender(GHOST, 72)
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room_b}/messages"] = _messages_with_last_sender(GHOST, 24)
+    _fake_phone_index(monkeypatch)
+    fake.llm_reply(_digest_json(summary="Una sola voce per il contatto."))
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["room_id"] == room_b   # room_b's message is the more recent (24h vs 72h ago)
 
 
 # ── ask panel: Riassunto / Chiedi a ERI / Bozza di risposta ──────────────────

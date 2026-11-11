@@ -48,7 +48,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from .. import brain, brain_app, datadir, llm, owner
-from ..calls import lookup, phone_index
+from ..calls import lookup, match_key, phone_index
 from ..config import settings
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
@@ -184,10 +184,101 @@ def _is_newsletter(bridge_event: Dict[str, Any]) -> bool:
     return channel_id.lower().endswith("@newsletter")
 
 
+# ── self-ghost detection: an "own number" message landing on a ghost ────────
+# Ports `RoomAccumulator.isOwnGhost` from the Android app (apps/brain-android,
+# `app-messaggi/.../domain/RoomAccumulator.kt`) onto the Python side: verified
+# live 2026-11-10/11, a handful of bridged 1:1 portals land the owner's own
+# WhatsApp-sent messages (sent from HIS OWN phone, not through Matrix) on a
+# *ghost* of his own number (e.g. `@whatsapp_lid-…`) instead of
+# double-puppeting them onto his bot mxid. Double puppeting itself works for
+# the vast majority of rooms — this is a narrow, still-active bridge gap in a
+# few specific 1:1s, not a missing/disabled configuration overall. A plain
+# `sender == owner_mxid` string compare (the ONLY check `select_pending` used
+# to have) never catches this: the sender is a different mxid that is also,
+# in fact, the owner.
+#
+# Same key as Android: strip the bridge's "(WA)"/"(SMS)"/"(RCS)" suffix off
+# the member's own displayname, then `calls.match_key` (the last-9-digits key
+# `wa-analisi`/this module's own phone matching already uses — reused, not
+# reinvented a third time), compared against the room's own bridge login
+# number (`m.bridge.content.channel["fi.mau.receiver"]`, the SAME field
+# Android's `RoomState.loginId` reads). Known limitation, same as Android: a
+# ghost whose displayname is a push name rather than a phone-shaped string is
+# not caught by this (no number to match against).
+_BRIDGE_SUFFIX = re.compile(r"\s*\((WA|SMS|RCS)\)\s*$", re.I)
+
+
+def _own_login_key(bridge_event: Optional[Dict[str, Any]]) -> Optional[str]:
+    """`calls.match_key` of THIS room's own bridge login number, or None when
+    the room's `m.bridge` event doesn't carry `fi.mau.receiver` (per
+    ChatModels.kt's own doc on the Android side: omitted when the bridge has
+    only a single login) or it has no phone-shaped digits. Callers needing
+    the single-login case too should also pass `own_login_keys_union`'s own
+    result, gathered across every room scanned in the same run."""
+    content = (bridge_event or {}).get("content") or {}
+    channel = content.get("channel") or {}
+    receiver = channel.get("fi.mau.receiver")
+    return match_key(str(receiver)) if receiver else None
+
+
+def own_login_keys_union(states: List[Optional[List[Dict[str, Any]]]]) -> set:
+    """The union of `_own_login_key` across several rooms' own state (each a
+    `room_state`-shaped list of events, or None for a room whose state
+    couldn't be read) — the fix for the single-login gap `_own_login_key`'s
+    own doc names: some rooms omit `fi.mau.receiver` while others, on the
+    SAME bridge/login, carry it. Callers gather every joined room's state
+    once (already needed for eligibility/candidate building) and pass them
+    all here, rather than trusting any one room alone."""
+    keys = set()
+    for state in states:
+        if not state:
+            continue
+        k = _own_login_key(_bridge_event(state))
+        if k:
+            keys.add(k)
+    return keys
+
+
+def is_own_sender(mxid: str, state: List[Dict[str, Any]], owner_mxid_: str,
+                  own_login_keys: Optional[set] = None) -> bool:
+    """True when `mxid` is the owner — either literally (`owner_mxid_`, his
+    bridge-bot session mxid) or one of his own WhatsApp-login ghosts
+    reflecting a message he sent from his own phone (see this section's own
+    doc). `own_login_keys` (optional): the cross-room union from
+    `own_login_keys_union`, for the single-login case where THIS room's own
+    bridge event doesn't carry `fi.mau.receiver` but another one of the
+    owner's rooms does."""
+    if not mxid:
+        return False
+    if mxid == owner_mxid_:
+        return True
+    name = member_displayname(state, mxid)
+    if not name:
+        return False
+    key = match_key(_BRIDGE_SUFFIX.sub("", name).strip())
+    if not key:
+        return False
+    if key == _own_login_key(_bridge_event(state)):
+        return True
+    return bool(own_login_keys) and key in own_login_keys
+
+
+def phone_key_for_room(state: List[Dict[str, Any]]) -> Optional[str]:
+    """`calls.match_key` of this room's own contact phone (`extract_phone`),
+    or None. Used to merge two bridged rooms of the SAME contact (e.g. two of
+    the owner's own numbers both member of a group with them) that have no
+    Monica `contact_id` to merge on."""
+    return match_key(extract_phone(_bridge_event(state)))
+
+
 def human_members(state: List[Dict[str, Any]], self_mxid: str) -> List[str]:
     """Joined members that are neither the bridge bot nor brain-assist
     itself. A 1:1 portal has exactly two once brain-assist is also in the
-    room: the real person's own account and the contact's ghost."""
+    room: the real person's own account and the contact's ghost. NOTE: this
+    does NOT collapse the owner's own literal mxid with one of his self-ghosts
+    (see `is_own_sender`) — a caller that needs "how many DISTINCT people
+    are in this room" (not "how many joined non-bot mxids") must do that
+    collapsing itself, e.g. `distinct_person_count` below."""
     bot_ids = set()
     be = _bridge_event(state)
     if be:
@@ -206,6 +297,28 @@ def human_members(state: List[Dict[str, Any]], self_mxid: str) -> List[str]:
     return out
 
 
+def distinct_person_count(state: List[Dict[str, Any]], self_mxid: str, owner_mxid_: str,
+                          own_login_keys: Optional[set] = None) -> int:
+    """How many DISTINCT people `human_members` actually represents, collapsing
+    the owner's own literal mxid and any of his self-ghosts (see
+    `is_own_sender`) into ONE. Without this, a 1:1 hit by the double-puppet
+    gap — the owner's literal mxid AND his own-number ghost BOTH joined,
+    plus the real contact's ghost — counts as 3 "humans" and `eligible_contact`
+    silently drops it as "a group", even though it is really still just one
+    other person. A room whose only two humans are both the owner's own
+    identities (collapsed count 1) is a self-room, correctly made
+    ineligible by the `!= 2` check this feeds."""
+    count = 0
+    owner_seen = False
+    for mxid in human_members(state, self_mxid):
+        if is_own_sender(mxid, state, owner_mxid_, own_login_keys):
+            if owner_seen:
+                continue
+            owner_seen = True
+        count += 1
+    return count
+
+
 def member_displayname(state: List[Dict[str, Any]], mxid: str) -> Optional[str]:
     """`content.displayname` of `mxid`'s own `m.room.member` state event in
     this room, or None if there isn't one / it's blank. Used as the
@@ -219,7 +332,8 @@ def member_displayname(state: List[Dict[str, Any]], mxid: str) -> Optional[str]:
 
 
 async def eligible_contact(room_id: str, state: List[Dict[str, Any]], self_mxid: str,
-                           users: List[str]) -> Optional[Tuple[str, Optional[str]]]:
+                           users: List[str], owner_mxid_: str = "",
+                           own_login_keys: Optional[set] = None) -> Optional[Tuple[str, Optional[str]]]:
     """(user_id, contact_id) if `room_id` is a 1:1 bridged portal — else None.
 
     When the other side already has a Monica contact with a matching phone,
@@ -232,8 +346,17 @@ async def eligible_contact(room_id: str, state: List[Dict[str, Any]], self_mxid:
     fall back to the room's own member displayname — see
     `member_displayname`). An explicit Monica exclusion tag (`excluded`,
     e.g. "privato") is NOT relaxed this way: that is a deliberate opt-out, so
-    it still makes the whole room ineligible (`None`), never a fallback."""
-    if len(human_members(state, self_mxid)) != 2:
+    it still makes the whole room ineligible (`None`), never a fallback.
+
+    `owner_mxid_`/`own_login_keys` (optional, default "no collapsing"):
+    passed through to `distinct_person_count` so a 1:1 hit by the
+    double-puppet gap (the owner's literal mxid AND a self-ghost of his own
+    number BOTH joined, alongside the real contact) is still recognised as
+    one-other-person, not silently dropped as "a group" — see
+    `distinct_person_count`'s own doc. A caller that has no owner mxid to
+    give (e.g. a test exercising only the Monica-matching branch) keeps the
+    old, un-collapsed behaviour."""
+    if distinct_person_count(state, self_mxid, owner_mxid_, own_login_keys) != 2:
         return None
     be = _bridge_event(state)
     if be is None:
@@ -429,7 +552,7 @@ def _text_of(ev: Dict[str, Any], self_mxid: str) -> Optional[str]:
 async def _process_room(c: mx.MatrixClient, db: sqlite3.Connection, room_id: str, self_mxid: str,
                         users: List[str], dry_run: bool) -> Dict[str, Any]:
     state = await c.room_state(room_id)
-    match = await eligible_contact(room_id, state, self_mxid, users)
+    match = await eligible_contact(room_id, state, self_mxid, users, owner_mxid_=owner_mxid())
     if match is None or match[1] is None:
         # No Monica contact to write a note on — relevant only to the other
         # consumer of `eligible_contact` (messaging.pending_replies, which

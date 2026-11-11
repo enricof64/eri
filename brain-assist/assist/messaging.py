@@ -54,10 +54,19 @@ PRIVACY (non-negotiable, same rule as `matrix/monica_sync.py`): raw message
 text/transcripts are never written to mem0/RAG or any durable store. The
 cache below is purely an in-process, TTL-bounded optimisation so a second tap
 on the same bubble doesn't re-run STT/the LLM — nothing survives a restart.
+ONE deliberate, narrower exception: the pending-replies digest
+(`messaging_digest.py`) keeps its own small LOCAL SQLite table, capped at 14
+days, holding an LLM-derived (never verbatim) one-line summary of what a
+pending conversation is about — still never mem0, never Monica, never
+anything another person could read; see that module's own docstring.
 
 **Item 7 (pending replies).** One deterministic signal (no LLM) decides
-WHICH rooms are "pending"; the LLM only glosses the top few, for a compact
-card. The eligibility rule (1:1 bridged portal) is
+WHICH rooms are "pending"; a second, LLM-backed stage (`messaging_digest.py`)
+then glosses the top few AND can drop one that passed the deterministic
+check but isn't genuinely pending after all (the contact's last message
+didn't need a reply, the owner already answered it further down, or an
+invited date has already passed) — see that module's own docstring for the
+exact contract. The eligibility rule (1:1 bridged portal) is
 `matrix.monica_sync.eligible_contact` — imported, not reimplemented, so the
 two features can never drift apart on what counts as an eligible room. A
 room whose contact is NOT resolvable in Monica (a pure WhatsApp LID ghost
@@ -66,23 +75,52 @@ still shown: `eligible_contact` returns `contact_id=None` for it rather than
 dropping it, and `_room_candidate`/`pending_replies` fall back to the
 contact's own Matrix room-member displayname instead of a Monica name — a
 real unanswered message must not be invisible just because the contact has
-no CRM entry yet. `pending_replies()` is written as a plain function (not
+no CRM entry yet. Two bridged rooms that resolve to the SAME actual contact
+(Monica `contact_id`, or — no Monica match — the same phone/room
+displayname) are merged into ONE entry, `merge_candidates_by_person` below —
+a contact must never appear twice just because he shows up in two of the
+owner's own rooms. `pending_replies()` is written as a plain function (not
 wired into the request path) so the 09:00 briefing job (`jobs._briefing_for`
 / `jobs._briefing_facts`) can call it directly in a later PR; wiring that in
 is out of scope here.
+
+**Self-ghost and edit bugs fixed in this same change (both found while
+investigating why the card showed repeated content-free entries).** (1) A
+message the owner sent from his OWN phone can land, on a handful of bridged
+1:1 portals, on a *ghost* of his own number instead of his bot mxid
+(double-puppeting gap, verified live against the real Matrix/Synapse DB) —
+the old `sender == owner_mxid` string compare in `select_pending` never
+caught this; see `matrix.monica_sync.is_own_sender`'s own doc for the fix,
+used throughout this file via `_room_candidate`'s `is_owner_sender` flag and
+`merge_candidates_by_person`'s `_person_key`. The SAME gap could also widen
+a genuine 1:1 to 3 "humans" (his literal mxid + his own ghost + the real
+contact) and make `eligible_contact` silently drop it as "a group" — fixed
+via `matrix.monica_sync.distinct_person_count`. (2) `_latest_human_message`
+and `_matrix_messages_to_chat_assist` now skip an EDIT event
+(`content["m.relates_to"]["rel_type"] == "m.replace"`) rather than treating
+it as a fresh message — UNVERIFIED against production (this sandbox denies
+reading the live Matrix/Synapse DB; the gap in the code was real before this
+fix, confirmed by inspection, but whether it actually produced any of the
+garbage card entries observed was not independently confirmed here).
 
 **Inbox-wide ask (header orb panel).** `POST /inbox-ask` is `chat-ask`'s
 inbox-level sibling, added alongside item 7: same `_ask_panel_turn`, same
 read-only `MESSAGING_ASK` profile, same framing — but the context is NOT
 uploaded by the app. It is gathered server-side from the SAME candidate pool
 `pending_replies()` selects (`_selected_candidates`, factored out of that
-function precisely so the two can never drift on which rooms count as
-pending), rendering each top room's own short transcript (`_render_transcript`,
-reused as-is) instead of `pending_replies()`'s own one-line LLM gloss, each
-under its own heading, concatenated into ONE `wrap_untrusted` block. Gated
-the same single-tenant way `/pending-replies` is (see below): the underlying
-Matrix bot is the one account, so a secondary profile's own question must
-never be answered from the primary's own pending conversations.
+function precisely so the two can never drift on WHICH rooms are eligible/
+overdue — the deterministic half), rendering each top room's own short
+transcript (`_room_transcript`/`_matrix_messages_to_chat_assist`, reused as-is)
+instead of `pending_replies()`'s own one-line digest gloss, each under its
+own heading, concatenated into ONE `wrap_untrusted` block. The two DO diverge
+on one thing: `/inbox-ask` never runs the digest's own semantic filter (not
+genuinely `awaiting_reply`, or expired) — it hands the model the raw
+transcripts and lets the single read-only turn reason over them directly, so
+a stale/moot item is still visible context for a user's own question even
+though `/pending-replies`' own card would have dropped it. Gated the same
+single-tenant way `/pending-replies` is (see below): the underlying Matrix
+bot is the one account, so a secondary profile's own question must never be
+answered from the primary's own pending conversations.
 
 There is exactly ONE Matrix account in this whole install (`matrix/client.py`:
 `@brain-assist:<homeserver>`, a dedicated bot) and ONE human owner mxid
@@ -108,7 +146,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from . import brain, caller, llm, orchestrator, pill_profiles
+from . import brain, caller, llm, messaging_digest, orchestrator, pill_profiles
 from .auth import Principal, require_principal, tasks_allowed
 from .errors import ApiError
 from .matrix import client as mx
@@ -322,10 +360,20 @@ def select_pending(candidates: List[Dict[str, Any]], owner_mxid: str, now_s: flo
     just the normal back-and-forth lag) and `max_age_days` (a years-old dead
     chat must not sit at the top forever and crowd out real pending replies
     — "è da 3 giorni", not "è da 2 anni"). Sorted oldest-first (most overdue
-    on top), capped at `cap`."""
+    on top), capped at `cap`.
+
+    The self-exclusion check is TWO conditions, not one (bug fix, verified
+    live 2026-11-10/11 against the real Matrix/Synapse DB): a plain
+    `sender == owner_mxid` string compare only ever caught the owner's
+    literal bridge-bot mxid, never one of his own WhatsApp-login ghosts
+    reflecting a message he sent from his own phone (see
+    `matrix.monica_sync.is_own_sender`'s own doc). `_room_candidate` below
+    computes that check once, with the room state it already has, and
+    stamps it onto the candidate as `is_owner_sender` — this function stays
+    pure (no Matrix state to look at) but still honours it."""
     out = []
     for c in candidates:
-        if str(c.get("sender") or "") == owner_mxid:
+        if str(c.get("sender") or "") == owner_mxid or c.get("is_owner_sender"):
             continue
         ts_ms = c.get("ts_ms")
         if ts_ms is None:
@@ -338,10 +386,62 @@ def select_pending(candidates: List[Dict[str, Any]], owner_mxid: str, now_s: flo
     return out[:cap]
 
 
+def _person_key(c: Dict[str, Any]) -> Tuple[str, str]:
+    """The identity a candidate merges on (`merge_candidates_by_person`
+    below): a Monica `contact_id` when there is one, else this room's own
+    contact phone key (two LID-only rooms of the same phone, still no
+    Monica match), else a real room-member displayname — NEVER the generic
+    "contatto" placeholder (`_room_candidate`'s own last-resort fallback),
+    which would wrongly collapse every un-named contact into a single
+    merged entry. A room with none of these (should not happen —
+    `_room_candidate` always sets one) keys on its own `room_id`, i.e. it
+    never merges with anything."""
+    cid = c.get("contact_id")
+    if cid is not None:
+        return ("contact", str(cid))
+    phone_key = c.get("phone_key")
+    if phone_key:
+        return ("phone", phone_key)
+    name = str(c.get("fallback_name") or "").strip().lower()
+    if name and name != "contatto":
+        return ("name", name)
+    return ("room", str(c.get("room_id") or ""))
+
+
+def merge_candidates_by_person(candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Pure, no I/O: one candidate per actual PERSON, not per bridged room —
+    a contact who shows up in two of the owner's own rooms (e.g. two of his
+    own numbers both members of a group with them, or a 1:1 AND a group
+    overlap) must surface once. Within a merged group, keeps the candidate
+    with the NEWEST `ts_ms`: the most current signal of whether that person
+    is actually waiting right now (an owner reply in room B must be able to
+    mask an older, now-answered message in room A). Order of the input is
+    otherwise preserved (first-seen key wins the slot); `select_pending`
+    runs AFTER this, on the already-merged list, so its own sort+cap ranks
+    distinct people, not distinct rooms."""
+    best: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    order: List[Tuple[str, str]] = []
+    for c in candidates:
+        key = _person_key(c)
+        cur = best.get(key)
+        if cur is None:
+            best[key] = c
+            order.append(key)
+        elif float(c.get("ts_ms") or 0) > float(cur.get("ts_ms") or 0):
+            best[key] = c
+    return [best[k] for k in order]
+
+
 async def _latest_human_message(c: mx.MatrixClient, room_id: str, humans: List[str],
                                 limit: int) -> Optional[Dict[str, Any]]:
     """The newest `m.room.message` sent by one of `humans` (reactions,
-    redactions, bot notices and state events are skipped)."""
+    redactions, bot notices and state events are skipped). Also skips an
+    EDIT (`content["m.relates_to"]["rel_type"] == "m.replace"`) — root cause
+    #2, UNVERIFIED against production (the sandbox denies reading the live
+    Matrix/Synapse DB from this session; confirmed only by code inspection:
+    before this fix nothing here distinguished an edit from a fresh
+    message). Deliberately narrow: a REPLY (`m.relates_to.m.in_reply_to`) is
+    a genuine new message and must NOT be skipped by this check."""
     page = await c.room_messages(room_id, direction="b", limit=limit)
     for ev in page.get("chunk") or []:
         if ev.get("type") != "m.room.message":
@@ -349,10 +449,12 @@ async def _latest_human_message(c: mx.MatrixClient, room_id: str, humans: List[s
         sender = str(ev.get("sender") or "")
         if sender not in humans:
             continue
+        content = ev.get("content") or {}
+        if (content.get("m.relates_to") or {}).get("rel_type") == "m.replace":
+            continue   # an edit of an earlier event, not a fresh message
         ts_ms = ev.get("origin_server_ts")
         if ts_ms is None:
             continue
-        content = ev.get("content") or {}
         msgtype = str(content.get("msgtype") or "")
         body = None
         if msgtype == "m.text":
@@ -364,10 +466,17 @@ async def _latest_human_message(c: mx.MatrixClient, room_id: str, humans: List[s
     return None
 
 
-async def _room_candidate(c: mx.MatrixClient, room_id: str, self_mxid: str, primary_uid: str,
+async def _room_candidate(c: mx.MatrixClient, room_id: str, state: List[Dict[str, Any]],
+                          self_mxid: str, primary_uid: str, owner: str, own_login_keys: set,
                           scan_limit: int) -> Optional[Dict[str, Any]]:
-    state = await c.room_state(room_id)
-    match = await ms.eligible_contact(room_id, state, self_mxid, [primary_uid])
+    """`state` and `own_login_keys` are precomputed by `_selected_candidates`
+    (one `room_state` fetch per room, shared with the eligibility check
+    below — not fetched a second time here) and `own_login_keys` is the
+    CROSS-ROOM union (`matrix.monica_sync.own_login_keys_union`), so a room
+    whose own bridge event omits `fi.mau.receiver` (single-login bridge)
+    still benefits from another room's own copy of the same key."""
+    match = await ms.eligible_contact(room_id, state, self_mxid, [primary_uid],
+                                      owner_mxid_=owner, own_login_keys=own_login_keys)
     if match is None:
         return None
     user_id, contact_id = match
@@ -375,17 +484,30 @@ async def _room_candidate(c: mx.MatrixClient, room_id: str, self_mxid: str, prim
     last = await _latest_human_message(c, room_id, humans, scan_limit)
     if last is None:
         return None
-    row: Dict[str, Any] = {"room_id": room_id, "user_id": user_id, "contact_id": contact_id, **last}
+    is_owner_sender = ms.is_own_sender(last["sender"], state, owner, own_login_keys)
+    row: Dict[str, Any] = {"room_id": room_id, "user_id": user_id, "contact_id": contact_id,
+                           "phone_key": ms.phone_key_for_room(state),
+                           "is_owner_sender": is_owner_sender,
+                           # Kept on the row (not re-fetched) for `/inbox-ask`'s own transcript
+                           # builder and the pending-replies digest below — both need to tell
+                           # apart the owner's own messages (including a self-ghost's) from the
+                           # contact's in this SAME room, and this is the one `room_state`
+                           # fetch `_selected_candidates` already paid for.
+                           "state": state, "own_login_keys": own_login_keys, **last}
     if contact_id is None:
         # No Monica contact to name this room with (LID-only ghost, or a
         # phone with no/ambiguous Monica match): fall back to the OTHER
         # party's own room-member displayname. `humans` already excludes
-        # the bot (self_mxid); the remaining two are the owner's own puppet
-        # and the contact's ghost — the contact is whichever one is NOT the
-        # configured owner mxid.
+        # the bot (self_mxid); the remaining members are the owner's own
+        # identities (his literal mxid AND/OR a self-ghost of his own
+        # number, see `is_own_sender`) and the contact's ghost — the
+        # contact is whichever one is NOT one of the owner's own. Bug fix
+        # (same root cause as `is_owner_sender` above): the old `h != owner`
+        # check only ever excluded the owner's literal mxid, so a room hit
+        # by the double-puppet gap could misname the contact as the
+        # OWNER'S OWN ghost's displayname (his own phone number).
         row["user_id"] = primary_uid
-        owner = ms.owner_mxid()
-        other = next((h for h in humans if h != owner), None)
+        other = next((h for h in humans if not ms.is_own_sender(h, state, owner, own_login_keys)), None)
         row["fallback_name"] = (ms.member_displayname(state, other) if other else None) or "contatto"
     return row
 
@@ -413,17 +535,24 @@ async def _gloss_for(row: Dict[str, Any], contact_name: str) -> str:
     return gloss
 
 
-async def _selected_candidates(user_id: str) -> Tuple[str, List[Dict[str, Any]], mx.MatrixClient]:
+async def _selected_candidates(user_id: str, cap: Optional[int] = None) -> Tuple[str, List[Dict[str, Any]], mx.MatrixClient]:
     """The room-scanning half of roadmap item 7, factored out so `/inbox-ask` (below) can share
     it verbatim instead of growing a second copy that could drift from `pending_replies()`'s own
-    notion of "pending": `c.joined_rooms()` + `_room_candidate` per room (eligibility +
-    "is this room's last message actually pending"), then `select_pending`'s own oldest-first,
-    capped ordering — the SAME `pending_min_hours`/`pending_max_age_days`/`pending_cap` config
-    `pending_replies()` always used. Returns the `MatrixClient` used for the scan too: `/inbox-ask`
-    needs it again right after, for each selected room's own transcript, and there is no reason
-    to open a second one for that. Raises the SAME `ApiError` (503) `pending_replies()` always
-    raised when Matrix isn't configured — callers must not confuse that with "checked, nothing
-    pending" (an empty list)."""
+    notion of "pending": `c.joined_rooms()` + a room-state gather pass (also builds the
+    cross-room self-ghost key union, `matrix.monica_sync.own_login_keys_union` — see
+    `_room_candidate`'s own doc on why a single room's own bridge event isn't always enough) +
+    `_room_candidate` per room (eligibility + "is this room's last message actually pending"),
+    `merge_candidates_by_person` (one candidate per actual person, not per room — see its own
+    doc), then `select_pending`'s own oldest-first, capped ordering — the SAME
+    `pending_min_hours`/`pending_max_age_days` config `pending_replies()` always used. `cap`
+    overrides `pending_cap` (default None = use it): `pending_replies()` passes a HIGHER number
+    so its own later digest-based semantic filter (not awaiting a reply after all, or expired)
+    has headroom to drop some and still surface `pending_cap` real ones — `/inbox-ask` leaves it
+    at the default, no digest filter runs on its own path. Returns the `MatrixClient` used for
+    the scan too: `/inbox-ask` needs it again right after, for each selected room's own
+    transcript, and there is no reason to open a second one for that. Raises the SAME `ApiError`
+    (503) `pending_replies()` always raised when Matrix isn't configured — callers must not
+    confuse that with "checked, nothing pending" (an empty list)."""
     if not mx.configured():
         raise ApiError(503, "messaging.matrix_not_configured",
                        "MATRIX_HOMESERVER/MATRIX_TOKEN(_FILE) not configured")
@@ -431,24 +560,43 @@ async def _selected_candidates(user_id: str) -> Tuple[str, List[Dict[str, Any]],
     if not owner_mxid:
         raise ApiError(503, "messaging.owner_not_configured", "MATRIX_MONICA_OWNER_MXID not set")
     cfg = _cfg()
+    cap = cfg["pending_cap"] if cap is None else cap
     c = mx.MatrixClient()
     self_mxid = await c.whoami()
     rooms = await c.joined_rooms()
     sem = asyncio.Semaphore(max(1, cfg["pending_concurrency"]))
 
-    async def _one(room_id: str) -> Optional[Dict[str, Any]]:
+    async def _state(room_id: str) -> Tuple[str, Optional[List[Dict[str, Any]]]]:
         async with sem:
             try:
-                return await _room_candidate(c, room_id, self_mxid, user_id, cfg["pending_scan_limit"])
+                return room_id, await c.room_state(room_id)
+            except ApiError as e:
+                log.warning("messaging: pending-replies room %s state failed (%s)", room_id, e.code)
+                return room_id, None
+
+    states = dict(await asyncio.gather(*(_state(r) for r in rooms)))
+    own_login_keys = ms.own_login_keys_union(list(states.values()))
+
+    async def _one(room_id: str) -> Optional[Dict[str, Any]]:
+        state = states.get(room_id)
+        if state is None:
+            return None
+        async with sem:
+            try:
+                return await _room_candidate(c, room_id, state, self_mxid, user_id, owner_mxid,
+                                             own_login_keys, cfg["pending_scan_limit"])
             except ApiError as e:
                 log.warning("messaging: pending-replies room %s failed (%s)", room_id, e.code)
                 return None
 
     results = await asyncio.gather(*(_one(r) for r in rooms))
-    candidates = [r for r in results if r is not None]
+    candidates = merge_candidates_by_person([r for r in results if r is not None])
     selected = select_pending(candidates, owner_mxid, time.time(), cfg["pending_min_hours"],
-                              cfg["pending_max_age_days"], cfg["pending_cap"])
+                              cfg["pending_max_age_days"], cap)
     return owner_mxid, selected, c
+
+
+PENDING_OVERSAMPLE = 3   # headroom for the digest's own "not really awaiting a reply"/expired filter
 
 
 async def pending_replies(user_id: str) -> List[Dict[str, Any]]:
@@ -458,15 +606,39 @@ async def pending_replies(user_id: str) -> List[Dict[str, Any]]:
     /pending-replies` and, in a later PR, by the 09:00 briefing job
     (`jobs._briefing_for`). Raises `ApiError` (503) if Matrix isn't
     configured — callers must not confuse that with "checked, nothing
-    pending" (an empty list)."""
-    _owner_mxid, selected, _c = await _selected_candidates(user_id)
-    out = []
+    pending" (an empty list).
+
+    `gloss` is the content-aware digest's one-line `summary` (`messaging_
+    digest.digest_for`) when the digest succeeds — the old fixed msgtype
+    label (`_gloss_for`) only when it doesn't (LLM down, or nothing usable
+    came back): a digest failure must never make the card empty or stale.
+    A digest that DID come back and says the room is not genuinely
+    `awaiting_reply` (the contact's last message doesn't need an answer, or
+    the owner's own later message already answers it) or has gone past its
+    own `expires_on` is dropped from the list entirely — oversampled above
+    `pending_cap` (`_selected_candidates(..., cap=...)`) precisely so this
+    filter has real rooms left to drop without starving the card below its
+    usual size."""
+    cfg = _cfg()
+    owner_mxid, selected, c = await _selected_candidates(user_id, cap=cfg["pending_cap"] * PENDING_OVERSAMPLE)
+    out: List[Dict[str, Any]] = []
     for row in selected:
+        if len(out) >= cfg["pending_cap"]:
+            break
         if row.get("contact_id") is not None:
             name = await _contact_name(row["user_id"], row["contact_id"])
         else:
             name = row.get("fallback_name") or "contatto"
-        gloss = await _gloss_for(row, name)
+        transcript = await _room_transcript(c, {**row, "owner_mxid": owner_mxid}, name)
+        digest = await messaging_digest.digest_for(
+            row["room_id"], user_id, str(row.get("event_id") or ""), name,
+            transcript, cfg["model"], last_message_ts_ms=row.get("ts_ms")) if transcript else None
+        if digest is not None:
+            if not digest.get("awaiting_reply") or messaging_digest.is_expired(digest):
+                continue
+            gloss = digest.get("summary") or await _gloss_for(row, name)
+        else:
+            gloss = await _gloss_for(row, name)
         out.append({"room_id": row["room_id"], "contact_name": name,
                    "hours_since": round(row["hours_since"], 1), "gloss": gloss})
     return out
@@ -658,25 +830,33 @@ async def messaging_chat_draft_reply(body: ChatDraftReplyBody,
 # instead of that endpoint's own one-line LLM gloss: a question spanning several conversations
 # needs more than one line each.
 
-def _matrix_messages_to_chat_assist(events: List[Dict[str, Any]], owner_mxid: str,
-                                    contact_mxid: str, contact_name: str) -> List["ChatMessageIn"]:
+def _matrix_messages_to_chat_assist(events: List[Dict[str, Any]], state: List[Dict[str, Any]],
+                                    owner_mxid: str, own_login_keys: set, contact_mxid: str,
+                                    contact_name: str) -> List["ChatMessageIn"]:
     """Matrix `m.room.message` events (`c.room_messages`'s own `chunk`, newest-first) turned into
     the SAME `ChatMessageIn` rows the app itself uploads for `/chat-ask` — fed straight into
-    `_render_transcript` below, not a parallel renderer. Kept to `{owner_mxid, contact_mxid}`
-    senders only, the same filter `_latest_human_message`'s own `humans` list applies: a bridged
-    portal also carries bridgebot `m.notice` housekeeping messages, which must never be rendered
-    as if the contact said them. `contact_name`/`body` are clipped to `ChatMessageIn`'s own field
-    caps (200/4000 chars) before construction — a long Monica name or a long pasted message would
-    otherwise fail Pydantic validation instead of just getting truncated, same as a client-side
-    row would."""
+    `_render_transcript` below, not a parallel renderer. Kept to the owner's own messages
+    (`matrix.monica_sync.is_own_sender` — his literal mxid OR one of his own self-ghosts, bug fix:
+    the old plain `sender == owner_mxid` check missed the self-ghost case entirely, so a room hit
+    by the double-puppet gap lost the owner's own replies/commitments from the transcript) and
+    `contact_mxid` only — a bridged portal also carries bridgebot `m.notice` housekeeping
+    messages, which must never be rendered as if the contact said them. Also skips an EDIT
+    (`m.relates_to.rel_type == "m.replace"`, same fix as `_latest_human_message`'s own — root
+    cause #2, UNVERIFIED against production, see its doc). `contact_name`/`body` are clipped to
+    `ChatMessageIn`'s own field caps (200/4000 chars) before construction — a long Monica name or
+    a long pasted message would otherwise fail Pydantic validation instead of just getting
+    truncated, same as a client-side row would."""
     out: List[ChatMessageIn] = []
     for ev in events:
         if ev.get("type") != "m.room.message":
             continue
         sender = str(ev.get("sender") or "")
-        if sender not in (owner_mxid, contact_mxid):
-            continue
         content = ev.get("content") or {}
+        if (content.get("m.relates_to") or {}).get("rel_type") == "m.replace":
+            continue
+        from_me = ms.is_own_sender(sender, state, owner_mxid, own_login_keys)
+        if not from_me and sender != contact_mxid:
+            continue
         msgtype = str(content.get("msgtype") or "")
         if msgtype == "m.text":
             body = str(content.get("body") or "").strip()
@@ -684,10 +864,22 @@ def _matrix_messages_to_chat_assist(events: List[Dict[str, Any]], owner_mxid: st
                 continue
         else:
             body = _NONTEXT_GLOSS.get(msgtype, "Messaggio")
-        out.append(ChatMessageIn(sender=_clip(contact_name, 200), body=_clip(body, 4_000),
-                                 from_me=(sender == owner_mxid)))
+        out.append(ChatMessageIn(sender=_clip(contact_name, 200), body=_clip(body, 4_000), from_me=from_me))
     out.reverse()   # `room_messages(direction="b")` is newest-first; `_render_transcript` wants newest-last
     return out
+
+
+async def _room_transcript(c: mx.MatrixClient, row: Dict[str, Any], contact_name: str) -> str:
+    """The short transcript of `row`'s own room (not just its single latest message): shared by
+    `/inbox-ask` and the pending-replies digest below, both of which need more than one line to
+    summarise. `row["state"]`/`row["own_login_keys"]` are `_room_candidate`'s own fetch, reused
+    here rather than fetched a second time."""
+    cfg = _cfg()
+    page = await c.room_messages(row["room_id"], direction="b", limit=cfg["pending_scan_limit"])
+    msgs = _matrix_messages_to_chat_assist(page.get("chunk") or [], row.get("state") or [],
+                                           str(row.get("owner_mxid") or ""), row.get("own_login_keys") or set(),
+                                           str(row.get("sender") or ""), contact_name)
+    return _render_transcript(msgs)
 
 
 async def _inbox_context_text(primary_uid: str) -> str:
@@ -697,16 +889,13 @@ async def _inbox_context_text(primary_uid: str) -> str:
     bounded-window rules (`chat_assist_max_messages`/`_max_chars`/`_body_chars`, already read via
     `_cfg()` for the ask panel) — not a new cap invented for this endpoint."""
     owner_mxid, selected, c = await _selected_candidates(primary_uid)
-    cfg = _cfg()
     sections: List[str] = []
     for row in selected:
         if row.get("contact_id") is not None:
             name = await _contact_name(row["user_id"], row["contact_id"])
         else:
             name = row.get("fallback_name") or "contatto"
-        page = await c.room_messages(row["room_id"], direction="b", limit=cfg["pending_scan_limit"])
-        msgs = _matrix_messages_to_chat_assist(page.get("chunk") or [], owner_mxid, str(row.get("sender") or ""), name)
-        transcript = _render_transcript(msgs)
+        transcript = await _room_transcript(c, {**row, "owner_mxid": owner_mxid}, name)
         if transcript:
             sections.append(f"## {name}\n{transcript}")
     return "\n\n".join(sections)

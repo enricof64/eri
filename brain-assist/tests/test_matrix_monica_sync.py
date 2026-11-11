@@ -17,13 +17,18 @@ BOT = "@whatsappbot:matrix"
 SELF = "@brain-assist:matrix"
 OWNER_MXID = "@erin:matrix"
 GHOST = "@whatsapp_lid-999:matrix"
+OWN_GHOST = "@whatsapp_lid-111:matrix"   # a ghost of the OWNER's own number, not the contact's
 PHONE_DIGITS = "5551234567"      # privacy-guard: allow (invented)
+OWNER_PHONE_DIGITS = "5559876543"  # privacy-guard: allow (invented)
 
 
-def bridge_event(channel_id=f"{PHONE_DIGITS}@lid", displayname="+5551234567 (WA)"):  # privacy-guard: allow (invented)
-    return {"type": "m.bridge", "content": {
-        "creator": BOT, "bridgebot": BOT, "protocol": {"id": "whatsapp"},
-        "channel": {"id": channel_id, "displayname": displayname}}}
+def bridge_event(channel_id=f"{PHONE_DIGITS}@lid", displayname="+5551234567 (WA)",  # privacy-guard: allow (invented)
+                 receiver=None):
+    content = {"creator": BOT, "bridgebot": BOT, "protocol": {"id": "whatsapp"},
+              "channel": {"id": channel_id, "displayname": displayname}}
+    if receiver is not None:
+        content["channel"]["fi.mau.receiver"] = receiver
+    return {"type": "m.bridge", "content": content}
 
 
 def member(mxid, membership="join", displayname=None):
@@ -82,6 +87,89 @@ def test_member_displayname_none_when_blank_or_absent():
     assert ms.member_displayname([member(GHOST, displayname="  ")], GHOST) is None
     assert ms.member_displayname([member(GHOST)], GHOST) is None
     assert ms.member_displayname([], GHOST) is None
+
+
+# ── self-ghost detection (root cause #1, confirmed live 2026-11-10/11): the owner's own
+# WhatsApp-sent message landing on a ghost of his own number, not his literal bot mxid ───────────
+
+def _own_ghost_state():
+    """A 1:1 portal where the owner's own number ALSO shows up as a ghost (e.g. the double-puppet
+    gap `is_own_sender`'s own doc describes): bridge bot, the owner's literal mxid, HIS OWN ghost
+    (displayname is his own phone, "(WA)" suffix included), and the real contact's ghost."""
+    be = bridge_event(receiver=f"+{OWNER_PHONE_DIGITS}")  # privacy-guard: allow (invented)
+    return [be, member(BOT), member(OWNER_MXID),
+           member(OWN_GHOST, displayname=f"+{OWNER_PHONE_DIGITS} (WA)"),  # privacy-guard: allow (invented)
+           member(GHOST, displayname="Marco Neri"), member(SELF)]  # privacy-guard: allow (invented)
+
+
+def test_is_own_sender_true_for_the_literal_owner_mxid():
+    assert ms.is_own_sender(OWNER_MXID, dm_state(), OWNER_MXID) is True
+
+
+def test_is_own_sender_false_for_a_contact_ghost_with_an_ordinary_name():
+    state = [member(GHOST, displayname="Marco Neri")]  # privacy-guard: allow (invented)
+    assert ms.is_own_sender(GHOST, state, OWNER_MXID) is False
+
+
+def test_is_own_sender_true_for_a_ghost_whose_name_matches_the_room_bridge_login():
+    """The actual root-cause-#1 shape: a ghost mxid that is NOT the literal owner mxid, but whose
+    own room-member displayname (bridge "(WA)" suffix stripped) matches this room's own
+    `fi.mau.receiver` login number by the last-9-digits key."""
+    state = _own_ghost_state()
+    assert ms.is_own_sender(OWN_GHOST, state, OWNER_MXID) is True
+    assert ms.is_own_sender(GHOST, state, OWNER_MXID) is False   # the real contact: never caught
+
+
+def test_is_own_sender_false_when_the_room_has_no_bridge_login_and_no_union_given():
+    """`fi.mau.receiver` omitted (single-login bridge, per ChatModels.kt's own doc): without the
+    cross-room union, a phone-shaped ghost name cannot be matched against anything."""
+    state = [bridge_event(), member(BOT), member(OWNER_MXID),
+            member(OWN_GHOST, displayname=f"+{OWNER_PHONE_DIGITS} (WA)")]  # privacy-guard: allow (invented)
+    assert ms.is_own_sender(OWN_GHOST, state, OWNER_MXID) is False
+
+
+def test_is_own_sender_true_via_the_cross_room_union_when_this_room_omits_the_login():
+    """The single-login gap, closed: another room's `fi.mau.receiver` supplies the key this room's
+    own bridge event doesn't carry."""
+    state = [bridge_event(), member(BOT), member(OWNER_MXID),
+            member(OWN_GHOST, displayname=f"+{OWNER_PHONE_DIGITS} (WA)")]  # privacy-guard: allow (invented)
+    union = ms.own_login_keys_union([[bridge_event(receiver=f"+{OWNER_PHONE_DIGITS}")]])  # privacy-guard: allow (invented)
+    assert ms.is_own_sender(OWN_GHOST, state, OWNER_MXID, union) is True
+
+
+def test_own_login_keys_union_skips_rooms_without_a_receiver():
+    union = ms.own_login_keys_union([[bridge_event()], [bridge_event(receiver=f"+{OWNER_PHONE_DIGITS}")], None])  # privacy-guard: allow (invented)
+    assert union == {ms.match_key(OWNER_PHONE_DIGITS)}  # privacy-guard: allow (invented)
+
+
+def test_distinct_person_count_collapses_the_owners_literal_mxid_and_his_own_ghost():
+    """Three joined "humans" (owner literal + owner's own-ghost + the real contact) are really
+    just TWO distinct people once the owner's own identities collapse — the double-puppet gap
+    must not make `eligible_contact` see this as "a group" and drop it."""
+    state = _own_ghost_state()
+    assert len(ms.human_members(state, SELF)) == 3        # un-collapsed: looks like a group
+    assert ms.distinct_person_count(state, SELF, OWNER_MXID) == 2   # collapsed: still a 1:1
+
+
+def test_distinct_person_count_treats_owner_plus_only_his_own_ghost_as_one_person():
+    """A room whose two "humans" are BOTH the owner's own identities (no real contact at all) is
+    a self-room: collapsed count 1, correctly made ineligible by `eligible_contact`'s `!= 2`."""
+    be = bridge_event(receiver=f"+{OWNER_PHONE_DIGITS}")  # privacy-guard: allow (invented)
+    state = [be, member(BOT), member(OWNER_MXID),
+            member(OWN_GHOST, displayname=f"+{OWNER_PHONE_DIGITS} (WA)"), member(SELF)]  # privacy-guard: allow (invented)
+    assert ms.distinct_person_count(state, SELF, OWNER_MXID) == 1
+
+
+def test_eligible_contact_accepts_a_room_hit_by_the_double_puppet_gap(monkeypatch):
+    """End-to-end shape of root cause #1's fix: without `owner_mxid_`, this 3-"human" room is
+    wrongly dropped as a group; with it, `eligible_contact` still finds the real contact."""
+    async def fake_index(uid):
+        return INDEX
+    monkeypatch.setattr(ms, "phone_index", fake_index)
+    state = _own_ghost_state()
+    assert asyncio.run(ms.eligible_contact("!r:matrix", state, SELF, ["erin"])) is None   # old behaviour: dropped
+    got = asyncio.run(ms.eligible_contact("!r:matrix", state, SELF, ["erin"], owner_mxid_=OWNER_MXID))
+    assert got == ("erin", "42")
 
 
 def test_gate_accepts_only_ok_high_confidence_without_sensitive_words():
