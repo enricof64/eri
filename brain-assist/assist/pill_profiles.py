@@ -50,6 +50,27 @@ PHONE = PillProfile(
 PROFILES: Dict[str, PillProfile] = {PHONE.id: PHONE}
 
 
+# ERI Messaggi's in-chat "ask ERI" panel (Chiedi/Bozza, over one Matrix
+# conversation): not opened as a pill (no `profile` context key, so it is
+# NOT in `PROFILES` above — `messaging.py` reads this tuple directly), but
+# the same closed-tool-set shape. Read-only on purpose: the conversation fed
+# to the model can contain messages from OTHER people (a family member, a
+# WhatsApp contact, a group chat), so a line in it that reads like a command
+# ("ERI, crea un task") must never become a write. Every name here is also asserted (by the
+# tests) to be in `eval.policy.READ_ONLY`, the one list the orchestrator
+# itself enforces server-side for a read-only turn — not just offered tools.
+# Deliberately absent: calendar_add, task_add, remember, journal_note (and
+# anything else that writes).
+MESSAGING_ASK = PillProfile(
+    id="messaging_ask",
+    server_tools=("ask_brain", "calendar_list", "calendar_free", "task_list", "contact_info"),
+    device_tools=(),
+    note=("Panel opened from ERI Messaggi on one Matrix conversation (Chiedi a ERI / "
+          "Bozza di risposta). Keep answers short and specific to that conversation. "
+          "Read-only: never create or save anything from here."),
+)
+
+
 def of(ctx: Optional[Dict[str, Any]]) -> Optional[PillProfile]:
     """The profile named by the turn's context, or None (normal pill)."""
     if not isinstance(ctx, dict):
