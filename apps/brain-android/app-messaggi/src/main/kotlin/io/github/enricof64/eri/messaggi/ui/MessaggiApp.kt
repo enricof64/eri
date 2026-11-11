@@ -651,6 +651,7 @@ private fun ConversationHost(
             fullImages = app.fullImages,
             mediaFiles = app.mediaFiles,
             pdfThumbnails = app.pdfThumbnails,
+            staticMaps = app.staticMaps,
             // Bug fix (post-v1.0.50): owned by the ViewModel now, not a plain `remember` in
             // ConversationScreen — see ConversationViewModel.audioController's own doc (the rotation
             // bug this fixes).
@@ -840,6 +841,7 @@ private fun PendingComposeHost(
         fullImages = app.fullImages,
         mediaFiles = app.mediaFiles,
         pdfThumbnails = app.pdfThumbnails,
+        staticMaps = app.staticMaps,
         audioController = vm.audioController,
         onTitleClick = null,
         banner = stringResource(

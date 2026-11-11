@@ -4,8 +4,12 @@ import io.github.enricof64.eri.messaggi.ui.FileKind
 import io.github.enricof64.eri.messaggi.ui.fileKindFor
 import io.github.enricof64.eri.messaggi.ui.formatDuration
 import io.github.enricof64.eri.messaggi.ui.humanReadableFileSize
+import io.github.enricof64.eri.messaggi.ui.parseGeoCoordinates
+import io.github.enricof64.eri.messaggi.ui.staticMapUrl
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * [fileKindFor] (restyle stage 3, Part B point 2: the file bubble's icon) and
@@ -95,5 +99,49 @@ class MediaBubblesTest {
 
     @Test fun negativeMillisAreCoercedToZeroRatherThanGoingNegative() {
         assertEquals("0:00", formatDuration(-500L))
+    }
+
+    // ── [parseGeoCoordinates]/[staticMapUrl] (2026-11-11 map-thumbnail feature): pure and unit-
+    // tested on purpose, same convention as [fileKindFor]/[humanReadableFileSize] above. ──
+
+    @Test fun parsesAPlainGeoUri() {
+        assertEquals(10.12345 to 20.67890, parseGeoCoordinates("geo:10.12345,20.67890"))
+    }
+
+    @Test fun ignoresAnAccuracyParameter() {
+        assertEquals(10.12345 to 20.67890, parseGeoCoordinates("geo:10.12345,20.67890;u=35"))
+    }
+
+    @Test fun ignoresAQuerySuffix() {
+        // The same shape [openDeviceMapsApp] itself appends (`?q=lat,lon`) — this app never
+        // feeds its own URI back into this parser today, but a future caller might.
+        assertEquals(10.12345 to 20.67890, parseGeoCoordinates("geo:10.12345,20.67890?q=10.12345,20.67890"))
+    }
+
+    @Test fun ignoresAThirdAltitudeComponent() {
+        assertEquals(10.12345 to 20.67890, parseGeoCoordinates("geo:10.12345,20.67890,120"))
+    }
+
+    @Test fun nonNumericCoordinatesAreNull() {
+        assertNull(parseGeoCoordinates("geo:not-a-number,20.67890"))
+    }
+
+    @Test fun missingSecondCoordinateIsNull() {
+        assertNull(parseGeoCoordinates("geo:10.12345"))
+    }
+
+    @Test fun outOfRangeLatitudeIsNull() {
+        assertNull(parseGeoCoordinates("geo:200.0,20.67890"))
+    }
+
+    @Test fun outOfRangeLongitudeIsNull() {
+        assertNull(parseGeoCoordinates("geo:10.12345,200.0"))
+    }
+
+    @Test fun staticMapUrlCentersAndSizesOnTheCoordinate() {
+        val url = staticMapUrl(10.12345, 20.67890) // invented coordinates, not a real place — privacy-guard: allow
+        assertTrue(url.startsWith("https://staticmap.maptoolkit.net/?"))
+        assertTrue(url.contains("center=10.12345,20.67890"), url) // privacy-guard: allow
+        assertTrue(url.contains("size=480x240"), url)
     }
 }

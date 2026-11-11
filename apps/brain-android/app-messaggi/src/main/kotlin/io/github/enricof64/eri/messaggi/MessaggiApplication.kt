@@ -17,6 +17,7 @@ import io.github.enricof64.eri.messaggi.data.MessaggiLocalStore
 import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.PendingSmsStore
 import io.github.enricof64.eri.messaggi.data.RoomLocalPrefs
+import io.github.enricof64.eri.messaggi.data.StaticMapLoader
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.push.MessaggiNotificationChannel
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
@@ -77,6 +78,11 @@ class MessaggiContainer(context: Context) {
      * `session` of its own, see its own doc: it only ever renders a [mediaFiles] file already on
      * disk. */
     val pdfThumbnails = PdfThumbnailLoader()
+    /** Map thumbnail for [io.github.enricof64.eri.messaggi.ui.LocationBubble] (`m.location`,
+     * received or sent — see [StaticMapLoader]'s own doc on why this is NOT built from [api]/
+     * [session] the way every loader above it is: a public OSM-based static-map URL, no Matrix
+     * auth involved at all). */
+    val staticMaps = StaticMapLoader()
     val composerPrefs = ComposerPrefs(context)
 
     /** Native-SMS bubble overlay (Obj 2) — see [PendingSmsStore]'s own doc. */

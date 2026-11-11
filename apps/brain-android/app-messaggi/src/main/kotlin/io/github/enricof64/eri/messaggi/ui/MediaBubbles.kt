@@ -1,7 +1,10 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,7 +57,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -65,7 +71,9 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.ImageThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
 import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
+import io.github.enricof64.eri.messaggi.data.StaticMapLoader
 import io.github.enricof64.eri.messaggi.data.WaveformExtractor
+import io.github.enricof64.eri.messaggi.data.formatGeoCoordinate
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.fileDisplayName
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -426,20 +434,177 @@ internal fun WaveformBars(waveform: FloatArray?, playedFraction: Float, fg: Colo
     }
 }
 
-/** A sent location (P1 point 6): a small static row with the coordinates, no embedded map (the
- * whole app already avoids Google Maps/osmdroid-heavy widgets inside a chat bubble on purpose —
- * same "niente GMS" posture as the rest of this app family). The real deep-link is in
- * [ChatMessage.body] (a `https://maps.google.com/?q=...` link, same shape a real incoming
- * WhatsApp location uses — see `locationMessageContent`'s doc), which any Matrix client,
- * including this one's plain-text rendering fallback, can already open. */
+/** A location message (P1 point 6, extended 2026-11-11 to show a map thumbnail — product owner
+ * Enrico, explicit request, both directions: RECEIVED from someone else and SENT by Enrico
+ * himself go through this SAME composable, reading [ChatMessage.geoUri] either way, no
+ * special-casing — see that field's own doc).
+ *
+ * This does NOT reverse the app's earlier "niente Google Maps/osmdroid-heavy widget inside a chat
+ * bubble" decision (what this doc used to say, half-stated): that was specifically against a
+ * LIVE, interactive map widget — e.g. a real `osmdroid.MapView`, GL-backed and expensive to
+ * instantiate once per bubble inside a scrolling `LazyColumn` — never against OpenStreetMap as a
+ * data source. A static PNG thumbnail is exactly as cheap as any other media bubble's image: same
+ * fetch-bytes → `BitmapFactory` → `ImageBitmap` shape [ImageBubble] already uses, same bounded-LRU
+ * caching (see [StaticMapLoader]), rendered once and never redrawn. A live, pannable/zoomable map
+ * embedded per bubble would still be the thing to avoid, for the identical performance reason as
+ * before — this round changes WHAT counts as "heavy", not the underlying rule.
+ *
+ * Enrico's own words on the data source (verbatim, feature request): "per vedere la mappa usa
+ * pure openstreetmap" — public OpenStreetMap tiles/services, no internal/private map-server
+ * detour, no "outside coverage" limitation (works anywhere in the world, unlike an earlier,
+ * abandoned Italy/France-only internal-server idea).
+ *
+ * A malformed/unparseable [ChatMessage.geoUri] (should never happen for a real `m.location`
+ * event, but never trusted blindly either), a network failure, or a non-image response all fall
+ * back to the ORIGINAL plain icon+text rendering — never a crash, never a blank broken-image box
+ * (see [StaticMapLoader.load]'s own contract). Tapping the bubble in EITHER state opens the
+ * device's Maps app (see [openDeviceMapsApp]). */
 @Composable
-fun LocationBubble(msg: ChatMessage, fg: Color) {
+fun LocationBubble(msg: ChatMessage, fg: Color, staticMaps: StaticMapLoader) {
+    val geoUri = msg.geoUri
+    val coords = remember(geoUri) { geoUri?.let(::parseGeoCoordinates) }
+    val context = LocalContext.current
+    val onTap: () -> Unit = { if (geoUri != null) openDeviceMapsApp(context, geoUri, coords) }
+
+    if (coords == null) {
+        LocationFallbackRow(geoUri, fg, clickable = geoUri != null, onClick = onTap)
+        return
+    }
+    val (lat, lon) = coords
+    val c = BrainTheme.colors
+    var bitmap by remember(geoUri) { mutableStateOf<ImageBitmap?>(null) }
+    var failed by remember(geoUri) { mutableStateOf(false) }
+    LaunchedEffect(geoUri) {
+        bitmap = null
+        failed = false
+        val bytes = staticMaps.load(staticMapUrl(lat, lon))
+        if (bytes == null) {
+            failed = true
+        } else {
+            bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+            if (bitmap == null) failed = true
+        }
+    }
+    if (failed) {
+        LocationFallbackRow(geoUri, fg, clickable = true, onClick = onTap)
+        return
+    }
+    Column(Modifier.width(MEDIA_BUBBLE_WIDTH), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            // Same 14dp inset [ImageBubble] uses for its own thumbnail (DESIGN.md §3) — the map
+            // reads as the same visual family as a photo/PDF preview in the same scrollback.
+            // Aspect fixed to the exact [MAP_WIDTH_PX]:[MAP_HEIGHT_PX] the request asked for, so
+            // `Crop` never has to cut anything — in particular never the provider's own
+            // "© Maptoolkit © OSM" attribution baked into the bottom of the image (OSM's licence
+            // requires that credit to stay visible, see [staticMapUrl]'s own doc).
+            Modifier.fillMaxWidth().aspectRatio(MAP_WIDTH_PX.toFloat() / MAP_HEIGHT_PX)
+                .clip(RoundedCornerShape(14.dp)).background(c.s3)
+                .clickable(onClick = onTap),
+            contentAlignment = Alignment.Center,
+        ) {
+            val current = bitmap
+            if (current != null) {
+                Image(current, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth())
+                // The pin: staticmap.maptoolkit.net's own `markers=` query param is silently
+                // ignored (verified: identical response size with/without it, several syntaxes
+                // tried) — drawn here instead, and trivially always correct, because [staticMapUrl]
+                // always centres the map on this SAME lat/lon. Offset up by half the icon's own
+                // height so the glyph's visual TIP (a `LocationOn` pin narrows to a point at its
+                // bottom) sits on the coordinate, not the icon's bounding-box centre.
+                Icon(
+                    Icons.Rounded.LocationOn, contentDescription = stringResource(R.string.media_location), tint = c.aqua,
+                    modifier = Modifier.size(32.dp).offset(y = (-16).dp),
+                )
+            } else {
+                CircularProgressIndicator(color = c.aqua, modifier = Modifier.size(24.dp))
+            }
+        }
+        LocationFallbackRow(geoUri, fg, clickable = true, onClick = onTap, iconSize = 16.dp, textStyle = BrainType.meta)
+    }
+}
+
+/** The ORIGINAL icon+text rendering (pre-2026-11-11): used as [LocationBubble]'s fallback when no
+ * map thumbnail is shown at all (unparseable/missing [ChatMessage.geoUri], load failure), and
+ * reused underneath a successfully loaded map too (a coordinate caption under the thumbnail, same
+ * as before — just visually secondary there, [BrainType.meta] rather than [BrainType.body]). */
+@Composable
+private fun LocationFallbackRow(
+    geoUri: String?, fg: Color, clickable: Boolean, onClick: () -> Unit,
+    iconSize: Dp = 24.dp, textStyle: TextStyle = BrainType.body,
+) {
     Row(
-        Modifier.width(MEDIA_BUBBLE_WIDTH), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.width(MEDIA_BUBBLE_WIDTH).clickable(enabled = clickable, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = fg)
-        Text(msg.geoUri?.removePrefix("geo:") ?: stringResource(R.string.media_location), style = BrainType.body, color = fg)
+        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
+        Text(geoUri?.removePrefix("geo:") ?: stringResource(R.string.media_location), style = textStyle, color = fg)
+    }
+}
+
+/** Parses lat/lon out of a `geo:` URI (RFC 5870), e.g. `geo:10.12345,20.67890` (invented coordinates, not a real place — privacy-guard: allow) — also tolerates an
+ * optional `;u=NN` accuracy parameter and/or a `?q=...` query this app's own [openDeviceMapsApp]
+ * can append, by cutting at the first `;` or `?`. A 3-component `lat,lon,alt` URI is handled too
+ * (altitude is simply ignored). `null` for anything that does not parse as two valid doubles, or
+ * whose values fall outside a real latitude/longitude range — [LocationBubble] then shows its
+ * plain fallback rather than ever building a nonsense map URL. `internal`, not `private`: unit-
+ * tested directly (this module's convention for anything pure — see [fileKindFor]'s own doc). */
+internal fun parseGeoCoordinates(geoUri: String): Pair<Double, Double>? {
+    val body = geoUri.removePrefix("geo:").substringBefore(';').substringBefore('?')
+    val coords = body.split(',')
+    if (coords.size < 2) return null
+    val lat = coords[0].trim().toDoubleOrNull() ?: return null
+    val lon = coords[1].trim().toDoubleOrNull() ?: return null
+    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+    return lat to lon
+}
+
+/** A static OSM-based map thumbnail URL, centred and sized on [lat]/[lon] — `internal`, not
+ * `private`, for the same reason as [parseGeoCoordinates]. `staticmap.openstreetmap.de` (the
+ * service this feature was first scoped against) is gone — confirmed live, 2026-11-11, via a
+ * real DNS resolver (`NXDOMAIN` against 8.8.8.8, not just a local lookup failure).
+ * `staticmap.maptoolkit.net` is this round's pick instead: also OSM-tile-based (its own image
+ * carries an "© OSM" credit), reachable, free, no API key, returns a plain PNG for a plain `GET` —
+ * the exact shape [StaticMapLoader] already expects. [formatGeoCoordinate] (not raw
+ * `Double.toString`/`"$lat"` interpolation) only matters for a value a human ever formats with the
+ * device locale — [lat]/[lon] here come straight from [parseGeoCoordinates]'s `toDoubleOrNull`,
+ * which is always locale-invariant, but reusing it keeps one formatting convention for every
+ * coordinate this file ever turns into a string, including the ones [openDeviceMapsApp] builds. */
+internal fun staticMapUrl(lat: Double, lon: Double): String {
+    val latStr = formatGeoCoordinate(lat)
+    val lonStr = formatGeoCoordinate(lon)
+    return "https://staticmap.maptoolkit.net/?center=$latStr,$lonStr&zoom=$MAP_ZOOM&size=${MAP_WIDTH_PX}x$MAP_HEIGHT_PX"
+}
+
+private const val MAP_ZOOM = 15
+private const val MAP_WIDTH_PX = 480
+private const val MAP_HEIGHT_PX = 240
+
+/** Opens the device's Maps app for a location message — the ONE thing [LocationBubble] never had
+ * before this round (verified live: no `clickable`/intent anywhere on the old plain icon+text
+ * row). Tries a `geo:` URI WITH a `?q=` query first — plain `geo:lat,lon` opens most map apps
+ * centred on the point but WITHOUT a visible pin, `geo:lat,lon?q=lat,lon` additionally asks for a
+ * marker, same shape a real incoming WhatsApp location's own deep-link already uses (see
+ * `locationMessageContent`'s doc on the `maps.google.com/?q=...` link this mirrors). Never a
+ * crash on a device with no app that resolves `geo:` at all (`ActivityNotFoundException` is real,
+ * not hypothetical, on a stripped-down/no-Play-Services device — same "niente GMS" world this
+ * app's other `ACTION_VIEW` call sites already assume, see [FileOpening]'s own doc): falls back to
+ * the plain OpenStreetMap website, which every device's browser can open. */
+internal fun openDeviceMapsApp(context: Context, geoUri: String, coords: Pair<Double, Double>?) {
+    val primaryUri = if (coords != null) {
+        val (lat, lon) = coords
+        val latStr = formatGeoCoordinate(lat)
+        val lonStr = formatGeoCoordinate(lon)
+        "geo:$latStr,$lonStr?q=$latStr,$lonStr"
+    } else {
+        geoUri
+    }
+    val openedPrimary = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(primaryUri))) }.isSuccess
+    if (!openedPrimary && coords != null) {
+        val (lat, lon) = coords
+        val latStr = formatGeoCoordinate(lat)
+        val lonStr = formatGeoCoordinate(lon)
+        val webUrl = "https://www.openstreetmap.org/?mlat=$latStr&mlon=$lonStr#map=16/$latStr/$lonStr"
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webUrl))) }
     }
 }
 
