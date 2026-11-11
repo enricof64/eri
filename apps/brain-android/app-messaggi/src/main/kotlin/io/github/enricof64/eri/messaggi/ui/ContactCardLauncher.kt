@@ -16,13 +16,22 @@ import io.github.enricof64.eri.messaggi.R
  * `ACTION_VIEW` on [ContactsContract.Contacts.getLookupUri]. [phoneCandidate] can be `null`
  * (nothing phone-shaped was found for this room's other party — see
  * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.otherPartyPhoneCandidate]'s doc,
- * increasingly common for a WhatsApp contact hidden behind a LID) — a no-op, same as a number
- * that genuinely matches no contact. No permission prompt of its own: a missing READ_CONTACTS
- * grant is treated exactly like "no match".
+ * increasingly common for a WhatsApp contact hidden behind a LID).
+ *
+ * Bug fix (real-device report: "clicco sul nome e non apre nessun contatto" — the LID case used
+ * to be a silent no-op, indistinguishable from a broken tap): both the LID case and a missing
+ * READ_CONTACTS grant now surface a [Toast] instead of doing nothing, same as the existing
+ * "no matching contact" case below — tapping the title must always give SOME feedback.
  */
 fun openNativeContactCard(context: Context, phoneCandidate: String?) {
-    if (phoneCandidate == null) return
-    if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
+    if (phoneCandidate == null) {
+        Toast.makeText(context, context.getString(R.string.contact_hidden_by_whatsapp), Toast.LENGTH_SHORT).show()
+        return
+    }
+    if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+        Toast.makeText(context, context.getString(R.string.contact_not_found), Toast.LENGTH_SHORT).show()
+        return
+    }
     runCatching {
         val lookupUri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(phoneCandidate))
         val match = context.contentResolver.query(

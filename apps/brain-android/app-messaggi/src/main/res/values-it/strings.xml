@@ -97,6 +97,7 @@
     <string name="cancel">Annulla</string>
     <string name="chat_pinned">In cima</string>
     <string name="contact_not_found">Nessun contatto corrispondente</string>
+    <string name="contact_hidden_by_whatsapp">WhatsApp non condivide il numero di questo contatto</string>
     <string name="editing_message">Modifica messaggio</string>
     <string name="composer_to_label">A</string>
     <string name="composer_with_label">Con:</string>

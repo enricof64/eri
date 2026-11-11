@@ -658,14 +658,17 @@ private fun ConversationHost(
             // P3 feedback point 3 (1:1) / feature request (group, see [isGroup] above and
             // [showParticipants]'s own doc): a GROUP title always opens "Partecipanti" — there is
             // always something to list there even if every member turns out phone-less, unlike the
-            // 1:1 case right below. A 1:1 title opens the contact's native Android contact card —
-            // `null` (not tappable at all) whenever RoomAccumulator found nothing phone-shaped for
-            // the other party (common for a WhatsApp contact hidden behind a LID); openNativeContactCard
-            // itself also just does nothing if the number matches no contact, never a crash.
+            // 1:1 case right below. A 1:1 title ALWAYS opens, too — unconditionally, not gated on
+            // `contactPhoneCandidate != null` — because a `null` candidate (common for a WhatsApp
+            // contact hidden behind a LID) used to make the title silently untappable, which read
+            // as a dead/broken tap (real-device report: "clicco sul nome e non apre nessun
+            // contatto"). [openNativeContactCard] itself now surfaces a toast for that exact case
+            // (and for "no matching contact"/missing permission) instead of doing nothing — see
+            // its own doc.
             onTitleClick = if (isGroup) {
                 { showParticipants = true }
             } else {
-                room.contactPhoneCandidate?.let { number -> { openNativeContactCard(context, number) } }
+                { openNativeContactCard(context, room.contactPhoneCandidate) }
             },
             avatarMxc = room.avatarMxc,
             contactPhoneCandidate = room.contactPhoneCandidate,
