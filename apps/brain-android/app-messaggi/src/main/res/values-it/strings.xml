@@ -154,4 +154,22 @@
     <string name="media_gallery_empty_links">Nessun link condiviso.</string>
     <string name="media_gallery_empty_documents">Nessun documento PDF condiviso.</string>
     <string name="media_gallery_open_link_failed">Impossibile aprire questo link.</string>
+    <!-- DESIGN.md §3, menu dell'orb in testata: "Riassumi" / "Chiedi a ERI" / "Bozza di risposta"
+         sugli endpoint `/v1/messaging/chat-*` di brain-assist. -->
+    <string name="chat_assist_cd">ERI su questa chat</string>
+    <string name="chat_assist_summarize">Riassumi</string>
+    <string name="chat_assist_ask">Chiedi a ERI</string>
+    <string name="chat_assist_draft">Bozza di risposta</string>
+    <string name="chat_assist_ask_title">Chiedi a ERI</string>
+    <string name="chat_assist_draft_title">Bozza di risposta</string>
+    <string name="chat_assist_question_label">La tua domanda</string>
+    <string name="chat_assist_instruction_label">Istruzione (opzionale) — es. \"più breve\", \"di\' che non posso venire\"</string>
+    <string name="chat_assist_ask_button">Chiedi</string>
+    <string name="chat_assist_draft_button">Genera bozza</string>
+    <string name="chat_assist_use_draft">Usa questa bozza</string>
+    <!-- Niente spinner nudo apposta — un vero turno con strumenti misura ~57s (doc di
+         brain-assist), e uno spinner da solo per tutto quel tempo sembra bloccato. -->
+    <string name="chat_assist_thinking">ERI sta pensando… può volerci circa un minuto.</string>
+    <string name="chat_assist_empty">ERI non ha una risposta questa volta.</string>
+    <string name="chat_assist_failed">Qualcosa non ha funzionato. Riprova.</string>
 </resources>

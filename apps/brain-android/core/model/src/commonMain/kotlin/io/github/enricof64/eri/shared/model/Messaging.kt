@@ -29,3 +29,51 @@ data class PendingReply(
     @SerialName("hours_since") val hoursSince: Double = 0.0,
     val gloss: String = "",
 )
+
+// ── chat assist panel: Riassunto / Chiedi a ERI / Bozza di risposta ─────────
+// `POST /v1/messaging/chat-summary|chat-ask|chat-draft-reply` (`brain-assist/assist/messaging.py`'s
+// `ChatMessageIn`/`ChatContextBody` family) — the open conversation's own recent messages,
+// uploaded by the app (the bot never resolves a Matrix room itself, same reasoning as every other
+// messaging-AI endpoint in this file). `sender` is required (`min_length=1` server-side) even on
+// a `fromMe=true` row, which the server ignores in favour of a literal "Me" label either way — see
+// [io.github.enricof64.eri.messaggi.ui.buildChatAssistMessages] for the one call site that builds
+// this list.
+
+/** One message row, as `ChatMessageIn` on the server expects it. [fromMe] carries
+ * `@SerialName("from_me")` deliberately (no project-wide snake_case naming strategy is configured
+ * — see [PendingReply]'s own explicit annotations above): an un-annotated `fromMe` would silently
+ * decode as an unknown field server-side and leave every row looking like it came from someone
+ * else, with no error to surface that mistake. */
+@Serializable
+data class ChatAssistMessage(
+    val sender: String,
+    val body: String = "",
+    @SerialName("from_me") val fromMe: Boolean = false,
+)
+
+/** `POST /v1/messaging/chat-summary` body ("Riassunto"). */
+@Serializable
+data class ChatSummaryRequest(val messages: List<ChatAssistMessage>)
+
+/** Same truncated-text-fallback-on-LLM-failure contract as [MessageSummaryResponse]. */
+@Serializable
+data class ChatSummaryResponse(val summary: String = "")
+
+/** `POST /v1/messaging/chat-ask` body ("Chiedi a ERI"): a free-form [question] about the open
+ * conversation, answered by a real read-only tool-using turn — expect ~57s of real latency
+ * (`messaging.py`'s own doc), not a quick LLM call like [ChatSummaryRequest]'s. */
+@Serializable
+data class ChatAskRequest(val messages: List<ChatAssistMessage>, val question: String)
+
+@Serializable
+data class ChatAskResponse(val answer: String = "")
+
+/** `POST /v1/messaging/chat-draft-reply` body ("Bozza di risposta"): [instruction] is optional
+ * free-text steering ("più breve", "dì che non posso venire"). Same ~57s latency as
+ * [ChatAskRequest] — also a real tool-using turn, just prompted to draft text instead of answer a
+ * question. */
+@Serializable
+data class ChatDraftReplyRequest(val messages: List<ChatAssistMessage>, val instruction: String? = null)
+
+@Serializable
+data class ChatDraftReplyResponse(val draft: String = "")

@@ -610,6 +610,9 @@ private fun ConversationHost(
     // Roadmap item 5 (on-demand transcription + summary) — see ConversationViewModel.messageAi's
     // own doc.
     val messageAi by vm.messageAi.collectAsStateWithLifecycle()
+    // DESIGN.md §3 header orb menu (Riassunto/Chiedi a ERI/Bozza di risposta) — see
+    // ConversationViewModel.chatAssist's own doc.
+    val chatAssist by vm.chatAssist.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Restyle stage 3, DESIGN.md §3 "ERI summary": captured ONCE, BEFORE `viewModel()` above's
     // own `init { markRead(...) }` zeroes [ChatRoom.unreadCount] for real — see ConversationScreen's
@@ -722,6 +725,11 @@ private fun ConversationHost(
             onTranscribe = vm::transcribe,
             onSummarizeVoice = vm::summarizeVoiceNote,
             onSummarizeText = vm::summarizeText,
+            chatAssist = chatAssist,
+            onSummarizeChat = vm::summarizeChat,
+            onAskEri = vm::askEri,
+            onDraftReply = vm::draftReply,
+            onResetChatAssist = vm::resetChatAssist,
         )
         if (showInfoChat) {
             InfoChatScreen(

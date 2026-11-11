@@ -158,4 +158,22 @@
     <string name="media_gallery_empty_links">No links shared yet.</string>
     <string name="media_gallery_empty_documents">No PDF documents shared yet.</string>
     <string name="media_gallery_open_link_failed">Couldn\'t open this link.</string>
+    <!-- DESIGN.md §3 header orb menu: "Riassumi" / "Chiedi a ERI" / "Bozza di risposta" over
+         brain-assist's `/v1/messaging/chat-*` endpoints. -->
+    <string name="chat_assist_cd">ERI on this chat</string>
+    <string name="chat_assist_summarize">Summarize</string>
+    <string name="chat_assist_ask">Ask ERI</string>
+    <string name="chat_assist_draft">Draft a reply</string>
+    <string name="chat_assist_ask_title">Ask ERI</string>
+    <string name="chat_assist_draft_title">Draft a reply</string>
+    <string name="chat_assist_question_label">Your question</string>
+    <string name="chat_assist_instruction_label">Instruction (optional) — e.g. \"shorter\", \"say I can\'t make it\"</string>
+    <string name="chat_assist_ask_button">Ask</string>
+    <string name="chat_assist_draft_button">Draft</string>
+    <string name="chat_assist_use_draft">Use this draft</string>
+    <!-- Not a bare spinner on purpose — a real tool-using turn measures ~57s (brain-assist's own
+         doc), and a spinner alone at that length reads as stuck. -->
+    <string name="chat_assist_thinking">ERI is thinking… this can take about a minute.</string>
+    <string name="chat_assist_empty">ERI has no answer this time.</string>
+    <string name="chat_assist_failed">Something went wrong. Try again.</string>
 </resources>

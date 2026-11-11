@@ -29,9 +29,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -50,12 +52,15 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -289,7 +294,8 @@ fun ConversationScreen(
     headerSubtitle: String? = null,
     /** DESIGN.md §3: a call button next to the header orb. ERI Messaggi has no calling feature of
      * its own (it is a messaging bridge, not a dialer — `app-phone` is the calling app in this
-     * family) — wired as a no-op/TODO this round, same pattern as [onEriSummaryTap]. */
+     * family) — stays a no-op/TODO (unlike the orb right next to it, which this round wires for
+     * real — see [chatAssist]'s own doc). */
     onCallClick: () -> Unit = {},
     /** DESIGN.md §4 restyle stage 5, Fold chat pane header only: the second outlined button
      * ("video" — same no-calling-feature honesty as [onCallClick], same no-op treatment). Unused
@@ -299,9 +305,21 @@ fun ConversationScreen(
      * overflow menu) — no-op, same reasoning as [onCallClick]/[onVideoClick]. Unused on the phone
      * header. */
     onMenuClick: () -> Unit = {},
-    /** DESIGN.md §3: the header orb — "ERI on this chat". No-op/TODO this round, same pattern as
-     * [ChatListScreen]'s own header orb. */
-    onEriSummaryTap: () -> Unit = {},
+    /** DESIGN.md §3's header orb — "ERI on this chat" — now a real action sheet ("Riassumi" /
+     * "Chiedi a ERI" / "Bozza di risposta", DESIGN.md's own "Call button, then orb 32" line) over
+     * `brain-assist`'s `/v1/messaging/chat-*` endpoints, no longer the no-op/TODO this screen's
+     * earlier doc described. [chatAssist] is [ConversationViewModel.chatAssist] — the ONE
+     * in-flight/last action's state (see that property's own doc on why a single slot, not a
+     * per-message map like [messageAi]). Defaulted to [ChatAssistState.Idle]/no-op lambdas so
+     * [PendingComposeHost]'s "no room yet" screen (an empty [messages] list the server would 422
+     * on — see [ConversationViewModel.summarizeChat]'s own guard) and every `@Preview` below keep
+     * compiling unchanged; the ViewModel itself also silently no-ops on an empty conversation, so
+     * tapping the menu there is inert rather than confusing. */
+    chatAssist: ChatAssistState = ChatAssistState.Idle,
+    onSummarizeChat: () -> Unit = {},
+    onAskEri: (String) -> Unit = {},
+    onDraftReply: (String?) -> Unit = {},
+    onResetChatAssist: () -> Unit = {},
     // ── restyle stage 3 composer "INVIA CON" row (DESIGN.md §3) ──
     /** The room's own account chip label (e.g. "WA FR", "SMS/RCS") — `null` hides the whole row.
      * A Matrix room already fixes which bridge/account a message goes through (see
@@ -397,6 +415,12 @@ fun ConversationScreen(
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    // Which of the header orb's three actions is currently showing its own card/dialog (DESIGN.md
+    // §3's "Call button, then orb 32" — see [ChatHeader]'s own doc). `null` = the menu itself is
+    // closed/nothing is showing. Local to this screen, not hoisted to the ViewModel: it is pure
+    // navigation state (which UI surface is open), not data — [chatAssist] (the ViewModel's own
+    // state) is what actually drives each surface's content.
+    var assistAction by remember { mutableStateOf<ChatAssistAction?>(null) }
     // "@" mention support (feature request): every [RoomMention] the composer's autocomplete has
     // actually inserted into [draft] so far, keyed by nothing more than this list — a plain
     // `remember`, not `rememberSaveable`, same precedent [editingMessage] right above already
@@ -497,10 +521,24 @@ fun ConversationScreen(
             ChatHeader(
                 title = title, subtitle = headerSubtitle, avatarMxc = avatarMxc, contactPhoneCandidate = contactPhoneCandidate,
                 avatars = avatars, badge = headerBadge, onBack = onBack, onTitleClick = onTitleClick,
-                onCallClick = onCallClick, onEriSummaryTap = onEriSummaryTap,
+                onCallClick = onCallClick,
+                // Guarded on a non-empty [messages] here, not only inside the ViewModel's own
+                // methods: [PendingComposeHost]'s "no room yet" screen reuses this same composable
+                // with nothing loaded yet (see [chatAssist]'s own doc) — the menu tap should be
+                // inert there, never open an action sheet whose only possible outcome is a 422.
+                onAssistSummarize = { if (messages.isNotEmpty()) { assistAction = ChatAssistAction.SUMMARY; onSummarizeChat() } },
+                // Ask/Draft need an input field before anything is called — [onResetChatAssist]
+                // first, so re-opening either one never starts by flashing the OTHER action's
+                // stale result/loading state (see [ConversationViewModel.resetChatAssist]'s doc).
+                onAssistAskEri = { if (messages.isNotEmpty()) { onResetChatAssist(); assistAction = ChatAssistAction.ASK } },
+                onAssistDraftReply = { if (messages.isNotEmpty()) { onResetChatAssist(); assistAction = ChatAssistAction.DRAFT } },
                 onMediaGalleryClick = { showMediaGallery = true },
             )
         }
+        // System back closes the assist panel first, rather than leaving the whole chat — same
+        // "back dismisses the topmost thing" rule [MessaggiApp]'s own `BackHandler`s for
+        // Info-chat/Partecipanti already follow.
+        BackHandler(enabled = assistAction != null) { assistAction = null; onResetChatAssist() }
         if (banner != null) {
             Text(
                 banner, color = c.t3, style = BrainType.meta,
@@ -512,9 +550,61 @@ fun ConversationScreen(
         // snapshot and/or a bare character-count heuristic over recent history — including
         // already-read messages — with no indication of which message it was even about, and a
         // tap action that did nothing (no real summary exists yet). Intentionally disabled
-        // pending the real brain-assist-backed summary (see this PR's own description, items
-        // 4/5/7 of the project roadmap): [ChatEriSummaryCard] itself is left defined below, not
-        // deleted, for whichever future PR wires it to that backend.
+        // pending the real brain-assist-backed summary: [ChatEriSummaryCard] itself is left
+        // defined below, not deleted, in case a future round wants that exact heuristic card back.
+        //
+        // This round wires the REAL thing instead, in the same slot: the header orb's menu now
+        // calls `POST /v1/messaging/chat-summary|chat-ask|chat-draft-reply` for real (see
+        // [ChatHeader]'s own doc) and shows its state here, INLINE — never a modal [Dialog]: the
+        // task's own explicit requirement is that ERI thinking (~57s for Ask/Draft) must not block
+        // the rest of the screen, so [ChatAssistSummaryCard]/[ChatAssistPanel] are plain cards in
+        // the normal layout flow, same lilac visual language as [ChatEriSummaryCard]/
+        // [ReplyWithEriCard] — the list below keeps scrolling and the composer keeps typing while
+        // either is showing.
+        if (assistAction == ChatAssistAction.SUMMARY) {
+            ChatAssistSummaryCard(
+                chatAssist, onDismiss = { assistAction = null; onResetChatAssist() },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        if (assistAction == ChatAssistAction.ASK) {
+            ChatAssistPanel(
+                title = stringResource(R.string.chat_assist_ask_title),
+                inputLabel = stringResource(R.string.chat_assist_question_label),
+                submitLabel = stringResource(R.string.chat_assist_ask_button),
+                inputRequired = true,
+                state = chatAssist,
+                onSubmit = onAskEri,
+                onDismiss = { assistAction = null; onResetChatAssist() },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        // "Bozza di risposta": [instruction] is OPTIONAL steering text, and a successful draft
+        // shows an explicit "Usa questa bozza" action — see [onResultAction]'s own doc on why this
+        // never auto-fills the composer. `editingMessage`/`selectedMentions` are cleared the same
+        // way tapping a plain composer row already does (this screen's own `MessageBubble`
+        // `onStartEdit` callback above): loading a fresh draft while mid-edit of an old message
+        // would otherwise leave an ambiguous "what does Send do now" state.
+        if (assistAction == ChatAssistAction.DRAFT) {
+            ChatAssistPanel(
+                title = stringResource(R.string.chat_assist_draft_title),
+                inputLabel = stringResource(R.string.chat_assist_instruction_label),
+                submitLabel = stringResource(R.string.chat_assist_draft_button),
+                inputRequired = false,
+                state = chatAssist,
+                onSubmit = { instruction -> onDraftReply(instruction.ifBlank { null }) },
+                onDismiss = { assistAction = null; onResetChatAssist() },
+                resultActionLabel = stringResource(R.string.chat_assist_use_draft),
+                onResultAction = { text ->
+                    editingMessage = null
+                    selectedMentions = emptyList()
+                    draft = text
+                    assistAction = null
+                    onResetChatAssist()
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             // DESIGN.md §3 "Bubbles: max width 80%", DESIGN.md §4 (restyle stage 5) "max width
@@ -1082,7 +1172,10 @@ private fun tooLargeMessage(template: String, maxBytes: Long): String {
 }
 
 /** DESIGN.md §3 "Header": back, 38dp avatar+badge, name 16sp/600 with the mono subtitle under it,
- * a call button (no-op, see [ConversationScreen]'s own doc), then the 32dp ERI orb. */
+ * a call button, then the 32dp ERI orb — now a real menu ("Riassumi" / "Chiedi a ERI" / "Bozza di
+ * risposta"), same anchored-[DropdownMenu]-on-its-own-button pattern this screen's own "+"
+ * attachment menu and [ChatListScreen]'s [MuteDurationMenu] already use, not a new bottom sheet
+ * invented for this one spot. */
 @Composable
 private fun ChatHeader(
     title: String,
@@ -1094,7 +1187,9 @@ private fun ChatHeader(
     onBack: () -> Unit,
     onTitleClick: (() -> Unit)?,
     onCallClick: () -> Unit,
-    onEriSummaryTap: () -> Unit,
+    onAssistSummarize: () -> Unit,
+    onAssistAskEri: () -> Unit,
+    onAssistDraftReply: () -> Unit,
     /** Feature request ("Media, link e documenti" per-chat gallery) — this header had no
      * overflow/menu affordance of its own before this round (unlike [FoldChatHeader]'s
      * [onMenuClick], which this round repurposes instead), so a new dedicated icon button is the
@@ -1103,7 +1198,12 @@ private fun ChatHeader(
     onMediaGalleryClick: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
-    val eriSummaryCd = stringResource(R.string.eri_summary_cd)
+    // A dedicated key, not the shared [R.string.eri_summary_cd] ("ERI summary" — also used by
+    // [ChatListScreen]'s own single-purpose summary orb and [CategoryPanel]'s): this orb is now a
+    // three-action menu, not a summary shortcut, so "ERI summary" alone would mislabel it for
+    // accessibility.
+    val chatAssistCd = stringResource(R.string.chat_assist_cd)
+    var assistMenuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1135,11 +1235,27 @@ private fun ChatHeader(
         IconButton(onClick = onCallClick) {
             Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call_cd), tint = c.t1)
         }
-        Box(
-            Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onEriSummaryTap)
-                .semantics { contentDescription = eriSummaryCd },
-            contentAlignment = Alignment.Center,
-        ) { EriOrb(size = 32.dp, style = OrbStyle.TopBar) }
+        Box {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { assistMenuOpen = true })
+                    .semantics { contentDescription = chatAssistCd },
+                contentAlignment = Alignment.Center,
+            ) { EriOrb(size = 32.dp, style = OrbStyle.TopBar) }
+            DropdownMenu(expanded = assistMenuOpen, onDismissRequest = { assistMenuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_assist_summarize)) },
+                    onClick = { assistMenuOpen = false; onAssistSummarize() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_assist_ask)) },
+                    onClick = { assistMenuOpen = false; onAssistAskEri() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.chat_assist_draft)) },
+                    onClick = { assistMenuOpen = false; onAssistDraftReply() },
+                )
+            }
+        }
     }
 }
 
@@ -1252,6 +1368,154 @@ private fun ChatEriSummaryCard(unreadCount: Int, onClick: () -> Unit, modifier: 
     ) {
         EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
         Text(text, style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+/** The header orb's menu (see [ChatHeader]'s own doc): which of the three `/v1/messaging/chat-*`
+ * actions is currently showing its own card/dialog. `null` (not part of this enum) means the
+ * menu itself is closed — see [ConversationScreen]'s own `assistAction` doc. */
+private enum class ChatAssistAction { SUMMARY, ASK, DRAFT }
+
+/** "Riassumi"'s own inline card, in the exact slot [ChatEriSummaryCard] used to occupy — same
+ * lilac visual language (lilac 8% over `s1`, lilac 22% border, [EriOrb] + one line of text,
+ * DESIGN.md §3 "ERI summary"), but driven by a REAL [ChatAssistState] instead of a frozen count.
+ * Capped height + scroll ([heightIn]/[verticalScroll]): a real tool/LLM answer can run to a full
+ * paragraph, and this card must never push the message list off screen to make room for it. */
+@Composable
+private fun ChatAssistSummaryCard(state: ChatAssistState, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    val isFailed = state is ChatAssistState.Failed
+    Row(
+        modifier.clip(shape)
+            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
+            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = state is ChatAssistState.Loading)
+        val text = when (state) {
+            // "Riassumi" is the fast, tool-less path (same shape as `/summarize`, `messaging.py`'s
+            // own doc) — [R.string.summarizing_chip]'s existing "Riassunto…" copy fits it, not
+            // [R.string.chat_assist_thinking]'s "can take about a minute" ([ChatAssistPanel]'s own
+            // Ask/Draft loading copy, which both run a real ~57s tool-using turn instead).
+            ChatAssistState.Loading -> stringResource(R.string.summarizing_chip)
+            is ChatAssistState.Done -> state.text.ifBlank { stringResource(R.string.chat_assist_empty) }
+            is ChatAssistState.Failed -> chatAssistErrorText(state.code)
+            ChatAssistState.Idle -> ""
+        }
+        // A real tool/LLM answer can run to a full paragraph — capped + scrollable so this card
+        // never pushes the message list below it off screen (same reasoning [ChatAssistDialog]'s
+        // own `Done` branch documents for its own result text).
+        Text(
+            text, style = BrainType.bodySmall, color = if (isFailed) c.rose else c.t1,
+            modifier = Modifier.weight(1f).heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+        )
+        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
+        }
+    }
+}
+
+/** `no_profile`/`no_token` (ERI linking is optional in this app, SPEC §0) get the SAME clearer
+ * hint [AiChip] already uses for the identical reason, not a generic failure string — every other
+ * code (network/HTTP/LLM) is a true error. */
+@Composable
+private fun chatAssistErrorText(code: String): String = when (code) {
+    "no_profile", "no_token" -> stringResource(R.string.ai_feature_needs_eri_profile)
+    else -> stringResource(R.string.chat_assist_failed)
+}
+
+/** Shared by "Chiedi a ERI" and "Bozza di risposta" (DESIGN.md §3's header orb menu): an INLINE
+ * card in the normal layout flow — same lilac visual language as [ChatAssistSummaryCard] — never
+ * a modal [Dialog]. The task's own explicit requirement is that waiting for ERI (~57s for either
+ * of these two, `messaging.py`'s own doc) must not block the rest of the chat screen: a `Dialog`
+ * is a separate window that eats every touch outside it, so the ONLY way back to the chat while
+ * loading would be dismissing it — which would also abandon the question/draft just submitted.
+ * Rendered where [ChatEriSummaryCard] used to live (see [ConversationScreen]'s own call site),
+ * the list below keeps scrolling and the composer keeps working while this is showing.
+ *
+ * [state] is [ConversationViewModel.chatAssist] — [Idle]/[Failed] show the input field + submit
+ * button (a failure never locks the user out of retrying from the SAME card), [Loading] shows
+ * "ERI sta pensando…" instead of a bare spinner (the task's own explicit ask: not "a spinner that
+ * looks stuck"), [Done] shows the result text and, if [resultActionLabel] is non-null (draft
+ * only — [chat-ask] has nothing to "use"), the explicit action button that loads it elsewhere. */
+@Composable
+private fun ChatAssistPanel(
+    title: String,
+    inputLabel: String,
+    submitLabel: String,
+    inputRequired: Boolean,
+    state: ChatAssistState,
+    onSubmit: (String) -> Unit,
+    onDismiss: () -> Unit,
+    resultActionLabel: String? = null,
+    onResultAction: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(Radii.tile)
+    var input by rememberSaveable { mutableStateOf("") }
+    Column(
+        modifier.clip(shape)
+            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
+            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = state is ChatAssistState.Loading)
+            Text(
+                title, style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
+            }
+        }
+        Spacer(Modifier.size(10.dp))
+        when (state) {
+            ChatAssistState.Loading -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, color = c.lilac, modifier = Modifier.size(16.dp))
+                    Text(stringResource(R.string.chat_assist_thinking), style = BrainType.bodySmall, color = c.t2)
+                }
+            }
+            is ChatAssistState.Done -> {
+                Text(
+                    state.text.ifBlank { stringResource(R.string.chat_assist_empty) },
+                    style = BrainType.bodySmall, color = c.t1,
+                    modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
+                )
+                if (resultActionLabel != null && state.text.isNotBlank()) {
+                    Spacer(Modifier.size(12.dp))
+                    Button(onClick = { onResultAction(state.text) }, modifier = Modifier.align(Alignment.End)) {
+                        Text(resultActionLabel)
+                    }
+                }
+            }
+            else -> {
+                // Idle (first open) or Failed (retry without leaving this card) both show the
+                // same input + submit — a failure's error text on top of it, never instead of it.
+                if (state is ChatAssistState.Failed) {
+                    Text(
+                        chatAssistErrorText(state.code), style = BrainType.bodySmall, color = c.rose,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                }
+                OutlinedTextField(
+                    value = input, onValueChange = { input = it },
+                    label = { Text(inputLabel) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.size(12.dp))
+                Button(
+                    onClick = { onSubmit(input.trim()) },
+                    enabled = inputRequired.not() || input.isNotBlank(),
+                    modifier = Modifier.align(Alignment.End),
+                ) { Text(submitLabel) }
+            }
+        }
     }
 }
 

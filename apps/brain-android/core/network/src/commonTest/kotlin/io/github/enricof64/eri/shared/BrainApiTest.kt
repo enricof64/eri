@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.model.AssistRequest
+import io.github.enricof64.eri.shared.model.ChatAssistMessage
 import io.github.enricof64.eri.shared.model.TaskUpdate
 import io.github.enricof64.eri.shared.net.BrainApi
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -188,5 +189,48 @@ class BrainApiTest {
         val e = assertFailsWith<BrainApiException> { a.pendingReplies() }
         assertEquals("messaging.matrix_not_configured", e.code)
         assertEquals(503, e.status)
+    }
+
+    // ── chat assist panel (Riassunto / Chiedi a ERI / Bozza di risposta) ─────
+
+    @Test fun chatSummaryPostsMessagesIncludingFromMe() = runTest {
+        val a = api { respond("""{"summary":"Si vedono stasera alle 20."}""", headers = json) }
+        val summary = a.chatSummary(
+            listOf(ChatAssistMessage(sender = "Me", body = "ci vediamo stasera?", fromMe = true), ChatAssistMessage(sender = "Marco", body = "sì, alle 20")),
+        )
+        assertEquals("Si vedono stasera alle 20.", summary)
+        val r = seen.single()
+        assertEquals(HttpMethod.Post, r.method)
+        assertEquals("/v1/messaging/chat-summary", r.url.encodedPath)
+        val body = r.body.toByteArray().decodeToString()
+        // `from_me`, not `fromMe` — no project-wide snake_case strategy (Messaging.kt's own doc):
+        // an un-annotated field would silently vanish from the wire instead of failing loudly.
+        assertTrue("\"from_me\":true" in body, body)
+        assertTrue("\"sender\":\"Marco\"" in body, body)
+    }
+
+    @Test fun chatAskPostsQuestionAndParsesAnswer() = runTest {
+        val a = api { respond("""{"answer":"Sì, sei libero."}""", headers = json) }
+        val answer = a.chatAsk(listOf(ChatAssistMessage(sender = "Marco", body = "sei libero domani?")), "sono libero domani sera?")
+        assertEquals("Sì, sei libero.", answer)
+        val r = seen.single()
+        assertEquals("/v1/messaging/chat-ask", r.url.encodedPath)
+        assertTrue(r.body.toByteArray().decodeToString().contains("sono libero domani sera?"))
+    }
+
+    @Test fun chatDraftReplySendsOptionalInstructionAndParsesDraft() = runTest {
+        val a = api { respond("""{"draft":"Ciao, oggi non posso venire."}""", headers = json) }
+        val draft = a.chatDraftReply(listOf(ChatAssistMessage(sender = "Marco", body = "vieni stasera?")), "dì che non posso venire")
+        assertEquals("Ciao, oggi non posso venire.", draft)
+        val r = seen.single()
+        assertEquals("/v1/messaging/chat-draft-reply", r.url.encodedPath)
+        assertTrue(r.body.toByteArray().decodeToString().contains("dì che non posso venire"))
+    }
+
+    @Test fun chatAssistFailuresSurfaceTheirCode() = runTest {
+        val a = api { respond("""{"error":{"code":"http_500","message":"turn failed"}}""", HttpStatusCode.InternalServerError, json) }
+        val e = assertFailsWith<BrainApiException> { a.chatAsk(listOf(ChatAssistMessage(sender = "Marco")), "?") }
+        assertEquals("http_500", e.code)
+        assertEquals(500, e.status)
     }
 }

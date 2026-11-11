@@ -2,9 +2,11 @@ package io.github.enricof64.eri.messaggi
 
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.RoomMention
+import io.github.enricof64.eri.messaggi.ui.CHAT_ASSIST_MAX_MESSAGES
 import io.github.enricof64.eri.messaggi.ui.PickedMedia
 import io.github.enricof64.eri.messaggi.ui.StagedAttachment
 import io.github.enricof64.eri.messaggi.ui.activeMentions
+import io.github.enricof64.eri.messaggi.ui.buildChatAssistMessages
 import io.github.enricof64.eri.messaggi.ui.canSendComposer
 import io.github.enricof64.eri.messaggi.ui.isGroupConversation
 import io.github.enricof64.eri.messaggi.ui.normalizedAmplitude
@@ -179,5 +181,69 @@ class ConversationScreenTest {
         // doc: normal speech should not barely move the dot).
         val half = normalizedAmplitude(16_384)
         assertTrue(half > 0.6f)
+    }
+
+    // ── [buildChatAssistMessages] (chat assist panel: Riassunto/Chiedi a ERI/Bozza di risposta) ──
+
+    private fun chatMsg(sender: String, senderName: String, body: String, mine: Boolean, msgtype: String = "m.text", isVoice: Boolean = false) =
+        ChatMessage(
+            eventId = "\$$sender-$body".take(40), roomId = "!room:example.org", sender = sender, senderName = senderName,
+            body = body, timestampMillis = 0L, mine = mine, msgtype = msgtype, mediaIsVoice = isVoice,
+        )
+
+    @Test fun aFromMeRowIsAlwaysSentAsMeRegardlessOfItsOwnSenderName() {
+        // The server's `ChatMessageIn.sender` is `min_length=1` and ignores it for a `from_me`
+        // row anyway (`messaging.py`'s own `_render_transcript`): a blank/omitted sender there
+        // would 422 the whole call for no benefit, so this always sends a real, non-blank value.
+        val row = buildChatAssistMessages(listOf(chatMsg("@enrico:example.org", "", "ci vediamo stasera?", mine = true))).single()
+        assertEquals("Me", row.sender)
+        assertTrue(row.fromMe)
+    }
+
+    @Test fun aBlankSenderNameFromSomeoneElseFallsBackToAPlaceholderNeverBlank() {
+        val row = buildChatAssistMessages(listOf(chatMsg("@lid-ghost:example.org", "", "ciao", mine = false))).single()
+        assertEquals("?", row.sender)
+        assertFalse(row.fromMe)
+    }
+
+    @Test fun aRealSenderNameIsPassedThroughUnchanged() {
+        val row = buildChatAssistMessages(listOf(chatMsg("@marco:example.org", "Marco Neri", "ci vediamo stasera", mine = false))).single()
+        assertEquals("Marco Neri", row.sender)
+        assertEquals("ci vediamo stasera", row.body)
+    }
+
+    @Test fun nonTextMessagesBecomeAShortPlaceholderNeverARawFilenameOrBlankBody() {
+        val photo = chatMsg("@marco:example.org", "Marco", body = "image.jpg", mine = false, msgtype = "m.image")
+        val voice = chatMsg("@marco:example.org", "Marco", body = "", mine = false, msgtype = "m.audio", isVoice = true)
+        val audio = chatMsg("@marco:example.org", "Marco", body = "", mine = false, msgtype = "m.audio", isVoice = false)
+        val rows = buildChatAssistMessages(listOf(photo, voice, audio))
+        assertEquals("[photo]", rows[0].body)
+        assertEquals("[voice note]", rows[1].body)
+        assertEquals("[audio]", rows[2].body)
+    }
+
+    @Test fun onlyTheMostRecentWindowIsSent() {
+        // 35 messages, window of 10: the oldest 25 must be dropped, never the newest ones — the
+        // opposite truncation direction from a plain `_clip` (see `messaging.py`'s own
+        // `_render_transcript` doc, mirrored client-side here).
+        val messages = (1..35).map { chatMsg("@marco:example.org", "Marco", body = "msg$it", mine = false) }
+        val rows = buildChatAssistMessages(messages, maxMessages = 10)
+        assertEquals(10, rows.size)
+        assertEquals("msg26", rows.first().body)
+        assertEquals("msg35", rows.last().body)
+    }
+
+    @Test fun defaultWindowMatchesTheServersOwnCap() {
+        assertEquals(30, CHAT_ASSIST_MAX_MESSAGES)
+    }
+
+    @Test fun aVeryLongBodyIsClippedNotSentRawAndNot422ed() {
+        val huge = "x".repeat(10_000)
+        val row = buildChatAssistMessages(listOf(chatMsg("@marco:example.org", "Marco", huge, mine = false))).single()
+        assertTrue(row.body.length <= 4_000, "expected body clipped to <=4000 chars, was ${row.body.length}")
+    }
+
+    @Test fun emptyHistoryProducesAnEmptyRequestNeverACrash() {
+        assertTrue(buildChatAssistMessages(emptyList()).isEmpty())
     }
 }

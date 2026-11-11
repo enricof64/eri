@@ -10,9 +10,12 @@ import io.github.enricof64.eri.messaggi.domain.PendingSms
 import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.push.MessaggiNotifier
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
+import io.github.enricof64.eri.shared.model.ChatAssistMessage
 import io.github.enricof64.eri.shared.net.BrainApiException
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -53,11 +56,69 @@ sealed interface MessageAiState {
     data class Failed(val code: String) : MessageAiState
 }
 
+/** The "ERI on this chat" assist panel (Riassunto/Chiedi a ERI/Bozza di risposta, DESIGN.md §3's
+ * header orb) — ONE slot for whichever of the three actions is currently running, not keyed per
+ * message like [MessageAiState]: only one of these can be open/running at a time (a single menu,
+ * one action chosen at a time), so a per-action `Map` would be pure overhead. Same
+ * Idle/Loading/Done/Failed shape as [MessageAiState] for consistency, under its own property
+ * ([ConversationViewModel.chatAssist]) rather than reusing [MessageAiState]'s map, which is keyed
+ * per-message-event and has nothing to do with the whole-conversation actions this panel runs. */
+sealed interface ChatAssistState {
+    data object Idle : ChatAssistState
+    data object Loading : ChatAssistState
+    data class Done(val text: String) : ChatAssistState
+    data class Failed(val code: String) : ChatAssistState
+}
+
 /** `summarizeMessage`'s own 1-20000 char input cap (SPEC): a voice-note transcript near the
  * server's ~25MB audio cap can easily run past 20k characters, which the server would otherwise
  * reject with 422 `text.empty`-adjacent validation — truncating client-side is simpler and safer
  * than surfacing that as a confusing failure on a chip that just said "Riassumi". */
 private const val MAX_SUMMARIZE_INPUT_CHARS = 20_000
+
+/** The chat assist panel's own recent-window cap (mirrors `messaging.py`'s
+ * `chat_assist_max_messages=30`): sending the WHOLE history of a long-lived room on every tap
+ * would be both pointless (the server itself only reads its own last 30 anyway) and a privacy/
+ * bandwidth concern for a long group chat. Capped client-side too, not just trusted to the
+ * server's own 1-200 schema limit — see [buildChatAssistMessages]'s own doc. */
+internal const val CHAT_ASSIST_MAX_MESSAGES = 30
+
+/** `ChatMessageIn.body`'s own server-side cap (`max_length=4_000`, `messaging.py`): a very long
+ * pasted message would otherwise 422 the WHOLE chat-assist call, not just get truncated — the
+ * server clips each body further to 600 chars anyway, so no meaning is lost by clipping here too. */
+private const val CHAT_ASSIST_BODY_MAX_CHARS = 4_000
+
+/** [ChatMessage.body] for a non-text message is either blank or a media filename — neither is
+ * useful context for "Riassumi"/"Chiedi a ERI"/"Bozza di risposta" to read. A short, plain (no
+ * [androidx.compose.ui.res.stringResource] — this runs outside Compose) English label stands in
+ * instead, same branches [io.github.enricof64.eri.messaggi.ui.mediaPreviewText] already uses for
+ * display, just not localized: this text is backend prompt input, never shown to Enrico. */
+internal fun chatAssistBody(msg: ChatMessage): String = when (msg.msgtype) {
+    "m.image" -> "[photo]"
+    "m.video" -> "[video]"
+    "m.audio" -> if (msg.mediaIsVoice) "[voice note]" else "[audio]"
+    "m.file" -> "[file]"
+    "m.location" -> "[location]"
+    else -> msg.body
+}
+
+/** Builds the `messages` payload every chat-assist call sends — [messages] is whatever
+ * [ConversationViewModel.messages] currently holds for this room (oldest-first, see that
+ * property's own `sortedBy` merge), windowed to the most recent [maxMessages]
+ * ([CHAT_ASSIST_MAX_MESSAGES]). `sender` is always sent as a real string even for a `fromMe` row
+ * (never omitted): the server's `ChatMessageIn.sender` is `min_length=1` and ignores it in favour
+ * of a literal "Me" for those rows either way (`messaging.py`'s own `_render_transcript`) — a
+ * blank/omitted sender there would simply 422 the whole call for no benefit. A pure function (no
+ * ViewModel/Compose dependency), the one piece of this feature a JVM unit test can exercise
+ * directly. */
+internal fun buildChatAssistMessages(messages: List<ChatMessage>, maxMessages: Int = CHAT_ASSIST_MAX_MESSAGES): List<ChatAssistMessage> =
+    messages.takeLast(maxMessages).map { msg ->
+        ChatAssistMessage(
+            sender = if (msg.mine) "Me" else msg.senderName.ifBlank { "?" }.take(200),
+            body = chatAssistBody(msg).take(CHAT_ASSIST_BODY_MAX_CHARS),
+            fromMe = msg.mine,
+        )
+    }
 
 /** The exact filename/mimetype `ConversationHost` (`MessaggiApp.kt`) passed to the old
  * immediate-send `onSendAudio` callback this PR replaces — see [ConversationViewModel.sendStagedVoiceNote]'s
@@ -477,6 +538,78 @@ class ConversationViewModel(
     }
 
     private fun doneOf(eventId: String): MessageAiState.Done? = _messageAi.value[eventId] as? MessageAiState.Done
+
+    // ── chat assist panel: Riassunto / Chiedi a ERI / Bozza di risposta ──────
+
+    private val _chatAssist = MutableStateFlow<ChatAssistState>(ChatAssistState.Idle)
+
+    /** The ONE in-flight/last chat-assist action's state — see [ChatAssistState]'s own doc on why
+     * this is a single property, not a per-action map. */
+    val chatAssist: StateFlow<ChatAssistState> = _chatAssist.asStateFlow()
+
+    /** Guards [_chatAssist] against a slow "Chiedi a ERI" (measured ~57s, `messaging.py`'s own
+     * doc) landing AFTER a fast "Riassumi" fired later and overwriting its result — only ONE of
+     * the three actions is ever meant to be in flight at a time (one menu, one choice), so
+     * starting a new one always cancels whatever the previous one left running. */
+    private var chatAssistJob: Job? = null
+
+    private fun runChatAssist(block: suspend () -> String) {
+        chatAssistJob?.cancel()
+        _chatAssist.value = ChatAssistState.Loading
+        chatAssistJob = viewModelScope.launch {
+            try {
+                _chatAssist.value = ChatAssistState.Done(block())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BrainApiException) {
+                _chatAssist.value = ChatAssistState.Failed(e.code)
+            } catch (e: Exception) {
+                _chatAssist.value = ChatAssistState.Failed("error")
+            }
+        }
+    }
+
+    /** "Riassumi": summarizes [messages]' own current recent window. A no-op on an empty
+     * conversation (the server's `messages` field is `min_length=1` — [PendingComposeHost]'s own
+     * "no room yet" screen reuses [ConversationScreen] with nothing loaded yet, see that screen's
+     * own call site; there is nothing there to summarize, so this silently does nothing rather
+     * than firing a call that can only 422). */
+    fun summarizeChat() {
+        if (messages.value.isEmpty()) return
+        runChatAssist { app.repository.api().chatSummary(buildChatAssistMessages(messages.value)) }
+    }
+
+    /** "Chiedi a ERI": [question] is the free-form question typed in the panel — same 1-2000 char
+     * cap as the server's own `ChatAskBody.question`, clipped client-side so an over-long question
+     * truncates instead of 422ing the whole call. A no-op on a blank question or an empty
+     * conversation (same reasoning as [summarizeChat]'s own doc). */
+    fun askEri(question: String) {
+        val q = question.trim()
+        if (q.isBlank() || messages.value.isEmpty()) return
+        runChatAssist { app.repository.api().chatAsk(buildChatAssistMessages(messages.value), q.take(2_000)) }
+    }
+
+    /** "Bozza di risposta": [instruction] is the optional steering text ("più breve", "dì che non
+     * posso venire") — blank/null is sent as `null`, never an empty string (the server's own
+     * `instruction` field is optional, and an empty string there would read as "an instruction
+     * that says nothing" rather than "no instruction given"). TEXT ONLY: nothing here ever sends
+     * anything — [ConversationScreen]'s own "Usa questa bozza" action is what loads the result
+     * into the composer, and only on an explicit tap. */
+    fun draftReply(instruction: String?) {
+        if (messages.value.isEmpty()) return
+        val steer = instruction?.trim()?.take(1_000)?.takeIf { it.isNotEmpty() }
+        runChatAssist { app.repository.api().chatDraftReply(buildChatAssistMessages(messages.value), steer) }
+    }
+
+    /** Cancels whatever chat-assist action is in flight and resets the panel to [ChatAssistState.Idle]
+     * — called when [ConversationScreen] opens a DIFFERENT one of the three actions (so it never
+     * flashes the previous action's stale result/loading state before its own call starts) and
+     * when the panel's own card/dialog is dismissed. */
+    fun resetChatAssist() {
+        chatAssistJob?.cancel()
+        chatAssistJob = null
+        _chatAssist.value = ChatAssistState.Idle
+    }
 
     /** Shared by [transcribe] and [summarizeVoiceNote]'s own chain — reads [mxcUrl]'s local file
      * (downloading it first if [AudioBubble] has not already, same [MediaFileCache.fileFor] it

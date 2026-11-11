@@ -9,6 +9,13 @@ import io.github.enricof64.eri.shared.model.AssistResponse
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.model.BrainTask
 import io.github.enricof64.eri.shared.model.CalendarEvent
+import io.github.enricof64.eri.shared.model.ChatAskRequest
+import io.github.enricof64.eri.shared.model.ChatAskResponse
+import io.github.enricof64.eri.shared.model.ChatAssistMessage
+import io.github.enricof64.eri.shared.model.ChatDraftReplyRequest
+import io.github.enricof64.eri.shared.model.ChatDraftReplyResponse
+import io.github.enricof64.eri.shared.model.ChatSummaryRequest
+import io.github.enricof64.eri.shared.model.ChatSummaryResponse
 import io.github.enricof64.eri.shared.model.Contact
 import io.github.enricof64.eri.shared.model.JournalCreate
 import io.github.enricof64.eri.shared.model.JournalEntry
@@ -280,6 +287,31 @@ class BrainApi(
      */
     suspend fun pendingReplies(): List<PendingReply> =
         getJson("/v1/messaging/pending-replies", ListSerializer(PendingReply.serializer()))
+
+    // ── chat assist panel (Riassunto / Chiedi a ERI / Bozza di risposta) ─────
+
+    /** "Riassumi": `POST /v1/messaging/chat-summary`. Same narrow, tool-less, always-200 shape as
+     * [summarizeMessage] — fast, no special loading UI needed beyond the normal one. */
+    suspend fun chatSummary(messages: List<ChatAssistMessage>): String =
+        postJson("/v1/messaging/chat-summary", ChatSummaryRequest(messages), ChatSummaryRequest.serializer(), ChatSummaryResponse.serializer()).summary
+
+    /**
+     * "Chiedi a ERI": `POST /v1/messaging/chat-ask`. A real tool-using turn —
+     * `messaging.py`'s own doc measures ~57s for one. [brainHttpClient]'s 90s default timeout
+     * already covers that; the caller still needs its own loading/progress state (this is not
+     * made to look instant at this layer).
+     */
+    suspend fun chatAsk(messages: List<ChatAssistMessage>, question: String): String =
+        postJson("/v1/messaging/chat-ask", ChatAskRequest(messages, question), ChatAskRequest.serializer(), ChatAskResponse.serializer()).answer
+
+    /** "Bozza di risposta": `POST /v1/messaging/chat-draft-reply`, same ~57s latency as [chatAsk].
+     * [instruction] is optional steering text. Returns TEXT ONLY — the caller decides whether/when
+     * to load it into the composer; this never sends anything. */
+    suspend fun chatDraftReply(messages: List<ChatAssistMessage>, instruction: String? = null): String =
+        postJson(
+            "/v1/messaging/chat-draft-reply", ChatDraftReplyRequest(messages, instruction),
+            ChatDraftReplyRequest.serializer(), ChatDraftReplyResponse.serializer(),
+        ).draft
 
     // ── meccanica ───────────────────────────────────────────────────────────
 
