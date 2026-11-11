@@ -486,12 +486,36 @@ class RoomAccumulator(
      * [resolveDisplayName] already uses. `null` whenever WhatsApp hides the contact behind a LID
      * with no phone number anywhere the bridge exposes over Matrix (verified live: increasingly
      * common since WhatsApp's own LID privacy rollout — even `m.bridge.content.channel.id` is a
-     * bare LID, not a phone number, for many contacts) — callers then do nothing, never guess. */
+     * bare LID, not a phone number, for many contacts) — callers then do nothing, never guess.
+     *
+     * Delegates to [phoneCandidateFor]: the "other party" framing is only about WHICH uid to look
+     * up, the actual resolution is identical for any member of any room — see [memberPhoneCandidate]
+     * for the group equivalent (feature request: "Partecipanti" screen, tap a member's row). */
     private fun otherPartyPhoneCandidate(st: RoomState): String? {
         val other = otherPartyId(st) ?: return null
-        val raw = st.names[other] ?: return null
+        return phoneCandidateFor(other, st)
+    }
+
+    /** Same resolution [otherPartyPhoneCandidate] already applies to a 1:1's one other member,
+     * generalized to any known member of [st] — extracted so a GROUP participant (feature
+     * request: "Partecipanti" screen, "tap a member to open their contact card" — the same
+     * mechanism the 1:1 title tap already uses, see [memberPhoneCandidate]) gets the exact same
+     * phone-shaped detection + MXID-digits fallback, not a second, parallel implementation. */
+    private fun phoneCandidateFor(uid: String, st: RoomState): String? {
+        val raw = st.names[uid] ?: return null
         val stripped = raw.replace(BRIDGE_SUFFIX, "").trim()
-        return stripped.takeIf { PhoneNumbers.matchKey(it) != null } ?: mxidDigits(other)
+        return stripped.takeIf { PhoneNumbers.matchKey(it) != null } ?: mxidDigits(uid)
+    }
+
+    /** Best-effort bare phone candidate for ANY member of [roomId] (feature request: "Partecipanti"
+     * screen — tapping a group member should open their native contact card exactly like the
+     * title tap already does for a 1:1's other party). `null` for an unknown room/member, or the
+     * same honest "nothing phone-shaped here" limit [otherPartyPhoneCandidate]'s own doc states —
+     * callers (see [io.github.enricof64.eri.messaggi.ui.openNativeContactCard]) already treat that
+     * as a no-op, never a guess. */
+    fun memberPhoneCandidate(roomId: String, userId: String): String? {
+        val st = rooms[roomId] ?: return null
+        return phoneCandidateFor(userId, st)
     }
 
     /** The resolved name of [sender] inside [st]: strips the bridge's own "(WA)"/"(SMS)"/"(RCS)"

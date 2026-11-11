@@ -529,12 +529,38 @@ private fun ConversationHost(
      * `isFoldWidth` parameter) — `false` everywhere else, unchanged from before this stage. */
     isFoldWidth: Boolean = false,
 ) {
+    // Feature request: tapping a GROUP room's title opens "Partecipanti" — a LOCAL flag, not a
+    // new `OverlayRoute` case, deliberately: `OverlayRoute` is driven from `MessaggiApp`'s own
+    // top-level `overlay` state, and every existing case of it (Composer/PendingCompose/Settings)
+    // REPLACES this whole `ConversationHost` call in composition when active — fine for a screen
+    // opened from the chat list, but opening Participants from INSIDE an already-open
+    // conversation that way would unmount `ConversationScreen` and, with it, its own
+    // `rememberSaveable` draft text and `rememberLazyListState` scroll position (neither survives
+    // leaving composition, only a config change) — exactly the class of bug #216/the
+    // rotation-draft fix already had to chase down elsewhere in this screen. Keeping
+    // `ConversationScreen` mounted underneath and layering Participants on top in the `Box` below
+    // avoids that regression entirely, and (for free) means this works identically at every width
+    // class without a second `WideLayout` wiring path.
+    var showParticipants by remember(room.roomId) { mutableStateOf(false) }
+    BackHandler(enabled = showParticipants) { showParticipants = false }
     // See ConversationViewModel's own doc: merges in the native-SMS overlay (Obj 2) for whichever
     // matchKey this room's other party resolves to — `null` when nothing phone-shaped is known
     // for it, in which case there is simply no overlay to merge.
     val contactMatchKey = room.contactPhoneCandidate?.let { PhoneNumbers.matchKey(it) }
     val vm = viewModel(key = "conversation-${room.roomId}") { ConversationViewModel(app, room.roomId, contactMatchKey, room.contactPhoneCandidate) }
     val messages by vm.messages.collectAsStateWithLifecycle()
+    // Which of the two title-tap behaviours applies. [ChatRoom.contactPhoneCandidate] alone is
+    // NOT a safe group/1:1 signal here: it is `null` for a 1:1 the bridge hides behind a WhatsApp
+    // LID too (see that field's own doc), which must still fall through to "title not tappable",
+    // never to "Partecipanti" on a room with exactly one other person — and, the other way
+    // around, [RoomAccumulator.otherPartyId]'s own "returns null for a group (ambiguous)" doc does
+    // NOT actually hold in the code (it is a plain `firstOrNull`, no size check): a real group can
+    // still get a non-null [ChatRoom.contactPhoneCandidate] (whichever member happens to be first
+    // in the set), so that field is not even a reliable *group* signal, let alone a 1:1 one.
+    // [isGroupConversation] is the one tested signal that actually is reliable — the same one
+    // [ConversationScreen]'s own `isGroup` already uses for the sender-name-above-bubble decision
+    // — reused here rather than invented twice.
+    val isGroup = remember(messages) { isGroupConversation(messages) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val stagedAttachment by vm.stagedAttachment.collectAsStateWithLifecycle()
     // Feature request, Part B — see ConversationViewModel.stagedVoiceNote's own doc.
@@ -567,85 +593,133 @@ private fun ConversationHost(
         if (room.source == RoomSource.SMS_RCS && contactMatchKey != null) NativeSmsSims.channel(context) else null
     }
     var selectedSendChannelId by rememberSaveable(room.roomId) { mutableStateOf(app.composerPrefs.channelIdFor(room.roomId) ?: ROOM_CHANNEL_ID) }
-    ConversationScreen(
+    // The `Box` is what keeps `ConversationScreen` mounted while Participants is showing (see
+    // [showParticipants]'s own doc above) — `ParticipantsScreen` is fully opaque
+    // (`fillMaxSize().background(...)`), so simply drawing it after/on top is enough, no `Dialog`/
+    // separate window needed for a screen that is always full-bleed anyway.
+    Box(Modifier.fillMaxSize()) {
+        ConversationScreen(
+            title = room.displayName,
+            messages = messages,
+            sending = ui.sending,
+            error = ui.error,
+            myUserId = vm.myUserId,
+            // Edit (P3 feedback point 4) is only ever offered on WhatsApp: SMS/RCS has no such concept
+            // on the wire, and the bridge's own capabilities never advertise it there either.
+            editable = room.source == RoomSource.WHATSAPP,
+            // P1 point 6: outgoing `m.location` is fully supported by mautrix-whatsapp
+            // (`location_message: 2`, verified live 2026-11-09) but advertised at all by
+            // mautrix-gmessages for neither SMS nor RCS — see ConversationScreen's own doc on
+            // [locationSupported] for what happens on the wire either way.
+            locationSupported = room.source == RoomSource.WHATSAPP,
+            // Restyle stage 3, Part B: `m.file` was only re-verified live for WhatsApp this round —
+            // see ConversationScreen's own doc on [fileSupported], same honest-limit shape as
+            // [locationSupported] right above it.
+            fileSupported = room.source == RoomSource.WHATSAPP,
+            uploadingMedia = ui.uploadingMedia,
+            onBack = onBack,
+            onSend = { body, mentions -> vm.send(body, mentions) },
+            // "@" mention autocomplete candidates (feature request) — recomputed whenever [messages]
+            // changes, same reasoning [ownCategory]/[headerBadge] above already apply elsewhere in
+            // this function: a plain-function read ([RoomAccumulator.membersFor] is synchronous, no
+            // network call), not a separate reactive StateFlow, so a membership-only change with no
+            // new message in between is not picked up until the next one arrives — an honest, minor
+            // limit, not worth a new StateFlow just for a dropdown.
+            roomMembers = remember(messages) { vm.membersFor() },
+            onLoadOlder = vm::loadOlder,
+            onEdit = vm::edit,
+            onStageImage = vm::stageImage,
+            onStageVideo = vm::stageVideo,
+            stagedAttachment = stagedAttachment,
+            onClearStagedAttachment = vm::clearStagedAttachment,
+            onSendStagedAttachment = vm::sendStagedAttachment,
+            onMarkRead = vm::markReadNow,
+            // Feature request, Part B: stages the just-finished recording for review instead of the
+            // old immediate `onSendAudio` auto-send — see ConversationViewModel.stageVoiceNote/
+            // sendStagedVoiceNote's own doc (the latter now owns the exact byte-read + bridge-send
+            // logic that used to live in the removed lambda here).
+            onStageVoiceNote = vm::stageVoiceNote,
+            stagedVoiceNote = stagedVoiceNote,
+            onClearStagedVoiceNote = vm::clearStagedVoiceNote,
+            onSendStagedVoiceNote = vm::sendStagedVoiceNote,
+            onSendLocation = { latitude, longitude ->
+                vm.sendLocation(formatGeoCoordinate(latitude), formatGeoCoordinate(longitude))
+            },
+            onSendFile = { media -> vm.sendFile(media.bytes, media.filename, media.mimeType) },
+            maxUploadSizeBytes = vm::maxUploadSizeBytes,
+            imageThumbnails = app.imageThumbnails,
+            fullImages = app.fullImages,
+            mediaFiles = app.mediaFiles,
+            pdfThumbnails = app.pdfThumbnails,
+            // Bug fix (post-v1.0.50): owned by the ViewModel now, not a plain `remember` in
+            // ConversationScreen — see ConversationViewModel.audioController's own doc (the rotation
+            // bug this fixes).
+            audioController = vm.audioController,
+            // P3 feedback point 3 (1:1) / feature request (group, see [isGroup] above and
+            // [showParticipants]'s own doc): a GROUP title always opens "Partecipanti" — there is
+            // always something to list there even if every member turns out phone-less, unlike the
+            // 1:1 case right below. A 1:1 title opens the contact's native Android contact card —
+            // `null` (not tappable at all) whenever RoomAccumulator found nothing phone-shaped for
+            // the other party (common for a WhatsApp contact hidden behind a LID); openNativeContactCard
+            // itself also just does nothing if the number matches no contact, never a crash.
+            onTitleClick = if (isGroup) {
+                { showParticipants = true }
+            } else {
+                room.contactPhoneCandidate?.let { number -> { openNativeContactCard(context, number) } }
+            },
+            avatarMxc = room.avatarMxc,
+            contactPhoneCandidate = room.contactPhoneCandidate,
+            avatars = app.avatars,
+            headerBadge = headerBadge,
+            headerSubtitle = headerSubtitle,
+            roomChannelLabel = roomChannelLabel,
+            roomChannelBadge = headerBadge,
+            nativeSmsChannel = nativeSmsChannel,
+            selectedSendChannelId = selectedSendChannelId,
+            onSelectSendChannel = { id -> selectedSendChannelId = id; app.composerPrefs.setChannelIdFor(room.roomId, id) },
+            onSendNative = { channel, text -> vm.sendNative(channel, text) },
+            initialUnreadCount = initialUnreadCount,
+            isFoldWidth = isFoldWidth,
+            messageAi = messageAi,
+            onTranscribe = vm::transcribe,
+            onSummarizeVoice = vm::summarizeVoiceNote,
+            onSummarizeText = vm::summarizeText,
+        )
+        if (showParticipants) ParticipantsHost(app = app, room = room, onBack = { showParticipants = false })
+    }
+}
+
+/** "Partecipanti" (feature request: tapping a GROUP room's title did nothing — see
+ * [ConversationHost]'s own `showParticipants` doc for why this is shown as a plain layer inside
+ * that host rather than a new `OverlayRoute` case). A thin host, same split of responsibility as
+ * [ConversationHost]/[ComposerHost]: this resolves [app.engine]'s plain-function reads into
+ * props, [ParticipantsScreen] itself stays a dumb display layer with no engine/Android
+ * dependency of its own.
+ *
+ * [members]/the phone-candidate lookup are both `remember(room.roomId)`'d — a deliberate static
+ * snapshot for the life of this screen, same "plain-function read, not a reactive StateFlow"
+ * limit [ConversationHost]'s own `roomMembers` doc already accepts for the identical underlying
+ * calls ([MatrixSyncEngine.membersFor]/[MatrixSyncEngine.memberPhoneCandidate]): a membership
+ * change while Enrico happens to be looking at this exact list is not picked up until he reopens
+ * it, which is not worth a dedicated `StateFlow` for a screen this transient. */
+@Composable
+private fun ParticipantsHost(app: MessaggiContainer, room: ChatRoom, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val members = remember(room.roomId) { app.engine.membersFor(room.roomId) }
+    val phoneCandidates = remember(room.roomId, members) {
+        members.associate { it.userId to app.engine.memberPhoneCandidate(room.roomId, it.userId) }
+    }
+    ParticipantsScreen(
         title = room.displayName,
-        messages = messages,
-        sending = ui.sending,
-        error = ui.error,
-        myUserId = vm.myUserId,
-        // Edit (P3 feedback point 4) is only ever offered on WhatsApp: SMS/RCS has no such concept
-        // on the wire, and the bridge's own capabilities never advertise it there either.
-        editable = room.source == RoomSource.WHATSAPP,
-        // P1 point 6: outgoing `m.location` is fully supported by mautrix-whatsapp
-        // (`location_message: 2`, verified live 2026-11-09) but advertised at all by
-        // mautrix-gmessages for neither SMS nor RCS — see ConversationScreen's own doc on
-        // [locationSupported] for what happens on the wire either way.
-        locationSupported = room.source == RoomSource.WHATSAPP,
-        // Restyle stage 3, Part B: `m.file` was only re-verified live for WhatsApp this round —
-        // see ConversationScreen's own doc on [fileSupported], same honest-limit shape as
-        // [locationSupported] right above it.
-        fileSupported = room.source == RoomSource.WHATSAPP,
-        uploadingMedia = ui.uploadingMedia,
-        onBack = onBack,
-        onSend = { body, mentions -> vm.send(body, mentions) },
-        // "@" mention autocomplete candidates (feature request) — recomputed whenever [messages]
-        // changes, same reasoning [ownCategory]/[headerBadge] above already apply elsewhere in
-        // this function: a plain-function read ([RoomAccumulator.membersFor] is synchronous, no
-        // network call), not a separate reactive StateFlow, so a membership-only change with no
-        // new message in between is not picked up until the next one arrives — an honest, minor
-        // limit, not worth a new StateFlow just for a dropdown.
-        roomMembers = remember(messages) { vm.membersFor() },
-        onLoadOlder = vm::loadOlder,
-        onEdit = vm::edit,
-        onStageImage = vm::stageImage,
-        onStageVideo = vm::stageVideo,
-        stagedAttachment = stagedAttachment,
-        onClearStagedAttachment = vm::clearStagedAttachment,
-        onSendStagedAttachment = vm::sendStagedAttachment,
-        onMarkRead = vm::markReadNow,
-        // Feature request, Part B: stages the just-finished recording for review instead of the
-        // old immediate `onSendAudio` auto-send — see ConversationViewModel.stageVoiceNote/
-        // sendStagedVoiceNote's own doc (the latter now owns the exact byte-read + bridge-send
-        // logic that used to live in the removed lambda here).
-        onStageVoiceNote = vm::stageVoiceNote,
-        stagedVoiceNote = stagedVoiceNote,
-        onClearStagedVoiceNote = vm::clearStagedVoiceNote,
-        onSendStagedVoiceNote = vm::sendStagedVoiceNote,
-        onSendLocation = { latitude, longitude ->
-            vm.sendLocation(formatGeoCoordinate(latitude), formatGeoCoordinate(longitude))
-        },
-        onSendFile = { media -> vm.sendFile(media.bytes, media.filename, media.mimeType) },
-        maxUploadSizeBytes = vm::maxUploadSizeBytes,
-        imageThumbnails = app.imageThumbnails,
-        fullImages = app.fullImages,
-        mediaFiles = app.mediaFiles,
-        pdfThumbnails = app.pdfThumbnails,
-        // Bug fix (post-v1.0.50): owned by the ViewModel now, not a plain `remember` in
-        // ConversationScreen — see ConversationViewModel.audioController's own doc (the rotation
-        // bug this fixes).
-        audioController = vm.audioController,
-        // P3 feedback point 3: tap the title to open the contact's native Android contact card —
-        // `null` whenever RoomAccumulator found nothing phone-shaped for the other party (common
-        // for a WhatsApp contact hidden behind a LID); openNativeContactCard itself also just
-        // does nothing if the number matches no contact, never a crash.
-        onTitleClick = room.contactPhoneCandidate?.let { number -> { openNativeContactCard(context, number) } },
-        avatarMxc = room.avatarMxc,
-        contactPhoneCandidate = room.contactPhoneCandidate,
+        participants = members,
+        phoneCandidateFor = { member -> phoneCandidates[member.userId] },
         avatars = app.avatars,
-        headerBadge = headerBadge,
-        headerSubtitle = headerSubtitle,
-        roomChannelLabel = roomChannelLabel,
-        roomChannelBadge = headerBadge,
-        nativeSmsChannel = nativeSmsChannel,
-        selectedSendChannelId = selectedSendChannelId,
-        onSelectSendChannel = { id -> selectedSendChannelId = id; app.composerPrefs.setChannelIdFor(room.roomId, id) },
-        onSendNative = { channel, text -> vm.sendNative(channel, text) },
-        initialUnreadCount = initialUnreadCount,
-        isFoldWidth = isFoldWidth,
-        messageAi = messageAi,
-        onTranscribe = vm::transcribe,
-        onSummarizeVoice = vm::summarizeVoiceNote,
-        onSummarizeText = vm::summarizeText,
+        onBack = onBack,
+        // Same mechanism the 1:1 title tap already uses ([ConversationHost]'s own `onTitleClick`)
+        // — openNativeContactCard itself also no-ops on a null candidate, but the row's own
+        // `enabled = phoneCandidate != null` ([ParticipantsScreen]'s own doc) is what actually
+        // keeps an unresolvable member from looking tappable at all, never a silent dead tap.
+        onParticipantClick = { member -> openNativeContactCard(context, phoneCandidates[member.userId]) },
     )
 }
 

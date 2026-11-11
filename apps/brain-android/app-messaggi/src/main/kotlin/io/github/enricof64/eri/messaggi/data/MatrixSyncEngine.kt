@@ -314,6 +314,17 @@ class MatrixSyncEngine(
         return synchronized(accLock) { acc.membersFor(roomId) }
     }
 
+    /** Best-effort phone candidate for one member of [roomId] (feature request: "Partecipanti"
+     * screen — tap a group member to open their contact card, the same mechanism a 1:1's title
+     * tap already uses via [io.github.enricof64.eri.messaggi.domain.ChatRoom.contactPhoneCandidate])
+     * — see [RoomAccumulator.memberPhoneCandidate]'s own doc. Same synchronous-read shape as
+     * [membersFor] right above it, no network call. `null` for a room this engine has not built
+     * an accumulator for yet, same as that call. */
+    fun memberPhoneCandidate(roomId: String, userId: String): String? {
+        val acc = accumulator ?: return null
+        return synchronized(accLock) { acc.memberPhoneCandidate(roomId, userId) }
+    }
+
     @Volatile private var cachedMaxUploadSize: Long? = null
 
     /** Synapse's `m.upload.size` (see [MatrixApi.mediaConfig]'s doc), fetched once and cached for

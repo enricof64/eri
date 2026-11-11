@@ -1000,10 +1000,12 @@ internal fun activeMentions(text: String, tracked: List<RoomMention>): List<Room
  * this app). `null` only on [PendingComposeHost]'s "no room yet" screen (same guard
  * [ChatHeader]/[FoldChatHeader] already use for the exact same reason) — [roomMembers] is always
  * empty there too, so this row never actually shows with no loader to feed it; the guard is just
- * defensive, not a case ever hit live. No [ChatAvatar.phoneCandidate]: unlike a 1:1's "other
- * party" ([ChatRoom.contactPhoneCandidate]), a group member here has no phone candidate tracked
- * anywhere in the domain model, so the Android-contacts-photo fallback step simply never fires for
- * this row — the bridge avatar (or initials) is all there is to show. Sized [MENTION_AVATAR_SIZE],
+ * defensive, not a case ever hit live. No [ChatAvatar.phoneCandidate] here: a member's phone
+ * candidate IS resolvable now (see [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.memberPhoneCandidate],
+ * added for the "Partecipanti" screen), but this dense autocomplete row still skips the
+ * Android-contacts-photo fallback on purpose — it would mean a synchronous contacts query per
+ * keystroke while typing "@", for a dropdown the bridge avatar/initials already serve well
+ * enough. Sized [MENTION_AVATAR_SIZE],
  * smaller than the 38-42dp header/bubble avatars: a dense, scannable dropdown row, not a header. */
 @Composable
 private fun MentionSuggestions(candidates: List<RoomMention>, avatars: AvatarLoader?, onSelect: (RoomMention) -> Unit) {

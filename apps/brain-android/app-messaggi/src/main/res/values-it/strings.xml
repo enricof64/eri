@@ -23,6 +23,7 @@
     <string name="eri_summary_cd">Riassunto di ERI</string>
     <string name="open_settings">Impostazioni</string>
     <string name="settings_title">Impostazioni</string>
+    <string name="participants_title">Partecipanti</string>
     <string name="settings_account">Account</string>
     <string name="settings_not_signed_in">Non connesso</string>
     <string name="settings_app_version">ERI Messaggi · versione %1$s</string>

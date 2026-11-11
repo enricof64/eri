@@ -514,6 +514,29 @@ class RoomAccumulatorTest {
         assertEquals(null, acc.rooms().first { it.roomId == "!portal:example.org" }.contactPhoneCandidate)
     }
 
+    @Test fun memberPhoneCandidateResolvesAnyKnownMemberNotJustTheOneAContactRoomPicks() {
+        // Feature request: "Partecipanti" screen — a group member's phone candidate uses the
+        // exact same resolution [contactPhoneCandidateIsExposedForAPhoneShapedOtherMember]
+        // already verifies for a 1:1's "other party", just addressed by uid instead of picked
+        // automatically.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PHONE_SHAPED_MEMBER))
+        assertEquals("+39 612345678", acc.memberPhoneCandidate("!portal:example.org", "@whatsapp_lid-123:example.org"))
+    }
+
+    @Test fun memberPhoneCandidateIsNullForAMemberWithNeitherAPhoneShapedNameNorDigitsInTheMxid() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PHONE_SHAPED_MEMBER))
+        assertEquals(null, acc.memberPhoneCandidate("!portal:example.org", me))
+    }
+
+    @Test fun memberPhoneCandidateIsNullForAnUnknownRoomOrUnknownMember() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_PHONE_SHAPED_MEMBER))
+        assertEquals(null, acc.memberPhoneCandidate("!no-such-room:example.org", "@whatsapp_lid-123:example.org"))
+        assertEquals(null, acc.memberPhoneCandidate("!portal:example.org", "@nobody:example.org"))
+    }
+
     @Test fun resolvesPhoneShapedNamesThroughTheInjectedContactLookup() {
         // Same matching rule as wa-analisi's corpus.py: last 9 digits, prefix-agnostic.
         val acc = RoomAccumulator(me, resolveContact = { candidate ->
