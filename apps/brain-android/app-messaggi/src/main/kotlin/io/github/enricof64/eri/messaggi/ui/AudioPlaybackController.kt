@@ -38,6 +38,19 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
     var durationMillis by mutableStateOf(0)
         private set
 
+    /** WhatsApp-style playback rate (feature request): one "current speed" for the whole
+     * screen session, not per-message/per-chat — matches WhatsApp's own actual behaviour, a
+     * single rate that carries across whichever voice note plays next within this conversation.
+     * This controller is owned by [ConversationViewModel] (see its own doc on why — a rotation
+     * must not reset it), so in practice that means "for as long as this chat stays open",
+     * resetting when the chat is actually left (back navigation) and a fresh controller is built
+     * for the next one opened — simplest reading of "app-wide for the session" that needs no new
+     * singleton/global state. Per-message memory would be unasked-for complexity for a
+     * difference nobody notices. Never touched by [reset] for that reason — switching bubbles
+     * within the same chat must not reset it. */
+    var playbackSpeed by mutableStateOf(1.0f)
+        private set
+
     private var player: MediaPlayer? = null
     private var tickerJob: Job? = null
     private val proximityRouter = ProximityEarpieceRouter(context)
@@ -70,6 +83,16 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
             mp.setOnCompletionListener { reset() }
             mp.prepare()
             proximityRouter.start(mp)
+            // AFTER proximityRouter.start(mp), not right after prepare(): MediaPlayer's own docs
+            // say that on a prepared player, setPlaybackParams with a non-zero speed (ANY
+            // non-zero speed, including 1.0) is equivalent to calling start() — so applying it
+            // any earlier would start audio before the router has forced
+            // MODE_IN_COMMUNICATION/the speaker route, sending the first instant of every note to
+            // the earpiece. The mp.start() right after this is then a harmless no-op on an
+            // already-started player. applySpeed swallows any OEM rejection on its own (see its
+            // doc), so a new note always starts at whatever playbackSpeed was last selected,
+            // silently falling back to 1x if that's refused.
+            applySpeed(mp, playbackSpeed)
             mp.start()
         } catch (e: Exception) {
             proximityRouter.stop()
@@ -100,6 +123,11 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
         player?.let {
             proximityRouter.start(it)
             runCatching { it.start() }
+            // Picks up a speed selected via cycleSpeed() WHILE paused (that call deliberately
+            // leaves the live player alone — see its own doc) — applied after it.start(), when
+            // the player is already Started, so this is a plain rate change here, not another
+            // implicit start().
+            applySpeed(it, playbackSpeed)
         }
         isPlaying = true
     }
@@ -107,6 +135,26 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
     fun seekTo(positionMs: Int) {
         player?.let { runCatching { it.seekTo(positionMs) } }
         positionMillis = positionMs
+    }
+
+    /** Tap target on the currently-loaded bubble (see [AudioBubble]'s speed label) — advances
+     * [playbackSpeed] and, ONLY while actually [isPlaying], re-applies the new rate to the SAME
+     * [MediaPlayer] immediately. Deliberately skipped while paused: on a prepared/paused player,
+     * `setPlaybackParams` with any non-zero speed is documented to act as `start()` (see
+     * [startNew]'s own doc on the same quirk), so applying it here would silently resume a
+     * bubble the user had paused. A speed picked while paused still takes effect — the next
+     * [resumeCurrent] applies it when actually starting the player back up. */
+    fun cycleSpeed() {
+        playbackSpeed = nextPlaybackSpeed(playbackSpeed)
+        if (isPlaying) player?.let { applySpeed(it, playbackSpeed) }
+    }
+
+    /** Best-effort only: a `playbackParams` rejection on some OEM — the exact kind of thing every
+     * other player call in this file already guards with `runCatching` — must never crash
+     * playback outright. Silently leaves the player at whatever rate it already had instead of
+     * propagating. */
+    private fun applySpeed(mp: MediaPlayer, speed: Float) {
+        runCatching { mp.playbackParams = mp.playbackParams.setSpeed(speed) }
     }
 
     /** Stops playback if [eventId]'s bubble happens to be the one currently playing — a no-op
@@ -135,4 +183,23 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
      * — never leaves a [MediaPlayer] (and the microphone/audio-focus state it can hold) alive
      * past the screen that created it. */
     fun release() = reset()
+}
+
+/** 1x → 1.5x → 2x → 1x (feature request: WhatsApp-style playback-speed cycling). Pure/testable on
+ * its own, no [MediaPlayer] involved — same "pure core + thin Android wrapper" split
+ * [io.github.enricof64.eri.messaggi.data.ProximityEarpieceRouter]'s `routeFor`/`isNearProximity`
+ * already use. Falls back to 1x on any value outside the three it ever produces itself, so a
+ * stray float can never get the cycle stuck on an unlabeled rate. */
+internal fun nextPlaybackSpeed(current: Float): Float = when (current) {
+    1.0f -> 1.5f
+    1.5f -> 2.0f
+    else -> 1.0f
+}
+
+/** Display label for [nextPlaybackSpeed]'s three values — plain digits, matching the bubble's
+ * existing mono duration [androidx.compose.material3.Text] rather than a new visual convention. */
+internal fun speedLabel(speed: Float): String = when (speed) {
+    1.5f -> "1.5x"
+    2.0f -> "2x"
+    else -> "1x"
 }

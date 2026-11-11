@@ -270,6 +270,18 @@ fun AudioBubble(
                 formatDuration(if (isThis && controller.isPlaying) (durationMillis - positionMillis).toLong() else durationMillis.toLong()),
                 style = BrainType.mono.copy(fontSize = 10.sp), color = fg.copy(alpha = 0.6f),
             )
+            // WhatsApp-style playback-speed control (feature request): a small tappable "1x"/
+            // "1.5x"/"2x" label cycling the ACTUAL MediaPlayer rate (see
+            // AudioPlaybackController.cycleSpeed's own doc) — shown only on the bubble that is
+            // currently loaded (playing OR paused, i.e. [isThis]), same placement as WhatsApp's
+            // own speed chip, never on a bubble that was never opened in this screen session.
+            if (isThis) {
+                Text(
+                    speedLabel(controller.playbackSpeed),
+                    style = BrainType.mono.copy(fontSize = 10.sp), color = fg.copy(alpha = 0.6f),
+                    modifier = Modifier.clickable(onClick = controller::cycleSpeed),
+                )
+            }
         }
         val longEnough = shouldOfferVoiceSummary(msg.mediaDurationMillis, (aiState as? MessageAiState.Done)?.transcript)
         Row(
