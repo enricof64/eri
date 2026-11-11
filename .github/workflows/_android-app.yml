@@ -515,6 +515,12 @@ jobs:
               cp "$f" "/apk-drop/$art/.$FILE.part" && mv "/apk-drop/$art/.$FILE.part" "/apk-drop/$art/$FILE"
               echo "- APK dropped on the runner host: \`$art/$FILE\`" >> "$GITHUB_STEP_SUMMARY"
             done
+            # The filename includes the version (e.g. second-brain-0.1.326-debug.apk), so a
+            # plain overwrite never happens: every build left its own ~150MB file here forever
+            # (found 2026-11-11: 221 of them for one app alone, 112GB total across apps, going
+            # back to October). Keep the newest TWO (Enrico: the previous build is useful as a
+            # reference point for what changed) and delete everything older per artifact folder.
+            ls -t "/apk-drop/$art"/*.apk 2>/dev/null | tail -n +3 | xargs -r rm -f
           done
 
       - name: Upload report (test + lint)
