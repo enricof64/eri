@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.util.Log
 
 /** Which physical output a voice note should play through right now. */
 enum class EarpieceRoute { EARPIECE, SPEAKER, DEFAULT }
@@ -82,6 +83,15 @@ class ProximityEarpieceRouter(context: Context) {
 
     private var listener: SensorEventListener? = null
 
+    /** `audioManager.mode` as it was before [start] put it into [AudioManager.MODE_IN_COMMUNICATION]
+     * — restored verbatim by [stop]. `setCommunicationDevice()` is scoped to an active
+     * communication use case; on stricter OEM implementations (Samsung in particular) it can be
+     * refused while mode is still [AudioManager.MODE_NORMAL], even with a [MediaPlayer] using
+     * `USAGE_VOICE_COMMUNICATION`/`CONTENT_TYPE_SPEECH` already playing. */
+    private var previousAudioMode: Int? = null
+
+    private val TAG = "ProximityEarpieceRouter"
+
     /** Registers the proximity listener and immediately forces the speaker route — a
      * [MediaPlayer] with `USAGE_VOICE_COMMUNICATION` (see [io.github.enricof64.eri.messaggi.ui.
      * AudioPlaybackController]) otherwise defaults to the earpiece with no external route present
@@ -93,12 +103,17 @@ class ProximityEarpieceRouter(context: Context) {
      * device has no proximity sensor at all. */
     fun start(player: MediaPlayer) {
         stop()
+        audioManager?.let {
+            previousAudioMode = it.mode
+            it.mode = AudioManager.MODE_IN_COMMUNICATION
+        }
         applyRoute(near = false)
         val sensor = proximitySensor ?: return
         val mgr = sensorManager ?: return
         val l = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val near = isNearProximity(event.values[0], sensor.maximumRange)
+                Log.i(TAG, "onSensorChanged: near=$near")
                 applyRoute(near)
             }
 
@@ -111,16 +126,23 @@ class ProximityEarpieceRouter(context: Context) {
     /** Unregisters the listener AND releases the forced communication device — called whenever
      * playback stops for any reason (pause, completion, replaced by another bubble, screen
      * leaving composition): never leaves a listener registered, or a forced route active, with
-     * nothing playing. */
+     * nothing playing. Also restores `audioManager.mode` to whatever it was before [start] — the
+     * mode change is scoped to this router's own "communication use case", so [start]/[stop] is
+     * the single place that owns both ends of it. */
     fun stop() {
         listener?.let { sensorManager?.unregisterListener(it) }
         listener = null
         runCatching { audioManager?.clearCommunicationDevice() }
+        previousAudioMode?.let { mode -> audioManager?.let { it.mode = mode } }
+        previousAudioMode = null
     }
 
     private fun applyRoute(near: Boolean) {
         val manager = audioManager ?: return
-        val devices = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        // Per setCommunicationDevice()'s own docs, the device passed in must come from
+        // getAvailableCommunicationDevices() — not the general output-device list, which can
+        // include devices that aren't valid communication-route targets.
+        val devices = manager.availableCommunicationDevices
         val external = hasExternalAudioRoute(devices.map { it.type })
         val target = when (routeFor(near, external)) {
             EarpieceRoute.EARPIECE -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
@@ -129,6 +151,12 @@ class ProximityEarpieceRouter(context: Context) {
         }
         if (target != null) {
             runCatching { manager.setCommunicationDevice(target) }
+                .onSuccess { success ->
+                    Log.i(TAG, "setCommunicationDevice(${target.type}) -> $success, mode=${manager.mode}")
+                }
+                .onFailure { e ->
+                    Log.i(TAG, "setCommunicationDevice(${target.type}) threw $e, mode=${manager.mode}")
+                }
         } else {
             runCatching { manager.clearCommunicationDevice() }
         }
