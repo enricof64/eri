@@ -158,6 +158,14 @@
     <string name="media_gallery_empty_links">Nessun link condiviso.</string>
     <string name="media_gallery_empty_documents">Nessun documento PDF condiviso.</string>
     <string name="media_gallery_open_link_failed">Impossibile aprire questo link.</string>
+    <!-- Restyle visualizzatore immagini in stile WhatsApp: pulsanti download/avanti in testata su
+         ImageViewerDialog. -->
+    <string name="image_viewer_download_cd">Scarica</string>
+    <string name="image_viewer_share_cd">Inoltra</string>
+    <string name="image_viewer_share_title">Condividi immagine</string>
+    <string name="image_viewer_downloaded">Immagine salvata.</string>
+    <string name="image_viewer_download_failed">Impossibile salvare questa immagine.</string>
+    <string name="image_viewer_share_failed">Impossibile condividere questa immagine.</string>
     <!-- DESIGN.md §3, menu dell'orb in testata: "Riassumi" / "Chiedi a ERI" / "Bozza di risposta"
          sugli endpoint `/v1/messaging/chat-*` di brain-assist. -->
     <string name="chat_assist_cd">ERI su questa chat</string>

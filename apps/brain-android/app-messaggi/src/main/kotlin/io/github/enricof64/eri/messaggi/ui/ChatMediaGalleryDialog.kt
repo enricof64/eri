@@ -123,6 +123,11 @@ fun ChatMediaGalleryDialog(
     val mediaMessages = remember(messages) { sharedMediaMessages(messages) }
     val documentMessages = remember(messages) { sharedDocumentMessages(messages) }
     val links = remember(messages) { extractSharedLinks(messages) }
+    // Seeded from THIS screen's own [mediaMessages] (its grid order), not [ConversationScreen]'s —
+    // see this file's own top-of-file doc on why this dialog can show images further back than
+    // what the conversation view currently has loaded, and [imageViewerItems]'s own doc on why
+    // that order is kept as-is rather than re-sorted again here.
+    val viewerImages = remember(mediaMessages) { imageViewerItems(mediaMessages) }
 
     val openLinkFailedMessage = stringResource(R.string.media_gallery_open_link_failed)
     val fileOpenFailedMessage = stringResource(R.string.file_open_failed)
@@ -198,7 +203,12 @@ fun ChatMediaGalleryDialog(
     // `viewerMxcUrl?.let { ... }` right after its root `Column`) — a nested `Dialog` composed
     // from inside another `Dialog`'s content works fine on Android (each gets its own Window),
     // this placement just mirrors the existing convention rather than inventing a new one.
-    viewerMxcUrl?.let { url -> ImageViewerDialog(url, fullImages, onDismiss = { viewerMxcUrl = null }) }
+    viewerMxcUrl?.let { url ->
+        ImageViewerDialog(
+            images = viewerImages, initialIndex = initialPageIndexFor(viewerImages, url),
+            loader = fullImages, mediaFiles = mediaFiles, onDismiss = { viewerMxcUrl = null },
+        )
+    }
     playerMxcUrl?.let { url -> VideoPlayerDialog(url, mediaFiles, onDismiss = { playerMxcUrl = null }) }
 }
 

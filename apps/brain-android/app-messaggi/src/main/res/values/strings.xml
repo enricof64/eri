@@ -165,6 +165,14 @@
     <string name="media_gallery_empty_links">No links shared yet.</string>
     <string name="media_gallery_empty_documents">No PDF documents shared yet.</string>
     <string name="media_gallery_open_link_failed">Couldn\'t open this link.</string>
+    <!-- WhatsApp-parity image viewer restyle: header download/forward buttons on
+         ImageViewerDialog. -->
+    <string name="image_viewer_download_cd">Download</string>
+    <string name="image_viewer_share_cd">Forward</string>
+    <string name="image_viewer_share_title">Share image</string>
+    <string name="image_viewer_downloaded">Image saved.</string>
+    <string name="image_viewer_download_failed">Couldn\'t save this image.</string>
+    <string name="image_viewer_share_failed">Couldn\'t share this image.</string>
     <!-- DESIGN.md §3 header orb menu: "Riassumi" / "Chiedi a ERI" / "Bozza di risposta" over
          brain-assist's `/v1/messaging/chat-*` endpoints. -->
     <string name="chat_assist_cd">ERI on this chat</string>

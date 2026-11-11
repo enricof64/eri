@@ -466,6 +466,10 @@ fun ConversationScreen(
     // function's own doc).
     val isGroup = remember(messages) { isGroupConversation(messages) }
     val timelineItems = remember(messages) { buildTimelineItems(messages) }
+    // Feature request (WhatsApp-parity image viewer restyle): every image currently loaded for
+    // THIS room, in chronological order — what [ImageViewerDialog] pages through on a swipe. See
+    // [imageViewerItems]'s own doc on why this is never re-sorted/re-fetched for the viewer.
+    val viewerImages = remember(messages) { imageViewerItems(messages) }
     // Newest-first, to match `reverseLayout = true` below (a plain `List.asReversed()` view, not
     // a copy — cheap even for a long history).
     val reversedTimelineItems = remember(timelineItems) { timelineItems.asReversed() }
@@ -1070,7 +1074,12 @@ fun ConversationScreen(
         }
     }
 
-    viewerMxcUrl?.let { url -> ImageViewerDialog(url, fullImages, onDismiss = { viewerMxcUrl = null }) }
+    viewerMxcUrl?.let { url ->
+        ImageViewerDialog(
+            images = viewerImages, initialIndex = initialPageIndexFor(viewerImages, url),
+            loader = fullImages, mediaFiles = mediaFiles, onDismiss = { viewerMxcUrl = null },
+        )
+    }
     playerMxcUrl?.let { url -> VideoPlayerDialog(url, mediaFiles, onDismiss = { playerMxcUrl = null }) }
     if (showMediaGallery) {
         ChatMediaGalleryDialog(

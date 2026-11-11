@@ -2,6 +2,7 @@ package io.github.enricof64.eri.messaggi.data
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
@@ -26,14 +27,39 @@ object FileOpening {
      * own `runCatching` to make, not this function's. */
     fun openFileIntent(context: Context, sourceFile: File, filename: String, mimeType: String?): Intent? {
         val safeName = sanitizeFilename(filename)
-        val openDir = File(context.cacheDir, "open").apply { mkdirs() }
-        val target = File(openDir, safeName)
-        runCatching { sourceFile.copyTo(target, overwrite = true) }.getOrElse { return null }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", target)
+        val uri = copyToOpenDir(context, sourceFile, safeName) ?: return null
         return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, resolvedMimeType(mimeType, safeName))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+    }
+
+    /** Same copy-into-the-scoped-`open/`-subfolder-then-[FileProvider] mechanism as
+     * [openFileIntent] (see that function's own doc on why: never hand out the whole cache root),
+     * but builds an [Intent.ACTION_SEND] instead of [Intent.ACTION_VIEW] — the image viewer's
+     * "forward" button (WhatsApp-parity restyle) needs the system share sheet, not a single fixed
+     * viewer app. `null` for the exact same reason [openFileIntent] can be: the local copy itself
+     * failed. */
+    fun shareFileIntent(context: Context, sourceFile: File, filename: String, mimeType: String?): Intent? {
+        val safeName = sanitizeFilename(filename)
+        val uri = copyToOpenDir(context, sourceFile, safeName) ?: return null
+        return Intent(Intent.ACTION_SEND).apply {
+            type = resolvedMimeType(mimeType, safeName)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    /** `null` if the copy itself fails (disk full, permission) — shared by [openFileIntent] and
+     * [shareFileIntent] so both go through the exact same scoped-subfolder/[FileProvider] path
+     * instead of two copies of this logic that could quietly drift apart. [safeName] is expected
+     * already sanitized — both call sites need it sanitized themselves anyway, for
+     * [resolvedMimeType]. */
+    private fun copyToOpenDir(context: Context, sourceFile: File, safeName: String): Uri? {
+        val openDir = File(context.cacheDir, "open").apply { mkdirs() }
+        val target = File(openDir, safeName)
+        runCatching { sourceFile.copyTo(target, overwrite = true) }.getOrElse { return null }
+        return FileProvider.getUriForFile(context, "${context.packageName}.files", target)
     }
 
     /** [declared] falls back to [MimeTypeMap] off the file's own extension whenever it is missing
