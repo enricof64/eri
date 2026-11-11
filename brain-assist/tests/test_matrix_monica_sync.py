@@ -26,8 +26,11 @@ def bridge_event(channel_id=f"{PHONE_DIGITS}@lid", displayname="+5551234567 (WA)
         "channel": {"id": channel_id, "displayname": displayname}}}
 
 
-def member(mxid, membership="join"):
-    return {"type": "m.room.member", "state_key": mxid, "content": {"membership": membership}}
+def member(mxid, membership="join", displayname=None):
+    content = {"membership": membership}
+    if displayname is not None:
+        content["displayname"] = displayname
+    return {"type": "m.room.member", "state_key": mxid, "content": content}
 
 
 def dm_state(include_self=True, extra_humans=0):
@@ -68,6 +71,17 @@ def test_human_members_excludes_bot_and_self():
 def test_human_members_counts_a_group_chat_as_not_a_dm():
     state = dm_state(extra_humans=2)
     assert len(ms.human_members(state, SELF)) == 4   # owner + ghost + 2 extra: not a 1:1
+
+
+def test_member_displayname_reads_the_member_event():
+    state = [member(GHOST, displayname="Marco Neri")]  # privacy-guard: allow (invented)
+    assert ms.member_displayname(state, GHOST) == "Marco Neri"
+
+
+def test_member_displayname_none_when_blank_or_absent():
+    assert ms.member_displayname([member(GHOST, displayname="  ")], GHOST) is None
+    assert ms.member_displayname([member(GHOST)], GHOST) is None
+    assert ms.member_displayname([], GHOST) is None
 
 
 def test_gate_accepts_only_ok_high_confidence_without_sensitive_words():
@@ -123,11 +137,31 @@ def test_eligible_contact_none_when_excluded_tag(monkeypatch):
     assert asyncio.run(ms.eligible_contact("!r:matrix", dm_state(), SELF, ["erin"])) is None
 
 
-def test_eligible_contact_none_when_no_monica_match(monkeypatch):
+def test_eligible_contact_falls_back_when_no_monica_match(monkeypatch):
+    """A phone that matches zero Monica contacts stays eligible (contact_id
+    None) rather than making the whole room invisible."""
     async def fake_index(uid):
         return {"entries": []}
     monkeypatch.setattr(ms, "phone_index", fake_index)
-    assert asyncio.run(ms.eligible_contact("!r:matrix", dm_state(), SELF, ["erin"])) is None
+    assert asyncio.run(ms.eligible_contact("!r:matrix", dm_state(), SELF, ["erin"])) == ("erin", None)
+
+
+def test_eligible_contact_falls_back_when_ambiguous_match(monkeypatch):
+    """Two Monica contacts sharing the same last-9-digit key: still no
+    guess, but the room stays eligible via the fallback, not dropped."""
+    async def fake_index(uid):
+        return {"entries": [INDEX["entries"][0], {**INDEX["entries"][0], "contact_id": "43"}]}
+    monkeypatch.setattr(ms, "phone_index", fake_index)
+    assert asyncio.run(ms.eligible_contact("!r:matrix", dm_state(), SELF, ["erin"])) == ("erin", None)
+
+
+def test_eligible_contact_falls_back_when_no_phone_at_all():
+    """A pure WhatsApp LID ghost: no phone anywhere in the bridge event
+    (neither the displayname nor the channel id, which is itself an opaque
+    `@lid`). Still eligible, just without a Monica contact_id."""
+    be = bridge_event(channel_id="100000000000001@lid", displayname="")  # privacy-guard: allow (invented)
+    state = [be, member(BOT), member(OWNER_MXID), member(GHOST), member(SELF)]
+    assert asyncio.run(ms.eligible_contact("!r:matrix", state, SELF, ["erin"])) == ("erin", None)
 
 
 # ── full job(), against the shared fake backend ─────────────────────────────
@@ -252,3 +286,22 @@ def test_request_body_dry_run_true_overrides_a_live_mode(fake, monkeypatch):
         lambda r: httpx.Response(200, json={"start": "tok0", "chunk": [], "end": "tok0"})
     out = asyncio.run(ms.job({"users": ["erin"], "dry_run": True}))
     assert out["dry_run"] is True
+
+
+def test_job_treats_a_lid_only_room_as_not_eligible(fake, monkeypatch):
+    """The matrix-monica job writes Monica notes: a room `eligible_contact`
+    now accepts without a contact_id (pure LID ghost, no phone) has nowhere
+    to write to, so `_process_room` must still treat it as not_eligible —
+    it must not baseline/process the room nor crash on `int(None)`."""
+    monkeypatch.setenv("MATRIX_MONICA_MODE", "live")
+    lid_state = [bridge_event(channel_id="100000000000001@lid", displayname=""),  # privacy-guard: allow (invented)
+                 member(BOT), member(OWNER_MXID), member(GHOST), member(SELF)]
+    fake.routes["GET matrix/_matrix/client/v3/joined_rooms"] = \
+        lambda r: httpx.Response(200, json={"joined_rooms": [ROOM]})
+    fake.routes["GET matrix/_matrix/client/v3/account/whoami"] = \
+        lambda r: httpx.Response(200, json={"user_id": SELF})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/state"] = \
+        lambda r: httpx.Response(200, json=lid_state)
+    out = asyncio.run(ms.job({"users": ["erin"], "dry_run": False}))
+    assert out["results"][0]["status"] == "not_eligible"
+    assert "POST mem0/v1/crm/notes" not in [f"{c.method} {c.url.host}{c.url.path}" for c in fake.calls]

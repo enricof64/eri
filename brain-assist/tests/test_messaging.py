@@ -252,12 +252,28 @@ def _bridge_event():
         "channel": {"id": "5551234567@lid", "displayname": "+5551234567 (WA)"}}}  # privacy-guard: allow (invented)
 
 
-def _member(mxid):
-    return {"type": "m.room.member", "state_key": mxid, "content": {"membership": "join"}}
+def _member(mxid, displayname=None):
+    content = {"membership": "join"}
+    if displayname is not None:
+        content["displayname"] = displayname
+    return {"type": "m.room.member", "state_key": mxid, "content": content}
 
 
 def _dm_state():
     return [_bridge_event(), _member(BOT), _member(OWNER), _member(GHOST), _member("@brain-assist:matrix")]
+
+
+def _lid_bridge_event():
+    """A pure WhatsApp LID portal: no phone anywhere (not in the
+    displayname, not in the channel id, which is itself an opaque @lid)."""
+    return {"type": "m.bridge", "content": {
+        "creator": BOT, "bridgebot": BOT, "protocol": {"id": "whatsapp"},
+        "channel": {"id": "100000000000001@lid", "displayname": ""}}}  # privacy-guard: allow (invented)
+
+
+def _dm_state_lid(ghost_displayname="Marco Neri"):  # privacy-guard: allow (invented)
+    return [_lid_bridge_event(), _member(BOT), _member(OWNER),
+           _member(GHOST, displayname=ghost_displayname), _member("@brain-assist:matrix")]
 
 
 def _configure_matrix(monkeypatch):
@@ -362,6 +378,54 @@ def test_pending_replies_non_text_message_gets_a_fixed_gloss_no_llm_call(client,
     assert len(data) == 1
     assert data[0]["gloss"] == "Nota vocale"
     assert "POST llm/v1/chat/completions" not in fake.paths()
+
+
+def test_pending_replies_lid_only_room_falls_back_to_room_displayname(client, fake, monkeypatch):
+    """A 1:1 WhatsApp LID portal has no phone anywhere, so there is no Monica
+    contact to resolve — but a real unanswered message is still waiting, so
+    the room must still surface, named from the ghost's own room-member
+    displayname instead of a Monica contact."""
+    _configure_matrix(monkeypatch)
+    fake.routes["GET matrix/_matrix/client/v3/joined_rooms"] = \
+        lambda r: httpx.Response(200, json={"joined_rooms": [ROOM]})
+    fake.routes["GET matrix/_matrix/client/v3/account/whoami"] = \
+        lambda r: httpx.Response(200, json={"user_id": "@brain-assist:matrix"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/state"] = \
+        lambda r: httpx.Response(200, json=_dm_state_lid())
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(GHOST, 48)
+    fake.llm_reply("Ti chiede se vieni al matrimonio sabato.")
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["contact_name"] == "Marco Neri"
+    # no Monica contact to fetch: _contact_name must never be called
+    assert "GET mem0/v1/crm/contacts/42" not in fake.paths()
+
+
+def test_pending_replies_phone_with_no_monica_match_falls_back_too(client, fake, monkeypatch):
+    """A phone IS present but matches zero Monica contacts: same fallback
+    as the LID-only case, not a dropped room."""
+    _configure_matrix(monkeypatch)
+    fake.routes["GET matrix/_matrix/client/v3/joined_rooms"] = \
+        lambda r: httpx.Response(200, json={"joined_rooms": [ROOM]})
+    fake.routes["GET matrix/_matrix/client/v3/account/whoami"] = \
+        lambda r: httpx.Response(200, json={"user_id": "@brain-assist:matrix"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/state"] = \
+        lambda r: httpx.Response(200, json=_dm_state())
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{ROOM}/messages"] = \
+        _messages_with_last_sender(GHOST, 48)
+
+    async def empty_index(uid):
+        return {"entries": []}
+    monkeypatch.setattr(ms, "phone_index", empty_index)
+    fake.llm_reply("Ti chiede se vieni al matrimonio sabato.")
+    r = client.get("/v1/messaging/pending-replies", headers=_tok(fake))
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["contact_name"] == "contatto"   # ghost member has no displayname in _dm_state()
 
 
 def test_pending_replies_second_call_within_ttl_does_not_re_call_llm(client, fake, monkeypatch):

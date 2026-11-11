@@ -206,12 +206,33 @@ def human_members(state: List[Dict[str, Any]], self_mxid: str) -> List[str]:
     return out
 
 
+def member_displayname(state: List[Dict[str, Any]], mxid: str) -> Optional[str]:
+    """`content.displayname` of `mxid`'s own `m.room.member` state event in
+    this room, or None if there isn't one / it's blank. Used as the
+    fallback name for a room `eligible_contact` accepted without a Monica
+    match (no phone, or no single match)."""
+    for ev in _member_events(state):
+        if str(ev.get("state_key") or "") == mxid:
+            name = str((ev.get("content") or {}).get("displayname") or "").strip()
+            return name or None
+    return None
+
+
 async def eligible_contact(room_id: str, state: List[Dict[str, Any]], self_mxid: str,
-                           users: List[str]) -> Optional[Tuple[str, str]]:
-    """(user_id, contact_id) if `room_id` is a 1:1 bridged portal whose other
-    side already has a Monica contact with a matching phone — else None.
-    Never creates a contact; ambiguous (>1 contact with the same last-9-digit
-    key) is treated as "no match", not a guess."""
+                           users: List[str]) -> Optional[Tuple[str, Optional[str]]]:
+    """(user_id, contact_id) if `room_id` is a 1:1 bridged portal — else None.
+
+    When the other side already has a Monica contact with a matching phone,
+    `contact_id` is that contact's id (never a guess: ambiguous — >1 contact
+    with the same last-9-digit key — is treated as "no match"). When there is
+    no phone to check (a pure WhatsApp LID ghost, e.g. `253...@lid` with no
+    digits anywhere) or a phone that matches zero/more-than-one contact,
+    `contact_id` is `None` instead of the whole room being dropped: the room
+    is still eligible, just nameless from Monica's point of view (callers
+    fall back to the room's own member displayname — see
+    `member_displayname`). An explicit Monica exclusion tag (`excluded`,
+    e.g. "privato") is NOT relaxed this way: that is a deliberate opt-out, so
+    it still makes the whole room ineligible (`None`), never a fallback."""
     if len(human_members(state, self_mxid)) != 2:
         return None
     be = _bridge_event(state)
@@ -220,22 +241,27 @@ async def eligible_contact(room_id: str, state: List[Dict[str, Any]], self_mxid:
     if _is_newsletter(be):
         return None
     phone = extract_phone(be)
-    if not phone:
+    excluded_hit = False
+    index_error_hit = False
+    if phone:
+        for uid in users:
+            try:
+                idx = await phone_index(uid)
+            except ApiError as e:
+                log.warning("matrix-monica: phone index unavailable for %s (%s)", uid, e.code)
+                index_error_hit = True
+                continue
+            matches = lookup(idx, phone)
+            if len(matches) != 1:
+                continue
+            m = matches[0]
+            if m.get("excluded"):
+                excluded_hit = True
+                continue
+            return uid, str(m["contact_id"])
+    if excluded_hit or index_error_hit or not users:
         return None
-    for uid in users:
-        try:
-            idx = await phone_index(uid)
-        except ApiError as e:
-            log.warning("matrix-monica: phone index unavailable for %s (%s)", uid, e.code)
-            continue
-        matches = lookup(idx, phone)
-        if len(matches) != 1:
-            continue
-        m = matches[0]
-        if m.get("excluded"):
-            continue
-        return uid, str(m["contact_id"])
-    return None
+    return users[0], None
 
 
 # ── extraction + classification (ports wa-analisi's rules, not its code) ───
@@ -404,7 +430,11 @@ async def _process_room(c: mx.MatrixClient, db: sqlite3.Connection, room_id: str
                         users: List[str], dry_run: bool) -> Dict[str, Any]:
     state = await c.room_state(room_id)
     match = await eligible_contact(room_id, state, self_mxid, users)
-    if match is None:
+    if match is None or match[1] is None:
+        # No Monica contact to write a note on — relevant only to the other
+        # consumer of `eligible_contact` (messaging.pending_replies, which
+        # can show a room-displayname fallback instead of a Monica name).
+        # This job has nowhere to write a fact without a contact_id.
         return {"room": room_id, "status": "not_eligible"}
     user_id, contact_id = match
 

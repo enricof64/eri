@@ -21,10 +21,16 @@ on the same bubble doesn't re-run STT/the LLM — nothing survives a restart.
 
 **Item 7 (pending replies).** One deterministic signal (no LLM) decides
 WHICH rooms are "pending"; the LLM only glosses the top few, for a compact
-card. The eligibility rule (1:1 bridged portal, contact already known in
-Monica) is `matrix.monica_sync.eligible_contact` — imported, not
-reimplemented, so the two features can never drift apart on what counts as
-an eligible room. `pending_replies()` is written as a plain function (not
+card. The eligibility rule (1:1 bridged portal) is
+`matrix.monica_sync.eligible_contact` — imported, not reimplemented, so the
+two features can never drift apart on what counts as an eligible room. A
+room whose contact is NOT resolvable in Monica (a pure WhatsApp LID ghost
+with no phone anywhere, or a phone with zero/ambiguous Monica matches) is
+still shown: `eligible_contact` returns `contact_id=None` for it rather than
+dropping it, and `_room_candidate`/`pending_replies` fall back to the
+contact's own Matrix room-member displayname instead of a Monica name — a
+real unanswered message must not be invisible just because the contact has
+no CRM entry yet. `pending_replies()` is written as a plain function (not
 wired into the request path) so the 09:00 briefing job (`jobs._briefing_for`
 / `jobs._briefing_facts`) can call it directly in a later PR; wiring that in
 is out of scope here.
@@ -314,7 +320,19 @@ async def _room_candidate(c: mx.MatrixClient, room_id: str, self_mxid: str, prim
     last = await _latest_human_message(c, room_id, humans, scan_limit)
     if last is None:
         return None
-    return {"room_id": room_id, "user_id": user_id, "contact_id": contact_id, **last}
+    row: Dict[str, Any] = {"room_id": room_id, "user_id": user_id, "contact_id": contact_id, **last}
+    if contact_id is None:
+        # No Monica contact to name this room with (LID-only ghost, or a
+        # phone with no/ambiguous Monica match): fall back to the OTHER
+        # party's own room-member displayname. `humans` already excludes
+        # the bot (self_mxid); the remaining two are the owner's own puppet
+        # and the contact's ghost — the contact is whichever one is NOT the
+        # configured owner mxid.
+        row["user_id"] = primary_uid
+        owner = ms.owner_mxid()
+        other = next((h for h in humans if h != owner), None)
+        row["fallback_name"] = (ms.member_displayname(state, other) if other else None) or "contatto"
+    return row
 
 
 async def _contact_name(user_id: str, contact_id: str) -> str:
@@ -374,7 +392,10 @@ async def pending_replies(user_id: str) -> List[Dict[str, Any]]:
                               cfg["pending_max_age_days"], cfg["pending_cap"])
     out = []
     for row in selected:
-        name = await _contact_name(row["user_id"], row["contact_id"])
+        if row.get("contact_id") is not None:
+            name = await _contact_name(row["user_id"], row["contact_id"])
+        else:
+            name = row.get("fallback_name") or "contatto"
         gloss = await _gloss_for(row, name)
         out.append({"room_id": row["room_id"], "contact_name": name,
                    "hours_since": round(row["hours_since"], 1), "gloss": gloss})
