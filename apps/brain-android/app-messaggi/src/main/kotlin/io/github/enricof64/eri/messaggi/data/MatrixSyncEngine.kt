@@ -425,6 +425,43 @@ class MatrixSyncEngine(
         api.editText(account.homeserverUrl, token, roomId, eventId, newBody)
     }
 
+    /** Toggles THIS account's own reaction with [key] on [targetEventId] in [roomId] (feature
+     * request: `m.reaction` support). Reads [RoomAccumulator.myReactionEventId] first to decide
+     * which of the two opposite Matrix operations a single tap means: redact the existing
+     * reaction event if this account already holds [key] on this message, otherwise send a new
+     * one — never both, and never a guess based on [MessageReaction.mine] alone (that aggregated
+     * flag says WHETHER, not WHICH EVENT, and retracting a reaction means redacting the exact
+     * event id the ORIGINAL `m.reaction` was sent as, see
+     * [io.github.enricof64.eri.messaggi.domain.MessageReaction]'s own doc).
+     *
+     * Same "network call, then flip local state, then persist" shape [setPinned]/[setArchived]
+     * right below already use, and for the same race reason their own doc gives: without the local
+     * optimistic flip, a second tap landing before this very send/redact echoes back on `/sync`
+     * would read a stale [RoomAccumulator] state and could fire a DUPLICATE send (Synapse's own
+     * `M_DUPLICATE_ANNOTATION`) or a pointless second redact. Published through [_messages] (not
+     * just [_rooms], which [setPinned] updates instead) because a reaction lives on one message
+     * inside a room's timeline, not on the room's own summary fields. */
+    suspend fun toggleReaction(roomId: String, targetEventId: String, key: String) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        val acc = accumulator ?: return
+        val existing = synchronized(accLock) { acc.myReactionEventId(roomId, targetEventId, key) }
+        if (existing != null) {
+            api.redactEvent(account.homeserverUrl, token, roomId, existing)
+            synchronized(accLock) {
+                acc.removeReactionLocally(roomId, targetEventId, key, account.userId)
+                _messages.update { it + (roomId to acc.messagesFor(roomId)) }
+            }
+        } else {
+            val response = api.sendReaction(account.homeserverUrl, token, roomId, targetEventId, key)
+            synchronized(accLock) {
+                acc.addReactionLocally(roomId, targetEventId, key, account.userId, response.eventId)
+                _messages.update { it + (roomId to acc.messagesFor(roomId)) }
+            }
+        }
+        currentSince?.let { persist(acc, it) }
+    }
+
     /** Pins/unpins a chat (P3 feedback point 2) via the plain Matrix `m.favourite` room tag — then
      * flips [RoomAccumulator.setPinned] locally so the list re-sorts immediately, instead of
      * waiting for this same change to echo back as account data on the next `/sync`. */

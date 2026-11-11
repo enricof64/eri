@@ -27,6 +27,24 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class RoomMention(val userId: String, val displayName: String, val avatarMxc: String? = null)
 
+/** One aggregated emoji reaction on a [ChatMessage] (feature request: `m.reaction` support — the
+ * module had zero before this, see `push/MessaggiNotifier.kt`'s own doc-comment listing it as an
+ * example of a non-message event type to ignore). [key] is the literal Matrix `m.relates_to.key`
+ * (an emoji, exactly as the sender's client put it on the wire — never normalized/re-encoded, so a
+ * variation-selector mismatch between this app's own quick-react row and a bridged sender's exact
+ * codepoints would show as two separate pills rather than one merged count; not verified against a
+ * real WhatsApp round trip, same honest limit every other bridge-dependent guess in this module
+ * already states). [count] is how many distinct senders currently hold this key on this message
+ * (one reaction per sender per key — Matrix itself rejects a second `m.annotation` with the same
+ * sender/key/target as `M_DUPLICATE_ANNOTATION`, so [count] is never inflated by a resend).
+ * [mine] is `true` iff this account's own exact MXID (never the [ChatMessage.mine] ghost-fallback
+ * — see that field's own doc) is one of the senders: a reaction this app sends is always sent as
+ * the real account, never through a ghost, so [RoomAccumulator.isOwnGhost]'s own trick does not
+ * apply here the way it does for [ChatMessage.mine] itself — a known, narrower limit than that
+ * field's, stated rather than silently reused. */
+@Serializable
+data class MessageReaction(val key: String, val count: Int, val mine: Boolean)
+
 /** Which bridge a room comes from, read from its `m.bridge` state event's `protocol.id`. */
 @Serializable
 enum class RoomSource {
@@ -126,6 +144,15 @@ data class ChatMessage(
      * text present in [body], and re-resolving it through a different name would just break that
      * match. Empty for the overwhelming majority of messages. */
     val mentions: List<RoomMention> = emptyList(),
+    /** Aggregated `m.reaction` annotations on this message (feature request — see [MessageReaction]'s
+     * own doc), recomputed on every read by [RoomAccumulator.messagesFor] from its own
+     * `RoomState.reactions`, exactly like [senderName]/[mine] are — NEVER folded into [body] and
+     * never frozen at insert time, since a reaction can be added/removed well after the message
+     * itself was sent. Empty for the overwhelming majority of messages (same expectation
+     * [mentions] already states for its own feature). Insertion-ordered by which emoji was first
+     * reacted with on this message, not by count — a stable, low-surprise pill order rather than
+     * one that reshuffles every time a count changes. */
+    val reactions: List<MessageReaction> = emptyList(),
 )
 
 /** Every [body] span that one of [mentions] literally refers to (feature request: visually
@@ -338,6 +365,17 @@ data class RoomSnapshot(
      * the next live `m.space.child` event happened to repeat it (which a normal, non-gappy
      * incremental sync never does). */
     val spaceChildren: Set<String> = emptySet(),
+    /** Mirrors [RoomAccumulator.RoomState.reactions] (feature request: `m.reaction` support) —
+     * `targetEventId -> emoji key -> senderId -> that reaction's own event id`. Persisted for the
+     * same reason [memberAvatars]/[names] are (see their own doc): a `m.reaction` event, once
+     * seen, is never resent by an unchanged incremental `/sync` either, so this has to survive a
+     * restart on its own or a reaction added before the last app close would silently vanish from
+     * the UI until something else touched that message's reactions again — which, for a quiet
+     * chat, may be never. [RoomAccumulator.restore] rebuilds the reverse `reactionIndex` (keyed by
+     * the reaction's OWN event id, for O(1) redaction lookup) from this forward map, the same
+     * "forward snapshot persisted, reverse index rebuilt on load" split [spaceMemberships]'s own
+     * doc already uses for `m.space.child`. */
+    val reactions: Map<String, Map<String, Map<String, String>>> = emptyMap(),
 )
 
 /** One room's full export for [RoomAccumulator.drainDirty] / [MessaggiLocalStore.writeBatch] —

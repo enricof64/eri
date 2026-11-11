@@ -661,6 +661,14 @@ private fun ConversationHost(
             // see ConversationScreen's own doc on [fileSupported], same honest-limit shape as
             // [locationSupported] right above it.
             fileSupported = room.source == RoomSource.WHATSAPP,
+            // Feature request (`m.reaction` support): same honest per-bridge gate as [editable]/
+            // [locationSupported]/[fileSupported] right above — mautrix-whatsapp's own reaction
+            // support was not separately re-verified live this round (same limit [fileSupported]'s
+            // own doc states for `m.file`). A received reaction still renders on ANY room
+            // regardless (see [ConversationScreen]'s own `reactionsEnabled` doc) — this only gates
+            // adding/removing one from here.
+            reactionsEnabled = room.source == RoomSource.WHATSAPP,
+            onToggleReaction = { msg, key -> vm.toggleReaction(msg, key) },
             uploadingMedia = ui.uploadingMedia,
             onBack = onBack,
             onSend = { body, mentions -> vm.send(body, mentions) },

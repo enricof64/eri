@@ -374,6 +374,38 @@ class ConversationViewModel(
         }
     }
 
+    /** In-flight (eventId, key) pairs for [toggleReaction] — a tap-debounce, NOT the race
+     * [MatrixSyncEngine.toggleReaction]'s own local-optimistic-flip already closes (that one
+     * covers the window between a send/redact succeeding and its `/sync` echo landing; this one
+     * covers the narrower window between tapping and that same call's own, possibly slow, network
+     * round trip even STARTING to update local state at all). Keyed by the pair, not a single
+     * in-flight flag, so reacting to two different messages (or two different emoji on the same
+     * one) at once is never blocked by an unrelated in-flight tap. */
+    private val reactionTogglesInFlight = mutableSetOf<Pair<String, String>>()
+
+    /** Toggles this account's own reaction with [key] on [msg] (feature request: `m.reaction`
+     * support — tapping an existing pill or a quick-react choice both land here, same action
+     * either way: [MatrixSyncEngine.toggleReaction] is what actually decides send-vs-redact). A
+     * failed call surfaces through [ui]'s own [ConversationUi.error], same user-visible channel
+     * [send]/[edit] already use — never swallowed silently, but also never blocking the composer
+     * (`sending`/`uploadingMedia` are deliberately left alone: a reaction is a much smaller, much
+     * more frequent action than sending a whole message, and gating it behind the same flags would
+     * make a slow in-flight send also block reacting to an unrelated older message). */
+    fun toggleReaction(msg: ChatMessage, key: String) {
+        val pending = msg.eventId to key
+        if (pending in reactionTogglesInFlight) return
+        reactionTogglesInFlight += pending
+        viewModelScope.launch {
+            try {
+                app.engine.toggleReaction(roomId, msg.eventId, key)
+            } catch (e: Exception) {
+                _ui.value = _ui.value.copy(error = e.message)
+            } finally {
+                reactionTogglesInFlight -= pending
+            }
+        }
+    }
+
     /** The cap a picked file is checked against BEFORE it is read into memory (P1 point 4/5 —
      * "non bloccare l'UI su file enormi"). See [io.github.enricof64.eri.messaggi.data.
      * MatrixSyncEngine.maxUploadSizeBytes]'s doc: a cached round trip to Synapse's own

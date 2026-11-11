@@ -115,6 +115,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
+import io.github.enricof64.eri.messaggi.domain.MessageReaction
 import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.domain.fileDisplayName
@@ -140,6 +141,18 @@ import kotlinx.coroutines.launch
  * on a message the bridge would reject anyway; the actual send can still fail server-side near
  * the edge of the window (clock skew, a slow tap), surfaced as the normal [onEdit] error. */
 private const val EDIT_MAX_AGE_MILLIS = 15 * 60 * 1000L
+
+/** Mirrors [io.github.enricof64.eri.messaggi.domain.PendingSms.toChatMessage]'s own
+ * `"local-sms-$localId"` — the one way [MessageBubble] tells a real Matrix event apart from a
+ * locally-synthesized native-SMS overlay bubble with no `event_id` a reaction could ever target. */
+private const val LOCAL_SMS_EVENT_ID_PREFIX = "local-sms-"
+
+/** WhatsApp's own default quick-reaction row (feature request: `m.reaction` support, long-press
+ * picker) — a fixed, short set rather than a full emoji keyboard: this app family has no reusable
+ * emoji-picker component to call into instead (checked `core/designsystem` and the other app
+ * modules before building this), and the task's own stated scope is exactly this round, a "more"
+ * entry only if a picker already existed elsewhere to reuse. */
+internal val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 /** Debounce window for the "mark read again while the chat is already open" bug fix (see this
  * screen's own `LaunchedEffect` below) — long enough to coalesce a burst of several messages
@@ -375,6 +388,24 @@ fun ConversationScreen(
     onTranscribe: (ChatMessage) -> Unit = {},
     onSummarizeVoice: (ChatMessage) -> Unit = {},
     onSummarizeText: (eventId: String, text: String) -> Unit = { _, _ -> },
+    /** Whether a bubble on THIS room offers reacting at all (feature request: `m.reaction`
+     * support) — same honest per-bridge gate [editable]/[locationSupported]/[fileSupported] above
+     * already use: mautrix-whatsapp's own reaction support was not separately re-verified live
+     * this round (same limit [fileSupported]'s own doc states for `m.file`), so this defaults to
+     * `false` and [io.github.enricof64.eri.messaggi.ui.MessaggiApp]'s own `ConversationHost` only
+     * ever passes `true` for a WhatsApp room. `false` never hides an EXISTING reaction pill (a
+     * received reaction is shown regardless — there is nothing bridge-specific about rendering
+     * one), it only disables adding/removing one from here: no long-press quick-react row, and an
+     * existing pill is no longer tappable. [PendingComposeHost]'s own "no room yet" screen also
+     * relies on this default: its messages are never real Matrix events at all (see
+     * [io.github.enricof64.eri.messaggi.domain.PendingSms.toChatMessage]'s own doc), so there is
+     * nothing a reaction could even target there. */
+    reactionsEnabled: Boolean = false,
+    /** Toggles THIS account's own reaction with the tapped emoji on a message (a pill tap, or a
+     * quick-react choice from the long-press menu — see [MessageBubble]'s own doc) — only ever
+     * wired live when [reactionsEnabled]; the default no-op keeps [PendingComposeHost] and every
+     * `@Preview` below compiling unchanged. */
+    onToggleReaction: (ChatMessage, String) -> Unit = { _, _ -> },
 ) {
     val c = BrainTheme.colors
     val context = LocalContext.current
@@ -670,6 +701,8 @@ fun ConversationScreen(
                                 onTranscribe = { onTranscribe(msg) },
                                 onSummarizeVoice = { onSummarizeVoice(msg) },
                                 onSummarizeText = { onSummarizeText(msg.eventId, msg.body) },
+                                reactionsEnabled = reactionsEnabled,
+                                onToggleReaction = { key -> onToggleReaction(msg, key) },
                             )
                         }
                     }
@@ -1768,12 +1801,25 @@ private fun MessageBubble(
     onTranscribe: () -> Unit = {},
     onSummarizeVoice: () -> Unit = {},
     onSummarizeText: () -> Unit = {},
+    /** See [ConversationScreen]'s own doc on [ConversationScreen]'s `reactionsEnabled` parameter —
+     * gates BOTH the long-press quick-react row and whether an existing pill is tappable, never
+     * whether one is SHOWN (a received reaction always renders, see that doc). */
+    reactionsEnabled: Boolean = false,
+    onToggleReaction: (String) -> Unit = {},
 ) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
         return
     }
     val c = BrainTheme.colors
+    // A native-SMS overlay bubble (feature request: never a real Matrix event — see
+    // [io.github.enricof64.eri.messaggi.domain.PendingSms.toChatMessage]'s own doc) can never be
+    // reacted to even on an otherwise-[reactionsEnabled] room: there is no `event_id` a reaction
+    // could target. Defensive on top of [reactionsEnabled] already defaulting to `false` on the
+    // one screen ([PendingComposeHost]) that ever shows these — not expected to matter today, but
+    // cheap insurance against a future call site enabling reactions on a merged list like
+    // [io.github.enricof64.eri.messaggi.ui.ConversationViewModel.messages] without re-checking this.
+    val canReact = reactionsEnabled && !msg.eventId.startsWith(LOCAL_SMS_EVENT_ID_PREFIX)
     // DESIGN.md §3 "Bubbles": received = `s1` bg, radius 20/20/20/6 (tail bottom-left); sent =
     // `t1` bg with `bg`-colour text, radius 20/20/6/20 (tail bottom-right).
     val bg = if (msg.mine) c.t1 else c.s1
@@ -1802,15 +1848,26 @@ private fun MessageBubble(
                 Text(msg.senderName, style = BrainType.meta, color = senderColor(msg.sender))
             }
         }
-        Box(
-            Modifier.widthIn(max = maxWidth).clip(shape).background(bg)
-                // Long-press to edit (P3 feedback point 4) — only ever wired live when [canEdit];
-                // `combinedClickable` still needs an `onClick` even when there is nothing to do
-                // with a plain tap on a bubble.
-                .combinedClickable(onClick = {}, onLongClick = if (canEdit) onStartEdit else null)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Column {
+        // Long-press menu (feature request: `m.reaction` quick-react row — EXTENDS the existing
+        // "long-press to edit" gesture rather than adding a conflicting sibling one, per this
+        // module's own PR description: a single long-press now opens ONE anchored menu with
+        // whichever of the two actions actually apply here, same pattern [ChatHeader]'s own
+        // `assistMenuOpen`/[DropdownMenu] already uses). `remember` (not hoisted) is correct for
+        // this plain per-bubble open/closed flag: each [MessageBubble] call in the `LazyColumn`
+        // above is keyed by its own `event_id` (see [TimelineItem.Message.key]), so this slot never
+        // bleeds into a different message's menu across recomposition/reordering.
+        var reactionMenuOpen by remember { mutableStateOf(false) }
+        Box {
+            Box(
+                Modifier.widthIn(max = maxWidth).clip(shape).background(bg)
+                    // `combinedClickable` still needs an `onClick` even when there is nothing to
+                    // do with a plain tap on a bubble. `null` (no long-press feedback at all,
+                    // today's exact pre-reaction behaviour) only when NEITHER editing NOR reacting
+                    // applies here — never a dead gesture that opens an empty menu.
+                    .combinedClickable(onClick = {}, onLongClick = if (canEdit || canReact) { { reactionMenuOpen = true } } else null)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Column {
                 when (msg.msgtype) {
                     "m.image" -> Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
                     "m.video" -> Box(Modifier.padding(4.dp)) { VideoBubble(msg, onOpen = onOpenVideo) }
@@ -1864,6 +1921,77 @@ private fun MessageBubble(
                         color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp),
                     )
                 }
+                }
+            }
+            // The menu this long press opens — a quick-react row ([canReact]) and/or "Modifica"
+            // ([canEdit]), whichever actually apply to THIS message (see this function's own doc
+            // on why both now share one gesture instead of two conflicting ones).
+            DropdownMenu(expanded = reactionMenuOpen, onDismissRequest = { reactionMenuOpen = false }) {
+                if (canReact) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        for (emoji in QUICK_REACTIONS) {
+                            Text(
+                                emoji, style = BrainType.body.copy(fontSize = 22.sp),
+                                modifier = Modifier.clickable {
+                                    reactionMenuOpen = false
+                                    onToggleReaction(emoji)
+                                },
+                            )
+                        }
+                    }
+                }
+                if (canEdit) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.edit_message_action)) },
+                        onClick = { reactionMenuOpen = false; onStartEdit() },
+                    )
+                }
+            }
+        }
+        // The small "👍 2"-style pills (feature request: `m.reaction` support) — only when this
+        // message actually has at least one, same "never shown for the overwhelming common case"
+        // expectation [ChatMessage.reactions]'s own doc states. Aligned by the enclosing Column's
+        // own [align] (no separate alignment logic needed here: a plain Column child already
+        // follows its parent's `horizontalAlignment`, same as the sender-name Row above it does).
+        if (msg.reactions.isNotEmpty()) {
+            ReactionPillsRow(msg.reactions, canReact = canReact, onToggle = onToggleReaction)
+        }
+    }
+}
+
+/** The small "👍 2"-style reaction pills under a bubble (feature request: `m.reaction` support) —
+ * same rounded-pill visual language [DaySeparatorLine]/[SendWithChip] already establish elsewhere
+ * in this screen, not a new shape invented for this one spot. A pill this account has reacted
+ * with gets the SAME tinted/filled treatment [SendWithChip]'s own `selected` state already uses
+ * (bg `c.t1`, fg `c.bg`) — the house way this app already expresses "this is yours" (see
+ * [MessageBubble]'s own `mine`-bubble `bg`/`fg` for the identical convention one level up); one it
+ * has not gets the plain outlined treatment every unselected chip
+ * elsewhere already uses. Tapping a pill toggles OWN reaction with that key — add if not already
+ * reacted with it, retract if already reacted with it, the one behaviour every chat app's own
+ * reaction pills share — but ONLY when [canReact] (see [MessageBubble]'s own doc on why some rooms
+ * don't offer this): a pill is always SHOWN regardless (a received reaction is never hidden), just
+ * not tappable when `false`. A plain non-wrapping [Row], not a flow layout: WhatsApp reactions
+ * rarely exceed 3-4 distinct emoji on one message, and this screen has no flow-layout precedent
+ * elsewhere to justify pulling in an experimental API for the rare overflow case. */
+@Composable
+private fun ReactionPillsRow(reactions: List<MessageReaction>, canReact: Boolean, onToggle: (String) -> Unit) {
+    val c = BrainTheme.colors
+    Row(Modifier.padding(top = 2.dp, start = 4.dp, end = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (reaction in reactions) {
+            val bg = if (reaction.mine) c.t1 else Color.Transparent
+            val fg = if (reaction.mine) c.bg else c.t2
+            val border = if (reaction.mine) c.t1 else c.line2
+            Row(
+                Modifier.clip(CircleShape).background(bg).border(BorderStroke(1.dp, border), CircleShape)
+                    .let { base -> if (canReact) base.clickable { onToggle(reaction.key) } else base }
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(reaction.key, style = BrainType.meta)
+                Text(reaction.count.toString(), style = BrainType.meta.copy(fontSize = 10.sp), color = fg)
             }
         }
     }

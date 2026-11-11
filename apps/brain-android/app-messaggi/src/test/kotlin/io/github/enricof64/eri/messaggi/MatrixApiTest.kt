@@ -90,4 +90,54 @@ class MatrixApiTest {
         assertEquals(HttpMethod.Put, req.method)
         assertEquals("{\"unread\":false}", req.body.toByteArray().decodeToString())
     }
+
+    /** [sendText]/[editText]'s own mock replies `{}` — fine for those, which never decode a body
+     * field beyond what [MatrixApiException] already tolerates being absent — but
+     * [MatrixApi.sendReaction]/[MatrixApi.redactEvent] both decode a real [SendMessageResponse]
+     * (`event_id` has no default), so these two need a canned reply that actually carries one. */
+    private fun apiWithEventIdReply() =
+        MatrixApi(brainHttpClient(MockEngine { req -> seen += req; respond("{\"event_id\":\"\$fake:example.org\"}", headers = json) }))
+
+    // Feature request (`m.reaction` support): [MatrixApi.sendReaction] — same PUT-with-a-fresh-
+    // transaction-id shape [sendText]/[editText] already use, just a different event type and an
+    // `m.annotation` relation instead of plain text/`m.replace` content.
+    @Test fun sendReactionPutsToTheReactionEndpointWithAnAnnotationRelation() = runTest {
+        val roomId = "!test:example.org"
+        val targetEventId = "\$target:example.org"
+        apiWithEventIdReply().sendReaction("https://matrix.example", "sbmcp_t", roomId, targetEventId, "👍")
+
+        val req = seen.single()
+        assertEquals(HttpMethod.Put, req.method)
+        val segments = req.url.encodedPath.split("/").map { URLDecoder.decode(it, "UTF-8") }
+        assertEquals("_matrix", segments[1])
+        assertEquals("client", segments[2])
+        assertEquals("v3", segments[3])
+        assertEquals("rooms", segments[4])
+        assertEquals(roomId, segments[5])
+        assertEquals("send", segments[6])
+        assertEquals("m.reaction", segments[7])
+        assertEquals("Bearer sbmcp_t", req.headers[HttpHeaders.Authorization])
+        assertEquals(
+            "{\"m.relates_to\":{\"rel_type\":\"m.annotation\",\"event_id\":\"\$target:example.org\",\"key\":\"👍\"}}",
+            req.body.toByteArray().decodeToString(),
+        )
+    }
+
+    // The other half of retracting a reaction (Matrix redacts the ORIGINAL `m.reaction` event,
+    // never sends a new one — see [io.github.enricof64.eri.messaggi.domain.MessageReaction]'s own
+    // doc): [MatrixApi.redactEvent], a plain `PUT .../redact/{eventId}/{txn}` with an empty body.
+    @Test fun redactEventPutsToTheRedactEndpointWithAnEmptyBody() = runTest {
+        val roomId = "!test:example.org"
+        val eventId = "\$reaction1:example.org"
+        apiWithEventIdReply().redactEvent("https://matrix.example", "sbmcp_t", roomId, eventId)
+
+        val req = seen.single()
+        assertEquals(HttpMethod.Put, req.method)
+        val segments = req.url.encodedPath.split("/").map { URLDecoder.decode(it, "UTF-8") }
+        assertEquals("rooms", segments[4])
+        assertEquals(roomId, segments[5])
+        assertEquals("redact", segments[6])
+        assertEquals(eventId, segments[7])
+        assertEquals("{}", req.body.toByteArray().decodeToString())
+    }
 }

@@ -15,6 +15,7 @@ import io.github.enricof64.eri.messaggi.data.obj
 import io.github.enricof64.eri.messaggi.data.redactedEventId
 import io.github.enricof64.eri.messaggi.data.relType
 import io.github.enricof64.eri.messaggi.data.relatesToEventId
+import io.github.enricof64.eri.messaggi.data.relatesToKey
 import io.github.enricof64.eri.messaggi.data.str
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import kotlinx.serialization.json.JsonArray
@@ -80,6 +81,18 @@ class RoomAccumulator(
      * `MessaggiLocalStore` — see that engine's doc for why that write happens before its next
      * `/sync`, not just at some later point. */
     private val dirtyRoomIds = mutableSetOf<String>()
+
+    /** reactionEventId -> which (target message, emoji key, sender) it is annotating — a reverse
+     * index of every `RoomState.reactions` forward map, rebuilt from [RoomSnapshot.reactions] in
+     * [restore] (same "forward snapshot persisted, reverse index rebuilt on load" split
+     * [spaceMemberships] already uses for `m.space.child`), so an `m.room.redaction` targeting a
+     * REACTION (not a message) can find and remove the right entry in O(1) without scanning every
+     * message's own reaction map. Keyed GLOBALLY (not per-room) because a Matrix event id is
+     * globally unique and a redaction can only ever target a reaction in the same room it was
+     * sent to — the caller's own `roomId` (already in hand from [applyEvent]'s parameter) is
+     * always the right `RoomState` to mutate, so this index itself needs no room id in the value. */
+    private val reactionIndex = mutableMapOf<String, ReactionLocation>()
+    private data class ReactionLocation(val targetEventId: String, val key: String, val senderId: String)
 
     /** The full set of currently-muted room ids, as of the last `m.push_rules` global account-data
      * event seen (see [applySync]) — remembered here (not just applied to [rooms] on the spot) so
@@ -192,6 +205,17 @@ class RoomAccumulator(
         val memberAvatars: MutableMap<String, String> = mutableMapOf()
         // ascending by timestamp, deduplicated by eventId.
         val messages: MutableList<ChatMessage> = mutableListOf()
+
+        /** `targetEventId -> emoji key -> senderId -> that reaction's own event id` (feature
+         * request: `m.reaction` support — see [MessageReaction]'s own doc). A `LinkedHashMap`-
+         * backed nested structure so insertion order survives into [reactionsFor]'s own pill
+         * ordering (see [ChatMessage.reactions]'s own doc on why: by first-reacted emoji, not by
+         * count). Deliberately independent of whether [targetEventId] is currently present in
+         * [messages] — see [putReaction]'s own doc: a reaction for a message not yet locally known
+         * (e.g. it arrived over `/sync` before an older page carrying the message itself was
+         * backfilled) must still aggregate correctly once that message does show up, exactly like
+         * every other field here that is read fresh on every [messagesFor] call. */
+        val reactions: MutableMap<String, MutableMap<String, MutableMap<String, String>>> = linkedMapOf()
     }
 
     fun applySync(sync: SyncResponse) {
@@ -306,6 +330,29 @@ class RoomAccumulator(
             "m.room.redaction" -> {
                 val target = ev.redactedEventId ?: return
                 st.messages.removeAll { it.eventId == target }
+                // [target] is EITHER a message's own event id (the branch above) OR a reaction's
+                // own event id (retracting it — Matrix reactions are retracted by redacting the
+                // original `m.reaction`, never by sending a new event, see [MessageReaction]'s own
+                // doc) — never both, so both cleanups below are safe to run unconditionally; the
+                // one that does not apply is simply a no-op (`reactionIndex`/`st.reactions` has no
+                // entry keyed by a plain message id, and vice versa).
+                removeReactionByEventId(st, target)
+                // The message [target] ITSELF had reactions on it (now meaningless: nothing left
+                // to show them under) — drop them too, and their reverse-index entries, rather
+                // than leaving them to sit forever as orphaned state nothing ever reads again.
+                st.reactions.remove(target)?.values?.forEach { bySender -> bySender.values.forEach { reactionIndex.remove(it) } }
+            }
+            "m.reaction" -> {
+                val eventId = ev.eventId ?: return
+                val sender = ev.sender ?: return
+                // A server-redacted reaction (e.g. backfilled well after it was retracted) comes
+                // back from `/messages` with its content stripped to `{}` — [relType]/
+                // [relatesToEventId]/[relatesToKey] all return null for that, so this bails out
+                // before ever resurrecting a reaction the redaction already removed.
+                if (ev.content.relType() != "m.annotation") return
+                val targetId = ev.content.relatesToEventId() ?: return
+                val key = ev.content.relatesToKey() ?: return
+                putReaction(st, targetId, key, sender, eventId)
             }
             "m.room.message" -> addOrEditMessage(roomId, st, ev)
             // A tag event's content always REPLACES the whole tag set (see RoomState.pinned's
@@ -418,6 +465,93 @@ class RoomAccumulator(
         )
         st.messages += msg
         st.messages.sortBy { it.timestampMillis }
+    }
+
+    /** Records that [senderId] annotated [targetEventId] with [key], via the reaction event
+     * [reactionEventId] — the one place both [RoomState.reactions] and [reactionIndex] are
+     * written, so the two can never drift apart. Called from [applyEvent]'s own `m.reaction` case
+     * (a reaction arriving live or via backfill) AND from [addReactionLocally] (the optimistic
+     * local echo of a reaction THIS account just sent, before `/sync` confirms it — see that
+     * method's own doc). Deliberately takes no stance on whether [targetEventId] is a message
+     * this accumulator currently knows about (see [RoomState.reactions]'s own doc): a reaction for
+     * a not-yet-locally-known message still aggregates correctly the moment that message shows up,
+     * exactly like every other per-message field here. */
+    private fun putReaction(st: RoomState, targetEventId: String, key: String, senderId: String, reactionEventId: String) {
+        st.reactions.getOrPut(targetEventId) { linkedMapOf() }.getOrPut(key) { linkedMapOf() }[senderId] = reactionEventId
+        reactionIndex[reactionEventId] = ReactionLocation(targetEventId, key, senderId)
+    }
+
+    /** The other half of [putReaction]: removes whatever reaction [reactionEventId] itself IS
+     * (never a message id — see [applyEvent]'s own `m.room.redaction` doc on why both cleanups
+     * are tried unconditionally), consulting [reactionIndex] rather than scanning every message's
+     * own reaction map. Guards against removing a DIFFERENT, newer reaction that happens to now
+     * occupy the same (target, key, sender) slot (`bySender[senderId] != reactionEventId`) — not
+     * expected to ever actually fire live (Matrix rejects a second `m.annotation` for the same
+     * sender/key/target as `M_DUPLICATE_ANNOTATION` while the first is still live, so a slot is
+     * only ever reoccupied AFTER its previous occupant was already redacted, which already cleared
+     * it below), but cheap insurance against a stale/out-of-order redaction ever wiping a reaction
+     * that is still genuinely live. */
+    private fun removeReactionByEventId(st: RoomState, reactionEventId: String) {
+        val loc = reactionIndex[reactionEventId] ?: return
+        val bySender = st.reactions[loc.targetEventId]?.get(loc.key) ?: return
+        if (bySender[loc.senderId] != reactionEventId) return
+        bySender.remove(loc.senderId)
+        reactionIndex.remove(reactionEventId)
+        if (bySender.isEmpty()) st.reactions[loc.targetEventId]?.remove(loc.key)
+        if (st.reactions[loc.targetEventId]?.isEmpty() == true) st.reactions.remove(loc.targetEventId)
+    }
+
+    /** Every aggregated [MessageReaction] on [eventId] within [st] — the one place
+     * `RoomState.reactions`' raw `senderId -> reactionEventId` maps become the plain
+     * `count`/`mine` shape [ChatMessage.reactions] exposes, read fresh on every [messagesFor] call
+     * exactly like [resolvedMemberName]/[isOwnGhost] already are for [ChatMessage.senderName]/
+     * [ChatMessage.mine]. [myUserId] comparison, not [isOwnGhost] — see [MessageReaction.mine]'s
+     * own doc on why that is the right, narrower check here. Insertion-ordered (see
+     * [RoomState.reactions]'s own doc), never sorted by count. */
+    private fun reactionsFor(eventId: String, st: RoomState): List<MessageReaction> {
+        val byKey = st.reactions[eventId] ?: return emptyList()
+        return byKey.mapNotNull { (key, bySender) ->
+            if (bySender.isEmpty()) null else MessageReaction(key, bySender.size, myUserId in bySender.keys)
+        }
+    }
+
+    /** The event id of THIS account's own reaction with [key] on [targetEventId] in [roomId], or
+     * `null` if it never reacted that way — exactly what `MatrixSyncEngine.toggleReaction` needs
+     * to decide whether a tap should send a new `m.reaction` or redact an existing one, and (if
+     * redacting) which event id to target (feature request: Matrix retracts a reaction by
+     * redacting the ORIGINAL event, so this has to be remembered, not just "did I react" as a
+     * bare boolean). */
+    fun myReactionEventId(roomId: String, targetEventId: String, key: String): String? =
+        rooms[roomId]?.reactions?.get(targetEventId)?.get(key)?.get(myUserId)
+
+    /** Optimistic local echo of a reaction THIS account just sent, applied right after
+     * [io.github.enricof64.eri.messaggi.data.MatrixApi.sendReaction] succeeds and BEFORE its
+     * `/sync` echo lands — same "network call, then flip local state, then persist" shape
+     * [setPinned]/[setArchived]/[setMutedLocally] already use, and for the same reason: without
+     * it, a SECOND tap landing before the first reaction's echo would find no event id to redact
+     * (via [myReactionEventId]) and send a DUPLICATE `m.annotation`, which Synapse rejects outright
+     * (`M_DUPLICATE_ANNOTATION`). The eventual `/sync` echo of the very same event re-applies
+     * harmlessly through [putReaction] (same (target, key, sender) slot, same reaction event id —
+     * an idempotent overwrite, not a second entry). A no-op for a room this accumulator has not
+     * seen (nothing to flip). */
+    fun addReactionLocally(roomId: String, targetEventId: String, key: String, senderId: String, reactionEventId: String) {
+        val st = rooms[roomId] ?: return
+        putReaction(st, targetEventId, key, senderId, reactionEventId)
+        dirtyRoomIds += roomId
+    }
+
+    /** The other half of [addReactionLocally]: the optimistic local echo of a SUCCESSFUL
+     * [io.github.enricof64.eri.messaggi.data.MatrixApi.redactEvent] retracting this account's own
+     * reaction — applied the moment the network call succeeds, same reasoning as
+     * [addReactionLocally]'s own doc (a second tap landing before the `/sync` echo of the
+     * redaction must see the reaction already gone, or it would try to redact an event id that no
+     * longer resolves to anything live from this account's point of view and get a confusing
+     * second redaction instead of sending a fresh reaction). */
+    fun removeReactionLocally(roomId: String, targetEventId: String, key: String, senderId: String) {
+        val st = rooms[roomId] ?: return
+        val reactionEventId = st.reactions[targetEventId]?.get(key)?.get(senderId) ?: return
+        removeReactionByEventId(st, reactionEventId)
+        dirtyRoomIds += roomId
     }
 
     /** Best available name for a room: its bridge-set `m.room.name` if there is one (passed
@@ -713,7 +847,12 @@ class RoomAccumulator(
 
     fun messagesFor(roomId: String): List<ChatMessage> {
         val st = rooms[roomId] ?: return emptyList()
-        return st.messages.map { it.copy(senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st)) }
+        return st.messages.map {
+            it.copy(
+                senderName = resolvedMemberName(it.sender, st), mine = isOwnGhost(it.sender, st),
+                reactions = reactionsFor(it.eventId, st),
+            )
+        }
     }
 
     /** Every joined member of [roomId] eligible to be "@"-mentioned from the composer (feature
@@ -873,6 +1012,7 @@ class RoomAccumulator(
             generation = st.generation,
             members = st.members.toSet(), names = st.names.toMap(), memberAvatars = st.memberAvatars.toMap(),
             spaceChildren = spaceChildren,
+            reactions = st.reactions.mapValues { (_, byKey) -> byKey.mapValues { (_, bySender) -> bySender.toMap() } },
         )
         return RoomExport(snapshot, st.messages.toList())
     }
@@ -908,6 +1048,18 @@ class RoomAccumulator(
             st.names += snap.names
             st.memberAvatars += snap.memberAvatars
             st.messages += export.messages
+            // Rebuild both [RoomState.reactions] AND the reverse [reactionIndex] from the
+            // persisted forward map — same "forward snapshot, reverse index rebuilt on load" split
+            // as [spaceMemberships] right below, see [RoomSnapshot.reactions]'s own doc on why
+            // this has to be persisted at all (an already-seen `m.reaction` is never resent by an
+            // unchanged incremental `/sync`).
+            for ((targetId, byKey) in snap.reactions) {
+                for ((key, bySender) in byKey) {
+                    for ((senderId, reactionEventId) in bySender) {
+                        putReaction(st, targetId, key, senderId, reactionEventId)
+                    }
+                }
+            }
             rooms[snap.roomId] = st
             // Rebuild the reverse (child -> parent spaces) map from this space's own forward
             // (space -> children) list — see RoomSnapshot.spaceChildren's doc. A no-op list for a

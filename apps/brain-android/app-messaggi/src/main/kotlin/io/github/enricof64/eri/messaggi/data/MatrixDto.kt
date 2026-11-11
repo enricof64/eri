@@ -285,6 +285,21 @@ fun JsonObject.relatesToEventId(): String? = obj("m.relates_to")?.str("event_id"
 /** `m.new_content`: the replacement content of an `m.replace` edit. */
 fun JsonObject.newContent(): JsonObject? = obj("m.new_content")
 
+/** `m.relates_to.key`: the emoji on an `m.reaction` (`rel_type: "m.annotation"`) — see
+ * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator]'s own `m.reaction` handling. */
+fun JsonObject.relatesToKey(): String? = obj("m.relates_to")?.str("key")
+
+/** Builds an `m.reaction` content annotating [targetEventId] with [key] (feature request —
+ * `m.reaction` support). Matrix's own shape for a reaction, `rel_type: "m.annotation"` — never
+ * `m.replace`/anything else [relType] already reads elsewhere in this file. */
+fun reactionContent(targetEventId: String, key: String): JsonObject = buildJsonObject {
+    putJsonObject("m.relates_to") {
+        put("rel_type", "m.annotation")
+        put("event_id", targetEventId)
+        put("key", key)
+    }
+}
+
 // --- "@" mentions (feature request: ERI Messaggi had zero mention support — no "mention"/
 // "m.mentions" anywhere in the module before this). Verified against mautrix-whatsapp's own
 // bridgev2 source (`pkg/msgconv/from-whatsapp.go` `addMentions`, `pkg/msgconv/from-matrix.go`

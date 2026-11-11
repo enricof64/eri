@@ -195,6 +195,46 @@ class MatrixApi(private val client: HttpClient) {
         return response.bodyOrThrow()
     }
 
+    /** Sends an `m.reaction` (feature request — `m.reaction` support, see
+     * [io.github.enricof64.eri.messaggi.domain.MessageReaction]'s own doc): a plain
+     * `PUT .../send/m.reaction/{txn}` with an `m.annotation` relation, same shape/transaction
+     * convention as [sendText]/[sendContent] — a reaction is its own ordinary (if special-purpose)
+     * room event, not a different kind of API call. The caller ([MatrixSyncEngine.toggleReaction])
+     * is the one that decides whether to call this or [redactEvent] for a given tap — this method
+     * itself does not check whether [key] is already set by this account on [targetEventId]. */
+    suspend fun sendReaction(homeserverUrl: String, token: String, roomId: String, targetEventId: String, key: String): SendMessageResponse {
+        val base = normalizeServerUrl(homeserverUrl)
+        val txnId = UUID.randomUUID().toString()
+        val response = client.put(
+            "$base/_matrix/client/v3/rooms/${encode(roomId)}/send/m.reaction/${encode(txnId)}",
+        ) {
+            header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(reactionContent(targetEventId, key))
+        }
+        return response.bodyOrThrow()
+    }
+
+    /** Redacts [eventId] (feature request: retracting a reaction is a redaction of the ORIGINAL
+     * `m.reaction` event, not a new event — see [io.github.enricof64.eri.messaggi.domain.RoomAccumulator]'s
+     * own doc on why the accumulator has to remember which exact event id a local reaction was
+     * sent as). A plain `PUT .../redact/{eventId}/{txn}`, empty body: the generic Matrix redaction
+     * endpoint, usable for any event this account is allowed to redact (today: only its own
+     * `m.reaction`s — [MatrixSyncEngine.toggleReaction] is the only caller), not special-cased to
+     * reactions in any way here. */
+    suspend fun redactEvent(homeserverUrl: String, token: String, roomId: String, eventId: String): SendMessageResponse {
+        val base = normalizeServerUrl(homeserverUrl)
+        val txnId = UUID.randomUUID().toString()
+        val response = client.put(
+            "$base/_matrix/client/v3/rooms/${encode(roomId)}/redact/${encode(eventId)}/${encode(txnId)}",
+        ) {
+            header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        return response.bodyOrThrow()
+    }
+
     /** Sets or clears the `m.favourite` room tag (P3 feedback point 2, "pin a chat") — a plain
      * Matrix room tag (account data), so pinning is visible from any other Matrix client too, not
      * just this app. Thin wrapper over [setTag]; kept as its own named method since every call

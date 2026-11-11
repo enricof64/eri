@@ -1,8 +1,12 @@
 package io.github.enricof64.eri.messaggi
 
+import io.github.enricof64.eri.messaggi.data.JoinedRoom
 import io.github.enricof64.eri.messaggi.data.MatrixEvent
 import io.github.enricof64.eri.messaggi.data.SyncResponse
+import io.github.enricof64.eri.messaggi.data.SyncRooms
+import io.github.enricof64.eri.messaggi.data.Timeline
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
+import io.github.enricof64.eri.messaggi.domain.MessageReaction
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
 import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.RoomSource
@@ -15,6 +19,7 @@ import kotlinx.serialization.json.putJsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -230,6 +235,103 @@ class RoomAccumulatorTest {
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
         acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_REDACTS_FIRST_MESSAGE))
         assertEquals(0, acc.messagesFor("!portal:example.org").size)
+    }
+
+    private fun reactionEvent(eventId: String, targetEventId: String, key: String, sender: String = "@example-me:example.org", ts: Long = 1200) =
+        MatrixEvent(
+            type = "m.reaction", sender = sender, eventId = eventId, originServerTs = ts,
+            content = buildJsonObject {
+                putJsonObject("m.relates_to") {
+                    put("rel_type", "m.annotation")
+                    put("event_id", targetEventId)
+                    put("key", key)
+                }
+            },
+        )
+
+    private fun syncWithTimelineEvents(roomId: String, nextBatch: String, events: List<MatrixEvent>) =
+        SyncResponse(nextBatch = nextBatch, rooms = SyncRooms(join = mapOf(roomId to JoinedRoom(timeline = Timeline(events = events)))))
+
+    // Feature request: `m.reaction` support — the aggregation [RoomAccumulator.messagesFor] folds
+    // `RoomState.reactions` into on every read (see [MessageReaction]'s own doc).
+    @Test fun reactionAggregatesWithSenderCountAndMineFlag() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(syncWithTimelineEvents("!portal:example.org", "s2", listOf(reactionEvent("\$r1", "\$1", "👍"))))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$1" }
+        assertEquals(listOf(MessageReaction("👍", 1, mine = true)), msg.reactions)
+    }
+
+    @Test fun duplicateReactionEventAcrossOverlappingSyncsIsNotDoubleCounted() {
+        // Same reasoning as [duplicateEventAcrossOverlappingSyncsIsNotDoubled] for a plain
+        // message, just for a reaction: a retried/replayed batch carrying the exact same
+        // `m.reaction` event id must not inflate [MessageReaction.count].
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        val sync = syncWithTimelineEvents("!portal:example.org", "s2", listOf(reactionEvent("\$r1", "\$1", "👍")))
+        acc.applySync(sync)
+        acc.applySync(sync)
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$1" }
+        assertEquals(listOf(MessageReaction("👍", 1, mine = true)), msg.reactions)
+    }
+
+    @Test fun retractingAReactionByRedactingItRemovesItFromTheAggregation() {
+        // Matrix retracts a reaction by redacting the ORIGINAL `m.reaction` event, never by
+        // sending a new one — see [MessageReaction]'s own doc.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(syncWithTimelineEvents("!portal:example.org", "s2", listOf(reactionEvent("\$r1", "\$1", "👍"))))
+        val redaction = MatrixEvent(type = "m.room.redaction", sender = me, eventId = "\$r1-redact", originServerTs = 1300, redacts = "\$r1", content = buildJsonObject {})
+        acc.applySync(syncWithTimelineEvents("!portal:example.org", "s3", listOf(redaction)))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$1" }
+        assertTrue(msg.reactions.isEmpty())
+    }
+
+    @Test fun aReactionOnAMessageNotYetKnownLocallyStillAggregatesOnceThatMessageArrivesViaBackfill() {
+        // The realistic ordering for an older message: its reaction can arrive over `/sync`
+        // BEFORE the message itself is ever backfilled (`loadOlder`/`prependHistory`) — the
+        // aggregation must not be gated on the target already being a known message (see
+        // [RoomAccumulator.putReaction]'s own doc).
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.applySync(syncWithTimelineEvents("!portal:example.org", "s2", listOf(reactionEvent("\$r2", "\$old", "❤"))))
+        assertTrue(acc.messagesFor("!portal:example.org").none { it.eventId == "\$old" })
+
+        val oldMessage = MatrixEvent(
+            type = "m.room.message", sender = me, eventId = "\$old", originServerTs = 100,
+            content = buildJsonObject { put("msgtype", "m.text"); put("body", "an older message") },
+        )
+        acc.prependHistory("!portal:example.org", listOf(oldMessage), nextToken = null, acc.generationOf("!portal:example.org"))
+        val msg = acc.messagesFor("!portal:example.org").first { it.eventId == "\$old" }
+        assertEquals(listOf(MessageReaction("❤", 1, mine = true)), msg.reactions)
+    }
+
+    @Test fun myReactionEventIdFindsTheExactEventToRetractAndForgetsItAfterRetracting() {
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.addReactionLocally("!portal:example.org", "\$1", "👍", me, "\$local-r1")
+        assertEquals("\$local-r1", acc.myReactionEventId("!portal:example.org", "\$1", "👍"))
+        acc.removeReactionLocally("!portal:example.org", "\$1", "👍", me)
+        assertNull(acc.myReactionEventId("!portal:example.org", "\$1", "👍"))
+    }
+
+    @Test fun reactionSurvivesDrainDirtyAndRestoreAndCanStillBeRetractedAfterwards() {
+        // The only thing that proves `reactionIndex` (not just `RoomState.reactions`) is correctly
+        // rebuilt in `restore`: a toggle-off after a process restart has to find the right event
+        // id to redact from state that was never replayed through `putReaction` live.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_WITH_MANAGEMENT_ROOM))
+        acc.addReactionLocally("!portal:example.org", "\$1", "👍", me, "\$local-r2")
+        val exported = acc.drainDirty()
+
+        val restored = RoomAccumulator(me)
+        restored.restore(exported)
+        val msg = restored.messagesFor("!portal:example.org").first { it.eventId == "\$1" }
+        assertEquals(listOf(MessageReaction("👍", 1, mine = true)), msg.reactions)
+
+        restored.removeReactionLocally("!portal:example.org", "\$1", "👍", me)
+        val msgAfterRetract = restored.messagesFor("!portal:example.org").first { it.eventId == "\$1" }
+        assertTrue(msgAfterRetract.reactions.isEmpty())
     }
 
     @Test fun categoriesAreDiscoveredFromAccountSpaceChildRelations() {

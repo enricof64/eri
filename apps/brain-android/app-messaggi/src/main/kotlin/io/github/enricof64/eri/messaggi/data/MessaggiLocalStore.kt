@@ -148,7 +148,14 @@ class MessaggiDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         // those events, leaving the mention dropdown photo-less until something else (a room
         // rejoin, a membership change) happened to resend them. Same forced-full-resync fix as the
         // two bumps above.
-        const val DB_VERSION = 4
+        // Bumped to 5 (reaction round): `RoomSnapshot` gained `reactions` — an `m.reaction` event,
+        // once seen, is likewise never resent by an unchanged incremental `/sync`. Same
+        // forced-full-resync fix, with the same honest limit messages themselves already have: a
+        // full `/sync` only returns each room's own recent timeline window, so a reaction on a
+        // message outside that window is not recovered by this bump alone — only [loadOlder]'s own
+        // backfill (which this round also feeds through `RoomAccumulator.putReaction`) can reach
+        // further back.
+        const val DB_VERSION = 5
         const val KEY_USER_ID = "user_id"
         const val KEY_NEXT_BATCH = "next_batch"
     }
