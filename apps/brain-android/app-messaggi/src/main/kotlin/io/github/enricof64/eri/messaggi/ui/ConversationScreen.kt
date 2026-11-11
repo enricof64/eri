@@ -529,6 +529,12 @@ fun ConversationScreen(
             // renders narrower than the full 300dp it asked for (see the PR description for the
             // measured numbers) — never WIDER than the 70% cap either way.
             val voiceBubbleWidth = if (isFoldWidth) 300.dp else VOICE_BUBBLE_WIDTH
+            // PO bug report (screenshot vs Element): a group bubble showed the sender's name but
+            // no photo next to it. [roomMembers] already carries each member's `avatar_url` (the
+            // same list the "@" mention dropdown reads) — keyed here by MXID once per
+            // [roomMembers] change, not per bubble, same "computed once" reasoning as
+            // [bubbleMaxWidth] above.
+            val senderAvatarsByUserId = remember(roomMembers) { roomMembers.associate { it.userId to it.avatarMxc } }
             LazyColumn(
                 Modifier.fillMaxSize(), state = listState, reverseLayout = true,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
@@ -541,7 +547,8 @@ fun ConversationScreen(
                             val canEdit = editable && myUserId != null && msg.sender == myUserId &&
                                 msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
                             MessageBubble(
-                                msg, showSenderName = isGroup, maxWidth = bubbleMaxWidth, voiceBubbleWidth = voiceBubbleWidth, canEdit = canEdit, onStartEdit = {
+                                msg, showSenderName = isGroup, senderAvatarMxc = senderAvatarsByUserId[msg.sender], avatars = avatars,
+                                maxWidth = bubbleMaxWidth, voiceBubbleWidth = voiceBubbleWidth, canEdit = canEdit, onStartEdit = {
                                     // A staged attachment (bug fix) or voice note (feature
                                     // request, Part B) makes no sense alongside editing an old
                                     // message — discard either rather than leave an ambiguous
@@ -1057,6 +1064,15 @@ private fun MentionSuggestions(candidates: List<RoomMention>, avatars: AvatarLoa
  * compact 28dp avatar other dense list rows in this app already use. */
 private val MENTION_AVATAR_SIZE = 28.dp
 
+/** Group-bubble sender avatar, next to the name row above a received bubble (PO bug report vs
+ * Element's own UI). Smaller than the dense-row 28dp [MENTION_AVATAR_SIZE] since this sits inline
+ * with one line of small ([BrainType.meta]) text, but not smaller than 20dp: [Avatar]'s initials
+ * fallback (common here — many WhatsApp ghosts never set a photo) uses a fixed ~13.5sp/18sp-line
+ * `labelLarge` style below 44dp (see [io.github.enricof64.eri.ui.components.Avatar]) that already
+ * clips at the dropdown's own 28dp only by a comfortable margin — 16dp made two bold initials
+ * clip outright, so this stays at the top of the 16-20dp range instead. */
+private val SENDER_AVATAR_SIZE = 20.dp
+
 /** No inline media rendering (SPEC for this phase) — a photo/video/voice/file message shows a
  * short labelled placeholder instead of an empty-looking bubble or a raw filename, used only when
  * [ChatMessage.mediaUrl] itself is missing (see [mediaPreviewText]'s own doc). */
@@ -1465,7 +1481,15 @@ private fun SendWithChip(label: String, app: MessagingApp?, selected: Boolean, o
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
-    msg: ChatMessage, showSenderName: Boolean, maxWidth: Dp, voiceBubbleWidth: Dp = VOICE_BUBBLE_WIDTH, canEdit: Boolean, onStartEdit: () -> Unit,
+    msg: ChatMessage, showSenderName: Boolean,
+    /** Group-bubble sender photo (PO bug report vs Element) — looked up by [ConversationScreen]
+     * from [RoomMention.avatarMxc] (its own `senderAvatarsByUserId` doc), `null` whenever the
+     * bridge never sent that member an `avatar_url`. [avatars] is the SAME [AvatarLoader]
+     * [ConversationScreen] threads to its header/mention dropdown — `null` here only for this
+     * function's own `@Preview`s below, which render no real loader. */
+    senderAvatarMxc: String? = null,
+    avatars: AvatarLoader? = null,
+    maxWidth: Dp, voiceBubbleWidth: Dp = VOICE_BUBBLE_WIDTH, canEdit: Boolean, onStartEdit: () -> Unit,
     imageThumbnails: ImageThumbnailLoader, mediaFiles: MediaFileCache, pdfThumbnails: PdfThumbnailLoader, staticMaps: StaticMapLoader,
     audioController: AudioPlaybackController,
     onOpenImage: (String) -> Unit, onOpenVideo: (String) -> Unit,
@@ -1501,7 +1525,18 @@ private fun MessageBubble(
         // with more than one non-mine sender — never in a 1:1, however many MXIDs a ghost/own-
         // account quirk happens to add to the room (see [isGroupConversation]'s own doc).
         if (!msg.mine && showSenderName) {
-            Text(msg.senderName, style = BrainType.meta, color = senderColor(msg.sender), modifier = Modifier.padding(bottom = 2.dp, start = 4.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(bottom = 2.dp, start = 4.dp),
+            ) {
+                // Same [ChatAvatar] every other avatar in this app uses (header, Partecipanti,
+                // "@" mention dropdown) — never a bespoke renderer, so a missing photo falls back
+                // to initials exactly like everywhere else, never a crash or a blank gap.
+                if (avatars != null) {
+                    ChatAvatar(displayName = msg.senderName, avatarMxc = senderAvatarMxc, phoneCandidate = null, avatars = avatars, size = SENDER_AVATAR_SIZE)
+                }
+                Text(msg.senderName, style = BrainType.meta, color = senderColor(msg.sender))
+            }
         }
         Box(
             Modifier.widthIn(max = maxWidth).clip(shape).background(bg)
