@@ -140,7 +140,15 @@ class MessaggiDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nu
         // just wipe and let the next full `/sync` repopulate everything correctly — see there.
         // Bumped to 3 (swipe-right-to-mark-unread round): `RoomSnapshot` gained
         // `manuallyMarkedUnread`, same reasoning — `m.marked_unread` is only resent on change.
-        const val DB_VERSION = 3
+        // Bumped to 4 ("@" mention avatar round): `RoomSnapshot` gained `memberAvatars` — a
+        // member's `m.room.member` (which carries `avatar_url`) is, per `RoomState.names`'s own
+        // doc, only resent ONCE PER CONNECTION LIFETIME under `lazy_load_members`, not resent on
+        // every restart — a v3 row decoded under the new model would default every member's
+        // avatar to "none" and an incremental `/sync` resumed from it would likely never repeat
+        // those events, leaving the mention dropdown photo-less until something else (a room
+        // rejoin, a membership change) happened to resend them. Same forced-full-resync fix as the
+        // two bumps above.
+        const val DB_VERSION = 4
         const val KEY_USER_ID = "user_id"
         const val KEY_NEXT_BATCH = "next_batch"
     }

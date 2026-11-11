@@ -178,6 +178,18 @@ class RoomAccumulator(
          * content, so this is never pruned: a departed group member's older messages keep their
          * real name instead of falling back to a generic placeholder. */
         val names: MutableMap<String, String> = mutableMapOf()
+        /** The last known `m.room.member` `avatar_url` (an `mxc://` URI, same shape as
+         * [avatarMxc] two fields up — Matrix's own wire name for a per-member photo, read from the
+         * exact same event [names] already reads `displayname` from) for every uid this room has
+         * ever told us about — same "never pruned, `?.let`-only update, joined or not" convention
+         * as [names] right above, kept as a PARALLEL map rather than folded into a single
+         * `Map<String, MemberInfo>` so every existing `Set<String>`-shaped use of [members] (the
+         * 1:1 "other party" detection, the management-room check, ...) keeps compiling unchanged.
+         * Feeds [RoomMention.avatarMxc] via [membersFor] (bug fix: "quando taggo qualcuno posso
+         * vedere anche la sua foto?" — the mention dropdown had no photo at all). A uid simply
+         * absent from this map means "no avatar ever seen for them", never "unknown" vs "known
+         * empty" — same honest limit [RoomMention.avatarMxc]'s own doc already states. */
+        val memberAvatars: MutableMap<String, String> = mutableMapOf()
         // ascending by timestamp, deduplicated by eventId.
         val messages: MutableList<ChatMessage> = mutableListOf()
     }
@@ -273,6 +285,10 @@ class RoomAccumulator(
                 // still carries the name the member had, and that is exactly the point of
                 // keeping [RoomState.names] separate from presence (see its own doc).
                 ev.content.str("displayname")?.let { st.names[uid] = it }
+                // Same accessor, same `mxc://` shape, same "only update when present" rule as
+                // `m.room.avatar`'s `url` two cases up — just the per-MEMBER field name Matrix
+                // itself defines (see [RoomState.memberAvatars]'s own doc).
+                ev.content.str("avatar_url")?.let { st.memberAvatars[uid] = it }
                 if (membership == "leave" || membership == "ban") {
                     st.members.remove(uid)
                 } else {
@@ -690,14 +706,48 @@ class RoomAccumulator(
      * see [MatrixApi]'s own `SYNC_FILTER` doc) — no separate fetch. A member who has never sent a
      * message in the synced window has no lazy-loaded name yet and resolves to
      * [UNKNOWN_CONTACT_LABEL] here, the same honest limit [resolvedMemberName] already has
-     * everywhere else. Sorted by name for a stable, scannable dropdown; empty for a room this
-     * accumulator has not seen, or a 1:1 with no other member yet (nothing to mention). */
+     * everywhere else. Sorted by name for a stable, scannable dropdown, THEN deduplicated by that
+     * same name (see [dedupedByDisplayName]'s own doc on why: two WhatsApp ghosts — e.g. a contact
+     * registered under two phone numbers — can resolve to the identical display name, which
+     * otherwise listed that one person twice). Empty for a room this accumulator has not seen, or
+     * a 1:1 with no other member yet (nothing to mention). */
     fun membersFor(roomId: String): List<RoomMention> {
         val st = rooms[roomId] ?: return emptyList()
         return st.members
             .filter { it != myUserId && it != st.bridgeBot && !isOwnGhost(it, st) }
-            .map { uid -> RoomMention(uid, resolvedMemberName(uid, st)) }
+            .map { uid -> RoomMention(uid, resolvedMemberName(uid, st), st.memberAvatars[uid]) }
             .sortedBy { it.displayName }
+            .let(::dedupedByDisplayName)
+    }
+
+    /** Collapses two-or-more [RoomMention]s that share the exact same [RoomMention.displayName]
+     * (case-insensitive fold, same "ignoreCase" convention [ChatListScreen]'s own
+     * `matchesSearch`/`contains(ignoreCase = true)` already uses for name matching elsewhere in
+     * this app — no new comparison rule invented here) down to exactly one — the real bug this
+     * fixes: a WhatsApp contact registered under two phone numbers gets two separate
+     * mautrix-whatsapp ghost ids, [resolvedMemberName] resolves BOTH to that one person's name,
+     * and [members] tracks no identity beyond the uid, so both ghosts used to show up as two
+     * "identical-looking" entries in the mention dropdown.
+     *
+     * Which of the two to KEEP is a real judgment call, in this priority order:
+     *  1. the one with a non-null [RoomMention.avatarMxc] wins over one with none — a real photo
+     *     (Bug 1's own fix) is strictly more useful for picking a mention target than a second,
+     *     photo-less copy of the same name; if a caller only ever sees one "Giulia" row, it should
+     *     be the one that actually looks like Giulia.
+     *  2. if that's a tie (both have a photo, or neither does), keep whichever one [input] already
+     *     lists FIRST — [input] is always sorted by [RoomMention.displayName] by the one caller
+     *     ([membersFor]) before reaching here, so "first" is a stable, deterministic choice with
+     *     no extra tie-break (e.g. by uid) needed. */
+    private fun dedupedByDisplayName(input: List<RoomMention>): List<RoomMention> {
+        val byFoldedName = LinkedHashMap<String, RoomMention>()
+        for (mention in input) {
+            val key = mention.displayName.lowercase()
+            val kept = byFoldedName[key]
+            if (kept == null || (kept.avatarMxc == null && mention.avatarMxc != null)) {
+                byFoldedName[key] = mention
+            }
+        }
+        return byFoldedName.values.toList()
     }
 
     /** Returns `true` iff this room was manually marked unread and that flag was just cleared —
@@ -797,7 +847,8 @@ class RoomAccumulator(
             archived = st.archived, muted = st.muted, myPowerLevel = st.myPowerLevel,
             sendMessageRequiredLevel = st.sendMessageRequiredLevel, manuallyMarkedUnread = st.manuallyMarkedUnread,
             generation = st.generation,
-            members = st.members.toSet(), names = st.names.toMap(), spaceChildren = spaceChildren,
+            members = st.members.toSet(), names = st.names.toMap(), memberAvatars = st.memberAvatars.toMap(),
+            spaceChildren = spaceChildren,
         )
         return RoomExport(snapshot, st.messages.toList())
     }
@@ -831,6 +882,7 @@ class RoomAccumulator(
             st.generation = snap.generation
             st.members += snap.members
             st.names += snap.names
+            st.memberAvatars += snap.memberAvatars
             st.messages += export.messages
             rooms[snap.roomId] = st
             // Rebuild the reverse (child -> parent spaces) map from this space's own forward

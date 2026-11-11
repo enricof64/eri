@@ -16,9 +16,16 @@ import kotlinx.serialization.Serializable
  *    `@` for a message Enrico composed here (the composer never strips it), WITHOUT one for a
  *    real incoming WhatsApp mention (mautrix-whatsapp's own bridge code drops the `@` when it
  *    substitutes the WhatsApp "@<number>" token for the resolved name — verified in
- *    `pkg/msgconv/from-whatsapp.go`'s `addMentions`). Never a raw MXID either way. */
+ *    `pkg/msgconv/from-whatsapp.go`'s `addMentions`). Never a raw MXID either way.
+ *
+ * [avatarMxc] (bug fix: "quando taggo qualcuno posso vedere anche la sua foto?" — the
+ * autocomplete dropdown rendered a bare name, no photo at all) is only ever populated from
+ * [RoomAccumulator.membersFor]'s per-member `m.room.member` `avatar_url` ([RoomAccumulator]'s own
+ * `RoomState.memberAvatars` doc) — `null` for a member the bridge never sent an avatar for, and
+ * always `null` on the [ChatMessage.mentions] side (a sent message's literal mention text has no
+ * use for an avatar at all). */
 @Serializable
-data class RoomMention(val userId: String, val displayName: String)
+data class RoomMention(val userId: String, val displayName: String, val avatarMxc: String? = null)
 
 /** Which bridge a room comes from, read from its `m.bridge` state event's `protocol.id`. */
 @Serializable
@@ -319,6 +326,11 @@ data class RoomSnapshot(
     val generation: Int = 0,
     val members: Set<String> = emptySet(),
     val names: Map<String, String> = emptyMap(),
+    /** Mirrors [RoomAccumulator.RoomState.memberAvatars] (bug fix: the "@" mention dropdown had
+     * no photo at all — see [RoomMention.avatarMxc]'s own doc) — same round-trip reasoning as
+     * [names] right above: a member's `m.room.member` `avatar_url` is lazy-loaded too, so this has
+     * to survive a restart on its own rather than waiting for a live event to repeat it. */
+    val memberAvatars: Map<String, String> = emptyMap(),
     /** This room's own `m.space.child` children, ONLY meaningful when this snapshot's room is
      * itself a space — [RoomAccumulator.spaceMemberships] is keyed the other way around (by
      * child), so [RoomAccumulator.restore] rebuilds that reverse map from this field instead of

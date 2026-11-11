@@ -686,7 +686,7 @@ fun ConversationScreen(
             }
         }
         if (mentionCandidates.isNotEmpty()) {
-            MentionSuggestions(mentionCandidates) { member ->
+            MentionSuggestions(mentionCandidates, avatars) { member ->
                 val at = draft.lastIndexOf('@')
                 if (at >= 0) {
                     draft = draft.substring(0, at) + "@${member.displayName} "
@@ -896,9 +896,21 @@ internal fun activeMentions(text: String, tracked: List<RoomMention>): List<Room
  * the composer, DESIGN.md's own established "no new colours" rule: `s2`/`t1`/`line2`, the exact
  * same tokens [SendWithChip] right below already uses for its own pill, nothing invented for this
  * feature. Both themes work for free — every colour here comes from [BrainTheme.colors], which is
- * already theme-aware. */
+ * already theme-aware.
+ *
+ * [avatars] is the SAME [AvatarLoader] [ConversationScreen] threads to [ChatHeader]/
+ * [FoldChatHeader] (bug fix: "quando taggo qualcuno posso vedere anche la sua foto?" — this
+ * dropdown used to render a bare name, no [ChatAvatar] at all, unlike every other person-row in
+ * this app). `null` only on [PendingComposeHost]'s "no room yet" screen (same guard
+ * [ChatHeader]/[FoldChatHeader] already use for the exact same reason) — [roomMembers] is always
+ * empty there too, so this row never actually shows with no loader to feed it; the guard is just
+ * defensive, not a case ever hit live. No [ChatAvatar.phoneCandidate]: unlike a 1:1's "other
+ * party" ([ChatRoom.contactPhoneCandidate]), a group member here has no phone candidate tracked
+ * anywhere in the domain model, so the Android-contacts-photo fallback step simply never fires for
+ * this row — the bridge avatar (or initials) is all there is to show. Sized [MENTION_AVATAR_SIZE],
+ * smaller than the 38-42dp header/bubble avatars: a dense, scannable dropdown row, not a header. */
 @Composable
-private fun MentionSuggestions(candidates: List<RoomMention>, onSelect: (RoomMention) -> Unit) {
+private fun MentionSuggestions(candidates: List<RoomMention>, avatars: AvatarLoader?, onSelect: (RoomMention) -> Unit) {
     val c = BrainTheme.colors
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp)
@@ -906,13 +918,27 @@ private fun MentionSuggestions(candidates: List<RoomMention>, onSelect: (RoomMen
             .border(BorderStroke(1.dp, c.line2), RoundedCornerShape(14.dp)),
     ) {
         candidates.forEach { member ->
-            Text(
-                member.displayName, color = c.t1, style = BrainType.body,
-                modifier = Modifier.fillMaxWidth().clickable { onSelect(member) }.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().clickable { onSelect(member) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (avatars != null) {
+                    ChatAvatar(
+                        displayName = member.displayName, avatarMxc = member.avatarMxc, phoneCandidate = null,
+                        avatars = avatars, size = MENTION_AVATAR_SIZE, badgeBorderColor = c.s2,
+                    )
+                }
+                Text(member.displayName, color = c.t1, style = BrainType.body)
+            }
         }
     }
 }
+
+/** Dense-dropdown-row avatar size (see [MentionSuggestions]'s own doc) — smaller than every
+ * header/bubble [ChatAvatar] (38-48dp across this screen and [ChatListScreen]), closer to the
+ * compact 28dp avatar other dense list rows in this app already use. */
+private val MENTION_AVATAR_SIZE = 28.dp
 
 /** No inline media rendering (SPEC for this phase) — a photo/video/voice/file message shows a
  * short labelled placeholder instead of an empty-looking bubble or a raw filename, used only when

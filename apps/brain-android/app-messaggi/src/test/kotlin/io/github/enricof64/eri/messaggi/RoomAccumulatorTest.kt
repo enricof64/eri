@@ -848,6 +848,76 @@ class RoomAccumulatorTest {
         assertEquals(emptyList(), acc.membersFor("!unknown:example.org"))
     }
 
+    // ── Bug fix: the "@" mention dropdown showed no photo at all (feature request: "quando
+    // taggo qualcuno posso vedere anche la sua foto?"). ──
+
+    @Test fun avatarUrlIsParsedFromAMemberStateEventAndFeedsMembersFor() {
+        // Same accessor/shape `m.room.avatar`'s `url` already uses, just per-member — see
+        // RoomAccumulator.RoomState.memberAvatars's own doc.
+        val acc = RoomAccumulator(me)
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_GROUP_MEMBER_WITH_AVATAR))
+        val members = acc.membersFor("!group:example.org")
+        assertEquals(
+            listOf(
+                RoomMention("@whatsapp_alice:example.org", "Alice", avatarMxc = null),
+                RoomMention("@whatsapp_marco:example.org", "Marco Neri", avatarMxc = "mxc://example.org/marco-photo"),
+            ),
+            members,
+        )
+    }
+
+    @Test fun memberAvatarSurvivesADrainDirtyRestoreRoundTrip() {
+        // Same reasoning as markedUnreadSurvivesADrainDirtyRestoreRoundTrip: a member's
+        // avatar_url is lazy-loaded, so RoomSnapshot.memberAvatars has to carry it across a
+        // restart or it silently reverts to no-photo until the bridge happens to resend it.
+        val original = RoomAccumulator(me)
+        original.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_GROUP_MEMBER_WITH_AVATAR))
+        val exports = original.drainDirty()
+
+        val restored = RoomAccumulator(me)
+        restored.restore(exports)
+
+        assertEquals(original.membersFor("!group:example.org"), restored.membersFor("!group:example.org"))
+        assertEquals("mxc://example.org/marco-photo", restored.membersFor("!group:example.org").first { it.userId == "@whatsapp_marco:example.org" }.avatarMxc)
+    }
+
+    // ── Bug fix: the same person appeared twice in the mention dropdown (real report: a group
+    // chat listed one contact twice — their WhatsApp identity is registered under two phone
+    // numbers, so mautrix-whatsapp creates two ghost ids that both resolve to the same display
+    // name). Fictional stand-ins here per this repo's privacy rules (see this file's own class
+    // doc) — never the real names/numbers behind that report. ──
+
+    @Test fun membersForCollapsesTwoGhostsThatResolveToTheSameDisplayNameKeepingTheOneWithAnAvatar() {
+        val acc = RoomAccumulator(me, resolveContact = { candidate ->
+            val key = candidate.filter { it.isDigit() }.takeLast(9)
+            if (key == "639980001" || key == "025550199") "Giulia (Palestra)" else null
+        })
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_GROUP_WITH_DUPLICATE_DISPLAY_NAME))
+        val members = acc.membersFor("!group-dup:example.org")
+        // Exactly ONE "Giulia (Palestra)" entry, not two — and it is the IT ghost's, the one with
+        // a real photo (priority 1 of RoomAccumulator.dedupedByDisplayName's own doc), even though
+        // the FR ghost's `m.room.member` event came FIRST in the state list (and so would win a
+        // plain "keep the first" dedup with no avatar-priority rule at all — this assertion is
+        // what actually distinguishes priority 1 from priority 2, unlike asserting the already-
+        // first entry wins, which a buggy "always keep first" implementation would also satisfy).
+        assertEquals(
+            listOf(RoomMention("@whatsapp_giulia-it:example.org", "Giulia (Palestra)", avatarMxc = "mxc://example.org/giulia-it-photo")),
+            members,
+        )
+    }
+
+    @Test fun membersForKeepsTheFirstSortedEntryWhenNeitherDuplicateHasAnAvatar() {
+        // Same two-ghosts-one-name shape, but with neither carrying an avatar at all — the
+        // tie-break falls through to priority 2 (first in the already-sorted-by-displayName list).
+        val acc = RoomAccumulator(me, resolveContact = { candidate ->
+            val key = candidate.filter { it.isDigit() }.takeLast(9)
+            if (key == "639980001" || key == "025550199") "Giulia (Palestra)" else null
+        })
+        acc.applySync(BrainJson.decodeFromString(SyncResponse.serializer(), SYNC_GROUP_WITH_DUPLICATE_DISPLAY_NAME_NO_AVATAR))
+        val members = acc.membersFor("!group-dup:example.org")
+        assertEquals(listOf(RoomMention("@whatsapp_giulia-fr:example.org", "Giulia (Palestra)", avatarMxc = null)), members)
+    }
+
     private companion object {
         val SYNC_WITH_MANAGEMENT_ROOM = """
         {
@@ -1128,6 +1198,79 @@ class RoomAccumulatorTest {
                 {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
                 {"type":"m.room.member","state_key":"@whatsapp_lid-999:example.org","content":{"membership":"join","displayname":"+000111222 (WA)"}},
                 {"type":"m.room.member","state_key":"@whatsapp_lid-9:example.org","content":{"membership":"join","displayname":"Giulia"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // Bug fix: the "@" mention dropdown rendered no photo at all. Same `avatar_url` field
+        // name/shape as `m.room.avatar`'s `url` (SYNC_WITH_MANAGEMENT_ROOM has no room avatar at
+        // all, so this is the first fixture in the file to exercise either), just per-member.
+        val SYNC_GROUP_MEMBER_WITH_AVATAR = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!group:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.room.name","content":{"name":"Team Cantina"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"},"bridgebot":"@bridgebot:example.org"}},
+                {"type":"m.room.member","state_key":"@bridgebot:example.org","content":{"membership":"join","displayname":"Bridge bot"}},
+                {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
+                {"type":"m.room.member","state_key":"@whatsapp_marco:example.org","content":{"membership":"join","displayname":"Marco Neri","avatar_url":"mxc://example.org/marco-photo"}},
+                {"type":"m.room.member","state_key":"@whatsapp_alice:example.org","content":{"membership":"join","displayname":"Alice"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // Bug fix: Enrico's screenshot showed the same person listed twice in the "@" mention
+        // dropdown. Real cause (fictional stand-ins here, per this repo's privacy rules — see
+        // RoomAccumulatorTest's own class doc): a contact registered on WhatsApp under TWO phone
+        // numbers gets TWO separate mautrix-whatsapp ghost ids, and the injected contact resolver
+        // (same as `resolvesPhoneShapedNamesThroughTheInjectedContactLookup`) maps both numbers to
+        // the identical display name — [RoomAccumulator.membersFor]'s dedup is what collapses them
+        // back to one. The FR ghost's `m.room.member` event comes FIRST but carries no
+        // `avatar_url`; the IT one comes second and DOES — deliberately the harder order, so the
+        // avatar-priority test ([RoomAccumulator.dedupedByDisplayName]'s own doc) actually proves
+        // priority 1 (has a photo) beats priority 2 (came first), not just coincides with it.
+        val SYNC_GROUP_WITH_DUPLICATE_DISPLAY_NAME = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!group-dup:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.room.name","content":{"name":"Team Cantina"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"},"bridgebot":"@bridgebot:example.org"}},
+                {"type":"m.room.member","state_key":"@bridgebot:example.org","content":{"membership":"join","displayname":"Bridge bot"}},
+                {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
+                {"type":"m.room.member","state_key":"@whatsapp_giulia-fr:example.org","content":{"membership":"join","displayname":"+33 6 39 98 00 01 (WA)"}},
+                {"type":"m.room.member","state_key":"@whatsapp_giulia-it:example.org","content":{"membership":"join","displayname":"+1 202 555 0199 (WA)","avatar_url":"mxc://example.org/giulia-it-photo"}}
+              ] }
+            }
+          } }
+        }
+        """.trimIndent()
+
+        // Same shape as [SYNC_GROUP_WITH_DUPLICATE_DISPLAY_NAME], but with no `avatar_url` on
+        // either ghost — exercises the dedup tie-break's priority 2 (first in sort order) instead
+        // of priority 1 (has a photo).
+        val SYNC_GROUP_WITH_DUPLICATE_DISPLAY_NAME_NO_AVATAR = """
+        {
+          "next_batch": "s1",
+          "rooms": { "join": {
+            "!group-dup:example.org": {
+              "state": { "events": [
+                {"type":"m.room.create","content":{"room_version":"10"}},
+                {"type":"m.room.name","content":{"name":"Team Cantina"}},
+                {"type":"m.bridge","state_key":"example.org/whatsapp","content":{"protocol":{"id":"whatsapp"},"bridgebot":"@bridgebot:example.org"}},
+                {"type":"m.room.member","state_key":"@bridgebot:example.org","content":{"membership":"join","displayname":"Bridge bot"}},
+                {"type":"m.room.member","state_key":"@example-me:example.org","content":{"membership":"join","displayname":"me"}},
+                {"type":"m.room.member","state_key":"@whatsapp_giulia-fr:example.org","content":{"membership":"join","displayname":"+33 6 39 98 00 01 (WA)"}},
+                {"type":"m.room.member","state_key":"@whatsapp_giulia-it:example.org","content":{"membership":"join","displayname":"+1 202 555 0199 (WA)"}}
               ] }
             }
           } }
