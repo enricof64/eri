@@ -11,6 +11,7 @@ import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.push.MessaggiNotifier
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.shared.net.BrainApiException
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +59,12 @@ sealed interface MessageAiState {
  * than surfacing that as a confusing failure on a chip that just said "Riassumi". */
 private const val MAX_SUMMARIZE_INPUT_CHARS = 20_000
 
+/** The exact filename/mimetype `ConversationHost` (`MessaggiApp.kt`) passed to the old
+ * immediate-send `onSendAudio` callback this PR replaces — see [ConversationViewModel.sendStagedVoiceNote]'s
+ * own doc on why this round carries them over verbatim rather than re-deriving them. */
+private const val VOICE_NOTE_FILENAME = "Voice message.ogg"
+private const val VOICE_NOTE_MIME_TYPE = "audio/ogg; codecs=opus"
+
 /** Obj 2's native-SMS bubble "disappears" once a real (bridge-synced) message with the same body
  * from Enrico lands in this room within this window — otherwise a pending bubble that the bridge
  * does end up echoing on its own (unverified either way on a real device, see the module
@@ -102,8 +109,21 @@ class ConversationViewModel(
      * in its own constructor). */
     val audioController = AudioPlaybackController(viewModelScope, app.appContext)
 
+    /** Feature request, Part B — see [VoiceNoteStaging]'s own doc on why this is a separate plain
+     * class rather than fields directly on this ViewModel: it is the one piece of the staged-
+     * voice-note flow a JVM unit test can exercise, since this ViewModel itself cannot be built
+     * outside a running app (no Robolectric/mockk in this module — see that class's doc). */
+    private val voiceNoteStaging = VoiceNoteStaging()
+
     override fun onCleared() {
         audioController.release()
+        // Leaving the chat (back navigation, or the conversation being closed for good) without
+        // ever tapping Send must not leave an orphaned recording sitting in the cache directory
+        // forever — same discipline [MediaFileCache]'s own doc requires everywhere else in this
+        // app. There is no UI left to update at this point either way, so [VoiceNoteStaging.discard]
+        // (which only ever flips a now-pointless `StateFlow`) is exactly the right call here, not
+        // a bespoke "just delete the file" duplicate of its own logic.
+        voiceNoteStaging.discard()
     }
 
     val messages: StateFlow<List<ChatMessage>> =
@@ -176,6 +196,37 @@ class ConversationViewModel(
 
     fun clearStagedAttachment() {
         _stagedAttachment.value = null
+    }
+
+    /** The just-recorded voice note currently staged for review (feature request, Part B — "in
+     * WhatsApp ti dà la possibilità di scegliere se inviarlo, cancellarlo... prima di inviarlo"),
+     * or `null` most of the time. See [VoiceNoteStaging]'s own doc; this ViewModel is purely a
+     * thin, Matrix-aware front for it, same shape [stagedAttachment] already is for its own plain
+     * `MutableStateFlow` field above (the one difference: that state lives directly on this
+     * ViewModel, this one is delegated — see [voiceNoteStaging]'s own doc on why). */
+    val stagedVoiceNote: StateFlow<StagedVoiceNote?> = voiceNoteStaging.staged
+
+    /** Stages [file] (just returned by [io.github.enricof64.eri.messaggi.data.VoiceRecorder.stopAndFinish])
+     * for review instead of sending it straight away — the other half of the bug this PR fixes
+     * (the mic used to call [sendAudio]-equivalent logic directly on stop). */
+    fun stageVoiceNote(file: File, durationMillis: Long) = voiceNoteStaging.stage(file, durationMillis)
+
+    fun clearStagedVoiceNote() = voiceNoteStaging.discard()
+
+    /** Sends [stagedVoiceNote] (a no-op if there is none, or if a send/upload is already in
+     * flight — same [launchMediaSend] guard every other media kind already gets). [VOICE_NOTE_FILENAME]/
+     * [VOICE_NOTE_MIME_TYPE] are the exact values `ConversationHost` (`MessaggiApp.kt`) used to
+     * pass to the old immediate-send [onSendAudio] callback, carried over verbatim — see
+     * [io.github.enricof64.eri.messaggi.data.VoiceRecorder]'s own doc on why this specific
+     * mimetype (not plain `audio/ogg`) is what makes mautrix-whatsapp advertise full ("level 2")
+     * voice-note support. Bytes are read off [Dispatchers.IO], same as [fetchTranscript] below.
+     * [VoiceNoteStaging.send] itself owns the "restore staged state on failure, delete the file on
+     * success" discipline — see that function's own doc. */
+    fun sendStagedVoiceNote() = launchMediaSend {
+        voiceNoteStaging.send { staged ->
+            val bytes = withContext(Dispatchers.IO) { staged.file.readBytes() }
+            app.engine.sendAudio(roomId, bytes, VOICE_NOTE_FILENAME, VOICE_NOTE_MIME_TYPE, staged.durationMillis, isVoice = true)
+        }
     }
 
     /** Sends [stagedAttachment] (a no-op if there is none) plus, if [caption] is non-blank, a

@@ -537,6 +537,8 @@ private fun ConversationHost(
     val messages by vm.messages.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val stagedAttachment by vm.stagedAttachment.collectAsStateWithLifecycle()
+    // Feature request, Part B — see ConversationViewModel.stagedVoiceNote's own doc.
+    val stagedVoiceNote by vm.stagedVoiceNote.collectAsStateWithLifecycle()
     // Roadmap item 5 (on-demand transcription + summary) — see ConversationViewModel.messageAi's
     // own doc.
     val messageAi by vm.messageAi.collectAsStateWithLifecycle()
@@ -601,11 +603,14 @@ private fun ConversationHost(
         onClearStagedAttachment = vm::clearStagedAttachment,
         onSendStagedAttachment = vm::sendStagedAttachment,
         onMarkRead = vm::markReadNow,
-        onSendAudio = { file, durationMillis ->
-            val bytes = runCatching { file.readBytes() }.getOrNull()
-            file.delete()
-            if (bytes != null) vm.sendAudio(bytes, "Voice message.ogg", "audio/ogg; codecs=opus", durationMillis, isVoice = true)
-        },
+        // Feature request, Part B: stages the just-finished recording for review instead of the
+        // old immediate `onSendAudio` auto-send — see ConversationViewModel.stageVoiceNote/
+        // sendStagedVoiceNote's own doc (the latter now owns the exact byte-read + bridge-send
+        // logic that used to live in the removed lambda here).
+        onStageVoiceNote = vm::stageVoiceNote,
+        stagedVoiceNote = stagedVoiceNote,
+        onClearStagedVoiceNote = vm::clearStagedVoiceNote,
+        onSendStagedVoiceNote = vm::sendStagedVoiceNote,
         onSendLocation = { latitude, longitude ->
             vm.sendLocation(formatGeoCoordinate(latitude), formatGeoCoordinate(longitude))
         },
@@ -749,7 +754,9 @@ private fun PendingComposeHost(
         onSend = { body, _ -> vm.send(body) },
         onLoadOlder = {},
         onEdit = { _, _ -> },
-        onSendAudio = { file, _ -> file.delete() },
+        // No Matrix room exists yet here either — [ConversationScreen]'s own default
+        // `onStageVoiceNote` (delete the cache file, nothing to review) is exactly right, same
+        // honest "plain text only" limit this lane already has for every other media kind below.
         onSendLocation = { _, _ -> },
         maxUploadSizeBytes = { 0L },
         imageThumbnails = app.imageThumbnails,

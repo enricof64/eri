@@ -77,8 +77,12 @@
     <string name="staged_photo_ready">Foto pronta — aggiungi una didascalia e invia.</string>
     <string name="staged_video_ready">Video pronto — aggiungi una didascalia e invia.</string>
     <string name="recording_start">Registra messaggio vocale</string>
-    <string name="recording_stop">Interrompi e invia la registrazione</string>
+    <string name="recording_stop">Interrompi registrazione</string>
     <string name="recording_too_short">Registrazione troppo breve — tieni premuto un po\' più a lungo.</string>
+    <string name="recording_in_progress_cd">Registrazione messaggio vocale in corso</string>
+    <string name="recording_pause_cd">Metti in pausa la registrazione</string>
+    <string name="recording_resume_cd">Riprendi la registrazione</string>
+    <string name="discard_voice_note_cd">Elimina registrazione</string>
     <string name="media_pick_failed">Impossibile leggere il file.</string>
     <string name="media_too_large">Questo file supera i %1$d MB accettati dal server.</string>
     <string name="media_load_failed">Impossibile caricare questo contenuto.</string>

@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -37,11 +39,14 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,6 +72,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +103,7 @@ import io.github.enricof64.eri.messaggi.data.LocationFetcher
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
 import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.VoiceRecorder
+import io.github.enricof64.eri.messaggi.data.WaveformExtractor
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
@@ -116,6 +123,7 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -131,6 +139,12 @@ private const val EDIT_MAX_AGE_MILLIS = 15 * 60 * 1000L
  * arriving close together (a busy group) into one read receipt, short enough that Enrico reading
  * a single new message does not sit "unread" server-side for long. */
 private const val MARK_READ_DEBOUNCE_MILLIS = 1_500L
+
+/** Poll cadence for the live recording indicator (feature request, Part A point 2) — within the
+ * task's own suggested "~100-150ms" range: fast enough that the amplitude dot/elapsed timer reads
+ * as live, not a perceptibly separate 1x/sec tick, cheap enough that it is not worth a faster one
+ * (`MediaRecorder.getMaxAmplitude()` is explicitly designed for exactly this kind of polling). */
+private const val RECORDING_POLL_INTERVAL_MILLIS = 120L
 
 /** One conversation: header, history (oldest first) with day separators, and a composer that can
  * send text, images/video, voice notes, locations, a generic file/PDF attachment and a camera
@@ -199,7 +213,14 @@ fun ConversationScreen(
      * and every preview below keep compiling unchanged. */
     onStageImage: (PickedMedia) -> Unit = {},
     onStageVideo: (PickedMedia) -> Unit = {},
-    onSendAudio: (file: File, durationMillis: Long) -> Unit,
+    /** Feature request (real-device report: "appena clicco per fermare la registrazione lo invia
+     * automaticamente, mentre in WhatsApp ti dà la possibilità di scegliere se inviarlo,
+     * cancellarlo..."): a just-finished recording lands here to be STAGED for review, not sent
+     * straight away — mirrors [onStageImage]/[onStageVideo] exactly. Default deletes the file (a
+     * cache file with nothing to show it to — same honest limit [PendingComposeHost]'s own
+     * `onSendAudio` default used to have: that lane carries plain text only, see this screen's own
+     * doc on [attachmentsEnabled]) rather than leaking it. */
+    onStageVoiceNote: (file: File, durationMillis: Long) -> Unit = { file, _ -> file.delete() },
     onSendLocation: (latitude: Double, longitude: Double) -> Unit,
     /** Restyle stage 3, Part B point 1: a generic file/PDF attachment, picked via
      * `ActivityResultContracts.OpenDocument()`. A no-op default so [fileSupported] staying
@@ -213,6 +234,15 @@ fun ConversationScreen(
      * text message — see [ConversationViewModel.sendStagedAttachment]'s own doc on why two
      * messages, not a caption field on the media event itself. */
     onSendStagedAttachment: (caption: String) -> Unit = {},
+    /** The one voice note currently staged for review (feature request, Part B — see
+     * [onStageVoiceNote]'s own doc), or `null` most of the time. Replaces the whole composer row
+     * with [VoiceNoteReviewRow] while non-null — a voice note carries no caption (neither does a
+     * real WhatsApp one), so there is nothing for the ordinary text composer to do underneath it,
+     * unlike [stagedAttachment], which keeps the composer visible for exactly that reason. */
+    stagedVoiceNote: StagedVoiceNote? = null,
+    onClearStagedVoiceNote: () -> Unit = {},
+    /** Sends [stagedVoiceNote] — no caption parameter (see that field's own doc on why). */
+    onSendStagedVoiceNote: () -> Unit = {},
     /** Bug fix (the OTHER half of "apro la chat, esco, mi restano notifiche come non lette" —
      * see this screen's own `LaunchedEffect`/`DisposableEffect` below): re-sends the read receipt
      * whenever a new message lands while this screen is actually visible, and once more when it
@@ -500,10 +530,12 @@ fun ConversationScreen(
                                 msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
                             MessageBubble(
                                 msg, showSenderName = isGroup, maxWidth = bubbleMaxWidth, voiceBubbleWidth = voiceBubbleWidth, canEdit = canEdit, onStartEdit = {
-                                    // A staged attachment (bug fix) makes no sense alongside
-                                    // editing an old message — discard it rather than leave an
-                                    // ambiguous "what does Send do now" state.
+                                    // A staged attachment (bug fix) or voice note (feature
+                                    // request, Part B) makes no sense alongside editing an old
+                                    // message — discard either rather than leave an ambiguous
+                                    // "what does Send do now" state.
                                     onClearStagedAttachment()
+                                    onClearStagedVoiceNote()
                                     editingMessage = msg
                                     // Edits never carry a mention of their own ([onEdit] has no
                                     // [RoomMention] parameter — out of scope this round, same as
@@ -631,6 +663,33 @@ fun ConversationScreen(
 
         val recorder = remember { VoiceRecorder(context, context.cacheDir) }
         var isRecording by remember { mutableStateOf(false) }
+        // Bug fix (this screen never disposed [recorder] before): rotating mid-recording used to
+        // drop this `remember`'d reference while the underlying `MediaRecorder` kept holding the
+        // microphone open with nothing left able to stop it — [VoiceRecorder.cancel] is already a
+        // safe no-op when nothing is recording, so this is correct to call unconditionally.
+        DisposableEffect(recorder) { onDispose { recorder.cancel() } }
+        var isPaused by remember { mutableStateOf(false) }
+        // Live recording indicator (feature request, Part A): [elapsedMillis]/[amplitude] are
+        // polled off [VoiceRecorder] every [RECORDING_POLL_INTERVAL_MILLIS] — ONE loop for both,
+        // not a separate wall-clock `Text` timer alongside a separate amplitude poll, precisely so
+        // a mid-recording [pause] (Part B point 4) freezes both together (a bare
+        // `System.currentTimeMillis()`-driven timer in this composable would keep counting while
+        // paused — [VoiceRecorder.elapsedActiveMillis]'s own doc is the actual source of truth).
+        var elapsedMillis by remember { mutableStateOf(0L) }
+        var amplitude by remember { mutableStateOf(0) }
+        LaunchedEffect(isRecording) {
+            if (!isRecording) {
+                elapsedMillis = 0L
+                amplitude = 0
+                isPaused = false
+                return@LaunchedEffect
+            }
+            while (isRecording) {
+                elapsedMillis = recorder.elapsedActiveMillis()
+                amplitude = recorder.currentAmplitude()
+                delay(RECORDING_POLL_INTERVAL_MILLIS)
+            }
+        }
         val requestRecordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) isRecording = recorder.start() else mediaError = micPermissionDeniedMessage
         }
@@ -654,7 +713,7 @@ fun ConversationScreen(
             }
         }
 
-        val busy = sending || uploadingMedia || isRecording
+        val busy = sending || uploadingMedia || isRecording || stagedVoiceNote != null
 
         // Bug fix round: same reasoning as the removed ChatEriSummaryCard above — "Rispondi con
         // ERI" promises an AI-drafted reply that does not exist yet (no backend call happens
@@ -663,6 +722,23 @@ fun ConversationScreen(
 
         if (stagedAttachment != null) {
             StagedAttachmentPreview(stagedAttachment, onRemove = onClearStagedAttachment)
+        }
+
+        // Feature request, Part B — "in WhatsApp... ti dà la possibilità di scegliere se
+        // inviarlo, cancellarlo... prima di inviarlo": REPLACES the whole composer below (channel
+        // chips, "@" mentions, text field, attach/mic button) rather than sitting above it the
+        // way [StagedAttachmentPreview] does for a photo — a voice note carries no caption to
+        // type underneath it (see [stagedVoiceNote]'s own doc), so there is nothing left for the
+        // ordinary composer to do while one is being reviewed.
+        if (stagedVoiceNote != null) {
+            VoiceNoteReviewRow(
+                staged = stagedVoiceNote,
+                audioController = audioController,
+                onDiscard = { audioController.stopIfPlaying(STAGED_VOICE_NOTE_EVENT_ID); onClearStagedVoiceNote() },
+                onSend = { audioController.stopIfPlaying(STAGED_VOICE_NOTE_EVENT_ID); onSendStagedVoiceNote() },
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+            return@Column
         }
 
         if (roomChannelLabel != null) {
@@ -750,25 +826,43 @@ fun ConversationScreen(
             // DESIGN.md §3 "a 46dp pill text field with a camera icon inside it" — plain
             // `OutlinedTextField` cannot go below Material3's own 56dp minimum height, so this is
             // a `BasicTextField` in a hand-drawn pill instead (same reason the rest of this
-            // family's denser inputs already do this).
+            // family's denser inputs already do this). While [isRecording] this pill's content is
+            // replaced by the live recording indicator (feature request, Part A: "non vedo che il
+            // messaggio si sta registrando... da quanto tempo") — same pill, same position, never
+            // a second one bolted on beside it.
             Box(
                 Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(c.s2)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = { launchCamera() }, enabled = !busy && attachmentsEnabled, modifier = Modifier.size(22.dp)) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.attach_camera), tint = c.t3)
-                    }
-                    Box(Modifier.weight(1f)) {
-                        if (draft.isEmpty()) Text(stringResource(R.string.message_hint), color = c.t3, style = BrainType.body)
-                        BasicTextField(
-                            value = draft, onValueChange = { draft = it },
-                            textStyle = BrainType.body.copy(color = c.t1),
-                            cursorBrush = SolidColor(c.aqua),
-                            modifier = Modifier.fillMaxWidth(),
-                            maxLines = 4,
-                        )
+                if (isRecording) {
+                    RecordingIndicatorContent(
+                        elapsedMillis = elapsedMillis,
+                        amplitude = amplitude,
+                        isPaused = isPaused,
+                        onTogglePause = {
+                            if (isPaused) {
+                                if (recorder.resume()) isPaused = false
+                            } else {
+                                if (recorder.pause()) isPaused = true
+                            }
+                        },
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(onClick = { launchCamera() }, enabled = !busy && attachmentsEnabled, modifier = Modifier.size(22.dp)) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.attach_camera), tint = c.t3)
+                        }
+                        Box(Modifier.weight(1f)) {
+                            if (draft.isEmpty()) Text(stringResource(R.string.message_hint), color = c.t3, style = BrainType.body)
+                            BasicTextField(
+                                value = draft, onValueChange = { draft = it },
+                                textStyle = BrainType.body.copy(color = c.t1),
+                                cursorBrush = SolidColor(c.aqua),
+                                modifier = Modifier.fillMaxWidth(),
+                                maxLines = 4,
+                            )
+                        }
                     }
                 }
             }
@@ -782,7 +876,9 @@ fun ConversationScreen(
                         if (isRecording) {
                             isRecording = false
                             val result = recorder.stopAndFinish()
-                            if (result != null) onSendAudio(result.first, result.second) else mediaError = recordingTooShortMessage
+                            // Feature request, Part B: STAGES the recording for review instead of
+                            // sending it straight away — see [onStageVoiceNote]'s own doc.
+                            if (result != null) onStageVoiceNote(result.first, result.second) else mediaError = recordingTooShortMessage
                         } else {
                             requestRecordPermission.launch(android.Manifest.permission.RECORD_AUDIO)
                         }
@@ -1141,6 +1237,138 @@ private fun StagedAttachmentPreview(staged: StagedAttachment, onRemove: () -> Un
     }
 }
 
+/** Synthetic [AudioPlaybackController] event id for a staged, not-yet-sent voice note (feature
+ * request, Part B) — the file has no real `event_id` yet (the message does not exist on the wire
+ * until Send is tapped), but [AudioPlaybackController.toggle]/[stopIfPlaying] need SOME stable
+ * key to track "is THIS the thing currently playing" against. Never collides with a real one:
+ * Matrix event ids always start with `$`. */
+private const val STAGED_VOICE_NOTE_EVENT_ID = "staged-voice-note"
+
+/** Raw `MediaRecorder.getMaxAmplitude()` output (0..32767 for 16-bit audio) to a `0f..1f` visual
+ * scale for [RecordingIndicatorContent]'s pulsing dot (feature request, Part A point 2) — a pure
+ * function so it is unit-testable without a real recorder (see [VoiceRecorder.currentAmplitude]'s
+ * own doc on why that one itself is not, in this module with no Robolectric/mockk). `sqrt`, same
+ * compression [bucketize] in `WaveformExtractor.kt` already uses for the received-voice-note
+ * waveform (loudness reads as roughly logarithmic, and a plain linear scale makes normal speech
+ * barely move the dot) — a small floor keeps the dot from ever visually "turning off" while still
+ * recording, same `0.05f`-style convention [bucketize] documents for its own bars. */
+internal fun normalizedAmplitude(raw: Int): Float =
+    sqrt((raw.coerceAtLeast(0) / 32767f).coerceIn(0f, 1f)).coerceIn(0.22f, 1f)
+
+/** The live recording indicator (feature request, Part A): elapsed mm:ss, a pulsing rose dot
+ * driven by [amplitude], and the optional mid-recording pause/resume toggle (Part B point 4).
+ * Replaces the pill's camera+text-field content while [io.github.enricof64.eri.messaggi.ui.
+ * ConversationScreen]'s own `isRecording` is true — see that screen's own call site.
+ *
+ * Deliberately ONE pulsing dot, not a multi-bar live waveform: the task's own brief explicitly
+ * allows either ("a lightweight live-waveform feel... pick whichever is less code for a
+ * comparable result") — a single dot IS the "visual recording cue" DESIGN.md's rose-for-recording
+ * convention already asks for, so reusing it ALSO as the live amplitude indicator (its scale
+ * tracks [amplitude]) is strictly less code than a second, separate bars widget for what WhatsApp
+ * itself renders as nothing more than a dot + timer either. */
+@Composable
+private fun RecordingIndicatorContent(
+    elapsedMillis: Long,
+    amplitude: Int,
+    isPaused: Boolean,
+    onTogglePause: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    val targetScale = if (isPaused) 0.4f else normalizedAmplitude(amplitude)
+    val dotScale by animateFloatAsState(targetValue = targetScale, animationSpec = tween(RECORDING_POLL_INTERVAL_MILLIS.toInt()), label = "recording-dot")
+    // `stringResource` is a @Composable call — resolved here, not inline inside `.semantics {}`
+    // below (a plain `SemanticsPropertyReceiver` lambda, not a composable context).
+    val recordingDescription = stringResource(R.string.recording_in_progress_cd)
+    Row(
+        Modifier.fillMaxWidth().semantics { contentDescription = recordingDescription },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(12.dp).scale(dotScale).clip(CircleShape)
+                .background(c.rose.copy(alpha = if (isPaused) 0.5f else 1f)),
+        )
+        Text(
+            formatDuration(elapsedMillis), style = BrainType.mono.copy(fontSize = 13.sp), color = c.t1,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onTogglePause, modifier = Modifier.size(28.dp)) {
+            Icon(
+                if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                contentDescription = stringResource(if (isPaused) R.string.recording_resume_cd else R.string.recording_pause_cd),
+                tint = c.t2,
+            )
+        }
+    }
+}
+
+/** The WhatsApp-style "review before send" row for a just-finished, staged recording (feature
+ * request, Part B — the request's own primary ask: "ti dà la possibilità di scegliere se
+ * inviarlo, cancellarlo... potenzialmente riascoltarlo prima di inviarlo"). Reuses the EXACT same
+ * playback mechanism as a received voice note's own bubble — [AudioPlaybackController] already
+ * plays from a plain local [java.io.File] (see that class's own doc: that is exactly what a
+ * staged, not-yet-uploaded recording already is), and [WaveformExtractor]/[WaveformBars] decode
+ * and render it the same way [AudioBubble] does for a finished, downloaded one — no second player
+ * or waveform renderer built for this. */
+@Composable
+private fun VoiceNoteReviewRow(
+    staged: StagedVoiceNote,
+    audioController: AudioPlaybackController,
+    onDiscard: () -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = BrainTheme.colors
+    var waveform by remember(staged.file) { mutableStateOf<FloatArray?>(null) }
+    LaunchedEffect(staged.file) { waveform = WaveformExtractor.extract(staged.file) }
+    val isThis = audioController.playingEventId == STAGED_VOICE_NOTE_EVENT_ID
+    val durationMillis = if (isThis && audioController.durationMillis > 0) audioController.durationMillis else staged.durationMillis.toInt()
+    val positionMillis = if (isThis) audioController.positionMillis else 0
+    val playedFraction = if (durationMillis > 0) (positionMillis.toFloat() / durationMillis).coerceIn(0f, 1f) else 0f
+
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        IconButton(
+            onClick = onDiscard,
+            modifier = Modifier.size(44.dp).clip(CircleShape).background(c.s2),
+        ) {
+            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.discard_voice_note_cd), tint = c.rose)
+        }
+        Box(
+            Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(c.s2)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(
+                    onClick = { audioController.toggle(STAGED_VOICE_NOTE_EVENT_ID, staged.file) },
+                    modifier = Modifier.size(32.dp).clip(CircleShape).background(c.t1),
+                ) {
+                    if (isThis && audioController.isPlaying) {
+                        Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.audio_pause), tint = c.bg)
+                    } else {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.audio_play), tint = c.bg)
+                    }
+                }
+                WaveformBars(
+                    waveform = waveform, playedFraction = playedFraction, fg = c.t1,
+                    onSeek = { fraction -> if (isThis && durationMillis > 0) audioController.seekTo((fraction * durationMillis).toInt()) },
+                    modifier = Modifier.weight(1f).height(28.dp),
+                )
+                Text(
+                    formatDuration(if (isThis && audioController.isPlaying) (durationMillis - positionMillis).toLong() else durationMillis.toLong()),
+                    style = BrainType.mono.copy(fontSize = 10.sp), color = c.t2,
+                )
+            }
+        }
+        IconButton(
+            onClick = onSend,
+            modifier = Modifier.size(44.dp).clip(CircleShape).background(c.t1),
+        ) {
+            Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
+        }
+    }
+}
+
 /** DESIGN.md §3 composer "INVIA CON" row: one chip per account genuinely available for sending in
  * THIS room right now — the room's own account (always shown, always the default) plus, only on
  * an SMS/RCS room with an Italian SIM active, the native-SMS bypass alternative (see
@@ -1491,6 +1719,9 @@ private fun ConversationScreenPreviewContent(
     /** Bug fix (FIX 5): a non-null value here previews [StagedAttachmentPreview] above the
      * composer, exactly as it renders once a real camera/gallery pick is staged. */
     stagedAttachment: StagedAttachment? = null,
+    /** Feature request, Part B: a non-null value here previews [VoiceNoteReviewRow] in place of
+     * the ordinary composer, exactly as it renders once recording has been stopped. */
+    stagedVoiceNote: StagedVoiceNote? = null,
 ) {
     val (thumbnails, fullImages, mediaFiles, pdfThumbnails) = previewLoaders()
     val previewScope = rememberCoroutineScope()
@@ -1510,10 +1741,10 @@ private fun ConversationScreenPreviewContent(
         onSend = { _, _ -> },
         onLoadOlder = {},
         onEdit = { _, _ -> },
-        onSendAudio = { _, _ -> },
         onSendLocation = { _, _ -> },
         onSendFile = {},
         stagedAttachment = stagedAttachment,
+        stagedVoiceNote = stagedVoiceNote,
         maxUploadSizeBytes = { 50L * 1024 * 1024 },
         imageThumbnails = thumbnails,
         fullImages = fullImages,
@@ -1556,6 +1787,25 @@ private fun ConversationScreenStagedAttachmentDarkPreview() {
 @Composable
 private fun ConversationScreenStagedAttachmentLightPreview() {
     BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.LIGHT) { ConversationScreenPreviewContent(previewOneOnOneMessages, "Alice", stagedAttachment = previewStagedPhoto) }
+}
+
+// Feature request, Part B: the voice-note review row in place of the composer — the file does
+// not need to exist on disk for the preview (no real decode happens inside the Compose preview
+// renderer either way; [WaveformExtractor.extract]'s own `runCatching` just falls back to the
+// flat placeholder bar, same as a genuinely undecodable file on a real device would).
+
+private val previewStagedVoiceNote = StagedVoiceNote(File("/preview/voice-note.ogg"), durationMillis = 7_000L)
+
+@Preview(name = "Chat 1:1 — vocale in revisione, dark", showBackground = true, backgroundColor = 0xFF0C0D0F, heightDp = 900)
+@Composable
+private fun ConversationScreenStagedVoiceNoteDarkPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.DARK) { ConversationScreenPreviewContent(previewOneOnOneMessages, "Alice", stagedVoiceNote = previewStagedVoiceNote) }
+}
+
+@Preview(name = "Chat 1:1 — vocale in revisione, light", showBackground = true, backgroundColor = 0xFFF7F7F5, heightDp = 900)
+@Composable
+private fun ConversationScreenStagedVoiceNoteLightPreview() {
+    BrainTheme(io.github.enricof64.eri.ui.theme.ThemeMode.LIGHT) { ConversationScreenPreviewContent(previewOneOnOneMessages, "Alice", stagedVoiceNote = previewStagedVoiceNote) }
 }
 
 @Preview(name = "Chat gruppo — dark", showBackground = true, backgroundColor = 0xFF0C0D0F, heightDp = 700)
@@ -1628,7 +1878,7 @@ private fun FoldThreePaneContent() {
                 title = "Alice", messages = previewOneOnOneMessages, sending = false, error = null,
                 myUserId = "@enrico:example.org", editable = true, locationSupported = true, fileSupported = true,
                 uploadingMedia = false, onBack = {}, onSend = { _, _ -> }, onLoadOlder = {}, onEdit = { _, _ -> },
-                onSendAudio = { _, _ -> }, onSendLocation = { _, _ -> }, onSendFile = {},
+                onSendLocation = { _, _ -> }, onSendFile = {},
                 maxUploadSizeBytes = { 50L * 1024 * 1024 }, imageThumbnails = thumbnails, fullImages = fullImages, mediaFiles = mediaFiles,
                 pdfThumbnails = pdfThumbnails,
                 onTitleClick = {}, avatars = previewAvatarLoader(), headerSubtitle = "WA FR · +33 6 39 98 xx xx",

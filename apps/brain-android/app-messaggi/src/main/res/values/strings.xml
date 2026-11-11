@@ -78,8 +78,12 @@
     <string name="staged_photo_ready">Photo ready — add a caption and send.</string>
     <string name="staged_video_ready">Video ready — add a caption and send.</string>
     <string name="recording_start">Record voice message</string>
-    <string name="recording_stop">Stop recording and send</string>
+    <string name="recording_stop">Stop recording</string>
     <string name="recording_too_short">Recording too short — try holding it a bit longer.</string>
+    <string name="recording_in_progress_cd">Recording voice message</string>
+    <string name="recording_pause_cd">Pause recording</string>
+    <string name="recording_resume_cd">Resume recording</string>
+    <string name="discard_voice_note_cd">Delete recording</string>
     <string name="media_pick_failed">Couldn\'t read that file.</string>
     <string name="media_too_large">That file is larger than the %1$d MB this server accepts.</string>
     <string name="media_load_failed">Couldn\'t load this media.</string>

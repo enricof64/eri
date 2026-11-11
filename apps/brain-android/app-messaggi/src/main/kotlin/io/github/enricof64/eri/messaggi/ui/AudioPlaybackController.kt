@@ -109,6 +109,16 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
         positionMillis = positionMs
     }
 
+    /** Stops playback if [eventId]'s bubble happens to be the one currently playing — a no-op
+     * otherwise. [ConversationScreen]'s voice-note review step (feature request, Part B) calls
+     * this before discarding or sending a staged recording, so [MediaPlayer] never keeps playing
+     * audio out from under a file about to be deleted (Delete) or uploaded then deleted on
+     * success (Send) — [eventId] there is a synthetic id, never a real `event_id`, since the
+     * message does not exist on the wire yet. */
+    fun stopIfPlaying(eventId: String) {
+        if (playingEventId == eventId) reset()
+    }
+
     private fun reset() {
         proximityRouter.stop()
         tickerJob?.cancel()

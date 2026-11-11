@@ -386,9 +386,13 @@ internal fun AiResultBlock(transcript: String?, summary: String?, fg: Color, mod
  * [waveform] draws each bar at its own decoded height. Either way, a bar at index `i / 28` of
  * [playedFraction] through the array is drawn at full [fg] opacity, the rest at 35% (DESIGN.md:
  * "played bars 100%, unplayed bars 35%"). Tap/drag anywhere on the row seeks — this REPLACES the
- * old `Slider` (DESIGN.md's own bar IS the scrub control, there is no separate one). */
+ * old `Slider` (DESIGN.md's own bar IS the scrub control, there is no separate one).
+ *
+ * `internal`, not `private`: [ConversationScreen]'s own voice-note review step (feature request,
+ * Part B) reuses this exact bar-rendering style for a staged, not-yet-sent recording — same
+ * established look as every received voice note's bubble, not a second one invented for this. */
 @Composable
-private fun WaveformBars(waveform: FloatArray?, playedFraction: Float, fg: Color, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+internal fun WaveformBars(waveform: FloatArray?, playedFraction: Float, fg: Color, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
     val barCount = WaveformExtractor.BAR_COUNT
     val heights = waveform ?: FloatArray(barCount) { 0.35f }
     val playedBars = (playedFraction * barCount).toInt()
@@ -648,7 +652,11 @@ private fun aspectRatioOf(msg: ChatMessage): Float {
     return if (w != null && h != null && w > 0 && h > 0) w.toFloat() / h.toFloat() else 0.75f
 }
 
-private fun formatDuration(millis: Long): String {
+/** `internal`, not `private`: reused by [ConversationScreen] for both the live recording timer
+ * (feature request, Part A — it counts UP there, same mm:ss shape) and the voice-note review
+ * step's own duration label (Part B) — one mm:ss formatter for the whole module, never a second
+ * one that could drift from this one's rounding. */
+internal fun formatDuration(millis: Long): String {
     val totalSeconds = TimeUnit.MILLISECONDS.toSeconds(millis.coerceAtLeast(0))
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60

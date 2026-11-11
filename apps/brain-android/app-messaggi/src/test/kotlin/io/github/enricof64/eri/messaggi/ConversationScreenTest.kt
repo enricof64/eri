@@ -7,6 +7,7 @@ import io.github.enricof64.eri.messaggi.ui.StagedAttachment
 import io.github.enricof64.eri.messaggi.ui.activeMentions
 import io.github.enricof64.eri.messaggi.ui.canSendComposer
 import io.github.enricof64.eri.messaggi.ui.isGroupConversation
+import io.github.enricof64.eri.messaggi.ui.normalizedAmplitude
 import io.github.enricof64.eri.messaggi.ui.trailingMentionQuery
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -140,5 +141,43 @@ class ConversationScreenTest {
 
     @Test fun keepsOnlyTheMentionsStillPresentOutOfSeveral() {
         assertEquals(listOf(giulia), activeMentions("Ciao @Giulia", listOf(marco, giulia)))
+    }
+
+    // ── [normalizedAmplitude] (feature request, Part A point 2: the live recording indicator's
+    // pulsing dot) — the one piece of that indicator testable without a real `MediaRecorder`,
+    // see that function's own doc on why [io.github.enricof64.eri.messaggi.data.VoiceRecorder.
+    // currentAmplitude] supplying its raw input is not. ──
+
+    @Test fun zeroAmplitudeSitsAtTheVisibleFloor() {
+        // Same "never a true 0f" convention `bucketize` already documents for the received-
+        // voice-note waveform — a dot that can fully vanish reads as "broken", not "quiet".
+        assertEquals(0.22f, normalizedAmplitude(0))
+    }
+
+    @Test fun negativeAmplitudeIsClampedToTheFloorNotNegative() {
+        // `MediaRecorder.getMaxAmplitude()` is documented 0+, but this must not propagate a
+        // negative value into `Modifier.scale` either way.
+        assertEquals(0.22f, normalizedAmplitude(-50))
+    }
+
+    @Test fun maxAmplitudeReachesFullScale() {
+        assertEquals(1f, normalizedAmplitude(32_767))
+    }
+
+    @Test fun aboveMaxAmplitudeIsClampedToFullScaleNotOverdriven() {
+        assertEquals(1f, normalizedAmplitude(60_000))
+    }
+
+    @Test fun amplitudeOrderingIsPreserved() {
+        assertTrue(normalizedAmplitude(500) < normalizedAmplitude(8_000))
+        assertTrue(normalizedAmplitude(8_000) < normalizedAmplitude(32_000))
+    }
+
+    @Test fun sqrtCompressionMakesQuietSoundsReadLouderThanALinearScaleWould() {
+        // Half of max amplitude reads well above half-scale visually (sqrt(0.5) ≈ 0.71) — this is
+        // the whole point of using sqrt rather than a plain linear map (see the function's own
+        // doc: normal speech should not barely move the dot).
+        val half = normalizedAmplitude(16_384)
+        assertTrue(half > 0.6f)
     }
 }

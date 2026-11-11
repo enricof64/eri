@@ -17,11 +17,22 @@ import java.io.File
  *
  * `MediaRecorder.OutputFormat.OGG`/`AudioEncoder.OPUS` are both API 29+ — this module's `minSdk`
  * is 31 (see `build-logic/.../BrainBuild.kt`), so no fallback branch is needed.
+ *
+ * WhatsApp-style review-before-send (feature request): elapsed time and amplitude feed
+ * [io.github.enricof64.eri.messaggi.ui.ConversationScreen]'s live recording indicator via
+ * [elapsedActiveMillis]/[currentAmplitude]; [pause]/[resume] back the optional mid-recording
+ * pause ("addirittura mettere in pausa" — the request's own secondary, nice-to-have ask).
  */
 class VoiceRecorder(private val context: Context, private val cacheDir: File) {
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
-    private var startedAtMillis: Long = 0L
+    // Pause/resume-aware elapsed time: a plain `System.currentTimeMillis() - startedAtMillis`
+    // (what this class used before review-before-send) would count time spent PAUSED as part of
+    // the recording's own duration, inflating both the `info.duration` sent on the wire and the
+    // too-short-recording floor below. [ActiveTimeAccumulator] is a separate, Android-free class
+    // (see its own doc) precisely so this bookkeeping is unit-testable at all — this class itself
+    // is not, for the same "needs a real MediaRecorder" reason [WaveformExtractor.decode] is not.
+    private val activeTime = ActiveTimeAccumulator()
 
     /** `false` if a recording is already in progress, or if `MediaRecorder` itself refuses to
      * start (no microphone, another app holding it exclusively, ...) — the caller shows an error
@@ -44,7 +55,7 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
             }
             recorder = rec
             outputFile = file
-            startedAtMillis = System.currentTimeMillis()
+            activeTime.start()
             true
         } catch (e: Exception) {
             runCatching { rec.release() }
@@ -53,16 +64,71 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
         }
     }
 
-    /** Stops recording and returns the file + its duration, or `null` for: nothing was
-     * recording, a too-short recording (a fast tap-and-release — `MIN_DURATION_MILLIS` is a
-     * usability floor, not a technical one), or `MediaRecorder.stop()` itself throwing
-     * (documented behaviour of the platform API for a recording with essentially no data — "no
-     * crash" per spec means catching exactly this, not avoiding it by construction). The output
-     * file is deleted in every `null` case; nothing partial is ever left in [cacheDir]. */
+    /** Pauses an in-progress recording in place (feature request: "addirittura mettere in pausa
+     * e poi riascoltarlo" — WhatsApp's own mid-recording pause) using `MediaRecorder.pause()`
+     * (API 24+, well within this module's `minSdk` 31) rather than stop+concatenate: the OGG/Opus
+     * container muxes a paused-then-resumed recording into one continuous file on its own, so a
+     * second encoder pass is unneeded complexity if the native call behaves — and this was NOT
+     * verified against a real microphone in this round (see this PR's own description): `pause`/
+     * [resume] are guarded by the same "never crash the record button" `try/catch` as [start]/
+     * [stopAndFinish], so a platform misbehaviour here surfaces as "pause silently did nothing"
+     * (the caller's own toggle simply does not flip), never a crash. `false` while nothing is
+     * recording, or already paused. */
+    fun pause(): Boolean {
+        val rec = recorder ?: return false
+        if (activeTime.isRunning.not()) return false
+        return try {
+            rec.pause()
+            activeTime.pause()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Resumes a [pause]d recording — see that function's own doc. `false` while nothing is
+     * recording, or not currently paused. */
+    fun resume(): Boolean {
+        val rec = recorder ?: return false
+        if (activeTime.isRunning) return false
+        return try {
+            rec.resume()
+            activeTime.resume()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Elapsed ACTIVE recording time (excludes any time spent [pause]d) — `0` while nothing is
+     * recording. Polled every ~100-150ms by [io.github.enricof64.eri.messaggi.ui.ConversationScreen]'s
+     * live indicator (feature request, Part A point 1), same cadence as [currentAmplitude]. */
+    fun elapsedActiveMillis(): Long = if (recorder == null) 0L else activeTime.elapsedMillis()
+
+    /** The live amplitude since the LAST call to this method (feature request, Part A point 2) —
+     * a thin wrapper over `MediaRecorder.getMaxAmplitude()`, which is designed for exactly this
+     * polling use (each call returns the peak since the previous one and resets), kept here so
+     * [io.github.enricof64.eri.messaggi.ui.ConversationScreen] never touches the raw
+     * [MediaRecorder] directly. `0` while nothing is recording, or on the (undocumented but
+     * real) `IllegalStateException` the platform can throw if this races a `stop()`/`release()`
+     * from another call — never a crash either way. */
+    fun currentAmplitude(): Int {
+        val rec = recorder ?: return 0
+        return runCatching { rec.maxAmplitude }.getOrDefault(0)
+    }
+
+    /** Stops recording and returns the file + its ACTIVE duration (excludes paused time, see
+     * [activeTime]'s own doc), or `null` for: nothing was recording, a too-short recording (a
+     * fast tap-and-release — `MIN_DURATION_MILLIS` is a usability floor, not a technical one,
+     * checked against active time so pausing immediately after starting cannot be used to dodge
+     * it), or `MediaRecorder.stop()` itself throwing (documented behaviour of the platform API for
+     * a recording with essentially no data — "no crash" per spec means catching exactly this, not
+     * avoiding it by construction). The output file is deleted in every `null` case; nothing
+     * partial is ever left in [cacheDir]. */
     fun stopAndFinish(): Pair<File, Long>? {
         val rec = recorder ?: return null
         val file = outputFile
-        val durationMillis = System.currentTimeMillis() - startedAtMillis
+        val durationMillis = activeTime.elapsedMillis()
         recorder = null
         outputFile = null
         val stopped = try {
@@ -100,4 +166,43 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
     private companion object {
         const val MIN_DURATION_MILLIS = 400L
     }
+}
+
+/**
+ * Pure elapsed-ACTIVE-time accumulator for a pause/resume-capable recording — no `android.*`
+ * import, deliberately: this is the one piece of [VoiceRecorder]'s pause/resume bookkeeping a
+ * plain JVM unit test can exercise without a real [MediaRecorder] (see [VoiceRecorder]'s own
+ * class doc on why the rest of it cannot be, in this module with no Robolectric/mockk — see the
+ * README). [nowMillis] is injected (not a bare `System.currentTimeMillis()` call) so a test never
+ * depends on real wall-clock timing, same reasoning [AudioPlaybackController]'s own `delay`-based
+ * ticker does NOT need, since that one is Compose-state-driven rather than duration-arithmetic.
+ */
+internal class ActiveTimeAccumulator(private val nowMillis: () -> Long = System::currentTimeMillis) {
+    private var accumulatedMillis = 0L
+    private var segmentStartMillis = 0L
+
+    /** `true` while actively accumulating time (recording and not paused); `false` once [pause]
+     * has been called and before the matching [resume]. */
+    var isRunning: Boolean = false
+        private set
+
+    fun start() {
+        accumulatedMillis = 0L
+        segmentStartMillis = nowMillis()
+        isRunning = true
+    }
+
+    fun pause() {
+        if (!isRunning) return
+        accumulatedMillis += nowMillis() - segmentStartMillis
+        isRunning = false
+    }
+
+    fun resume() {
+        if (isRunning) return
+        segmentStartMillis = nowMillis()
+        isRunning = true
+    }
+
+    fun elapsedMillis(): Long = if (isRunning) accumulatedMillis + (nowMillis() - segmentStartMillis) else accumulatedMillis
 }
