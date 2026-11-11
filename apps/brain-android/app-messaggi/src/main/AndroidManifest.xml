@@ -23,6 +23,16 @@
          no storage permission at all, on any supported Android version — see MediaPicking.kt's
          doc, so a future reader does not "fix" an apparent omission. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Bug fix (real-device report, Samsung Fold: proximity-to-ear earpiece routing never took
+         effect): ProximityEarpieceRouter.start() sets `audioManager.mode =
+         AudioManager.MODE_IN_COMMUNICATION` so setCommunicationDevice() has an actual
+         communication use case to attach to. Without this normal/install-time permission,
+         `AudioManager.setMode()` is a silent no-op — no exception, no logged denial — which is
+         exactly what live `adb logcat` showed: `mode=0` (MODE_NORMAL) on every line, even right
+         after the assignment, while setCommunicationDevice() itself kept reporting `true` (the
+         device-forcing call succeeds in isolation, it just never had a real communication session
+         to route). No runtime prompt: this is a normal permission, granted at install time. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Obj 2 (native-SMS bypass of mautrix-gmessages, to pick a SIM explicitly): SEND_SMS is
