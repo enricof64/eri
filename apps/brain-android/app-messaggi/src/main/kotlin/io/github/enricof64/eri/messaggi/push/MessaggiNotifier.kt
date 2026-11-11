@@ -1,12 +1,16 @@
 package io.github.enricof64.eri.messaggi.push
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
 import io.github.enricof64.eri.core.designsystem.R as DS
 import io.github.enricof64.eri.core.push.AppNotifications
@@ -18,6 +22,9 @@ import io.github.enricof64.eri.messaggi.data.isVoiceMessage
 import io.github.enricof64.eri.messaggi.data.str
 import io.github.enricof64.eri.messaggi.messaggiContainer
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -41,12 +48,33 @@ import kotlinx.coroutines.withTimeoutOrNull
  * [MessagingStyle] gets `setGroupConversation(false)` and no separate conversation title,
  * matching what WhatsApp/Element show for a 1:1 too.
  *
+ * Round-avatar/history/actions round (Element comparison): the sender avatar is cropped to a
+ * perfect circle before it ever reaches [IconCompat] (some OEM launchers — this app's own Fold
+ * test device included — do not auto-crop a square large icon); a new message EXTENDS the
+ * room's own currently-showing [NotificationCompat.MessagingStyle] instead of replacing it
+ * (Element/WhatsApp's stacked "Alice, Bob, Carol, …" history), reset for free the moment
+ * [cancelFor] (or a swipe-away) makes the room's notification stop existing; and the notification
+ * carries two actions — "mark as read" and a `RemoteInput` quick reply — that act without
+ * opening the app, via [MessaggiNotificationActionReceiver]. [circularAlphaMask] and
+ * [notificationActionFrom] are the pure cores of the first and third of those (see each one's own
+ * doc for why — this module has no Robolectric, so anything touching a real `Bitmap`/`Intent`/
+ * `RemoteInput` can only be exercised on a device/emulator, same limitation [resolve] below
+ * already has).
+ *
  * The tap only opens the app with a [EXTRA_ROOM_ID] extra: which screen that leads to is a
  * router/navigation decision that belongs to another change (see that change's own scope on
  * `MainActivity`/`MessaggiApp.kt`) — nothing here reads this extra back.
  */
 object MessaggiNotifier {
     const val EXTRA_ROOM_ID = "room_id"
+
+    /** [MessaggiNotificationActionReceiver]'s own extras/actions — kept here, not on the
+     * receiver, so every constant describing this notification's wire shape lives next to
+     * [EXTRA_ROOM_ID] in one place. */
+    const val EXTRA_EVENT_ID = "event_id"
+    const val ACTION_MARK_READ = "io.github.enricof64.eri.messaggi.action.MARK_READ"
+    const val ACTION_QUICK_REPLY = "io.github.enricof64.eri.messaggi.action.QUICK_REPLY"
+    const val KEY_QUICK_REPLY = "quick_reply"
 
     private const val TAG = "MessaggiPush"
     private const val GENERIC_TITLE = "ERI Messaggi"
@@ -70,6 +98,19 @@ object MessaggiNotifier {
     private const val AVATAR_FETCH_TIMEOUT_MS = 3_000L
 
     private val BRIDGE_SUFFIX = Regex("""\s*\((WA|SMS|RCS)\)\s*$""", RegexOption.IGNORE_CASE)
+
+    /** One lock per room around "read the currently active notification -> extend/build its
+     * [NotificationCompat.MessagingStyle] -> post" (history round): two pushes for the SAME room
+     * can run concurrently — each [show] call is launched independently on
+     * [io.github.enricof64.eri.messaggi.MessaggiContainer.scope] — and without this, a second
+     * message landing before the first finishes posting would also read "no active notification
+     * yet" and both would post a fresh single-message style, silently losing one message from the
+     * stack. A quick-reply re-post ([updateAfterReply]) takes the same lock for the same reason.
+     * Keyed by room, never global: unrelated rooms must never serialize on each other. Entries
+     * are never removed — a `Mutex` is a few bytes and the key space is this account's own room
+     * count, not unbounded. */
+    private val postLocks = ConcurrentHashMap<String, Mutex>()
+    private fun postLockFor(roomId: String): Mutex = postLocks.computeIfAbsent(roomId) { Mutex() }
 
     suspend fun show(context: Context, notification: PushGatewayNotification) {
         val roomId = notification.roomId ?: return
@@ -99,40 +140,35 @@ object MessaggiNotifier {
                 runCatching { container.avatars.load(mxc, SENDER_AVATAR_SIZE_PX) }.getOrNull()
             }
         }
+        // Cropped to a circle UNCONDITIONALLY (class doc) before it ever becomes an [IconCompat]
+        // — never left to the OS/launcher, which the Fold test device showed does not do it.
         val senderIcon = senderAvatarBytes?.let { bytes ->
             runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
-        }?.let(IconCompat::createWithBitmap)
+        }?.let(::circularBitmap)?.let(IconCompat::createWithBitmap)
 
         val senderPersonBuilder = Person.Builder().setName(identity.senderName)
         senderIcon?.let { senderPersonBuilder.setIcon(it) }
         val senderPerson = senderPersonBuilder.build()
         val selfPerson = Person.Builder().setName(SELF_NAME).build()
         val timestampMs = event?.originServerTs?.takeIf { it > 0 } ?: System.currentTimeMillis()
-        val style = messagingStyleFor(identity, senderPerson, selfPerson, body, timestampMs)
 
-        val requestCode = notificationIdFor(roomId)
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            requestCode,
-            openIntent(context, roomId),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val builder = NotificationCompat.Builder(context, MessaggiNotificationChannel.ID)
-            .setSmallIcon(DS.drawable.ic_stat_eri_orb)
-            .setContentTitle(identity.title)
-            .setContentText(body)
-            .setStyle(style)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-        // The sender's photo as the notification's large icon, with the small icon above auto-
-        // composited as its badge (plain `setSmallIcon` + `setLargeIcon` platform behaviour, no
-        // compositing code needed here) — only when a photo was actually resolved.
-        senderIcon?.let { builder.setLargeIcon(it.toIcon(context)) }
-        // one notification per room: a second message before the first is opened replaces it,
-        // same as the chat/notes apps' own conversation notifications, rather than stacking.
-        AppNotifications.post(context, requestCode, builder, TAG)
+        // The read-active-notification -> extend-style -> post sequence is the critical section
+        // this room's lock protects (see [postLockFor]'s own doc) — everything above is network
+        // I/O that unrelated concurrent pushes (this room or another) should never be serialized
+        // behind.
+        postLockFor(roomId).withLock {
+            val style = messagingStyleFor(context, roomId, identity, senderPerson, selfPerson, body, timestampMs)
+            val builder = buildNotification(
+                context = context,
+                roomId = roomId,
+                lastEventId = eventId,
+                title = identity.title,
+                body = body,
+                style = style,
+                largeIcon = senderIcon?.toIcon(context),
+            )
+            AppNotifications.post(context, notificationIdFor(roomId), builder, TAG)
+        }
     }
 
     /** Shared with [cancelFor] (bug fix below) — a plain `roomId.hashCode()`, pulled out so the
@@ -146,7 +182,12 @@ object MessaggiNotifier {
      * itself — both when the room is first opened AND every time that receipt is re-sent while
      * the chat stays open (see that class's own doc) — so a notification that lands mid-session
      * is cleared the same moment, not just once at open. A no-op (never throws) for an id that
-     * was never posted or is already gone. */
+     * was never posted or is already gone.
+     *
+     * Also what makes [messagingStyleFor]'s stacked history reset for free (history round): once
+     * this cancels the notification, [activeNotification] finds nothing for this room, so the
+     * NEXT message starts a fresh single-message style rather than trying (and failing) to
+     * extend one that is gone. */
     fun cancelFor(context: Context, roomId: String) {
         NotificationManagerCompat.from(context).cancel(notificationIdFor(roomId))
     }
@@ -221,23 +262,335 @@ object MessaggiNotifier {
         return NotificationIdentity(title, isGroup, senderName, senderAvatarMxc)
     }
 
-    /** The actual [NotificationCompat.MessagingStyle] for [identity] — kept separate from
-     * [resolveNotificationIdentity] (see that function's own doc) because constructing a real
-     * [NotificationCompat.MessagingStyle]/[Person] touches Android framework internals
-     * (`TextUtils`) that are "not mocked" on a plain JVM unit test; this is exercised for real
-     * only on a device/emulator, same as [resolve] below needing a `Context`. */
+    // ───────────────────────── round avatar (pure core + Bitmap wrapper) ─────────────────────────
+
+    /** Zeroes the alpha of every pixel outside the inscribed circle of a [side] x [side] ARGB
+     * pixel buffer, in [Bitmap.getPixels]/[Bitmap.setPixels]'s own row-major layout — kept
+     * entirely free of `android.graphics` types on purpose, so a plain JVM unit test can exercise
+     * it directly (this module has no Robolectric — see the class doc — and a real `Bitmap`/
+     * `Canvas` throws "not mocked" without it; `android.testOptions.unitTests.returnDefaultValues`
+     * is not set either). [circularBitmap] below is the thin wrapper that actually touches
+     * `Bitmap`. A no-op for a non-positive [side] (defensive only — [circularBitmap] never calls
+     * this with one). */
+    internal fun circularAlphaMask(pixels: IntArray, side: Int): IntArray {
+        if (side <= 0) return pixels
+        val radiusSq = (side / 2f) * (side / 2f)
+        val center = (side - 1) / 2f
+        return IntArray(pixels.size) { i ->
+            val x = i % side
+            val y = i / side
+            val dx = x - center
+            val dy = y - center
+            if (dx * dx + dy * dy > radiusSq) pixels[i] and 0x00FFFFFF else pixels[i]
+        }
+    }
+
+    /** Center-crops [source] to a square (defensive: [io.github.enricof64.eri.messaggi.data.
+     * AvatarLoader] already requests a `method=crop` thumbnail at equal width/height, but a
+     * server is free to ignore that), then applies [circularAlphaMask] into a FRESH
+     * [Bitmap.Config.ARGB_8888] bitmap — never writes the mask back into [source]/the square
+     * crop: a decoded JPEG thumbnail has `hasAlpha=false`, and alpha written into a bitmap like
+     * that is silently dropped. This is what makes the avatar round "for real" rather than
+     * depending on the launcher/OS to crop a square [IconCompat] — the bug this round fixes (some
+     * OEMs, the Fold test device included, don't). */
+    private fun circularBitmap(source: Bitmap): Bitmap {
+        val side = minOf(source.width, source.height)
+        val left = (source.width - side) / 2
+        val top = (source.height - side) / 2
+        val square = Bitmap.createBitmap(source, left, top, side, side)
+        val pixels = IntArray(side * side)
+        square.getPixels(pixels, 0, side, 0, 0, side, side)
+        val masked = circularAlphaMask(pixels, side)
+        return Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).apply {
+            setPixels(masked, 0, side, 0, 0, side, side)
+        }
+    }
+
+    // ───────────────────────── stacked history (extract + extend) ─────────────────────────
+
+    /** Pure seam for [activeNotification] below: given [active] (in production, every currently
+     * shown Android notification) and a way to read each one's id ([idOf]), finds the one for
+     * [id]. Tested with a fake item type instead of a real `StatusBarNotification` — same
+     * Robolectric-free reasoning as [circularAlphaMask] — [MessaggiNotifierTest] exercises this
+     * directly; [activeNotification] (device/emulator only) is the one-line wrapper around the
+     * real platform call. */
+    internal fun <T> findActive(id: Int, active: List<T>, idOf: (T) -> Int): T? = active.firstOrNull { idOf(it) == id }
+
+    /** [roomId]'s own CURRENTLY SHOWING notification, if any — same [notificationIdFor] both
+     * [cancelFor] and [show] already share. `null` the moment it was cancelled (tap, [cancelFor],
+     * or swiped away), which is exactly what [messagingStyleFor] needs: a `null` here always
+     * means "start a fresh [NotificationCompat.MessagingStyle]", matching Element/WhatsApp's own
+     * behaviour of restarting the stack once a conversation notification is gone — see
+     * [cancelFor]'s own doc for the other half of that reset. */
+    private fun activeNotification(context: Context, roomId: String): Notification? =
+        findActive(notificationIdFor(roomId), NotificationManagerCompat.from(context).activeNotifications) { it.id }?.notification
+
+    /** Pure seam for "extend the currently active notification's style, or start a fresh one" —
+     * both [messagingStyleFor] and [updateAfterReply] are this same shape ([active] either has
+     * nothing to extract from, or [extract] itself returns `null` — e.g. a notification that
+     * exists but was never built with a [NotificationCompat.MessagingStyle] in the first place —
+     * and either case must fall back to [fresh], never crash). Generic over the "active item"
+     * type ([N]) and the "style" type ([S]) so [MessaggiNotifierTest] can exercise both branches
+     * — including the "extraction itself returns null" one real `StatusBarNotification`/
+     * `MessagingStyle` plumbing cannot construct without Robolectric — with plain fakes. */
+    internal fun <N, S> extendOrStart(active: N?, extract: (N) -> S?, fresh: () -> S): S =
+        active?.let(extract) ?: fresh()
+
+    /** Starts from [roomId]'s currently active notification's own [NotificationCompat.
+     * MessagingStyle] (Element's stacked "Alice, Bob, Carol" history) when there is one,
+     * appending [body] as a new message — [NotificationCompat.MessagingStyle] caps retained
+     * messages at its own `MAXIMUM_RETAINED_MESSAGES` (25, verified against the exact androidx.core
+     * build this module compiles against via `javap`) on its own, so this adds no second,
+     * redundant cap. `setGroupConversation`/`setConversationTitle` are re-applied from [identity]
+     * EVERY time, not just at style creation: an earlier push for this room could have resolved
+     * `isGroup=false` (unknown sender — see [resolveNotificationIdentity]'s own doc) and a later
+     * one `true` — the stacked notification must always reflect the LATEST resolution, not
+     * whichever one happened to create the style object still being extended. */
     private fun messagingStyleFor(
+        context: Context,
+        roomId: String,
         identity: NotificationIdentity,
         senderPerson: Person,
         selfPerson: Person,
         body: String,
         timestampMs: Long,
     ): NotificationCompat.MessagingStyle {
-        val style = NotificationCompat.MessagingStyle(selfPerson)
-            .addMessage(body, timestampMs, senderPerson)
-            .setGroupConversation(identity.isGroup)
-        if (identity.isGroup) style.setConversationTitle(identity.title)
+        val style = extendOrStart(
+            activeNotification(context, roomId),
+            NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification,
+        ) { NotificationCompat.MessagingStyle(selfPerson) }
+        style.addMessage(body, timestampMs, senderPerson)
+        style.setGroupConversation(identity.isGroup)
+        style.setConversationTitle(if (identity.isGroup) identity.title else null)
         return style
+    }
+
+    // ───────────────────────── notification actions (mark as read / quick reply) ─────────────────────────
+
+    /** What one notification-action broadcast means, decided from plain extras — the pure core
+     * [MessaggiNotificationActionReceiver] (Android `Intent`/`RemoteInput` extraction, device/
+     * emulator only, same limitation as everything else in this section) hands off to
+     * immediately, same "pure core + thin wrapper" split as [notificationBodyFor]/[resolve]. */
+    internal sealed interface NotificationAction {
+        data class MarkRead(val roomId: String, val lastEventId: String?) : NotificationAction
+        /** [lastEventId] rides along even on a REPLY action (not just mark-read): if the send
+         * fails, [MessaggiNotificationActionReceiver.handleQuickReply] still needs the latest
+         * known event id to re-attach to the "mark as read" action on the re-posted notification
+         * — [FLAG_UPDATE_CURRENT] REPLACES a `PendingIntent`'s extras wholesale, it does not
+         * merge them, so that id has to be carried forward explicitly or a failed reply would
+         * silently downgrade "mark as read" to "just dismiss, no receipt sent". */
+        data class QuickReply(val roomId: String, val text: String, val lastEventId: String?) : NotificationAction
+    }
+
+    /** Maps one broadcast's extras to a [NotificationAction], or `null` for anything that is not
+     * a well-formed action this app sent itself (a blank/missing room id, an unrecognized
+     * `action` string, or a quick-reply with no — or blank-after-trim — typed text) — the
+     * receiver then does nothing rather than guess. Plain `String?` parameters only, no
+     * `Intent`/`RemoteInput`: this is the piece [MessaggiNotifierTest] can exercise without
+     * Robolectric. */
+    internal fun notificationActionFrom(action: String?, roomId: String?, lastEventId: String?, replyText: String?): NotificationAction? {
+        val id = roomId?.takeIf { it.isNotBlank() } ?: return null
+        val eventId = lastEventId?.takeIf { it.isNotBlank() }
+        return when (action) {
+            ACTION_MARK_READ -> NotificationAction.MarkRead(id, eventId)
+            ACTION_QUICK_REPLY -> replyText?.trim()?.takeIf { it.isNotBlank() }?.let { NotificationAction.QuickReply(id, it, eventId) }
+            else -> null
+        }
+    }
+
+    /** Dispatches one already-decided [NotificationAction] to the matching handler — pulled out
+     * of [MessaggiNotificationActionReceiver] so the "which action means which handler" wiring is
+     * testable with plain fake lambdas (assert the right one ran, with the right arguments)
+     * instead of only via a real `BroadcastReceiver`/`Context`. */
+    internal suspend fun dispatch(
+        action: NotificationAction,
+        onMarkRead: suspend (roomId: String, lastEventId: String?) -> Unit,
+        onReply: suspend (roomId: String, text: String, lastEventId: String?) -> Unit,
+    ) {
+        when (action) {
+            is NotificationAction.MarkRead -> onMarkRead(action.roomId, action.lastEventId)
+            is NotificationAction.QuickReply -> onReply(action.roomId, action.text, action.lastEventId)
+        }
+    }
+
+    /** What sending a quick reply came down to — [Sent] carries the NEW event id (the just-sent
+     * message), [Failed] covers both a real send failure AND a timeout, identically (task
+     * requirement: either way, "don't silently pretend it sent"). */
+    internal sealed interface ReplyOutcome {
+        data class Sent(val eventId: String) : ReplyOutcome
+        data object Failed : ReplyOutcome
+    }
+
+    /** Pure-ISH core of the quick-reply network call: [send] is the one real suspending side
+     * effect ([MessaggiNotificationActionReceiver.handleQuickReply] supplies the actual
+     * [io.github.enricof64.eri.messaggi.data.MatrixApi.sendText] call, or `null` when there is no
+     * session/token to send with at all — explicit, so "not signed in" is never mistaken for
+     * "sent"). Bounded by [timeoutMs] so a stuck homeserver cannot hang the notification's
+     * RemoteInput spinner forever; a `null` [send] skips the network call entirely rather than
+     * timing out on nothing. Testable with `kotlinx.coroutines.test.runTest`'s virtual clock and
+     * a fake `send` lambda — no real network, `Context`, or `Intent` involved. */
+    internal suspend fun sendQuickReply(send: (suspend () -> String)?, timeoutMs: Long): ReplyOutcome {
+        if (send == null) return ReplyOutcome.Failed
+        val eventId = withTimeoutOrNull(timeoutMs) { runCatching { send() }.getOrNull() }
+        return eventId?.let { ReplyOutcome.Sent(it) } ?: ReplyOutcome.Failed
+    }
+
+    /** Builds (never posts) the one [NotificationCompat.Builder] shape this room's notification
+     * ever has — shared by [show] (a genuinely new incoming message) and
+     * [MessaggiNotificationActionReceiver]/[updateAfterReply] (re-posting the SAME notification
+     * after a quick reply is sent or fails — WhatsApp's own convention: update in place, don't
+     * just clear it), so both ends agree on the content intent, the large icon and the two
+     * actions. [onlyAlertOnce] is true ONLY for that reply-update repost: [show] must still alert
+     * for every genuinely new incoming message, but re-posting after Enrico's OWN reply should
+     * not buzz the phone again. */
+    private fun buildNotification(
+        context: Context,
+        roomId: String,
+        lastEventId: String?,
+        title: String,
+        body: String,
+        style: NotificationCompat.MessagingStyle,
+        largeIcon: Icon?,
+        onlyAlertOnce: Boolean = false,
+    ): NotificationCompat.Builder {
+        val requestCode = notificationIdFor(roomId)
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            requestCode,
+            openIntent(context, roomId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val builder = NotificationCompat.Builder(context, MessaggiNotificationChannel.ID)
+            .setSmallIcon(DS.drawable.ic_stat_eri_orb)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(style)
+            .setContentIntent(contentPendingIntent)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(onlyAlertOnce)
+            .addAction(markAsReadAction(context, roomId, lastEventId))
+            .addAction(quickReplyAction(context, roomId, lastEventId))
+        // The sender's photo as the notification's large icon, with the small icon above auto-
+        // composited as its badge (plain `setSmallIcon` + `setLargeIcon` platform behaviour, no
+        // compositing code needed here) — only when a photo was actually resolved (fresh fetch
+        // on [show], carried over from the still-active notification on [updateAfterReply]).
+        largeIcon?.let { builder.setLargeIcon(it) }
+        return builder
+    }
+
+    /** "Segna come letto" — no `RemoteInput`, so (unlike [quickReplyAction]) this keeps this
+     * file's otherwise-universal `FLAG_IMMUTABLE` (see that function's own doc for the one
+     * exception). [lastEventId] rides along as an extra so
+     * [MessaggiNotificationActionReceiver] can send a real `m.read` receipt straight through
+     * [io.github.enricof64.eri.messaggi.data.MatrixApi.sendReadReceipt] — deliberately NOT routed
+     * through [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.markRead], which silently
+     * no-ops without a running sync accumulator (`accumulator ?: return`); a notification action
+     * is exactly the case where the process may have just been woken from nothing for this one
+     * broadcast, sync not yet started. */
+    private fun markAsReadAction(context: Context, roomId: String, lastEventId: String?): NotificationCompat.Action {
+        val intent = Intent(context, MessaggiNotificationActionReceiver::class.java).apply {
+            action = ACTION_MARK_READ
+            putExtra(EXTRA_ROOM_ID, roomId)
+            lastEventId?.let { putExtra(EXTRA_EVENT_ID, it) }
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationIdFor(roomId),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(0, context.getString(R.string.action_mark_read), pendingIntent).build()
+    }
+
+    /** "Risposta rapida" — a `RemoteInput`-carrying action, Element/WhatsApp's own pattern for
+     * replying without opening the app. `FLAG_MUTABLE` is required here, the one deliberate
+     * exception to this file's otherwise-`FLAG_IMMUTABLE` `PendingIntent`s: the system delivers a
+     * `RemoteInput` result by FILLING IN the fired intent's extras at send time, which an
+     * immutable `PendingIntent` refuses by definition (`PendingIntent`'s own class doc). A
+     * distinct `action` string from [markAsReadAction] (sharing the same request code) keeps the
+     * two `PendingIntent`s from colliding on identity despite one being mutable and the other
+     * not. No `setAuthenticationRequired` — this channel's existing lock-screen behaviour
+     * ([MessaggiNotificationChannel]) is left exactly as it was; this action does not widen it.
+     * [lastEventId] rides along here too, same reason as [markAsReadAction]'s own copy of it —
+     * see [NotificationAction.QuickReply]'s own doc for why a FAILED reply still needs it. */
+    private fun quickReplyAction(context: Context, roomId: String, lastEventId: String?): NotificationCompat.Action {
+        val intent = Intent(context, MessaggiNotificationActionReceiver::class.java).apply {
+            action = ACTION_QUICK_REPLY
+            putExtra(EXTRA_ROOM_ID, roomId)
+            lastEventId?.let { putExtra(EXTRA_EVENT_ID, it) }
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationIdFor(roomId),
+            intent,
+            PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val remoteInput = RemoteInput.Builder(KEY_QUICK_REPLY)
+            .setLabel(context.getString(R.string.quick_reply_hint))
+            .build()
+        return NotificationCompat.Action.Builder(0, context.getString(R.string.action_quick_reply), pendingIntent)
+            .addRemoteInput(remoteInput)
+            .setAllowGeneratedReplies(true)
+            .build()
+    }
+
+    /** Re-posts [roomId]'s own notification right after a quick reply actually reached the
+     * homeserver — WhatsApp's own convention: show the just-sent message as delivered, under
+     * "Tu" ([NotificationCompat.MessagingStyle.addMessage] with a `null` [Person] means the
+     * local user), rather than just clearing the notification. [sentEventId] becomes the new
+     * "last known event" for a LATER mark-as-read tap on this same notification (other messages
+     * in the room could still be unread). Called by [MessaggiNotificationActionReceiver]. */
+    internal suspend fun showQuickReplySent(context: Context, roomId: String, text: String, sentEventId: String) {
+        updateAfterReply(context, roomId, lastEventId = sentEventId, contentText = text) { style ->
+            style.addMessage(text, System.currentTimeMillis(), null as Person?)
+        }
+    }
+
+    /** Same re-post convention, but marking the reply as NOT delivered — "don't silently pretend
+     * it sent" (task requirement), same tone [io.github.enricof64.eri.messaggi.ui.
+     * ConversationViewModel.send] already uses via its own `ConversationUi.error` for an in-chat
+     * failure, just surfaced on the notification instead of a Compose screen that is not on
+     * screen right now. [text] is still shown (as the failed attempt), and the quick-reply action
+     * stays attached below so Enrico can just retype and retry from the same notification.
+     * [fallbackEventId] — the latest INCOMING event id this notification already knew about
+     * before the failed attempt (carried on the reply's own `PendingIntent`, see
+     * [NotificationAction.QuickReply]'s doc) — is what "mark as read" on the re-posted
+     * notification re-attaches to, since nothing new actually reached the homeserver to replace
+     * it with. */
+    internal suspend fun showQuickReplyFailed(context: Context, roomId: String, text: String, fallbackEventId: String?) {
+        updateAfterReply(context, roomId, lastEventId = fallbackEventId, contentText = context.getString(R.string.notification_reply_failed, text)) { style ->
+            style.addMessage(context.getString(R.string.notification_reply_failed, text), System.currentTimeMillis(), null as Person?)
+        }
+    }
+
+    private suspend fun updateAfterReply(
+        context: Context,
+        roomId: String,
+        lastEventId: String?,
+        contentText: String,
+        appendOwnMessage: (NotificationCompat.MessagingStyle) -> Unit,
+    ) {
+        postLockFor(roomId).withLock {
+            val active = activeNotification(context, roomId)
+            val style = extendOrStart(active, NotificationCompat.MessagingStyle::extractMessagingStyleFromNotification) {
+                NotificationCompat.MessagingStyle(Person.Builder().setName(SELF_NAME).build())
+            }
+            appendOwnMessage(style)
+            val title = style.conversationTitle?.toString() ?: GENERIC_TITLE
+            val builder = buildNotification(
+                context = context,
+                roomId = roomId,
+                lastEventId = lastEventId,
+                title = title,
+                body = contentText,
+                style = style,
+                largeIcon = active?.getLargeIcon(),
+                onlyAlertOnce = true,
+            )
+            AppNotifications.post(context, notificationIdFor(roomId), builder, TAG)
+        }
     }
 
     /** msgtype-aware body of an `m.room.message` — same taxonomy as

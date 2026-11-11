@@ -3,6 +3,8 @@ package io.github.enricof64.eri.messaggi.push
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.JoinedMember
 import io.github.enricof64.eri.messaggi.data.MatrixEvent
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -262,5 +264,213 @@ class MessaggiNotifierTest {
         assertFalse(identity.isGroup)
         assertEquals("ERI Messaggi", identity.senderName)
         assertNull(identity.senderAvatarMxc)
+    }
+
+    // ── circularAlphaMask (round-avatar round: Element shows a perfectly circular photo, some
+    // OEMs — this app's own Fold test device included — don't auto-crop a square large icon for
+    // us). Kept entirely free of `android.graphics.Bitmap` so this runs as a plain JVM test with
+    // no Robolectric (this module deliberately has none — see MessaggiNotifier's own class doc):
+    // a bare `IntArray` in Bitmap.getPixels/setPixels' own row-major layout, pixel-sampled at the
+    // four corners and the exact center rather than a full image diff. ──────────────────────────
+
+    @Test fun circularMaskKeepsTheExactCenterPixelFullyOpaque() {
+        val side = 5 // odd: one unambiguous center pixel, index (2,2).
+        val opaqueWhite = 0xFFFFFFFF.toInt()
+        val pixels = IntArray(side * side) { opaqueWhite }
+        val masked = MessaggiNotifier.circularAlphaMask(pixels, side)
+        val centerIndex = 2 * side + 2
+        assertEquals(opaqueWhite, masked[centerIndex])
+    }
+
+    @Test fun circularMaskZeroesAlphaAtAllFourCorners() {
+        val side = 5
+        val opaqueWhite = 0xFFFFFFFF.toInt()
+        val pixels = IntArray(side * side) { opaqueWhite }
+        val masked = MessaggiNotifier.circularAlphaMask(pixels, side)
+        val corners = listOf(0, side - 1, (side - 1) * side, side * side - 1) // TL, TR, BL, BR.
+        for (corner in corners) {
+            assertEquals(0, masked[corner] and 0xFF000000.toInt(), "corner index $corner should be fully transparent")
+        }
+    }
+
+    @Test fun circularMaskNeverTouchesTheColorChannelsOfAKeptPixel() {
+        // Only alpha changes — RGB of a pixel the mask keeps must survive byte for byte.
+        val side = 5
+        val distinctiveColor = 0xFF123456.toInt()
+        val pixels = IntArray(side * side) { distinctiveColor }
+        val masked = MessaggiNotifier.circularAlphaMask(pixels, side)
+        val centerIndex = 2 * side + 2
+        assertEquals(distinctiveColor, masked[centerIndex])
+    }
+
+    @Test fun circularMaskIsANoOpForANonPositiveSide() {
+        // Defensive only ([MessaggiNotifier] never calls this with one) — must not crash/divide
+        // by zero on a malformed call.
+        val pixels = intArrayOf(0xFFFFFFFF.toInt())
+        assertEquals(pixels.toList(), MessaggiNotifier.circularAlphaMask(pixels, 0).toList())
+    }
+
+    // ── findActive (history round's pure seam for "is there already an active notification for
+    // this room" — tested with a fake id-bearing item instead of a real `StatusBarNotification`,
+    // same Robolectric-free reasoning as circularAlphaMask above). ───────────────────────────────
+
+    private data class FakeActive(val id: Int, val label: String)
+
+    @Test fun findActiveReturnsTheMatchingItemById() {
+        val active = listOf(FakeActive(5, "a"), FakeActive(6, "b"))
+        assertEquals(FakeActive(5, "a"), MessaggiNotifier.findActive(5, active) { it.id })
+    }
+
+    @Test fun findActiveReturnsNullWhenNothingMatches() {
+        val active = listOf(FakeActive(5, "a"))
+        assertNull(MessaggiNotifier.findActive(9, active, FakeActive::id))
+    }
+
+    @Test fun findActiveReturnsNullForAnEmptyList() {
+        assertNull(MessaggiNotifier.findActive<FakeActive>(5, emptyList()) { it.id })
+    }
+
+    // ── notificationActionFrom (actions round: "Segna come letto" / "Risposta rapida" — the pure
+    // core [MessaggiNotificationActionReceiver] hands plain extras off to, see its own doc).
+    // Fictional placeholder room/event ids only. ──────────────────────────────────────────────────
+
+    @Test fun markReadActionCarriesTheRoomAndEventId() {
+        val action = MessaggiNotifier.notificationActionFrom(
+            action = MessaggiNotifier.ACTION_MARK_READ, roomId = "!room:example.org", lastEventId = "\$event1", replyText = null,
+        )
+        assertEquals(MessaggiNotifier.NotificationAction.MarkRead("!room:example.org", "\$event1"), action)
+    }
+
+    @Test fun markReadActionWithNoEventIdStillResolves() {
+        // Pre-existing notifications (posted before this round shipped) never had the event-id
+        // extra at all — "mark as read" must still clear them (see MessaggiNotificationActionReceiver.handleMarkRead).
+        val action = MessaggiNotifier.notificationActionFrom(
+            action = MessaggiNotifier.ACTION_MARK_READ, roomId = "!room:example.org", lastEventId = null, replyText = null,
+        )
+        assertEquals(MessaggiNotifier.NotificationAction.MarkRead("!room:example.org", null), action)
+    }
+
+    @Test fun markReadActionWithABlankRoomIdResolvesToNull() {
+        assertNull(MessaggiNotifier.notificationActionFrom(MessaggiNotifier.ACTION_MARK_READ, "   ", null, null))
+    }
+
+    @Test fun markReadActionWithNoRoomIdResolvesToNull() {
+        assertNull(MessaggiNotifier.notificationActionFrom(MessaggiNotifier.ACTION_MARK_READ, null, "\$event1", null))
+    }
+
+    @Test fun quickReplyActionCarriesTheTrimmedReplyText() {
+        val action = MessaggiNotifier.notificationActionFrom(
+            action = MessaggiNotifier.ACTION_QUICK_REPLY, roomId = "!room:example.org", lastEventId = null, replyText = "  ci vediamo alle 18?  ",
+        )
+        assertEquals(MessaggiNotifier.NotificationAction.QuickReply("!room:example.org", "ci vediamo alle 18?", null), action)
+    }
+
+    @Test fun quickReplyActionAlsoCarriesTheLastEventId() {
+        // So a FAILED send can still re-attach "mark as read" to the last known incoming event on
+        // the re-posted notification — FLAG_UPDATE_CURRENT replaces a PendingIntent's extras
+        // wholesale rather than merging them, so this has to ride along explicitly (see
+        // NotificationAction.QuickReply's own doc).
+        val action = MessaggiNotifier.notificationActionFrom(
+            action = MessaggiNotifier.ACTION_QUICK_REPLY, roomId = "!room:example.org", lastEventId = "\$event1", replyText = "ok",
+        )
+        assertEquals(MessaggiNotifier.NotificationAction.QuickReply("!room:example.org", "ok", "\$event1"), action)
+    }
+
+    @Test fun quickReplyActionWithBlankTextResolvesToNull() {
+        // Nothing useful was typed — the receiver should do nothing, not send an empty message.
+        assertNull(MessaggiNotifier.notificationActionFrom(MessaggiNotifier.ACTION_QUICK_REPLY, "!room:example.org", null, "   "))
+    }
+
+    @Test fun quickReplyActionWithNoReplyTextResolvesToNull() {
+        assertNull(MessaggiNotifier.notificationActionFrom(MessaggiNotifier.ACTION_QUICK_REPLY, "!room:example.org", null, null))
+    }
+
+    @Test fun unknownActionStringResolvesToNull() {
+        // A stale/foreign PendingIntent somehow reaching this receiver — never guess at it.
+        assertNull(MessaggiNotifier.notificationActionFrom("some.other.action", "!room:example.org", null, "hello"))
+    }
+
+    @Test fun nullActionStringResolvesToNull() {
+        assertNull(MessaggiNotifier.notificationActionFrom(null, "!room:example.org", null, "hello"))
+    }
+
+    // ── extendOrStart (history round's "extract vs fresh" branching, factored out of
+    // messagingStyleFor/updateAfterReply so it is testable with plain fakes instead of a real
+    // StatusBarNotification/MessagingStyle — same Robolectric-free reasoning as above). ──────────
+
+    @Test fun extendOrStartUsesFreshWhenThereIsNoActiveItem() {
+        var freshCalls = 0
+        val result = MessaggiNotifier.extendOrStart<String, String>(null, { "extracted" }) { freshCalls++; "fresh" }
+        assertEquals("fresh", result)
+        assertEquals(1, freshCalls)
+    }
+
+    @Test fun extendOrStartUsesFreshWhenExtractionItselfReturnsNull() {
+        // The active item exists but extraction from it found nothing usable (e.g. a notification
+        // that was never built with a MessagingStyle) — still must fall back, not crash/return null.
+        var freshCalls = 0
+        val result = MessaggiNotifier.extendOrStart<String, String>("active", { null }) { freshCalls++; "fresh" }
+        assertEquals("fresh", result)
+        assertEquals(1, freshCalls)
+    }
+
+    @Test fun extendOrStartReturnsTheExtractedInstanceWhenThereIsOne() {
+        var freshCalls = 0
+        val extracted = "extracted-style"
+        val result = MessaggiNotifier.extendOrStart<String, String>("active", { extracted }) { freshCalls++; "fresh" }
+        assertEquals(extracted, result)
+        assertEquals(0, freshCalls)
+    }
+
+    // ── dispatch (actions round: wires a decided NotificationAction to the right handler with
+    // the right arguments — tested with fake recording lambdas instead of a real receiver). ─────
+
+    @Test fun dispatchRunsOnlyTheMarkReadHandlerForAMarkReadAction() = runTest {
+        var markReadCall: Pair<String, String?>? = null
+        var replyCalled = false
+        MessaggiNotifier.dispatch(
+            MessaggiNotifier.NotificationAction.MarkRead("!room:example.org", "\$event1"),
+            onMarkRead = { roomId, lastEventId -> markReadCall = roomId to lastEventId },
+            onReply = { _, _, _ -> replyCalled = true },
+        )
+        assertEquals("!room:example.org" to "\$event1", markReadCall)
+        assertFalse(replyCalled)
+    }
+
+    @Test fun dispatchRunsOnlyTheReplyHandlerForAQuickReplyAction() = runTest {
+        var replyCall: Triple<String, String, String?>? = null
+        var markReadCalled = false
+        MessaggiNotifier.dispatch(
+            MessaggiNotifier.NotificationAction.QuickReply("!room:example.org", "ciao", "\$event1"),
+            onMarkRead = { _, _ -> markReadCalled = true },
+            onReply = { roomId, text, lastEventId -> replyCall = Triple(roomId, text, lastEventId) },
+        )
+        assertEquals(Triple("!room:example.org", "ciao", "\$event1"), replyCall)
+        assertFalse(markReadCalled)
+    }
+
+    // ── sendQuickReply (actions round's pure-ish core of the quick-reply network call — a fake
+    // `send` lambda stands in for the real MatrixApi.sendText call, no Context/network needed).──
+
+    @Test fun sendQuickReplyFailsImmediatelyWithNoSendLambdaAtAll() = runTest {
+        // "not signed in" (no session/token) — must never be mistaken for success.
+        val outcome = MessaggiNotifier.sendQuickReply(send = null, timeoutMs = 1_000L)
+        assertEquals(MessaggiNotifier.ReplyOutcome.Failed, outcome)
+    }
+
+    @Test fun sendQuickReplyReturnsSentWithTheNewEventIdOnSuccess() = runTest {
+        val outcome = MessaggiNotifier.sendQuickReply(send = { "\$newEvent" }, timeoutMs = 1_000L)
+        assertEquals(MessaggiNotifier.ReplyOutcome.Sent("\$newEvent"), outcome)
+    }
+
+    @Test fun sendQuickReplyFailsWhenTheSendLambdaThrows() = runTest {
+        val outcome = MessaggiNotifier.sendQuickReply(send = { error("offline") }, timeoutMs = 1_000L)
+        assertEquals(MessaggiNotifier.ReplyOutcome.Failed, outcome)
+    }
+
+    @Test fun sendQuickReplyFailsOnTimeout() = runTest {
+        // Virtual time (runTest): the send lambda never finishes within the given timeout.
+        val outcome = MessaggiNotifier.sendQuickReply(send = { delay(10_000L); "\$neverGetsHere" }, timeoutMs = 1_000L)
+        assertEquals(MessaggiNotifier.ReplyOutcome.Failed, outcome)
     }
 }

@@ -99,6 +99,14 @@
             </intent-filter>
         </service>
 
+        <!-- Round-avatar/history/actions round: "Segna come letto" / "Risposta rapida" on a
+             Matrix push notification, acting without opening the app. Not exported — only this
+             app's own explicit-component PendingIntents (MessaggiNotifier) ever target it, no
+             intent-filter needed (see MessaggiNotificationActionReceiver's own doc). -->
+        <receiver
+            android:name=".push.MessaggiNotificationActionReceiver"
+            android:exported="false" />
+
         <!-- Restyle stage 3, Part B: a camera-capture temp file and a downloaded-attachment-to-
              open file both need a content:// Uri handed to another app (the camera app, or
              whatever "Apri con…" picks for a file bubble) — same authority/resource pattern as

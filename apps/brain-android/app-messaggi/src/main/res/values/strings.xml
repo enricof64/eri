@@ -44,6 +44,12 @@
     <string name="action_remove_from_channels">Remove from Channels</string>
     <string name="action_mark_unread">Mark as unread</string>
     <string name="action_mark_read">Mark as read</string>
+    <!-- Notification-only (round-avatar/history/actions round): the quick-reply action's own
+         button label + RemoteInput inline hint, and the re-posted notification's "didn't go
+         through" marker for a failed quick reply. -->
+    <string name="action_quick_reply">Reply</string>
+    <string name="quick_reply_hint">Write a reply…</string>
+    <string name="notification_reply_failed">Not delivered: %1$s</string>
     <string name="mute_forever">Forever</string>
     <string name="mute_8h">8 hours</string>
     <string name="mute_1d">1 day</string>
