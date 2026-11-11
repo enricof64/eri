@@ -86,6 +86,26 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
      * can't be dismissed" without any extra storage. */
     val pendingRepliesDismissed: StateFlow<Boolean> = _pendingRepliesDismissed.asStateFlow()
 
+    // ── inbox-wide "Chiedi a ERI" (header orb panel, `InboxAssistSheet`) ─────
+    // Declared ABOVE `init`: the init block below calls `resetInboxAsk()` synchronously (the
+    // first `collect` of `app.profiles.state` runs inline on `Dispatchers.Main.immediate`, with
+    // no suspension, since a MutableStateFlow always has a value ready) — a property declared
+    // AFTER `init` would still be null (JVM field default) at that point and NPE.
+
+    /** Reuses [ChatAssistState] (defined for [ConversationViewModel]'s own per-conversation
+     * panel): same Idle/Loading/Done/Failed shape, just answering from server-gathered context
+     * across several pending rooms instead of one open conversation's uploaded messages — no
+     * reason for a second, parallel state type. */
+    private val _inboxAsk = MutableStateFlow<ChatAssistState>(ChatAssistState.Idle)
+    val inboxAsk: StateFlow<ChatAssistState> = _inboxAsk.asStateFlow()
+
+    /** Guards [_inboxAsk] the same way [ConversationViewModel.chatAssistJob] guards its own
+     * state — a second question asked while the first is still in flight cancels it, it does
+     * NOT stack. Deliberately NOT cancelled when [InboxAssistSheet] is dismissed (see that
+     * composable's own doc): the sheet can be reopened from the SAME orb at any time, and a
+     * swipe-to-dismiss must not silently throw away a ~57s answer in flight. */
+    private var inboxAskJob: Job? = null
+
     init {
         // Fetched once at Lista's own startup, and again whenever the ERI/brain-assist profile
         // actually changes (a fresh "Collega ERI", a profile switch, or a token refresh bumping
@@ -143,20 +163,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     }
 
     // ── inbox-wide "Chiedi a ERI" (header orb panel, `InboxAssistSheet`) ─────
-
-    /** Reuses [ChatAssistState] (defined for [ConversationViewModel]'s own per-conversation
-     * panel): same Idle/Loading/Done/Failed shape, just answering from server-gathered context
-     * across several pending rooms instead of one open conversation's uploaded messages — no
-     * reason for a second, parallel state type. */
-    private val _inboxAsk = MutableStateFlow<ChatAssistState>(ChatAssistState.Idle)
-    val inboxAsk: StateFlow<ChatAssistState> = _inboxAsk.asStateFlow()
-
-    /** Guards [_inboxAsk] the same way [ConversationViewModel.chatAssistJob] guards its own
-     * state — a second question asked while the first is still in flight cancels it, it does
-     * NOT stack. Deliberately NOT cancelled when [InboxAssistSheet] is dismissed (see that
-     * composable's own doc): the sheet can be reopened from the SAME orb at any time, and a
-     * swipe-to-dismiss must not silently throw away a ~57s answer in flight. */
-    private var inboxAskJob: Job? = null
+    // `_inboxAsk`/`inboxAskJob` are declared above, before `init` — see the comment there.
 
     /** `POST /v1/messaging/inbox-ask` — the inbox-wide "Chiedi a ERI": [question] is the
      * free-form text typed in the panel, same 1-2000 char clip as [ConversationViewModel.askEri]
