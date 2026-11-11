@@ -1144,9 +1144,13 @@ private fun SwipeActionButton(icon: ImageVector, label: String, width: Dp, onCli
  * settimana") — a plain `DropdownMenu` anchored on the action button, same reusable pattern
  * [MessaggiListHeader]'s own `tune` menu already uses, rather than a new sheet/dialog shape.
  * Order: forever first (the one Enrico said first — "per sempre, o..."), then shortest to longest
- * timed option, matching his own phrasing order ("8 ore, 1 giorno, 1 settimana"). */
+ * timed option, matching his own phrasing order ("8 ore, 1 giorno, 1 settimana").
+ *
+ * Internal (not `private`): "Info chat" (`InfoChatScreen.kt`) reuses this EXACT picker for its own
+ * "Silenzia" row rather than a second copy — the swipe tray and that row are two different entry
+ * points into the identical mute action. */
 @Composable
-private fun MuteDurationMenu(expanded: Boolean, onDismiss: () -> Unit, onSelect: (MuteDuration) -> Unit) {
+internal fun MuteDurationMenu(expanded: Boolean, onDismiss: () -> Unit, onSelect: (MuteDuration) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(text = { Text(stringResource(R.string.mute_forever)) }, onClick = { onSelect(MuteDuration.FOREVER) })
         DropdownMenuItem(text = { Text(stringResource(R.string.mute_8h)) }, onClick = { onSelect(MuteDuration.HOURS_8) })

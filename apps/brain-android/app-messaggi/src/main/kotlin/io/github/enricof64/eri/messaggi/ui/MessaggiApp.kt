@@ -340,7 +340,13 @@ fun MessaggiApp(
                             onTogglePendingRepliesExpanded = { pendingRepliesExpanded = !pendingRepliesExpanded },
                             onOpenRoomId = { id -> openRoomId = id },
                         )
-                        else -> key(openRoom.roomId) { ConversationHost(app, openRoom, categories, onBack = { openRoomId = null }) }
+                        else -> key(openRoom.roomId) {
+                            ConversationHost(
+                                app, openRoom, categories, onBack = { openRoomId = null },
+                                onMute = vm::muteRoom, onUnmute = vm::unmuteRoom,
+                                onMarkUnread = vm::markRoomUnread, onMarkRead = vm::markRead,
+                            )
+                        }
                     }
                 }
             }
@@ -496,7 +502,13 @@ private fun WideLayout(
                     // zero synced rooms, handled the same honest way as [ChatListScreen]'s own
                     // `SyncingState`/`no_chats` pair.
                     if (foldRoom != null) {
-                        key(foldRoom.roomId) { ConversationHost(app, foldRoom, categories, onBack = onCloseConversation, isFoldWidth = true) }
+                        key(foldRoom.roomId) {
+                            ConversationHost(
+                                app, foldRoom, categories, onBack = onCloseConversation,
+                                onMute = onMute, onUnmute = onUnmute, onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
+                                isFoldWidth = true,
+                            )
+                        }
                     } else if (!hasSyncedOnce) {
                         CircularProgressIndicator(color = c.aqua)
                     } else {
@@ -510,7 +522,12 @@ private fun WideLayout(
                     // every back navigation) — without it, `ConversationScreen`'s own `remember`'d
                     // state (the draft text, scroll position, "scrolled once yet") kept leaking from
                     // whichever chat was open before into the next one.
-                    key(openRoom.roomId) { ConversationHost(app, openRoom, categories, onBack = onCloseConversation) }
+                    key(openRoom.roomId) {
+                        ConversationHost(
+                            app, openRoom, categories, onBack = onCloseConversation,
+                            onMute = onMute, onUnmute = onUnmute, onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
+                        )
+                    }
                 }
                 else -> Text(stringResource(R.string.select_chat_hint), color = c.t3, style = MaterialTheme.typography.bodyMedium)
             }
@@ -524,36 +541,61 @@ private fun ConversationHost(
     room: ChatRoom,
     categories: List<ChatCategory>,
     onBack: () -> Unit,
+    /** "Info chat"'s own "Silenzia"/"Segna come non letto" rows — the EXACT [MessaggiViewModel]
+     * calls the chat-list swipe tray already uses, threaded down the same way [WideLayout]
+     * already forwards them to [ChatListScreen] (see [MessaggiApp]'s own call site below, and
+     * [WideLayout]'s for the wide-layout one). */
+    onMute: (ChatRoom, MuteDuration) -> Unit,
+    onUnmute: (ChatRoom) -> Unit,
+    onMarkUnread: (ChatRoom) -> Unit,
+    onMarkRead: (ChatRoom) -> Unit,
     /** DESIGN.md §4 restyle stage 5: the Fold chat pane's own 72dp outlined-button header,
      * 70%-max-width bubbles and 300dp voice bubble (see [ConversationScreen]'s own doc on its
      * `isFoldWidth` parameter) — `false` everywhere else, unchanged from before this stage. */
     isFoldWidth: Boolean = false,
 ) {
-    // Feature request: tapping a GROUP room's title opens "Partecipanti" — a LOCAL flag, not a
-    // new `OverlayRoute` case, deliberately: `OverlayRoute` is driven from `MessaggiApp`'s own
-    // top-level `overlay` state, and every existing case of it (Composer/PendingCompose/Settings)
-    // REPLACES this whole `ConversationHost` call in composition when active — fine for a screen
-    // opened from the chat list, but opening Participants from INSIDE an already-open
+    // Feature request, consolidated (Enrico compared this app to Element's own "group info"
+    // screen): tapping EITHER a group's or a 1:1's title now opens "Info chat" — a LOCAL flag,
+    // not a new `OverlayRoute` case, deliberately: `OverlayRoute` is driven from `MessaggiApp`'s
+    // own top-level `overlay` state, and every existing case of it (Composer/PendingCompose/
+    // Settings) REPLACES this whole `ConversationHost` call in composition when active — fine for
+    // a screen opened from the chat list, but opening a screen from INSIDE an already-open
     // conversation that way would unmount `ConversationScreen` and, with it, its own
     // `rememberSaveable` draft text and `rememberLazyListState` scroll position (neither survives
     // leaving composition, only a config change) — exactly the class of bug #216/the
     // rotation-draft fix already had to chase down elsewhere in this screen. Keeping
-    // `ConversationScreen` mounted underneath and layering Participants on top in the `Box` below
+    // `ConversationScreen` mounted underneath and layering screens on top in the `Box` below
     // avoids that regression entirely, and (for free) means this works identically at every width
     // class without a second `WideLayout` wiring path.
+    //
+    // "Info chat" SUBSUMES what "Partecipanti" used to be reached by directly (a group's title
+    // tap) — [showParticipants] survives as a NESTED flag now, screen 3 on top of "Info chat"'s
+    // own screen 2, opened from that screen's own "Partecipanti" row ([ParticipantsHost] is the
+    // only other call site of [ParticipantsScreen] in this module, so there is no other direct
+    // entry point left to preserve). Same reasoning for [showMediaGalleryFromInfo]: PR #242's own
+    // header icon on [ConversationScreen] keeps opening the gallery exactly as before (never
+    // removed — this app's own "don't drop an existing entry point" rule), this is simply a
+    // SECOND way to reach the identical dialog, from "Info chat"'s own row.
+    var showInfoChat by remember(room.roomId) { mutableStateOf(false) }
     var showParticipants by remember(room.roomId) { mutableStateOf(false) }
+    var showMediaGalleryFromInfo by remember(room.roomId) { mutableStateOf(false) }
     BackHandler(enabled = showParticipants) { showParticipants = false }
+    // Only armed while "Info chat" is the TOP layer (`!showParticipants`) — when the nested
+    // Partecipanti screen is open, the handler right above already owns back, same mutual-
+    // exclusion the two `enabled` flags elsewhere in this file already rely on.
+    BackHandler(enabled = showInfoChat && !showParticipants) { showInfoChat = false }
     // See ConversationViewModel's own doc: merges in the native-SMS overlay (Obj 2) for whichever
     // matchKey this room's other party resolves to — `null` when nothing phone-shaped is known
     // for it, in which case there is simply no overlay to merge.
     val contactMatchKey = room.contactPhoneCandidate?.let { PhoneNumbers.matchKey(it) }
     val vm = viewModel(key = "conversation-${room.roomId}") { ConversationViewModel(app, room.roomId, contactMatchKey, room.contactPhoneCandidate) }
     val messages by vm.messages.collectAsStateWithLifecycle()
-    // Which of the two title-tap behaviours applies. [ChatRoom.contactPhoneCandidate] alone is
-    // NOT a safe group/1:1 signal here: it is `null` for a 1:1 the bridge hides behind a WhatsApp
-    // LID too (see that field's own doc), which must still fall through to "title not tappable",
-    // never to "Partecipanti" on a room with exactly one other person — and, the other way
-    // around, [RoomAccumulator.otherPartyId]'s own "returns null for a group (ambiguous)" doc does
+    // Which of "Info chat"'s own two bottom rows (Partecipanti vs Scheda contatto) applies.
+    // [ChatRoom.contactPhoneCandidate] alone is NOT a safe group/1:1 signal here: it is `null`
+    // for a 1:1 the bridge hides behind a WhatsApp LID too (see that field's own doc), which must
+    // still fall through to "no Scheda contatto row" there, never to "Partecipanti" on a room
+    // with exactly one other person — and, the other way around, [RoomAccumulator.otherPartyId]'s
+    // own "returns null for a group (ambiguous)" doc does
     // NOT actually hold in the code (it is a plain `firstOrNull`, no size check): a real group can
     // still get a non-null [ChatRoom.contactPhoneCandidate] (whichever member happens to be first
     // in the set), so that field is not even a reliable *group* signal, let alone a 1:1 one.
@@ -656,21 +698,13 @@ private fun ConversationHost(
             // ConversationScreen — see ConversationViewModel.audioController's own doc (the rotation
             // bug this fixes).
             audioController = vm.audioController,
-            // P3 feedback point 3 (1:1) / feature request (group, see [isGroup] above and
-            // [showParticipants]'s own doc): a GROUP title always opens "Partecipanti" — there is
-            // always something to list there even if every member turns out phone-less, unlike the
-            // 1:1 case right below. A 1:1 title ALWAYS opens, too — unconditionally, not gated on
-            // `contactPhoneCandidate != null` — because a `null` candidate (common for a WhatsApp
-            // contact hidden behind a LID) used to make the title silently untappable, which read
-            // as a dead/broken tap (real-device report: "clicco sul nome e non apre nessun
-            // contatto"). [openNativeContactCard] itself now surfaces a toast for that exact case
-            // (and for "no matching contact"/missing permission) instead of doing nothing — see
-            // its own doc.
-            onTitleClick = if (isGroup) {
-                { showParticipants = true }
-            } else {
-                { openNativeContactCard(context, room.contactPhoneCandidate) }
-            },
+            // Consolidated (Enrico compared this app to Element's own "group info" screen, which
+            // opens from the SAME tap regardless of room kind): the title tap now ALWAYS opens
+            // "Info chat" ([showInfoChat] above), for both a group and a 1:1 — see this
+            // function's own `showInfoChat` doc for why that screen then owns reaching
+            // Partecipanti/the native contact card one tap further in, rather than the title
+            // itself branching on [isGroup] the way it used to.
+            onTitleClick = { showInfoChat = true },
             avatarMxc = room.avatarMxc,
             contactPhoneCandidate = room.contactPhoneCandidate,
             avatars = app.avatars,
@@ -689,7 +723,30 @@ private fun ConversationHost(
             onSummarizeVoice = vm::summarizeVoiceNote,
             onSummarizeText = vm::summarizeText,
         )
+        if (showInfoChat) {
+            InfoChatScreen(
+                room = room, isGroup = isGroup, avatars = app.avatars, onBack = { showInfoChat = false },
+                onMute = { duration -> onMute(room, duration) },
+                onUnmute = { onUnmute(room) },
+                onMarkUnread = { onMarkUnread(room) },
+                onMarkRead = { onMarkRead(room) },
+                onOpenMediaGallery = { showMediaGalleryFromInfo = true },
+                onOpenParticipants = { showParticipants = true },
+                onOpenContactCard = { openNativeContactCard(context, room.contactPhoneCandidate) },
+            )
+        }
         if (showParticipants) ParticipantsHost(app = app, room = room, onBack = { showParticipants = false })
+        if (showMediaGalleryFromInfo) {
+            // The EXACT same dialog PR #242's own header icon opens inside `ConversationScreen`
+            // (never removed, see this function's own `showMediaGalleryFromInfo` doc) — a second
+            // call site rendering the identical composable, not a second implementation of it.
+            ChatMediaGalleryDialog(
+                roomTitle = room.displayName, messages = messages,
+                imageThumbnails = app.imageThumbnails, fullImages = app.fullImages,
+                mediaFiles = app.mediaFiles, pdfThumbnails = app.pdfThumbnails,
+                onDismiss = { showMediaGalleryFromInfo = false },
+            )
+        }
     }
 }
 
@@ -719,8 +776,9 @@ private fun ParticipantsHost(app: MessaggiContainer, room: ChatRoom, onBack: () 
         phoneCandidateFor = { member -> phoneCandidates[member.userId] },
         avatars = app.avatars,
         onBack = onBack,
-        // Same mechanism the 1:1 title tap already uses ([ConversationHost]'s own `onTitleClick`)
-        // — openNativeContactCard itself also no-ops on a null candidate, but the row's own
+        // Same mechanism "Info chat"'s own "Scheda contatto" row uses for a 1:1
+        // ([ConversationHost]'s own `onOpenContactCard` wiring) — openNativeContactCard itself
+        // also no-ops on a null candidate, but the row's own
         // `enabled = phoneCandidate != null` ([ParticipantsScreen]'s own doc) is what actually
         // keeps an unresolvable member from looking tappable at all, never a silent dead tap.
         onParticipantClick = { member -> openNativeContactCard(context, phoneCandidates[member.userId]) },

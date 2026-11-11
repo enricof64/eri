@@ -42,10 +42,12 @@ import io.github.enricof64.eri.ui.theme.Radii
  * [SettingsScreen] (back arrow + title row) — this app has no bottom-sheet/dialog convention for
  * a secondary screen that isn't tied to one specific message (unlike [ImageViewerDialog]/
  * [VideoPlayerDialog], which ARE dialogs precisely because they overlay one bubble, not the whole
- * screen), so a new one is not introduced just for this. Presented by [ConversationHost] as a
- * plain layer drawn on top of the still-mounted [ConversationScreen] (see that host's own
- * `showParticipants` doc for why NOT the app's `OverlayRoute` mechanism), never through this
- * module's own navigation state.
+ * screen), so a new one is not introduced just for this. Originally reached directly from a
+ * group's title tap; now one tap further in, via "Info chat"'s own "Partecipanti" row (see
+ * [InfoChatScreen]'s own doc on why that screen subsumed the direct tap). Presented by
+ * [ConversationHost] as a plain layer drawn on top of the still-mounted [ConversationScreen],
+ * nested ABOVE "Info chat" itself when open (see that host's own `showParticipants` doc for why
+ * NOT the app's `OverlayRoute` mechanism), never through this module's own navigation state.
  *
  * [participants] is whatever [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.membersFor]
  * resolved for the room at the moment this screen opened — same plain-function, non-reactive read

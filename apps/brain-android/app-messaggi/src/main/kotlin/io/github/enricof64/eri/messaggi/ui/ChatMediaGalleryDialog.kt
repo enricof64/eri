@@ -84,12 +84,14 @@ import java.time.format.DateTimeFormatter
  * `MessaggiApp.kt`), which this round deliberately leaves untouched.
  *
  * Not folded into `ParticipantsScreen` either, even though that is now a real screen reachable
- * from this one: it is GROUP-chats-only (`onTitleClick` opens the native Android contact card for
- * a 1:1, same as before — see `MessaggiApp.kt`'s `ConversationHost`), while this feature request
- * explicitly asked for "sia 1:1 che gruppi". A single entry point that works identically for both
- * room kinds is simpler than teaching `ParticipantsScreen` a tab structure it does not have AND
- * still needing a second path for 1:1s — i.e. this would not actually avoid a parallel entry
- * point, just split it across two files instead of one.
+ * from this one: it is GROUP-chats-only, while this feature request explicitly asked for "sia
+ * 1:1 che gruppi". A single entry point that works identically for both room kinds is simpler
+ * than teaching `ParticipantsScreen` a tab structure it does not have AND still needing a second
+ * path for 1:1s — i.e. this would not actually avoid a parallel entry point, just split it across
+ * two files instead of one. Reachable two ways since "Info chat" ([InfoChatScreen]) shipped: this
+ * dialog's own header icon on [ConversationScreen] (unchanged, the original entry point) and
+ * "Info chat"'s own "Media, link e documenti" row — both render this SAME composable, never a
+ * second copy.
  *
  * Scope, honestly: [messages] is exactly whatever [ChatMessage]s [ConversationScreen] already has
  * loaded for this room — no new server/search call. See [sharedMediaMessages]'s own top-of-file
