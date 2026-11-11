@@ -141,4 +141,15 @@
         <item quantity="one">%1$d giorno</item>
         <item quantity="other">%1$d giorni</item>
     </plurals>
+    <!-- Feature request ("Media, link e documenti" per-chat gallery, WhatsApp-style) — vedi la
+         doc di ChatMediaGalleryDialog per il limite "solo messaggi già caricati" di questo giro. -->
+    <string name="media_gallery_cd">Media, link e documenti</string>
+    <string name="media_gallery_title">Media, link e documenti</string>
+    <string name="media_gallery_tab_media">Media</string>
+    <string name="media_gallery_tab_links">Link</string>
+    <string name="media_gallery_tab_documents">Documenti</string>
+    <string name="media_gallery_empty_media">Nessun media condiviso.</string>
+    <string name="media_gallery_empty_links">Nessun link condiviso.</string>
+    <string name="media_gallery_empty_documents">Nessun documento PDF condiviso.</string>
+    <string name="media_gallery_open_link_failed">Impossibile aprire questo link.</string>
 </resources>

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -369,6 +370,11 @@ fun ConversationScreen(
     var viewerMxcUrl by remember { mutableStateOf<String?>(null) }
     var playerMxcUrl by remember { mutableStateOf<String?>(null) }
     var mediaError by remember { mutableStateOf<String?>(null) }
+    // Feature request ("Media, link e documenti" per-chat gallery, WhatsApp-style): a local
+    // dialog, same pattern as [viewerMxcUrl]/[playerMxcUrl] right above — see
+    // [ChatMediaGalleryDialog]'s own doc for why this stays self-contained here instead of a new
+    // `MessaggiApp` `OverlayRoute`.
+    var showMediaGallery by rememberSaveable { mutableStateOf(false) }
     // Resolved up front, with stringResource() (a composable call, only legal here, in the
     // composable body) — never `context.getString(...)` from inside a launcher/coroutine
     // callback below: Android Lint's Compose rules forbid that pattern (`LocalContextGet
@@ -481,12 +487,14 @@ fun ConversationScreen(
                 title = title, subtitle = headerSubtitle, avatarMxc = avatarMxc, contactPhoneCandidate = contactPhoneCandidate,
                 avatars = avatars, badge = headerBadge, onTitleClick = onTitleClick,
                 onCallClick = onCallClick, onVideoClick = onVideoClick, onMenuClick = onMenuClick,
+                onMediaGalleryClick = { showMediaGallery = true },
             )
         } else {
             ChatHeader(
                 title = title, subtitle = headerSubtitle, avatarMxc = avatarMxc, contactPhoneCandidate = contactPhoneCandidate,
                 avatars = avatars, badge = headerBadge, onBack = onBack, onTitleClick = onTitleClick,
                 onCallClick = onCallClick, onEriSummaryTap = onEriSummaryTap,
+                onMediaGalleryClick = { showMediaGallery = true },
             )
         }
         if (banner != null) {
@@ -929,6 +937,12 @@ fun ConversationScreen(
 
     viewerMxcUrl?.let { url -> ImageViewerDialog(url, fullImages, onDismiss = { viewerMxcUrl = null }) }
     playerMxcUrl?.let { url -> VideoPlayerDialog(url, mediaFiles, onDismiss = { playerMxcUrl = null }) }
+    if (showMediaGallery) {
+        ChatMediaGalleryDialog(
+            roomTitle = title, messages = messages, imageThumbnails = imageThumbnails, fullImages = fullImages,
+            mediaFiles = mediaFiles, pdfThumbnails = pdfThumbnails, onDismiss = { showMediaGallery = false },
+        )
+    }
 }
 
 /** DESIGN.md §3 "ERI summary" lookback window and length threshold — a short recent slice, never
@@ -1060,6 +1074,12 @@ private fun ChatHeader(
     onTitleClick: (() -> Unit)?,
     onCallClick: () -> Unit,
     onEriSummaryTap: () -> Unit,
+    /** Feature request ("Media, link e documenti" per-chat gallery) — this header had no
+     * overflow/menu affordance of its own before this round (unlike [FoldChatHeader]'s
+     * [onMenuClick], which this round repurposes instead), so a new dedicated icon button is the
+     * minimal addition, not a rewire of [onTitleClick] (that tap is reserved for the native
+     * contact card / the "Partecipanti" group screen — see this screen's own doc on [onTitleClick]). */
+    onMediaGalleryClick: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val eriSummaryCd = stringResource(R.string.eri_summary_cd)
@@ -1088,6 +1108,9 @@ private fun ChatHeader(
                 )
             }
         }
+        IconButton(onClick = onMediaGalleryClick) {
+            Icon(Icons.Rounded.PermMedia, contentDescription = stringResource(R.string.media_gallery_cd), tint = c.t1)
+        }
         IconButton(onClick = onCallClick) {
             Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call_cd), tint = c.t1)
         }
@@ -1108,7 +1131,14 @@ private fun ChatHeader(
  * header only calls out the avatar/name and the three outlined buttons, and this pane already has
  * its own ERI entry point lower down ([ReplyWithEriCard]), so a second one up here felt like
  * scope beyond what was actually asked, not a removal of anything that existed before (this
- * header is new in this stage, it never had an orb to begin with). */
+ * header is new in this stage, it never had an orb to begin with).
+ *
+ * Deviation this round (feature request, "Media, link e documenti"): a FOURTH outlined button,
+ * one more than DESIGN.md §4's own three-button spec for this pane. [onMenuClick] itself is left
+ * untouched (its own doc already calls it a no-op reserved for a future generic overflow menu —
+ * repurposing it for this one specific feature would risk colliding with whatever that menu ends
+ * up holding), so this adds a dedicated icon instead, matching the plain [ChatHeader]'s own new
+ * button one-for-one rather than leaving the Fold pane without the feature at all. */
 @Composable
 private fun FoldChatHeader(
     title: String,
@@ -1121,6 +1151,7 @@ private fun FoldChatHeader(
     onCallClick: () -> Unit,
     onVideoClick: () -> Unit,
     onMenuClick: () -> Unit,
+    onMediaGalleryClick: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     Row(
@@ -1143,6 +1174,7 @@ private fun FoldChatHeader(
                 )
             }
         }
+        BrainOutlineIconButton(Icons.Rounded.PermMedia, stringResource(R.string.media_gallery_cd), onMediaGalleryClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.Call, stringResource(R.string.call_cd), onCallClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.Videocam, stringResource(R.string.video_cd), onVideoClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.MoreVert, stringResource(R.string.menu_cd), onMenuClick, size = 36.dp)
