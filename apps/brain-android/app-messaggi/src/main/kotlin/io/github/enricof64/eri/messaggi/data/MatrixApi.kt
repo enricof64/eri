@@ -408,17 +408,19 @@ class MatrixApi(private val client: HttpClient) {
         return response.bodyOrThrow<RoomNameContent>().name?.takeIf { it.isNotBlank() }
     }
 
-    /** Currently-joined members with their display names — the minimal, targeted call behind a
-     * push notification's "other member of this DM" fallback. Deliberately duplicated in
-     * miniature from [io.github.enricof64.eri.messaggi.domain.RoomAccumulator], which needs a
-     * fully synced room (built from `/sync`) to do the same job — not worth starting the whole
-     * sync engine just to label one notification. */
-    suspend fun joinedMembers(homeserverUrl: String, token: String, roomId: String): Map<String, String?> {
+    /** Currently-joined members, each with their display name AND `avatar_url` (the full
+     * [JoinedMember], not just the name): the minimal, targeted call behind a push notification's
+     * "other member of this DM" fallback, and — since this fix — behind resolving a GROUP
+     * message's actual sender (name + photo) too, same call, no new endpoint needed. Deliberately
+     * duplicated in miniature from [io.github.enricof64.eri.messaggi.domain.RoomAccumulator],
+     * which needs a fully synced room (built from `/sync`) to do the same job — not worth
+     * starting the whole sync engine just to label one notification. */
+    suspend fun joinedMembers(homeserverUrl: String, token: String, roomId: String): Map<String, JoinedMember> {
         val base = normalizeServerUrl(homeserverUrl)
         val response = client.get(
             "$base/_matrix/client/v3/rooms/${encode(roomId)}/joined_members",
         ) { header("Authorization", "Bearer $token") }
-        return response.bodyOrThrow<JoinedMembersResponse>().joined.mapValues { it.value.displayName }
+        return response.bodyOrThrow<JoinedMembersResponse>().joined
     }
 
     /** Backward history page (`dir=b`), [from] is a `prev_batch`/`end` token from a previous call or sync. */

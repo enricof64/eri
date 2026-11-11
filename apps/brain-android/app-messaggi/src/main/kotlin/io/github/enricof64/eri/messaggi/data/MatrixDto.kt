@@ -151,8 +151,15 @@ data class RoomNameContent(val name: String? = null)
 @Serializable
 data class JoinedMembersResponse(val joined: Map<String, JoinedMember> = emptyMap())
 
+/** Per-member fields from `/joined_members` — the spec already returns [avatarUrl] (an `mxc://`
+ * URI) next to [displayName] for each member; nothing new to fetch, this DTO just used to drop
+ * the field (see [MatrixApi.joinedMembers]'s own doc on why a push notification's group-chat
+ * sender avatar needs it). */
 @Serializable
-data class JoinedMember(@SerialName("display_name") val displayName: String? = null)
+data class JoinedMember(
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+)
 
 /** `POST pushers/set` body to register (or renew) a Matrix push gateway pusher. */
 @Serializable
