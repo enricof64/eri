@@ -326,6 +326,14 @@ button.chat-title:hover { color: var(--accent); }
 }
 .chat-send:disabled { opacity: .4; }
 .chat-send:hover:not(:disabled) { opacity: .9; }
+/* Idle composer (nothing to send): the ERI orb instead of the filled button,
+   same as the Android app's voice-chat entry point; a non-blank draft or an
+   attachment swaps it for the arrow (chat-send--ready), computed in
+   js/tabs/chat.js (hasDraft, js/chat/composer.js). */
+.chat-send-icon { display: none; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.chat-send:not(.chat-send--ready):not(.chat-stop) { background: transparent; }
+.chat-send:not(.chat-send--ready):not(.chat-stop) .chat-send-icon--orb { display: flex; }
+.chat-send--ready .chat-send-icon--arrow { display: flex; }
 .chat-drop {
   position: absolute; inset: 8px; z-index: 5;
   display: flex; align-items: center; justify-content: center;

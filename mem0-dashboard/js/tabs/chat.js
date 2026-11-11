@@ -81,6 +81,8 @@ import {
   chatModelOptions, pickOption, turnModel, needsPaidConfirm, parseConfirmed, rememberConfirmed,
   paidCost, usageTotal, costPerMtok, fmtMoney,
 } from '../chat/models.js';
+import { hasDraft, insertDictation } from '../chat/composer.js';
+import { DictationRecorder } from '../chat/dictation.js';
 import {
   ICONS as UI, convKind, parseSeen, serializeSeen, markSeen, isUnread, initials,
   newChatAgent, newChatStartAgent, parseReasonPrefs, rememberReason, reasonForConversation,
@@ -130,6 +132,12 @@ const S = {
   // «Reason» toggle of the composer: per conversation, OFF for a new chat
   reason: false,
   reasonPrefs: parseReasonPrefs(store.get('sb-chat-reason-convs', '')),
+  // «Deep Search» toggle (SPEC §29.1): one-shot, never remembered — it turns
+  // itself off as soon as the message it was meant for is sent, same as the
+  // Android app's chip.
+  deepResearch: false,
+  // dictation (composer mic button): 'idle' | 'recording' | 'transcribing'
+  dictation: 'idle',
   // model selector of the composer (P3 §6): '' = «Automatico» (the server routes)
   models: null,                    // chatModelOptions() of /v1/models/registry?use=chat
   modelChoice: '',
@@ -196,6 +204,7 @@ function wantedSpace(w) {
   return spaceById(viewSpaceId()) || workSpaces()[0] || null;
 }
 let art = null;                    // artifacts panel bound to the current DOM
+let dictationRec = null;           // DictationRecorder bound to the composer's mic button
 let renderQueued = false;
 let reattachTimer = null;          // SPEC §16.8: reconnecting to a turn that kept running
 let reattachTries = 0;
@@ -234,6 +243,10 @@ export async function init(el) {
   const want = wantedSpace(pending);
   if ((want ? want.id : '') !== viewSpaceId()) { spaceChanged(); chatSpace = want; }
   setPageSpace(viewSpaceId());     // the dock and the voice follow this view
+  // The dashboard has no tab-unmount hook (app.js:295: listeners die with the
+  // old container, nothing calls back here) — a mic left recording when the
+  // person left the Chat tab is only stopped the next time it is entered.
+  dictationRec?.destroy(); dictationRec = null; S.dictation = 'idle';
   root = el;
   root.classList.add('chat-host');
   root.innerHTML = skeleton();
@@ -1104,6 +1117,11 @@ async function send(text, { edit = null, kind = 'send', askAnswer = null } = {})
   catch (e) { toast(errorText(e)); return; }
   if (conv.read_only) { toast(t('tab.chat.read_only')); return; }
   if (paid.confirmed) rememberPaid(conv.id);
+  // «Deep Search» (SPEC §29.1): only a plain send of typed text, one-shot —
+  // off again before this very message renders, never for an edit or an
+  // answer to a question card.
+  const deepResearch = kind === 'send' && !askAnswer && S.deepResearch;
+  if (deepResearch) S.deepResearch = false;
 
   const turnId = newTurnId();
   S.turn = new TurnState(turnId);
@@ -1134,6 +1152,7 @@ async function send(text, { edit = null, kind = 'send', askAnswer = null } = {})
     if (kind === 'edit') turn.parent_id = edit.parent;
     // SPEC §22: the answer to a question card; the server rewrites the text from it
     if (askAnswer) turn.ask_answer = askAnswer;
+    if (deepResearch) turn.mode = 'deep_research';
     const { model, thinking, reasoning_level: level } = turnReasoning();
     if (model) turn.model = model;
     if (typeof thinking === 'boolean') turn.thinking = thinking;
@@ -2065,7 +2084,11 @@ function reasonPickHtml(ro) {
 
 function modelPickHtml(ro) {
   const opts = S.models || [];
-  if (opts.length < 2) return '';
+  // Built out even with a single («Automatico») entry on purpose: more are
+  // coming (paid API models, later a local on-device one on a Mac app), and
+  // the picker should already exist rather than appear the day a second
+  // option does. Hidden only before the registry has loaded at all (null).
+  if (!opts.length) return '';
   // one compact line per model: name + its location tag (SERVER/LOCAL/API); price and
   // the reason a model is unavailable live in the paid confirm dialog / disabled state
   const label = o => o.auto ? t('tab.chat.models.auto') : `${o.label} · ${t(`tab.chat.models.location.${o.location}`)}`;
@@ -2908,8 +2931,12 @@ function renderComposer() {
   const ws = viewSpace();
   const showSpace = ws ? spaceLabels() : false;
   const where = ws ? SC.spaceLabel(ws.name || '', (projectById(S.current?.conv?.project_id || S.projectId) || {}).name || '', showSpace) : '';
-  const ph = where ? t('tab.chat.space.placeholder', { where, name: speakerName() })
+  // SPEC §29.1: the Deep Search hint replaces the normal placeholder while it's on
+  const ph = S.deepResearch ? t('tab.chat.deep_research.placeholder')
+    : where ? t('tab.chat.space.placeholder', { where, name: speakerName() })
     : t('tab.chat.placeholder', { name: speakerName() });
+  const ready = hasDraft(draft, !!S.files.length);
+  const dictating = S.dictation === 'recording';
   form.innerHTML = `
     ${S.files.length ? '<div class="chat-atts chat-atts--pending">' + S.files.map((f, i) =>
       `<span class="chat-att">${icon('attach_file', { size: 15 })} ${escHtml(f.name)} <small>${escHtml(fmtSize(f.size))}</small>
@@ -2925,14 +2952,23 @@ function renderComposer() {
         title="${escHtml(t('tab.chat.attach'))}"${ro ? ' disabled' : ''}>${icon('attach_file', { size: 19 })}</button>
       <button type="button" class="chat-icon" data-act="link-folder" aria-label="${escHtml(t('tab.chat.pf.link_chat'))}"
         title="${escHtml(t('tab.chat.pf.link_chat'))}"${ro ? ' disabled' : ''}>${icon('folder_open', { size: 19 })}</button>
+      <button type="button" class="chat-icon" data-act="dictate" aria-pressed="${dictating ? 'true' : 'false'}"
+        aria-label="${escHtml(t('tab.chat.dictate'))}" title="${escHtml(t('tab.chat.dictate'))}"
+        ${ro || S.dictation === 'transcribing' || (busy && S.dictation === 'idle') ? ' disabled' : ''}>${icon('mic', { size: 19, fill: S.dictation !== 'idle' })}</button>
       <input type="file" class="chat-file" multiple hidden>
+      <button type="button" class="chat-icon" data-act="deep-research" aria-pressed="${S.deepResearch ? 'true' : 'false'}"
+        aria-label="${escHtml(t('tab.chat.deep_research.toggle'))}" title="${escHtml(t('tab.chat.deep_research.hint'))}"
+        ${ro || busy ? ' disabled' : ''}>${icon('travel_explore', { size: 19, fill: S.deepResearch })}</button>
       ${modelPickHtml(ro)}
       ${reasonPickHtml(ro)}
       <span class="chat-grow"></span>` + ctxRingHtml(ro, busy) + `
       ${busy
         ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
             title="${escHtml(t('tab.chat.stop'))}"${S.turnKind === 'regenerate' ? ' disabled' : ''}>${icon('stop', { size: 19, fill: true })}</button>`
-        : `<button class="chat-send" aria-label="${escHtml(t('tab.chat.send'))}" title="${escHtml(t('tab.chat.send'))}"${ro ? ' disabled' : ''}>${icon('arrow_upward', { size: 19 })}</button>`}
+        : `<button class="chat-send${ready ? ' chat-send--ready' : ''}" aria-label="${escHtml(t('tab.chat.send'))}" title="${escHtml(t('tab.chat.send'))}"${ro ? ' disabled' : ''}>
+            <span class="chat-send-icon chat-send-icon--orb">${orb(18, { nohalo: true })}</span>
+            <span class="chat-send-icon chat-send-icon--arrow">${icon('arrow_upward', { size: 19 })}</span>
+          </button>`}
     </div>`;
   autosize(form.querySelector('.chat-input'));
 }
@@ -2972,6 +3008,36 @@ function autosize(ta) {
   if (!ta) return;
   ta.style.height = 'auto';
   ta.style.height = Math.min(ta.scrollHeight, 240) + 'px';
+}
+
+/** The send control's idle orb ↔ ready arrow (SPEC parity with Android's
+ * ComposerVoice.primary): recomputed on every keystroke without a full
+ * renderComposer(), which would drop the caret. */
+function updateSendLook(text) {
+  const btn = root?.querySelector('.chat-send:not(.chat-stop)');
+  if (btn) btn.classList.toggle('chat-send--ready', hasDraft(text, !!S.files.length));
+}
+
+/** Composer mic button: tap to record, tap again to stop and transcribe
+ * (js/chat/dictation.js), then the text is merged into whatever is already
+ * typed (js/chat/composer.js's insertDictation — never overwrites a draft). */
+function toggleDictation() {
+  if (S.dictation === 'transcribing') return;
+  if (!dictationRec) {
+    dictationRec = new DictationRecorder({
+      onState: s => { S.dictation = s; if (alive()) renderComposer(); },
+      onText: text => {
+        const ta = root?.querySelector('.chat-input');
+        if (!ta) return;
+        ta.value = insertDictation(ta.value, text);
+        autosize(ta);
+        updateSendLook(ta.value);
+        ta.focus();
+      },
+      onError: () => { if (alive()) toast(t('tab.chat.dictate_error')); },
+    });
+  }
+  if (S.dictation === 'idle') dictationRec.start(); else dictationRec.stop();
 }
 
 // ── events ───────────────────────────────────────────────────────────────────
@@ -3186,6 +3252,8 @@ function bind() {
       case 'pin': patchConversation({ pinned: !S.current?.conv?.pinned }); break;
       case 'archive': patchConversation({ archived: !S.current?.conv?.archived }); break;
       case 'attach': root.querySelector('.chat-file')?.click(); break;
+      case 'deep-research': S.deepResearch = !S.deepResearch; renderComposer(); break;
+      case 'dictate': toggleDictation(); break;
       case 'stop': if (codeView()) codeUi.embedAbort(); else stop(); break;
       case 'code-page': showView('code'); break;
       case 'code-reopen': codeUi.reopen(); break;
@@ -3228,7 +3296,7 @@ function bind() {
     } else if (e.target.matches('.chat-gal-search')) {
       S.galQuery = e.target.value;
       renderGalleryBody(root.querySelector('.chat-gal-body'));
-    } else if (e.target.matches('.chat-input')) autosize(e.target);
+    } else if (e.target.matches('.chat-input')) { autosize(e.target); updateSendLook(e.target.value); }
     else if (e.target.matches('.chat-ask-other') && S.askDraft) {
       const was = S.askDraft.otherOn[S.askDraft.page];
       S.askDraft.setOther(S.askDraft.page, e.target.value);

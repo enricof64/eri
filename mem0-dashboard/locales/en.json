@@ -2457,6 +2457,13 @@
       "placeholder": "Message {name}…",
       "attach": "Attach files",
       "drop": "Drop files to attach them",
+      "dictate": "Dictate",
+      "dictate_error": "Could not transcribe — check the microphone permission",
+      "deep_research": {
+        "toggle": "Deep Search",
+        "hint": "The next message starts a deep web research in the background: several searches, sources read and a cited report in this chat, with a notification. Turns itself off after sending.",
+        "placeholder": "What should I research in depth?"
+      },
       "reason": "Reason",
       "reason_hint": "Thinks before answering (slower). Applies to whoever answers this chat, ERI or an agent, and is remembered for the conversation",
       "reason_on": "on",
