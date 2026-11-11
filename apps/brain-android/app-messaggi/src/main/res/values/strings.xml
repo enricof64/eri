@@ -114,17 +114,13 @@
     <string name="eri_not_connected">Not connected. ERI Messaggi works anyway; connecting unlocks ERI-powered features.</string>
     <string name="eri_connect">Connect ERI</string>
     <string name="eri_disconnect">Disconnect ERI</string>
-    <plurals name="eri_card_summary">
-        <item quantity="one">%1$d chat with new messages.</item>
-        <item quantity="other">%1$d chats with new messages.</item>
-    </plurals>
     <plurals name="eri_chat_summary_unread">
         <item quantity="one">%1$d unread message — tap for a quick summary.</item>
         <item quantity="other">%1$d unread messages — tap for a quick summary.</item>
     </plurals>
     <!-- Roadmap item 7 ("who you haven't replied to"): the Lista's compact pending-replies card
-         (GET /v1/messaging/pending-replies). SEPARATE from the eri_card_summary card above — see
-         ChatListScreen's own doc on why both coexist rather than one replacing the other. -->
+         (GET /v1/messaging/pending-replies) — now the only ERI card in Lista, see ChatListScreen's
+         own doc on the placeholder card it replaced. -->
     <string name="pending_replies_title">Waiting on your reply</string>
     <string name="pending_replies_unavailable">Not available right now.</string>
     <string name="pending_replies_dismiss_cd">Hide this card</string>

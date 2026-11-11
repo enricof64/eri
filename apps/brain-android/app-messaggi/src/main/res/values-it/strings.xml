@@ -112,10 +112,6 @@
     <string name="eri_not_connected">Non collegato. ERI Messaggi funziona comunque; collegandolo sblocchi le funzioni di ERI.</string>
     <string name="eri_connect">Collega ERI</string>
     <string name="eri_disconnect">Scollega ERI</string>
-    <plurals name="eri_card_summary">
-        <item quantity="one">%1$d chat con messaggi nuovi.</item>
-        <item quantity="other">%1$d chat con messaggi nuovi.</item>
-    </plurals>
     <plurals name="eri_chat_summary_unread">
         <item quantity="one">%1$d messaggio non letto — tocca per un riassunto rapido.</item>
         <item quantity="other">%1$d messaggi non letti — tocca per un riassunto rapido.</item>

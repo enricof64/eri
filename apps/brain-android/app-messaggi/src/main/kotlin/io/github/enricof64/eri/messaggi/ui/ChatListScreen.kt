@@ -255,25 +255,15 @@ fun ChatListScreen(
     val pinnedRooms = groups.pinned
     val channelRooms = groups.channels
     val chatRooms = groups.chat
-    // Bug fix (feature request: "se è silenziato vuol dire che non me ne frega niente"): this
-    // card's own count is an aggregate total, same exclusion as [totalUnreadCount]/
-    // [unreadCountFor]/[channelUnreadCount] — a muted room must not inflate it. Unlike those
-    // three (shared with the Fold rail), this one has no sibling surface to stay in sync with, so
-    // it is filtered locally rather than through MessagingAppPresentation.kt. Declared BEFORE
-    // [showEriCard] right below, which now reads it: with the exclusion applied, "Tutte" could
-    // otherwise show a card reading "0 chat con messaggi nuovi" whenever every unread chat left
-    // happened to be a muted one.
-    val unreadRoomCount = remember(rooms) { rooms.count { it.showsAsUnread && !it.muted } }
-    // ERI card (DESIGN.md §3): only on "Tutte" with an empty search box, never in the separate
-    // Archivio destination (otherwise it would be summarising a narrower slice of chats than the
-    // one line it shows actually describes, or summarising the wrong section entirely), and only
-    // when [unreadRoomCount] is actually above zero (bug fix right above).
-    val showEriCard = selectedCategory == null && query.isBlank() && !archiveMode && unreadRoomCount > 0
-    // Roadmap item 7 ("who you haven't replied to") — a SEPARATE card from [showEriCard]/
-    // [EriSummaryCard] right above (real server data vs. a local placeholder heuristic — see
-    // [PendingRepliesCard]'s own doc), same visibility gate (Tutte only, empty search, not in
-    // Archivio) MINUS the unread-count condition (a room can be awaiting a reply with its own
-    // unread count at zero — Enrico read it, just never answered).
+    // Roadmap item 7 ("who you haven't replied to") — the one ERI card in Lista (DESIGN.md §3):
+    // only on "Tutte" with an empty search box, never in the separate Archivio destination
+    // (otherwise it would be summarising a narrower slice of chats than the one line it shows
+    // actually describes, or summarising the wrong section entirely). Used to coexist with a
+    // second, local-placeholder-heuristic "N chat con messaggi nuovi" card ([EriSummaryCard],
+    // "unread count > 0" with no real content) — merged into this single real one on explicit
+    // request ("fosse unire tutto in una sola roba molto condensata?"), now that real server data
+    // exists to show instead of a placeholder. No unread-count condition here: a room can be
+    // awaiting a reply with its own unread count at zero (Enrico read it, just never answered).
     val resolvedPendingReplies = remember(pendingReplies, rooms) { resolvablePendingReplies(pendingReplies, rooms) }
     val showPendingReplies = selectedCategory == null && query.isBlank() && !archiveMode && !pendingRepliesDismissed &&
         (resolvedPendingReplies.isNotEmpty() || pendingRepliesUnavailable)
@@ -371,13 +361,6 @@ fun ChatListScreen(
                             entries = resolvedPendingReplies, unavailable = pendingRepliesUnavailable,
                             expanded = pendingRepliesExpanded, onToggleExpanded = onTogglePendingRepliesExpanded,
                             onDismiss = onDismissPendingReplies, onOpenRoom = onOpenRoomId,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                        )
-                    }
-                    if (showEriCard) item(key = "eri-card") {
-                        EriSummaryCard(
-                            text = pluralStringResource(R.plurals.eri_card_summary, unreadRoomCount, unreadRoomCount),
-                            onClick = onEriSummaryTap,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                         )
                     }
@@ -480,28 +463,6 @@ private fun ArchiveListHeader(onBack: () -> Unit) {
     }
 }
 
-/** DESIGN.md §3 "ERI card": lilac 8% over `s1`, lilac 22% border, a 28dp orb, one line of text.
- * [text] is a placeholder/locally-derived string for this UI-only stage (see [ChatListScreen]'s
- * call site) — the real AI-generated summary is a brain-assist feature, out of scope here; no
- * LLM/API call happens on this screen. */
-@Composable
-private fun EriSummaryCard(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val c = BrainTheme.colors
-    val shape = RoundedCornerShape(Radii.tile)
-    Row(
-        modifier.fillMaxWidth().clip(shape)
-            .background(c.s1).background(c.lilac.copy(alpha = 0.08f))
-            .border(1.dp, c.lilac.copy(alpha = 0.22f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
-        Text(text, style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-    }
-}
-
 /** A room the server named in `GET /v1/messaging/pending-replies` that this phone has not (yet,
  * or ever) synced — a different homeserver account, a room left in the meantime, or simply not
  * synced yet — must never reach [ChatListScreen]'s own `onOpenRoomId`, which (same contract as
@@ -519,11 +480,11 @@ internal fun resolvablePendingReplies(entries: List<PendingReply>, rooms: List<C
  * with an infinite-height measurement error inside this screen's own outer `LazyColumn` item). */
 private const val PENDING_REPLIES_INLINE_ROWS = 3
 
-/** Roadmap item 7 ("who you haven't replied to") — same lilac-tinted ERI-card visual language as
- * [EriSummaryCard] right above (DESIGN.md's "one AI-card look" rule: no second visual treatment
- * invented for this feature). A SEPARATE card, not a replacement for [EriSummaryCard] — see
- * [ChatListScreen]'s own doc on why both coexist: that one is a local placeholder heuristic over
- * unread count, this one is real server data. [unavailable] renders the 503
+/** Roadmap item 7 ("who you haven't replied to") — the one ERI card in Lista (DESIGN.md's
+ * "one AI-card look" rule, lilac-tinted: no second visual treatment invented). Used to coexist
+ * with a second, placeholder-only card ([ChatListScreen]'s own doc on why it was removed) — this
+ * is now the only one, since it shows real server data instead of a local heuristic.
+ * [unavailable] renders the 503
  * `messaging.matrix_not_configured`/`messaging.owner_not_configured` case as a short generic
  * line instead of the usual rows — still dismissible, per the explicit design requirement that
  * this card "never nags with something that can't be dismissed". */
