@@ -5,6 +5,7 @@ import io.github.enricof64.eri.messaggi.data.EarpieceRoute
 import io.github.enricof64.eri.messaggi.data.hasExternalAudioRoute
 import io.github.enricof64.eri.messaggi.data.isNearProximity
 import io.github.enricof64.eri.messaggi.data.routeFor
+import io.github.enricof64.eri.messaggi.data.shouldHoldScreenOffLock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,10 +13,11 @@ import kotlin.test.assertTrue
 
 /**
  * [ProximityEarpieceRouter][io.github.enricof64.eri.messaggi.data.ProximityEarpieceRouter]
- * itself needs a real [android.hardware.SensorManager]/[android.media.AudioManager] and isn't
- * worth a Robolectric dependency just for this — so the three decisions it makes are pulled out
- * as pure functions over plain ints/floats (never a real [AudioDeviceInfo], which can't be
- * constructed off-device) and tested directly here.
+ * itself needs a real [android.hardware.SensorManager]/[android.media.AudioManager]/
+ * [android.os.PowerManager] and isn't worth a Robolectric dependency just for this — so the
+ * decisions it makes are pulled out as pure functions over plain ints/floats/enums (never a real
+ * [AudioDeviceInfo] or [android.os.PowerManager.WakeLock], which can't be constructed
+ * off-device) and tested directly here.
  */
 class ProximityRoutingTest {
 
@@ -91,5 +93,25 @@ class ProximityRoutingTest {
 
     @Test fun farWithAnExternalRouteLeavesItAlone() {
         assertEquals(EarpieceRoute.DEFAULT, routeFor(near = false, externalRouteActive = true))
+    }
+
+    // --- shouldHoldScreenOffLock: gates on the ROUTE (mirrors InCallActivity's own
+    // AudioRoute.EARPIECE gate), not on bare "near", so a hand over the sensor while an external
+    // route is active never blanks the screen. ---
+
+    @Test fun holdsTheLockWhenRoutedToEarpieceAndLevelSupported() {
+        assertTrue(shouldHoldScreenOffLock(route = EarpieceRoute.EARPIECE, levelSupported = true))
+    }
+
+    @Test fun neverHoldsTheLockWhenTheWakeLockLevelIsUnsupported() {
+        assertFalse(shouldHoldScreenOffLock(route = EarpieceRoute.EARPIECE, levelSupported = false))
+    }
+
+    @Test fun doesNotHoldTheLockWhenRoutedToSpeaker() {
+        assertFalse(shouldHoldScreenOffLock(route = EarpieceRoute.SPEAKER, levelSupported = true))
+    }
+
+    @Test fun doesNotHoldTheLockWhenAnExternalRouteLeftItAtDefault() {
+        assertFalse(shouldHoldScreenOffLock(route = EarpieceRoute.DEFAULT, levelSupported = true))
     }
 }

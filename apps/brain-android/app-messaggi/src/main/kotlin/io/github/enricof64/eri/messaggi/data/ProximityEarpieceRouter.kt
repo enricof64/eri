@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.PowerManager
 import android.util.Log
 
 /** Which physical output a voice note should play through right now. */
@@ -56,10 +57,27 @@ fun routeFor(near: Boolean, externalRouteActive: Boolean): EarpieceRoute = when 
 }
 
 /**
- * WhatsApp-style "bring the phone to your ear and it switches off loudspeaker" for voice-note
- * playback (see [io.github.enricof64.eri.messaggi.ui.AudioPlaybackController]) — audio routing
- * only, no screen dimming (that needs a proximity wake lock, which is finicky/partially
- * deprecated and out of scope here; only the routing was asked for).
+ * Pure decision: whether the proximity screen-off wake lock
+ * ([PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK]) should be held right now — mirrors
+ * [io.github.enricof64.eri.phone.incall.InCallActivity]'s own `earpiece` gate, which only turns
+ * the screen off while audio is actually routed to the earpiece. Gating on [route] rather than
+ * bare `near` matters: with a headset/car/hearing aid connected, [routeFor] returns
+ * [EarpieceRoute.DEFAULT] even when the sensor reports near (e.g. a hand briefly over it) — the
+ * user is looking at the screen, not holding the phone to their ear, so it must stay on.
+ * [levelSupported] is [PowerManager.isWakeLockLevelSupported] for that wake lock level — not
+ * every device has it, and this must degrade to "never hold it" rather than crash or no-op into
+ * an exception.
+ */
+fun shouldHoldScreenOffLock(route: EarpieceRoute, levelSupported: Boolean): Boolean =
+    levelSupported && route == EarpieceRoute.EARPIECE
+
+/**
+ * WhatsApp-style "bring the phone to your ear and it switches off loudspeaker, and the screen
+ * goes dark and ignores touches" for voice-note playback (see
+ * [io.github.enricof64.eri.messaggi.ui.AudioPlaybackController]) — same proximity-screen-off
+ * wake lock pattern as [io.github.enricof64.eri.phone.incall.InCallActivity.proximity] for calls,
+ * toggled per playback instead of per call: held only while actively playing AND near, released
+ * the moment either playback stops or the ear moves away.
  *
  * Needs no runtime permission: [Sensor.TYPE_PROXIMITY] is a normal sensor.
  *
@@ -79,9 +97,14 @@ fun routeFor(near: Boolean, externalRouteActive: Boolean): EarpieceRoute = when 
 class ProximityEarpieceRouter(context: Context) {
     private val sensorManager = context.getSystemService(SensorManager::class.java)
     private val audioManager = context.getSystemService(AudioManager::class.java)
+    private val powerManager = context.getSystemService(PowerManager::class.java)
     private val proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
 
     private var listener: SensorEventListener? = null
+
+    /** Lazily created, same pattern as [io.github.enricof64.eri.phone.incall.InCallActivity]'s
+     * own `proximity` field — only allocated the first time it is actually needed. */
+    private var screenOff: PowerManager.WakeLock? = null
 
     /** `audioManager.mode` as it was before [start] put it into [AudioManager.MODE_IN_COMMUNICATION]
      * — restored verbatim by [stop]. `setCommunicationDevice()` is scoped to an active
@@ -137,13 +160,17 @@ class ProximityEarpieceRouter(context: Context) {
      * leaving composition): never leaves a listener registered, or a forced route active, with
      * nothing playing. Also restores `audioManager.mode` to whatever it was before [start] — the
      * mode change is scoped to this router's own "communication use case", so [start]/[stop] is
-     * the single place that owns both ends of it. */
+     * the single place that owns both ends of it.
+     *
+     * Also releases [screenOff] the same way: never leaves the screen stuck off/unresponsive
+     * because playback ended or the screen left composition while the ear was still near. */
     fun stop() {
         listener?.let { sensorManager?.unregisterListener(it) }
         listener = null
         runCatching { audioManager?.clearCommunicationDevice() }
         previousAudioMode?.let { mode -> audioManager?.let { it.mode = mode } }
         previousAudioMode = null
+        releaseScreenOff()
     }
 
     private fun applyRoute(near: Boolean) {
@@ -153,7 +180,8 @@ class ProximityEarpieceRouter(context: Context) {
         // include devices that aren't valid communication-route targets.
         val devices = manager.availableCommunicationDevices
         val external = hasExternalAudioRoute(devices.map { it.type })
-        val target = when (routeFor(near, external)) {
+        val route = routeFor(near, external)
+        val target = when (route) {
             EarpieceRoute.EARPIECE -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
             EarpieceRoute.SPEAKER -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
             EarpieceRoute.DEFAULT -> null
@@ -169,5 +197,37 @@ class ProximityEarpieceRouter(context: Context) {
         } else {
             runCatching { manager.clearCommunicationDevice() }
         }
+        applyScreenOff(route)
+    }
+
+    private fun applyScreenOff(route: EarpieceRoute) {
+        val pm = powerManager ?: return
+        val supported = pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)
+        if (shouldHoldScreenOffLock(route, supported)) {
+            if (screenOff == null) {
+                runCatching {
+                    pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "eri:voicenote").also {
+                        it.setReferenceCounted(false)
+                        // Safety-net timeout, same reasoning as InCallActivity's own (scaled down
+                        // to a voice note instead of a 3-hour call): stop() always releases this
+                        // on its own, but if some future bug skipped that, this guarantees the
+                        // screen cannot stay off forever.
+                        it.acquire(10 * 60 * 1000L)
+                    }
+                }.onSuccess { screenOff = it }
+            }
+        } else {
+            releaseScreenOff()
+        }
+    }
+
+    private fun releaseScreenOff() {
+        // Plain release(), not RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY — same reasoning as
+        // InCallActivity.proximity(false): that flag would keep the screen dark until the sensor
+        // reports "far" again, leaving a black screen for seconds after playback has already
+        // stopped (e.g. the phone is still against a cheek/pocket/case right as it ends), even
+        // though there is nothing left to protect against an accidental touch for.
+        runCatching { screenOff?.let { if (it.isHeld) it.release() } }
+        screenOff = null
     }
 }

@@ -33,6 +33,11 @@
          device-forcing call succeeds in isolation, it just never had a real communication session
          to route). No runtime prompt: this is a normal permission, granted at install time. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Screen-off-at-the-ear while a voice note plays (same PROXIMITY_SCREEN_OFF_WAKE_LOCK
+         pattern as app-phone's InCallActivity for calls, see ProximityEarpieceRouter): a normal,
+         install-time permission, no runtime prompt — without it, PowerManager.WakeLock.acquire()
+         throws SecurityException. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Obj 2 (native-SMS bypass of mautrix-gmessages, to pick a SIM explicitly): SEND_SMS is
