@@ -29,6 +29,16 @@ test('js/orb.js is the vendored handoff element, registered once, no network', (
   assert.doesNotMatch(src, /https?:\/\/|fetch\(|import\s/);
 });
 
+test('resize() skips an unchanged canvas.width/height (clearing the bitmap otherwise)', () => {
+  // js/chat/inline-cards.js keeps a message's <eri-orb> across a streamed
+  // delta, which disconnects and reconnects it; connectedCallback() always
+  // calls resize(). Without this guard that blanks the canvas every delta
+  // (assigning canvas.width/height clears it even when unchanged, per spec).
+  const src = readFileSync(new URL('../js/orb.js', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('resize() {'), src.indexOf('drive() {'));
+  assert.match(fn, /this\.cv\.width === w && this\.cv\.height === h/);
+});
+
 test('no ◈ glyph is left in the code (the orb replaced it)', () => {
   for (const f of ['js/dock.js', 'js/tabs/oggi.js', 'js/tabs/cerca.js', 'js/tabs/crm.js', 'js/tabs/memorie.js',
     'js/tabs/accessi.js', 'js/voice-chat.js', 'js/app.js']) {

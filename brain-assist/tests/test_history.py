@@ -293,6 +293,24 @@ def test_clean_title():
     assert len(svc.clean_title("x" * 300)) <= 80
 
 
+def _bare_message(**meta):
+    return {"id": "m1", "seq": 1, "role": "assistant", "content": "x", "created_at": 1.0, "meta": meta}
+
+
+def test_public_message_exposes_approvals_only_when_a_list():
+    """SPEC §26.7: a debounced batch is one history entry with every outcome
+    in `meta.approvals`; clients that predate this read `event` (the first
+    one) instead. Unknown-key decoders (the Android apps, `BrainJson`) ignore
+    the new field, so this is additive."""
+    one = svc.public_message(_bare_message(event={"status": "executed"}))
+    assert "approvals" not in one and one["event"] == {"status": "executed"}
+    batch = svc.public_message(_bare_message(event={"status": "executed"},
+                                              approvals=[{"status": "executed"}, {"status": "failed"}]))
+    assert len(batch["approvals"]) == 2
+    for bad in (None, {}, "x", 1):
+        assert "approvals" not in svc.public_message(_bare_message(approvals=bad))
+
+
 # ── export / import ─────────────────────────────────────────────────────────
 
 def test_export_json_markdown_and_import_roundtrip(client, users):

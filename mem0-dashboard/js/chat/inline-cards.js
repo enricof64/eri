@@ -121,8 +121,18 @@ export function renderKeeping(log, html) {
 /**
  * Replace the live answer `live` with `fresh`, keeping its inline cards (same
  * cards, same signature) in place: the text streams around a running card.
+ *
+ * Also keeps the message's own avatar <eri-orb> node (js/orb.js, vendored):
+ * it is driven by one shared requestAnimationFrame loop and ticks every
+ * frame on its own — swapping it for a fresh element on every streamed delta
+ * (the common case below, with no inline card) tore down its canvas and
+ * restarted its motion from a new random phase each time, which is what made
+ * the "speaking" orb next to a streaming answer look choppy on web.
  */
 export function patchLive(live, fresh) {
+  const oldOrb = live.querySelector(':scope > .chat-msg-who > .chat-msg-av > eri-orb');
+  const newOrb = fresh.querySelector(':scope > .chat-msg-who > .chat-msg-av > eri-orb');
+  if (oldOrb && newOrb && oldOrb.getAttribute('mode') === newOrb.getAttribute('mode')) newOrb.replaceWith(oldOrb);
   const a = live.querySelector(':scope > .art-inlines');
   const b = fresh.querySelector(':scope > .art-inlines');
   if (!a || !b || a.dataset.artSig !== b.dataset.artSig || !a.querySelector('iframe')) {

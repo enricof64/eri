@@ -60,6 +60,36 @@ export function actionable(card, nowSec = Date.now() / 1000) {
   return !!card && card.canApprove && card.status === 'pending' && card.expires > nowSec;
 }
 
+// A final outcome (SPEC §26.5): the card leaves the fixed area of the chat
+// and the result lives on instead as a normal timeline entry (the server's
+// `approval_outcome` note, already placed where it happened in the history).
+const TERMINAL = new Set(['executed', 'failed', 'denied', 'expired', 'cancelled']);
+
+/** Still shown in the chat's fixed approval area: pending, or approved and
+ * running. A card with a final status is dropped there — SPEC §26.5. */
+export function pinned(card) {
+  return !!card && !TERMINAL.has(card.status);
+}
+
+/**
+ * The outcome events of a resolved approval's history message (`kind:
+ * "approval_outcome"`): every one of a debounced batch settled together
+ * (`m.approvals`, SPEC §26.7), or the single `m.event` (an older server, or
+ * a silent note, §26.5). `[]` when neither is there.
+ */
+export function outcomeEvents(m) {
+  if (!m || typeof m !== 'object') return [];
+  if (Array.isArray(m.approvals) && m.approvals.length) return m.approvals;
+  return m.event && typeof m.event === 'object' ? [m.event] : [];
+}
+
+const OUTCOME_ICON = { failed: 'error', denied: 'block', expired: 'schedule', cancelled: 'cancel' };
+
+/** Material icon for an outcome event's status: a check mark unless it failed. */
+export function outcomeIcon(status) {
+  return OUTCOME_ICON[status] || 'task_alt';
+}
+
 /** «1:45» */
 export function countdown(card, nowSec = Date.now() / 1000) {
   const s = Math.max(0, Math.floor(card.expires - nowSec));

@@ -76,6 +76,18 @@ test('the inline frame gets exactly the panel\'s sandbox and is built with the D
   assert.ok(!/allow-same-origin|allow-popups|allow-top-navigation|allow-forms/.test(src));
 });
 
+test('patchLive keeps the live avatar <eri-orb> node across a streamed frame', () => {
+  // No DOM in node: the live-DOM half of this module is read, not executed
+  // (same approach as the iframe-sandbox check above). It guards the exact
+  // regression — the avatar node being swapped for a fresh one on every
+  // streamed delta, which restarts js/orb.js's motion and reallocates its
+  // canvas, and was the cause of the "speaking" orb stuttering on web.
+  const src = read('../js/chat/inline-cards.js');
+  const fn = src.slice(src.indexOf('export function patchLive'));
+  assert.match(fn, /:scope > \.chat-msg-who > \.chat-msg-av > eri-orb/);
+  assert.match(fn, /newOrb\.replaceWith\(oldOrb\)/);
+});
+
 test('a new card does not open the panel (it is already in the message)', () => {
   const s = new ArtifactPanelState();
   s.setConversation('c1');

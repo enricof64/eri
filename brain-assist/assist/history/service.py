@@ -1355,6 +1355,8 @@ def public_message(m: Dict[str, Any], siblings: Optional[List[str]] = None,
         out["offline"] = True
     if isinstance(meta.get("event"), dict):  # SPEC §26.5: an approval's outcome, a task report
         out["event"] = meta["event"]
+    if isinstance(meta.get("approvals"), list):  # §26.7: several outcomes debounced into one entry
+        out["approvals"] = meta["approvals"]
     if siblings and len(siblings) > 1:
         out["siblings"] = {"ids": siblings, "index": siblings.index(m["id"])}
     return out

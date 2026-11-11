@@ -2,7 +2,9 @@
 // `node --test mem0-dashboard/tests/`. Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanCard, applyCard, actionable, countdown, stateKey, details } from '../js/chat/approvals.js';
+import {
+  cleanCard, applyCard, actionable, countdown, stateKey, details, pinned, outcomeEvents, outcomeIcon,
+} from '../js/chat/approvals.js';
 
 const ID = 'a'.repeat(32);
 const NONCE = 'b'.repeat(32);
@@ -39,6 +41,40 @@ test('state of a card the web cannot approve is «approve on the phone»', () =>
   const c = cleanCard({ id: ID, status: 'pending', expires: NOW + 10 });
   assert.equal(stateKey(c, NOW), 'phone');
   assert.equal(stateKey(c, NOW + 20), 'expired');
+});
+
+test('a final outcome leaves the fixed area (SPEC §26.5): pending and approved stay, the rest drop', () => {
+  assert.equal(pinned(null), false);
+  assert.equal(pinned({ status: 'pending' }), true);
+  assert.equal(pinned({ status: 'approved' }), true);      // approved, still running
+  for (const status of ['executed', 'failed', 'denied', 'expired', 'cancelled']) {
+    assert.equal(pinned({ status }), false);
+  }
+  // the exact bug: an `executed` update used to pile up in the fixed area forever
+  let cards = applyCard([], { id: ID, title: 'T', status: 'pending', expires: NOW + 90,
+    can_approve: true, nonce: NONCE });
+  cards = applyCard(cards, { id: ID, status: 'executed', summary: 'Importati: 4' });
+  assert.deepEqual(cards.filter(pinned), []);
+});
+
+test('outcomeEvents: a debounced batch lists every outcome, else the single event', () => {
+  assert.deepEqual(outcomeEvents(null), []);
+  assert.deepEqual(outcomeEvents({}), []);
+  assert.deepEqual(outcomeEvents({ event: 'not an object' }), []);
+  const ev = { status: 'executed', title: 'Fatto: x' };
+  assert.deepEqual(outcomeEvents({ event: ev }), [ev]);
+  const batch = [ev, { status: 'failed' }];
+  assert.deepEqual(outcomeEvents({ event: ev, approvals: batch }), batch);   // approvals wins
+  assert.deepEqual(outcomeEvents({ event: ev, approvals: [] }), [ev]);       // empty list: fall back
+});
+
+test('outcomeIcon: a check mark unless the outcome failed', () => {
+  assert.equal(outcomeIcon('executed'), 'task_alt');
+  assert.equal(outcomeIcon(undefined), 'task_alt');
+  assert.equal(outcomeIcon('failed'), 'error');
+  assert.equal(outcomeIcon('denied'), 'block');
+  assert.equal(outcomeIcon('expired'), 'schedule');
+  assert.equal(outcomeIcon('cancelled'), 'cancel');
 });
 
 test('technical details are pretty JSON, plain text as is', () => {

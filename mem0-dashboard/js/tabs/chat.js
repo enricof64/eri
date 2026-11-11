@@ -1012,7 +1012,11 @@ function onSocketMessage(msg) {
 function onApproval(msg) {
   const cid = msg.conversation_id || msg.approval?.conversation_id || S.turn?.conversationId || S.current?.conv?.id;
   if (!cid) return;
-  S.approvals[cid] = appr.applyCard(S.approvals[cid] || [], msg.approval);
+  // SPEC §26.5: a final outcome leaves the fixed area (bug: it used to stay
+  // there forever, stacking under the answer — the history's own
+  // `approval_outcome` note, already inline where it happened, is the
+  // timeline event the card turns into).
+  S.approvals[cid] = appr.applyCard(S.approvals[cid] || [], msg.approval).filter(appr.pinned);
   if (cid === S.current?.conv?.id) {
     renderMain(true);
     if (msg.type === 'approval_request' && !msg.replay) startApprovalTicker();
@@ -1077,7 +1081,7 @@ async function decideApproval(id, decision, remember = false) {
     const body = { decision, nonce: card.nonce };
     if (remember && decision === 'approve' && card.remember) body.remember = true;
     const r = await assist(`/v1/app/approvals/${encodeURIComponent(id)}`, { body });
-    S.approvals[cid] = appr.applyCard(S.approvals[cid], { ...r, nonce: null, can_approve: false });
+    S.approvals[cid] = appr.applyCard(S.approvals[cid], { ...r, nonce: null, can_approve: false }).filter(appr.pinned);
   } catch (e) { toast(errorText(e)); }
   renderMain(false);
 }
@@ -1989,8 +1993,35 @@ function backgroundChipHtml(m) {
     + '</div>';
 }
 
+/**
+ * SPEC §26.5: once an approval has a final outcome, its card leaves the chat's
+ * fixed area (`appr.pinned`, used when storing `S.approvals`) and the
+ * conversation keeps this compact chip instead, at the point it happened —
+ * not a stack of resolved cards under the answer.
+ * §26.7: a debounced batch (several approvals settled together) is ONE
+ * history entry; `m.approvals` lists every outcome, `m.event` is always the
+ * first one (also the only one on an older server, or a silent note).
+ */
+function approvalOutcomeChipHtml(m) {
+  const list = appr.outcomeEvents(m);
+  // Each chip is its own top-level sibling (not wrapped), so a batch of
+  // several outcomes in one entry still lays out like the chat log's other
+  // chips (SPEC §153.1's `.chat-sys-chip`, centered by `.chat-log`'s flex).
+  return list.length ? list.map(ev => approvalOutcomeChipLine(ev, m)).join('') : approvalOutcomeChipLine(null, m);
+}
+
+function approvalOutcomeChipLine(ev, m) {
+  const label = ev ? [ev.title, ev.summary].filter(Boolean).join(' · ') : t('tab.chat.approval.label');
+  return `<div class="chat-sys-chip" role="note" data-id="${escHtml(m.id)}">`
+    + `<span class="chat-sys-chip-ico" aria-hidden="true">${icon(appr.outcomeIcon(ev?.status), { size: 15 })}</span>`
+    + `<span class="chat-sys-chip-text">${escHtml(label)}</span>`
+    + (m.created_at ? `<time>${escHtml(fmtDate(new Date(m.created_at * 1000), { timeStyle: 'short' }))}</time>` : '')
+    + '</div>';
+}
+
 function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = '' }) {
   if (m.role === 'user' && m.kind === 'background_result') return backgroundChipHtml(m);
+  if (m.kind === 'approval_outcome') return approvalOutcomeChipHtml(m);
   const who = m.role === 'user'
     ? (m.sender || (S.me && S.me.display_name) || t('tab.chat.you'))
     : speakerName();

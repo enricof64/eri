@@ -1,6 +1,15 @@
 // Vendored from the owner's design handoff «Second Brain Web» (2026-10-15), orb.js,
-// unchanged below this header. The same <eri-orb> the Android apps port (ORB.md).
-// A classic IIFE: importing this module registers the custom element once.
+// unchanged below this header except for one guard in resize() (2026-11-11,
+// marked below): js/chat/inline-cards.js now keeps a message's own <eri-orb>
+// node across a streamed chat delta instead of replacing it (bug: that
+// replace tore the node's canvas down and restarted its motion from a new
+// random phase on every delta). The move still disconnects and reconnects the
+// custom element, and connectedCallback() always called resize(); setting
+// canvas.width/height even to an unchanged value clears the bitmap per spec,
+// which flashed the orb blank for a frame on every delta. Re-vendoring from
+// the same handoff should keep this guard. The same <eri-orb> the Android apps
+// port (ORB.md). A classic IIFE: importing this module registers the custom
+// element once.
 // <eri-orb> — ERI's living orb. Port of core/designsystem VoiceOrb.kt (same looks, same palette),
 // extended: inner plasma, pointer pull, press swell, tap ripples, time-of-day bias.
 // attrs: size, mode (idle|listening|thinking|speaking|error), interactive, rings, nohalo, core (0..1), bias (amber|lilac|aqua)
@@ -63,7 +72,12 @@
       this.style.width = s + 'px'; this.style.height = s + 'px';
       this.cv.style.width = s + 'px'; this.cv.style.height = s + 'px';
       const d = Math.min(2.5, window.devicePixelRatio || 1);
-      this.cv.width = Math.round(s * d); this.cv.height = Math.round(s * d);
+      const w = Math.round(s * d), h = Math.round(s * d);
+      // 2026-11-11 guard (see header): connectedCallback() calls resize() on
+      // every (re)connect, including a reconnect with nothing to resize —
+      // setting canvas.width/height clears the bitmap even when unchanged.
+      if (this.cv.width === w && this.cv.height === h) { this.d = d; this.S = s; return; }
+      this.cv.width = w; this.cv.height = h;
       this.d = d; this.S = s; this.drawn = 0;
     }
     drive() {

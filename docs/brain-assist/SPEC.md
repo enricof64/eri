@@ -4340,6 +4340,23 @@ end-of-conversation memory) share `LLM_BACKGROUND_SLOTS` (default 1). Waiting
 has its own limit (`LLM_QUEUE_TIMEOUT_S` 90, `LLM_BACKGROUND_MAX_WAIT_S` 300,
 then `503 llm.busy`), separate from the generation timeout.
 
+### 26.10 The web chat actually implements §26.5 (2026-11-11, branch `fix/web-steps-orb`)
+
+§26.5 already said a resolved card leaves the fixed area for a compact
+timeline event; the web client never did either half; every outcome
+(`approval_update` with a final status) piled up forever in the fixed block
+at the bottom of the log, under the answer — looking, on a batch, like a
+stack of «Fatto: … / Done» cards instead of each sitting where it happened.
+Fixed in the web client: `appr.pinned(card)` drops a card from `S.approvals`
+once its status is final, and messages with `kind: "approval_outcome"` now
+render as a compact `.chat-sys-chip` (one per outcome event) instead of their
+raw `content` text. One small server change went with it: `public_message`
+(`assist/history/service.py`) now also passes through `meta.approvals` as
+`out["approvals"]` when §26.7's debounced
+batch wrote several outcomes into one entry — before this, only the first
+outcome's `event` reached any client. Unknown-key decoders (the Android apps'
+`BrainJson`) ignore the new field; they do not render it specially yet.
+
 ## 27. ERI Code — host access: the server as a workspace (2026-10-09, decision reversal)
 
 **Decision (2026-10-09):** ERI Code must be able to operate the host (for example an
