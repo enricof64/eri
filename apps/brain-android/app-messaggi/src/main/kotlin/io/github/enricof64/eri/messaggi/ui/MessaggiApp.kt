@@ -49,10 +49,24 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 private val WIDE_LAYOUT_BREAKPOINT = 600.dp
 
 /** Fold (book-open) width class (redesign-handoff DESIGN.md §4) — wider than
- * [WIDE_LAYOUT_BREAKPOINT] alone, which also covers an ordinary tablet/desktop window. Only
- * changes the Lista pane's own presentation (title size, search field height, FAB variant — see
- * [ChatListScreen]'s `isFoldWidth` doc); stage 2/5 of the redesign does not yet restyle the
- * conversation pane next to it. */
+ * [WIDE_LAYOUT_BREAKPOINT] alone, which also covers the 600-840dp "plain wide" band (an ordinary
+ * tablet/desktop window; no evidence this app has ever had a real user there besides Enrico's own
+ * Fold). Gates ONLY the things that genuinely need the extra width: the chat pane's auto-pick
+ * ("Never 'Seleziona una chat'" — [WideLayout]'s own `foldRoom`), its 72dp [FoldChatHeader] instead
+ * of [ChatHeader]'s, the 400dp (vs 360dp) Lista pane, and the 70% (vs 80%) bubble cap.
+ *
+ * PO bug report fix (real-device screenshot, Fold 8 unfolded): the rail complaint itself
+ * ("numbers written out in full, where the status bar overlapped 'Tutte'" — DESIGN.md §4's own
+ * description of the bug it replaces) is [CategoryList], which only rendered BELOW this breakpoint
+ * — a Fold 8 held open the way Enrico actually holds it plausibly measures under 840dp, landing
+ * him in exactly that band. The fix is NOT to lower this number (tried first, reverted: a Fold
+ * right at the 600dp floor doesn't have the ~314dp [FoldChatHeader]'s own fixed avatar+5-buttons
+ * chrome needs before the auto-pick can draw a real conversation into it — moving this breakpoint
+ * down would have put a genuinely squeezed, overflowing header back on the FIRST screen Enrico
+ * sees, at the very width the bug report is about). Instead, [WideLayout] now renders [FoldRail]
+ * (never [CategoryList]) and applies the Lista-pane-collapses-on-an-open-chat rule
+ * ([foldLayoutMode]) unconditionally, regardless of this breakpoint — both are safe at any wide
+ * width because neither one needs extra room, unlike the three things this constant still gates. */
 private val FOLD_WIDTH_BREAKPOINT = 840.dp
 
 /** The screen currently pushed over (narrow) / shown in the detail pane (wide), besides a plain
@@ -94,6 +108,41 @@ internal fun pickDefaultRoomId(rooms: List<ChatRoom>, selectedCategory: String?,
     // out of, with no "Tutte"/Archivio distinction left for Enrico to even notice.
     val candidates = notArchived.filter { room -> matchesCategorySelection(room, selectedCategory, channelOverrides) }
     return candidates.maxByOrNull { it.sortTimestamp }?.roomId
+}
+
+/** Which of [WideLayout]'s three panes (rail/list/chat) actually shows — PO bug report
+ * (real-device screenshot, Fold 8 unfolded): the permanent rail+list+chat shell restyle stage 5
+ * built verbatim from DESIGN.md §4 turned out wrong once used for real — opening a chat left the
+ * Lista pane sitting there as a pointless third column, squeezing the chat pane narrow enough that
+ * the composer's own placeholder wrapped one letter per line. See [WideLayout]'s own
+ * `foldFocusMode` (the new "focus on this chat" toggle) for the other half of this fix. DESIGN.md
+ * §4 itself is silent on this — it only specifies the three panes together, never what happens
+ * once a chat is actually open — so this is a deliberate addition on top of the spec, not a
+ * correction of it.
+ *
+ * Deliberately NOT gated on [FOLD_WIDTH_BREAKPOINT]/`isFoldWidth`: unlike the auto-pick/
+ * [FoldChatHeader]/400dp-list behaviours that constant still controls (see its own doc on why),
+ * collapsing the list and hiding the rail need no extra width to be safe — [WideLayout] itself is
+ * never composed below [WIDE_LAYOUT_BREAKPOINT], so that is this function's only real precondition
+ * and it does not need to re-check it.
+ *
+ * A pure function, not a direct `if` chain inlined into the composable, precisely so the rule
+ * ("focus wins over everything, an explicitly opened chat collapses the list") is unit-testable
+ * without standing up Compose. */
+internal enum class FoldLayoutMode { RAIL_LIST_CHAT, RAIL_CHAT, CHAT_ONLY }
+
+/** [hasOpenChat] means "Enrico tapped a specific chat" ([MessaggiApp]'s own `openRoomId`, NOT
+ * [WideLayout]'s `foldDefaultRoomId`-backed auto-pick, which only exists at [FOLD_WIDTH_BREAKPOINT]
+ * anyway — below it this is simply whether [MessaggiApp]'s `openRoom` is non-null): the auto-picked
+ * "most recent" chat DESIGN.md §4's "Never 'Seleziona una chat'" rule always shows at Fold width is
+ * not, itself, an "open chat" for this purpose — collapsing the list the instant Enrico lands on
+ * the screen (before he has tapped anything) would leave him unable to ever see the chat list
+ * again without first closing the very chat that got him there. Collapsing only on an EXPLICIT tap
+ * keeps that rule and this one from fighting each other. */
+internal fun foldLayoutMode(hasOpenChat: Boolean, isFocusMode: Boolean): FoldLayoutMode = when {
+    isFocusMode -> FoldLayoutMode.CHAT_ONLY
+    hasOpenChat -> FoldLayoutMode.RAIL_CHAT
+    else -> FoldLayoutMode.RAIL_LIST_CHAT
 }
 
 /** Root navigation: sign-in → chat list (+ category panel) → conversation. State-based, like the
@@ -462,44 +511,82 @@ private fun WideLayout(
     // width (600-840dp, not Fold) this stays `null` exactly like before this stage — that layout's
     // detail pane still shows [R.string.select_chat_hint] until something is actually tapped.
     val foldRoom = if (isFoldWidth) (openRoom ?: rooms.firstOrNull { it.roomId == foldDefaultRoomId }) else null
+    // PO bug report (real-device screenshot, Fold 8 unfolded): "focus on this chat", hiding the
+    // rail too — a NEW interaction, not in DESIGN.md §4 (see [foldLayoutMode]'s own doc). Local to
+    // this composable, not hoisted to [MessaggiApp]: it is a pure pane-arrangement preference of
+    // THIS layout, with nothing else in the app needing to read or survive it — same reasoning
+    // `showInfoChat`/`showParticipants` already use for their own "layer on top" flags in
+    // `ConversationHost` below. No reset-on-width-change effect: unlike [foldRoom]/[FoldChatHeader]
+    // above, [foldLayoutMode] applies this at every width [WideLayout] itself is ever composed at
+    // (see that function's own doc on why it does not need [isFoldWidth]), so there is no narrower
+    // band within this layout for a resize to strand it against.
+    var foldFocusMode by remember { mutableStateOf(false) }
+    BackHandler(enabled = foldFocusMode) { foldFocusMode = false }
+    // Bug fix: whichever room focus mode would actually show — [foldRoom] (Fold width's own
+    // auto-pick/explicit) at and above [FOLD_WIDTH_BREAKPOINT], the plain explicit [openRoom]
+    // below it (no auto-pick there, see [foldRoom]'s own doc). Focus must never outlive its own
+    // target going away (closing the explicitly open chat at the 600-840dp band, where nothing
+    // falls back to fill the pane): without this, [FoldLayoutMode.CHAT_ONLY] would keep rendering
+    // over [R.string.select_chat_hint] with no rail, no list AND no header left on screen — not
+    // even the very button that turns focus mode off, a dead end only system back could escape.
+    // Computed inline (not just reset from a `LaunchedEffect`) so the very same recomposition that
+    // loses the target also stops rendering [FoldLayoutMode.CHAT_ONLY], with no one-frame flash of
+    // the empty state first; the effect below additionally clears the underlying flag so reopening
+    // a DIFFERENT chat afterward starts normally, not already focused.
+    val focusTargetRoom = if (isFoldWidth) foldRoom else openRoom
+    LaunchedEffect(focusTargetRoom) { if (focusTargetRoom == null) foldFocusMode = false }
+    val foldMode = foldLayoutMode(hasOpenChat = openRoom != null, isFocusMode = foldFocusMode && focusTargetRoom != null)
+    val showFoldRail = foldMode != FoldLayoutMode.CHAT_ONLY
+    val showFoldList = foldMode == FoldLayoutMode.RAIL_LIST_CHAT
     Row(Modifier.fillMaxSize()) {
-        if (isFoldWidth) {
+        if (showFoldRail) {
+            // Bug fix: unconditionally [FoldRail], never [CategoryList] — see [FOLD_WIDTH_BREAKPOINT]'s
+            // own doc for why the latter (full account label, no status-bar padding) was the actual
+            // complaint, and [FoldRail]'s own doc for why `onOrbTap`/`onTune` are wired for real
+            // here (Impostazioni/the ERI inbox orb must stay reachable even once [showFoldList]
+            // goes `false`, when the list pane that used to carry them is gone).
             FoldRail(
-                categories = categories, rooms = rooms, selected = selectedCategory, onSelect = onSelectCategory,
+                categories = categories, rooms = rooms, selected = selectedCategory,
+                // Also closes any explicitly open chat — the ONLY thing that makes [FoldChatHeader]'s
+                // own "the rail is always one tap away" doc claim true: with the list collapsed
+                // ([FoldLayoutMode.RAIL_CHAT]) a rail tap would otherwise just move the highlight
+                // behind a chat that is still showing, never actually bringing the list back. A
+                // no-op whenever nothing is open (`onCloseConversation` on an already-null
+                // `openRoomId`) or the rail itself is hidden (focus mode), so this is safe to wire
+                // unconditionally rather than only in the modes where it would do something.
+                onSelect = { onSelectCategory(it); onCloseConversation() },
                 modifier = Modifier.width(84.dp).fillMaxHeight(), channelOverrides = channelOverrides,
+                onOrbTap = onEriSummaryTap, onTune = onOpenSettings,
             )
-        } else {
-            CategoryList(
-                categories = categories, selected = selectedCategory, onSelect = onSelectCategory,
-                modifier = Modifier.width(140.dp).fillMaxHeight(),
-            )
+            Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
         }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
-        ChatListScreen(
-            rooms = rooms, categories = categories, selectedCategory = selectedCategory,
-            onSelectCategory = onSelectCategory, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
-            showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut, onNewChat = onNewChat,
-            avatars = app.avatars, onTogglePin = onTogglePin, isFoldWidth = isFoldWidth,
-            onOpenSettings = onOpenSettings, listState = chatListState,
-            unreadOnly = unreadOnly, onToggleUnreadOnly = onToggleUnreadOnly,
-            channelOverrides = channelOverrides, onSetChannelOverride = onSetChannelOverride,
-            onToggleArchive = onToggleArchive, onMute = onMute, onUnmute = onUnmute,
-            onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
-            archiveMode = archiveMode, onOpenArchive = onOpenArchive, onCloseArchive = onCloseArchive,
-            pendingReplies = pendingReplies, pendingRepliesUnavailable = pendingRepliesUnavailable,
-            pendingRepliesDismissed = pendingRepliesDismissed, onDismissPendingReplies = onDismissPendingReplies,
-            pendingRepliesExpanded = pendingRepliesExpanded, onTogglePendingRepliesExpanded = onTogglePendingRepliesExpanded,
-            onOpenRoomId = onOpenRoom, onEriSummaryTap = onEriSummaryTap,
-            // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
-            // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
-            // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
-            // same as before this stage (foldRoom is always null there).
-            selectedRoomId = foldRoom?.roomId ?: openRoom?.roomId,
-            // DESIGN.md §4: the Lista pane is 400dp on the Fold width class, 360dp otherwise
-            // (the plain tablet/desktop width this same list-detail layout already covered).
-            modifier = Modifier.width(if (isFoldWidth) 400.dp else 360.dp).fillMaxHeight(),
-        )
-        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        if (showFoldList) {
+            ChatListScreen(
+                rooms = rooms, categories = categories, selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
+                showCategoryChips = false, onOpen = onOpen, onSignOut = onSignOut, onNewChat = onNewChat,
+                avatars = app.avatars, onTogglePin = onTogglePin, isFoldWidth = isFoldWidth,
+                onOpenSettings = onOpenSettings, listState = chatListState,
+                unreadOnly = unreadOnly, onToggleUnreadOnly = onToggleUnreadOnly,
+                channelOverrides = channelOverrides, onSetChannelOverride = onSetChannelOverride,
+                onToggleArchive = onToggleArchive, onMute = onMute, onUnmute = onUnmute,
+                onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
+                archiveMode = archiveMode, onOpenArchive = onOpenArchive, onCloseArchive = onCloseArchive,
+                pendingReplies = pendingReplies, pendingRepliesUnavailable = pendingRepliesUnavailable,
+                pendingRepliesDismissed = pendingRepliesDismissed, onDismissPendingReplies = onDismissPendingReplies,
+                pendingRepliesExpanded = pendingRepliesExpanded, onTogglePendingRepliesExpanded = onTogglePendingRepliesExpanded,
+                onOpenRoomId = onOpenRoom, onEriSummaryTap = onEriSummaryTap,
+                // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
+                // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
+                // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
+                // same as before this stage (foldRoom is always null there).
+                selectedRoomId = foldRoom?.roomId ?: openRoom?.roomId,
+                // DESIGN.md §4: the Lista pane is 400dp on the Fold width class, 360dp otherwise
+                // (the plain tablet/desktop width this same list-detail layout already covered).
+                modifier = Modifier.width(if (isFoldWidth) 400.dp else 360.dp).fillMaxHeight(),
+            )
+            Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        }
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             when {
                 overlay is OverlayRoute.PendingCompose -> PendingComposeHost(
@@ -536,6 +623,8 @@ private fun WideLayout(
                                 app, foldRoom, categories, onBack = onCloseConversation,
                                 onMute = onMute, onUnmute = onUnmute, onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
                                 isFoldWidth = true,
+                                // "Focus on this chat" — see this layout's own `foldFocusMode` doc.
+                                isFocusMode = foldFocusMode, onToggleFocus = { foldFocusMode = !foldFocusMode },
                             )
                         }
                     } else if (!hasSyncedOnce) {
@@ -555,6 +644,13 @@ private fun WideLayout(
                         ConversationHost(
                             app, openRoom, categories, onBack = onCloseConversation,
                             onMute = onMute, onUnmute = onUnmute, onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
+                            // "Focus on this chat" applies at this (600-840dp, not-Fold-width)
+                            // band too — see [foldLayoutMode]'s own doc on why it is not gated on
+                            // [FOLD_WIDTH_BREAKPOINT] — same shared `foldFocusMode` state as the
+                            // Fold branch above, through [ChatHeader]'s own nullable button rather
+                            // than [FoldChatHeader]'s (this branch keeps `isFoldWidth = false`,
+                            // its default).
+                            isFocusMode = foldFocusMode, onToggleFocus = { foldFocusMode = !foldFocusMode },
                         )
                     }
                 }
@@ -582,6 +678,13 @@ private fun ConversationHost(
      * 70%-max-width bubbles and 300dp voice bubble (see [ConversationScreen]'s own doc on its
      * `isFoldWidth` parameter) — `false` everywhere else, unchanged from before this stage. */
     isFoldWidth: Boolean = false,
+    /** "Focus on this chat" (PO bug report, Fold 8 unfolded) — forwarded unchanged to
+     * [ConversationScreen]'s own `isFocusMode`/`onToggleFocus`. Both of [WideLayout]'s wide-width
+     * call sites (Fold and 600-840dp) pass a real, non-null [onToggleFocus]; the phone/narrow call
+     * site below keeps the `null` default, which renders no button on either header at all (see
+     * [ConversationScreen]'s own doc on why). */
+    isFocusMode: Boolean = false,
+    onToggleFocus: (() -> Unit)? = null,
 ) {
     // Feature request, consolidated (Enrico compared this app to Element's own "group info"
     // screen): tapping EITHER a group's or a 1:1's title now opens "Info chat" — a LOCAL flag,
@@ -758,6 +861,8 @@ private fun ConversationHost(
             onSendNative = { channel, text -> vm.sendNative(channel, text) },
             initialUnreadCount = initialUnreadCount,
             isFoldWidth = isFoldWidth,
+            isFocusMode = isFocusMode,
+            onToggleFocus = onToggleFocus,
             messageAi = messageAi,
             onTranscribe = vm::transcribe,
             onSummarizeVoice = vm::summarizeVoiceNote,

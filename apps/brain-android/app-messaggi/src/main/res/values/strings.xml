@@ -154,6 +154,10 @@
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
+    <!-- PO bug report (Fold 8 unfolded): "focus on this chat" button on the Fold chat pane's
+         header — one button, two labels (see FoldChatHeader's own doc on isFocusMode). -->
+    <string name="expand_chat_cd">Full screen</string>
+    <string name="collapse_chat_cd">Exit full screen</string>
     <!-- Feature request ("Media, link e documenti" per-chat gallery, WhatsApp-style) — see
          ChatMediaGalleryDialog's own doc for the "loaded messages only" scope this round has. -->
     <string name="media_gallery_cd">Media, links and documents</string>

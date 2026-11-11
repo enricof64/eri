@@ -103,25 +103,34 @@ private fun CategoryRow(label: String, isSelected: Boolean, onClick: () -> Unit)
 }
 
 /**
- * The Fold (book-open, >=840dp) rail (DESIGN.md §4, restyle stage 5): 84dp wide, an orb at the
- * top (tap -> talk to ERI, the same no-op pattern every other orb placement in this app family
- * already uses), then "Tutte" + one 68x62dp item per [categories] (badge + short label + an
- * unread pill — same [messagingAppFor]/[shortChipLabel]/[unreadCountFor] machinery
+ * The Fold (book-open) rail (DESIGN.md §4, restyle stage 5): 84dp wide, an orb at the
+ * top (tap -> talk to ERI), then "Tutte" + one 68x62dp item per [categories] (badge + short label +
+ * an unread pill — same [messagingAppFor]/[shortChipLabel]/[unreadCountFor] machinery
  * [AccountFilterChipsRow] already uses for the phone's equivalent chip row, so the two can never
  * show different numbers), the selected item on an `s2` background, and a `tune` icon at the
  * bottom.
  *
- * This REPLACES [CategoryList] at Fold width — that rail renders each [ChatCategory.label] in
- * full (e.g. "+33 6 39 98 xx xx", the literal "column with the numbers written out in full" this
- * stage's own handoff flagged), where this one uses the badge + [shortChipLabel] pair instead.
- * [CategoryList] stays exactly as it was for the 600-840dp plain-wide/tablet range this stage does
- * not touch (DESIGN.md §4 only specifies >=840dp) — see [MessaggiApp]'s own call site.
+ * This REPLACES [CategoryList] — that rail renders each [ChatCategory.label] in full (e.g.
+ * "+33 6 39 98 xx xx", the literal "column with the numbers written out in full" DESIGN.md §4
+ * itself flags as the bug this one fixes), where this one uses the badge + [shortChipLabel] pair
+ * instead. [CategoryList] was originally kept for a separate "600-840dp plain-wide/tablet, not
+ * Fold" band DESIGN.md §4 never specified — PO bug fix round (real-device screenshot): that band
+ * is plausibly where Enrico's own Fold 8 unfolded actually lands (below `FOLD_WIDTH_BREAKPOINT`),
+ * so [CategoryList] is likely what he actually saw. No evidence of a genuinely separate tablet
+ * user of this app ever existing, so [MessaggiApp]'s own `WideLayout` now renders this rail
+ * UNCONDITIONALLY — at every width it is composed at, not only `isFoldWidth` — rather than guess
+ * exactly where his device's measured width falls relative to that constant (which otherwise keeps
+ * its original job: gating the auto-pick/[FoldChatHeader]/400dp-list behaviours that genuinely do
+ * need the extra room — see its own doc). [CategoryList] is left defined, simply no longer called
+ * from [WideLayout].
  *
- * [onTune] is a no-op by default (DESIGN.md §4 literally says "tune (settings, no-op)") — this
- * does NOT remove sign-out/Impostazioni access: both still live exactly where they did before this
- * stage, in the list pane's own header (`tune` icon there, unchanged — see [ChatListScreen]'s own
- * [MessaggiListHeader]), which stays mounted right next to this rail at every wide width including
- * Fold.
+ * [onTune]/[onOrbTap] default to no-op (DESIGN.md §4 literally says "tune (settings, no-op)" for
+ * the former) ONLY for callers that have nothing better to wire them to — [MessaggiApp]'s own
+ * `WideLayout` wires both for real (to `onOpenSettings`/`onEriSummaryTap`) since its PO bug fix
+ * round: the list pane's own header (`tune`/orb there, [ChatListScreen]'s own [MessaggiListHeader])
+ * no longer "stays mounted right next to this rail at every wide width" once that pane can
+ * collapse away (an explicitly open chat, or focus mode) — leaving these as no-ops there would
+ * make Impostazioni/the ERI inbox orb completely unreachable whenever it does.
  *
  * A "Canali" item (feature request: a direct filter chip, see [ChatListScreen]'s own doc on
  * [CHANNELS_FILTER_ID]) follows the account items here too, last, for the same reason it was

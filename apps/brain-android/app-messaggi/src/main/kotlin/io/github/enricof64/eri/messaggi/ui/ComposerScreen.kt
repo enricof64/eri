@@ -75,7 +75,8 @@ import io.github.enricof64.eri.ui.theme.ThemeMode
  * "Invia a…" row) — see [ComposerResult] for what happens next; this screen itself never
  * navigates anywhere.
  *
- * [isFoldWidth] (>=840dp, set by [MessaggiApp]'s own breakpoint) renders this as a capped-width,
+ * [isFoldWidth] (>=840dp, [MessaggiApp]'s own `FOLD_WIDTH_BREAKPOINT` — see that constant's own
+ * doc) renders this as a capped-width,
  * centered dialog-like surface instead of filling the whole detail pane edge to edge — DESIGN.md
  * gives no Nuovo-messaggio-specific Fold layout beyond "the general pattern other screens
  * follow", and a single modal flow like this one does not call for a new two-pane layout the way

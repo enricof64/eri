@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mic
@@ -363,12 +365,25 @@ fun ConversationScreen(
      * away just because nothing currently reads this value inside this screen's body. */
     initialUnreadCount: Int = 0,
     /** DESIGN.md §4 restyle stage 5 — the Fold chat pane: a 72dp outlined-button header instead
-     * of [ChatHeader]'s back-arrow one (there is nothing to go "back" to — the list pane stays
-     * visible next to this one, see [MessaggiApp]'s own "never 'Seleziona una chat'" doc), a 70%
+     * of [ChatHeader]'s back-arrow one (there is nothing to go "back" to from in-pane — the rail
+     * is always one tap away, and the list pane reappears on its own once this chat closes, see
+     * [MessaggiApp]'s own `foldLayoutMode` doc for when it collapses instead of staying put), a 70%
      * bubble-width cap instead of 80% ([bubbleMaxWidth] below), and a 300dp voice bubble instead
      * of 250dp ([VOICE_BUBBLE_WIDTH]) — `false` (the phone/plain-wide presentation,
      * unchanged from before this stage) everywhere this isn't explicitly passed. */
     isFoldWidth: Boolean = false,
+    /** "Focus on this chat" (PO bug report, Fold 8 unfolded): hides the rail (and, by then being
+     * the only pane left over [WideLayout]'s collapsed list, see [MessaggiApp]'s own
+     * `foldLayoutMode`) too, for a full-width, chrome-minimal reading view — applies at EVERY wide
+     * width, not only [isFoldWidth] (see [foldLayoutMode]'s own doc on why it isn't gated on that).
+     * [onToggleFocus] is nullable, not defaulted to a no-op: `null` is how the phone/narrow call
+     * site (the only one with no rail to hide in the first place) tells both [ChatHeader] and
+     * [FoldChatHeader] to skip the button entirely, rather than show one that visibly does
+     * nothing. Backs the SAME button either header renders when non-null (expand when
+     * [isFocusMode] is off, collapse when on) — one spot for both directions, not a separate
+     * "exit" affordance, so there is exactly one place on screen Enrico ever has to look for it. */
+    isFocusMode: Boolean = false,
+    onToggleFocus: (() -> Unit)? = null,
     /** The current room's joined members eligible for the composer's "@" mention autocomplete
      * (feature request: "@" mention support) — see
      * [io.github.enricof64.eri.messaggi.domain.RoomAccumulator.membersFor]'s own doc. Empty on
@@ -551,6 +566,10 @@ fun ConversationScreen(
                 avatars = avatars, badge = headerBadge, onTitleClick = onTitleClick,
                 onCallClick = onCallClick, onVideoClick = onVideoClick, onMenuClick = onMenuClick,
                 onMediaGalleryClick = { showMediaGallery = true },
+                // Only ever reached with a real (non-null) callback — see [WideLayout]'s own Fold
+                // branch, the sole caller that passes `isFoldWidth = true` — so the coalesce is
+                // just to satisfy this header's own non-nullable param, never a user-visible no-op.
+                isFocusMode = isFocusMode, onToggleFocus = onToggleFocus ?: {},
             )
         } else {
             ChatHeader(
@@ -568,6 +587,10 @@ fun ConversationScreen(
                 onAssistAskEri = { if (messages.isNotEmpty()) { onResetChatAssist(); assistAction = ChatAssistAction.ASK } },
                 onAssistDraftReply = { if (messages.isNotEmpty()) { onResetChatAssist(); assistAction = ChatAssistAction.DRAFT } },
                 onMediaGalleryClick = { showMediaGallery = true },
+                // "Focus on this chat" at the 600-840dp (not-Fold-width) band — see this screen's
+                // own doc on [onToggleFocus] for why `null` here (the phone/narrow call site) means
+                // ChatHeader renders no button at all, rather than one that does nothing.
+                isFocusMode = isFocusMode, onToggleFocus = onToggleFocus,
             )
         }
         // System back closes the assist panel first, rather than leaving the whole chat — same
@@ -1238,6 +1261,12 @@ private fun ChatHeader(
      * minimal addition, not a rewire of [onTitleClick] (that tap is reserved for the native
      * contact card / the "Partecipanti" group screen — see this screen's own doc on [onTitleClick]). */
     onMediaGalleryClick: () -> Unit = {},
+    /** "Focus on this chat" (PO bug report, Fold 8 unfolded) at the 600-840dp width, where this
+     * header (not [FoldChatHeader]) is what's shown — see [ConversationScreen]'s own doc on why
+     * [onToggleFocus] is nullable: `null` (the phone/narrow call site's default) renders no button
+     * at all, since that layout has no rail to hide in the first place. */
+    isFocusMode: Boolean = false,
+    onToggleFocus: (() -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     // A dedicated key, not the shared [R.string.eri_summary_cd] ("ERI summary" — also used by
@@ -1277,6 +1306,15 @@ private fun ChatHeader(
         IconButton(onClick = onCallClick) {
             Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call_cd), tint = c.t1)
         }
+        if (onToggleFocus != null) {
+            IconButton(onClick = onToggleFocus) {
+                Icon(
+                    if (isFocusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                    contentDescription = stringResource(if (isFocusMode) R.string.collapse_chat_cd else R.string.expand_chat_cd),
+                    tint = c.t1,
+                )
+            }
+        }
         Box {
             Box(
                 Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { assistMenuOpen = true })
@@ -1305,8 +1343,8 @@ private fun ChatHeader(
  * + mono subtitle, then OUTLINED (not filled) buttons for call/video/menu — [BrainOutlineIconButton],
  * the same component the rest of this app family already uses for an outlined circular action
  * (e.g. `PhoneApp`'s own header icons). No back arrow: unlike [ChatHeader], this pane has nothing
- * to go back to — the list pane stays visible right next to it (see [MessaggiApp]'s own "never
- * 'Seleziona una chat'" doc) — and no ERI orb either: DESIGN.md §4's own one-line spec for this
+ * of its own to go "back" to — the rail is always one tap away (or, in focus mode, this header's
+ * own fifth button right below) — and no ERI orb either: DESIGN.md §4's own one-line spec for this
  * header only calls out the avatar/name and the three outlined buttons, and this pane already has
  * its own ERI entry point lower down ([ReplyWithEriCard]), so a second one up here felt like
  * scope beyond what was actually asked, not a removal of anything that existed before (this
@@ -1317,7 +1355,15 @@ private fun ChatHeader(
  * untouched (its own doc already calls it a no-op reserved for a future generic overflow menu —
  * repurposing it for this one specific feature would risk colliding with whatever that menu ends
  * up holding), so this adds a dedicated icon instead, matching the plain [ChatHeader]'s own new
- * button one-for-one rather than leaving the Fold pane without the feature at all. */
+ * button one-for-one rather than leaving the Fold pane without the feature at all.
+ *
+ * Second deviation, same round (PO bug report, Fold 8 unfolded): a FIFTH outlined button, "focus
+ * on this chat" ([isFocusMode]/[onToggleFocus] — see [ConversationScreen]'s own doc on them). Not
+ * in DESIGN.md §4 either, same "add a dedicated icon rather than overload [onMenuClick]" reasoning
+ * as the media-gallery one right above it. One button, two icons: `Fullscreen` (expand) when
+ * [isFocusMode] is off, `FullscreenExit` (collapse) when it's on — the single spot the task's own
+ * "an obvious way back" requirement asks for, rather than a second button appearing only in focus
+ * mode that Enrico would have to hunt for. */
 @Composable
 private fun FoldChatHeader(
     title: String,
@@ -1331,6 +1377,8 @@ private fun FoldChatHeader(
     onVideoClick: () -> Unit,
     onMenuClick: () -> Unit,
     onMediaGalleryClick: () -> Unit = {},
+    isFocusMode: Boolean = false,
+    onToggleFocus: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     Row(
@@ -1357,6 +1405,11 @@ private fun FoldChatHeader(
         BrainOutlineIconButton(Icons.Rounded.Call, stringResource(R.string.call_cd), onCallClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.Videocam, stringResource(R.string.video_cd), onVideoClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.MoreVert, stringResource(R.string.menu_cd), onMenuClick, size = 36.dp)
+        BrainOutlineIconButton(
+            if (isFocusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+            stringResource(if (isFocusMode) R.string.collapse_chat_cd else R.string.expand_chat_cd),
+            onToggleFocus, size = 36.dp,
+        )
     }
 }
 
