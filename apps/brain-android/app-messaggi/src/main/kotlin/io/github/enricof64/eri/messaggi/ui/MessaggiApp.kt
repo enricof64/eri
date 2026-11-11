@@ -137,6 +137,13 @@ fun MessaggiApp(
     // its own doc on [MessaggiViewModel.pendingReplies] for why.
     val pendingRepliesUi by vm.pendingReplies.collectAsStateWithLifecycle()
     val pendingRepliesDismissed by vm.pendingRepliesDismissed.collectAsStateWithLifecycle()
+    // Header orb panel (InboxAssistSheet): rendered once at THIS level, not inside
+    // `ChatListScreen` (which unmounts on every chat open/close on the narrow layout — same
+    // reasoning as `unreadOnly`/`pendingRepliesExpanded` below). `inboxAsk` is `MessaggiViewModel`'s
+    // own state for the sheet's "Chiedi a ERI" section — see that property's own doc on why
+    // dismissing the sheet must never reset/cancel it.
+    var inboxAssistOpen by rememberSaveable { mutableStateOf(false) }
+    val inboxAsk by vm.inboxAsk.collectAsStateWithLifecycle()
     var openRoomId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     // Feature request ("un filtro per i messaggi non letti"): hoisted here, at the SAME level as
@@ -156,6 +163,11 @@ fun MessaggiApp(
     // ever needs the resolved list + the one 503 flag.
     val pendingReplies = (pendingRepliesUi as? PendingRepliesUi.Loaded)?.entries.orEmpty()
     val pendingRepliesUnavailable = pendingRepliesUi is PendingRepliesUi.Unavailable
+    // InboxAssistSheet's own "Suggerimenti" section reuses this SAME data, filtered against
+    // synced rooms the same way `ChatListScreen`'s own `resolvedPendingReplies` is (that one is
+    // computed inside `ChatListScreen` itself, which this sheet does not have access to — see
+    // `resolvablePendingReplies`'s own doc on why a dangling room id must never reach `onOpenRoomId`).
+    val resolvedInboxPendingReplies = remember(pendingReplies, rooms) { resolvablePendingReplies(pendingReplies, rooms) }
     // Request A's separate "Archivio" destination — hoisted at the SAME level as `unreadOnly`
     // right above, for the identical reason (see its own comment): `ChatListScreen` unmounts on
     // every chat open/close on the narrow layout, so a toggle kept inside it would silently reset
@@ -283,6 +295,7 @@ fun MessaggiApp(
                         onDismissPendingReplies = vm::dismissPendingReplies,
                         pendingRepliesExpanded = pendingRepliesExpanded,
                         onTogglePendingRepliesExpanded = { pendingRepliesExpanded = !pendingRepliesExpanded },
+                        onEriSummaryTap = { inboxAssistOpen = true; vm.refreshPendingReplies() },
                     )
                 } else {
                     when {
@@ -339,6 +352,7 @@ fun MessaggiApp(
                             pendingRepliesExpanded = pendingRepliesExpanded,
                             onTogglePendingRepliesExpanded = { pendingRepliesExpanded = !pendingRepliesExpanded },
                             onOpenRoomId = { id -> openRoomId = id },
+                            onEriSummaryTap = { inboxAssistOpen = true; vm.refreshPendingReplies() },
                         )
                         else -> key(openRoom.roomId) {
                             ConversationHost(
@@ -349,6 +363,17 @@ fun MessaggiApp(
                         }
                     }
                 }
+            }
+            // Rendered once, here, regardless of width class — see `inboxAssistOpen`'s own doc.
+            if (inboxAssistOpen) {
+                InboxAssistSheet(
+                    pendingRepliesUi = pendingRepliesUi,
+                    resolvedPendingReplies = resolvedInboxPendingReplies,
+                    onOpenRoomId = { id -> inboxAssistOpen = false; openRoomId = id },
+                    askState = inboxAsk,
+                    onAsk = vm::askInboxEri,
+                    onDismiss = { inboxAssistOpen = false },
+                )
             }
         }
     }
@@ -425,6 +450,10 @@ private fun WideLayout(
     onDismissPendingReplies: () -> Unit = {},
     pendingRepliesExpanded: Boolean = false,
     onTogglePendingRepliesExpanded: () -> Unit = {},
+    /** Header orb tap — forwarded unchanged to this layout's [ChatListScreen] call below, same
+     * pattern as [eriConnected]/[onConnectEri] above it. Opens [InboxAssistSheet], which
+     * [MessaggiApp] renders itself (see that composable's own doc), not this layout. */
+    onEriSummaryTap: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -460,7 +489,7 @@ private fun WideLayout(
             pendingReplies = pendingReplies, pendingRepliesUnavailable = pendingRepliesUnavailable,
             pendingRepliesDismissed = pendingRepliesDismissed, onDismissPendingReplies = onDismissPendingReplies,
             pendingRepliesExpanded = pendingRepliesExpanded, onTogglePendingRepliesExpanded = onTogglePendingRepliesExpanded,
-            onOpenRoomId = onOpenRoom,
+            onOpenRoomId = onOpenRoom, onEriSummaryTap = onEriSummaryTap,
             // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
             // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
             // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,

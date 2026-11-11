@@ -20,7 +20,7 @@
     <string name="categories_open">Categorie</string>
     <string name="search_placeholder">Cerca chat e messaggi</string>
     <string name="messaggi_list_title">Messaggi</string>
-    <string name="eri_summary_cd">Riassunto di ERI</string>
+    <string name="eri_summary_cd">ERI — i tuoi messaggi</string>
     <string name="open_settings">Impostazioni</string>
     <string name="settings_title">Impostazioni</string>
     <string name="participants_title">Partecipanti</string>
@@ -176,4 +176,13 @@
     <string name="chat_assist_thinking">ERI sta pensando… può volerci circa un minuto.</string>
     <string name="chat_assist_empty">ERI non ha una risposta questa volta.</string>
     <string name="chat_assist_failed">Qualcosa non ha funzionato. Riprova.</string>
+    <string name="chat_assist_primary_only">Disponibile solo per l\'account ERI principale.</string>
+    <!-- Panel dell'orb in testata (InboxAssistSheet): il fratello su tutta la posta in arrivo del
+         chat_assist_* qui sopra — Suggerimenti (gli stessi dati "in attesa di risposta", sempre
+         raggiungibili anche se la card nella Lista è stata nascosta) + Chiedi a ERI su
+         POST /v1/messaging/inbox-ask. -->
+    <string name="inbox_assist_title">ERI — i tuoi messaggi</string>
+    <string name="inbox_assist_suggestions_title">Suggerimenti</string>
+    <string name="inbox_assist_suggestions_empty">Niente in attesa al momento.</string>
+    <string name="inbox_assist_ask_title">Chiedi a ERI</string>
 </resources>

@@ -639,3 +639,235 @@ def test_chat_ask_end_to_end_records_nothing_and_leaves_no_session(client, fake)
     # models can also be routed through the same LiteLLM host).
     assert fake.llm_requests
     assert all(b.get("model") == config.settings().model_default for b in fake.llm_requests)
+
+
+# ── inbox-wide ask (header orb panel): /v1/messaging/inbox-ask ──────────────
+# `chat-ask`'s sibling — same `_ask_panel_turn`, but the context is gathered server-side from
+# the SAME candidate pool `pending_replies()` selects, not uploaded by the app. Fictional
+# contacts/numbers only, same convention as the rest of this file.
+
+def _inbox_room(fake, room_id, ghost_displayname, sender, hours_ago, body):
+    """One room wired for the inbox-ask candidate scan: no Monica/phone-index mocking needed
+    (`_dm_state_lid` — a pure LID portal) since the name itself is not what these tests check."""
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room_id}/state"] = \
+        lambda r: httpx.Response(200, json=_dm_state_lid(ghost_displayname))
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room_id}/messages"] = \
+        _messages_with_last_sender(sender, hours_ago, body=body)
+
+
+def _joined(fake, room_ids):
+    fake.routes["GET matrix/_matrix/client/v3/joined_rooms"] = \
+        lambda r: httpx.Response(200, json={"joined_rooms": list(room_ids)})
+    fake.routes["GET matrix/_matrix/client/v3/account/whoami"] = \
+        lambda r: httpx.Response(200, json={"user_id": "@brain-assist:matrix"})
+
+
+ROOM_A, ROOM_B, ROOM_C, ROOM_D = "!ra:matrix", "!rb:matrix", "!rc:matrix", "!rd:matrix"
+
+
+def _setup_inbox_rooms(fake, monkeypatch):
+    """Four rooms exercising every branch of `select_pending` at once: A is genuinely overdue
+    (must appear), B's last message is the owner's own (must not), C is too fresh (must not), D
+    is past the max-age ceiling (must not)."""
+    _configure_matrix(monkeypatch)
+    _joined(fake, [ROOM_A, ROOM_B, ROOM_C, ROOM_D])
+    _inbox_room(fake, ROOM_A, "Marco Neri", GHOST, 48, "Vieni al matrimonio sabato?")  # privacy-guard: allow (invented)
+    _inbox_room(fake, ROOM_B, "Giulia Risposta", OWNER, 48, "Ho già risposto io.")  # privacy-guard: allow (invented)
+    _inbox_room(fake, ROOM_C, "Contatto Fresco", GHOST, 2, "Messaggio di due ore fa.")
+    _inbox_room(fake, ROOM_D, "Contatto Vecchio", GHOST, 30 * 24, "Messaggio di un mese fa.")
+
+
+def _capture_start_turn(monkeypatch, answer="Risposta."):
+    captured = {}
+
+    async def fake_start_turn(p, sess, text, *a, **k):
+        captured["text"] = text
+        captured["kwargs"] = k
+        return _FakeTurnResult(answer)
+    monkeypatch.setattr(messaging.orchestrator, "start_turn", fake_start_turn)
+    return captured
+
+
+def test_inbox_ask_requires_auth(client):
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "chi sta aspettando?"})
+    assert r.status_code == 401
+
+
+def test_inbox_ask_rejects_an_empty_question(client, fake):
+    # `Field(min_length=1)` counts raw characters (no server-side strip, same as `ChatAskBody`'s
+    # own `question`) — this fails validation before the handler ever touches Matrix, so no
+    # `_configure_matrix`/route setup is needed here.
+    r = client.post("/v1/messaging/inbox-ask", json={"question": ""}, headers=_tok(fake))
+    assert r.status_code == 422
+
+
+def test_inbox_ask_matrix_not_configured_is_503(client, fake):
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "chi sta aspettando?"}, headers=_tok(fake))
+    assert r.status_code == 503
+    assert r.json()["error"]["code"] == "messaging.matrix_not_configured"
+
+
+def test_inbox_ask_rejects_a_non_primary_profile(client, fake, monkeypatch):
+    _configure_matrix(monkeypatch)
+    # conftest's default registry: primary is "erin"; "cleo" is a second human (same convention
+    # as `test_pending_replies_rejects_a_non_primary_profile`).
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "chi sta aspettando?"},
+                    headers=_tok(fake, uid="cleo", allowed=["cleo", "family"]))
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "scope.primary_only"
+
+
+def test_inbox_ask_gathers_context_from_the_same_candidate_pool_as_pending_replies(client, fake, monkeypatch):
+    """Not "the first N rooms": the SAME `select_pending` rule `pending_replies()` uses (owner's
+    own last message excluded, too-fresh excluded, past the max-age ceiling excluded)."""
+    _setup_inbox_rooms(fake, monkeypatch)
+    captured = _capture_start_turn(monkeypatch)
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "chi sta aspettando una mia risposta?"}, headers=_tok(fake))
+    assert r.status_code == 200
+    text = captured["text"]
+    assert "Marco Neri" in text and "Vieni al matrimonio sabato?" in text
+    assert "Giulia Risposta" not in text   # last message was the owner's own
+    assert "Contatto Fresco" not in text   # under the min-hours threshold
+    assert "Contatto Vecchio" not in text   # past the max-age ceiling
+
+
+def test_inbox_ask_respects_the_cap_and_picks_the_most_overdue_first(client, fake, monkeypatch):
+    monkeypatch.setenv("MESSAGING_PENDING_CAP", "1")
+    _configure_matrix(monkeypatch)
+    room_new, room_old = "!rnew:matrix", "!rold:matrix"
+    _joined(fake, [room_new, room_old])
+    _inbox_room(fake, room_new, "Contatto Recente", GHOST, 24, "Messaggio recente in attesa.")
+    _inbox_room(fake, room_old, "Contatto Vecchio", GHOST, 96, "Messaggio molto vecchio in attesa.")
+    captured = _capture_start_turn(monkeypatch)
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "chi aspetta da più tempo?"}, headers=_tok(fake))
+    assert r.status_code == 200
+    text = captured["text"]
+    assert "Contatto Vecchio" in text and "Messaggio molto vecchio in attesa." in text
+    assert "Contatto Recente" not in text   # capped at 1: the less-overdue room loses
+
+
+def test_inbox_ask_transcript_renders_newest_last_and_labels_the_owner_as_me(client, fake, monkeypatch):
+    _configure_matrix(monkeypatch)
+    room = "!rmulti:matrix"
+    _joined(fake, [room])
+    now_ms = int(time.time() * 1000)
+
+    def handler(r):
+        # `direction="b"` is newest-first: the 48h-old message comes first in the chunk, the
+        # 49h-old one last — `_render_transcript` must still show them oldest-first.
+        return httpx.Response(200, json={"chunk": [
+            {"type": "m.room.message", "event_id": "$e2", "sender": GHOST,
+             "origin_server_ts": now_ms - int(48 * 3600 * 1000), "content": {"msgtype": "m.text", "body": "seconda riga"}},
+            {"type": "m.room.message", "event_id": "$e1", "sender": OWNER,
+             "origin_server_ts": now_ms - int(49 * 3600 * 1000), "content": {"msgtype": "m.text", "body": "prima riga"}},
+        ], "end": "tok1"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room}/state"] = \
+        lambda r: httpx.Response(200, json=_dm_state_lid("Multi Contatto"))
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room}/messages"] = handler
+    captured = _capture_start_turn(monkeypatch)
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "domanda"}, headers=_tok(fake))
+    assert r.status_code == 200
+    text = captured["text"]
+    assert text.index("Me: prima riga") < text.index("Multi Contatto: seconda riga")
+
+
+def test_inbox_ask_filters_out_bridgebot_messages_from_the_transcript(client, fake, monkeypatch):
+    """A bridged portal also carries bridgebot `m.notice` housekeeping messages — these must
+    never be rendered as if the contact themself said them (the correctness fix this transcript
+    builder needs beyond `_latest_human_message`'s own single-message case)."""
+    _configure_matrix(monkeypatch)
+    room = "!rbot:matrix"
+    _joined(fake, [room])
+    now_ms = int(time.time() * 1000)
+
+    def handler(r):
+        return httpx.Response(200, json={"chunk": [
+            {"type": "m.room.message", "event_id": "$e2", "sender": GHOST,
+             "origin_server_ts": now_ms - int(48 * 3600 * 1000), "content": {"msgtype": "m.text", "body": "messaggio vero del contatto"}},
+            {"type": "m.room.message", "event_id": "$e1", "sender": BOT,
+             "origin_server_ts": now_ms - int(50 * 3600 * 1000), "content": {"msgtype": "m.notice", "body": "nota di servizio del bridge"}},
+        ], "end": "tok1"})
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room}/state"] = \
+        lambda r: httpx.Response(200, json=_dm_state_lid("Contatto Bridged"))
+    fake.routes[f"GET matrix/_matrix/client/v3/rooms/{room}/messages"] = handler
+    captured = _capture_start_turn(monkeypatch)
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "domanda"}, headers=_tok(fake))
+    assert r.status_code == 200
+    text = captured["text"]
+    assert "nota di servizio del bridge" not in text
+    assert "messaggio vero del contatto" in text
+
+
+def test_inbox_ask_calls_start_turn_read_only_and_never_cloud(client, fake, monkeypatch):
+    """Same structural proof as `test_chat_ask_calls_start_turn_read_only_and_never_cloud`: the
+    exact kwargs `start_turn` is called with, plus the question sitting OUTSIDE the untrusted
+    block that opens only after it."""
+    _setup_inbox_rooms(fake, monkeypatch)
+    captured = _capture_start_turn(monkeypatch)
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "chi sta aspettando una mia risposta?"}, headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == {"answer": "Risposta."}
+    k = captured["kwargs"]
+    assert tuple(k["allowed_tools"]) == MESSAGING_ASK.server_tools
+    assert k["device_allowed"] == MESSAGING_ASK.device_tools
+    assert k["channel"] == {"eval": True}
+    assert k.get("model") is None
+    assert k.get("agent_id") is None
+    assert k.get("agent_draft") is None
+    assert not k.get("deep")
+    text = captured["text"]
+    assert "chi sta aspettando una mia risposta?" in text and "Marco Neri" in text
+    assert text.index("chi sta aspettando una mia risposta?") < text.index("<dati_esterni")
+    assert text.index("Marco Neri") > text.index("<dati_esterni")
+
+
+def test_inbox_ask_fixed_note_is_the_very_first_bytes_of_the_turn_text(client, fake, monkeypatch):
+    """`start_turn`'s own text/command parsers only ever match at the very start of the turn's
+    text (see `ASK_NOTE`'s own doc) — `INBOX_ASK_NOTE` must stay that start no matter how many
+    rooms end up quoted after it."""
+    _setup_inbox_rooms(fake, monkeypatch)
+    captured = _capture_start_turn(monkeypatch)
+    client.post("/v1/messaging/inbox-ask", json={"question": "domanda"}, headers=_tok(fake))
+    assert captured["text"].startswith(messaging.INBOX_ASK_NOTE)
+
+
+def test_inbox_ask_propagates_llm_failure_as_an_api_error(client, fake, monkeypatch):
+    _setup_inbox_rooms(fake, monkeypatch)
+
+    async def boom(p, sess, text, *a, **k):
+        from assist.errors import ApiError
+        raise ApiError(502, "llm.unreachable", "down")
+    monkeypatch.setattr(messaging.orchestrator, "start_turn", boom)
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "domanda"}, headers=_tok(fake))
+    assert r.status_code == 502
+    assert r.json()["error"]["code"] == "llm.unreachable"
+
+
+def test_inbox_ask_no_pending_rooms_still_runs_the_turn(client, fake, monkeypatch):
+    """An empty candidate pool is "legitimately nothing pending" (same as `pending_replies()`
+    returning `[]`), not an error — the turn still runs, with a placeholder instead of a quoted
+    conversation."""
+    _configure_matrix(monkeypatch)
+    _joined(fake, [])
+    captured = _capture_start_turn(monkeypatch, answer="Non hai conversazioni in attesa.")
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "chi sta aspettando?"}, headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == {"answer": "Non hai conversazioni in attesa."}
+    assert "nessuna conversazione in attesa" in captured["text"]
+
+
+# -- end to end: the inbox-ask turn also records nothing ---------------------
+
+def test_inbox_ask_end_to_end_records_nothing_and_leaves_no_session(client, fake, monkeypatch):
+    _setup_inbox_rooms(fake, monkeypatch)
+    before_conv = history.store().execute("SELECT COUNT(*) AS n FROM conversations")[0]["n"]
+    before_runs = history.store().execute("SELECT COUNT(*) AS n FROM turn_runs")[0]["n"]
+    fake.llm_reply("Marco aspetta una risposta da due giorni.")
+    r = client.post("/v1/messaging/inbox-ask", json={"question": "chi sta aspettando?"}, headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == {"answer": "Marco aspetta una risposta da due giorni."}
+    after_conv = history.store().execute("SELECT COUNT(*) AS n FROM conversations")[0]["n"]
+    after_runs = history.store().execute("SELECT COUNT(*) AS n FROM turn_runs")[0]["n"]
+    assert after_conv == before_conv
+    assert after_runs == before_runs
+    assert orchestrator.SESSIONS == {}

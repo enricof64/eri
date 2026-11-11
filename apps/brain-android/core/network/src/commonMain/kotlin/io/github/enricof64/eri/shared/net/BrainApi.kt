@@ -17,6 +17,8 @@ import io.github.enricof64.eri.shared.model.ChatDraftReplyResponse
 import io.github.enricof64.eri.shared.model.ChatSummaryRequest
 import io.github.enricof64.eri.shared.model.ChatSummaryResponse
 import io.github.enricof64.eri.shared.model.Contact
+import io.github.enricof64.eri.shared.model.InboxAskRequest
+import io.github.enricof64.eri.shared.model.InboxAskResponse
 import io.github.enricof64.eri.shared.model.JournalCreate
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.Me
@@ -312,6 +314,17 @@ class BrainApi(
             "/v1/messaging/chat-draft-reply", ChatDraftReplyRequest(messages, instruction),
             ChatDraftReplyRequest.serializer(), ChatDraftReplyResponse.serializer(),
         ).draft
+
+    /**
+     * Inbox-wide "Chiedi a ERI" (header orb panel): `POST /v1/messaging/inbox-ask`. [chatAsk]'s
+     * sibling for a question that spans several pending conversations instead of one open
+     * room — no `messages` to upload here, the server gathers its own context across the same
+     * overdue rooms [pendingReplies] already surfaces. Same ~57s real-turn latency, same
+     * [brainHttpClient] 90s timeout covering it, same 403 `scope.primary_only` (single Matrix
+     * account, primary-user-only — see `messaging.py`'s own doc) as [pendingReplies].
+     */
+    suspend fun inboxAsk(question: String): String =
+        postJson("/v1/messaging/inbox-ask", InboxAskRequest(question), InboxAskRequest.serializer(), InboxAskResponse.serializer()).answer
 
     // ── meccanica ───────────────────────────────────────────────────────────
 

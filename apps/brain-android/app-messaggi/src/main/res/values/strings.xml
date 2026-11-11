@@ -21,7 +21,7 @@
     <string name="categories_open">Categories</string>
     <string name="search_placeholder">Search chats and messages</string>
     <string name="messaggi_list_title">Messaggi</string>
-    <string name="eri_summary_cd">ERI summary</string>
+    <string name="eri_summary_cd">ERI — your messages</string>
     <string name="open_settings">Settings</string>
     <string name="settings_title">Settings</string>
     <string name="participants_title">Participants</string>
@@ -183,4 +183,12 @@
     <string name="chat_assist_thinking">ERI is thinking… this can take about a minute.</string>
     <string name="chat_assist_empty">ERI has no answer this time.</string>
     <string name="chat_assist_failed">Something went wrong. Try again.</string>
+    <string name="chat_assist_primary_only">Only available for the primary ERI account.</string>
+    <!-- Header orb panel (InboxAssistSheet): the inbox-wide sibling of the chat_assist_* panel
+         above — Suggerimenti (the SAME pending-replies data, reachable even after the list card
+         was dismissed) + Chiedi a ERI over POST /v1/messaging/inbox-ask. -->
+    <string name="inbox_assist_title">ERI — your messages</string>
+    <string name="inbox_assist_suggestions_title">Suggestions</string>
+    <string name="inbox_assist_suggestions_empty">Nothing waiting right now.</string>
+    <string name="inbox_assist_ask_title">Ask ERI</string>
 </resources>

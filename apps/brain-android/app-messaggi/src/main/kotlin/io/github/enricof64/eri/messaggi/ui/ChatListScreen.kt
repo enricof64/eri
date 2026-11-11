@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,9 +26,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -52,13 +56,18 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +76,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -173,8 +183,10 @@ fun ChatListScreen(
     /** The Fold list pane (DESIGN.md §4, >=840 dp): smaller title, denser search field, a pill
      * "Nuovo" button instead of the floating extended FAB. Defaults to the phone presentation. */
     isFoldWidth: Boolean = false,
-    /** Tap on the header orb: ERI summarising the unread messages (DESIGN.md §3) — out of scope
-     * for this UI-only stage, a no-op by default. */
+    /** Tap on the header orb (DESIGN.md §3): opens [InboxAssistSheet] — [MessaggiApp]'s own job
+     * (that sheet is rendered once at that level, not inside this screen, which unmounts on every
+     * chat open/close on the narrow layout — same reasoning as [listState]/[unreadOnly] above).
+     * Defaults to a no-op so every preview below keeps working unchanged. */
     onEriSummaryTap: () -> Unit = {},
     /** Tap on the header's `tune` icon: Impostazioni — out of scope for this PR, a no-op by
      * default. */
@@ -374,8 +386,8 @@ fun ChatListScreen(
     }
 }
 
-/** DESIGN.md §3: "Messaggi" 32sp/600 (-1.1 tracking) + a 40dp orb (tap -> ERI summarises the
- * unread messages, wired as a no-op/TODO for this stage) + a `tune` icon. On the Fold list pane
+/** DESIGN.md §3: "Messaggi" 32sp/600 (-1.1 tracking) + a 40dp orb (tap -> opens [InboxAssistSheet],
+ * [onEriSummaryTap]) + a `tune` icon. On the Fold list pane
  * (DESIGN.md §4) the title shrinks to 28sp and a "Nuovo" pill button appears next to it — the orb
  * and `tune` icon stay (DESIGN.md's one-line Fold description only calls out what changes, not a
  * full header rewrite; removing either entry point without an explicit call to do so felt like a
@@ -553,6 +565,130 @@ private fun PendingReplyRow(entry: PendingReply, onClick: () -> Unit) {
             Text(hoursLabel, style = BrainType.meta, color = c.t3)
         }
         Text(entry.gloss, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** DESIGN.md §3's header orb, now wired to something real (see [ChatListScreen]'s own doc on
+ * [ChatListScreen.onEriSummaryTap]): a [ModalBottomSheet] — the SAME convention `app-phone`/
+ * `app-chat`/`app-tasks` already use for a bottom-anchored action surface (a first for THIS
+ * module, not a new mechanism for the app family) — with two sections:
+ *
+ * - **Suggerimenti**: [pendingRepliesUi]/[resolvedPendingReplies] AS-IS, the exact same
+ *   `GET /v1/messaging/pending-replies` data [PendingRepliesCard] shows (never refetched here —
+ *   [MessaggiApp] owns that call). This is the "I dismissed the list card but still want the
+ *   suggestions" escape hatch Enrico explicitly asked for: dismissing that card only ever hides
+ *   IT ([ChatListScreen]'s own `showPendingReplies` condition, gated on
+ *   `pendingRepliesDismissed`) — this sheet has no such gate, so the underlying data stays
+ *   reachable from the orb no matter how many times the inline card was dismissed. [resolvedPendingReplies]
+ *   is already filtered against synced rooms by the caller ([resolvablePendingReplies]'s own
+ *   contract) — this composable never has to know about dangling ids.
+ * - **Chiedi a ERI**: `POST /v1/messaging/inbox-ask` ([MessaggiViewModel.askInboxEri]) — a
+ *   free-form question answered from context the SERVER gathers itself across the same overdue
+ *   rooms, not one open conversation's uploaded messages (that version is [ConversationScreen]'s
+ *   own `ChatAssistPanel`/`chat-ask`). [InboxAskSection]'s input box stays visible in every
+ *   state, unlike that per-conversation panel (which hides it once `Done`, relying on a full
+ *   dismiss/reopen to ask again): this sheet is reopened from the SAME orb every time, so asking
+ *   a follow-up without that round trip matters more here.
+ *
+ * [askState]/[onAsk] are [MessaggiViewModel.inboxAsk]/[askInboxEri] — deliberately NOT reset on
+ * [onDismiss]: a swipe-to-dismiss must not silently cancel a ~57s answer in flight (see that
+ * ViewModel property's own doc). Reopening the sheet simply shows whatever [askState] currently
+ * is, Loading included.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InboxAssistSheet(
+    pendingRepliesUi: PendingRepliesUi,
+    resolvedPendingReplies: List<PendingReply>,
+    onOpenRoomId: (String) -> Unit,
+    askState: ChatAssistState,
+    onAsk: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.bg, contentColor = c.t1) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
+                .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                EriOrb(size = 32.dp, style = OrbStyle.Avatar)
+                Text(stringResource(R.string.inbox_assist_title), style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    stringResource(R.string.inbox_assist_suggestions_title),
+                    style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = c.t2,
+                )
+                // Loading/Unavailable/Idle-or-Hidden all render the SAME short, honest line
+                // (unlike the list card, which hides entirely for the two fail-quiet cases): this
+                // panel was explicitly opened by tapping the orb, so showing nothing with no
+                // explanation would read as broken rather than as "legitimately nothing pending".
+                when (pendingRepliesUi) {
+                    PendingRepliesUi.Loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, color = c.lilac, modifier = Modifier.size(16.dp))
+                    }
+                    PendingRepliesUi.Unavailable, PendingRepliesUi.Idle, PendingRepliesUi.Hidden ->
+                        Text(stringResource(R.string.pending_replies_unavailable), style = BrainType.meta, color = c.t3)
+                    is PendingRepliesUi.Loaded ->
+                        if (resolvedPendingReplies.isEmpty()) {
+                            Text(stringResource(R.string.inbox_assist_suggestions_empty), style = BrainType.meta, color = c.t3)
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                resolvedPendingReplies.forEach { entry ->
+                                    PendingReplyRow(entry, onClick = { onDismiss(); onOpenRoomId(entry.roomId) })
+                                }
+                            }
+                        }
+                }
+            }
+            HorizontalDivider(color = c.line)
+            InboxAskSection(askState, onAsk)
+            Spacer(Modifier.size(4.dp))
+        }
+    }
+}
+
+/** [InboxAssistSheet]'s "Chiedi a ERI" section — input box + submit, same visual language as
+ * [ConversationScreen]'s own `ChatAssistPanel` but without that composable's own title/close row
+ * (the sheet above already has one) and WITHOUT hiding the input once [state] is `Done`: see
+ * [InboxAssistSheet]'s own doc for why re-asking without a dismiss/reopen round trip matters more
+ * for this always-available panel than for the per-conversation one. */
+@Composable
+private fun InboxAskSection(state: ChatAssistState, onAsk: (String) -> Unit) {
+    val c = BrainTheme.colors
+    var input by rememberSaveable { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            stringResource(R.string.inbox_assist_ask_title),
+            style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = c.t2,
+        )
+        when (state) {
+            ChatAssistState.Loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(strokeWidth = 2.dp, color = c.lilac, modifier = Modifier.size(16.dp))
+                Text(stringResource(R.string.chat_assist_thinking), style = BrainType.bodySmall, color = c.t2)
+            }
+            // No `heightIn` cap here, unlike `ChatAssistPanel`'s own Done branch: THAT composable
+            // pairs its cap with its own `verticalScroll`, but this sheet's outer `Column` is
+            // already one scrollable region (see `InboxAssistSheet`) — a second, nested scroll
+            // container here would fight it instead of just letting a long answer flow.
+            is ChatAssistState.Done -> Text(
+                state.text.ifBlank { stringResource(R.string.chat_assist_empty) }, style = BrainType.bodySmall, color = c.t1,
+            )
+            is ChatAssistState.Failed -> Text(chatAssistErrorText(state.code), style = BrainType.bodySmall, color = c.rose)
+            ChatAssistState.Idle -> {}
+        }
+        OutlinedTextField(
+            value = input, onValueChange = { input = it },
+            label = { Text(stringResource(R.string.chat_assist_question_label)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = { onAsk(input.trim()) },
+            enabled = input.isNotBlank() && state !is ChatAssistState.Loading,
+            modifier = Modifier.align(Alignment.End),
+        ) { Text(stringResource(R.string.chat_assist_ask_button)) }
     }
 }
 

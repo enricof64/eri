@@ -1452,11 +1452,15 @@ private fun ChatAssistSummaryCard(state: ChatAssistState, onDismiss: () -> Unit,
 }
 
 /** `no_profile`/`no_token` (ERI linking is optional in this app, SPEC §0) get the SAME clearer
- * hint [AiChip] already uses for the identical reason, not a generic failure string — every other
- * code (network/HTTP/LLM) is a true error. */
+ * hint [AiChip] already uses for the identical reason; `scope.primary_only` (the inbox-wide
+ * "Chiedi a ERI" panel, single-tenant like `/pending-replies` — see [ChatListScreen]'s own
+ * `InboxAssistSheet` doc) gets its own line rather than the generic failure text, since it is
+ * not transient — every other code (network/HTTP/LLM) is a true error. Internal, not private:
+ * [InboxAssistSheet] (a different file, same module) reuses it instead of a second copy. */
 @Composable
-private fun chatAssistErrorText(code: String): String = when (code) {
+internal fun chatAssistErrorText(code: String): String = when (code) {
     "no_profile", "no_token" -> stringResource(R.string.ai_feature_needs_eri_profile)
+    "scope.primary_only" -> stringResource(R.string.chat_assist_primary_only)
     else -> stringResource(R.string.chat_assist_failed)
 }
 

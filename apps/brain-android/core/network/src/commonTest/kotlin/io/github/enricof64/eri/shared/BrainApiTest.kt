@@ -233,4 +233,25 @@ class BrainApiTest {
         assertEquals("http_500", e.code)
         assertEquals(500, e.status)
     }
+
+    // ── inbox-wide ask (header orb panel) ────────────────────────────────────
+
+    @Test fun inboxAskPostsQuestionWithNoMessagesAndParsesAnswer() = runTest {
+        val a = api { respond("""{"answer":"Marco aspetta una risposta da due giorni."}""", headers = json) }
+        val answer = a.inboxAsk("chi sta aspettando una mia risposta?")
+        assertEquals("Marco aspetta una risposta da due giorni.", answer)
+        val r = seen.single()
+        assertEquals(HttpMethod.Post, r.method)
+        assertEquals("/v1/messaging/inbox-ask", r.url.encodedPath)
+        val sent = r.body.toByteArray().decodeToString()
+        assertTrue(sent.contains("chi sta aspettando una mia risposta?"))
+        assertTrue(!sent.contains("\"messages\""))   // unlike chatAsk: no conversation uploaded here
+    }
+
+    @Test fun inboxAskScopePrimaryOnlySurfacesAsABrainApiException() = runTest {
+        val a = api { respond("""{"error":{"code":"scope.primary_only","message":"primary only"}}""", HttpStatusCode.Forbidden, json) }
+        val e = assertFailsWith<BrainApiException> { a.inboxAsk("sono libero stasera?") }
+        assertEquals("scope.primary_only", e.code)
+        assertEquals(403, e.status)
+    }
 }

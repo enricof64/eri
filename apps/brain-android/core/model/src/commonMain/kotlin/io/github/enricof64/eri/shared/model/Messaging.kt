@@ -77,3 +77,17 @@ data class ChatDraftReplyRequest(val messages: List<ChatAssistMessage>, val inst
 
 @Serializable
 data class ChatDraftReplyResponse(val draft: String = "")
+
+// ── inbox-wide ask (header orb panel) ────────────────────────────────────────
+// `POST /v1/messaging/inbox-ask` — [ChatAskRequest]'s inbox-level sibling: NO `messages` field,
+// unlike every other request above. The app uploads nothing here; the server gathers its own
+// context across the same overdue rooms `GET /v1/messaging/pending-replies` already selects
+// (`brain-assist/assist/messaging.py`'s `_selected_candidates`), one short transcript per room.
+
+/** `POST /v1/messaging/inbox-ask` body: a free-form [question] about the user's pending
+ * conversations as a whole, not one open room. */
+@Serializable
+data class InboxAskRequest(val question: String)
+
+@Serializable
+data class InboxAskResponse(val answer: String = "")

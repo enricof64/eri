@@ -11,6 +11,8 @@ import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
 import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.shared.net.BrainApiException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -96,6 +98,11 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
             app.profiles.state.map { it.activeId to it.tokenRevision }.distinctUntilChanged().collect {
                 _pendingRepliesDismissed.value = false
                 refreshPendingReplies()
+                // An inbox-ask answer (or one still in flight) was built from THIS profile's own
+                // pending conversations — it must never survive onto a DIFFERENT profile's screen
+                // (Chiara's, say), even for one frame. Same reasoning as the re-dismiss right
+                // above, just for `_inboxAsk` instead of `_pendingRepliesDismissed`.
+                resetInboxAsk()
             }
         }
     }
@@ -133,6 +140,58 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
      * design requirement that this card must always be dismissible. */
     fun dismissPendingReplies() {
         _pendingRepliesDismissed.value = true
+    }
+
+    // ── inbox-wide "Chiedi a ERI" (header orb panel, `InboxAssistSheet`) ─────
+
+    /** Reuses [ChatAssistState] (defined for [ConversationViewModel]'s own per-conversation
+     * panel): same Idle/Loading/Done/Failed shape, just answering from server-gathered context
+     * across several pending rooms instead of one open conversation's uploaded messages — no
+     * reason for a second, parallel state type. */
+    private val _inboxAsk = MutableStateFlow<ChatAssistState>(ChatAssistState.Idle)
+    val inboxAsk: StateFlow<ChatAssistState> = _inboxAsk.asStateFlow()
+
+    /** Guards [_inboxAsk] the same way [ConversationViewModel.chatAssistJob] guards its own
+     * state — a second question asked while the first is still in flight cancels it, it does
+     * NOT stack. Deliberately NOT cancelled when [InboxAssistSheet] is dismissed (see that
+     * composable's own doc): the sheet can be reopened from the SAME orb at any time, and a
+     * swipe-to-dismiss must not silently throw away a ~57s answer in flight. */
+    private var inboxAskJob: Job? = null
+
+    /** `POST /v1/messaging/inbox-ask` — the inbox-wide "Chiedi a ERI": [question] is the
+     * free-form text typed in the panel, same 1-2000 char clip as [ConversationViewModel.askEri]
+     * applies to its own per-conversation question. A no-op on a blank question (nothing to
+     * send). 403 `scope.primary_only` on a secondary profile surfaces as [ChatAssistState.Failed]
+     * here — visibly, unlike [refreshPendingReplies]'s own fail-quiet card: this action is one
+     * Enrico explicitly took by tapping "Chiedi", not a background nag. */
+    fun askInboxEri(question: String) {
+        val q = question.trim()
+        if (q.isBlank()) return
+        inboxAskJob?.cancel()
+        _inboxAsk.value = ChatAssistState.Loading
+        inboxAskJob = viewModelScope.launch {
+            _inboxAsk.value = try {
+                ChatAssistState.Done(app.repository.api().inboxAsk(q.take(2_000)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BrainApiException) {
+                ChatAssistState.Failed(e.code)
+            } catch (e: Exception) {
+                ChatAssistState.Failed("error")
+            }
+        }
+    }
+
+    /** Cancels whatever inbox-ask question is in flight and resets the panel back to
+     * [ChatAssistState.Idle] — called whenever the active ERI profile changes (the [init]
+     * profile-state collector above, same place [_pendingReplies] itself resets) and on
+     * [disconnectEri]: an answer built from one profile's own pending conversations must never
+     * survive onto a DIFFERENT profile's screen, even for one frame. Deliberately NOT called
+     * from [InboxAssistSheet]'s own `onDismiss` — see [inboxAskJob]'s own doc. */
+    fun resetInboxAsk() {
+        inboxAskJob?.cancel()
+        inboxAskJob = null
+        _inboxAsk.value = ChatAssistState.Idle
     }
 
     fun signIn(homeserverUrl: String, username: String, password: String) {
@@ -174,8 +233,9 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
         // The pending-replies card is primary-profile-only AI data (roadmap item 7) — clear it
         // immediately rather than let it linger until the [init] profile-state collector's own
         // `distinctUntilChanged` catches up (it will, on the next emission, but there is no reason
-        // to show stale data for even one frame).
+        // to show stale data for even one frame). `resetInboxAsk()` for the identical reason.
         _pendingReplies.value = PendingRepliesUi.Hidden
+        resetInboxAsk()
         viewModelScope.launch { app.profiles.remove(id) }
     }
 
