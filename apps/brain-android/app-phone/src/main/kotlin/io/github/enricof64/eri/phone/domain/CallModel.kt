@@ -191,4 +191,21 @@ object CallModel {
         sheetReady -> AfterCallView.BACKDROP_WITH_SHEET
         else -> AfterCallView.BACKDROP
     }
+
+    /**
+     * §189.34 gap fix (bug report 2026-11-10): the call "shown" for the after-call backdrop —
+     * ANY primary call, not only one that reached ACTIVE. A call rejected while RINGING or
+     * cancelled while DIALING never reaches ACTIVE, so tracking only ACTIVE calls left this null
+     * for the whole end-delay (BUSY/REJECTED's 5s, the longest — [endDelayMs]) — a black screen.
+     * Kept across recompositions by the caller; `primary` null (calls just went empty) keeps `prev`.
+     */
+    fun lastShown(prev: CallUi?, primary: CallUi?): CallUi? = primary ?: prev
+
+    /**
+     * §189.32: the call eligible for the once-per-call «Dopo la chiamata» sheet — unchanged from
+     * before the [lastShown] widening above: only a call that reached ACTIVE has something to
+     * follow up on. Tracked separately so a call-waiting scenario (A connects and ends, B then
+     * rings and is rejected) still offers A's sheet, not a sheet-less B's.
+     */
+    fun lastConnected(prev: CallUi?, primary: CallUi?): CallUi? = if (primary?.state == CallState.ACTIVE) primary else prev
 }

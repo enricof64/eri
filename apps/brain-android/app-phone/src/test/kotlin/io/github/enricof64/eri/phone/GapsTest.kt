@@ -91,4 +91,55 @@ class GapsTest {
         // no call was ever placed/received in this activity instance: nothing to show a backdrop of
         assertEquals(CallModel.AfterCallView.NOTHING, CallModel.afterCallView(callsEmpty = true, hadACall = false, lostControl = false, sheetReady = false))
     }
+
+    // Bug report 2026-11-10: a call rejected while RINGING or cancelled while DIALING never
+    // reaches ACTIVE. InCallActivity used to track only an ACTIVE primary call, so `hadACall`
+    // stayed false for the whole BUSY/REJECTED end-delay (5s, the longest — g16EndDelayByCause
+    // above) — a black screen. CallModel.lastShown fixes this by following ANY primary call;
+    // CallModel.lastConnected keeps the old ACTIVE-only behavior for the once-per-call sheet,
+    // which a call that never connected has nothing to offer.
+    private fun fold(states: List<CallUi?>): Pair<CallUi?, CallUi?> {
+        var shown: CallUi? = null
+        var connected: CallUi? = null
+        for (p in states) {
+            shown = CallModel.lastShown(shown, p)
+            connected = CallModel.lastConnected(connected, p)
+        }
+        return shown to connected
+    }
+
+    @Test fun lastShownFixesTheBlackScreenForARejectedRingingCall() {
+        val (shown, connected) = fold(listOf(call("a", CallState.RINGING), null))
+        assertEquals("a", shown?.id)
+        assertNull(connected)
+        // the actual regression: on the old ACTIVE-only tracking shown would have been null too
+        // (hadACall = false), and afterCallView would have returned NOTHING instead of BACKDROP
+        assertEquals(CallModel.AfterCallView.BACKDROP,
+            CallModel.afterCallView(callsEmpty = true, hadACall = shown != null, lostControl = false, sheetReady = false))
+    }
+
+    @Test fun lastShownFixesTheBlackScreenForACancelledDialingCall() {
+        val (shown, connected) = fold(listOf(call("a", CallState.DIALING), null))
+        assertEquals("a", shown?.id)
+        assertNull(connected)
+        assertEquals(CallModel.AfterCallView.BACKDROP,
+            CallModel.afterCallView(callsEmpty = true, hadACall = shown != null, lostControl = false, sheetReady = false))
+    }
+
+    @Test fun answeredCallStillGetsTheSheetNoRegression() {
+        val (shown, connected) = fold(listOf(call("a", CallState.ACTIVE), null))
+        assertEquals("a", shown?.id)
+        assertEquals("a", connected?.id)
+        assertEquals(CallModel.AfterCallView.BACKDROP_WITH_SHEET,
+            CallModel.afterCallView(callsEmpty = true, hadACall = shown != null, lostControl = false, sheetReady = connected != null))
+    }
+
+    // Call waiting: A connects, B rings in and becomes primary, A is ended, then B is rejected.
+    // lastShown follows the screen (ends on B); lastConnected must stay on A — the call that
+    // actually happened — so its sheet is the one offered, not a sheet-less B's.
+    @Test fun lastConnectedSurvivesAPrimarySwapToAnUnconnectedCall() {
+        val (shown, connected) = fold(listOf(call("a", CallState.ACTIVE), call("b", CallState.RINGING), null))
+        assertEquals("b", shown?.id)
+        assertEquals("a", connected?.id)
+    }
 }

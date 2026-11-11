@@ -29,6 +29,7 @@ import io.github.enricof64.eri.phone.domain.CallChannel
 import io.github.enricof64.eri.phone.domain.CallModel
 import io.github.enricof64.eri.phone.domain.CallPhase
 import io.github.enricof64.eri.phone.domain.CallState
+import io.github.enricof64.eri.phone.domain.CallUi
 import io.github.enricof64.eri.phone.domain.CaptureMode
 import io.github.enricof64.eri.phone.domain.RecorderAvailability
 import io.github.enricof64.eri.phone.phoneContainerOrNull
@@ -130,7 +131,8 @@ class InCallActivity : ComponentActivity() {
         val recAvail by app.recorder.availability.collectAsStateWithLifecycle()
         val ui by vm.ui.collectAsStateWithLifecycle()
         var after by remember { mutableStateOf<PlacedCall?>(null) }
-        var lastTitle by remember { mutableStateOf<PlacedCall?>(null) }
+        var lastShownCall by remember { mutableStateOf<CallUi?>(null) }
+        var lastConnectedCall by remember { mutableStateOf<CallUi?>(null) }
         val p = CallModel.primary(calls)
         var lookup by remember { mutableStateOf<CallerLookup?>(null) }
         val startFailed = stringResource(R.string.recording_failed_start)
@@ -159,8 +161,13 @@ class InCallActivity : ComponentActivity() {
             vm.brainFor(n)
             lookup = if (p.emergency || app.provider.isContact(n)) null else app.lookup(n)
         }
+        // §189.34 gap fix (bug report 2026-11-10): lastShownCall tracks ANY primary call so the
+        // backdrop has something to show even for one that never reached ACTIVE (rejected while
+        // RINGING, cancelled while DIALING) — see CallModel.lastShown. lastConnectedCall keeps the
+        // old ACTIVE-only tracking for the sheet decision below, so that is unaffected.
         LaunchedEffect(p?.id, p?.state) {
-            if (p != null && p.state == CallState.ACTIVE) lastTitle = PlacedCall(p.number, p.name, CallChannel.CELLULAR, p.connectedAtMillis)
+            lastShownCall = CallModel.lastShown(lastShownCall, p)
+            lastConnectedCall = CallModel.lastConnected(lastConnectedCall, p)
         }
         // G13: no proximity screen-off while the keypad is open (fingers near the sensor)
         val earpiece = audio.route == AudioRoute.EARPIECE && !keypadOpen && !contactOpen && CallModel.phase(p) in setOf(CallPhase.ACTIVE, CallPhase.DIALING)
@@ -177,18 +184,22 @@ class InCallActivity : ComponentActivity() {
                 if (CallsRegistry.lostControl) { finish(); return@LaunchedEffect }
                 // G16: let «Chiamata terminata» be read, by disconnect cause
                 kotlinx.coroutines.delay(CallModel.endDelayMs(endCode))
-                val l = lastTitle
-                // §189.32: once per call (the main screen will not offer it again)
+                val l = lastConnectedCall?.let { PlacedCall(it.number, it.name, CallChannel.CELLULAR, it.connectedAtMillis) }
+                // §189.32: once per call (the main screen will not offer it again) — only for a
+                // call that actually connected (lastConnectedCall), which never connected has
+                // nothing to follow up on.
                 if (l != null && !isFinishing && !app.afterCalls.handled(l.number, l.atMillis)) after = l else finish()
             }
         }
         // §189.34: the backdrop shows the instant the call ends, not only once the sheet is ready —
         // the gap used to be a black window for the whole end-delay (G16: up to 5 s, usually 2 s)
         val afterView = CallModel.afterCallView(
-            callsEmpty = calls.isEmpty(), hadACall = lastTitle != null, lostControl = CallsRegistry.lostControl, sheetReady = after != null,
+            callsEmpty = calls.isEmpty(), hadACall = lastShownCall != null, lostControl = CallsRegistry.lostControl, sheetReady = after != null,
         )
         if (afterView != CallModel.AfterCallView.ON_CALL) {
-            val l = lastTitle
+            // the sheet's own call wins the identity shown behind it (call-waiting: A connects
+            // and ends, B then rings and is rejected — the sheet is about A, not B)
+            val l = after ?: lastShownCall?.let { PlacedCall(it.number, it.name, CallChannel.CELLULAR, it.connectedAtMillis) }
             if (afterView != CallModel.AfterCallView.NOTHING && l != null) {
                 io.github.enricof64.eri.phone.ui.AfterCallBackdrop(l.name ?: l.number, l.number, lastPhoto,
                     if (l.atMillis > 0 && endedAt > l.atMillis) (endedAt - l.atMillis) / 1000 else 0)
