@@ -22,6 +22,17 @@ import java.io.File
  * [io.github.enricof64.eri.messaggi.ui.ConversationScreen]'s live recording indicator via
  * [elapsedActiveMillis]/[currentAmplitude]; [pause]/[resume] back the optional mid-recording
  * pause ("addirittura mettere in pausa" — the request's own secondary, nice-to-have ask).
+ *
+ * **[stopAndFinish] runs the file through [OggOpusRemux] before handing it back** (bug found
+ * live 2026-11-12): this recorder's native OGG/Opus muxer writes every page's granule position
+ * one packet too low and never marks the real last page as end-of-stream — confirmed against an
+ * actually-delivered, actually-broken note (see [OggOpusRemux]'s own doc for exactly how this
+ * was confirmed, and for a correction of this PR's own first, wrong theory that it was a
+ * pause/resume-specific collision). This app's own playback ([WaveformExtractor],
+ * `MediaExtractor`/`MediaCodec`-based) is lenient enough to never have noticed; WhatsApp's own
+ * decoder on the receiving end is not, and refuses the whole file. See [OggOpusRemux]'s own doc
+ * for why the fix lives there rather than in a different capture pipeline, and [pause]'s own doc
+ * for why this also closes out that function's previously-unverified risk.
  */
 class VoiceRecorder(private val context: Context, private val cacheDir: File) {
     private var recorder: MediaRecorder? = null
@@ -68,9 +79,16 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
      * e poi riascoltarlo" — WhatsApp's own mid-recording pause) using `MediaRecorder.pause()`
      * (API 24+, well within this module's `minSdk` 31) rather than stop+concatenate: the OGG/Opus
      * container muxes a paused-then-resumed recording into one continuous file on its own, so a
-     * second encoder pass is unneeded complexity if the native call behaves — and this was NOT
-     * verified against a real microphone in this round (see this PR's own description): `pause`/
-     * [resume] are guarded by the same "never crash the record button" `try/catch` as [start]/
+     * second encoder pass is unneeded complexity if the native call behaves. This was flagged as
+     * NOT verified against a real microphone when first written. The 2026-11-12 incident was
+     * first suspected to be exactly that risk landing (a pause/resume-boundary collision); the
+     * real file behind it turned out to be a plain, never-paused recording with a uniform packet
+     * stream — the actual defects [OggOpusRemux] fixes on the way out in [stopAndFinish] (every
+     * page's granule one packet low, no end-of-stream flag anywhere) are properties of how
+     * `MediaRecorder.stop()` writes any file, pause/resume or not. Every recording this class
+     * produces now goes through that fix regardless, so this function's own originally-unverified
+     * risk is covered either way — it just isn't the confirmed cause. `pause`/[resume]
+     * are guarded by the same "never crash the record button" `try/catch` as [start]/
      * [stopAndFinish], so a platform misbehaviour here surfaces as "pause silently did nothing"
      * (the caller's own toggle simply does not flip), never a crash. `false` while nothing is
      * recording, or already paused. */
@@ -121,10 +139,20 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
      * [activeTime]'s own doc), or `null` for: nothing was recording, a too-short recording (a
      * fast tap-and-release — `MIN_DURATION_MILLIS` is a usability floor, not a technical one,
      * checked against active time so pausing immediately after starting cannot be used to dodge
-     * it), or `MediaRecorder.stop()` itself throwing (documented behaviour of the platform API for
+     * it), `MediaRecorder.stop()` itself throwing (documented behaviour of the platform API for
      * a recording with essentially no data — "no crash" per spec means catching exactly this, not
-     * avoiding it by construction). The output file is deleted in every `null` case; nothing
-     * partial is ever left in [cacheDir]. */
+     * avoiding it by construction), or [OggOpusRemux.remux] (or the file I/O around it) itself
+     * throwing on the file this recorder just produced (see that object's own doc for why this
+     * round added it: a bug found live 2026-11-12 where this recorder's native OGG/Opus muxer
+     * writes every page's granule position one packet too low and never marks the real last page
+     * as end-of-stream — invisible to this app's own lenient playback path but enough for a
+     * strict reference decoder to refuse the file outright, which is what WhatsApp's own decoder
+     * on the receiving end was doing). A remux failure is treated exactly like `stop()` failing:
+     * this is this app's OWN recorder's OWN output, so a file [OggOpusRemux] cannot make sense of
+     * is not a case worth guessing at — same "wrong-but-plausible is worse than an honest
+     * failure" stance as [WaveformExtractor]'s own doc, and it means never sending the
+     * already-known-broken bytes as a fallback. The output file is deleted in every `null` case;
+     * nothing partial or broken is ever left in [cacheDir] or handed to the caller. */
     fun stopAndFinish(): Pair<File, Long>? {
         val rec = recorder ?: return null
         val file = outputFile
@@ -143,7 +171,18 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
             file?.delete()
             return null
         }
-        return file to durationMillis
+        // Both the remux itself and writing its result back are inside this one `try`: a failure
+        // writing the fixed bytes back (a full cache disk, say) must drop the file exactly like a
+        // parse failure does, never leave a half-written or still-broken file behind for the
+        // caller to pick up.
+        return try {
+            val remuxed = OggOpusRemux.remux(file.readBytes())
+            file.writeBytes(remuxed)
+            file to durationMillis
+        } catch (e: Exception) {
+            file.delete()
+            null
+        }
     }
 
     /** Discards an in-progress recording (Enrico backed out) — same "stop can throw" guard as
