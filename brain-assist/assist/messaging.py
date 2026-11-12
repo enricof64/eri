@@ -143,10 +143,11 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from . import brain, caller, llm, messaging_digest, orchestrator, pill_profiles
+from . import brain, caller, http, llm, messaging_digest, orchestrator, pill_profiles
 from .auth import Principal, require_principal, tasks_allowed
 from .errors import ApiError
 from .matrix import client as mx
@@ -185,6 +186,13 @@ def _cfg() -> Dict[str, Any]:
         "chat_assist_max_messages": int(num("MESSAGING_CHAT_ASSIST_MAX_MESSAGES", 30)),
         "chat_assist_max_chars": int(num("MESSAGING_CHAT_ASSIST_MAX_CHARS", 6_000)),
         "chat_assist_body_chars": int(num("MESSAGING_CHAT_ASSIST_BODY_CHARS", 600)),
+        # #268 follow-up: a WhatsApp number switch (`!wa set-preferred-login`)
+        # is a rare, deliberate action on the owner's phone, not something
+        # that changes minute to minute — 3 minutes keeps a reopened
+        # ambiguous room snappy without ever showing a meaningfully stale
+        # answer, and without hitting matrix-login-proxy/the bridge's own
+        # Postgres on every render of that room's header.
+        "preferred_login_cache_ttl_s": num("MESSAGING_PREFERRED_LOGIN_CACHE_TTL_S", 180),
     }
 
 
@@ -943,3 +951,76 @@ async def messaging_inbox_ask(body: InboxAskBody,
     text = (f"{INBOX_ASK_NOTE}\n\nThe user's question about their pending conversations "
             f"(\"Me\" in them is the user, the one asking): {question}\n\n{quoted}")
     return {"answer": await _ask_panel_turn(p, text)}
+
+
+# ── preferred login for an ambiguous portal (#268 follow-up) ───────────────
+#
+# #268 ("stop guessing which WA account a shared group is sending from") made
+# the app show an honest "WA FR + WA IT" instead of picking one at random for
+# a room bridged on more than one of the owner's numbers. The real fact —
+# mautrix-whatsapp's own `!wa set-preferred-login`, stored as
+# `user_portal.preferred` — is not published anywhere a Matrix client can
+# read (verified live, same commit: neither the portal's `m.bridge` state nor
+# `m.space.child` changes when it is switched, and the provisioning API has
+# no per-portal route for it). `matrix-login-proxy` is the dedicated,
+# read-only sidecar that answers it straight from the bridge's own Postgres,
+# over `eri-bus`, through a role that can only SELECT `user_portal`/`portal`
+# (never the bridge's own full-access role, never a write path). This module
+# only calls it; see `matrix-login-proxy/login_proxy/app.py` for the other
+# side.
+
+def _login_proxy_cfg() -> Dict[str, str]:
+    return {"url": (os.environ.get("MATRIX_LOGIN_PROXY_URL") or "").strip().rstrip("/"),
+           "token": (os.environ.get("MATRIX_LOGIN_PROXY_TOKEN") or "").strip()}
+
+
+async def preferred_login_for_room(room_id: str) -> Dict[str, Any]:
+    """`status`: "set" (`login_id` filled), "not_set" (bridged, nobody has run
+    `!wa set-preferred-login` yet — the common case for a freshly-ambiguous
+    room), "ambiguous" (the bridge's own invariant broke: more than one
+    `preferred=true` row), "unknown_room" (not a portal the proxy could
+    resolve), or "unknown" — the proxy is not configured, unreachable, or
+    answered something this code does not recognise. "unknown" is the ONLY
+    status the app must treat as "fall back to the honest combined label":
+    #268's whole point was to stop guessing on a known case, and a transient
+    proxy outage must not become licence to start guessing again on the
+    very case #268 fixed.
+
+    Cached per room (`preferred_login_cache_ttl_s`, default 180s) — see
+    `_cfg()`'s own comment for why a short cache is safe here."""
+    cfg = _login_proxy_cfg()
+    if not cfg["url"] or not cfg["token"]:
+        return {"status": "unknown", "login_id": None}
+    key = f"preferred-login:{room_id}"
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
+    try:
+        r = await http.client().get(f"{cfg['url']}/v1/whatsapp/preferred-login",
+                                    params={"room_id": room_id},
+                                    headers={"Authorization": f"Bearer {cfg['token']}"}, timeout=5.0)
+        r.raise_for_status()
+        body = r.json()
+        result = {"status": str(body.get("status") or "unknown"), "login_id": body.get("login_id")}
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError) as e:
+        log.warning("preferred-login proxy error=%s", type(e).__name__)
+        return {"status": "unknown", "login_id": None}
+    _cache_set(key, result, _cfg()["preferred_login_cache_ttl_s"])
+    return result
+
+
+@router.get("/preferred-login")
+async def messaging_preferred_login(room_id: str = Query(..., min_length=1, max_length=255),
+                                    p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`GET /v1/messaging/preferred-login?room_id=` — the app calls this only for a room it
+    already knows is ambiguous (bridged on more than one of the owner's accounts), to resolve
+    which one is actually sending right now instead of showing the combined label.
+
+    Owner-only, same reasoning as `/pending-replies`: there is exactly one Matrix account/bridge
+    in this install, so a secondary profile's own token must never resolve the owner's own
+    WhatsApp routing (gated with `auth.tasks_allowed`, not `Principal.ensure`/`allows` — a
+    `reader` grant is not being the primary, finding 11)."""
+    primary_uid = await caller.primary_user()
+    if not tasks_allowed(p, primary_uid):
+        raise ApiError(403, "scope.primary_only", "preferred login is primary-user only")
+    return await preferred_login_for_room(room_id)

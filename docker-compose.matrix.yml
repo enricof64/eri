@@ -1,0 +1,80 @@
+# =============================================================================
+#  Matrix login proxy — overlay of docker-compose.yml:
+#
+#      docker compose -f docker-compose.yml -f docker-compose.matrix.yml up -d
+#
+#  Optional, and only meaningful together with TWO pieces of infrastructure
+#  this file does not create:
+#    1. A separate `matrix` Docker Compose project (Synapse + mautrix-whatsapp,
+#       ERI Messaggi's own homeserver+bridge) with its own `matrix_default`
+#       network — this feature's whole reason to exist is to read ONE fact
+#       out of mautrix-whatsapp's Postgres (`user_portal.preferred`, set by
+#       `!wa set-preferred-login`) without that database ever joining a
+#       shared network (this stack's own convention: a database is never on a
+#       network another project also sits on).
+#    2. An `eri-bus` network already shared between this stack and the
+#       `matrix` project — "ERI APIs between stacks". If you do not have one,
+#       either create it (`docker network create eri-bus`, joined by both
+#       projects) or do not apply this overlay: brain-assist's #268 fix
+#       degrades safely without it (an ambiguous bridged group just keeps
+#       showing the honest combined label, e.g. "WA FR + WA IT", instead of
+#       resolving the one that is actually sending).
+#
+#    matrix-login-proxy  the ONLY service, in this whole feature, that is
+#                         allowed to touch mautrix-whatsapp's own database —
+#                         over a dedicated role with SELECT on exactly two
+#                         tables (`user_portal`, `portal`), nothing else: see
+#                         matrix-login-proxy/sql/readonly-role.sql, applied
+#                         once by hand against the `matrix` project's own
+#                         Postgres (never the bridge's own full-access role).
+#                         Internal only: no `ports:`, reachable only from
+#                         `matrix_default` (where mautrix-whatsapp's Postgres
+#                         lives) and `eri-bus` (where brain-assist calls it
+#                         from). A second, independent check on top of that
+#                         network boundary: every request needs the shared
+#                         bearer token below (MATRIX_LOGIN_PROXY_TOKEN).
+#
+#  Required in .env: MATRIX_LOGIN_PROXY_PG_DSN_FILE (a secret file holding the
+#  eri_matrix_login_ro DSN, never the bridge owner's), MATRIX_LOGIN_PROXY_TOKEN
+#  (openssl rand -hex 32, the SAME value brain-assist.env sets so it can call
+#  this service), OWNER_MXID (the one human owner mxid this install has).
+# =============================================================================
+
+services:
+
+  matrix-login-proxy:
+    image: ${SB_IMAGE_PREFIX:-ghcr.io/enricof64/eri}/matrix-login-proxy:${SB_TAG:-latest}
+    pull_policy: missing
+    build:
+      context: .
+      dockerfile: matrix-login-proxy/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    read_only: true
+    networks: [matrix_default, eri-bus]
+    environment:
+      MATRIX_LOGIN_PROXY_PG_DSN_FILE: ${MATRIX_LOGIN_PROXY_PG_DSN_FILE:?secret file with the eri_matrix_login_ro DSN}
+      MATRIX_LOGIN_PROXY_TOKEN: ${MATRIX_LOGIN_PROXY_TOKEN:?genera con openssl rand -hex 32}
+      OWNER_MXID: ${OWNER_MXID:?mxid del proprietario, es. @enrico:tuo-dominio.example}
+
+  # brain-assist (base docker-compose.yml) gains `eri-bus` and the pointer at
+  # the proxy only when this overlay is applied — a plain `docker compose
+  # -f docker-compose.yml up` (no matrix feature) never asks for an eri-bus
+  # network it would have no other reason to need. Compose merges a service's
+  # `networks:`/`environment:` across files by key (verified: this does NOT
+  # replace brain-assist's existing [default, browser] + env block, only adds
+  # to them), so this stays a 4-line addition instead of repeating the whole
+  # service.
+  brain-assist:
+    networks: [eri-bus]
+    environment:
+      MATRIX_LOGIN_PROXY_URL: http://matrix-login-proxy:8000
+      MATRIX_LOGIN_PROXY_TOKEN: ${MATRIX_LOGIN_PROXY_TOKEN:?genera con openssl rand -hex 32}
+
+networks:
+  matrix_default:
+    external: true
+  eri-bus:
+    external: true

@@ -8,7 +8,9 @@ import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.runtime.Composable
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.messaggi.domain.MessagingAccount
 import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.shared.model.PreferredLoginResult
 import io.github.enricof64.eri.ui.components.MessagingApp
 import io.github.enricof64.eri.ui.theme.BrainTheme
 
@@ -136,6 +138,41 @@ internal fun combinedAccountLabel(categories: Collection<ChatCategory>): String?
     categories.isEmpty() -> null
     categories.size == 1 -> shortChipLabel(categories.first())
     else -> categories.sortedBy { it.id }.joinToString(" + ") { shortChipLabel(it) }
+}
+
+/**
+ * #268's real fix: for a room [combinedAccountLabel] would show as e.g. "WA FR + WA IT" (more
+ * than one of [ownCategories]), resolve which ONE login `matrix-login-proxy` says
+ * mautrix-whatsapp is actually sending through right now (`GET /v1/messaging/preferred-login`'s
+ * [result]) — or `null` if that cannot be done honestly, in which case the caller falls back to
+ * [combinedAccountLabel] exactly as before. Pure and unit-testable on purpose (see
+ * [io.github.enricof64.eri.messaggi.ui.ConversationViewModel.resolvePreferredLogin]'s own doc:
+ * the ViewModel itself cannot be built in a JVM test, same reason
+ * [io.github.enricof64.eri.messaggi.data.VoiceNoteStaging] was split out).
+ *
+ * `null` whenever:
+ * - [ownCategories] has at most one entry (nothing ambiguous to resolve — the caller should not
+ *   even call this, but a defensive `null` costs nothing);
+ * - [result].status is anything other than `"set"`, or [result].loginId is null (`"not_set"` is
+ *   the common case: bridged on more than one account, nobody has run
+ *   `!wa set-preferred-login` yet; `"ambiguous"`/`"unknown_room"`/`"unknown"` all mean the same
+ *   thing here — do not pick one);
+ * - [result].loginId does not match any [MessagingAccount.loginId] this app already knows about
+ *   ([accounts] — a bridge login this client has not discovered a space for yet), or that
+ *   account's [MessagingAccount.categoryId] is not actually one of [ownCategories]' own ids (the
+ *   bridge and this client's own view of the room would then disagree — never trust that over
+ *   showing both).
+ */
+internal fun resolvePreferredLoginLabel(
+    ownCategories: Collection<ChatCategory>,
+    accounts: Collection<MessagingAccount>,
+    result: PreferredLoginResult,
+): String? {
+    if (ownCategories.size <= 1) return null
+    val loginId = result.loginId.takeIf { result.status == "set" } ?: return null
+    val categoryId = accounts.firstOrNull { it.loginId == loginId }?.categoryId ?: return null
+    val category = ownCategories.firstOrNull { it.id == categoryId } ?: return null
+    return shortChipLabel(category)
 }
 
 /** Total unread count across [rooms] — "Tutte"'s own badge on both [AccountFilterChipsRow]

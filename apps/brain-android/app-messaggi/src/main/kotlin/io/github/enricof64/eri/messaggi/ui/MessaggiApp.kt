@@ -762,7 +762,15 @@ private fun ConversationHost(
     // documents.
     val ownCategories = remember(room, categories) { room.categories.filter { it.source == room.source } }
     val headerBadge = messagingAppFor(room.source, messagingAppIndexFor(room, categories))
-    val roomChannelLabel = combinedAccountLabel(ownCategories) ?: room.displayName
+    // #268 follow-up: when the room IS ambiguous (more than one entry in [ownCategories]), ask
+    // matrix-login-proxy (via brain-assist) which login is actually sending right now, instead
+    // of settling for the combined label — see ConversationViewModel.resolvePreferredLogin's own
+    // doc for the full fallback contract (not configured/unreachable/not set/ambiguous-at-the-
+    // bridge all collapse to the SAME `null`, which falls back below exactly like
+    // [combinedAccountLabel]'s own `null` already does onto [ChatRoom.displayName]).
+    LaunchedEffect(room.roomId, ownCategories) { vm.resolvePreferredLogin(ownCategories) }
+    val preferredLoginLabel by vm.preferredLoginLabel.collectAsStateWithLifecycle()
+    val roomChannelLabel = preferredLoginLabel ?: combinedAccountLabel(ownCategories) ?: room.displayName
     val headerSubtitle = room.contactPhoneCandidate?.let { "$roomChannelLabel · $it" } ?: roomChannelLabel
     // Restyle stage 3 composer "INVIA CON" row: the ONE real alternative an already-open room can
     // offer (see ConversationScreen's own doc on [nativeSmsChannel]) — only on an SMS/RCS room

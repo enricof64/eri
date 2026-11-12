@@ -3,13 +3,16 @@ package io.github.enricof64.eri.messaggi
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.messaggi.domain.MessagingAccount
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.ui.channelUnreadCount
 import io.github.enricof64.eri.messaggi.ui.combinedAccountLabel
 import io.github.enricof64.eri.messaggi.ui.messagingAppIndexFor
+import io.github.enricof64.eri.messaggi.ui.resolvePreferredLoginLabel
 import io.github.enricof64.eri.messaggi.ui.shortChipLabel
 import io.github.enricof64.eri.messaggi.ui.totalUnreadCount
 import io.github.enricof64.eri.messaggi.ui.unreadCountFor
+import io.github.enricof64.eri.shared.model.PreferredLoginResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -103,6 +106,71 @@ class MessagingAppPresentationTest {
     @Test fun combinedAccountLabelIsNullWithNoCategoryAtAll() {
         // Caller then falls back to ChatRoom.displayName — see the function's own doc.
         assertEquals(null, combinedAccountLabel(emptySet()))
+    }
+
+    // [resolvePreferredLoginLabel] — #268's real fix: resolve ONE login for an ambiguous room
+    // instead of settling for [combinedAccountLabel]'s honest-but-combined "WA FR + WA IT".
+
+    private val waFirstAccount = MessagingAccount("wa-first", "WA FR", RoomSource.WHATSAPP, "33600000001@s.whatsapp.net", "!mgmt1:example.org")
+    private val waSecondAccount = MessagingAccount("wa-second", "WA IT", RoomSource.WHATSAPP, "39300000002@s.whatsapp.net", "!mgmt2:example.org")
+    private val accounts = listOf(waFirstAccount, waSecondAccount)
+
+    @Test fun resolvesToTheSetLogin() {
+        val result = PreferredLoginResult(status = "set", loginId = waFirstAccount.loginId)
+        assertEquals("WA FR", resolvePreferredLoginLabel(listOf(waFirst, waSecond), accounts, result))
+    }
+
+    @Test fun resolvesToTheOtherSetLogin() {
+        val result = PreferredLoginResult(status = "set", loginId = waSecondAccount.loginId)
+        assertEquals("WA IT", resolvePreferredLoginLabel(listOf(waFirst, waSecond), accounts, result))
+    }
+
+    @Test fun notAmbiguousIsNullEvenWhenTheProxySaysSet() {
+        // Nothing to resolve for an ordinary single-account room — a defensive null, not a crash,
+        // even if the caller mistakenly asked anyway.
+        val result = PreferredLoginResult(status = "set", loginId = waFirstAccount.loginId)
+        assertEquals(null, resolvePreferredLoginLabel(listOf(waFirst), accounts, result))
+    }
+
+    @Test fun notSetIsNull() {
+        // The common case for a freshly-ambiguous room: nobody has run `!wa set-preferred-login`
+        // yet. Caller falls back to combinedAccountLabel, never guesses.
+        val result = PreferredLoginResult(status = "not_set", loginId = null)
+        assertEquals(null, resolvePreferredLoginLabel(listOf(waFirst, waSecond), accounts, result))
+    }
+
+    @Test fun ambiguousAtTheBridgeIsNull() {
+        val result = PreferredLoginResult(status = "ambiguous", loginId = null)
+        assertEquals(null, resolvePreferredLoginLabel(listOf(waFirst, waSecond), accounts, result))
+    }
+
+    @Test fun unknownRoomIsNull() {
+        val result = PreferredLoginResult(status = "unknown_room", loginId = null)
+        assertEquals(null, resolvePreferredLoginLabel(listOf(waFirst, waSecond), accounts, result))
+    }
+
+    @Test fun proxyUnreachableOrMisconfiguredIsNull() {
+        // The server itself answers "unknown" (never an error status) on any proxy outage/
+        // misconfiguration — see PreferredLoginResult's own doc.
+        val result = PreferredLoginResult(status = "unknown", loginId = null)
+        assertEquals(null, resolvePreferredLoginLabel(listOf(waFirst, waSecond), accounts, result))
+    }
+
+    @Test fun unmappableLoginIdIsNullNeverAssertsAGuess() {
+        // A login id the bridge returned that this client has not discovered a space/account for
+        // yet — never half-guess by falling back to one of the known accounts regardless.
+        val result = PreferredLoginResult(status = "set", loginId = "99900000003@s.whatsapp.net")
+        assertEquals(null, resolvePreferredLoginLabel(listOf(waFirst, waSecond), accounts, result))
+    }
+
+    @Test fun matchedAccountNotAmongTheRoomsOwnCategoriesIsNull() {
+        // The bridge says a login is preferred, and this client DOES know that login — but for a
+        // category that is not actually one of this room's own (`ownCategories`): the bridge and
+        // this client's view of the room would then disagree. Never trust that over the honest
+        // combined label.
+        val thirdAccount = MessagingAccount("wa-third", "WA ??", RoomSource.WHATSAPP, "49100000004@s.whatsapp.net", "!mgmt3:example.org")
+        val result = PreferredLoginResult(status = "set", loginId = thirdAccount.loginId)
+        assertEquals(null, resolvePreferredLoginLabel(listOf(waFirst, waSecond), accounts + thirdAccount, result))
     }
 
     // [channelUnreadCount] — the "Canali" filter chip's own unread badge (feature request).

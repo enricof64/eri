@@ -18,5 +18,6 @@
   {"name": "chef-agent",        "percorsi": ["chef-agent/Dockerfile", "chef-agent/requirements.lock", "chef-agent/chef_agent"]},
   {"name": "noop-bridge",       "percorsi": ["noop-bridge/Dockerfile", "noop-bridge/requirements.lock", "noop-bridge/noop_bridge"]},
   {"name": "finance-agent",     "percorsi": ["finance-agent/Dockerfile", "finance-agent/requirements.lock", "finance-agent/finance_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]},
-  {"name": "health-agent",      "percorsi": ["health-agent/Dockerfile", "health-agent/requirements.lock", "health-agent/health_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]}
+  {"name": "health-agent",      "percorsi": ["health-agent/Dockerfile", "health-agent/requirements.lock", "health-agent/health_agent", "packages/brain_core/__init__.py", "packages/brain_core/broker.py"]},
+  {"name": "matrix-login-proxy", "percorsi": ["matrix-login-proxy/Dockerfile", "matrix-login-proxy/requirements.lock", "matrix-login-proxy/login_proxy"]}
 ]

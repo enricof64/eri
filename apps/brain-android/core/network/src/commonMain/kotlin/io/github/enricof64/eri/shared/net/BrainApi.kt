@@ -27,6 +27,7 @@ import io.github.enricof64.eri.shared.model.MemoryCreate
 import io.github.enricof64.eri.shared.model.MessageSummaryRequest
 import io.github.enricof64.eri.shared.model.MessageSummaryResponse
 import io.github.enricof64.eri.shared.model.PendingReply
+import io.github.enricof64.eri.shared.model.PreferredLoginResult
 import io.github.enricof64.eri.shared.model.TaskCreate
 import io.github.enricof64.eri.shared.model.TaskUpdate
 import io.github.enricof64.eri.shared.model.Today
@@ -325,6 +326,21 @@ class BrainApi(
      */
     suspend fun inboxAsk(question: String): String =
         postJson("/v1/messaging/inbox-ask", InboxAskRequest(question), InboxAskRequest.serializer(), InboxAskResponse.serializer()).answer
+
+    /**
+     * #268 follow-up: `GET /v1/messaging/preferred-login?room_id=`. Only ever called for a room
+     * already known to be bridged on more than one of the owner's own accounts
+     * ([combinedAccountLabel]'s doc in app-messaggi) — resolves which one mautrix-whatsapp is
+     * actually sending through right now, instead of showing both. [roomId] goes through
+     * [HttpRequestBuilder.parameter] (same reasoning as [transcribeMessage]'s own `event_id`: a
+     * real Matrix room id contains `!`/`:`, which that encodes correctly and a hand-built path
+     * would not). 403 `scope.primary_only` (single Matrix account, primary-user-only — same as
+     * [pendingReplies]) surfaces as a [BrainApiException]; the caller (app-messaggi) treats THAT,
+     * any other thrown exception, AND every [PreferredLoginResult.status] other than `"set"` the
+     * same way: fall back to the honest combined label, never assert one.
+     */
+    suspend fun preferredLogin(roomId: String): PreferredLoginResult =
+        getJson("/v1/messaging/preferred-login", PreferredLoginResult.serializer()) { parameter("room_id", roomId) }
 
     // ── meccanica ───────────────────────────────────────────────────────────
 

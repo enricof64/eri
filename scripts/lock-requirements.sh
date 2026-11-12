@@ -37,6 +37,7 @@ TARGETS=(
   "chef-agent/requirements.lock          3.14.8  gnu  chef-agent/requirements.txt"
   "finance-agent/requirements.lock       3.14.8  gnu  finance-agent/requirements.txt"
   "health-agent/requirements.lock        3.14.8  gnu  health-agent/requirements.txt"
+  "matrix-login-proxy/requirements.lock  3.14.8  gnu  matrix-login-proxy/requirements.txt"
   "code-runner/requirements.lock         3.14.8  gnu  code-runner/requirements.txt"
   "brain-assist/requirements.lock        3.14.8  gnu  brain-assist/requirements.txt"
   "browser-agent/requirements.lock       3.14.8  gnu  browser-agent/requirements.txt"

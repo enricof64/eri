@@ -153,6 +153,15 @@ case "$SVC" in
     imports docker_proxy.server
     import_ -- docker_proxy.server
     ;;
+  matrix-login-proxy)
+    # No env needed to start: MATRIX_LOGIN_PROXY_PG_DSN_FILE/_TOKEN/OWNER_MXID
+    # are only read per-request (app.py's own `_check_auth`/`_source`), same
+    # "import-time never touches config it doesn't have yet" shape as the
+    # other FastAPI services above. The Dockerfile's own HEALTHCHECK hits
+    # GET /health, which needs none of them either.
+    imports login_proxy.app
+    start
+    ;;
   noop-bridge)
     # `python -m noop_bridge` starts the polling loop: check, don't run it.
     imports noop_bridge noop_bridge.__main__

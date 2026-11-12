@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.data.NativeSmsSender
+import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.PendingSms
@@ -233,6 +234,46 @@ class ConversationViewModel(
     fun markReadNow() {
         app.engine.markRead(roomId)
         MessaggiNotifier.cancelFor(app.appContext, roomId)
+    }
+
+    // ── preferred login for an ambiguous portal (#268 follow-up) ────────────
+
+    private val _preferredLoginLabel = MutableStateFlow<String?>(null)
+
+    /** The resolved label of the ONE WhatsApp login actually sending in this room right now
+     * (e.g. `"WA FR"`) — non-null only while [resolvePreferredLogin] was last called with more
+     * than one own-source category AND `matrix-login-proxy` answered `"set"` for a login this
+     * app can map back to one of them. `null` in every other case: not ambiguous, the proxy not
+     * configured/unreachable, nobody has run `!wa set-preferred-login` yet (`"not_set"`), the
+     * bridge's own invariant broken (`"ambiguous"`), or a `login_id` this app has no
+     * [io.github.enricof64.eri.messaggi.domain.MessagingAccount] for. [MessaggiApp]'s own
+     * `roomChannelLabel` falls back to [combinedAccountLabel] on `null` exactly the way that
+     * function already falls back to [io.github.enricof64.eri.messaggi.domain.ChatRoom.displayName]
+     * on ITS `null` — one fallback chain, never a second guess. */
+    val preferredLoginLabel: StateFlow<String?> = _preferredLoginLabel.asStateFlow()
+
+    /** Called by [MessaggiApp] whenever this room's own-source categories are (re)computed. The
+     * matching/mapping logic itself is [resolvePreferredLoginLabel] (pure, unit-tested) — this is
+     * only the network call + the "never half-guess" error handling around it: a no-op, clearing
+     * any stale label, whenever [ownCategories] is not genuinely ambiguous (the overwhelming
+     * majority of rooms, so this never fires a network call for an ordinary 1:1 or single-account
+     * group); and [BrainApiException] (e.g. a non-primary profile's token getting 403
+     * `scope.primary_only`) or any other exception (most commonly the proxy being unreachable)
+     * both land on the same `null` [resolvePreferredLoginLabel] itself returns for every
+     * non-`"set"` status — one fallback path, not two. */
+    fun resolvePreferredLogin(ownCategories: Collection<ChatCategory>) {
+        if (ownCategories.size <= 1) {
+            _preferredLoginLabel.value = null
+            return
+        }
+        viewModelScope.launch {
+            _preferredLoginLabel.value = try {
+                val result = app.repository.api().preferredLogin(roomId)
+                resolvePreferredLoginLabel(ownCategories, app.engine.accounts.value, result)
+            } catch (e: Exception) {
+                null
+            }
+        }
     }
 
     private val _stagedAttachment = MutableStateFlow<StagedAttachment?>(null)

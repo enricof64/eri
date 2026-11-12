@@ -91,3 +91,26 @@ data class InboxAskRequest(val question: String)
 
 @Serializable
 data class InboxAskResponse(val answer: String = "")
+
+// ── preferred login for an ambiguous bridged portal (#268 follow-up) ───────
+// `GET /v1/messaging/preferred-login?room_id=` — called ONLY for a room already known to be
+// ambiguous (more than one of the owner's own accounts bridged into it, e.g. the real "Amore"
+// group — see `combinedAccountLabel`'s own doc in app-messaggi for the #268 fix this resolves
+// the honest way, instead of guessing). `brain-assist/assist/messaging.py`'s own doc explains
+// where the fact comes from (`matrix-login-proxy`, a dedicated read-only sidecar over
+// mautrix-whatsapp's own Postgres) and why it was never readable from this client before.
+
+/** `GET /v1/messaging/preferred-login` response. [status]: `"set"` ([loginId] filled — the one
+ * login actually sending right now), `"not_set"` (bridged on more than one account, nobody has
+ * run `!wa set-preferred-login` yet — the common case for a freshly-ambiguous room), `"ambiguous"`
+ * (the bridge's own invariant broke) or `"unknown_room"`. `"unknown"` is what the server itself
+ * returns, with a 200, on any proxy misconfiguration/outage — never an error status — but is also
+ * the default here so an unrecognised future value decodes instead of throwing (every field
+ * defaulted, same convention as [PendingReply]). Every status OTHER than `"set"` means "do not
+ * pick one": the caller falls back to the honest combined label exactly as it does on a network
+ * error or a thrown [io.github.enricof64.eri.shared.net.BrainApiException]. */
+@Serializable
+data class PreferredLoginResult(
+    val status: String = "unknown",
+    @SerialName("login_id") val loginId: String? = null,
+)

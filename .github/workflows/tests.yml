@@ -158,6 +158,16 @@ jobs:
         working-directory: finance-agent
         run: python -m pytest tests -q -ra --tb=short
 
+      # matrix-login-proxy: read-only preferred-login lookup over mautrix-
+      # whatsapp's own Postgres (#268 follow-up). Same shape as finance-agent
+      # above: psycopg a fake module, no network, no database — the real
+      # readonly-role.sql was verified once by hand against a throwaway
+      # Postgres loaded with the bridge's schema (sql/readonly-role.sql's own
+      # header), not re-run here.
+      - name: Test di matrix-login-proxy
+        working-directory: matrix-login-proxy
+        run: python -m pytest tests -q -ra --tb=short
+
       # health-agent (ERI Health): wearables, labs, medicines, knowledge, triage.
       # Open Wearables and openFDA are fakes behind httpx.MockTransport, NOOP a
       # temporary SQLite, the master key a temporary file: no network, no real data.
@@ -214,6 +224,7 @@ jobs:
             echo "| Test di browser-agent | \`cd browser-agent && python -m pytest tests -q\` |"
             echo "| Test di chef-agent | \`cd chef-agent && python -m pytest tests -q\` |"
             echo "| Test di finance-agent | \`cd finance-agent && python -m pytest tests -q\` |"
+            echo "| Test di matrix-login-proxy | \`cd matrix-login-proxy && python -m pytest tests -q\` |"
             echo "| Test di health-agent | \`cd health-agent && python -m pytest tests -q\` |"
             echo "| Test di agentmemory-gateway | \`cd agentmemory-gateway && python -m pytest tests -q\` |"
             echo "| Test di noop-bridge | \`cd noop-bridge && python -m pytest tests -q\` |"

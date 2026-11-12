@@ -1,0 +1,4 @@
+fastapi>=0.111,<1
+uvicorn[standard]>=0.30,<1
+# mautrix-whatsapp's own Postgres (user_portal, portal), read-only role: login_proxy/pgsource.py
+psycopg[binary]>=3.2,<4

@@ -1216,3 +1216,99 @@ def test_inbox_ask_end_to_end_records_nothing_and_leaves_no_session(client, fake
     assert after_conv == before_conv
     assert after_runs == before_runs
     assert orchestrator.SESSIONS == {}
+
+
+# ── GET /v1/messaging/preferred-login (#268 follow-up) ──────────────────────
+# matrix-login-proxy is a separate service: faked the same way every other
+# internal HTTP call in this file is (fake.routes), never a real process.
+
+def _configure_login_proxy(monkeypatch, url="http://matrix-login-proxy"):
+    monkeypatch.setenv("MATRIX_LOGIN_PROXY_URL", url)
+    monkeypatch.setenv("MATRIX_LOGIN_PROXY_TOKEN", "proxy-secret")
+
+
+def test_preferred_login_requires_auth(client):
+    r = client.get("/v1/messaging/preferred-login", params={"room_id": ROOM})
+    assert r.status_code == 401
+
+
+def test_preferred_login_rejects_a_non_primary_profile(client, fake, monkeypatch):
+    _configure_login_proxy(monkeypatch)
+    r = client.get("/v1/messaging/preferred-login", params={"room_id": ROOM},
+                   headers=_tok(fake, uid="cleo", allowed=["cleo", "family"]))
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "scope.primary_only"
+
+
+def test_preferred_login_not_configured_is_unknown_not_an_error(client, fake, monkeypatch):
+    """No MATRIX_LOGIN_PROXY_URL/_TOKEN set: the app must still get a 200 it can act on
+    (fall back to the honest combined label), never a 500/503 that looks like a bug."""
+    monkeypatch.delenv("MATRIX_LOGIN_PROXY_URL", raising=False)
+    monkeypatch.delenv("MATRIX_LOGIN_PROXY_TOKEN", raising=False)
+    r = client.get("/v1/messaging/preferred-login", params={"room_id": ROOM}, headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == {"status": "unknown", "login_id": None}
+
+
+def test_preferred_login_set(client, fake, monkeypatch):
+    _configure_login_proxy(monkeypatch)
+    fake.routes["GET matrix-login-proxy/v1/whatsapp/preferred-login"] = \
+        lambda r: httpx.Response(200, json={"room_id": ROOM, "status": "set", "login_id": "wa-fr"})
+    r = client.get("/v1/messaging/preferred-login", params={"room_id": ROOM}, headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == {"status": "set", "login_id": "wa-fr"}
+
+
+def test_preferred_login_sends_the_bearer_token_and_room_id(client, fake, monkeypatch):
+    _configure_login_proxy(monkeypatch)
+    seen = {}
+
+    def handler(r):
+        seen["auth"] = r.headers.get("authorization")
+        seen["room_id"] = dict(r.url.params).get("room_id")
+        return httpx.Response(200, json={"status": "not_set", "login_id": None})
+    fake.routes["GET matrix-login-proxy/v1/whatsapp/preferred-login"] = handler
+    client.get("/v1/messaging/preferred-login", params={"room_id": ROOM}, headers=_tok(fake))
+    assert seen == {"auth": "Bearer proxy-secret", "room_id": ROOM}
+
+
+def test_preferred_login_proxy_timeout_falls_back_to_unknown(client, fake, monkeypatch):
+    """The ONE status the app must treat as "I cannot tell you": a transient outage of the
+    proxy must never look like `not_set`/`ambiguous` and must never crash the request — #268's
+    point was to stop guessing, and a sidecar hiccup is not licence to start again."""
+    _configure_login_proxy(monkeypatch)
+
+    def handler(r):
+        raise httpx.ConnectTimeout("boom")
+    fake.routes["GET matrix-login-proxy/v1/whatsapp/preferred-login"] = handler
+    r = client.get("/v1/messaging/preferred-login", params={"room_id": ROOM}, headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == {"status": "unknown", "login_id": None}
+
+
+def test_preferred_login_proxy_5xx_falls_back_to_unknown(client, fake, monkeypatch):
+    _configure_login_proxy(monkeypatch)
+    fake.routes["GET matrix-login-proxy/v1/whatsapp/preferred-login"] = lambda r: httpx.Response(502)
+    r = client.get("/v1/messaging/preferred-login", params={"room_id": ROOM}, headers=_tok(fake))
+    assert r.status_code == 200
+    assert r.json() == {"status": "unknown", "login_id": None}
+
+
+def test_preferred_login_second_call_within_ttl_hits_the_cache(client, fake, monkeypatch):
+    _configure_login_proxy(monkeypatch)
+    calls = []
+
+    def handler(r):
+        calls.append(1)
+        return httpx.Response(200, json={"status": "set", "login_id": "wa-it"})
+    fake.routes["GET matrix-login-proxy/v1/whatsapp/preferred-login"] = handler
+    r1 = client.get("/v1/messaging/preferred-login", params={"room_id": ROOM}, headers=_tok(fake))
+    r2 = client.get("/v1/messaging/preferred-login", params={"room_id": ROOM}, headers=_tok(fake))
+    assert r1.json() == r2.json() == {"status": "set", "login_id": "wa-it"}
+    assert len(calls) == 1
+
+
+def test_preferred_login_room_id_is_required(client, fake, monkeypatch):
+    _configure_login_proxy(monkeypatch)
+    r = client.get("/v1/messaging/preferred-login", headers=_tok(fake))
+    assert r.status_code == 422
