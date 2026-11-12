@@ -1776,6 +1776,24 @@ async def request_host_access(p: Principal, r: Dict[str, Any], reason: str) -> D
     return {"status": "approval_pending", "approval_id": res["row"]["id"]}
 
 
+async def request_direct_exec(p: Principal, r: Dict[str, Any], command: str) -> Dict[str, Any]:
+    """`!<command>` (SPEC §27.10): the owner's own freshly-typed `!` is itself
+    the approval, so this calls the runner's `direct_exec` straight away —
+    no `approvals.create_custom`, no phone, unlike `request_host_access`
+    right above (which is the normal host_exec flow this one is explicitly
+    NOT). The route below already proved `p` is the account owner, in their
+    own personal space (`require_owner`, not `require_code`); this function
+    re-asserts both facts one more time rather than trust the route forever
+    keeps doing so, because the cost of checking twice is nothing next to
+    what skipping it would be.
+    """
+    if r.get("space_id"):
+        raise ApiError(403, "code.direct_exec_space", "the ! bypass is never available in a work space")
+    if getattr(p, "space", None) is not None:
+        raise ApiError(403, "code.direct_exec_space", "the ! bypass is never available in a work space")
+    return await runner("POST", f"/sessions/{r['id']}/direct-exec", {"command": command, "by": p.user_id})
+
+
 # ── PR status and merge ────────────────────────────────────────────────────
 
 REMEMBER: Dict[str, bool] = {}             # approval id -> remember this decision for the session

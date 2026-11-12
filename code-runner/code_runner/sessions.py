@@ -4374,6 +4374,74 @@ class Manager:
         re-checks it against that mode's ask list (`hostd.handle`)."""
         return f"{'fullauto' if mode == 'full_auto' else 'semiauto'}:{uuid.uuid4().hex[:16]}"
 
+    # ── `!<command>`: the owner's own keystroke skips the phone wait (SPEC §27.10) ──
+    async def direct_exec(self, sid: str, command: str, by: str) -> Dict[str, Any]:
+        """`!<command>`, typed by the OWNER themselves in their own composer
+        (CLI or app/web): the keystroke itself is the authorization, so this
+        skips the ONE thing `_host`'s `op == "exec"` branch normally waits
+        for — `_ask_owner`'s phone-approval future. Nothing else changes:
+        - same capability gate as every other host action (`host_allowed`):
+          a session with the server tools off refuses this exactly as it
+          refuses `host_exec` (no new capability is created by `!`);
+        - same hard refusals (`hostops.forbidden_reason`: ERI Code's own
+          services, `/boot`, protected containers — these are not approval,
+          they are sandboxing, and `!` is not a way around them);
+        - same execution path (`_host_call`, so the same `code-hostd` broker,
+          the same real host namespaces) and the same audit shape
+          (`_auto_approved`'s `approval_resolved`/`step` events), with a
+          `note` that names this specific trigger so an audit reader can
+          always tell a `!` run apart from a read-only auto-approval or a
+          real phone tap.
+
+        Never reachable from the agent's own tool-call loop: there is no
+        tool-call argument, policy verdict or mode setting that routes here
+        — only this method, called only by the two API layers below, which
+        is exactly why those two must independently re-prove `by` is this
+        session's owner before calling it (SPEC §27.10's own trust
+        boundary; this method re-checks the session-level facts it CAN see
+        — owner match, no work space, host tools on — but it has no
+        Principal of its own, so it cannot by itself tell an owner from a
+        work-space member: that is the caller's job, done twice, once in
+        brain-assist with the real Principal and once here against the
+        session's own `owner` field, never trusting the first check alone)."""
+        sess = self.get(sid)
+        if (getattr(sess, "meta", None) or {}).get("space_id"):
+            # Belt and suspenders: brain-assist's `require_owner` already
+            # refuses every work-space Principal before this is ever called,
+            # but a session is cheap to check again and the owner was
+            # explicit (2026-11-12): never in a shared/work-space session,
+            # full stop, not even for whoever is currently driving it.
+            raise ModeError("code.direct_exec_space",
+                            "the ! bypass is never available in a work space", 403)
+        if str(by or "").strip().lower() != str(sess.owner or "").strip().lower():
+            raise ModeError("code.direct_exec_owner",
+                            "the ! bypass is only for this session's own owner", 403)
+        if not self.host_allowed(sess):
+            why = self.host_request_problem(sess)
+            raise ModeError("code.direct_exec_host_off",
+                            f"server tools are off in this session{f': {why}' if why else ''}; turn "
+                            "them on first (enable_host_tools) — ! does not grant a new capability", 403)
+        command = str(command or "")
+        why = hostops.forbidden_reason(command)
+        if why:
+            raise ModeError("code.direct_exec_forbidden", why, 403)
+        meta = {"session": str(getattr(sess, "id", "") or ""), "project": self.project_of(sess)}
+        # A bare request id, like a real phone approval (`_ask_owner`'s `rid`) and
+        # unlike the `auto:`/`semiauto:`/`fullauto:` prefixes: those exist so
+        # code-hostd can re-check a classification the RUNNER made on its own
+        # behalf (SPEC §27.7); here a human already authorized this exact
+        # command by typing it, the same thing a phone tap certifies, so the
+        # broker should trust it exactly as it trusts a phone approval — no
+        # more, no less — and not re-run a classifier that has nothing to add.
+        rid = uuid.uuid4().hex
+        summary = summarize_args("host_exec", {"command": command})
+        out = await self._host_call("execute", {"op": "exec", "command": command}, {**meta, "approval": rid})
+        await self._auto_approved(sess, "host_exec", summary,
+                                  "owner direct (!): the approval wait was skipped by the owner's "
+                                  "own keystroke, not by a read-only classification",
+                                  note="owner_direct")
+        return out
+
     # ── review / end ────────────────────────────────────────────────────────
     async def run_check(self, sess: Session) -> Dict[str, Any]:
         if not sess.check:

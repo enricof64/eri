@@ -26,6 +26,9 @@ personal space; in a work space by space role, on the projects' primary repos
     POST   /v1/code/sessions/{id}/check          run the session's check command (422 code.check_none)
     POST   /v1/code/sessions/{id}/approvals/{request_id}  {decision, nonce, remember?} (same rules as §15)
     POST   /v1/code/sessions/{id}/host-access    {enable, reason?} server access for this session; revoke needs no approval
+    POST   /v1/code/sessions/{id}/direct-exec    {command} `!<command>` (SPEC §27.10): host_exec's own path, minus the
+                                                  phone-approval wait — the account owner's personal space ONLY,
+                                                  never a work space, never anyone else's token (`require_owner`)
     POST   /v1/code/sessions/{id}/net-access     {enable: false} «Revoca internet» (SPEC §138.2; on = the approval card)
     GET    /v1/code/sessions/{id}/pr             fetch and cache PR status
     POST   /v1/code/sessions/{id}/merge          {method?: squash|merge|rebase} request merge approval
@@ -722,6 +725,48 @@ async def host_access(sid: str, req: HostAccessIn, p: Principal = Depends(requir
         if e.code == "host.approval":
             raise ApiError(403, "code.host_approval", e.message)
         raise
+
+
+class DirectExecIn(BaseModel):
+    command: str = Field(min_length=1, max_length=20000)
+
+
+@router.post("/v1/code/sessions/{sid}/direct-exec")
+async def direct_exec(sid: str, req: DirectExecIn, p: Principal = Depends(require_principal)):
+    """`!<command>` (SPEC §27.10): runs on the server exactly like host_exec,
+    except the owner's own freshly-typed `!` keystroke IS the approval, so
+    the phone-approval wait is skipped — nothing else is (same host_allowed
+    gate, same hard refusals, same code-hostd broker, same audit trail).
+
+    `require_owner`, not `require_code`, is deliberate: `require_code` also
+    admits a work-space member (an owner/admin of the SPACE, or anyone with
+    the `code` flag) through its other branch, and the owner's instruction
+    (2026-11-12) was explicit — the ! bypass is the account owner's alone,
+    personal space only, never a space session, never a space member even
+    when they are driving the session or are its admin. `owned` then proves
+    this exact session really belongs to `p` (not merely that `p` is SOME
+    owner somewhere); the session-level `space_id` guard in
+    `svc.request_direct_exec` double-checks the same fact one layer down,
+    and code-runner's own `direct_exec` checks it again against its own
+    `Session.owner` — three independent checks of the one fact that must
+    never be wrong, because each layer only trusts what IT can verify, never
+    what the layer before it says it already verified."""
+    if getattr(p, "space", None) is not None:
+        # Explicit on purpose, ahead of `require_owner`: a space principal's
+        # `user_id` is the space's own scope id (`spaces.space_principal`),
+        # a different namespace from `CODE_OWNERS`'s real people, so
+        # `require_owner` already refuses it — this just says so without
+        # depending on that namespace never colliding.
+        raise ApiError(403, "code.direct_exec_space", "the ! bypass is never available in a work space")
+    svc.require_owner(p)
+    r = svc.owned(sid, p)
+    if r.get("space_id"):
+        raise ApiError(403, "code.direct_exec_space", "the ! bypass is never available in a work space")
+    if r["status"] in svc.CLOSED or r["status"] in ("pending_approval", "error"):
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    out = await svc.request_direct_exec(p, r, req.command)
+    svc.history_add(r.get("conversation_id"), "user", f"!{req.command}", {"direct_exec": True})
+    return out
 
 
 @router.get("/v1/code/sessions/{sid}/diff")

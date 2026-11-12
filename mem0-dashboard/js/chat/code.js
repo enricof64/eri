@@ -434,6 +434,12 @@ export const ERROR_KEYS = {
   'code.project_not_found': 'tab.chat.code.err.project_not_found',
   'code.permission_gone': 'tab.chat.code.err.permission_gone',
   'space.member_gone': 'tab.chat.code.err.member_gone',
+  // `!<command>` owner-direct exec (SPEC §27.10). `code.direct_exec_forbidden`
+  // is deliberately NOT mapped here: its message is the specific reason
+  // (hostops.forbidden_reason), more useful shown as-is than generalised.
+  'code.direct_exec_space': 'tab.chat.code.err.direct_exec_space',
+  'code.direct_exec_owner': 'tab.chat.code.err.direct_exec_owner',
+  'code.direct_exec_host_off': 'tab.chat.code.err.direct_exec_host_off',
 };
 
 /** The translation key of a code, or null (unknown codes: show the server's message). */
@@ -941,6 +947,41 @@ export function bannerFacts(session, t, live) {
     fullAccess: !!s.full_access,
     hostTools: !!s.host_tools,
   };
+}
+
+// ── `!<command>`: owner-direct exec from the composer (SPEC §27.10) ────────
+// Identical in spirit to Claude Code's own `!` convention. Recognised ONLY
+// where the composer hands over the literal text the person just typed
+// (code-ui.js's `send()`, the single internal choke point both the Code
+// page's own composer and the unified chat's `.chat-input` funnel into) —
+// never against a quoted/forwarded message, the model's own output, or
+// anything replayed from history. The server (brain-assist, then
+// code-runner) re-proves ownership on its own; this is only the client's
+// half: whether to even try, and a fast, friendly refusal when not.
+
+/**
+ * The command of a `!<command>` composer message, or null for anything
+ * else (including plain text that merely contains a `!` elsewhere — only a
+ * LEADING `!` counts, same rule as Claude Code's own bash mode). An empty
+ * command after the `!` (just "!" or "!   ") is also null: nothing to run.
+ */
+export function directExecCommand(text) {
+  const v = String(text || '');
+  if (!v.startsWith('!')) return null;
+  const cmd = v.slice(1).trim();
+  return cmd || null;
+}
+
+/**
+ * The client-side half of the owner-only rule: a session with a `space_id`
+ * (a work space) never even offers the bypass, no matter who is viewing it
+ * or whether they are driving it — the owner's instruction (2026-11-12) was
+ * that `!` is the account owner's alone. This is a courtesy (a fast,
+ * friendly refusal with no round trip); brain-assist's `require_owner` is
+ * the real, authoritative check and refuses it again independently.
+ */
+export function directExecAllowed(session) {
+  return !!(session && !session.space_id);
 }
 
 // ── ERI Code in the chat's view (SPEC §91) ──────────────────────────────────

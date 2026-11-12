@@ -1810,10 +1810,41 @@ async function act(name, fn) {
   if (M.open === o) { o.busy = ''; renderComposerState(); renderChanges(); renderPlan(); }
 }
 
+/**
+ * `!<command>` (SPEC §27.10): the owner's own keystroke in `text` IS the
+ * authorization — runs at once on the server, no phone approval, same
+ * execution path as host_exec. `text` here is always the literal composer
+ * value `send()` was just called with (see its own doc comment); nothing
+ * else ever reaches this function.
+ */
+function directExec(o, command) {
+  if (!C.directExecAllowed(o.session)) {
+    cfg.toast(t('tab.chat.code.err.direct_exec_space'));
+    return;
+  }
+  act('direct-exec', async id => {
+    const ta = host && host.querySelector('.code-composer textarea');
+    if (ta) ta.value = '';
+    const r = await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/direct-exec`, { body: { command } });
+    cfg.toast((r && (r.output || r.error)) ? String(r.output || r.error).slice(0, 4000) : t('tab.chat.code.direct_exec_ok'));
+  });
+}
+
+/**
+ * The composer's only entry point (the Code page's own form/Enter handlers
+ * below, and `embedSend` from the unified chat's `.chat-input` — SPEC §91):
+ * `text` is always the literal value of a textarea at the moment the person
+ * pressed Enter or submitted the form, never model output, a quoted message
+ * or anything replayed from history. A LEADING `!` means «run this on the
+ * server directly» (`directExec`, SPEC §27.10) instead of «send this to the
+ * model» — identical in spirit to Claude Code's own `!` convention.
+ */
 function send(text) {
   const o = M.open;
   const v = String(text || '').trim();
   if (!o || !v) return;
+  const cmd = C.directExecCommand(v);
+  if (cmd !== null) { directExec(o, cmd); return; }
   const delivery = C.isActive(o.session, o.live) ? 'follow_up' : 'prompt';
   act('message', async id => {
     await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/message`, { body: { text: v, delivery } });

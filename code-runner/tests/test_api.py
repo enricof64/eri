@@ -60,6 +60,28 @@ def test_projects_and_session_lifecycle(client, env):
 
 
 @requires_git
+def test_direct_exec_route_checks_the_owner_before_anything_else(client, env):
+    """`!<command>` (SPEC §27.10) through the real route: a `by` that is not
+    this session's own owner is refused, and never reaches `host_allowed`
+    (`some-repo` here is not host_always and never got a grant — if the
+    owner check ran AFTER the capability check, this would 403 with
+    `code.direct_exec_host_off` instead and the test would catch that)."""
+    make_repo(env["root"] / "some-repo")
+    r = client.post("/sessions", headers=H, json={"owner": "alice", "mode": "worktree", "path": "some-repo",
+                                                  "task": "x", "model": "eri-nothink", "models": MODELS,
+                                                  "start": False})
+    sid = r.json()["id"]
+    r = client.post(f"/sessions/{sid}/direct-exec", headers=H, json={"command": "echo hi", "by": "mallory"})
+    assert r.status_code == 403, r.text
+    assert r.json()["error"]["code"] == "code.direct_exec_owner"
+
+
+def test_direct_exec_route_missing_session(client):
+    r = client.post("/sessions/no-such-session/direct-exec", headers=H, json={"command": "echo hi", "by": "alice"})
+    assert r.status_code == 404
+
+
+@requires_git
 @pytest.mark.parametrize("body,status,code", [
     ({"mode": "worktree", "path": "../etc"}, 422, "path.invalid"),
     ({"mode": "worktree", "path": "nope"}, 404, "path.not_found"),

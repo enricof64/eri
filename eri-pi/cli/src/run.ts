@@ -53,6 +53,8 @@ eri commands:
   --access ask|auto|plan|bypass   Starting permission mode (default ask; Shift+Tab or /access to change)
 
 eri slash commands: /access, /whoami, /doctor (with Pi's: /model, /resume, /tree, /compact, …)
+  !<command>              Run a shell command directly on this machine, no approval, not sent
+                          to the model (Pi's own convention, same as Claude Code's; SPEC §27.10)
 
 Environment: ERI_TOKEN, ERI_SERVER, ERI_BASE_URL, ERI_UPDATE_URL, ERI_CODING_AGENT_DIR (default ~/.eri/agent), ERI_LANG, ERI_DEVICE_NAME, ERI_NO_BROWSER.
 

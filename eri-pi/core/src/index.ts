@@ -14,6 +14,16 @@
  * Loaded as a Pi package (`pi -e …/eri-pi` or `pi install`), the default
  * export adds the header only: credentials come from the caller, never from
  * this package's own lookup.
+ *
+ * `!<command>` (SPEC §27.10) is deliberately NOT handled here. Pi itself
+ * already turns a composer message starting with `!` into a `user_bash`
+ * event — run locally, before anything becomes an agent turn, no approval —
+ * which is exactly the CLI's half of this feature: `eri` is a local,
+ * single-operator terminal session with no multi-tenancy (the Code
+ * sessions' owner/work-space model the web/app half checks is a
+ * brain-assist concept the local CLI never goes through), so there is
+ * nothing left to gate. Do not add a second `!` interceptor here: Pi's own
+ * would still fire first and the two would race.
  */
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";

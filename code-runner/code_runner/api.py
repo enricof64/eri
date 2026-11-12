@@ -8,6 +8,9 @@
     GET  /sessions/{id}               state
     GET  /sessions/{id}/events        SSE (`?after=<seq>`; `?wait=0` = JSON snapshot)
     POST /sessions/{id}/message       {text, delivery: prompt|steer|follow_up, driver?, driver_manager?}
+    POST /sessions/{id}/direct-exec   {command, by} `!<command>` (SPEC §27.10): host_exec's own path, minus
+                                      the phone-approval wait — `by` must be this session's own owner,
+                                      proven again here (never on brain-assist's word alone)
     POST /sessions/{id}/abort
     POST /sessions/{id}/compact       condense the engine's context now (idle sessions; 409 otherwise)
     POST /sessions/{id}/approvals/{rid}  {approved, reason?, remember?, by?, retry_after_s?} (remember: SPEC
@@ -510,6 +513,19 @@ async def message(sid: str, req: MessageIn):
     return await manager().submit(sid, req.text, req.delivery, context=req.context,
                                   context_info=req.context_info, attachments=req.attachments,
                                   driver=req.driver, driver_manager=req.driver_manager)
+
+
+class DirectExecIn(BaseModel):
+    command: str = Field(min_length=1, max_length=20000)
+    # The caller's own verdict of who is asking (SPEC §27.10): brain-assist's
+    # Principal, re-checked against this session's `owner` by `direct_exec`
+    # itself — this field is never taken on faith on its own.
+    by: str = Field(min_length=1, max_length=64)
+
+
+@app.post("/sessions/{sid}/direct-exec", dependencies=[Depends(_auth)])
+async def direct_exec(sid: str, req: DirectExecIn):
+    return await manager().direct_exec(sid, req.command, req.by)
 
 
 # ── uploaded files (SPEC §25.18) ───────────────────────────────────────────

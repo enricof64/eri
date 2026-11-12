@@ -4751,6 +4751,82 @@ in the `server` project, but OFF until the owner turns them on for that session.
   session fields `host_tools` (now also true with a grant) and `host_access {state:
   always|on|off|unavailable, until?, by?, why?}`; event `host_access {state, until?, by?}`.
 
+### 27.10 `!<command>`: the owner's own keystroke skips the phone wait (2026-11-12, branch `feat/code-bang-command`)
+
+Owner decision (2026-11-12): a message typed by the owner that starts with `!` runs the rest of
+it on the server at once — identical in spirit to Claude Code's own `!` convention — instead of
+going through the agent/model turn at all.
+
+- **Trust boundary, stated plainly.** `!` does not create a new capability and does not widen
+  anything `host_exec` could already do. The owner already has unsupervised root on this same
+  server over SSH/Termux; `!` is that same trust level reached from a more convenient client, so
+  the keystroke itself — typed by an already-authenticated OWNER, never by the model, never
+  content from a quoted/forwarded message or another participant — IS the authorization. What it
+  skips is narrow and specific: the ONE thing `_host`'s `op == "exec"` branch normally blocks on,
+  `_ask_owner`'s phone-approval wait. Everything else `host_exec` already enforces still applies
+  unchanged:
+  - the session needs the server tools ON (`host_allowed`) exactly as `host_exec` does — a session
+    with them off refuses `!` the same way it refuses the tool, with the same hint
+    (`enable_host_tools`); §27.9's capability gate is not bypassed, only its per-call approval;
+  - the hard refusals (`hostops.forbidden_reason`: `docker … prune`, `mount`, `umount`, `losetup`)
+    still refuse it outright — those are sandboxing, not approval, and `!` is explicitly not a way
+    around them;
+  - the SAME execution path (`_host_call`, so the same `code-hostd` broker and real host
+    namespaces, §27.7) and the SAME audit shape as every other host action: an
+    `approval_resolved`/`step` pair (§27.1's audit trail), with `note: "owner_direct"` so a reader
+    can always tell a `!` run apart from a read-only auto-approval (§27.8) or a genuine phone tap.
+    code-hostd's own re-check (`hostd.handle`) is also unchanged: the request carries a bare
+    request id, exactly like a real phone approval's `rid` and unlike the `auto:`/`semiauto:`/
+    `fullauto:` prefixes — those exist so the broker can re-verify a classification the RUNNER made
+    on the AGENT's behalf; here a human already authorized this exact command by typing it, which
+    is precisely what a phone tap also certifies, so the broker trusts it exactly as much, no more.
+- **Owner only, personal space only — never a work space (SPEC §55, §143), not even for the
+  space's own owner/admin driving the session.** This is the one place `!` is NOT a straight
+  reuse of `host_exec`'s own rules: §27.9 lets a work-space owner/admin turn the server tools on
+  and then use `host_exec` through the normal phone-approval flow; `!` skips that flow, and the
+  owner's instruction was that skipping it is the account owner's alone. Enforced three times,
+  independently, each layer trusting only what it itself can verify:
+  1. **Web/app** (`POST /v1/code/sessions/{id}/direct-exec {command}`, `brain-assist/assist/code/routes.py`):
+     `require_owner(p)`, not `require_code(p)` — `require_code`'s other branch admits a work-space
+     member (an owner/admin of the SPACE, or anyone with the `code` flag); calling `require_owner`
+     directly skips that branch on purpose. An explicit `getattr(p, "space", None) is not None`
+     check runs even before that, so the refusal does not depend on `require_owner` continuing to
+     reject a space principal's `user_id` (the space's own scope id, a different namespace from
+     `CODE_OWNERS`) by coincidence. `owned(sid, p)` then proves this exact session is really theirs,
+     and a `space_id` on the row is refused again regardless.
+  2. **`assist/code/service.py`'s `request_direct_exec`**: re-asserts the same `space_id` facts one
+     layer down, rather than trust the route above forever keeps doing so.
+  3. **code-runner's `Manager.direct_exec`** (`code_runner/sessions.py`): has no `Principal` of its
+     own, so it cannot tell an owner from a space member by itself — but it DOES know its own
+     `Session.owner` and `Session.meta["space_id"]`, and checks both: the asserted `by` must equal
+     `sess.owner` (case-insensitive), and a `space_id` on the session refuses it outright. A bug or
+     a compromise of brain-assist's own check does not, by itself, unlock this at the runner.
+- **CLI.** No new interception was built: Pi (the agent framework `eri-pi`/`eri` is built on)
+  already recognizes a composer message starting with `!` as its own, native `user_bash` event —
+  run locally, outside the tool-call loop, before anything reaches an LLM — which is exactly the
+  CLI-side half of this feature already. `eri-pi/core/src/runner/gate.ts`'s `host_exec` (used by
+  the DOCKER SANDBOX of a remote ERI Code session, not by the local `eri` CLI) is a different tool
+  on a different trust boundary and was not touched. There is no server-side owner/space check to
+  add on the CLI side: `eri` is a local, single-operator terminal session with no multi-tenancy at
+  all (the Code sessions' `space_id`/Principal model is a brain-assist/web-and-app concept the
+  local CLI never goes through), so Pi's own native `!` already matches this section's trust
+  boundary — the authenticated terminal operator's own keystroke, nothing else, no approval to skip
+  because there was never a phone push to begin with (the operator IS sitting at the keyboard).
+- **Web/app composer.** `mem0-dashboard/js/chat/code-ui.js`'s `send()` — the one internal choke
+  point both the Code page's own composer and the unified chat's `.chat-input` funnel into (SPEC
+  §91) — recognizes a leading `!` in the literal, just-submitted textarea value (`code.js`'s
+  `directExecCommand`) and calls the new endpoint instead of `/message`; `directExecAllowed`
+  (`!session.space_id`) is a client-side courtesy refusal only, never the real check. Both paths
+  only ever hand `send()` a synchronous form-submit/Enter-keypress value — never a quoted message,
+  model output or anything replayed from history.
+- **API**: runner `POST /sessions/{id}/direct-exec {command, by}` (re-checks `by` itself, see
+  above); brain-assist `POST /v1/code/sessions/{id}/direct-exec {command}` (`by` is never a client
+  field — it is the real Principal's own `user_id`). Error codes: `code.direct_exec_space` (work
+  space, on either side of the boundary above), `code.direct_exec_owner` (the asserted `by` does
+  not match the session's own owner — reachable in practice only if brain-assist's own check were
+  ever wrong, which is the point of checking twice), `code.direct_exec_host_off` (§27.9's gate is
+  off), `code.direct_exec_forbidden` (`hostops.forbidden_reason`, message shown verbatim).
+
 ## 28. ERI Code — project catalog, clone sessions and code graph (2026-10-10)
 
 `GET /v1/code/catalog` is the single picker source. It joins top-level local
