@@ -49,9 +49,28 @@ internal fun messagingAppFor(source: RoomSource, index: Int = 0): MessagingApp {
  * from "SMS IT" yet. Surfacing that distinction for the index badge would mean adding a field to
  * the domain model, which this stage (tokens/badge only) deliberately does not do — see the PR
  * description.
+ *
+ * Bug fix (the real "Amore" group, a WhatsApp chat both of Enrico's own numbers are in): `0` also
+ * for a room whose own-source categories are not exactly one, i.e. [ChatRoom.categories] itself
+ * already says "A shared group room can belong to more than one account" — before this fix,
+ * `room.categories.firstOrNull { ... }` collapsed that set down to ONE account picked by
+ * whichever order the set happened to iterate in (sync/restore order, not anything meaningful),
+ * which asserted a specific account as if it were the one currently sending. There is no such
+ * thing to read: mautrix-whatsapp's own per-portal "preferred login for sending" (`!wa
+ * set-preferred-login`, stored in its `user_portal.preferred` column) is never published as
+ * Matrix room state — verified live against the real homeserver on 2026-11-12, right after
+ * Enrico had switched it the day before: neither the portal's `m.bridge`/`uk.half-shot.bridge`
+ * state event nor either account space's `m.space.child` relation to the room changed; both are
+ * still the original 2026-11-09 backfill events. The bridge's own provisioning API
+ * (`/v3/whoami`, `/v3/logins`) has no per-portal route for it either — it is a purely internal
+ * bridge routing decision, by design, with no client-visible signal to key an index off of. So
+ * once a room has more than one candidate account, `0` (no numeral at all) is the only honest
+ * answer — same "don't fake what isn't known" rule [shortChipLabel] already follows for an
+ * unrecognised calling code. See [combinedAccountLabel] for the matching fix on the text label.
  */
 internal fun messagingAppIndexFor(room: ChatRoom, allCategories: List<ChatCategory>): Int {
-    val ownCategory = room.categories.firstOrNull { it.source == room.source } ?: return 0
+    val ownCategories = room.categories.filter { it.source == room.source }
+    val ownCategory = ownCategories.singleOrNull() ?: return 0
     return messagingAppIndexForCategory(ownCategory, allCategories)
 }
 
@@ -91,6 +110,32 @@ internal fun shortChipLabel(category: ChatCategory): String {
         digits.startsWith("39") -> "WA IT"
         else -> category.label
     }
+}
+
+/**
+ * The chat-list header subtitle's / composer "INVIA CON" row's own label for a room's
+ * own-source [categories] — [shortChipLabel] for the ordinary single-account room, unchanged.
+ * For a room bridged on more than one of Enrico's own accounts at once (the real "Amore" group:
+ * both his French and Italian numbers are members of the same WhatsApp group, so the room is an
+ * `m.space.child` of BOTH account spaces — see [ChatRoom.categories]'s own doc), every matching
+ * label is joined with " + " (e.g. "WA FR + WA IT") instead of silently picking one.
+ *
+ * This is NOT an attempt to show which of the two logins mautrix-whatsapp is actually SENDING
+ * through right now (its `!wa set-preferred-login` / `user_portal.preferred`) — that fact is not
+ * reachable from this client at all, by the bridge's own design (see [messagingAppIndexFor]'s own
+ * doc for exactly what was checked live on 2026-11-12 to confirm that, after Enrico had switched
+ * it the day before and neither the room's `m.bridge` state nor its space membership moved).
+ * Asserting one specific number here would be exactly the bug this replaces: it looked right by
+ * accident for however long the old pick happened to match, and silently wrong the moment Enrico
+ * ran that bridge command again. Showing both is the honest "don't fake what isn't known" answer
+ * — callers fall back to [io.github.enricof64.eri.messaggi.domain.ChatRoom.displayName] on a
+ * `null` result the same way they already did before this change (a community chat with no
+ * account-space link at all).
+ */
+internal fun combinedAccountLabel(categories: Collection<ChatCategory>): String? = when {
+    categories.isEmpty() -> null
+    categories.size == 1 -> shortChipLabel(categories.first())
+    else -> categories.sortedBy { it.id }.joinToString(" + ") { shortChipLabel(it) }
 }
 
 /** Total unread count across [rooms] — "Tutte"'s own badge on both [AccountFilterChipsRow]

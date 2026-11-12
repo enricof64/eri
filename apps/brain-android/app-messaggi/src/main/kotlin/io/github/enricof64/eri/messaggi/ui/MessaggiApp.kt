@@ -754,13 +754,15 @@ private fun ConversationHost(
     // `markRead` causes only reaches this composable on a LATER recomposition, through `MessaggiApp`'s
     // own `rooms` StateFlow collection — never synchronously inside this same call).
     val initialUnreadCount = rememberSaveable(room.roomId) { room.unreadCount }
-    // DESIGN.md §3 header badge/subtitle — this room's own [ChatCategory] (for the account index,
-    // e.g. the second WhatsApp number) and short label ("WA FR"/"SMS/RCS" — see
-    // [shortChipLabel]'s own doc). `categories` must be the UNFILTERED list, same requirement
-    // [messagingAppIndexFor] already documents.
-    val ownCategory = remember(room, categories) { room.categories.firstOrNull { it.source == room.source } }
+    // DESIGN.md §3 header badge/subtitle — this room's own [ChatCategory]/-ies (for the account
+    // index, e.g. the second WhatsApp number) and short label ("WA FR"/"SMS/RCS"/"WA FR + WA IT"
+    // — see [combinedAccountLabel]'s own doc on why a shared group chat can genuinely have more
+    // than one and why this never collapses that down to a single guessed account).
+    // `categories` must be the UNFILTERED list, same requirement [messagingAppIndexFor] already
+    // documents.
+    val ownCategories = remember(room, categories) { room.categories.filter { it.source == room.source } }
     val headerBadge = messagingAppFor(room.source, messagingAppIndexFor(room, categories))
-    val roomChannelLabel = ownCategory?.let { shortChipLabel(it) } ?: room.displayName
+    val roomChannelLabel = combinedAccountLabel(ownCategories) ?: room.displayName
     val headerSubtitle = room.contactPhoneCandidate?.let { "$roomChannelLabel · $it" } ?: roomChannelLabel
     // Restyle stage 3 composer "INVIA CON" row: the ONE real alternative an already-open room can
     // offer (see ConversationScreen's own doc on [nativeSmsChannel]) — only on an SMS/RCS room
@@ -805,7 +807,7 @@ private fun ConversationHost(
             onBack = onBack,
             onSend = { body, mentions -> vm.send(body, mentions) },
             // "@" mention autocomplete candidates (feature request) — recomputed whenever [messages]
-            // changes, same reasoning [ownCategory]/[headerBadge] above already apply elsewhere in
+            // changes, same reasoning [ownCategories]/[headerBadge] above already apply elsewhere in
             // this function: a plain-function read ([RoomAccumulator.membersFor] is synchronous, no
             // network call), not a separate reactive StateFlow, so a membership-only change with no
             // new message in between is not picked up until the next one arrives — an honest, minor

@@ -5,6 +5,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.ui.channelUnreadCount
+import io.github.enricof64.eri.messaggi.ui.combinedAccountLabel
 import io.github.enricof64.eri.messaggi.ui.messagingAppIndexFor
 import io.github.enricof64.eri.messaggi.ui.shortChipLabel
 import io.github.enricof64.eri.messaggi.ui.totalUnreadCount
@@ -51,6 +52,20 @@ class MessagingAppPresentationTest {
         assertEquals(0, messagingAppIndexFor(room(RoomSource.WHATSAPP), listOf(waFirst, waSecond)))
     }
 
+    // Regression for the real "Amore" group (both of Enrico's own WhatsApp numbers are members
+    // of the same bridged group, so the room is an `m.space.child` of BOTH account spaces — see
+    // ChatCategory's and ChatRoom.categories's own docs). Before this fix,
+    // `room.categories.firstOrNull { ... }` picked ONE of the two arbitrarily and asserted it as
+    // the account badge's index — verified live against the real bridge/homeserver on
+    // 2026-11-12 that this can never be made correct by reading a different Matrix signal
+    // instead (see messagingAppIndexFor's own doc): mautrix-whatsapp's per-portal
+    // "preferred login for sending" is not published as Matrix state or over its provisioning
+    // API at all. `0` (no numeral) is the only answer that is never wrong.
+    @Test fun ambiguousMultiAccountRoomGetsNoIndexEither() {
+        val allCategories = listOf(waFirst, waSecond)
+        assertEquals(0, messagingAppIndexFor(room(RoomSource.WHATSAPP, setOf(waFirst, waSecond)), allCategories))
+    }
+
     @Test fun frenchWhatsappNumberShortensToWaFr() {
         val category = ChatCategory("wa-fr", "WhatsApp (+33 6 39 98 00 01)", RoomSource.WHATSAPP)
         assertEquals("WA FR", shortChipLabel(category))
@@ -69,6 +84,25 @@ class MessagingAppPresentationTest {
 
     @Test fun smsRcsLabelIsNeverRewritten() {
         assertEquals("SMS/RCS", shortChipLabel(smsShared))
+    }
+
+    // [combinedAccountLabel] — the header subtitle/"INVIA CON" label for a room's own-source
+    // categories (see that function's own doc for the real "Amore" group this fixes).
+
+    @Test fun combinedAccountLabelIsUnchangedForTheOrdinarySingleAccountRoom() {
+        assertEquals("WA FR", combinedAccountLabel(setOf(waFirst)))
+    }
+
+    @Test fun combinedAccountLabelJoinsBothAccountsForASharedGroup() {
+        // Order must not depend on Set iteration order (sync/restore order is not meaningful) —
+        // both orderings of the input must sort back to the same, stable "WA FR + WA IT".
+        assertEquals("WA FR + WA IT", combinedAccountLabel(listOf(waFirst, waSecond)))
+        assertEquals("WA FR + WA IT", combinedAccountLabel(listOf(waSecond, waFirst)))
+    }
+
+    @Test fun combinedAccountLabelIsNullWithNoCategoryAtAll() {
+        // Caller then falls back to ChatRoom.displayName — see the function's own doc.
+        assertEquals(null, combinedAccountLabel(emptySet()))
     }
 
     // [channelUnreadCount] — the "Canali" filter chip's own unread badge (feature request).
