@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cleanCard, applyCard, actionable, countdown, stateKey, details, pinned, outcomeEvents, outcomeIcon,
+  confirmCopy,
 } from '../js/chat/approvals.js';
 
 const ID = 'a'.repeat(32);
@@ -75,6 +76,19 @@ test('outcomeIcon: a check mark unless the outcome failed', () => {
   assert.equal(outcomeIcon('denied'), 'block');
   assert.equal(outcomeIcon('expired'), 'schedule');
   assert.equal(outcomeIcon('cancelled'), 'cancel');
+});
+
+test('confirmCopy: the modal text comes from the server fields, only while actionable', () => {
+  assert.equal(confirmCopy(null), null);
+  assert.equal(confirmCopy({ id: ID, status: 'pending', expires: NOW + 10 }), null);      // web cannot approve
+  assert.equal(confirmCopy({ id: ID, status: 'pending', expires: NOW + 10, canApprove: true, nonce: 'x' }), null);
+  assert.equal(confirmCopy({ id: ID, status: 'executed', canApprove: true, nonce: NONCE }), null);  // already decided
+  assert.equal(confirmCopy({ id: ID, status: 'pending', expires: NOW - 1, canApprove: true, nonce: NONCE }), null); // expired
+  const c = { id: ID, status: 'pending', expires: NOW + 60, canApprove: true, nonce: NONCE,
+              title: 'ERI vuole riavviare litellm', paramsText: 'container: litellm' };
+  assert.deepEqual(confirmCopy(c, NOW), { action: 'ERI vuole riavviare litellm', params: 'container: litellm' });
+  // no title: the parameters alone are enough to state the action
+  assert.deepEqual(confirmCopy({ ...c, title: '' }, NOW), { action: 'container: litellm', params: 'container: litellm' });
 });
 
 test('technical details are pretty JSON, plain text as is', () => {

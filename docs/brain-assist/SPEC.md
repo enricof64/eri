@@ -4206,9 +4206,13 @@ Assist pill — the session that asked. When a request is created:
 
 1. each viewing client gets
    `{"type":"approval_request","conversation_id","approval":{id, kind, verb, arg, text, title, body, agent, params, params_text, status, expires, expires_in, can_approve, nonce?, open_link?}}`.
-   `nonce` (and `can_approve: true`) only for a client whose token can approve
-   (ERI Brain / ERI Chat with an approver token); the web chat gets the card
-   without it and shows «Approva sul telefono»;
+   `nonce` (and `can_approve: true`) only for a client that can approve: an
+   approver token (ERI Brain / ERI Chat), or the owner's own web chat after a
+   REAL login (the trusted-proxy identity `web:<owner>`, source `oidc`, §39.6;
+   `approvals.web_approver`). The LAN break-glass identity (source `lan`, no
+   login at all), a `web:` name without an `oidc` source (fail-closed), owner
+   tokens that are not registered approvers (Hermes, Open WebUI) and every
+   other client get the card without it and show «Approva sul telefono»;
 2. if at least one viewer can approve, **no push** is sent (`inline=1`);
    otherwise the push goes to the request's app as in 26.2;
 3. when that viewer goes away while the request is pending — socket closed,
@@ -4216,7 +4220,10 @@ Assist pill — the session that asked. When a request is created:
    other approving viewer is left, the push is sent then (source
    `approval_deferred`), once;
 4. the decision uses the usual `POST /v1/app/approvals/{id} {decision, nonce}`
-   (biometric unlock on Android before «Approva»);
+   (biometric unlock on Android before «Approva»; in the web chat the button
+   opens an explicit confirmation that repeats the action and its parameters
+   from the server's structured fields and needs a real user gesture — a
+   programmatic click decides nothing);
 5. outcomes reach the viewers as `{"type":"approval_update","approval":{…, summary, outcome_title}}`;
    a request shown in the chat and never pushed gets no outcome push while the
    chat is still open.
@@ -7707,8 +7714,9 @@ once, on the card.
 
 `GET /v1/history/conversations/{cid}/approvals` → `{"results": [card…]}`: the
 caller's pending requests born in that conversation, oldest first, as the
-`approval` object of §26.3 (`nonce` and `can_approve: true` only for a token
-that can approve). Another person gets `[]`. It is what `replay_pending` sends
+`approval` object of §26.3 (`nonce` and `can_approve: true` only for a client
+that can approve: an approver token, or the owner's own web chat after a real
+login). Another person gets `[]`. It is what `replay_pending` sends
 on the socket, for a client that opens a conversation without one: ERI Chat
 opens a chat from a notification («Apri», §45.5) or after a turn that ended in
 the background with REST only, so a card asked meanwhile never showed. ERI Chat

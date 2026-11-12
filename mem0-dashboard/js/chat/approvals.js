@@ -5,8 +5,11 @@
  * WebSocket (and `approval_update` when it is decided or done).
  *
  * The web chat shows the card; it can approve only if the server says so
- * (`can_approve` + `nonce`, i.e. an approver token). Today the web token is
- * not one, so the card says «Approve on the phone» and the phone gets the push.
+ * (`can_approve` + `nonce`): an approver token, or the owner's own web chat
+ * after a real login (SPEC §26.3). Otherwise the card says «Approve on the
+ * phone» and the phone gets the push. When the web can approve, the button
+ * opens an explicit confirmation that repeats the action and its parameters
+ * (from the SERVER's structured fields, never from message text).
  *
  * Pure helpers, no DOM: tested in node (mem0-dashboard/tests/approvals.test.mjs).
  */
@@ -88,6 +91,20 @@ const OUTCOME_ICON = { failed: 'error', denied: 'block', expired: 'schedule', ca
 /** Material icon for an outcome event's status: a check mark unless it failed. */
 export function outcomeIcon(status) {
   return OUTCOME_ICON[status] || 'task_alt';
+}
+
+/**
+ * The explicit confirmation of an in-chat decision (SPEC §26.3): the action
+ * and its parameters repeated from the SERVER's structured fields (the
+ * card's title = its `text`, and `params_text`), never from message text.
+ * `null` when the card is not actionable.
+ */
+export function confirmCopy(card, nowSec = Date.now() / 1000) {
+  if (!card || !actionable(card, nowSec)) return null;
+  return {
+    action: card.title || card.paramsText || '',
+    params: card.paramsText || '',
+  };
 }
 
 /** «1:45» */

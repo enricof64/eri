@@ -56,6 +56,12 @@ class Principal:
     # (spaces.space_principal): user_id/scopes are then the space's, `speaker`
     # the person. None = the personal space, i.e. everything as before.
     space: Optional[Any] = None
+    # Trusted-proxy identity source (SPEC §39.6, §26.3): `oidc` = a real login
+    # on the dashboard's OIDC port (e-mail verified by oauth2-proxy), `lan` =
+    # the break-glass identity of the LAN port (no login at all), "" = a
+    # bearer token or an unverifiable source. Only `oidc` may carry the
+    # owner's approval rights (approvals.web_approver).
+    identity_source: str = ""
 
     def allows(self, user_id: str) -> bool:
         u = (user_id or "").strip().lower()
@@ -408,11 +414,20 @@ async def _person_from_headers(headers) -> Optional[Principal]:
             raise ApiError(401, "auth.lan_identity_off",
                            "sign-in required: the LAN identity is not enabled on this server")
         p = await verify_email(email)
+        src = (headers.get(PROXY_SOURCE_HEADER) or "").strip().lower()
         if lan:
             # Nobody logged in: a person for the chat, but not for the
             # dashboard-only management (phone roles, forge tokens, paid
             # models, ERI Code), which require `web:<user>`.
-            p = replace(p, token_name=f"lan:{p.user_id}")
+            p = replace(p, token_name=f"lan:{p.user_id}", identity_source="lan")
+        elif src == "oidc":
+            # A real login: the `web:<user>` identity may carry the owner's
+            # approval rights (approvals.web_approver, SPEC §26.3).
+            p = replace(p, identity_source="oidc")
+        # Any other or missing source: a chat identity WITHOUT approval
+        # rights (fail-closed: the header is only believed with the proxy
+        # secret, and anything that is not exactly `oidc` must not look
+        # like a login).
         return p
     return None
 

@@ -112,6 +112,9 @@ const S = {
   me: null,
   // in-chat approval cards (SPEC §26.3), by conversation id
   approvals: {},
+  // the explicit confirmation of an in-chat decision (SPEC §26.3):
+  // {id, decision, remember} while the modal is open, null otherwise
+  approvalConfirm: null,
   // ERI's browser driven by a conversation (SPEC §157.6), by conversation id
   browser: {},
   browserTs: 0,
@@ -1061,6 +1064,10 @@ function approvalsHtml() {
     const det = appr.details(c.result);
     // SPEC §157.3: what will be clicked, outlined on the page (also when only the phone can approve)
     const imgHtml = c.image ? `<img class="chat-approval-img" src="${escHtml(BASE + c.image)}" alt="${escHtml(t('tab.chat.approval.image'))}" loading="lazy">` : '';
+    // The explicit confirmation (SPEC §26.3): repeats the action and its
+    // parameters from the server's structured fields (title + params_text).
+    const confirmHtml = S.approvalConfirm?.id === c.id
+      ? approvalConfirmHtml(c, now) : '';
     return `<div class="chat-confirm chat-approval" role="group" aria-label="${escHtml(t('tab.chat.approval.label'))}">
       <p><strong>${escHtml(c.outcomeTitle || c.title)}</strong></p>
       ${imgHtml}
@@ -1069,11 +1076,27 @@ function approvalsHtml() {
       ${c.summary ? `<p>${escHtml(c.summary)}</p>` : ''}
       ${det ? `<details><summary>${escHtml(t('tab.chat.approval.details'))}</summary><pre>${escHtml(det)}</pre></details>` : ''}
       <small class="chat-muted chat-muted--s">${escHtml(t(`tab.chat.approval.state.${st}`))}${left}</small>
-      ${buttons}</div>`;
+      ${buttons}${confirmHtml}</div>`;
   }).join('') + '</div>';
 }
 
+/** The confirmation modal of one card's decision (SPEC §26.3). */
+function approvalConfirmHtml(c, now) {
+  const copy = appr.confirmCopy(c, now);
+  if (!copy) return '';
+  const { decision, remember } = S.approvalConfirm;
+  return `<div class="chat-approval-confirm" role="alertdialog" aria-label="${escHtml(t('tab.chat.approval.confirm.title'))}">
+    <p>${escHtml(t('tab.chat.approval.confirm.title'))}</p>
+    <p><strong>${escHtml(copy.action)}</strong></p>
+    ${copy.params ? `<pre class="chat-muted chat-muted--s">${escHtml(copy.params)}</pre>` : ''}
+    <div class="chat-form-actions">
+      <button type="button" class="btn" data-approval-cancel="1">${escHtml(t('tab.chat.approval.confirm.cancel'))}</button>
+      <button type="button" class="btn btn--primary" data-approval-confirm="${escHtml(decision)}" data-id="${escHtml(c.id)}"${remember ? ' data-remember="1"' : ''}>${escHtml(decision === 'approve' ? t('tab.chat.approval.confirm.approve') : t('tab.chat.approval.confirm.deny'))}</button>
+    </div></div>`;
+}
+
 async function decideApproval(id, decision, remember = false) {
+  S.approvalConfirm = null;
   const cid = S.current?.conv?.id;
   const card = (S.approvals[cid] || []).find(c => c.id === id);
   if (!card?.nonce) return;
@@ -3122,7 +3145,29 @@ function bind() {
     if (gd) { galleryAction(gd.dataset.galDo, gd.dataset.id); return; }
     if (x.closest('[data-gal-new]')) { openStudio(null); return; }
     const ap = x.closest('[data-approval]');
-    if (ap) { decideApproval(ap.dataset.id, ap.dataset.approval, ap.dataset.remember === '1'); return; }
+    if (ap) {
+      // The decision needs an explicit, TRUSTED click (a real gesture): a
+      // programmatic click from model-generated content must never approve
+      // or deny anything by itself (SPEC §26.3). The card button only opens
+      // the confirmation modal.
+      if (e.isTrusted) {
+        S.approvalConfirm = { id: ap.dataset.id, decision: ap.dataset.approval,
+                              remember: ap.dataset.remember === '1' };
+        renderMain(false);
+      }
+      return;
+    }
+    const ac = x.closest('[data-approval-confirm]');
+    if (ac) {
+      // Same rule for the confirmation itself: trusted click only, and it
+      // must be the confirmation of the card it belongs to.
+      if (e.isTrusted && S.approvalConfirm && S.approvalConfirm.id === ac.dataset.id) {
+        const { id, decision, remember } = S.approvalConfirm;
+        decideApproval(id, decision, remember === true || ac.dataset.remember === '1');
+      }
+      return;
+    }
+    if (x.closest('[data-approval-cancel]')) { S.approvalConfirm = null; renderMain(false); return; }
     const bl = x.closest('[data-browser-live]');
     if (bl) { const b = S.browser[S.current?.conv?.id]; if (b && b.id === bl.dataset.browserLive) browserUi.openLive(b); return; }
     const co = x.closest('[data-code-open]');

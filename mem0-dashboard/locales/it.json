@@ -3636,7 +3636,13 @@
           "cancelled": "Annullata"
         },
         "image": "La pagina, con evidenziato l'elemento che ERI userà",
-        "remember_phone": "Sul telefono puoi anche scegliere «{what}»."
+        "remember_phone": "Sul telefono puoi anche scegliere «{what}».",
+        "confirm": {
+          "title": "Conferma questa decisione",
+          "approve": "Approva",
+          "deny": "Nega",
+          "cancel": "Annulla"
+        }
       },
       "timer": {
         "label": "Timer",

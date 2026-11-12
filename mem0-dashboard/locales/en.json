@@ -3558,7 +3558,13 @@
           "cancelled": "Cancelled"
         },
         "image": "The page, with the element ERI will use outlined",
-        "remember_phone": "On the phone you can also choose «{what}»."
+        "remember_phone": "On the phone you can also choose «{what}».",
+        "confirm": {
+          "title": "Confirm this decision",
+          "approve": "Approve",
+          "deny": "Deny",
+          "cancel": "Cancel"
+        }
       },
       "timer": {
         "label": "Timer",

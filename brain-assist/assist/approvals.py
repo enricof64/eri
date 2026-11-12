@@ -207,12 +207,32 @@ def configured() -> bool:
     return bool(approver_tokens()) and load_key() is not None
 
 
+def web_approver(p: Optional[Principal]) -> bool:
+    """La web chat del proprietario con login VERO (SPEC §26.3): il principal
+    `web:<owner>` con identity_source `oidc` (porta OIDC della dashboard,
+    e-mail verificata da oauth2-proxy). MAI il percorso break-glass `lan`
+    (porta 8769, nessun login): il suo token è `lan:<owner>` e il source è
+    `lan`; anche un nome `web:` senza source `oidc` è rifiutato (fail-closed).
+    """
+    if p is None or p.unrestricted:
+        return False
+    if p.token_name != f"web:{p.user_id}":
+        return False
+    if getattr(p, "identity_source", "") != "oidc":
+        return False
+    from . import authz
+    return authz.is_owner(p, "OPS_OWNERS")
+
+
 def can_approve(p: Optional[Principal]) -> bool:
-    """Solo il token dell'app del proprietario (nomi in OPS_APPROVER_TOKENS).
+    """Solo il token dell'app del proprietario (nomi in OPS_APPROVER_TOKENS)
+    o la web chat del proprietario con login vero (`web_approver`, SPEC §26.3).
     Mai un token `all`, mai un nome non elencato: anche un token del proprietario
     usato da un altro agente (Hermes, Open WebUI) NON approva."""
     if p is None or p.unrestricted:
         return False
+    if web_approver(p):
+        return True
     if not is_approver_token(p):
         return False
     from . import authz
@@ -877,7 +897,7 @@ def viewer_can_approve(row: Dict[str, Any], p: Optional[Principal]) -> bool:
     pp = _as_person(p)
     if (row.get("kind") or "ops") == "ops":
         return can_approve(pp)
-    return is_approver_token(pp)
+    return is_approver_token(pp) or web_approver(pp)
 
 
 def card(row: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
@@ -1389,7 +1409,7 @@ def _guard(p: Principal) -> None:
     if not available():
         raise ApiError(503, "approvals.not_configured", "approvals are not configured on this server")
     p = _as_person(p)  # type: ignore[assignment]
-    if not (can_approve(p) or (EXECUTORS and is_approver_token(p))):
+    if not (can_approve(p) or web_approver(p) or (EXECUTORS and is_approver_token(p))):
         raise ApiError(403, "approvals.forbidden", "this token cannot see server approvals")
 
 
