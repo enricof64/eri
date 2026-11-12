@@ -1843,9 +1843,10 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     break
                 consult_mod.unrelay(st.messages, len(server))
             if st.ctx.images:
-                st.messages.append(_tool_images_message(st.ctx.images))
+                st.messages.append(_tool_images_message(st.ctx.images, st.ctx.image_hint))
                 st.timings["tool_images"] = [img.info() for _, img in st.ctx.images]
                 st.ctx.images = []
+                st.ctx.image_hint = None
             # SPEC §33: a `timer` started on a phone also sets the phone's Clock timer.
             requested = _device_requests(st, sess, calls)
             if device or requested:
@@ -2096,14 +2097,24 @@ def _user_content(text: str, image: Optional["vision.TurnImage"]):
             {"type": "image_url", "image_url": {"url": image.data_url()}}]
 
 
-def _tool_images_message(images: List[tuple]) -> dict:
+def _tool_images_message(images: List[tuple], hint: Optional[str] = None) -> dict:
     """Le immagini prodotte da uno strumento (camera_look) come messaggio
     utente multimodale subito dopo i risultati: llama.cpp accetta immagini
     solo nei messaggi `user`, non nei `tool`. Marcato `_tool_images`, e
     `_compact_turn` lo toglie: in cronologia resta solo il testo dello
-    strumento, l'immagine non sopravvive al turno."""
+    strumento, l'immagine non sopravvive al turno.
+
+    `hint` (incident 2026-11-12 bis): la domanda ("dove sono i cani?") stava
+    SOLO nel messaggio `tool` precedente, testuale e separato da queste
+    stesse immagini — qui c'era solo l'elenco delle etichette, senza la
+    domanda. Un richiamo più insistente nello stesso turno finiva invece
+    adiacente ai pixel e guardava meglio; `hint` ripete qui, accanto alle
+    immagini vere, cosa cercarci, cosi' non serve più insistere."""
     names = ", ".join(f"{i}) {lab}" for i, (lab, _) in enumerate(images, 1))
-    content: List[dict] = [{"type": "text", "text": f"(Immagini dalle telecamere di casa, adesso: {names})"}]
+    lead = f"(Immagini dalle telecamere di casa, adesso: {names})"
+    if hint:
+        lead += " " + hint
+    content: List[dict] = [{"type": "text", "text": lead}]
     content += [{"type": "image_url", "image_url": {"url": img.data_url()}} for _, img in images]
     return {"role": "user", "content": content, "_tool_images": True}
 

@@ -100,12 +100,51 @@ def test_one_camera_snapshot_downscaled_into_ctx(fake):
         assert max(img.width, img.height) <= 896 and img.resized
 
 
+def test_look_carefully_hint_present_for_normal_single_camera_look(fake):
+    """Incident 2026-11-12 bis: a plain look must default to a careful,
+    whole-frame pass, not just an open-ended 'don't guess'. Picks a phrase
+    the burst addendum does NOT contain, so it can't be confused with that."""
+    _mock(fake)
+    out, ctx = run({"camera": "cucina", "question": "dove sono i cani?"})
+    assert "scan the WHOLE frame" in out
+    assert ctx.images  # there IS an image: the hint must be scoped to this case
+    # rides along in the image message itself (not just the earlier tool text)
+    assert ctx.image_hint is not None
+    assert "dove sono i cani?" in ctx.image_hint
+    assert "scan the WHOLE frame" in ctx.image_hint
+
+
+def test_careful_hint_does_not_alter_missing_camera_honesty(fake):
+    """Regression guard: strengthening the 'look harder' instruction must not
+    touch the existing 'don't guess for cameras without an image' honesty
+    rule, verbatim, exactly as it read before this change."""
+    _mock(fake)
+    out, ctx = run({"camera": "cucina", "question": "dove sono i cani?"})
+    assert ("for cameras without image say so explicitly, don't guess. "
+            in out)
+
+
 def test_privacy_mode_said_explicitly_and_not_fetched(fake):
     _mock(fake)
     out, ctx = run({"camera": "camera da letto", "question": "c'è qualcuno?"})
     assert "Bedroom (Cam_Bedroom): camera is in privacy mode, no image." in out
-    assert "don't guess" in out
-    assert ctx.images == [] and _proxied(fake) == []
+    assert out.endswith("No images available: tell the user, don't guess what's there.")
+    # no images at all here: the careful-look push must not leak into this
+    # branch and invite guessing where none is warranted
+    assert "scan the WHOLE frame" not in out
+    assert ctx.images == [] and ctx.image_hint is None and _proxied(fake) == []
+
+
+def test_careful_hint_present_alongside_missing_camera_note(fake):
+    """Mixed case: one camera has an image, another doesn't (same call). Both
+    the honesty line for the missing one and the careful-look push for the
+    one that DID deliver an image must be present together."""
+    _mock(fake)
+    out, ctx = run({"question": "dove sono i cani?"})  # kitchen (image) + bedroom (privacy)
+    assert "Bedroom (Cam_Bedroom): camera is in privacy mode, no image." in out
+    assert "for cameras without image say so explicitly, don't guess. " in out
+    assert "scan the WHOLE frame" in out
+    assert any(lab.startswith("Kitchen") for lab, _ in ctx.images)
 
 
 @needs_pil
@@ -183,6 +222,11 @@ def test_turn_passes_image_as_multimodal_and_nothing_persists(client, fake, capl
     assert img_msg["role"] == "user" and "_tool_images" not in img_msg
     parts = img_msg["content"]
     assert parts[0]["type"] == "text" and "Kitchen (Cam_Kitchen)" in parts[0]["text"]
+    # incident 2026-11-12 bis: the question (and the careful-look push) must
+    # ride in THIS message, right next to the actual pixels — not only in an
+    # earlier, separate tool-role text message the model may weight less.
+    assert "c'è qualcuno?" in parts[0]["text"]
+    assert "scan the WHOLE frame" in parts[0]["text"]
     assert parts[1]["type"] == "image_url"
     b64 = parts[1]["image_url"]["url"]
     assert b64.startswith("data:image/jpeg;base64,")

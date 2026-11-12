@@ -40,6 +40,18 @@ class ToolContext:
     # nello STESSO turno: (etichetta, vision.TurnImage). L'orchestratore le
     # aggiunge come contenuto multimodale e poi svuota la lista. Solo memoria.
     images: List[Any] = field(default_factory=list)
+    # Promemoria testuale opzionale che accompagna il messaggio con le
+    # immagini di sopra (incident 2026-11-12 bis, camera_look): il testo con
+    # la domanda vive in un messaggio `tool` SEPARATO e precedente — llama.cpp
+    # non accetta immagini nei messaggi `tool` — mentre il messaggio che porta
+    # davvero i pixel aveva solo un elenco di etichette, nessuna domanda: la
+    # domanda era testualmente lontana dai pixel. Uno strumento la imposta
+    # quando vuole che il promemoria stia nello STESSO messaggio delle
+    # immagini; l'orchestratore lo svuota insieme a `images`. A differenza di
+    # `images` (che si estende: niente si perde), questo è un campo unico —
+    # chi lo imposta deve APPENDERE al valore già presente, non sovrascrivere,
+    # altrimenti due chiamate concorrenti nello stesso passo ne perdono una.
+    image_hint: Optional[str] = None
     # The image the PERSON sent with this turn (vision.TurnImage), for tools
     # that work on it later (the Deep Research brief, 2026-10-25). Memory only.
     user_image: Any = None
