@@ -941,6 +941,10 @@
     <string name="code_risky_cat_exfil_known">Data sent to a known destination</string>
     <string name="code_risky_cat_exfil_unknown">Data sent to an unknown destination</string>
     <string name="code_risky_cat_dependency">New dependency</string>
+    <!-- SPEC §27.10: `!<command>` — the owner's own composer bypass, server side already deployed -->
+    <string name="code_direct_exec_title">Server command</string>
+    <string name="code_direct_exec_space">The ! bypass is never available in a work space.</string>
+    <string name="code_direct_exec_running">Running on the server…</string>
     <!-- SPEC §78: every space at once, no switcher -->
     <string name="space_new_chat_in">New chat in %1$s</string>
     <string name="space_new_project_in">New project in %1$s</string>

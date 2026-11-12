@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -205,6 +206,8 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
     val fullAutoPending = stringResource(R.string.code_full_auto_approval_pending)
     val fullAutoUnavailable = stringResource(R.string.code_full_auto_unavailable, "%s")
     val riskyActionText = stringResource(R.string.code_risky_action_notice, "%s")
+    val directExecSpace = stringResource(R.string.code_direct_exec_space)
+    val directExecRunning = stringResource(R.string.code_direct_exec_running)
     val res = LocalContext.current.resources
     return { n ->
         when (n) {
@@ -233,6 +236,8 @@ internal fun codeNoticeTexts(): (CodeNotice) -> String {
             }
             CodeNotice.HostAccessRequested -> hostRequested
             is CodeNotice.ForksCleaned -> res.getString(R.string.code_forks_done, n.removed, n.skipped, n.errors)
+            CodeNotice.DirectExecSpace -> directExecSpace
+            CodeNotice.DirectExecRunning -> directExecRunning
         }
     }
 }
@@ -1318,6 +1323,36 @@ private fun CheckCard(ok: Boolean?, rc: Int?, output: String) {
         if (open && output.isNotBlank()) Text(output.takeLast(3000), style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
             fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
     }
+}
+
+/**
+ * SPEC §27.10: the `!` bypass's answer. NOT a chat bubble — `OpenSession.directExecOutput`'s
+ * own doc comment explains why — and NOT the composer's `Toast` either, used everywhere else
+ * in this screen for a one-line notice (`ChatHome.toast`, `LENGTH_SHORT`): that cuts to a
+ * couple of lines and dismisses itself in ~2s, while hostops' own answer shape is
+ * `[exit N] on the server (…)\nstdout:\n…\nstderr:\n…` — multi-line, sometimes long, and the
+ * one thing worth reading carefully after running a command with no approval wait at all.
+ * Same scrollable, selectable, monospace convention as [io.github.enricof64.eri.chat.ui.FilePreviewDialog]'s
+ * file preview (ProjectFoldersUi.kt) — a dialog the owner dismisses on their own, with a copy
+ * action, instead of racing a timer.
+ */
+@Composable
+fun DirectExecResultDialog(output: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val title = stringResource(R.string.code_direct_exec_title)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            SelectionContainer {
+                Text(output, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    fontFamily = io.github.enricof64.eri.ui.theme.BrainFonts.GeistMono,
+                    modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
+            }
+        },
+        confirmButton = { TextButton(onClick = { copyToClipboard(context, title, output) }) { Text(stringResource(R.string.action_copy)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 @Composable

@@ -93,6 +93,27 @@ class CodeChatTest {
         assertFalse(CodeChat.canResume(stopped.copy(session = session.copy(status = "running"))))
     }
 
+    @Test fun directExecCommandIsLeadingOnly() {
+        // a leading `!` with something after it (once trimmed) is a command
+        assertEquals("ls -la", CodeChat.directExecCommand("!ls -la"))
+        assertEquals("git status", CodeChat.directExecCommand("!   git status"))
+        assertEquals("a\nb", CodeChat.directExecCommand("!a\nb"))
+        // NOT leading: an ordinary message, same rule as code.js's own test
+        assertNull(CodeChat.directExecCommand("deploy! ship it"))
+        assertNull(CodeChat.directExecCommand("ls !"))
+        assertNull(CodeChat.directExecCommand(""))
+        // a bare `!` (or only whitespace after it) is also an ordinary, empty message
+        assertNull(CodeChat.directExecCommand("!"))
+        assertNull(CodeChat.directExecCommand("!   "))
+    }
+
+    @Test fun directExecAllowedOnlyInThePersonalSpace() {
+        assertTrue(CodeChat.directExecAllowed(session))
+        assertTrue(CodeChat.directExecAllowed(session.copy(spaceId = "")), "an empty space_id is also personal, same as the server's own check")
+        assertFalse(CodeChat.directExecAllowed(session.copy(spaceId = "sp1")), "a work-space session never offers the bypass")
+        assertFalse(CodeChat.directExecAllowed(null))
+    }
+
     @Test fun theArchiveShowsUntilTheSessionLoads() {
         val archive = listOf(UiMessage("m1", Role.USER, "Add slugify"), UiMessage("m2", Role.ASSISTANT, "Done."))
         val cs = ConversationState(conversation = conv("c1", channel = "code", category = "code"), messages = archive, hasMore = true)

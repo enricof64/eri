@@ -351,6 +351,14 @@ class CodeApi(
     /** «Compatta ora»: the agent condenses its context (idle sessions; 409 `session.busy` / `compact.empty`). */
     suspend fun compact(id: String): JsonObject = post("/v1/code/sessions/${seg(id)}/compact", "{}", JsonObject.serializer())
 
+    /**
+     * `!<command>` (SPEC §27.10): the owner's own composer keystroke IS the authorization, so this
+     * calls brain-assist's bypass straight away — same host_exec path, minus the phone-approval wait.
+     * The answer is `{output}` or `{error}` (hostops' own shape, passed straight through three layers).
+     */
+    suspend fun directExec(id: String, command: String): JsonObject =
+        post("/v1/code/sessions/${seg(id)}/direct-exec", buildJsonObject { put("command", command) }.toString(), JsonObject.serializer())
+
     suspend fun diff(id: String): CodeDiff = get("/v1/code/sessions/${seg(id)}/diff", CodeDiff.serializer())
 
     suspend fun check(id: String): CodeCheckResult = post("/v1/code/sessions/${seg(id)}/check", "{}", CodeCheckResult.serializer())

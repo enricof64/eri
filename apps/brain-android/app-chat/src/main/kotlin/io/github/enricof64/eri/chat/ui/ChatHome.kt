@@ -654,7 +654,7 @@ fun ChatHome(
                 onMenu = if (compact) { { scope.launch { drawer.open() } } } else null,
                 onFocus = if (!compact && focusOffered) { { focus.toggle() } } else null,
                 focused = focus.on,
-                onSend = { t -> if (o?.busy == null) { vm.send(t); true } else false },
+                onSend = { t -> if (o?.busy == null) vm.send(t) else false },
                 onStop = vm::abort,
                 onLoadOlder = {},
                 onRetry = { conversation.reload(); reopen() },
@@ -693,6 +693,10 @@ fun ChatHome(
             ),
             modifier = modifier,
         )
+        // SPEC §27.10: the `!` bypass's answer — a dialog, not a chat-turn bubble (a toast
+        // truncates to a couple of lines and auto-dismisses before `[exit N] … stdout: …`
+        // could ever be read; see OpenSession.directExecOutput's own doc comment).
+        o?.directExecOutput?.let { out -> DirectExecResultDialog(out, onDismiss = vm::dismissDirectExecOutput) }
     }
 
     @Composable

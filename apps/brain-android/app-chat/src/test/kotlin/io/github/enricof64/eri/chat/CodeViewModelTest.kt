@@ -46,6 +46,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -130,6 +131,16 @@ class FakeCode : CodeSource {
     override suspend fun compact(id: String) {
         compactRefusal?.let { throw BrainApiException(409, it, "refused") }
         compacts += id
+    }
+    /** SPEC §27.10: `!<command>` calls (id, command). */
+    val directExecCalls = mutableListOf<Pair<String, String>>()
+    var directExecAnswer: JsonObject = JsonObject(mapOf("output" to kotlinx.serialization.json.JsonPrimitive("ok\n")))
+    /** Non-null: «direct-exec» answers with this refusal instead (403 code.direct_exec_*). */
+    var directExecRefusal: BrainApiException? = null
+    override suspend fun directExec(id: String, command: String): JsonObject {
+        directExecCalls += id to command
+        directExecRefusal?.let { throw it }
+        return directExecAnswer
     }
     override suspend fun diff(id: String) = CodeDiff(diff = "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x\n+y\n")
     override suspend fun check(id: String) = CodeCheckResult(true, 0, "2 passed")
@@ -278,6 +289,77 @@ class CodeViewModelTest {
         val s = vm.state.value.open!!.session
         assertEquals(false, s.awaitingFirstMessage)
         assertEquals("Aggiungi slugify con i test", s.title)
+        vm.home()
+    }
+
+    // SPEC §27.10: `!<command>` — the owner's own composer bypass (PR tonight: this was built and
+    // deployed server-side already; this is purely the Android client's wiring of it).
+    @Test fun aLeadingBangRunsOnTheServerInsteadOfGoingToTheModel() = runTest {
+        val f = FakeCode()
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.open("s1")
+        assertTrue(vm.send("!ls -la"))
+        assertEquals(listOf("s1" to "ls -la"), f.directExecCalls)
+        assertTrue(f.messages.isEmpty(), "a ! command never goes to the model")
+        assertEquals("ok\n", vm.state.value.open!!.directExecOutput)
+        vm.home()
+    }
+
+    @Test fun onlyALeadingBangCounts() = runTest {
+        val f = FakeCode()
+        f.session = f.session.copy(status = "idle")
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.open("s1")
+        assertTrue(vm.send("deploy! ship it"))
+        assertEquals(listOf("deploy! ship it" to "prompt"), f.messages)
+        assertTrue(f.directExecCalls.isEmpty(), "a non-leading ! is an ordinary message")
+        assertNull(vm.state.value.open!!.directExecOutput)
+        vm.home()
+    }
+
+    @Test fun theBangBypassIsRefusedInAWorkSpaceSession() = runTest {
+        val f = FakeCode()
+        f.session = f.session.copy(spaceId = "sp1")
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        val notices = mutableListOf<CodeNotice>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.notices.collect { notices += it } }
+        vm.open("s1")
+        assertFalse(vm.send("!ls"), "refused: the composer text is kept, not cleared")
+        assertTrue(f.directExecCalls.isEmpty())
+        assertTrue(f.messages.isEmpty())
+        assertTrue(CodeNotice.DirectExecSpace in notices)
+        assertNull(vm.state.value.open!!.directExecOutput)
+        job.cancel()
+        vm.home()
+    }
+
+    @Test fun theBangBypassShowsTheServersRealRefusalReasonNotAGenericAuthError() = runTest {
+        val f = FakeCode()
+        f.directExecRefusal = BrainApiException(403, "code.direct_exec_host_off",
+            "server tools are off in this session; turn them on first")
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        val notices = mutableListOf<CodeNotice>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.notices.collect { notices += it } }
+        vm.open("s1")
+        vm.send("!ls")
+        // the real reason lands in the result dialog — never buried behind describe()'s
+        // generic isAuth ("authentication error") toast just because the status is 403
+        assertEquals("server tools are off in this session; turn them on first", vm.state.value.open!!.directExecOutput)
+        assertTrue(f.messages.isEmpty())
+        assertTrue(notices.none { it is CodeNotice.Error })
+        job.cancel()
+        vm.home()
+    }
+
+    @Test fun theBangBypassNeverTitlesTheSessionOrLeavesAwaitingFirstMessage() = runTest {
+        val f = FakeCode()
+        f.session = f.session.copy(status = "idle", awaitingFirstMessage = true, title = null)
+        val vm = CodeViewModel(f, { it.message ?: "?" })
+        vm.open("s1")
+        vm.send("!echo hi")
+        val s = vm.state.value.open!!.session
+        assertTrue(s.awaitingFirstMessage, "a ! command is not the session's first (titling) message")
+        assertNull(s.title)
         vm.home()
     }
 

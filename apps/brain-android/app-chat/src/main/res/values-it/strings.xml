@@ -929,6 +929,10 @@
     <string name="code_risky_cat_exfil_known">Dati inviati a una destinazione conosciuta</string>
     <string name="code_risky_cat_exfil_unknown">Dati inviati a una destinazione sconosciuta</string>
     <string name="code_risky_cat_dependency">Nuova dipendenza</string>
+    <!-- SPEC §27.10: `!<comando>` — il bypass del composer del proprietario, lato server già pubblicato -->
+    <string name="code_direct_exec_title">Comando sul server</string>
+    <string name="code_direct_exec_space">Il bypass ! non è mai disponibile in uno spazio di lavoro.</string>
+    <string name="code_direct_exec_running">In esecuzione sul server…</string>
     <!-- SPEC §78: every space at once, no switcher -->
     <string name="space_new_chat_in">Nuova chat in %1$s</string>
     <string name="space_new_project_in">Nuovo progetto in %1$s</string>

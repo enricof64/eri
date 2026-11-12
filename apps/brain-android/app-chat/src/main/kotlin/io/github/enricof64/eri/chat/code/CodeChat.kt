@@ -5,6 +5,7 @@ import io.github.enricof64.eri.chat.conversation.Role
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.shared.history.ChatCategory
 import io.github.enricof64.eri.shared.history.HistoryAttachment
+import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
 import io.github.enricof64.eri.shared.history.HistoryConversation
 
@@ -46,6 +47,33 @@ object CodeChat {
 
     /** A turn's outcome worth a line under the answer (not `ok`, not a turn continued by the next one). */
     fun outcomeShown(outcome: String?): Boolean = outcome != null && outcome != "ok" && outcome != CodeReducer.CONTINUED
+
+    /**
+     * `!<command>` (SPEC §27.10): a composer message that is the owner's
+     * direct-exec bypass — the raw command after a LEADING `!` only. "fix!
+     * this" is an ordinary message, same rule as the web dashboard's
+     * `directExecCommand` (code.js, PR #266). [text] is assumed already
+     * trimmed (as [CodeViewModel.send] does before calling this), so a
+     * message that is only whitespace after the `!` (`"!"`, `"!   "`) is
+     * also an ordinary (empty) message, not a command.
+     */
+    fun directExecCommand(text: String): String? {
+        if (!text.startsWith("!")) return null
+        return text.removePrefix("!").trim().ifEmpty { null }
+    }
+
+    /**
+     * The client-side courtesy half of the owner-only rule (SPEC §27.10,
+     * code.js's `directExecAllowed`): a work-space session never even
+     * offers the bypass, no matter who is viewing it or driving it — the
+     * owner's instruction (2026-11-12) was that `!` is the account owner's
+     * alone. This is a courtesy (a fast, friendly refusal with no round
+     * trip); brain-assist's `require_owner` is the real, authoritative
+     * check and refuses it again independently regardless of this.
+     * `spaceId.isNullOrEmpty()`, not `== null`: an empty string is also
+     * "no space" on the wire (mirrors the server's own `r.get("space_id")`).
+     */
+    fun directExecAllowed(s: CodeSession?): Boolean = s != null && s.spaceId.isNullOrEmpty()
 
     /**
      * The composer of a Code conversation is shown: the session is open and

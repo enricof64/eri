@@ -102,6 +102,12 @@ interface CodeSource {
     suspend fun abort(id: String)
     /** «Compatta ora»: the agent condenses its context (the result arrives on the event stream). */
     suspend fun compact(id: String)
+    /**
+     * `!<command>` (SPEC §27.10): the owner's bypass — brain-assist's already-deployed
+     * `POST .../direct-exec`, same execution path as `host_exec`, minus the phone-approval
+     * wait. The answer is `{output}` or `{error}` (hostops' own shape), never a chat turn.
+     */
+    suspend fun directExec(id: String, command: String): JsonObject = throw UnsupportedOperationException()
     suspend fun diff(id: String): CodeDiff
     suspend fun check(id: String): CodeCheckResult
     suspend fun finish(id: String, body: CodeFinishRequest): CodeFinishResult
@@ -181,6 +187,7 @@ class ApiCodeSource(
     override suspend fun resume(id: String) { api().resume(id) }
     override suspend fun abort(id: String) { api().abort(id) }
     override suspend fun compact(id: String) { api().compact(id) }
+    override suspend fun directExec(id: String, command: String): JsonObject = api().directExec(id, command)
     override suspend fun diff(id: String) = api().diff(id)
     override suspend fun check(id: String) = api().check(id)
     override suspend fun finish(id: String, body: CodeFinishRequest) = api().finish(id, body)
@@ -441,6 +448,12 @@ data class OpenSession(
     val models: List<CodeModelInfo> = emptyList(),
     /** SPEC §125: a switch to this paid model waits for the paid confirmation. */
     val paidSwitch: CodeModelInfo? = null,
+    /**
+     * `!<command>` (SPEC §27.10): the server's answer to show the owner — never a chat
+     * turn (it never touches [live]'s turns), a dialog instead (a toast truncates and
+     * auto-dismisses long before anyone reads `[exit N] … stdout: …`). Null = none pending.
+     */
+    val directExecOutput: String? = null,
 ) {
     /** SPEC §125: the executor now (base row + reasoning). */
     val currentModel: CodeModelPick get() = CodeModelChoice.current(session, models)
@@ -542,6 +555,21 @@ sealed interface CodeNotice {
     data object HostAccessRequested : CodeNotice
     /** SPEC §86: what «Pulisci» did. */
     data class ForksCleaned(val removed: Int, val skipped: Int, val errors: Int) : CodeNotice
+    /**
+     * SPEC §27.10: the composer's leading `!` was refused — a work-space session
+     * (the client-side courtesy; see [CodeChat.directExecAllowed]). The textarea
+     * is NOT cleared for this one, unlike every other accepted send, so the owner
+     * can see and fix what they typed.
+     */
+    data object DirectExecSpace : CodeNotice
+    /**
+     * SPEC §27.10: a `!` command was accepted and is running now — a `docker
+     * compose pull` or similar can take well over a minute, and unlike every
+     * other action the composer clears AT ONCE (same as the web dashboard):
+     * with no feedback at all until [OpenSession.directExecOutput] eventually
+     * lands, a slow command looks exactly like a silently failed bypass.
+     */
+    data object DirectExecRunning : CodeNotice
 }
 
 /**
@@ -1430,11 +1458,33 @@ class CodeViewModel(
         }
     }
 
-    fun send(text: String, delivery: String = "prompt") {
-        val o = _state.value.open ?: return
-        val files = _pendingFiles.value
+    /**
+     * The composer's only entry point for an open session (SPEC §91's Android
+     * side, [ChatHome.CodePane]'s `onSend`). A LEADING `!` (and only a leading
+     * one — [CodeChat.directExecCommand], "fix! this" is an ordinary message)
+     * means «run this on the server directly»: the owner's own `!` keystroke
+     * is itself the authorization (SPEC §27.10), so this skips the model
+     * entirely — no title, no pending attachment, no follow-up delivery —
+     * and calls [directExec] instead. Mirrors code.js's `send()`/`directExec`
+     * from PR #266 exactly, including the one asymmetry: the caller should
+     * clear its composer text on `true`, but NOT on `false` (busy, or a
+     * work-space session's courtesy refusal — [CodeNotice.DirectExecSpace] —
+     * so the owner can see and fix what they typed).
+     */
+    fun send(text: String, delivery: String = "prompt"): Boolean {
+        val o = _state.value.open ?: return false
         val t = text.trim()
-        if (t.isEmpty() && files.isEmpty()) return
+        val cmd = CodeChat.directExecCommand(t)
+        if (cmd != null) {
+            if (!CodeChat.directExecAllowed(o.session)) {
+                _notices.tryEmit(CodeNotice.DirectExecSpace)
+                return false
+            }
+            directExec(cmd)
+            return true
+        }
+        val files = _pendingFiles.value
+        if (t.isEmpty() && files.isEmpty()) return false
         // a files-only message (SPEC §25.18): the server needs a text
         val body = t.ifEmpty { "(allegati)" }
         if (o.session.awaitingFirstMessage) {
@@ -1452,7 +1502,52 @@ class CodeViewModel(
             if (names.isNotEmpty()) _pendingFiles.value = emptyList()
             ensureListening(id)
         }
+        return true
     }
+
+    /**
+     * SPEC §27.10: calls brain-assist's already-deployed, already-tested bypass
+     * endpoint straight away (`CodeApi.directExec`, `routes.py`'s `direct_exec`
+     * ~line 735) — same capability gate, same hard refusals, same execution
+     * path and audit trail as a normal `host_exec` approval, skipping only the
+     * phone-tap wait. Only [send] calls this, after it parsed the leading `!`
+     * and confirmed this is not a work-space session (a courtesy only: the
+     * server's `require_owner` re-checks the real fact twice more below it,
+     * never trusting the client). The result is shown in a dialog ([OpenSession.
+     * directExecOutput]), never written into the session's turns.
+     *
+     * A refusal (`code.direct_exec_host_off`, `_forbidden`, `_owner`, `_space`,
+     * `code.state`…) is almost always a 403/409 — caught HERE and shown in that
+     * same dialog, not let fall through to [act]'s generic catch: [describe]'s
+     * own `isAuth` branch treats every 403 as "authentication error" before it
+     * ever looks at the server's actual (useful) refusal reason, which would
+     * bury exactly the text the owner needs to read. A network failure or a
+     * stale token (401) is NOT caught here: those are app-wide conditions
+     * ([act]'s toast, [io.github.enricof64.eri.ui.account.WithTokenBanner]) and must be handled the same
+     * way every other call in this ViewModel already handles them.
+     */
+    private fun directExec(command: String) {
+        val o = _state.value.open ?: return
+        val id = o.session.id
+        _notices.tryEmit(CodeNotice.DirectExecRunning)
+        act(id, "direct-exec") {
+            val text = try {
+                val r = source.directExec(id, command)
+                (r["output"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: (r["error"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: "(no output)"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BrainApiException) {
+                if (e.isNetwork || e.status == 401) throw e
+                e.message
+            }
+            updateOpen(id) { it.copy(directExecOutput = text.take(4000)) }
+        }
+    }
+
+    /** The owner closed the `!` result dialog. */
+    fun dismissDirectExecOutput() = updateOpenCurrent { it.copy(directExecOutput = null) }
 
     fun abort() {
         val o = _state.value.open ?: return
