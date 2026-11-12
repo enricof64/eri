@@ -18,12 +18,22 @@ How it works:
   without connector -> "link your account", nothing is downloaded.
   The global token (`HA_TOKEN`) is only for the primary user and with that,
   rule #119 still applies: owners and the couple's group only.
+- `watch_seconds` (incident 2026-11-12): "sono tranquilli i cani?" got
+  "non li vedo" from ONE snapshot of the bedroom camera; ~80s later, after
+  the owner insisted, a second one-shot snapshot clearly showed both dogs.
+  Same camera, different bytes both times (fresh fetch, not a stale frame) —
+  the dogs had simply moved into frame between the two instants. Instead of
+  one instant, the model can ask for a short BURST of sequential frames of
+  the SAME camera spread over a few seconds and reason across all of them.
+  Opt-in and scoped to ONE camera on purpose: a multi-camera sweep ("guarda
+  tutte le telecamere") must not multiply frames x cameras x vision cost.
 """
 from __future__ import annotations
 
 import asyncio
 import io
 import logging
+import os
 import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -41,6 +51,51 @@ MAX_CAMERAS = 4
 # black or uniform: privacy, lens covered or stream not started.
 DARK_MEAN = 12.0
 FLAT_STDDEV = 4.0
+
+# Tool-level timeout (passed to `register` below): bumped from the old 20s to
+# give a `watch_seconds` burst (up to BURST_WINDOW_MAX_S, default 10s of real
+# sleeping between frames) room to finish inside the budget `orchestrator.py`
+# enforces with `asyncio.wait_for`. A plain look (no burst) still finishes in
+# a fraction of a second, so raising the ceiling only helps the slow case.
+TIMEOUT_S = 25.0
+# Safety margin subtracted from the remaining time when sizing a burst's own
+# budget (see `_burst_snapshots`): leaves room for the vision processing and
+# response building that happens after the last frame is fetched.
+BURST_SAFETY_MARGIN_S = 3.0
+
+# `asyncio.sleep` through a module-level name so tests can monkeypatch just
+# the spacing between burst frames without touching the real event loop.
+_sleep = asyncio.sleep
+
+
+def _burst_frames() -> int:
+    """How many sequential frames a burst takes. Env-tunable like the other
+    per-tool knobs in this package (`kiwix.py` KIWIX_TIMEOUT_S, `python_tool.py`
+    PYTHON_TOOL_TIMEOUT_S): CAMERA_BURST_FRAMES. Read at call time (not cached
+    at import) so tests can change it per-case. Capped at MAX_CAMERAS: that's
+    the most images this file has ever put in one multi-image vision call."""
+    try:
+        n = int(float(os.getenv("CAMERA_BURST_FRAMES", "4") or 4))
+    except (TypeError, ValueError):
+        n = 4
+    return max(2, min(MAX_CAMERAS, n))
+
+
+def _burst_window_bounds() -> Tuple[float, float]:
+    """(min, max) seconds a requested `watch_seconds` gets clamped into.
+    CAMERA_BURST_WINDOW_MIN_S / CAMERA_BURST_WINDOW_MAX_S, default 3-10s —
+    the range the owner asked for ("5/10 secondi")."""
+    try:
+        lo = float(os.getenv("CAMERA_BURST_WINDOW_MIN_S", "3") or 3)
+    except (TypeError, ValueError):
+        lo = 3.0
+    try:
+        hi = float(os.getenv("CAMERA_BURST_WINDOW_MAX_S", "10") or 10)
+    except (TypeError, ValueError):
+        hi = 10.0
+    lo = max(1.0, lo)
+    return lo, max(lo, hi)
+
 
 try:
     from PIL import Image as _PIL, ImageStat as _Stat
@@ -77,6 +132,56 @@ async def _snapshot(c: HaCreds, eid: str) -> Tuple[Optional[bytes], str]:
     if r.status_code >= 400:
         return None, f"non disponibile (HTTP {r.status_code})"
     return r.content, ""
+
+
+def _burst_request(raw: Any, n_to_fetch: int) -> Tuple[Optional[float], Optional[str]]:
+    """Decides whether `watch_seconds` turns into a burst. Burst only when
+    EXACTLY ONE camera needs fetching (after privacy/unavailable filtering):
+    that's what keeps a multi-camera sweep from multiplying BURST_FRAMES per
+    camera. Returns (window seconds or None, a note for the reply if the
+    request was present but ignored)."""
+    if raw in (None, "", 0, "0", 0.0):
+        return None, None
+    try:
+        requested = float(raw)
+    except (TypeError, ValueError):
+        return None, None
+    if requested <= 0 or n_to_fetch == 0:
+        return None, None
+    if n_to_fetch > 1:
+        return None, ("(watch_seconds ignored: it watches one camera at a time — set camera= "
+                      "to pick which one; took a single snapshot of each instead.)")
+    lo, hi = _burst_window_bounds()
+    return max(lo, min(requested, hi)), None
+
+
+async def _burst_snapshots(c: HaCreds, eid: str, window_s: float, budget_s: float
+                           ) -> List[Tuple[Optional[bytes], str, float]]:
+    """Sequential (never gathered) snapshots of the SAME camera spread over
+    `window_s`: the real-time spacing between captures is the whole point
+    (incident 2026-11-12 — a single instant missed the dogs, who had simply
+    moved into frame by the time of a second one-shot look ~80s later).
+    camera_proxy itself is cheap (measured ~30-40ms), so the cost here is the
+    deliberate waiting, not the HTTP calls.
+
+    Fails soft: stops at the first frame that doesn't come back (no point
+    sleeping through more retries against a camera that's already down), and
+    never sleeps past `budget_s` — the time left before the tool's own
+    timeout would fire and discard every frame gathered so far."""
+    frames = _burst_frames()
+    spacing = window_s / (frames - 1) if frames > 1 else 0.0
+    deadline = time.monotonic() + max(0.0, budget_s)
+    out: List[Tuple[Optional[bytes], str, float]] = []
+    for i in range(frames):
+        if i:
+            if time.monotonic() + spacing > deadline:
+                break
+            await _sleep(spacing)
+        raw, why = await _snapshot(c, eid)
+        out.append((raw, why, i * spacing))
+        if raw is None:
+            break
+    return out
 
 
 def _pick(cams: List[Tuple[dict, Optional[dict]]], query: str,
@@ -139,6 +244,7 @@ async def _camera_look(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 async def _look(ctx: ToolContext, c: HaCreds, args: Dict[str, Any]) -> str:
+    t_start = time.monotonic()
     question = (args.get("question") or "").strip()[:300] or "What is visible?"
     report(source="home-assistant:camera")
     states = await _states(c)
@@ -163,41 +269,95 @@ async def _look(ctx: ToolContext, c: HaCreds, args: Dict[str, Any]) -> str:
             lines.append(f"- {lab}: camera unavailable, no image.")
         else:
             to_fetch.append((cam, lab))
-    got = await asyncio.gather(*(_snapshot(c, cam["entity_id"]) for cam, _ in to_fetch))
+
+    burst_s, burst_note = _burst_request(args.get("watch_seconds"), len(to_fetch))
+
     images: List[Tuple[str, vision.TurnImage]] = []
-    for (cam, lab), (raw, why) in zip(to_fetch, got):
-        t0 = time.perf_counter()
-        if raw is None:
-            lines.append(f"- {lab}: {why}, no image.")
-            continue
-        if _blank(raw):
-            lines.append(f"- {lab}: black or empty image (privacy, lens covered or dark): "
-                         "nothing visible.")
-            continue
-        try:
-            img = vision.from_bytes(raw, None, "camera", t0)
-        except ApiError as e:
-            lines.append(f"- {lab}: invalid image ({e.code}), no image.")
-            continue
-        img.source = "ha_camera"
-        log.info("camera_look: %s %d byte %.0f ms", cam["entity_id"], img.nbytes, img.ms)
-        images.append((lab, img))
-        lines.append(f"- {lab}: image {len(images)} attached.")
+    burst_lab: Optional[str] = None
+    if burst_s is not None:
+        cam, lab = to_fetch[0]
+        burst_lab = lab
+        budget_s = TIMEOUT_S - (time.monotonic() - t_start) - BURST_SAFETY_MARGIN_S
+        frames = await _burst_snapshots(c, cam["entity_id"], burst_s, budget_s)
+        n_ok = 0
+        last_why = "no image"
+        for raw, why, offset in frames:
+            t0 = time.perf_counter()
+            if raw is None:
+                last_why = why
+                continue
+            if _blank(raw):
+                last_why = "black or empty image"
+                continue
+            try:
+                img = vision.from_bytes(raw, None, "camera", t0)
+            except ApiError as e:
+                last_why = f"invalid image ({e.code})"
+                continue
+            img.source = "ha_camera"
+            log.info("camera_look: %s burst t+%.1fs %d byte %.0f ms",
+                      cam["entity_id"], offset, img.nbytes, img.ms)
+            images.append((f"{lab} t+{offset:.1f}s", img))
+            n_ok += 1
+        if n_ok == 0:
+            lines.append(f"- {lab}: {last_why} in all {len(frames)} burst frames, no image.")
+        else:
+            extra = f" (last issue: {last_why})" if n_ok < len(frames) else ""
+            lines.append(f"- {lab}: {n_ok}/{len(frames)} usable, sequential frames over "
+                        f"~{burst_s:.0f}s attached{extra}.")
+    else:
+        got = await asyncio.gather(*(_snapshot(c, cam["entity_id"]) for cam, _ in to_fetch))
+        for (cam, lab), (raw, why) in zip(to_fetch, got):
+            t0 = time.perf_counter()
+            if raw is None:
+                lines.append(f"- {lab}: {why}, no image.")
+                continue
+            if _blank(raw):
+                lines.append(f"- {lab}: black or empty image (privacy, lens covered or dark): "
+                             "nothing visible.")
+                continue
+            try:
+                img = vision.from_bytes(raw, None, "camera", t0)
+            except ApiError as e:
+                lines.append(f"- {lab}: invalid image ({e.code}), no image.")
+                continue
+            img.source = "ha_camera"
+            log.info("camera_look: %s %d byte %.0f ms", cam["entity_id"], img.nbytes, img.ms)
+            images.append((lab, img))
+            lines.append(f"- {lab}: image {len(images)} attached.")
+
     report(results=len(images))
     ctx.images.extend(images)
-    head = f"Cameras watched for «{question}»:\n" + "\n".join(lines)
+    body = "\n".join(lines)
+    if burst_note:
+        body += "\n" + burst_note
+    head = f"Cameras watched for «{question}»:\n" + body
     if images:
-        return head + ("\nThe images are in the next message. Answer looking ONLY at those; "
-                       "for cameras without image say so explicitly, don't guess.")
+        tail = ("\nThe images are in the next message. Answer looking ONLY at those; "
+               "for cameras without image say so explicitly, don't guess.")
+        if burst_lab is not None:
+            tail += (f" {burst_lab}'s images in that message are SEQUENTIAL FRAMES of that "
+                    "SAME camera a few seconds apart (not different cameras): look across all "
+                    "of them for movement or activity, and don't conclude something isn't there "
+                    "just because a single one of the frames doesn't show it.")
+        return head + tail
     return head + "\nNo images available: tell the user, don't guess what's there."
 
 
 register(ServerTool(
     "camera_look",
-    "Watch home cameras now and answer a question about what's visible (e.g. 'where are the dogs?'). camera: room or name (empty = all, max 4). If a camera is in privacy mode it says so, doesn't guess.",
+    "Watch home cameras now and answer a question about what's visible (e.g. 'where are the dogs?'). camera: room or name (empty = all, max 4). If a camera is in privacy mode it says so, doesn't guess. Add watch_seconds (e.g. 6) to watch ONE camera over a few seconds instead of a single instant, when the question is about movement/activity or something that might just be out of frame for a moment — only works when camera= picks exactly one camera.",
     {"type": "object", "properties": {
         "camera": {"type": "string", "description": "room or name of camera; empty = all"},
-        "question": {"type": "string", "description": "what to look for in the image"}},
+        "question": {"type": "string", "description": "what to look for in the image"},
+        "watch_seconds": {"type": "number",
+            "description": ("watch ONE camera for about this many seconds (3-10, clamped) "
+                            "instead of a single instant, taking a few sequential frames "
+                            "spread over that window instead of one. Use it for questions "
+                            "about movement, activity, or whether something is there right "
+                            "now that could momentarily be out of frame (e.g. a pet moving "
+                            "around) — NOT for a plain one-shot check. Requires camera= to "
+                            "name exactly one camera; ignored for a broad multi-camera look.")}},
      "required": ["question"]},
-    _camera_look, timeout_s=20.0, source="home-assistant", allow=_offered, feature="home",
+    _camera_look, timeout_s=TIMEOUT_S, source="home-assistant", allow=_offered, feature="home",
     ability="home cameras"))

@@ -20,6 +20,7 @@ from assist.auth import Principal
 from assist.channels import identity
 from assist.router import route
 from assist.tools import REGISTRY, ToolContext
+from assist.tools import camera as camera_mod
 from conftest import bearer
 from test_home import S
 
@@ -197,6 +198,99 @@ def test_turn_passes_image_as_multimodal_and_nothing_persists(client, fake, capl
     fake.llm_reply("Prego.")
     client.post("/v1/assist", json={"text": "grazie", "session_id": d["session_id"]}, headers=h)
     assert "image_url" not in json.dumps(fake.llm_requests[-1]["messages"])
+
+
+@pytest.fixture
+def no_sleep(monkeypatch):
+    """Burst frames are spaced with real `asyncio.sleep` in production; tests
+    stub `camera._sleep` so a 6-10s window doesn't actually make the suite
+    wait, and record the spacing the handler asked for."""
+    sleeps = []
+
+    async def recorder(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(camera_mod, "_sleep", recorder)
+    return sleeps
+
+
+def _counting_route(responses):
+    """Returns a route callable that replays `responses` in order (an HTTP
+    `Response`-shaped tuple or exception-raising callable), one per call,
+    sticking to the last entry once exhausted."""
+    calls = {"n": 0}
+
+    def run(req):
+        i = min(calls["n"], len(responses) - 1)
+        calls["n"] += 1
+        resp = responses[i]
+        return resp(req) if callable(resp) else resp
+
+    return run
+
+
+def test_burst_takes_sequential_frames_of_one_camera(fake, no_sleep):
+    _mock(fake)
+    out, ctx = run({"camera": "cucina", "question": "ci sono i cani?", "watch_seconds": 6})
+    kitchen_calls = [c for c in _proxied(fake) if c == "camera.cam_kitchen_hd_stream_direct"]
+    frames = camera_mod._burst_frames()                      # 4 by default
+    assert len(kitchen_calls) == frames
+    spacing = 6 / (frames - 1)
+    assert no_sleep == [spacing] * (frames - 1)              # real-time spacing, not gathered
+    assert len(ctx.images) == frames
+    labels = [lab for lab, _ in ctx.images]
+    assert labels == [f"Kitchen (Cam_Kitchen) t+{i * spacing:.1f}s" for i in range(frames)]
+    assert f"{frames}/{frames} usable, sequential frames over ~6s attached." in out
+    assert "SEQUENTIAL FRAMES of that SAME camera" in out
+
+
+def test_watch_seconds_ignored_for_multi_camera_sweep(fake, no_sleep):
+    _mock(fake)
+    out, ctx = run({"question": "c'è qualcuno?", "watch_seconds": 6})
+    assert no_sleep == []                                     # no burst spacing at all
+    # exactly one proxy call per camera that needed fetching (kitchen, garage, hallway):
+    # watch_seconds must not multiply BURST_FRAMES across a multi-camera look
+    assert len(_proxied(fake)) == 3
+    assert "watch_seconds ignored" in out
+    if Image is not None:
+        assert len(ctx.images) == 2                          # same as the no-burst baseline
+
+
+def test_watch_seconds_clamped_to_configured_max(fake, no_sleep):
+    _mock(fake)
+    run({"camera": "cucina", "question": "x", "watch_seconds": 9999})
+    frames = camera_mod._burst_frames()
+    _, hi = camera_mod._burst_window_bounds()
+    assert no_sleep == [hi / (frames - 1)] * (frames - 1)
+
+
+def test_burst_stops_at_first_unreachable_frame(fake, no_sleep):
+    _mock(fake)
+    fake.routes["GET ha/api/camera_proxy/camera.cam_kitchen_hd_stream_direct"] = _counting_route(
+        [lambda req: httpx.Response(200, content=_jpeg(), headers={"content-type": "image/jpeg"}),
+         lambda req: httpx.Response(500)])
+    out, ctx = run({"camera": "cucina", "question": "x", "watch_seconds": 6})
+    kitchen_calls = [c for c in _proxied(fake) if c == "camera.cam_kitchen_hd_stream_direct"]
+    assert len(kitchen_calls) == 2                            # stopped, didn't retry a dead camera
+    assert no_sleep == [6 / (camera_mod._burst_frames() - 1)]   # slept once, before the 2nd try
+    assert len(ctx.images) == 1
+    assert "1/2 usable" in out and "last issue: non disponibile (HTTP 500)" in out
+
+
+@needs_pil
+def test_burst_skips_blank_frame_but_keeps_going(fake, no_sleep):
+    _mock(fake)
+    fake.routes["GET ha/api/camera_proxy/camera.cam_kitchen_hd_stream_direct"] = _counting_route(
+        [lambda req: httpx.Response(200, content=_jpeg(), headers={"content-type": "image/jpeg"}),
+         lambda req: httpx.Response(200, content=_jpeg(black=True), headers={"content-type": "image/jpeg"}),
+         lambda req: httpx.Response(200, content=_jpeg(), headers={"content-type": "image/jpeg"}),
+         lambda req: httpx.Response(200, content=_jpeg(), headers={"content-type": "image/jpeg"})])
+    out, ctx = run({"camera": "cucina", "question": "x", "watch_seconds": 6})
+    frames = camera_mod._burst_frames()
+    kitchen_calls = [c for c in _proxied(fake) if c == "camera.cam_kitchen_hd_stream_direct"]
+    assert len(kitchen_calls) == frames                       # a blank frame doesn't stop the burst
+    assert len(ctx.images) == frames - 1                      # just the blank one is dropped
+    assert f"{frames - 1}/{frames} usable" in out and "last issue: black or empty image" in out
 
 
 def test_no_disk_writes(fake, monkeypatch):
