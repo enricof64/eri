@@ -88,7 +88,13 @@ services:
     restart: unless-stopped
     depends_on: [code-docker-proxy]
     security_opt: [no-new-privileges:true]
-    mem_limit: 1g
+    # 2026-11-13: 1g -> 2g. ContainerOOMKilled: un `git` lanciato da code-runner
+    # stesso (worktree setup per una nuova sessione) ha sforato 1g ed e' stato
+    # ucciso dal kernel (dmesg: oom_memcg sul cgroup di code-runner, non del
+    # sandbox). code-runner ha ritentato da solo e la sessione e' poi partita,
+    # ma meglio darle margine. Non tocca code-hostd (riga sotto, limite
+    # separato, non coinvolto in questo incidente).
+    mem_limit: 2g
     environment:
       ERI_HOST_PLATFORM: ${ERI_HOST_PLATFORM:-generic}
       DOCKER_HOST: unix:///run/docker-proxy/docker.sock
