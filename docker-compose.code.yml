@@ -145,6 +145,11 @@ services:
       CODE_PRIORITY_TOKEN: ${CODE_PRIORITY_TOKEN:?openssl rand -hex 32}
       CODE_MCP_BRAIN_URL: http://mem0-mcp:8766/mcp
       CODE_MCP_CODING_URL: http://eri-coding-mcp:8766/mcp
+      # 2026-11-14: default 20 -> 50. The F5 benchmark corpus sent 22 images
+      # in one request and got rejected (egress.image_too_big); the per-image
+      # (CODE_EGRESS_MAX_IMAGE_MB=8) and total-body (CODE_EGRESS_MAX_BODY_MB=32)
+      # caps are unchanged and independent, so this only widens the count.
+      CODE_EGRESS_MAX_IMAGES: "50"
 
   # Root broker for ERI Code's server tools (SPEC §27.7). pid host +
   # privileged, NO network, no bind of /: files via /proc/1/root, commands via
