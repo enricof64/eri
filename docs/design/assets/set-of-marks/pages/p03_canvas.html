@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><title>Canvas wizard</title><style>body{margin:0}canvas{display:block}</style>
+<canvas id=c width=1280 height=800></canvas>
+<script>const c=document.getElementById('c'),g=c.getContext('2d');g.fillStyle='#eef1f6';g.fillRect(0,0,1280,800);
+g.fillStyle='#111';g.font='28px sans-serif';g.fillText('Step 2 of 3 - shipping options',60,80);
+const B=[['Back',300,640,'#6b7280'],['Next',620,640,'#2f6fed'],['Finish',940,640,'#16a34a']];
+for(const [t,x,y,col] of B){g.fillStyle=col;g.fillRect(x,y,180,56);g.fillStyle='#fff';g.font='22px sans-serif';g.fillText(t,x+50,y+36)}
+c.addEventListener('click',e=>{const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+window.__result='none';for(const [t,bx,by] of B)if(x>=bx&&x<=bx+180&&y>=by&&y<=by+56)window.__result=t.toLowerCase()})</script>

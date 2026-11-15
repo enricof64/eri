@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>Stacked dialogs</title><style>body{font:16px sans-serif;margin:0;padding:24px;background:#f4f5f7}h1{font-size:20px}.row{display:flex;gap:12px;margin:16px 0}.b{padding:10px 18px;border-radius:6px;background:#2f6fed;color:#fff;cursor:pointer;user-select:none}.b.g{background:#6b7280}</style>
+<style>.ov{position:fixed;inset:0;background:rgba(0,0,0,.35)}.m{position:fixed;background:#fff;border-radius:10px;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,.4)}</style>
+<h1>Account overview</h1><div class=row><button id=bg>Edit profile</button></div>
+<div class=ov></div>
+<div class=m style="left:200px;top:120px;width:560px;height:360px"><b>Dialog A: notifications</b><p>Pick a channel.</p><div class=row><button id=a_close>Close</button><button id=a_cont>Continue</button></div></div>
+<div class=m style="left:420px;top:240px;width:520px;height:300px;z-index:5"><b>Dialog B: terms update</b><p>Please review.</p><div class=row><button id=b_close>Close</button><button id=b_acc>Accept</button></div></div>
+<script>for(const b of document.querySelectorAll('button'))b.addEventListener('click',()=>window.__result=b.id)</script>

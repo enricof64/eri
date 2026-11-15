@@ -1,0 +1,343 @@
+{
+ "model": "qwen38-27b via llama-swap :9292 (same backend as LiteLLM eri-nothink), thinking off, temperature 0, one sample per cell",
+ "final": {
+  "coords": {
+   "ok_of_15": 0,
+   "answered": 15,
+   "mean_s": 1.38,
+   "mean_prompt_tokens": 572,
+   "mean_image_bytes": 15719
+  },
+  "coords_norm": {
+   "ok_of_15": 15,
+   "answered": 15,
+   "mean_s": 1.5,
+   "mean_prompt_tokens": 590,
+   "mean_image_bytes": 15719
+  },
+  "marks": {
+   "ok_of_15": 13,
+   "answered": 15,
+   "mean_s": 1.39,
+   "mean_prompt_tokens": 604,
+   "mean_image_bytes": 21497
+  },
+  "marks_text": {
+   "ok_of_15": 12,
+   "answered": 14,
+   "mean_s": 1.29,
+   "mean_prompt_tokens": 632,
+   "mean_image_bytes": 17740
+  },
+  "dom": {
+   "ok_of_15": 6,
+   "answered": 7,
+   "mean_s": 0.64,
+   "mean_prompt_tokens": 141,
+   "mean_image_bytes": 0
+  }
+ },
+ "per_task": {
+  "t01": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true
+  },
+  "t02": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true
+  },
+  "t03": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true
+  },
+  "t04": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true
+  },
+  "t05": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true,
+   "dom": true
+  },
+  "t06": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true
+  },
+  "t07": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true,
+   "dom": true
+  },
+  "t08": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true,
+   "dom": false
+  },
+  "t09": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true
+  },
+  "t10": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true,
+   "dom": true
+  },
+  "t11": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true,
+   "dom": true
+  },
+  "t12": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true,
+   "dom": true
+  },
+  "t13": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": false,
+   "marks_text": false
+  },
+  "t14": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": false,
+   "marks_text": false,
+   "dom": true
+  },
+  "t15": {
+   "coords": false,
+   "coords_norm": true,
+   "marks": true,
+   "marks_text": true
+  }
+ },
+ "v1_naive_badges_per_task_marks": {
+  "t01": true,
+  "t02": true,
+  "t03": true,
+  "t04": true,
+  "t05": true,
+  "t06": true,
+  "t07": true,
+  "t08": true,
+  "t09": true,
+  "t10": true,
+  "t11": true,
+  "t12": true,
+  "t13": false,
+  "t14": false,
+  "t15": false
+ },
+ "oracle": {
+  "desktop": {
+   "t01": {
+    "marks": 3,
+    "target_is_a_mark": true
+   },
+   "t02": {
+    "marks": 3,
+    "target_is_a_mark": true
+   },
+   "t03": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t04": {
+    "marks": 0,
+    "target_is_a_mark": false
+   },
+   "t05": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t06": {
+    "marks": 2,
+    "target_is_a_mark": true
+   },
+   "t07": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t08": {
+    "marks": 2,
+    "target_is_a_mark": true
+   },
+   "t09": {
+    "marks": 5,
+    "target_is_a_mark": true
+   },
+   "t10": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t11": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t12": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t13": {
+    "marks": 36,
+    "target_is_a_mark": true
+   },
+   "t14": {
+    "marks": 20,
+    "target_is_a_mark": true
+   },
+   "t15": {
+    "marks": 15,
+    "target_is_a_mark": true
+   }
+  },
+  "dpr2": {
+   "t01": {
+    "marks": 3,
+    "target_is_a_mark": true
+   },
+   "t02": {
+    "marks": 3,
+    "target_is_a_mark": true
+   },
+   "t03": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t04": {
+    "marks": 0,
+    "target_is_a_mark": false
+   },
+   "t05": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t06": {
+    "marks": 2,
+    "target_is_a_mark": true
+   },
+   "t07": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t08": {
+    "marks": 2,
+    "target_is_a_mark": true
+   },
+   "t09": {
+    "marks": 5,
+    "target_is_a_mark": true
+   },
+   "t10": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t11": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t12": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t13": {
+    "marks": 36,
+    "target_is_a_mark": true
+   },
+   "t14": {
+    "marks": 20,
+    "target_is_a_mark": true
+   },
+   "t15": {
+    "marks": 15,
+    "target_is_a_mark": true
+   }
+  },
+  "mobile": {
+   "t01": {
+    "marks": 3,
+    "target_is_a_mark": true
+   },
+   "t02": {
+    "marks": 3,
+    "target_is_a_mark": true
+   },
+   "t03": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t04": {
+    "marks": 0,
+    "target_is_a_mark": false
+   },
+   "t05": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t06": {
+    "marks": 2,
+    "target_is_a_mark": true
+   },
+   "t07": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t08": {
+    "marks": 2,
+    "target_is_a_mark": true
+   },
+   "t09": {
+    "marks": 5,
+    "target_is_a_mark": true
+   },
+   "t10": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t11": {
+    "marks": 6,
+    "target_is_a_mark": true
+   },
+   "t12": {
+    "marks": 4,
+    "target_is_a_mark": true
+   },
+   "t13": {
+    "marks": 36,
+    "target_is_a_mark": true
+   },
+   "t14": {
+    "marks": 20,
+    "target_is_a_mark": true
+   },
+   "t15": {
+    "marks": 15,
+    "target_is_a_mark": true
+   }
+  }
+ }
+}

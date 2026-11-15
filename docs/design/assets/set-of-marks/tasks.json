@@ -1,0 +1,93 @@
+[
+ {
+  "id": "t01",
+  "page": "p01_divbtn.html",
+  "text": "Click the Share button.",
+  "expect": "share"
+ },
+ {
+  "id": "t02",
+  "page": "p01_divbtn.html",
+  "text": "Click the Archive button.",
+  "expect": "archive"
+ },
+ {
+  "id": "t03",
+  "page": "p02_icons.html",
+  "text": "Click the trash-can (delete) icon.",
+  "expect": "trash"
+ },
+ {
+  "id": "t04",
+  "page": "p03_canvas.html",
+  "text": "Click the Next button.",
+  "expect": "next",
+  "canvas": true
+ },
+ {
+  "id": "t05",
+  "page": "p04_iframes.html",
+  "text": "Click the Confirm button in the innermost frame.",
+  "expect": "l2confirm"
+ },
+ {
+  "id": "t06",
+  "page": "p05_shadow.html",
+  "text": "Click Subscribe.",
+  "expect": "subscribe"
+ },
+ {
+  "id": "t07",
+  "page": "p06_modals.html",
+  "text": "Close the dialog that is in front (Dialog B).",
+  "expect": "b_close"
+ },
+ {
+  "id": "t08",
+  "page": "p07_sticky.html",
+  "text": "Click the Read more button.",
+  "expect": "readmore"
+ },
+ {
+  "id": "t09",
+  "page": "p08_tiny.html",
+  "text": "Remove the 'legal' tag by clicking its small x.",
+  "expect": "legal"
+ },
+ {
+  "id": "t10",
+  "page": "p09_duplicates.html",
+  "text": "Add the Blue Lamp to the cart.",
+  "expect": "Blue Lamp"
+ },
+ {
+  "id": "t11",
+  "page": "p09_duplicates.html",
+  "text": "Add the Green Plant to the cart.",
+  "expect": "Green Plant"
+ },
+ {
+  "id": "t12",
+  "page": "p10_control.html",
+  "text": "Click Export.",
+  "expect": "export"
+ },
+ {
+  "id": "t13",
+  "page": "p11_dense.html",
+  "text": "Click the copy icon (green square) in the row of INV-1027.",
+  "expect": "c:INV-1027"
+ },
+ {
+  "id": "t14",
+  "page": "p12_pager.html",
+  "text": "Go to page 13 of the results.",
+  "expect": "page13"
+ },
+ {
+  "id": "t15",
+  "page": "p13_checks.html",
+  "text": "Tick the checkbox next to 'Airplane mode'.",
+  "expect": "Airplane mode"
+ }
+]
