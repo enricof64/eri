@@ -80,6 +80,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -524,7 +525,7 @@ internal fun NoteListScreen(
                 item(key = "g-" + g.period.toString()) {
                     val label = when (val p = g.period) {
                         NoteGroups.Period.ThisWeek -> thisWeek.uppercase()
-                        is NoteGroups.Period.Month -> NoteGroups.monthLabel(p, year, Locale.getDefault())
+                        is NoteGroups.Period.Month -> NoteGroups.monthLabel(p, year, LocalConfiguration.current.locales[0] ?: Locale.ROOT)
                     }
                     Overline(label, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp))
                 }
@@ -643,7 +644,7 @@ internal fun cardDate(modified: Long, nowSeconds: Long): String {
         val unit = if (days == 0L) DateUtils.MINUTE_IN_MILLIS else DateUtils.DAY_IN_MILLIS
         return DateUtils.getRelativeTimeSpanString(modified * 1000, nowSeconds * 1000, unit).toString()
     }
-    val locale = Locale.getDefault()
+    val locale = (LocalConfiguration.current.locales[0] ?: Locale.ROOT)
     val then = java.time.Instant.ofEpochSecond(modified).atZone(zone)
     val sameYear = then.year == java.time.Instant.ofEpochSecond(nowSeconds).atZone(zone).year
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, if (sameYear) "dMMM" else "dMMMy")

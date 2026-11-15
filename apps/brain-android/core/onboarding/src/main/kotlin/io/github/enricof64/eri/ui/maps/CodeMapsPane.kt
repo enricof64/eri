@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.core.onboarding.R
@@ -87,7 +88,7 @@ fun CodeMapsPane(
     var question by remember(projectId) { mutableStateOf("") }
     var dtype by remember(projectId) { mutableStateOf("") }
     var dpick by remember(projectId) { mutableStateOf<MapsPick?>(null) }
-    val uiLang = Locale.getDefault().language
+    val uiLang = (LocalConfiguration.current.locales[0] ?: Locale.ROOT).language
 
     suspend fun api(): CodeMapsApi? {
         val p = profiles.state.value.active ?: return null
@@ -347,8 +348,8 @@ private fun autoText(v: MapsView): String {
 private fun budgetText(b: MapsBudget): String {
     val used = listOfNotNull(
         stringResource(R.string.maps_budget_runs, b.runs),
-        b.tokens.takeIf { it > 0 }?.let { stringResource(R.string.maps_budget_tokens, String.format(Locale.getDefault(), "%,d", it)) },
-        b.amount?.let { String.format(Locale.getDefault(), "%.2f %s", it, b.currency) },
+        b.tokens.takeIf { it > 0 }?.let { stringResource(R.string.maps_budget_tokens, String.format((LocalConfiguration.current.locales[0] ?: Locale.ROOT), "%,d", it)) },
+        b.amount?.let { String.format((LocalConfiguration.current.locales[0] ?: Locale.ROOT), "%.2f %s", it, b.currency) },
     ).joinToString(" · ")
     val line = stringResource(R.string.maps_budget_month, used)
     return when {

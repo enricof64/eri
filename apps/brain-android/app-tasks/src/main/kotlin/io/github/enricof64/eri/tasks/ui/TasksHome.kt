@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -378,8 +379,8 @@ private fun viewSubtitle(ui: TasksUi): String {
     val n = ui.rows.count { it is Row.Item && !it.task.fields.done }
     return when (val v = ui.view) {
         TaskView.Today -> {
-            val day = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault()))
-                .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+            val day = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", (LocalConfiguration.current.locales[0] ?: Locale.ROOT)))
+                .replaceFirstChar { it.titlecase((LocalConfiguration.current.locales[0] ?: Locale.ROOT)) }
             stringResource(R.string.today_subtitle, day, ui.progress.first, ui.progress.second)
         }
         is TaskView.InList -> {

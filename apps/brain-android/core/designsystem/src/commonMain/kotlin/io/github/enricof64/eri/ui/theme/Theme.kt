@@ -29,7 +29,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.core.designsystem.R
 
 // ── Design system v1 (redesign-handoff/DESIGN.md) ──────────────────────────
 // Monochrome UI: ink on paper. Colour only comes from ERI's orb and from data
@@ -173,7 +172,7 @@ enum class TimeOfDay(val greeting: String, val bias: OrbAccent) {
             else -> NOTTE
         }
 
-        fun now(): TimeOfDay = fromHour(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
+        fun now(): TimeOfDay = fromHour(currentHourOfDay())
     }
 }
 
@@ -209,18 +208,10 @@ fun BrainPalette.toColorScheme(): ColorScheme {
 
 // ── Type: Geist + Geist Mono (bundled, SIL OFL 1.1 — assets/licenses/Geist-OFL.txt) ──
 
-object BrainFonts {
-    val Geist = FontFamily(
-        Font(R.font.geist_light, FontWeight.Light),
-        Font(R.font.geist_regular, FontWeight.Normal),
-        Font(R.font.geist_medium, FontWeight.Medium),
-        Font(R.font.geist_semibold, FontWeight.SemiBold),
-        Font(R.font.geist_bold, FontWeight.Bold),
-    )
-    val GeistMono = FontFamily(
-        Font(R.font.geist_mono_regular, FontWeight.Normal),
-        Font(R.font.geist_mono_medium, FontWeight.Medium),
-    )
+/** The two families; the platform decides where the font files come from (SPEC §204). */
+expect object BrainFonts {
+    val Geist: FontFamily
+    val GeistMono: FontFamily
 }
 
 private val GeistFamily = BrainFonts.Geist
@@ -350,3 +341,6 @@ fun BrainTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit
         MaterialTheme(colorScheme = scheme, typography = BrainTypography, shapes = BrainShapes, content = content)
     }
 }
+
+/** The local hour of the day, 0..23 (platform clock). */
+internal expect fun currentHourOfDay(): Int

@@ -88,7 +88,7 @@ fun codeErrorRes(kind: CodeErrorKind): Int = when (kind) {
 /** The user's locale writes decimals with a comma (0,012). */
 @Composable
 fun decimalComma(): Boolean {
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
     return DecimalFormatSymbols.getInstance(locale).decimalSeparator == ','
 }
 

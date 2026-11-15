@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -108,9 +109,9 @@ fun HeaderRow(h: Row.Header) {
         h.key == "later" -> stringResource(R.string.header_later)
         h.day == today -> stringResource(R.string.header_today)
         h.day == today.plusDays(1) -> stringResource(R.string.header_tomorrow)
-        h.day != null -> h.day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()) + " " + h.day.dayOfMonth +
+        h.day != null -> h.day.dayOfWeek.getDisplayName(TextStyle.FULL, (LocalConfiguration.current.locales[0] ?: Locale.ROOT)) + " " + h.day.dayOfMonth +
             (if (h.day.year != today.year || h.day.monthValue != today.monthValue)
-                " " + h.day.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()) else "")
+                " " + h.day.month.getDisplayName(TextStyle.SHORT, (LocalConfiguration.current.locales[0] ?: Locale.ROOT)) else "")
         else -> ""
     }
     GroupOverline(title, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
@@ -124,7 +125,7 @@ fun dueLabel(d: Due): String {
     val day = when (d.date) {
         today -> stringResource(R.string.header_today)
         today.plusDays(1) -> stringResource(R.string.header_tomorrow)
-        else -> d.date.format(DateTimeFormatter.ofPattern(if (d.date.year == today.year) "EEE d MMM" else "d MMM yyyy", Locale.getDefault()))
+        else -> d.date.format(DateTimeFormatter.ofPattern(if (d.date.year == today.year) "EEE d MMM" else "d MMM yyyy", (LocalConfiguration.current.locales[0] ?: Locale.ROOT)))
     }
     return if (d is Due.At) "$day ${d.at.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))}" else day
 }

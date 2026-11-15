@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -171,6 +172,6 @@ fun dayLabel(d: LocalDate): String {
         today -> stringResource(R.string.header_today)
         today.plusDays(1) -> stringResource(R.string.header_tomorrow)
         today.plusDays(2) -> stringResource(R.string.day_after_tomorrow)
-        else -> d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "EEE d MMM" else "d MMM yyyy", Locale.getDefault()))
+        else -> d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "EEE d MMM" else "d MMM yyyy", LocalConfiguration.current.locales[0] ?: Locale.ROOT))
     }
 }
