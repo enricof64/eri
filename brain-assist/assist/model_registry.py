@@ -86,21 +86,19 @@ class RegistryError(ValueError):
     pass
 
 
-def _suffix(paid: bool) -> str:
-    """The owner's naming rule: «<name> - locale» for a model on the server, «<name> - API» for a paid one."""
-    return os.getenv("MODEL_SUFFIX_API" if paid else "MODEL_SUFFIX_LOCAL", "API" if paid else "locale").strip()
+_SUFFIX_RX = re.compile(r"\s*[-\u2013\u2014\u00b7]\s*(locale|local|api|telefono|phone)$", re.I)
+#: «Google: Gemini 4 Hydrogen» (an aggregator's naming) -> «Gemini 4 Hydrogen»
+_VENDOR_PREFIX_RX = re.compile(r"^[^:\n]{1,40}:\s+(?=\S)")
 
 
 def display_name(label: str, paid: bool) -> str:
-    """One name for a model in every picker (web, phone, ERI Chat, ERI Code): the model's own name plus
-    where it runs. Idempotent: a label that already ends with the suffix is left as it is."""
-    base = str(label or "").strip()
-    suf = _suffix(paid)
-    if not base or not suf:
-        return base[:80]
-    if re.search(r"[-\u2013\u2014\u00b7]\s*" + re.escape(suf) + r"$", base, re.I):
-        return base[:80]
-    return f"{base[:60 - len(suf) - 3]} - {suf}"
+    """A model's own name for every picker (web, phone, ERI Chat, ERI Code): no company prefix on an API model
+    («Google: Gemini 4» -> «Gemini 4») and no «- locale» / «- API» tail — where it runs is a coloured tag the
+    clients draw next to the name (SPEC §197). Idempotent."""
+    base = _SUFFIX_RX.sub("", str(label or "").strip())
+    if paid:
+        base = _VENDOR_PREFIX_RX.sub("", base)
+    return base[:80]
 
 
 #: LiteLLM's local thinking aliases (`locale-1-high`…): the same model as the default, not another one

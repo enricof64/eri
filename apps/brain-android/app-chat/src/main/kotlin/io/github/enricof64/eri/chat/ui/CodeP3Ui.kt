@@ -102,6 +102,22 @@ fun PaidBadge(modifier: Modifier = Modifier) {
         modifier = modifier.clip(CircleShape).background(BrainTheme.colors.amberContainer).padding(horizontal = Space.sm, vertical = 2.dp))
 }
 
+/**
+ * Where a model runs, as a small coloured tag right of its name (SPEC §197): «API» (lilac), «locale» on the
+ * owner's server (blue), «telefono» on the device (green). Replaces the yellow «a pagamento» badge in pickers.
+ */
+@Composable
+fun ModelTag(loc: io.github.enricof64.eri.shared.history.ModelLocation, modifier: Modifier = Modifier) {
+    val (fg, bg) = when (loc) {
+        io.github.enricof64.eri.shared.history.ModelLocation.API -> BrainColors.Lilac to BrainColors.LilacContainer
+        io.github.enricof64.eri.shared.history.ModelLocation.SERVER ->
+            androidx.compose.ui.graphics.Color(0xFF8DBBFF) to androidx.compose.ui.graphics.Color(0xFF16304F)
+        io.github.enricof64.eri.shared.history.ModelLocation.LOCAL -> BrainColors.Aqua to BrainColors.AquaContainer
+    }
+    Text(locationTag(loc), style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1,
+        modifier = modifier.clip(CircleShape).background(bg).padding(horizontal = Space.sm, vertical = 2.dp))
+}
+
 /** The detail line of a model in a picker: label, «a pagamento», price per Mtok, why unavailable. */
 @Composable
 fun modelDetail(m: CodeModelInfo, withLabel: Boolean = true): String {

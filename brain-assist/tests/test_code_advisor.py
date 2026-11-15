@@ -38,7 +38,7 @@ def test_turning_it_on_sends_the_api_model_to_the_runner(client, sess):
     r = _post(client, sess["sid"], enabled=True, model=sess["mid"])
     assert r.status_code == 200, r.text
     out = r.json()
-    assert out["enabled"] is True and out["model"] == sess["mid"] and out["label"].endswith(" - API")
+    assert out["enabled"] is True and out["model"] == sess["mid"] and out["label"] == "claude-test-1"
     body = sess["seen"][-1]
     assert body["enabled"] is True and body["max_uses"] == 3
     assert body["model"]["id"] == sess["mid"] and body["model"]["context_window"] > 0

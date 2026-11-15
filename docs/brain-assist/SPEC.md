@@ -19346,3 +19346,25 @@ Owner request: in ERI Code a reasoning can run for ten minutes and all one sees 
   download goes to a `.part` file renamed only when whole, and a cached file smaller than the message's declared size
   (`info.size`, a floor, never an exact match: a bridge may re-encode) is dropped and downloaded again.
 - Tests: `ProximityRoutingTest`, `MediaFileCacheTest`.
+
+
+## 197. Model names and tags, the API models in ERI Chat, and what a chat spends (2026-11-15, branch `feat/model-chips-cost`)
+
+Owner requests after adding an OpenRouter key.
+
+- **The model's own name.** `model_registry.display_name` no longer appends «- locale» / «- API» (§191.2) and strips an
+  aggregator's company prefix from an API model («Google: Gemini 4 Hydrogen» → «Gemini 4 Hydrogen»; also the picker's catalog
+  rows of §194). Where a model runs is a coloured tag the clients draw next to the name: **API** (lilac), **locale** on the owner's
+  server (blue), **telefono** on the device (green) — in the model pickers of ERI Chat and ERI Code on the web and on the phone.
+  The yellow «a pagamento» badge / select is gone from them. Native selects that remain (forms, the advisor and second-opinion
+  lists) still read «Name - API» through `pickerText`.
+- **Web.** `js/chat/model-menu.js`: a small listbox (a native select cannot draw a tag): a button with the current model and its tag,
+  a popup with every entry; a pick is a bubbling `mmenu-pick` event. Used by the chat composer and ERI Code's model chip.
+- **The API models were missing in ERI Chat.** The list of the registry was fetched once per page and kept: a key (or its models)
+  added meanwhile showed in ERI Code, which asks every time, not in ERI Chat. The web now asks again when the tab is shown and
+  when the lists refresh, and forgets it when the space changes; the phone asks again when the app comes back to the foreground.
+- **What a chat spends.** The conversation's spend on API models — as the main model, a second opinion or (ERI Code) an advisor —
+  shows beside the context ring and in its popup («spesa ≈ 0,04 $»): web chat (`GET /v1/models/paid/usage?ref=`, loaded when a
+  conversation opens and after a turn or a second opinion), web and phone ERI Code (the session's cost), phone chat (popup; the
+  inline total was already there).
+- Tests: `test_models_unified.py` (names), `model-menu.test.mjs`, `ProximityRoutingTest`… (unchanged), Android CI.

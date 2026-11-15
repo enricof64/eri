@@ -375,17 +375,13 @@ private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) ->
         height = 34.dp, fontSize = 12.5.sp, description = "$label. $state. $hint")
 }
 
-/** One compact picker row: the model's name, its location tag, and «a pagamento» if paid. */
+/** One compact picker row: the model's own name and, right of it, a coloured tag of where it runs (SPEC §197). */
 @Composable
-internal fun ModelRow(name: String, tag: String, paid: Boolean = false) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (paid) { Spacer(Modifier.width(Space.sm)); PaidBadge() }
-        }
-        if (tag.isNotBlank() && !io.github.enricof64.eri.shared.history.modelNameHasLocation(name)) {
-            Text(tag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+internal fun ModelRow(name: String, loc: ModelLocation) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(Space.sm))
+        ModelTag(loc)
     }
 }
 
@@ -415,13 +411,20 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             height = 34.dp, fontSize = 12.5.sp,
             modifier = Modifier.widthIn(max = 200.dp),
             description = "$selectorLabel: ${if (phone) phoneLabel else current?.id ?: defaultModel?.id ?: autoLabel}",
-            trailing = if (current?.paid == true) { { PaidBadge() } } else null,
+            trailing = {
+                ModelTag(when {
+                    phone -> ModelLocation.LOCAL
+                    current != null -> ChatModels.location(current)
+                    defaultModel != null && selected == null -> ChatModels.location(defaultModel)
+                    else -> ModelLocation.SERVER
+                })
+            },
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // Default model or «Automatico» if older server: one compact line, name + location tag
             if (defaultModel != null) {
                 DropdownMenuItem(
-                    text = { ModelRow(defaultModel.label.ifBlank { defaultModel.id }, locationTag(ChatModels.location(defaultModel))) },
+                    text = { ModelRow(defaultModel.label.ifBlank { defaultModel.id }, ChatModels.location(defaultModel)) },
                     leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
                     onClick = { open = false; onSelect(null) },
                 )
@@ -435,7 +438,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             // the phone's own model (ERI Brain's, the pill's): offline too, no server tools
             if (localModel != null) {
                 DropdownMenuItem(
-                    text = { ModelRow(io.github.enricof64.eri.shared.history.pickerText(localModel, locationTag(ModelLocation.LOCAL)), "") },
+                    text = { ModelRow(localModel, ModelLocation.LOCAL) },
                     leadingIcon = { RadioButton(selected = phone, onClick = null) },
                     trailingIcon = { Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(18.dp)) },
                     onClick = { open = false; onSelect(ChatModels.PHONE) },
@@ -444,7 +447,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             models.forEach { m ->
                 DropdownMenuItem(
                     enabled = m.available,
-                    text = { ModelRow(m.label.ifBlank { m.id }, locationTag(ChatModels.location(m)), paid = m.paid) },
+                    text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m)) },
                     leadingIcon = { RadioButton(selected = selected == m.id, onClick = null, enabled = m.available) },
                     onClick = { open = false; onSelect(m.id) },
                 )
@@ -457,7 +460,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 apis.forEach { m ->
                     DropdownMenuItem(
-                        text = { ModelRow(m.label.ifBlank { m.id }, locationTag(ChatModels.location(m)), paid = true) },
+                        text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m)) },
                         leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
                         onClick = { open = false; onSecondOpinion(m.id) },
                     )

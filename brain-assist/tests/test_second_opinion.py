@@ -44,7 +44,7 @@ def test_the_answer_joins_the_chat_labelled_and_costed(client, chat, fake):
                     json={"model": chat["mid"], "question": "Sei d'accordo?"})
     assert r.status_code == 200, r.text
     out = r.json()
-    assert out["model"] == chat["mid"] and out["label"].endswith(" - API")
+    assert out["model"] == chat["mid"] and out["label"] == "claude-test-1"
     assert out["text"].startswith("**Secondo parere · ") and "Concordo, ma controllerei il meteo." in out["text"]
     # what the other model was shown: the conversation and the question, nothing else of the person
     sent = fake.llm_requests[-1]

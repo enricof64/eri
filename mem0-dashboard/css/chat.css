@@ -867,6 +867,27 @@ button.chat-title:hover { color: var(--accent); }
 .chat-model-pick { max-width: 260px; min-height: 30px; padding: 3px 8px; border-radius: var(--r-pill);
   border: 1px solid var(--border-2); background: var(--surface); color: var(--text-muted); font-size: var(--f-xs); }
 .chat-model-pick--paid { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+/* the model picker with coloured tags (SPEC §197): API lilac, locale blue, telefono green */
+.mmenu { position: relative; display: inline-flex; }
+.mmenu-btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left; color: var(--text); }
+.mmenu-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mmenu-caret { opacity: .6; font-size: .8em; }
+.mmenu-pop { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30; min-width: 240px; max-width: 340px;
+  max-height: min(60vh, 420px); overflow: auto; display: flex; flex-direction: column; padding: 4px;
+  border: 1px solid var(--border-2); border-radius: var(--radius-m); background: var(--surface); box-shadow: var(--shadow); }
+.mmenu-pop[hidden] { display: none; }
+.mmenu-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 0;
+  border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: var(--f-xs); text-align: left; cursor: pointer; }
+.mmenu-opt:hover:not(:disabled), .mmenu-opt:focus-visible { background: var(--surface-2); }
+.mmenu-opt.is-cur { font-weight: 600; }
+.mmenu-opt:disabled { opacity: .45; cursor: default; }
+.mtag { flex: none; font-size: 11px; line-height: 1; font-weight: 600; padding: 3px 8px; border-radius: 999px; }
+.mtag--api { color: #b3a6ff; background: rgba(179, 166, 255, .16); }
+.mtag--server { color: #8dbbff; background: rgba(141, 187, 255, .16); }
+.mtag--local { color: #7fd6c8; background: rgba(127, 214, 200, .16); }
+.chat-ctx-cost { font-size: var(--f-xs); color: var(--text-muted); white-space: nowrap; margin-right: 6px; font-family: var(--mono, monospace); }
+.code-ctx-cost { font-size: var(--f-xs); color: var(--text-muted); white-space: nowrap; margin-right: 6px; font-family: var(--mono, monospace); }
+.ctx-pop-spend { font-weight: 600; }
 .chat-reason-pick--on { color: var(--t1); border-color: var(--t1); font-weight: 600; }
 .chat-cost { font-size: var(--f-xs); color: var(--text-muted); white-space: nowrap; }
 .code-chip--paid { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }

@@ -77,6 +77,7 @@ import {
 import { linkCitations, sourceList, lastLine, sourceDocHtml, pdfPageUrl } from '../chat/citations.js';
 import { compactionLine } from '../chat/context-ring.js';
 import * as RS from '../chat/reasoning.js';
+import { menuHtml } from '../chat/model-menu.js';
 import {
   chatModelOptions, pickOption, turnModel, needsPaidConfirm, parseConfirmed, rememberConfirmed,
   paidCost, usageTotal, costPerMtok, fmtMoney, pickerText,
@@ -327,7 +328,7 @@ function consumePending() {
 export function refresh() {
   // The dashboard's user chip does not change who is chatting (see header):
   // only the lists are reloaded, to pick up changes made elsewhere.
-  if (S.me) refreshLists();
+  if (S.me) { refreshLists(); loadModels(); }      // a key added meanwhile brings its models (SPEC §197)
 }
 
 async function boot() {
@@ -354,7 +355,7 @@ async function boot() {
 }
 
 async function refreshLists() {
-  await Promise.all([loadCounts(), loadProjects(), loadConversations(), loadAgents(), S.models ? null : loadModels(),
+  await Promise.all([loadCounts(), loadProjects(), loadConversations(), loadAgents(), loadModels(),
     loadChatPrefs(), loadSpaceProjects()]);
 }
 
@@ -363,7 +364,7 @@ async function refreshLists() {
 export function spaceChanged() {
   socket?.close(); socket = null;
   S.me = null; S.current = null; S.convs = []; S.projects = []; S.projectId = null;
-  S.spaceProjects = null; S.pendingVisibility = ''; S.approvals = {}; S.browser = {}; S.counts = {};
+  S.spaceProjects = null; S.pendingVisibility = ''; S.approvals = {}; S.browser = {}; S.counts = {}; S.models = null;
   S.view = 'chat'; S.viewProject = null; S.projectConvs = null; S.agents = [];
   store.set('sb-chat-conv', '');
   codeUi.reset();
@@ -637,7 +638,7 @@ async function notePaidTurn(turn, convId) {
   if (turn.messageId) S.paidCosts[turn.messageId] = p;
   if (!convId) return;
   try {
-    const tot = usageTotal(await assist(`/v1/models/paid/usage?ref=${encodeURIComponent(convId)}&days=30`));
+    const tot = usageTotal(await assist(`/v1/models/paid/usage?ref=${encodeURIComponent(convId)}&days=366`));
     if (tot) S.paidTotals[convId] = tot;
   } catch { /* the per-answer cost is enough */ }
   if (alive() && S.current?.conv?.id === convId) renderMain(false);
@@ -732,6 +733,7 @@ async function openConversation(id, { quiet = false } = {}) {
   try {
     const d = await assist(`/v1/history/conversations/${encodeURIComponent(id)}?limit=60`);
     setCurrent(d);
+    loadChatCost(id);
     S.reason = reasonForConversation(d.conversation, S.reasonPrefs, reasoningModel());
     store.set('sb-chat-conv', id);
     // SPEC §157.6: the browser this conversation drives, if any (no feature = null)
@@ -2178,7 +2180,7 @@ function secondOpinionHtml(ro) {
   const c = S.current && S.current.conv;
   if (!apis.length || !c || c.read_only || !S.current.messages?.length) return '';
   const busy = (S.turn && !S.turn.done) || S.secondBusy;
-  return `<select class="chat-model-pick chat-model-pick--paid chat-second-pick" data-second-pick
+  return `<select class="chat-model-pick chat-second-pick" data-second-pick
       aria-label="${escHtml(t('tab.chat.second.label'))}" title="${escHtml(t('tab.chat.second.hint'))}"${ro || busy ? ' disabled' : ''}>`
     + `<option value="">${escHtml(t('tab.chat.second.label'))}</option>`
     + apis.map(o => `<option value="${escHtml(o.key)}">${escHtml(pickerText(o.label, t('tab.chat.models.location.api')))}</option>`).join('')
@@ -2197,7 +2199,7 @@ async function askSecondOpinion(model) {
   toast(t('tab.chat.second.asking', { model: o.label }));
   try {
     await assist(`/v1/history/conversations/${encodeURIComponent(id)}/second-opinion`, { body: { model } });
-    if (S.current?.conv?.id === id) await openConversation(id, { quiet: true });
+    if (S.current?.conv?.id === id) await openConversation(id, { quiet: true });   // reloads the spend too
   } catch (e) {
     toast(errorText(e));
   } finally {
@@ -2215,13 +2217,15 @@ function modelPickHtml(ro) {
   if (!opts.length) return '';
   // one compact line per model: name + its location tag (SERVER/LOCAL/API); price and
   // the reason a model is unavailable live in the paid confirm dialog / disabled state
-  const label = o => o.auto ? (o.label ? pickerText(o.label, t('tab.chat.models.location.server')) : t('tab.chat.models.auto'))
-    : pickerText(o.label, t(`tab.chat.models.location.${o.location}`));
+  // SPEC §197: the model's own name and a coloured tag of where it runs (API / locale), not a yellow «paid» select
   const cur = pickOption(opts, S.modelChoice);
-  return `<select class="chat-model-pick${cur && cur.paid ? ' chat-model-pick--paid' : ''}" data-model-pick
-      aria-label="${escHtml(t('tab.chat.models.label'))}" title="${escHtml(t('tab.chat.models.label'))}"${ro ? ' disabled' : ''}>`
-    + opts.map(o => `<option value="${escHtml(o.key)}"${o.key === S.modelChoice ? ' selected' : ''}${o.available ? '' : ' disabled'}>${escHtml(label(o))}</option>`).join('')
-    + '</select>';
+  return menuHtml({
+    attr: 'chat', current: cur ? cur.key : '', disabled: !!ro,
+    label: t('tab.chat.models.label'), t, escHtml,
+    options: opts.map(o => ({ key: o.key, available: o.available,
+      label: o.auto ? (o.label || t('tab.chat.models.auto')) : o.label,
+      location: o.auto ? 'server' : o.location })),
+  });
 }
 
 // ── step timeline (SPEC §23) ───────────────────────────────────────────────
@@ -3103,9 +3107,23 @@ function renderComposer() {
 function ctxRingHtml(ro, busy) {
   const ctx = S.current?.context;
   if (!ctx || !S.current?.conv) return '';
-  return '<span class="chat-ctx-wrap">' + cctx.chatRingHtml(ctx, { escHtml, t, open: S.ctxMenu })
-    + (S.ctxMenu ? cctx.chatPopoverHtml(ctx, { escHtml, t, lang, busy: S.ctxBusy, disabled: ro || busy }) : '')
+  // SPEC §197: what this chat has cost on API models (the main model, a second opinion, an advisor)
+  const tot = S.paidTotals[S.current.conv.id];
+  const spend = tot && tot.amount > 0 ? t('tab.chat.models.total', { amount: '≈ ' + fmtMoney(tot.amount, tot.currency, lang) }) : '';
+  return '<span class="chat-ctx-wrap">' + (spend ? '<span class="chat-ctx-cost">' + escHtml(spend) + '</span>' : '')
+    + cctx.chatRingHtml(ctx, { escHtml, t, open: S.ctxMenu })
+    + (S.ctxMenu ? cctx.chatPopoverHtml(ctx, { escHtml, t, lang, busy: S.ctxBusy, disabled: ro || busy, spend }) : '')
     + '</span>';
+}
+
+/** The conversation's total spend on API models (every kind of use: turns, second opinions), for the ring. */
+async function loadChatCost(cid) {
+  if (!cid || !(S.models || []).some(o => o.paid)) return;
+  try {
+    const tot = usageTotal(await assist(`/v1/models/paid/usage?ref=${encodeURIComponent(cid)}&days=366`));
+    if (tot) S.paidTotals[cid] = tot;
+  } catch { /* the ring simply shows no spend */ }
+  if (alive() && S.current?.conv?.id === cid) renderComposer();
 }
 
 /** «Condensa ora»: the older turns become the summary now. */
@@ -3431,13 +3449,16 @@ function bind() {
       const m = e.target.value;
       e.target.value = '';
       if (m) askSecondOpinion(m);
-    } else if (e.target.matches('[data-model-pick]')) {
-      const o = pickOption(S.models || [], e.target.value);
-      S.modelChoice = o ? o.key : '';
-      // the cost note shows right away; the confirmation comes before the first paid turn
-      if (o && o.paid) toast(o.costNote || t('tab.chat.models.confirm_note'));
-      renderComposer();
     }
+  });
+  // SPEC §197: the model menu (coloured tags) announces a pick; the cost note shows right away, the
+  // confirmation comes before the first paid turn
+  root.addEventListener('mmenu-pick', e => {
+    if (e.detail.attr !== 'chat') return;
+    const o = pickOption(S.models || [], e.detail.key);
+    S.modelChoice = o ? o.key : '';
+    if (o && o.paid) toast(o.costNote || t('tab.chat.models.confirm_note'));
+    renderComposer();
   });
 
   root.addEventListener('input', e => {

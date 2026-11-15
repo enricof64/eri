@@ -1240,7 +1240,8 @@ class ConversationViewModel(
      */
     fun onForeground() {
         inForeground = true
-        refreshLocalModel()
+        // SPEC §197: a key added while the app was away brings its models; also refreshes the phone's own
+        loadModels()
         ChatFocus.focus.setForeground(true)
         startDeferredTimers()
         val s = _state.value

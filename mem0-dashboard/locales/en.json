@@ -3567,7 +3567,7 @@
         "confirm_note": "This model is a paid API: its use is charged by the provider.",
         "confirm_yes": "Use it for this chat",
         "tokens": "{input} in / {output} out tokens",
-        "total": "chat total {amount}",
+        "total": "spent {amount}",
         "budget_exceeded": "The provider's monthly budget is used up.",
         "unavailable": "This model is not available.",
         "privacy_note": "The conversation leaves this server for the model's provider."

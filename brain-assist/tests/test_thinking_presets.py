@@ -312,7 +312,7 @@ class TestModelRegistry:
         reg = model_registry.load()
         row = model_registry.default_row(reg)
         assert row["id"] == "base-nothink"
-        assert row["label"] == "Main 27B - locale"
+        assert row["label"] == "Main 27B"
         assert row["default"] is True
 
     def test_default_row_label_fallback_to_id(self, params_env):
@@ -321,7 +321,7 @@ class TestModelRegistry:
         model_registry.reset()
         reg = model_registry.load()
         row = model_registry.default_row(reg)
-        assert row["label"] == "base-nothink - locale"
+        assert row["label"] == "base-nothink"
 
     def test_default_row_vision_from_env(self, params_env):
         """default_row checks MODEL_VISION_IDS."""
@@ -426,7 +426,7 @@ class TestHttpRegistry:
         data = r.json()
         assert "default_model" in data
         assert data["default_model"]["id"] == "base-nothink"
-        assert data["default_model"]["label"] == "Main 27B - locale"
+        assert data["default_model"]["label"] == "Main 27B"
 
     def test_registry_endpoint_auto_still_present(self, client, code_env, params_env, fake):  # noqa: F811
         """GET /v1/models/registry keeps 'auto' field (backward compat)."""

@@ -633,7 +633,8 @@ private fun ChatPopup(
         ) {
             if (context != null) {
                 ChatContextCard(context, condensing = s.condensing,
-                    onCondense = actions.onCondense?.takeIf { model.online && !s.busy })
+                    onCondense = actions.onCondense?.takeIf { model.online && !s.busy },
+                    spend = model.modelChoice.total?.let { stringResource(R.string.model_chat_total, moneyText(it.amount, it.currency)) })
             }
             val showThinking = actions.onShowThinking
             val rows = mutableListOf<@Composable () -> Unit>()

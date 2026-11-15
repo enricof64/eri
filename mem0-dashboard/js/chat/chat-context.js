@@ -64,7 +64,7 @@ export function chatRingHtml(ctx, { escHtml, t, open = false }) {
 }
 
 /** The popover: numbers, threshold and «Condensa ora» (`data-act="ctx-condense"`). */
-export function chatPopoverHtml(ctx, { escHtml, t, lang = 'it', busy = false, disabled = false }) {
+export function chatPopoverHtml(ctx, { escHtml, t, lang = 'it', busy = false, disabled = false, spend = '' }) {
   const v = chatRing(ctx);
   if (!v) return '';
   const lines = chatPopoverLines(ctx, lang).map((l, i) =>
@@ -75,7 +75,8 @@ export function chatPopoverHtml(ctx, { escHtml, t, lang = 'it', busy = false, di
   const btn = `<button type="button" class="btn ctx-pop-btn" data-act="ctx-condense"${busy || disabled ? ' disabled' : ''}>`
     + escHtml(t(busy ? 'tab.chat.context.condensing' : 'tab.chat.context.condense_now')) + '</button>';
   return `<div class="ctx-pop ctx-pop--up" role="dialog" aria-label="${escHtml(t('tab.chat.context.title'))}">`
-    + `<strong class="ctx-pop-title">${escHtml(t('tab.chat.context.title'))}</strong>` + bar + lines + btn + '</div>';
+    + `<strong class="ctx-pop-title">${escHtml(t('tab.chat.context.title'))}</strong>` + bar + lines
+    + (spend ? '<p class="ctx-pop-spend">' + escHtml(spend) + '</p>' : '') + btn + '</div>';
 }
 
 /**

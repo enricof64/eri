@@ -643,19 +643,19 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
     val row = rows.firstOrNull { it.id == cur.model }
     val name = ref?.label?.ifBlank { null } ?: row?.label?.ifBlank { null } ?: cur.model ?: return
     val loc = ref?.let { choice.location(it) } ?: row?.let { choice.location(it) } ?: io.github.enricof64.eri.shared.history.ModelLocation.SERVER
-    val chip = io.github.enricof64.eri.shared.history.pickerText(name, locationTag(loc))
+    val chip = name           // the tag is drawn beside it (SPEC §197)
     val selectorLabel = stringResource(R.string.model_selector)
     var open by remember { mutableStateOf(false) }
     Box {
         ChatChip(chip, selected = false, onClick = { open = true }, enabled = enabled,
             icon = Icons.Rounded.Memory, height = 34.dp, fontSize = 12.5.sp,
             modifier = Modifier.widthIn(max = 220.dp), description = "$selectorLabel: $chip",
-            trailing = if (ref?.paid == true || row?.paid == true) { { PaidBadge() } } else null)
+            trailing = { ModelTag(loc) })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             rows.forEach { m ->
                 DropdownMenuItem(
                     enabled = m.available,
-                    text = { ModelRow(m.label.ifBlank { m.id }, locationTag(choice.location(m)), paid = m.paid) },
+                    text = { ModelRow(m.label.ifBlank { m.id }, choice.location(m)) },
                     leadingIcon = { androidx.compose.material3.RadioButton(selected = m.id == cur.model, onClick = null, enabled = m.available) },
                     onClick = { open = false; vm.changeModel(m.id) },
                 )
@@ -686,7 +686,7 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
                 )
                 apis.forEach { m ->
                     DropdownMenuItem(
-                        text = { ModelRow(m.label.ifBlank { m.id }, locationTag(choice.location(m)), paid = true) },
+                        text = { ModelRow(m.label.ifBlank { m.id }, choice.location(m)) },
                         leadingIcon = { androidx.compose.material3.RadioButton(selected = on && adv?.model == m.id, onClick = null) },
                         onClick = { advOpen = false; vm.changeAdvisor(m.id) },
                     )

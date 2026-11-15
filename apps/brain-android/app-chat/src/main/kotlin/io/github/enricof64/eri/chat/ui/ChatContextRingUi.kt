@@ -96,7 +96,7 @@ fun ChatContextRingButton(context: ChatContext, onClick: () -> Unit, modifier: M
  * «Condensa ora» ([onCondense] null = not offered now).
  */
 @Composable
-fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -> Unit)?) {
+fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -> Unit)?, spend: String? = null) {
     val c = BrainTheme.colors
     val locale = LocalConfiguration.current.locales[0]
     val pct = context.pct
@@ -133,6 +133,8 @@ fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -
                 Text(pluralStringResource(R.plurals.chat_ctx_condensations, context.condensations, context.condensations),
                     style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2)
             }
+            // SPEC §197: what this chat has cost on API models — as the main model, a second opinion or an advisor
+            if (spend != null) Text(spend, style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = c.t1)
         }
         if (onCondense != null || condensing) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

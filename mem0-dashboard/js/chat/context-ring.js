@@ -110,7 +110,7 @@ export function popoverLines(v, engine = 'Pi') {
  * The popover. `compact` = `{act: {...data attrs}, disabled, busy}` or null
  * (no «Compatta ora» button).
  */
-export function popoverHtml(v, { escHtml, t, engine = 'Pi', compact = null }) {
+export function popoverHtml(v, { escHtml, t, engine = 'Pi', compact = null, spend = '' }) {
   if (!v) return '';
   const lines = popoverLines(v, engine).map((l, i) => `<p class="${i ? 'ctx-pop-hint' : 'ctx-pop-main'}">${escHtml(t(l.key, l.params))}</p>`).join('');
   const bar = `<span class="ctx-pop-bar ctx-pop-bar--${escHtml(v.tone)}" role="meter" aria-valuemin="0" aria-valuemax="100"`
@@ -122,7 +122,8 @@ export function popoverHtml(v, { escHtml, t, engine = 'Pi', compact = null }) {
       + escHtml(t(compact.busy ? 'tab.chat.ctx.compacting' : 'tab.chat.ctx.compact_now')) + '</button>';
   }
   return `<div class="ctx-pop" role="dialog" aria-label="${escHtml(t('tab.chat.ctx.title'))}">`
-    + `<strong class="ctx-pop-title">${escHtml(t('tab.chat.ctx.title'))}</strong>` + bar + lines + btn + '</div>';
+    + `<strong class="ctx-pop-title">${escHtml(t('tab.chat.ctx.title'))}</strong>` + bar + lines
+    + (spend ? '<p class="ctx-pop-spend">' + escHtml(spend) + '</p>' : '') + btn + '</div>';
 }
 
 /**

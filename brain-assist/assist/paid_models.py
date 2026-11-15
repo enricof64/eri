@@ -304,7 +304,8 @@ async def catalog(p: Dict[str, Any]) -> List[Dict[str, Any]]:
         mid = str(m.get("id") or "")
         if not UPSTREAM_RX.match(mid):
             continue
-        row: Dict[str, Any] = {"upstream": mid, "label": str(m.get("display_name") or m.get("name") or mid)[:60]}
+        from .model_registry import display_name
+        row: Dict[str, Any] = {"upstream": mid, "label": display_name(str(m.get("display_name") or m.get("name") or mid), True)[:60]}
         window = m.get("context_length") or m.get("max_input_tokens")
         if isinstance(window, int) and window > 0:
             row["context_window"] = window

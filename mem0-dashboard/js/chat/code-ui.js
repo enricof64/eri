@@ -20,7 +20,8 @@ import * as NP from './new-project.js';
 import * as A from './artifacts.js';
 import { sourceOf as filesSource } from './code-files.js';
 import { mountCodeFiles } from './code-files-ui.js';
-import { costPerMtok, modelLocation, pickerText } from './models.js';
+import { costPerMtok, modelLocation, pickerText, fmtMoney } from './models.js';
+import { menuHtml } from './model-menu.js';
 import { spaceHeader, hasWorkSpaces } from '../space-state.js';
 import { orb } from '../orb-ui.js';
 import { queriSvg } from './queri.js';
@@ -122,6 +123,10 @@ function bindHost(el, forEmbed) {
   el.addEventListener('change', on(onChange));
   el.addEventListener('submit', on(onSubmit));
   el.addEventListener('keydown', on(onKey));
+  // a pick in the model menu (coloured tags, SPEC §197) = a pick in the old select
+  el.addEventListener('mmenu-pick', on(e => {
+    if (e.detail.attr === 'code-model' && M.open) changeModel({ dataset: { codeModelPick: '' }, value: e.detail.key });
+  }));
   el.addEventListener('toggle', on(onToggle), true);
   el.dataset[key] = '1';
 }
@@ -1154,10 +1159,11 @@ function renderModelChips() {
   const thinking = C.reasoningOf(ch, cur.reasoning) !== 'off';
   const span = document.createElement('span');
   span.className = 'code-modelchips';
-  span.innerHTML = `<select class="chat-model-pick${ch && ch.paid ? ' chat-model-pick--paid' : ''}" data-code-model-pick
-      aria-label="${escHtml(t('tab.chat.models.label'))}" title="${escHtml(title)}"${off ? ' disabled' : ''}>`
-    + list.map(m => `<option value="${escHtml(m.id)}"${m.id === cur.model ? ' selected' : ''}${m.available ? '' : ' disabled'}>${escHtml(choiceText(m))}</option>`).join('')
-    + '</select>'
+  // SPEC §197: the model's own name and a coloured tag of where it runs, not a yellow «paid» select
+  span.innerHTML = menuHtml({
+    attr: 'code-model', current: cur.model, disabled: off, label: t('tab.chat.models.label'), title, t, escHtml,
+    options: list.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available })),
+  })
     + (reasonHtml ? `<select class="chat-model-pick chat-reason-pick${thinking ? ' chat-reason-pick--on' : ''}" data-code-reason-pick
       aria-label="${escHtml(t('tab.chat.reason_select.label'))}" title="${escHtml(title)}"${off ? ' disabled' : ''}>${reasonHtml}</select>` : '');
   span.insertAdjacentHTML('beforeend', advisorPickHtml(o, choices));
@@ -1176,7 +1182,7 @@ function advisorPickHtml(o, choices) {
   const cur = adv.enabled ? adv.model : '';
   const closed = ['finished', 'discarded'].includes(o.session.status);
   const text = m => `${t('tab.chat.code.advisor.label')}: ${m.label}`;
-  return `<select class="chat-model-pick chat-model-pick--paid chat-advisor-pick${cur ? ' chat-reason-pick--on' : ''}" data-code-advisor-pick
+  return `<select class="chat-model-pick chat-advisor-pick${cur ? ' chat-reason-pick--on' : ''}" data-code-advisor-pick
       aria-label="${escHtml(t('tab.chat.code.advisor.label'))}" title="${escHtml(t('tab.chat.code.advisor.hint'))}"${closed ? ' disabled' : ''}>`
     + `<option value=""${cur ? '' : ' selected'}>${escHtml(t('tab.chat.code.advisor.off'))}</option>`
     + apis.map(m => `<option value="${escHtml(m.id)}"${m.id === cur ? ' selected' : ''}>${escHtml(text(m))}</option>`).join('')
@@ -1331,9 +1337,12 @@ function ctxRingHtml(o, st) {
   if (!v) return '';
   const closed = C.CLOSED.has(st) || st === 'pending_approval' || st === 'error';
   const compacting = C.compacting(o.live) || o.busy === 'compact';
-  const pop = o.ctxOpen ? Ring.popoverHtml(v, { escHtml, t, compact: closed ? null : {
+  const cost = o.session.cost;
+  const spend = cost && cost.amount > 0 ? t('tab.chat.models.total', { amount: '≈ ' + fmtMoney(cost.amount, cost.currency, lang()) }) : '';
+  const pop = o.ctxOpen ? Ring.popoverHtml(v, { escHtml, t, spend, compact: closed ? null : {
     act: { 'data-code-act': 'compact' }, busy: compacting, disabled: C.isActive(o.session, o.live) || !!o.busy } }) : '';
-  return '<span class="code-ctx">' + Ring.ringHtml(v, { escHtml, t, act: { 'data-code-act': 'ctx-ring' }, open: o.ctxOpen })
+  return '<span class="code-ctx">' + (spend ? '<span class="code-ctx-cost">' + escHtml(spend) + '</span>' : '')
+    + Ring.ringHtml(v, { escHtml, t, act: { 'data-code-act': 'ctx-ring' }, open: o.ctxOpen })
     + pop + '</span>';
 }
 

@@ -3645,7 +3645,7 @@
         "confirm_note": "Questo modello è un'API a pagamento: l'uso è addebitato dal fornitore.",
         "confirm_yes": "Usalo per questa chat",
         "tokens": "token {input} in / {output} out",
-        "total": "totale chat {amount}",
+        "total": "spesa {amount}",
         "budget_exceeded": "Budget mensile del provider esaurito.",
         "unavailable": "Questo modello non è disponibile.",
         "privacy_note": "La conversazione esce da questo server e va al fornitore del modello."

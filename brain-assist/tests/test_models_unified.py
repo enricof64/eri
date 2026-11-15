@@ -3,8 +3,9 @@
 
 Before: a saved Claude key created a provider and NO model, so the pickers listed nothing of it; the
 local model showed up as «Auto», «ERI» and «ERI (ragiona)» (three names for one Qwen), and Chat and
-Code listed different things. Now the local model is one row «<name> - locale» (its `locale-1-high` /
-`eri-high` aliases fold into it) and every API model is «<name> - API», in both lists.
+Code listed different things. Now the local model is one row «<name>» (its `locale-1-high` /
+`eri-high` aliases fold into it) and the API models carry their own short names, in both lists; where a model runs
+is a coloured tag the clients draw (SPEC §197).
 Fictional data only; the provider and LiteLLM are httpx MockTransport routes."""
 import json
 
@@ -77,8 +78,7 @@ def test_chat_and_code_list_the_same_api_models_with_the_same_names(client, code
     code = client.get("/v1/code/models", headers=APP).json()["results"]
     api = lambda rows: {m["id"]: m["label"] for m in rows if m["paid"]}  # noqa: E731
     assert len(api(chat)) == 3 and api(chat) == api(code)
-    assert all(label.endswith(" - API") for label in api(chat).values())
-    assert "Claude Opus 5.5 - API" in api(chat).values()
+    assert "Claude Opus 5.5" in api(chat).values()
     # another person never sees them
     other = client.get("/v1/models/registry?use=chat", headers=bearer("sbmcp_cleo")).json()["results"]
     assert not any(m["paid"] for m in other)
@@ -104,7 +104,7 @@ def prod_like(code_env, monkeypatch):  # noqa: F811
 def test_local_model_is_one_row_named_once(client, prod_like):  # noqa: F811
     chat = client.get("/v1/models/registry?use=chat", headers=APP).json()
     code = client.get("/v1/code/models", headers=APP).json()
-    assert chat["default_model"]["label"] == "Qwen 3.8 27B - locale"
+    assert chat["default_model"]["label"] == "Qwen 3.8 27B"
     # the chat's picker lists no alias of the local model: no «ERI», no «ERI (ragiona)»
     assert [m["id"] for m in chat["results"]] == []
     base = next(m for m in code["results"] if m["id"] == "base-nothink")
@@ -114,7 +114,7 @@ def test_local_model_is_one_row_named_once(client, prod_like):  # noqa: F811
     variants = {m["id"]: m for m in code["results"] if m.get("variant_of")}
     assert set(variants) == {"locale-1-high", "base-high"}
     assert {v["variant_of"] for v in variants.values()} == {"base-nothink"}
-    assert {v["label"] for v in variants.values()} == {"Qwen 3.8 27B - locale"}
+    assert {v["label"] for v in variants.values()} == {"Qwen 3.8 27B"}
     assert variants["locale-1-high"]["variant_reasoning"] == "high"
     # ... and the defaults the server uses for a new session stay as they were
     assert code["defaults"] == {"code_executor": "locale-1-high", "code_planner": "base-high"}
@@ -122,7 +122,7 @@ def test_local_model_is_one_row_named_once(client, prod_like):  # noqa: F811
 
 def test_a_stored_locale_alias_is_described_as_the_base_model(prod_like):
     d = mc.describe("locale-1-high")
-    assert (d["model"], d["label"], d["reasoning"]) == ("base-nothink", "Qwen 3.8 27B - locale", "high")
+    assert (d["model"], d["label"], d["reasoning"]) == ("base-nothink", "Qwen 3.8 27B", "high")
     assert mc.describe("locale-1-nothink")["reasoning"] == "off"
     assert mc.describe("locale-1-medium")["reasoning"] == "medium"
 
@@ -130,22 +130,21 @@ def test_a_stored_locale_alias_is_described_as_the_base_model(prod_like):
 # ── the naming rule ─────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("label,paid,out", [
-    ("Qwen 3.8 27B", False, "Qwen 3.8 27B - locale"),
-    ("Claude Opus 5.5", True, "Claude Opus 5.5 - API"),
-    ("Qwen 3.8 27B - locale", False, "Qwen 3.8 27B - locale"),          # idempotent
-    ("Claude Opus 5.5 - API", True, "Claude Opus 5.5 - API"),
-    ("Claude Opus 5.5 · API", True, "Claude Opus 5.5 · API"),
+    ("Qwen 3.8 27B", False, "Qwen 3.8 27B"),
+    ("Claude Opus 5.5", True, "Claude Opus 5.5"),
+    ("Qwen 3.8 27B - locale", False, "Qwen 3.8 27B"),                    # an old tail goes
+    ("Claude Opus 5.5 - API", True, "Claude Opus 5.5"),
+    ("Claude Opus 5.5 · API", True, "Claude Opus 5.5"),
+    ("Google: Gemini 4 Hydrogen", True, "Gemini 4 Hydrogen"),           # an aggregator's company prefix goes
+    ("MoonshotAI: Kimi K3.1 Pro - API", True, "Kimi K3.1 Pro"),
+    ("Z.ai: GLM 5.3 Prime", True, "GLM 5.3 Prime"),
+    ("Qwen: Qwen3.8 Max Prime", True, "Qwen3.8 Max Prime"),
+    ("ERI (ragiona)", False, "ERI (ragiona)"),
+    ("Note: a local model keeps its colon", False, "Note: a local model keeps its colon"),
     ("", False, ""),
 ])
 def test_display_name(label, paid, out):
     assert mr.display_name(label, paid) == out
-
-
-def test_display_name_suffix_is_configurable(monkeypatch):
-    monkeypatch.setenv("MODEL_SUFFIX_LOCAL", "on my server")
-    monkeypatch.setenv("MODEL_SUFFIX_API", "")
-    assert mr.display_name("Qwen", False) == "Qwen - on my server"
-    assert mr.display_name("Claude", True) == "Claude"                 # empty suffix = no suffix
 
 
 @pytest.mark.parametrize("mid,opt", [("locale-1-high", "high"), ("locale-2-low", "low"),

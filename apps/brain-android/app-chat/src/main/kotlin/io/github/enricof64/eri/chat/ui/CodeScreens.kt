@@ -790,8 +790,15 @@ private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
         cu.estimated -> stringResource(R.string.ctx_ring_usage_estimated, m.tokens(used), window, m.percent(pct))
         else -> stringResource(R.string.ctx_ring_usage, m.tokens(used), window, m.percent(pct))
     }
-    val extra = if (cu.compactions > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.ctx_ring_compactions,
-        cu.compactions, cu.compactions) else null
+    // SPEC §197: what the session has cost on API models (the executor and the advisor), in the ring's popup and beside it
+    val spend = o.session.cost?.takeIf { it.amount > 0 }?.let { costText(it) }
+    val extra = listOfNotNull(
+        if (cu.compactions > 0) androidx.compose.ui.res.pluralStringResource(R.plurals.ctx_ring_compactions,
+            cu.compactions, cu.compactions) else null,
+        spend,
+    ).joinToString("\n").ifBlank { null }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+    if (spend != null) Text(spend, style = BrainType.mono.copy(fontSize = 11.sp), color = BrainTheme.colors.t3, maxLines = 1)
     io.github.enricof64.eri.ui.components.ContextRingButton(
         percent = pct,
         labels = io.github.enricof64.eri.ui.components.ContextRingLabels(
@@ -807,6 +814,7 @@ private fun CodeContextRing(o: OpenSession, vm: CodeViewModel) {
         // red from where Pi compacts by itself (same rule as the web ring), 80 % when unknown
         highFrom = m.highFrom(m.thresholdPercent(cu.threshold, cu.window)),
     )
+    }
 }
 
 // ── one session: ERI Chat's view with Code's extras (SPEC §91) ─────────────
