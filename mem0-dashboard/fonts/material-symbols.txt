@@ -142,3 +142,23 @@ warning
 wb_sunny
 webhook
 work
+
+# Note editor toolbar (SPEC §216)
+format_bold
+format_italic
+format_strikethrough
+title
+looks_one
+looks_two
+looks_3
+format_clear
+format_list_bulleted
+format_list_numbered
+check_box
+format_quote
+horizontal_rule
+format_indent_increase
+format_indent_decrease
+redo
+vertical_split
+data_object

@@ -114,7 +114,7 @@ export function attachmentUrl(id, path) {
  * numbering) and emphasis marks, `/` and `\` as `-`, at most 100 characters.
  */
 export function titleFromContent(content) {
-  const line = String(content ?? '').split('\n').map(l => l.trim()).find(Boolean);
+  const line = String(content ?? '').split(/\r\n|\r|\n/).map(l => l.trim()).find(Boolean);   // Kotlin's lineSequence() also splits a lone CR
   if (!line) return '';
   const t = line.replace(/^\s*(#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|>\s*|\d+[.)]\s+)/, '')
     .replace(/[*_`~]+/g, '').replace(/[/\\]/g, '-').trim();
