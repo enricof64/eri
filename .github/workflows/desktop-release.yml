@@ -9,6 +9,9 @@
 # A change under apps/eri-desktop is compiled on the developer's machine
 # (`cargo check`, `cargo test`, see the README); CI is for producing installers.
 #
+# Installers go straight to the GitHub Release (no upload-artifact: the account's artifact storage quota
+# can be full for hours, and the Release is where they are wanted anyway).
+#
 # Unsigned: no Apple Developer ID or Windows certificate is configured, so the
 # .dmg is not notarized (first launch: System Settings → Privacy & Security → Open Anyway; ad-hoc signed so the
 # microphone entitlement applies) and the .msi trips
@@ -41,8 +44,31 @@ env:
   RUST_VERSION: "1.100.0"
 
 jobs:
+  release:
+    name: Release (pre-release)
+    if: startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != ''
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the pre-release (once)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in desktop-v*) ;; *) echo "tag must be desktop-v*"; exit 1;; esac
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --prerelease --title "ERI Desktop ${TAG#desktop-v}" \
+              --notes "Unsigned builds. macOS: System Settings → Privacy & Security → Open Anyway the first time. Windows: SmartScreen → More info → Run anyway."
+
   build:
     name: ${{ matrix.name }}
+    needs: release
+    # `release` is skipped on a build-only run (no tag): build anyway, upload nothing
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -76,31 +102,16 @@ jobs:
         shell: bash
         working-directory: apps/eri-desktop/src-tauri
         run: tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" -- --locked
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: eri-desktop-${{ matrix.target }}
-          path: apps/eri-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/*/${{ matrix.glob }}
-          if-no-files-found: error
-
-  release:
-    name: Draft Release
-    if: startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != ''
-    needs: build
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Draft Release
+      - name: Upload to the Release
+        if: startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != ''
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          case "$TAG" in desktop-v*) ;; *) echo "tag must be desktop-v*"; exit 1;; esac
-          (cd dist && sha256sum * > SHA256SUMS)
-          gh release create "$TAG" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --draft --title "ERI Desktop ${TAG#desktop-v}" \
-            --notes "Unsigned builds. macOS: System Settings → Privacy & Security → Open Anyway the first time. Windows: SmartScreen → More info → Run anyway." dist/*
+          set -e
+          cd "apps/eri-desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          for f in */${{ matrix.glob }}; do
+            if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+            gh release upload "$TAG" "$f" "$f.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          done
