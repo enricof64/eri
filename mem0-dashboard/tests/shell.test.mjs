@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import * as SM from '../js/shell-model.js';
 
 const PERSONAL = {
-  giornata: ['oggi', 'chat', 'calendario', 'task', 'news', 'journal', 'timeline'],
+  giornata: ['oggi', 'chat', 'calendario', 'task', 'note', 'news', 'journal', 'timeline'],
   conoscenza: ['cerca', 'memorie', 'rag', 'wiki', 'grafo', 'sessioni'],
   persone: ['crm', 'mappa'],
   vita: ['finanza', 'salute'],

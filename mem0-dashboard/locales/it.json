@@ -74,6 +74,7 @@
       "sessioni": "Sessioni",
       "wiki": "Wiki",
       "task": "Task",
+      "note": "Note",
       "news": "Notizie",
       "crm": "Contatti",
       "mappa": "Mappa",
@@ -1654,6 +1655,35 @@
       "more_components_one": "{count} altra componente",
       "more_components_many": "{count} di altre componenti",
       "more_components_other": "{count} altre componenti"
+    },
+    "note": {
+      "region": "Note",
+      "search": "Cerca nelle note",
+      "search_label": "Cerca nelle note",
+      "new": "Nuova nota",
+      "empty": "Nessuna nota. Scrivine una con «Nuova nota».",
+      "empty_search": "Nessuna nota corrisponde.",
+      "pick": "Scegli una nota dall'elenco, oppure creane una nuova.",
+      "group_week": "Questa settimana",
+      "untitled": "Senza titolo",
+      "back": "Note",
+      "edit": "Modifica",
+      "delete": "Elimina",
+      "delete_confirm": "Eliminare «{title}»? Va nel cestino di Nextcloud.",
+      "readonly": "sola lettura",
+      "placeholder": "La prima riga è il titolo. Markdown supportato.",
+      "text_label": "Testo della nota",
+      "created": "Nota creata",
+      "restored": "La nota era stata eliminata altrove: l'ho ricreata col tuo testo.",
+      "saved": "Nota salvata",
+      "deleted": "Nota eliminata",
+      "changed_elsewhere": "La nota è cambiata altrove: ecco la versione aggiornata, non l'ho eliminata.",
+      "conflict_suffix": "(conflitto {when})",
+      "conflict_kept": "La nota era cambiata altrove: la versione del server resta, il tuo testo è salvato come nuova nota «(conflitto)».",
+      "save_error": "Errore: {message}",
+      "load_error": "Non riesco a caricare le note: {message}",
+      "not_linked": "Le note non sono collegate: collega Nextcloud in Impostazioni → Moduli collegati.",
+      "shared_account": "Le note non sono disponibili su un account condiviso."
     },
     "task": {
       "region": "Task aperti",
@@ -5192,6 +5222,10 @@
     "sessioni": {
       "title": "Sessioni di coding",
       "subtitle": "Cosa hanno fatto gli agenti sui tuoi progetti"
+    },
+    "note": {
+      "title": "Note",
+      "subtitle": "Le note di ERI, le stesse dell'app ERI Note"
     },
     "task": {
       "title": "Task",

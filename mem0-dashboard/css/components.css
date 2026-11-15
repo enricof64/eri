@@ -2479,3 +2479,32 @@ html[data-theme="dark"] .mappa-canvas .leaflet-tile { filter: invert(1) hue-rota
 .fg-fpath { overflow-wrap: anywhere; flex: 1; font-family: var(--font-mono, monospace); }
 .fg-fstat { font-family: var(--font-mono, monospace); width: 1.2em; }
 .fg-fstat--a { color: var(--green); } .fg-fstat--d { color: var(--rose); } .fg-fstat--m { color: var(--amber); }
+
+/* ═══ Note (js/tabs/note.js) — ERI's own notes, SPEC §214 ═══════════════════
+ * List column (search, «Nuova nota», week/month groups) + reader/editor. */
+.nt-page { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; width: 100%; max-width: 1240px; margin: 0 auto; align-items: start; }
+.nt-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.nt-tools { display: flex; gap: 8px; }
+.nt-tools input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: var(--r-btn); border: 1px solid var(--line2); background: var(--s1); color: var(--t1); font-size: 14px; }
+.nt-group-head { margin: 8px 2px 6px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.nt-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 12px; border-radius: var(--r-btn); text-align: left; color: var(--t1); }
+.nt-row:hover, .nt-row.active { background: var(--s2); }
+.nt-row-title { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-row-meta { font-family: var(--font-mono); font-size: 11px; color: var(--t3); }
+.nt-row-snip { font-size: 13px; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-pane { background: var(--s1); border: 1px solid var(--line); border-radius: 20px; padding: 16px 20px; min-height: 320px; min-width: 0; }
+.nt-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.nt-meta { flex: 1; font-family: var(--font-mono); font-size: 11.5px; color: var(--t3); }
+.nt-head-actions { display: flex; gap: 8px; }
+.nt-del { color: var(--rose); }
+.nt-back { display: none; }
+.nt-text { width: 100%; min-height: 50vh; resize: vertical; padding: 12px; border-radius: var(--r-btn); border: 1px solid var(--line2); background: var(--bg); color: var(--t1); font: inherit; font-size: 15px; line-height: 1.55; }
+.nt-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.nt-img { max-width: 100%; height: auto; border-radius: 12px; }
+.nt-none { opacity: .8; }
+@media (max-width: 899.98px) {
+  .nt-page { grid-template-columns: 1fr; gap: 12px; }
+  .nt-page.nt-open .nt-side { display: none; }
+  .nt-page:not(.nt-open) .nt-pane { display: none; }
+  .nt-back { display: inline-flex; }
+}

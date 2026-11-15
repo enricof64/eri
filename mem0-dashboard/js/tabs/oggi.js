@@ -670,7 +670,10 @@ async function handleClick(e) {
   if (!act) return;
   if (act.startsWith('go-')) return showTab(act.slice(3));
   if (act === 'qa-voice') return showTab('voce');
-  if (act === 'qa-note') return showTab('wiki');
+  if (act === 'qa-note') {   // ERI's own notes (ERI Note's), not the wiki (SPEC §214)
+    await showTab('note');
+    return (await import('./note.js')).openComposer();
+  }
   if (act === 'qa-mem') return quickMemory();
   if (act === 'qa-task') return quickTask();
   if (act === 'qa-event') return quickEvent();

@@ -74,6 +74,7 @@
       "sessioni": "Sessions",
       "wiki": "Wiki",
       "task": "Tasks",
+      "note": "Notes",
       "news": "News",
       "crm": "Contacts",
       "mappa": "Map",
@@ -1630,6 +1631,35 @@
       "age_days_other": "{count} days ago",
       "more_components_one": "{count} more component",
       "more_components_other": "{count} more components"
+    },
+    "note": {
+      "region": "Notes",
+      "search": "Search notes",
+      "search_label": "Search notes",
+      "new": "New note",
+      "empty": "No notes yet. Write one with «New note».",
+      "empty_search": "No note matches.",
+      "pick": "Pick a note from the list, or create a new one.",
+      "group_week": "This week",
+      "untitled": "Untitled",
+      "back": "Notes",
+      "edit": "Edit",
+      "delete": "Delete",
+      "delete_confirm": "Delete «{title}»? It goes to the Nextcloud trash.",
+      "readonly": "read-only",
+      "placeholder": "The first line is the title. Markdown supported.",
+      "text_label": "Note text",
+      "created": "Note created",
+      "restored": "The note had been deleted elsewhere: I created it again with your text.",
+      "saved": "Note saved",
+      "deleted": "Note deleted",
+      "changed_elsewhere": "The note changed elsewhere: here is the updated version, I did not delete it.",
+      "conflict_suffix": "(conflict {when})",
+      "conflict_kept": "The note had changed elsewhere: the server's version stays and your text is saved as a new «(conflict)» note.",
+      "save_error": "Error: {message}",
+      "load_error": "Could not load the notes: {message}",
+      "not_linked": "Notes are not linked: connect Nextcloud in Settings → Linked modules.",
+      "shared_account": "Notes are not available on a shared account."
     },
     "task": {
       "region": "Open tasks",
@@ -4983,6 +5013,10 @@
     "sessioni": {
       "title": "Coding sessions",
       "subtitle": "What the agents did on your projects"
+    },
+    "note": {
+      "title": "Notes",
+      "subtitle": "ERI's notes, the same as the ERI Note app"
     },
     "task": {
       "title": "Tasks",

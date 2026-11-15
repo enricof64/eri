@@ -18,6 +18,8 @@ export const NAV = [
     { id: 'chat',       icon: 'forum', space: true },
     { id: 'calendario', icon: 'calendar_month' },
     { id: 'task',       icon: 'task_alt' },
+    // ERI's own notes (ERI Note's, via brain-assist), not the wiki (SPEC §214).
+    { id: 'note',       icon: 'edit_note' },
     { id: 'news',       icon: 'inbox' },
     { id: 'journal',    icon: 'menu_book', space: true },
     { id: 'timeline',   icon: 'timeline' },
@@ -92,7 +94,7 @@ export const tabDef = id => TABS.find(x => x.id === id) || WORK_TABS.find(x => x
  * the assistant (brain-assist authenticates the session itself, it never sees
  * the admin's user switch). On them the switch would only lie, so it is hidden.
  */
-export const OWN_IDENTITY_TABS = ['chat', 'eri'];
+export const OWN_IDENTITY_TABS = ['chat', 'eri', 'note'];
 
 /**
  * Is the header's user switch shown? Only with more than one choice and
