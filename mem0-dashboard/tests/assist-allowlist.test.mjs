@@ -144,6 +144,7 @@ const INDIRECT = {
   'js/chat/project-folders-ui.js': [['/v1/history/', 'assist']],
   'js/chat/project-folders.js': [['/v1/history/', 'samples']],
   'js/chat/self-review.js': [['/v1/self-review', 'assist']],
+  'js/chat/space-chat.js': [['/v1/history/', 'assist']],
   'js/chat/stream.js': [['/v1/assist/ws', 'assist']],
   'js/chat/trash-ui.js': [['/v1/history/', 'assist']],
   'js/chat/trash.js': [['/v1/history/', 'assist'], ['/v1/spaces/', 'mem0']],

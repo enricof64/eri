@@ -374,6 +374,44 @@ async def for_person(who: str, sid: str, token_name: str, display_name: str = ""
     return await recheck(stub(base, {"space_id": sid, "speaker": who}))
 
 
+_WS_ID = re.compile(r"ws_[0-9A-HJKMNP-TV-Z]{26}")
+
+
+async def reach_principals(p: Any) -> list:
+    """`[(None, p), ({id, name}, p narrowed to that space), …]`: the person in Personal, then in each work
+    space they are a member of NOW (mem0-api checks it per space). A space they are not (or no longer) in
+    is never listed or named; spaces unreachable = Personal only. Asked from inside a space: refused —
+    this is the personal view that lists them all (SPEC §78), exactly as the chats' «Recenti» does.
+
+    Every principal is built by `apply`, i.e. narrowed the way a request carrying that space's header
+    would be: nothing here adds a header to a call about the PERSON (see `header_for`)."""
+    if getattr(p, "space", None) is not None:
+        raise ApiError(422, "space.personal_only", "list every space from the personal context (no X-Brain-Space)")
+    out: list = [(None, p)]
+    if not enabled() or getattr(p, "unrestricted", False):
+        return out
+    from . import brain
+    try:
+        d = await brain._req("GET", brain._m("/v1/internal/space-scopes"), timeout=8)
+    except ApiError:
+        return out
+    seen = set()
+    for row in (d or {}).get("scopes") or []:
+        sid = str((row or {}).get("space_id") or "")
+        if not _WS_ID.fullmatch(sid) or sid in seen:
+            continue
+        seen.add(sid)
+        try:
+            wp = await apply(p, sid)
+        except ApiError:
+            continue
+        sp = getattr(wp, "space", None)
+        if sp is None or sp.id != sid:
+            continue
+        out.append(({"id": sid, "name": sp.name or ""}, wp))
+    return out
+
+
 async def context_of(sid: str, who: str) -> Dict[str, Any]:
     """mem0-api's view of `who` in `sid` (404 `space.not_found` otherwise);
     for routes that act on a space named in the request body."""

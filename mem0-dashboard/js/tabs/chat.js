@@ -38,7 +38,7 @@ import { t, lang, d as fmtDate } from '../i18n.js';
 import { escHtml, toast, modal, icon, orb } from '../ui.js';
 import { assist as rawAssist, ChatSocket, AssistError, BASE } from '../chat/client.js';
 import { api } from '../api.js';
-import { personalSpace, spaces as allSpaces, spacesEnabled, spaceById, workSpaces, workMode, setPageSpace } from '../space-state.js';
+import { personalSpace, spaces as allSpaces, spacesEnabled, spaceById, workSpaces, workMode, setPageSpace, hasWorkSpaces } from '../space-state.js';
 import * as PM from '../project-move.js';
 import { openMoveDialog } from '../project-move-ui.js';
 import * as SC from '../chat/space-chat.js';
@@ -285,7 +285,10 @@ export async function init(el) {
   codeUi.configure({ assist, spaceId: viewSpaceId, base: BASE, t, escHtml, toast, errorText, pageHead, stepsHtml, lang: () => lang,
     markdown: md => renderMarkdown(md, mdLabels()),
     // SPEC §91: a session opens where every conversation opens, in this view
-    openConversation: cid => { showView('chat'); openConversation(cid); },
+    openConversation: (cid, sid) => {
+      if (sid !== undefined && (sid || '') !== viewSpaceId() && hasWorkSpaces()) { openInSpace(sid, cid); return; }
+      showView('chat'); openConversation(cid);
+    },
     icons: { code: UI.code, plus: UI.plus } });
   bind();
   if (!S.me) await boot();
@@ -669,7 +672,17 @@ async function loadAgents() {
   if (alive() && !S.turn && !S.editing) renderMain(false);
 }
 
+/**
+ * SPEC §191.5: «Recenti» lists the chats of Personal and of every work space together, each work row with
+ * its space's chip (the phone's way, §78). Not while searching or filtering by owner (those stay per view),
+ * and only with a work space to show.
+ */
+const everywhere = () => hasWorkSpaces() && S.scope === 'all' && !S.q.trim();
+
 function listQuery(before) {
+  if (everywhere()) {
+    return SC.everywherePath({ archived: S.archived, limit: PAGE, category: S.category, before });
+  }
   const p = new URLSearchParams({ scope: S.scope, archived: String(S.archived), limit: String(PAGE) });
   if (S.category) p.set('category', S.category);
   if (S.q.trim()) p.set('q', S.q.trim());
@@ -681,7 +694,8 @@ async function loadConversations(more = false) {
   const listEl = root?.querySelector('.chat-list');
   if (!more && listEl && !S.convs.length) listEl.innerHTML = `<div class="chat-muted">${escHtml(t('tab.chat.loading'))}</div>`;
   try {
-    const d = await assist(listQuery(more ? S.nextBefore : null));
+    // the lists of every space are the person's own view: never the header of a space (§78)
+    const d = await assist(listQuery(more ? S.nextBefore : null), everywhere() ? { space: false } : {});
     const rows = d.results || [];
     S.convs = more ? S.convs.concat(rows) : rows;
     S.nextBefore = d.next_before || null;
@@ -691,6 +705,23 @@ async function loadConversations(more = false) {
     return;
   }
   if (alive()) renderList();
+}
+
+/**
+ * SPEC §191.5: a chat or Code session of ANOTHER space opens in its own space, silently — what the deep links
+ * already do (`openLater` + `init`): requests carry that space's header and the socket its `hello.space_id`.
+ * The space of a request stays the open conversation's, never a remembered choice (§131).
+ */
+function openInSpace(spaceId, convId) {
+  if (!root) return;
+  pending = { space: spaceId || '', conversation: convId };
+  init(root);
+}
+
+/** A row of a list: in this view's space opens here, in another one switches to it first. */
+function openFromList(convId, spaceId) {
+  if (spaceId !== viewSpaceId() && hasWorkSpaces()) openInSpace(spaceId, convId);
+  else openConversation(convId);
 }
 
 async function openConversation(id, { quiet = false } = {}) {
@@ -1721,10 +1752,11 @@ function convRowHtml(c, activeId) {
   const wm = SC.convSpaceMeta(c);       // project label, needs_project, private (SPEC §54.2)
   return `
     <button type="button" class="chat-item${c.id === activeId ? ' active' : ''}${unread ? ' chat-item--unread' : ''}"
-      data-conv="${escHtml(c.id)}" title="${escHtml(kindLabel)}"${c.id === activeId ? ' aria-current="true"' : ''}>
+      data-conv="${escHtml(c.id)}" data-space="${escHtml((c.space && c.space.id) || c.space_id || '')}" title="${escHtml(kindLabel)}"${c.id === activeId ? ' aria-current="true"' : ''}>
       <span class="chat-item-row">` + icon + `<span class="chat-item-title">${c.pinned ? '<span class="chat-pin" aria-hidden="true">' + icon('keep', { size: 13 }) + '</span>' : ''}${escHtml(convTitle(c))}</span>`
       + dot + `</span>
-      ${c.shared || c.read_only || snippet || wm ? `<span class="chat-item-meta">
+      ${c.shared || c.read_only || snippet || wm || c.space ? `<span class="chat-item-meta">
+        ${c.space && c.space.name ? `<span class="space-tag space-tag--work">${escHtml(c.space.name)}</span>` : ''}
         ${c.shared ? `<span class="chat-tag">⚭ ${escHtml(c.owner)}</span>` : ''}
         ${c.read_only ? `<span class="chat-tag">${escHtml(t('tab.chat.read_only_short'))}</span>` : ''}
         ${wm && wm.project ? `<span class="space-tag">${escHtml(wm.project)}</span>` : ''}
@@ -3212,7 +3244,7 @@ function bind() {
     const pm = x.closest('[data-project-move]');
     if (pm) { moveProject(projectById(pm.dataset.projectMove)); return; }
     const conv = x.closest('[data-conv]');
-    if (conv) { openConversation(conv.dataset.conv); return; }
+    if (conv) { openFromList(conv.dataset.conv, conv.dataset.space || ''); return; }
     const st = x.closest('[data-starter]');
     if (st) {
       const text = (currentAgent()?.starters || [])[Number(st.dataset.starter)];

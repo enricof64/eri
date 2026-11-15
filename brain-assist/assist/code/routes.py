@@ -426,9 +426,35 @@ def _mapped(e: ApiError) -> ApiError:
 
 @router.get("/v1/code/sessions")
 async def list_sessions(status: Optional[str] = None, limit: int = Query(50, ge=1, le=200),
-                        p: Principal = Depends(require_principal)):
-    svc.require_code(p)
-    return {"results": [_out(r, p) for r in svc.list_visible(p, status, limit)]}
+                        all_spaces: bool = False, p: Principal = Depends(require_principal)):
+    if not all_spaces:
+        svc.require_code(p)
+        return {"results": [_out(r, p) for r in svc.list_visible(p, status, limit)]}
+    # SPEC §191.5: the personal view lists the sessions of every space together (the phone's way, §78), each
+    # work row carrying its `space`. Each space is read with its own reach (`list_visible` = `sees`); a space
+    # where the person has no ERI Code is skipped (Personal's Code is the owner's: a member who has it only in
+    # a space still lists that one), a space they left is never named. No ERI Code anywhere = the usual refusal.
+    from .. import spaces
+    rows: List[Dict[str, Any]] = []
+    refused: Optional[ApiError] = None
+    allowed = False
+    for sp, wp in await spaces.reach_principals(p):
+        try:
+            svc.require_code(wp)
+        except ApiError as e:
+            if sp is None:
+                refused = e
+            continue
+        allowed = True
+        for r in svc.list_visible(wp, status, limit):
+            out = _out(r, wp)
+            if sp is not None:
+                out["space"] = sp
+            rows.append(out)
+    if not allowed and refused is not None:
+        raise refused
+    rows.sort(key=lambda r: r.get("updated") or 0, reverse=True)
+    return {"results": rows[:limit]}
 
 
 def _out(r: Dict[str, Any], p: Principal, live: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

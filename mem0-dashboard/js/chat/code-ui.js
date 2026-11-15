@@ -21,7 +21,7 @@ import * as A from './artifacts.js';
 import { sourceOf as filesSource } from './code-files.js';
 import { mountCodeFiles } from './code-files-ui.js';
 import { costPerMtok, modelLocation, pickerText } from './models.js';
-import { spaceHeader } from '../space-state.js';
+import { spaceHeader, hasWorkSpaces } from '../space-state.js';
 import { orb } from '../orb-ui.js';
 import { queriSvg } from './queri.js';
 
@@ -67,6 +67,15 @@ const viewSpaceId = () => (cfg && cfg.spaceId ? cfg.spaceId() || '' : '');
 /** In a work space (SPEC §55): project sessions, worktree only, a visibility. */
 const inWork = () => !!viewSpaceId();
 
+/**
+ * SPEC §191.5: the sessions of Personal and of every work space together (the phone's way), each work row with
+ * its space; without a work space the list is the personal one, as before. The list is the person's own view:
+ * no space header.
+ */
+const listSessions = () => (hasWorkSpaces()
+  ? cfg.assist('/v1/code/sessions?limit=50&all_spaces=true', { space: false })
+  : cfg.assist('/v1/code/sessions?limit=50'));
+
 /** Access as last seen (the side panel hides the entry when 'forbidden'). */
 export function access() { return M.access; }
 
@@ -90,7 +99,7 @@ function accessOf(e) {
 export async function probe() {
   if (M.access !== 'unknown') return M.access;
   try {
-    const d = await cfg.assist('/v1/code/sessions?limit=50');
+    const d = await listSessions();
     M.sessions = d.results || [];
     M.access = 'ok';
   } catch (e) {
@@ -148,7 +157,7 @@ async function refresh() {
   M.loading = true; M.error = '';
   if (inWork() && !M.workNames) loadWorkNames();
   try {
-    const d = await cfg.assist('/v1/code/sessions?limit=50');
+    const d = await listSessions();
     M.sessions = d.results || []; M.access = 'ok';
   } catch (e) {
     const a = accessOf(e);
@@ -237,7 +246,8 @@ function renderHome() {
 function workChips(s) {
   if (!s || !s.space_id) return '';
   const p = projectName(s);
-  return (p ? `<span class="space-tag">${escHtml(p)}</span>` : '')
+  return (s.space && s.space.name ? `<span class="space-tag space-tag--work">${escHtml(s.space.name)}</span>` : '')
+    + (p ? `<span class="space-tag">${escHtml(p)}</span>` : '')
     + (s.visibility === 'private' ? `<span class="space-tag">${escHtml(t('tab.chat.space.private'))}</span>` : '');
 }
 
@@ -753,7 +763,7 @@ export async function openInChat(id, known) {
   if (!s || !s.conversation_id) {
     try { s = await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}`); } catch { s = s || null; }
   }
-  if (s && s.conversation_id && cfg.openConversation) { cfg.openConversation(s.conversation_id); return; }
+  if (s && s.conversation_id && cfg.openConversation) { cfg.openConversation(s.conversation_id, s.space_id || ''); return; }
   openSession(id, s || undefined);
 }
 
