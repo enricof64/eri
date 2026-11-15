@@ -16,12 +16,13 @@ import { t, lang as uiLang } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { costPerMtok } from '../chat/models.js';
 import { KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
-  modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx } from './paid-models-model.js';
+  modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx,
+  shareMode, sharingBody, personLine, personName } from './paid-models-model.js';
 import { spaces as spaceList, spacesEnabled } from '../space-state.js';
 
 // per-provider «add a model» form state, kept across re-renders; `scope` =
 // '' (Personal) or the id of a work space whose keys are shown
-const ui = { adding: {}, picking: {}, scope: '' };
+const ui = { adding: {}, picking: {}, sharing: {}, scope: '', people: [] };
 
 /** brain-assist in the chosen scope: Personal never sends a space. */
 const call = (path, opts = {}) => assist(path, ui.scope ? { ...opts, spaceId: ui.scope } : { ...opts, space: false });
@@ -47,6 +48,8 @@ export async function renderPaidModels(el) {
     return;
   }
   const manage = !!data.can_manage;
+  ui.people = data.people || [];
+  ui.canShare = !!data.can_share;
   const kinds = data.kinds && data.kinds.length ? data.kinds : KINDS.map(k => ({ kind: k, label: k }));
   const groups = groupModels(data);
   const lt = data.litellm || {};
@@ -65,12 +68,14 @@ export async function renderPaidModels(el) {
       ${manage ? '' : `<div class="settings-note">${escHtml(t('tab.sistema.paid.read_only'))}</div>`}
       <div data-paid-groups></div>
       <div data-paid-add></div>
+      <div data-paid-shared></div>
     </div>`;
   // markup built (and escaped) by the helpers below: assigned, not interpolated
   el.querySelector('[data-paid-groups]').innerHTML = groups.length
     ? groups.map(g => groupHtml(g, manage)).join('')
     : `<div class="settings-note">${escHtml(t('tab.sistema.paid.none'))}</div>`;
   el.querySelector('[data-paid-add]').innerHTML = manage ? addProviderHtml(kinds) : '';
+  el.querySelector('[data-paid-shared]').innerHTML = sharedWithMeHtml(data.shared_with_me || []);
 
   Object.keys(ui.picking).forEach(pid => paintPicker(el, pid));
   el.onclick = e => onAction(el, e);
@@ -78,6 +83,7 @@ export async function renderPaidModels(el) {
   el.onchange = e => {
     const sel = e.target.closest('[data-paid-scope]');
     if (sel) { ui.scope = sel.value; ui.adding = {}; ui.picking = {}; renderPaidModels(el); return; }
+    if (onShareChange(el, e)) return;
     if (onPickChange(el, e)) return;
     onCatalogPick(el, e);
   };
@@ -90,8 +96,9 @@ function groupHtml(g, manage) {
     || (p ? `<div class="settings-note">${escHtml(t('tab.sistema.paid.no_models'))}</div>` : '');
   const add = p && manage ? addModelHtml(p) : '';
   const pick = p && manage ? pickerHtml(p) : '';
+  const share = p && manage && ui.canShare ? shareHtml(p) : '';
   return `<div class="settings-row paid-group" data-paid-provider="${escHtml(p ? p.id : '')}" style="display:block">`
-    + head + rows + pick + add + '</div>';
+    + head + rows + pick + add + share + '</div>';
 }
 
 function providerHtml(p, manage) {
@@ -126,6 +133,68 @@ function modelHtml(m, manage) {
           data-name="${escHtml(m.label || m.id)}">${escHtml(t('tab.sistema.paid.remove'))}</button>` : ''}
     </div>`
     + (m.last_error ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.last_error', { error: m.last_error }))}</div>` : '');
+}
+
+// ── sharing a key with the other people (SPEC §200), administrator only ──────────────────────────────
+
+function shareHtml(p) {
+  const st = ui.sharing[p.id] || { mode: shareMode(p), people: Array.isArray(p.shared_with) ? p.shared_with : [],
+    per_user: p.per_user_monthly_budget ? String(p.per_user_monthly_budget) : '' };
+  const cur = p.currency || 'USD';
+  const modes = [['private', 'tab.sistema.paid.share.private'], ['all', 'tab.sistema.paid.share.all'],
+    ['people', 'tab.sistema.paid.share.people']];
+  const peopleHtml = st.mode === 'people' ? `<div class="set-form-row">${ui.people.length ? ui.people.map(x =>
+    `<label><input type="checkbox" data-share-person="${escHtml(x.id)}"${st.people.includes(x.id) ? ' checked' : ''}> ${escHtml(x.name)}</label>`).join(' ')
+    : `<span class="settings-note">${escHtml(t('tab.sistema.paid.share.no_people'))}</span>`}</div>` : '';
+  const capHtml = st.mode !== 'private' ? `<div class="set-form-row">
+      <input class="search-input" data-share-cap type="text" inputmode="decimal" value="${escHtml(st.per_user)}"
+             placeholder="${escHtml(t('tab.sistema.paid.share.per_user', { currency: cur }))}"
+             aria-label="${escHtml(t('tab.sistema.paid.share.per_user', { currency: cur }))}">
+      <span class="settings-note">${escHtml(t('tab.sistema.paid.share.cap_note'))}</span></div>` : '';
+  const spend = (p.spent_by_person || []).length ? `<div class="settings-note">${escHtml(t('tab.sistema.paid.share.spend'))} ${
+    p.spent_by_person.map(r => {
+      const l = personLine(r.amount, p.per_user_monthly_budget, cur, lang());
+      return `<span class="set-chip ${l.over ? 'set-chip--bad' : 'set-chip--ok'}">${escHtml(personName(ui.people, r.user))}: ${escHtml(
+        l.budget ? t('tab.sistema.paid.spent_of', { spent: l.spent, budget: l.budget }) : l.spent)}</span>`;
+    }).join(' ')}</div>` : '';
+  return `<div class="paid-share" data-paid-share="${escHtml(p.id)}">
+      <div class="settings-strong">${escHtml(t('tab.sistema.paid.share.title'))}</div>
+      <div class="settings-note">${escHtml(t('tab.sistema.paid.share.note'))}</div>
+      <div class="set-form-row">${modes.map(([v, key]) =>
+        `<label><input type="radio" name="share-mode-${escHtml(p.id)}" data-share-mode="${v}"${st.mode === v ? ' checked' : ''}> ${escHtml(t(key))}</label>`).join(' ')}</div>`
+    + peopleHtml + capHtml
+    + `<div class="set-form-row"><button class="btn btn-primary btn-sm" data-paid="save-share" data-id="${escHtml(p.id)}">${escHtml(t('tab.sistema.paid.share.save'))}</button></div>`
+    + spend + '</div>';
+}
+
+/** «Condivisi con te»: the keys another person shared with the viewer — models, own month, own budget. Never a key. */
+function sharedWithMeHtml(rows) {
+  if (!rows.length) return '';
+  return `<div class="settings-row" style="display:block"><div class="settings-strong">${escHtml(t('tab.sistema.paid.share.with_me'))}</div>`
+    + rows.map(r => {
+      const l = personLine(r.spent_month, r.per_user_monthly_budget, r.currency, lang());
+      const names = (r.models || []).filter(m => m.enabled !== false).map(m => m.label).join(', ');
+      return `<div class="set-form-row"><span><b>${escHtml(r.label || r.kind)}</b>${names ? ` · ${escHtml(names)}` : ''}</span>
+        <span class="set-chip ${l.over ? 'set-chip--bad' : 'set-chip--ok'}">${escHtml(l.budget
+          ? t('tab.sistema.paid.share.my_month_of', { spent: l.spent, budget: l.budget })
+          : t('tab.sistema.paid.share.my_month', { spent: l.spent }))}</span></div>`
+        + (l.pct !== null ? `<div class="paid-bar${l.over ? ' paid-bar--over' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100"
+          aria-valuenow="${escHtml(String(l.pct))}" aria-label="${escHtml(t('tab.sistema.paid.budget_used'))}"><span style="width:${escHtml(String(l.pct))}%"></span></div>` : '');
+    }).join('') + '</div>';
+}
+
+/** Keeps the editor's draft (mode, ticked people, budget) while it is redrawn. */
+function onShareChange(el, e) {
+  const box = e.target.closest('[data-paid-share]');
+  if (!box) return false;
+  const pid = box.dataset.paidShare;
+  const st = ui.sharing[pid] || {};
+  const mode = box.querySelector('[data-share-mode]:checked');
+  ui.sharing[pid] = { mode: mode ? mode.dataset.shareMode : 'private',
+    people: [...box.querySelectorAll('[data-share-person]:checked')].map(x => x.dataset.sharePerson),
+    per_user: (box.querySelector('[data-share-cap]') || { value: st.per_user || '' }).value };
+  if (e.target.closest('[data-share-mode]')) renderPaidModels(el);     // the people / budget rows follow the mode
+  return true;
 }
 
 // ── the model picker (SPEC §194): tick the models you want, from the provider's whole catalog ──────────
@@ -327,6 +396,17 @@ async function onAction(el, e) {
       if (out.skipped && out.skipped.length) {
         toast(t('tab.sistema.paid.pick.skipped', { n: out.skipped.length, list: out.skipped.map(s => s.upstream).slice(0, 4).join(', ') }));
       }
+    }
+    else if (act === 'save-share') {
+      const box = el.querySelector(`[data-paid-share="${CSS.escape(id)}"]`);
+      const mode = box.querySelector('[data-share-mode]:checked');
+      const r = sharingBody({ mode: mode ? mode.dataset.shareMode : 'private',
+        people: [...box.querySelectorAll('[data-share-person]:checked')].map(x => x.dataset.sharePerson),
+        per_user: (box.querySelector('[data-share-cap]') || {}).value || '' });
+      if (r.error) { toast(t(r.error)); return; }
+      await call(`/v1/models/paid/providers/${encodeURIComponent(id)}/sharing`, { method: 'PUT', body: r.body });
+      delete ui.sharing[id];
+      toast(t('tab.sistema.paid.share.saved'));
     }
     else if (act === 'open-catalog') { await loadCatalog(el, id); }
     else if (act === 'close-catalog') { delete ui.adding[id]; }

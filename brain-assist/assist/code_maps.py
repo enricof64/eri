@@ -383,7 +383,7 @@ async def project_maps_generate(space_id: str, project_id: str, body: GenerateIn
             job_in["cloud_fallback"] = over
     if nxt["cloud"]:
         from . import paid_models
-        paid_models.ensure_budget(nxt["model"])        # 402 models.budget_exceeded
+        paid_models.ensure_budget(nxt["model"], spaces.person(p))        # 402 models.budget_exceeded
         job_in.update(model=nxt["model"], context_window=nxt.get("context_window") or 0, cloud=True)
     d = await svc.runner("POST", "/maps/jobs", json_body=job_in)
     return {"space_id": space_id, "project_id": project_id, "job": (d or {}).get("job"), "run": nxt}
@@ -450,7 +450,7 @@ async def draw(p: Principal, space_id: str, project_id: str, body: DiagramIn) ->
         job_in["cloud_fallback"] = run["cloud_fallback"]
     if run["cloud"]:
         from . import paid_models
-        paid_models.ensure_budget(run["model"])         # 402 models.budget_exceeded
+        paid_models.ensure_budget(run["model"], spaces.person(p))         # 402 models.budget_exceeded
         job_in.update(model=run["model"], context_window=run.get("context_window") or 0, cloud=True)
     d = await svc.runner("POST", "/maps/jobs", json_body=job_in)
     if body.model is not None and body.model != settings_.get("diagram_model"):
@@ -588,7 +588,7 @@ async def project_maps_auto(space_id: str, project_id: str, body: AutoIn,
             run = resolve_run("cloud", st.get("meta"), st.get("settings") or {}, initial_cloud(p),
                               str(st.get("local_model") or ""))
             from . import paid_models
-            paid_models.ensure_budget(run["model"])     # 402 models.budget_exceeded
+            paid_models.ensure_budget(run["model"], spaces.person(p))     # 402 models.budget_exceeded
             patch.pop("clear_auto_cloud")
             patch.update(auto_model="cloud", auto_cloud={"model": run["model"],
                                                          "context_window": run.get("context_window") or 0})
@@ -620,7 +620,7 @@ async def maps_internal(request: Request, body: Dict[str, Any] = Body(default={}
         m = paid_models.model(mid) if mid else None
         if m is None or not m.get("enabled"):
             raise ApiError(422, "models.unavailable", "this model is no longer available")
-        paid_models.ensure_budget(mid)                 # 402 models.budget_exceeded
+        paid_models.ensure_budget(mid, str(body.get("requested_by") or ""))  # 402 models.budget_exceeded
         from . import work_budget
         over = work_budget.over(body["space_id"], body["project_id"])
         if over:                                       # SPEC §181.16: the project's own budget

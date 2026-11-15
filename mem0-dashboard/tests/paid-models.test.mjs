@@ -99,3 +99,38 @@ test('Gemini is a provider kind, and the new error codes are translated', () => 
   assert.equal(P.errorKey('models.space_manager'), 'tab.sistema.paid.err.space_manager');
   assert.equal(P.errorKey('models.too_many'), 'tab.sistema.paid.err.limit');
 });
+
+// ── sharing a key (SPEC §200) ───────────────────────────────────────────────
+
+test('share mode from a provider row', () => {
+  assert.equal(P.shareMode({ shared_with: [] }), 'private');
+  assert.equal(P.shareMode({}), 'private');
+  assert.equal(P.shareMode({ shared_with: 'all' }), 'all');
+  assert.equal(P.shareMode({ shared_with: ['bob'] }), 'people');
+});
+
+test('sharing body: private clears the budget, people need one person, the budget is optional but positive', () => {
+  assert.deepEqual(P.sharingBody({ mode: 'private', per_user: '5' }).body, { shared_with: null, per_user_monthly_budget: null });
+  assert.equal(P.sharingBody({ mode: 'people', people: [] }).error, 'tab.sistema.paid.share.err.nobody');
+  assert.equal(P.sharingBody({ mode: 'nope' }).error, 'tab.sistema.paid.share.err.mode');
+  assert.equal(P.sharingBody({ mode: 'all', per_user: '0' }).error, 'tab.sistema.paid.share.err.budget');
+  assert.equal(P.sharingBody({ mode: 'all', per_user: 'abc' }).error, 'tab.sistema.paid.share.err.budget');
+  assert.deepEqual(P.sharingBody({ mode: 'all', per_user: '' }).body, { shared_with: 'all', per_user_monthly_budget: null });
+  assert.deepEqual(P.sharingBody({ mode: 'all', per_user: '7,5' }).body, { shared_with: 'all', per_user_monthly_budget: 7.5 });
+  assert.deepEqual(P.sharingBody({ mode: 'people', people: ['Bob', 'bob', ' cleo '], per_user: '3' }).body,
+    { shared_with: ['bob', 'cleo'], per_user_monthly_budget: 3 });
+});
+
+test('a person\'s line against the per-person budget', () => {
+  const a = P.personLine(1.5, 3, 'USD', 'en');
+  assert.deepEqual([a.spent, a.budget, a.pct, a.over], ['$1.50', '$3.00', 50, false]);
+  assert.equal(P.personLine(3, 3, 'USD', 'en').over, true);
+  assert.equal(P.personLine(4, null, 'USD', 'en').pct, null);
+  assert.equal(P.personLine(4, null, 'USD', 'en').budget, '');
+});
+
+test('person names fall back to the id; sharing errors have translations', () => {
+  assert.equal(P.personName([{ id: 'bob', name: 'Bob' }], 'bob'), 'Bob');
+  assert.equal(P.personName([], 'cleo'), 'cleo');
+  assert.equal(P.errorKey('models.share_admin_only'), 'tab.sistema.paid.share.err.admin_only');
+});

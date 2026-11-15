@@ -152,7 +152,10 @@ _SCHEMA = (
 )
 # Additive columns (SPEC §73): the work space a provider belongs to (NULL =
 # a person's own) and who added it.
-_COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by", "TEXT"))
+_COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by", "TEXT"),
+            # SPEC §200: sharing a Personal key. `shared_with` NULL = private, else JSON `"all"` or a list
+            # of user ids; `per_user_budget` NULL = no per-person cap (the provider's budget still binds)
+            ("paid_providers", "shared_with", "TEXT"), ("paid_providers", "per_user_budget", "REAL"))
 _VERSION = {"n": 0}
 
 
@@ -229,11 +232,77 @@ def registry_rows() -> List[Dict[str, Any]]:
             p = provs.get(m["provider_id"])
             if p is None:
                 continue
-            out.append({**m, "kind": p["kind"], "currency": p["currency"]})
+            out.append({**m, "kind": p["kind"], "currency": p["currency"], "space_id": p.get("space_id"),
+                        "shared": shared_list(p)})
         return out
     except sqlite3.Error:
         log.exception("paid models store unreadable")
         return []
+
+
+# ── sharing (SPEC §200) ─────────────────────────────────────────────────────
+
+ALL = "*"
+
+
+def shared_list(p: Dict[str, Any]) -> Tuple[str, ...]:
+    """Who a provider is shared with: `("*",)` = every person, else the user ids; `()` = private."""
+    raw = p.get("shared_with")
+    if not raw:
+        return ()
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return ()                                   # unreadable = private (the safe side)
+    if v == "all":
+        return (ALL,)
+    return tuple(sorted({str(x).strip().lower() for x in v if str(x).strip()})) if isinstance(v, list) else ()
+
+
+def shared_with_person(p: Dict[str, Any], person: str) -> bool:
+    """Is this PERSONAL provider shared with `person` (never the owner's own scope, never a work space's)?"""
+    if p.get("space_id") or (person or "").lower() == p.get("owner"):
+        return False
+    sh = shared_list(p)
+    who = (person or "").lower()
+    if not sh:
+        return False
+    if who in sh:
+        return True
+    if ALL in sh:
+        # «everybody» means people: a shared account or an agent the registry knows is not one (an unknown id,
+        # e.g. on a cold cache, is let through rather than locking everybody out)
+        from . import authz
+        kind = str(((authz._users(None).get(who)) or {}).get("kind") or "human")
+        return kind == "human"
+    return False
+
+
+def spent_by(provider_id: str, person: str) -> float:
+    r = _q("SELECT COALESCE(SUM(amount), 0) AS s FROM paid_usage WHERE provider_id=? AND user_id=? AND ts>=?",
+           (provider_id, person, month_start()))
+    return round(float(r[0]["s"]), 6) if r else 0.0
+
+
+def spent_by_person(provider_id: str) -> List[Dict[str, Any]]:
+    rows = _q("SELECT user_id, SUM(amount) AS s FROM paid_usage WHERE provider_id=? AND ts>=? "
+              "GROUP BY user_id ORDER BY s DESC", (provider_id, month_start()))
+    return [{"user": r["user_id"], "amount": round(float(r["s"] or 0), 6)} for r in rows]
+
+
+def shared_with_me(person: str) -> List[Dict[str, Any]]:
+    """Personal providers of other people shared with `person`, as the member sees them: no key, no hint."""
+    out = []
+    for p in providers():
+        if not shared_with_person(p, person):
+            continue
+        ms = [m for m in models(p["owner"]) if m["provider_id"] == p["id"]]
+        out.append({"id": p["id"], "kind": p["kind"], "label": p["label"], "owner": p["owner"],
+                    "currency": p["currency"], "per_user_monthly_budget": p.get("per_user_budget"),
+                    "spent_month": spent_by(p["id"], person),
+                    "models": [{"id": m["id"], "label": m["label"] or m["upstream"], "uses": json.loads(m["uses"]),
+                                "enabled": bool(m["enabled"])} for m in ms]})
+    return out
 
 
 # ── keys ────────────────────────────────────────────────────────────────────
@@ -436,8 +505,11 @@ def spent_month(provider_id: str) -> float:
     return round(float(r[0]["s"]), 6) if r else 0.0
 
 
-def ensure_budget(model_id: str) -> None:
-    """402 when the provider of a paid model has used up its monthly budget."""
+def ensure_budget(model_id: str, person: Optional[str]) -> None:
+    """402 `models.budget_exceeded` when the provider of a paid model has used up its monthly budget, or —
+    for a Personal key SHARED with `person` (SPEC §200) — when that person used up their own share.
+    `person` is the id `record()` writes for the same call (the speaker, never the shared group): pass it
+    at every call site (a test greps for a one-argument call). The key's owner has no per-person cap."""
     m = model(model_id)
     if m is None:
         return
@@ -448,6 +520,10 @@ def ensure_budget(model_id: str) -> None:
         raise ApiError(402, "models.budget_exceeded",
                        f"monthly budget of {p['label'] or p['kind']} used up "
                        f"({p['monthly_budget']} {p['currency']})")
+    cap = p.get("per_user_budget")
+    if cap is not None and person and shared_with_person(p, person) and spent_by(p["id"], person) >= float(cap):
+        raise ApiError(402, "models.budget_exceeded",
+                       f"your monthly budget on {p['label'] or p['kind']} used up ({cap} {p['currency']})")
 
 
 def record(user_id: str, model_id: str, source: str, ref: Optional[str], input_tokens: int,
@@ -499,6 +575,10 @@ def public_provider(p: Dict[str, Any]) -> Dict[str, Any]:
     out = {k: p.get(k) for k in ("id", "kind", "label", "key_hint", "monthly_budget", "currency", "created",
                                  "last_check", "last_error", "space_id")}
     out["spent_month"] = spent_month(p["id"])
+    sh = shared_list(p)
+    out["shared_with"] = "all" if ALL in sh else list(sh)
+    out["per_user_monthly_budget"] = p.get("per_user_budget")
+    out["spent_by_person"] = spent_by_person(p["id"]) if sh or p.get("per_user_budget") is not None else []
     return out
 
 
@@ -566,16 +646,49 @@ def _own_model(p: Principal, mid: str) -> Dict[str, Any]:
 
 @router.get("")
 async def list_paid(p: Principal = Depends(require_principal)):
-    _require_paid(p)
+    from . import model_registry, spaces
+    kinds = [{"kind": k, "label": v["label"], "key_hint_url": v["key_hint_url"], "base_url": base_url(k)}
+             for k, v in KINDS.items()]
+    person = spaces.person(p)
+    # keys shared WITH the person (SPEC §200): readable even where the person may not add keys of their own
+    mine = shared_with_me(person) if (not p.unrestricted and p.space is None and not p.speaker
+                                       and model_registry.byok_mode() != "off") else []
+    if p.unrestricted or not model_registry.byok_allowed(person) or (p.space is None and p.speaker):
+        if not mine:
+            _require_paid(p)                        # the usual 403
+        return {"providers": [], "models": [], "kinds": kinds, "space": None, "shared_with_me": mine,
+                "limits": {"providers": MAX_PROVIDERS, "models_per_provider": MAX_MODELS_PER_PROVIDER},
+                "can_manage": False, "can_share": False, "people": [], "litellm": litellm_status()}
     sp = p.space
+    can_share = await _can_share(p)
     # owner = the scope: the person in Personal, the work scope in a space
     return {"providers": [public_provider(x) for x in providers(p.user_id)],
             "models": [public_model(x) for x in models(p.user_id)],
-            "kinds": [{"kind": k, "label": v["label"], "key_hint_url": v["key_hint_url"], "base_url": base_url(k)}
-                      for k, v in KINDS.items()],
+            "kinds": kinds, "shared_with_me": mine,
             "space": {"id": sp.id, "name": sp.name or sp.id} if sp is not None else None,
             "limits": {"providers": MAX_PROVIDERS, "models_per_provider": MAX_MODELS_PER_PROVIDER},
-            "can_manage": _can_manage(p), "litellm": litellm_status()}
+            "can_manage": _can_manage(p), "can_share": can_share,
+            "people": await _people(p) if can_share else [], "litellm": litellm_status()}
+
+
+async def _can_share(p: Principal) -> bool:
+    """Sharing a key: an administrator, from the dashboard, with a PERSONAL key (a work space's key stays
+    the space's: §73 says a space never runs on a personal key, and the reverse holds too)."""
+    from . import authz
+    return p.space is None and _is_web(p) and not p.speaker and await authz.is_admin(p)
+
+
+async def _people(p: Principal) -> List[Dict[str, str]]:
+    """Who a key can be shared with: the active human users of the registry, except the owner."""
+    from . import brain
+    reg = await brain.registry()
+    out = []
+    for uid, u in sorted((reg.get("users") or {}).items()):
+        uid = str(uid).strip().lower()
+        if uid == p.user_id or (u or {}).get("active", True) is False or (u or {}).get("kind", "human") != "human":
+            continue
+        out.append({"id": uid, "name": str((u or {}).get("display_name") or uid)})
+    return out
 
 
 class ProviderIn(BaseModel):
@@ -675,6 +788,41 @@ async def seed_provider(pid: str, p: Principal = Depends(require_principal)):
     _web_only(p)
     seeded = await seed_models(_own_provider(p, pid))
     return {"seeded": [public_model(m) for m in seeded]}
+
+
+class SharingIn(BaseModel):
+    shared_with: Any = Field(None, description="null/[] = private, \"all\", or a list of user ids")
+    per_user_monthly_budget: Optional[float] = Field(None, gt=0, le=100000)
+
+
+@router.put("/providers/{pid}/sharing")
+async def set_sharing(pid: str, req: SharingIn, p: Principal = Depends(require_principal)):
+    """SPEC §200: an administrator shares a Personal key with everybody or with chosen people, and caps
+    what each person may spend per month. Explicit opt-in: a key is private until this is called."""
+    _web_only(p)
+    if not await _can_share(p):
+        raise ApiError(403, "models.share_admin_only", "only an administrator shares a key, from the dashboard")
+    prov = _own_provider(p, pid)
+    if prov.get("space_id"):
+        raise ApiError(422, "models.share_personal_only", "a work space's key cannot be shared")
+    v = req.shared_with
+    if v in (None, "", []):
+        value = None
+    elif v == "all":
+        value = json.dumps("all")
+    elif isinstance(v, list) and all(isinstance(x, str) for x in v):
+        known = {x["id"] for x in await _people(p)}
+        ids = sorted({x.strip().lower() for x in v if x.strip()})
+        bad = [x for x in ids if x not in known]
+        if bad or len(ids) > 50:
+            raise ApiError(422, "models.share_unknown_person", "shared_with: only active people of this server")
+        value = json.dumps(ids) if ids else None
+    else:
+        raise ApiError(422, "models.share_invalid", "shared_with: null, \"all\" or a list of people")
+    _q("UPDATE paid_providers SET shared_with=?, per_user_budget=?, updated=? WHERE id=?",
+       (value, req.per_user_monthly_budget if value else None, time.time(), pid))
+    log.info("paid provider %s sharing: %s", pid, "private" if value is None else value[:60])
+    return public_provider(provider(pid) or {})
 
 
 @router.delete("/providers/{pid}")
@@ -827,6 +975,18 @@ async def delete_model(mid: str, p: Principal = Depends(require_principal)):
 @router.get("/usage")
 async def get_usage(ref: Optional[str] = Query(None, max_length=64), days: int = Query(30, ge=1, le=366),
                     p: Principal = Depends(require_principal)):
-    _require_paid(p)
-    from . import spaces
-    return usage(spaces.person(p), ref, days)          # spend is recorded per person
+    from . import model_registry, spaces
+    person = spaces.person(p)
+    if p.unrestricted or not (model_registry.byok_allowed(person) or shared_with_me(person)):
+        _require_paid(p)
+    out = usage(person, ref, days)                     # spend is recorded per person
+    # SPEC §200: the month on each shared key of someone else (my own share) ...
+    out["shared_with_me"] = [{"provider_id": x["id"], "label": x["label"], "currency": x["currency"],
+                              "spent_month": x["spent_month"], "budget": x["per_user_monthly_budget"]}
+                             for x in (shared_with_me(person) if p.space is None and not p.speaker else [])]
+    # ... and, for the owner of shared keys, each person's month on them
+    out["by_person"] = [{"provider_id": x["id"], "label": x["label"], "currency": x["currency"],
+                         "budget": x.get("per_user_budget"), "people": spent_by_person(x["id"])}
+                        for x in (providers(p.user_id) if p.space is None and not p.speaker else [])
+                        if shared_list(x)]
+    return out

@@ -138,7 +138,7 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
     if chosen.paid:
         from .. import paid_models
         try:
-            paid_models.ensure_budget(chosen.id)
+            paid_models.ensure_budget(chosen.id, model_registry.caller(p)[0])
         except ApiError as e:
             return _openai_error(402, "code.budget_exceeded", e.message)
     body["model"] = chosen.upstream or chosen.id

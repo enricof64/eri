@@ -65,7 +65,7 @@ async def second_opinion(p: Any, conv: Dict[str, Any], model_id: str, question: 
     """Ask `model_id` about `conv`; the answer is appended to the conversation. Returns
     `{message_id, text, model, label, cost}`."""
     m = check_model(p, model_id)
-    paid_models.ensure_budget(model_id)                    # 402 models.budget_exceeded
+    paid_models.ensure_budget(model_id, model_registry.caller(p)[0])    # 402 models.budget_exceeded
     convo = transcript(conv)
     if not convo:
         raise ApiError(409, "advisor.empty", "nothing to give an opinion on yet")

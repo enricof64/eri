@@ -1470,7 +1470,7 @@ async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reaso
         raise ApiError(422, "code.model", str(e))
     for m in (ex, pl):
         if m is not None and m.paid:
-            paid_models.ensure_budget(m.id)          # 402 code.budget_exceeded
+            paid_models.ensure_budget(m.id, person)    # 402 code.budget_exceeded
     stored = row_model_id(ex, e_ex)
     info = model_choice.describe(stored, reg) or {}
     body = {"model": e_ex["id"], "models": entries, "keep_planner": keep_planner,
@@ -1528,7 +1528,7 @@ async def set_advisor(p: Principal, r: Dict[str, Any], enabled: bool, model: Opt
         ok = False
     if not ok:
         raise ApiError(422, "code.advisor_model", "the advisor is an API model: pick one of yours")
-    paid_models.ensure_budget(mid)                       # 402 code.budget_exceeded
+    paid_models.ensure_budget(mid, person)                #  402 code.budget_exceeded
     spec = model_choice.entry(m, None, reg)
     await runner("POST", f"/sessions/{r['id']}/advisor",
                  {"enabled": True, "model": spec, "max_uses": ADVISOR_MAX_USES})
@@ -1573,7 +1573,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
         from .. import paid_models
         for m in chosen:
             if m.paid:
-                paid_models.ensure_budget(m.id)          # 402 code.budget_exceeded
+                paid_models.ensure_budget(m.id, model_registry.caller(p)[0])    # 402 code.budget_exceeded
     # SPEC §125: model + reasoning → the runner's entry (alias, or id@option with parameters)
     models = [model_choice.with_sampling(model_choice.entry(m, o), m, o, model_registry.caller(p)[0])
               for m, o in zip(chosen, (reasoning, planner_reasoning))]

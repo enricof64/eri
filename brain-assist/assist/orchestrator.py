@@ -389,6 +389,13 @@ def _pick_template_kwargs(req_model: Optional[str], who: Any = None,
     return model_registry.resolve_thinking_kwargs(th, thinking, level)
 
 
+def _who_person(who: Any) -> str:
+    """The person a paid turn is billed to (the id `paid_models.record` writes): never the group."""
+    if isinstance(who, str):
+        return who
+    return (getattr(who, "speaker", "") or getattr(who, "user_id", "")) if who is not None else ""
+
+
 def _pick_model(req_model: Optional[str], r: Route, who: Any = None, thinking: Optional[bool] = None,
                 level: Optional[str] = None) -> str:
     """The turn's model. `thinking` (SPEC §37.3.1) maps the explicit model, or
@@ -402,13 +409,13 @@ def _pick_model(req_model: Optional[str], r: Route, who: Any = None, thinking: O
         v = model_registry.resolve_thinking(th, thinking, level)
         if v:
             if model_registry.is_paid(v):
-                paid_models.ensure_budget(v)
+                paid_models.ensure_budget(v, _who_person(who))
             return v
     explicit = _explicit_model_ok(req_model, who)
     if explicit:
         from . import model_registry, paid_models
         if model_registry.is_paid(req_model):
-            paid_models.ensure_budget(req_model)     # 402 models.budget_exceeded
+            paid_models.ensure_budget(req_model, _who_person(who))     # 402 models.budget_exceeded
         return req_model
     return s.model_deep if r.deep else s.model_default
 
@@ -685,7 +692,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             # the person's click on the card is the consent (the registry's `may_use` is bypassed
             # only for BUSY_FALLBACK_USERS); the provider's monthly budget still applies
             from . import paid_models
-            paid_models.ensure_budget(busy_model)
+            paid_models.ensure_budget(busy_model, speaker.speaker or speaker.user_id)
             model, tkw = busy_model, None
         # 2026-10-25 (C): automatic continuation (approval and follow-ups) uses the
         # default model to avoid reasoning overruns (eri-high reasoned 250 s until

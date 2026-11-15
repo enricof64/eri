@@ -27,6 +27,8 @@ from the dashboard (bring your own key, SPEC §73) belong to the scope that
 added them — a person, or a work space — and only that scope sees them
 (`MODEL_BYOK`: `all` = every person may add keys, the default; `owners` =
 only `MODEL_PAID_USERS`; `off` = nobody). Every listing carries the cost note.
+An administrator may SHARE a personal key with everybody or chosen people (SPEC §200): the
+models then carry `shared`, and a monthly budget per person applies (`paid_models.ensure_budget`).
 
 Thinking controls (SPEC §37.3.1): per-model `thinking` config maps "off" and "on"
 model aliases, optional reasoning levels, and a default level. Two forms:
@@ -146,6 +148,8 @@ class Model:
     vendor: str = ""                  # anthropic | openai | gemini | openrouter (BYOK only)
     vision: bool = False
     thinking: Dict[str, Any] = field(default_factory=dict)
+    # SPEC §200: who else may use a PERSONAL bring-your-own-key model: ("*",) = every person, else user ids
+    shared: Tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -493,7 +497,20 @@ def may_use(m: "Model", person: str, scope: Optional[str] = None) -> bool:
     if not m.paid:
         return True
     if m.owner:
-        return m.owner == (scope or person) and byok_allowed(person)
+        if m.owner == (scope or person) and byok_allowed(person):
+            return True
+        # SPEC §200: a key its administrator shared. Personal scope only (a work space never runs on a
+        # personal key), and only while BYOK is not switched off; the grant itself replaces `byok_allowed`
+        # (`MODEL_BYOK=owners` must not silently kill sharing).
+        p = (person or "").lower()
+        if not (m.shared and (scope or person) == person and byok_mode() != "off" and p != m.owner):
+            return False
+        if p in m.shared:
+            return True
+        if "*" in m.shared:                 # «everybody»: people only (see paid_models.shared_with_person)
+            from . import authz
+            return str((authz._users(None).get(p) or {}).get("kind") or "human") == "human"
+        return False
     return can_use_paid(person)
 
 
@@ -698,7 +715,8 @@ def _merge_paid(reg: Registry) -> None:
             int(row["context_window"]), int(row["max_tokens"]), True, json.loads(row["cost"]),
             bool(row["enabled"]), paid_models.cost_note(row, row.get("currency") or "USD"),
             "" if row["synced"] else "not registered in LiteLLM", str(row.get("owner") or ""),
-            str(row.get("kind") or ""), vision=vision)
+            str(row.get("kind") or ""), vision=vision,
+            shared=tuple(row.get("shared") or ()) if not row.get("space_id") else ())
 
 
 def reset() -> None:
@@ -752,7 +770,8 @@ def visible(user_id: str, use: str, reg: Optional[Registry] = None,
             if m.vendor:
                 row["vendor"] = m.vendor
             if m.owner:
-                row["key"] = "own" if m.owner == user_id else "space"
+                row["key"] = ("own" if m.owner == user_id else
+                              "shared" if m.shared and (scope or user_id) == user_id else "space")
         if not ok:
             row["reason"] = why
         out.append(row)

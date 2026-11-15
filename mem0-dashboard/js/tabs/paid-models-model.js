@@ -23,6 +23,9 @@ export const ERROR_KEYS = {
   'models.budget_exceeded': 'tab.sistema.paid.err.budget_exceeded',
   'models.space_manager': 'tab.sistema.paid.err.space_manager',
   'models.too_many': 'tab.sistema.paid.err.limit',
+  'models.share_admin_only': 'tab.sistema.paid.share.err.admin_only',
+  'models.share_unknown_person': 'tab.sistema.paid.share.err.person',
+  'models.share_personal_only': 'tab.sistema.paid.share.err.personal_only',
 };
 
 /**
@@ -186,4 +189,44 @@ export function fmtCtx(n) {
   const v = Number(n) || 0;
   if (v >= 1e6) return `${Math.round(v / 1e5) / 10}M`.replace('.0M', 'M');
   return v >= 1000 ? `${Math.round(v / 1000)}k` : String(v || '');
+}
+
+// ── sharing a key (SPEC §200) ────────────────────────────────────────────────
+
+/** `private` | `all` | `people` from a provider row's `shared_with` (null/[] / "all" / a list). */
+export function shareMode(p) {
+  const v = p && p.shared_with;
+  if (v === 'all') return 'all';
+  return Array.isArray(v) && v.length ? 'people' : 'private';
+}
+
+/**
+ * Body of `PUT /v1/models/paid/providers/{id}/sharing`, or `{error: key}`.
+ * `form`: `{mode: private|all|people, people: [ids], per_user: '12,5'}`. An empty per-person budget means no
+ * per-person cap (the key's own monthly budget still binds everybody).
+ */
+export function sharingBody(form) {
+  const mode = String((form && form.mode) || 'private');
+  if (!['private', 'all', 'people'].includes(mode)) return { error: 'tab.sistema.paid.share.err.mode' };
+  if (mode === 'private') return { body: { shared_with: null, per_user_monthly_budget: null } };
+  const people = [...new Set((form.people || []).map(x => String(x).trim().toLowerCase()).filter(Boolean))];
+  if (mode === 'people' && !people.length) return { error: 'tab.sistema.paid.share.err.nobody' };
+  const raw = form.per_user;
+  const cap = num(raw);
+  if (cap !== null && (!finite(cap) || cap <= 0)) return { error: 'tab.sistema.paid.share.err.budget' };
+  return { body: { shared_with: mode === 'all' ? 'all' : people, per_user_monthly_budget: cap } };
+}
+
+/** A person's month on a key against the per-person budget: `{spent, budget, pct, over}` (budget '' = none). */
+export function personLine(spent, budget, currency, lang) {
+  const b = Number(budget) || 0;
+  const s = Number(spent) || 0;
+  return { spent: fmtMoney(s, currency || 'USD', lang), budget: b > 0 ? fmtMoney(b, currency || 'USD', lang) : '',
+    pct: b > 0 ? Math.min(100, Math.round((s / b) * 100)) : null, over: b > 0 && s >= b };
+}
+
+/** Display name of a person id from the `people` list (the id when unknown). */
+export function personName(people, id) {
+  const x = (people || []).find(r => r && r.id === id);
+  return (x && x.name) || id;
 }

@@ -12,9 +12,10 @@ Nothing leaves the server without the person's click: the card is the consent.
 
 Config (all optional; unset `BUSY_FALLBACK_MODEL` = feature off):
   BUSY_FALLBACK_MODEL   registry id of the API model (e.g. `deepseek-flash`)
-  BUSY_FALLBACK_USERS   people who may be offered it even if they are not in
+  BUSY_FALLBACK_USERS   LEGACY: people who may be offered it even if they are not in
                         MODEL_PAID_USERS (the click is their consent; the
-                        provider's monthly budget still applies)
+                        provider's monthly budget still applies). Not needed for a
+                        model shared with the person (SPEC §200): sharing is the permission.
   LLM_BUSY_OFFER_S      seconds of queue before the offer (default 30)
 """
 from __future__ import annotations
@@ -44,6 +45,10 @@ def permitted(person: str, scope: Optional[str]) -> bool:
     if not mid:
         return False
     from . import model_registry
+    # SPEC §200: a model its administrator shared with this person needs no env list (and its per-person
+    # budget applies at the call: `paid_models.ensure_budget`)
+    if model_registry.chat_model_ok(person, mid, scope):
+        return True
     if (person or "").lower() in _users():
         try:
             reg = model_registry.load()
@@ -62,7 +67,16 @@ def eligible(person: str, scope: Optional[str], client_has_cards: bool, current_
     from . import model_registry
     if model_registry.is_paid(current_model):
         return False                       # already on an API model: nothing to offer
-    return permitted(person, scope)
+    if not permitted(person, scope):
+        return False
+    # SPEC §200: a person who used up their share (or the key its budget) is not invited to a click that fails
+    from . import paid_models
+    from .errors import ApiError
+    try:
+        paid_models.ensure_budget(mid, person)
+    except ApiError:
+        return False
+    return True
 
 
 def can_second_opinion(person: str, scope: Optional[str]) -> bool:

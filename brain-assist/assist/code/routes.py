@@ -571,7 +571,7 @@ async def _send(r: Dict[str, Any], text: str, delivery: str, p: Optional[Princip
         for m in (r.get("model"), r.get("planner_model")):
             if m and model_registry.is_paid(m):
                 try:
-                    paid_models.ensure_budget(m.split("@", 1)[0])
+                    paid_models.ensure_budget(m.split("@", 1)[0], svc.payer(r))
                 except ApiError as e:
                     raise _mapped(e)
     extra = await svc.first_message(r, text)        # SPEC §28.5: {} unless it is the first message
