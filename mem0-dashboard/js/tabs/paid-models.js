@@ -16,12 +16,12 @@ import { t, lang as uiLang } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { costPerMtok } from '../chat/models.js';
 import { KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
-  modelBody, filterCatalog, keyScopes } from './paid-models-model.js';
+  modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx } from './paid-models-model.js';
 import { spaces as spaceList, spacesEnabled } from '../space-state.js';
 
 // per-provider «add a model» form state, kept across re-renders; `scope` =
 // '' (Personal) or the id of a work space whose keys are shown
-const ui = { adding: {}, scope: '' };
+const ui = { adding: {}, picking: {}, scope: '' };
 
 /** brain-assist in the chosen scope: Personal never sends a space. */
 const call = (path, opts = {}) => assist(path, ui.scope ? { ...opts, spaceId: ui.scope } : { ...opts, space: false });
@@ -72,11 +72,13 @@ export async function renderPaidModels(el) {
     : `<div class="settings-note">${escHtml(t('tab.sistema.paid.none'))}</div>`;
   el.querySelector('[data-paid-add]').innerHTML = manage ? addProviderHtml(kinds) : '';
 
+  Object.keys(ui.picking).forEach(pid => paintPicker(el, pid));
   el.onclick = e => onAction(el, e);
-  el.oninput = e => onCatalogSearch(el, e);
+  el.oninput = e => { onPickSearch(el, e); onCatalogSearch(el, e); };
   el.onchange = e => {
     const sel = e.target.closest('[data-paid-scope]');
-    if (sel) { ui.scope = sel.value; ui.adding = {}; renderPaidModels(el); return; }
+    if (sel) { ui.scope = sel.value; ui.adding = {}; ui.picking = {}; renderPaidModels(el); return; }
+    if (onPickChange(el, e)) return;
     onCatalogPick(el, e);
   };
 }
@@ -87,8 +89,9 @@ function groupHtml(g, manage) {
   const rows = g.models.map(m => modelHtml(m, manage)).join('')
     || (p ? `<div class="settings-note">${escHtml(t('tab.sistema.paid.no_models'))}</div>` : '');
   const add = p && manage ? addModelHtml(p) : '';
+  const pick = p && manage ? pickerHtml(p) : '';
   return `<div class="settings-row paid-group" data-paid-provider="${escHtml(p ? p.id : '')}" style="display:block">`
-    + head + rows + add + '</div>';
+    + head + rows + pick + add + '</div>';
 }
 
 function providerHtml(p, manage) {
@@ -123,6 +126,89 @@ function modelHtml(m, manage) {
           data-name="${escHtml(m.label || m.id)}">${escHtml(t('tab.sistema.paid.remove'))}</button>` : ''}
     </div>`
     + (m.last_error ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.last_error', { error: m.last_error }))}</div>` : '');
+}
+
+// ── the model picker (SPEC §194): tick the models you want, from the provider's whole catalog ──────────
+
+function pickerHtml(p) {
+  const k = ui.picking[p.id];
+  if (!k) {
+    return `<div class="set-form-row"><button class="btn btn-primary btn-sm" data-paid="open-picker" data-id="${escHtml(p.id)}">${escHtml(
+      t('tab.sistema.paid.pick.open'))}</button></div>`;
+  }
+  if (k.loading) return `<div class="settings-note">${escHtml(t('tab.sistema.paid.catalog_loading'))}</div>`;
+  if (k.error) {
+    return `<div class="settings-note paid-err">${escHtml(k.error)}</div><div class="set-form-row">
+      <button class="btn btn-sm" data-paid="close-picker" data-id="${escHtml(p.id)}">${escHtml(t('common.cancel'))}</button></div>`;
+  }
+  const radiosHtml = [['all', 'tab.sistema.paid.pick.filter_all'], ['rec', 'tab.sistema.paid.pick.filter_rec'],
+    ['sel', 'tab.sistema.paid.pick.filter_sel']].map(([v, key]) =>
+    '<label><input type="radio" name="pick-only-' + escHtml(p.id) + '" data-pick-only="' + v + '"' + (k.only === v ? ' checked' : '')
+    + '> ' + escHtml(t(key)) + '</label>').join('');
+  return `<div class="paid-picker" data-paid-picker="${escHtml(p.id)}">
+      <div class="settings-note">${escHtml(t('tab.sistema.paid.pick.hint'))}</div>
+      <div class="set-form-row">
+        <input class="search-input" data-pick-q type="search" value="${escHtml(k.q)}" autocomplete="off"
+               placeholder="${escHtml(t('tab.sistema.paid.search'))}" aria-label="${escHtml(t('tab.sistema.paid.search'))}">
+        ${radiosHtml}
+        <button class="btn btn-sm" data-paid="pick-recommended" data-id="${escHtml(p.id)}">${escHtml(t('tab.sistema.paid.pick.rec_btn'))}</button>
+        <button class="btn btn-sm" data-paid="pick-clear" data-id="${escHtml(p.id)}">${escHtml(t('tab.sistema.paid.pick.clear_btn'))}</button>
+      </div>
+      <div class="paid-pick-list" data-pick-list style="max-height:360px;overflow:auto"></div>
+      <div class="set-form-row">
+        <button class="btn btn-primary btn-sm" data-paid="save-picker" data-id="${escHtml(p.id)}" data-pick-save></button>
+        <button class="btn btn-sm" data-paid="close-picker" data-id="${escHtml(p.id)}">${escHtml(t('common.cancel'))}</button>
+        <span class="settings-note" data-pick-count></span>
+      </div>
+    </div>`;
+}
+
+/** The list and the counter of one open picker, redrawn alone (the search box keeps its focus). */
+function paintPicker(el, pid) {
+  const k = ui.picking[pid];
+  const box = el.querySelector(`[data-paid-picker="${CSS.escape(pid)}"]`);
+  if (!k || !box) return;
+  const groups = pickGroups(k.results, { q: k.q, only: k.only, picked: k.picked });
+  const row = r => {
+    const f = rowFacts(r);
+    const c = costPerMtok(r.cost, lang());
+    const factsHtml = [
+      r.recommended ? `<span class="set-chip set-chip--ok">${escHtml(t('tab.sistema.paid.pick.recommended'))}</span>` : '',
+      f.free ? `<span class="set-chip">${escHtml(t('tab.sistema.paid.pick.free'))}</span>` : '',
+      f.chatOnly ? `<span class="set-chip">${escHtml(t('tab.sistema.paid.pick.chat_only'))}</span>` : '',
+      !f.priced ? `<span class="set-chip set-chip--bad">${escHtml(t('tab.sistema.paid.pick.no_price'))}</span>` : '',
+    ].join(' ');
+    const isOn = k.picked.has(r.upstream);
+    return `<label class="paid-pick-row" style="display:flex;gap:8px;align-items:baseline;padding:2px 0">
+      <input type="checkbox" data-pick-up="${escHtml(r.upstream)}"${isOn ? ' checked' : ''}${f.priced ? '' : ' disabled'}>
+      <span><b>${escHtml(r.label || r.upstream)}</b> <code class="settings-mono">${escHtml(r.upstream)}</code>
+        ${c ? `· ${escHtml(t('tab.sistema.paid.cost_mtok', c))}` : ''}${f.ctx ? ` · ${escHtml(fmtCtx(f.ctx))}` : ''} ${factsHtml}</span></label>`;
+  };
+  box.querySelector('[data-pick-list]').innerHTML = groups.length
+    ? groups.map(g => `<div class="settings-strong" style="margin-top:6px">${escHtml(g.vendor || '—')} <span class="settings-note">(${escHtml(String(g.rows.length))})</span></div>`
+      + g.rows.map(row).join('')).join('')
+    : `<div class="settings-note">${escHtml(t('tab.sistema.paid.pick.none'))}</div>`;
+  const s = pickSummary(k.picked, k.initial);
+  const save = box.querySelector('[data-pick-save]');
+  save.textContent = t('tab.sistema.paid.pick.save', { add: s.add, remove: s.remove });
+  save.disabled = !s.changed;
+  box.querySelector('[data-pick-count]').textContent = t('tab.sistema.paid.pick.selected_n', { n: s.total });
+}
+
+/** Opens the picker of a provider: its whole catalog, and what is already registered ticked. */
+async function openPicker(el, pid) {
+  ui.picking[pid] = { loading: true };
+  await renderPaidModels(el);
+  try {
+    const [cat, cur] = await Promise.all([call(`/v1/models/paid/providers/${encodeURIComponent(pid)}/catalog`), call('/v1/models/paid')]);
+    const initial = new Set((cur.models || []).filter(m => m.provider_id === pid).map(m => m.upstream));
+    ui.picking[pid] = { loading: false, error: '', results: cat.results || [], q: '', only: 'all',
+      initial, picked: new Set(initial) };
+  } catch (e) {
+    ui.picking[pid] = { loading: false, error: errText(e) };
+  }
+  await renderPaidModels(el);
+  paintPicker(el, pid);
 }
 
 function addModelHtml(p) {
@@ -222,7 +308,27 @@ async function onAction(el, e) {
   const id = b.dataset.id || '';
   b.disabled = true;
   try {
-    if (act === 'open-catalog') { await loadCatalog(el, id); }
+    if (act === 'open-picker') { await openPicker(el, id); return; }
+    else if (act === 'close-picker') { delete ui.picking[id]; }
+    else if (act === 'pick-recommended' || act === 'pick-clear') {
+      const k = ui.picking[id];
+      if (!k || !k.results) return;
+      if (act === 'pick-clear') k.picked = new Set();
+      else recommendedSet(k.results).forEach(u => k.picked.add(u));
+      paintPicker(el, id);
+      return;
+    } else if (act === 'save-picker') {
+      const k = ui.picking[id];
+      if (!k || !k.results) return;
+      const out = await call(`/v1/models/paid/providers/${encodeURIComponent(id)}/selection`,
+        { body: { upstreams: [...k.picked] } });
+      delete ui.picking[id];
+      toast(t('tab.sistema.paid.pick.saved', { added: out.added.length, removed: out.removed.length }));
+      if (out.skipped && out.skipped.length) {
+        toast(t('tab.sistema.paid.pick.skipped', { n: out.skipped.length, list: out.skipped.map(s => s.upstream).slice(0, 4).join(', ') }));
+      }
+    }
+    else if (act === 'open-catalog') { await loadCatalog(el, id); }
     else if (act === 'close-catalog') { delete ui.adding[id]; }
     else if (act === 'remove-provider') {
       if (!confirm(t('tab.sistema.paid.remove_provider_confirm', { name: b.dataset.name || '' }))) return;
@@ -246,6 +352,8 @@ async function onAction(el, e) {
       const key = box.querySelector('[name="api_key"]');
       if (key) key.value = '';
       toast(t('tab.sistema.paid.provider_added', { name: p.label || p.kind || '' }));
+      await openPicker(el, p.id);     // SPEC §194: a key brings its catalog: pick the models right away
+      return;
     } else if (act === 'add-model') {
       const form = el.querySelector(`[data-paid-form="${CSS.escape(id)}"]`);
       const a = ui.adding[id] || {};
@@ -263,6 +371,40 @@ async function onAction(el, e) {
   } finally {
     b.disabled = false;
   }
+}
+
+/** Typing in the picker's search box narrows its list (no full re-render: keeps the focus). */
+function onPickSearch(el, e) {
+  const q = e.target.closest('[data-pick-q]');
+  const box = q && q.closest('[data-paid-picker]');
+  if (!box) return;
+  const k = ui.picking[box.dataset.paidPicker];
+  if (!k) return;
+  k.q = q.value;
+  paintPicker(el, box.dataset.paidPicker);
+}
+
+/** A tick or a filter change in the picker; true when it was one. */
+function onPickChange(el, e) {
+  const box = e.target.closest('[data-paid-picker]');
+  if (!box) return false;
+  const pid = box.dataset.paidPicker;
+  const k = ui.picking[pid];
+  if (!k) return true;
+  const tick = e.target.closest('[data-pick-up]');
+  const only = e.target.closest('[data-pick-only]');
+  if (tick) {
+    if (tick.checked) k.picked.add(tick.dataset.pickUp); else k.picked.delete(tick.dataset.pickUp);
+    const s = pickSummary(k.picked, k.initial);
+    const save = box.querySelector('[data-pick-save]');
+    save.textContent = t('tab.sistema.paid.pick.save', { add: s.add, remove: s.remove });
+    save.disabled = !s.changed;
+    box.querySelector('[data-pick-count]').textContent = t('tab.sistema.paid.pick.selected_n', { n: s.total });
+  } else if (only) {
+    k.only = only.dataset.pickOnly;
+    paintPicker(el, pid);
+  }
+  return true;
 }
 
 /** Typing in the catalog search narrows the select (no full re-render: keeps the focus). */

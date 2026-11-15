@@ -880,7 +880,25 @@
         "scope_label": "Keys of",
         "scope_personal": "Personal (only you)",
         "scope_space": "Work space · {name}",
-        "space_note": "Keys of the space «{name}»: its members use these models only inside the space; personal keys are not used there."
+        "space_note": "Keys of the space «{name}»: its members use these models only inside the space; personal keys are not used there.",
+        "pick": {
+          "open": "Choose models",
+          "hint": "Tick the models you want to use; the list is the provider's whole catalog. Save adds the new ones and removes the unticked ones.",
+          "filter_all": "All",
+          "filter_rec": "Suggested",
+          "filter_sel": "Selected",
+          "rec_btn": "Tick the suggested",
+          "clear_btn": "Untick all",
+          "selected_n": "{n} selected",
+          "save": "Save (+{add} / −{remove})",
+          "recommended": "suggested",
+          "free": "free",
+          "chat_only": "chat only (no tools)",
+          "no_price": "no price: add by hand",
+          "none": "No model matches.",
+          "saved": "Models updated: +{added} −{removed}.",
+          "skipped": "{n} not added ({list}): the catalog has no price or no longer lists them."
+        }
       },
       "updates": {
         "title": "Updates",

@@ -91,10 +91,19 @@ PRICE_HINTS: Dict[str, Tuple[float, float]] = {
 SEED_MODELS: Dict[str, Tuple[str, ...]] = {
     "anthropic": ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"),
 }
+# OpenRouter (and any aggregator catalog with `created`): the vendors worth a look first and how many of each
+# (the newest, text, tool-capable, priced, not a variant). A suggestion only — the person picks.
+RECOMMEND_VENDORS: Dict[str, Tuple[Tuple[str, int], ...]] = {
+    "openrouter": (("z-ai", 3), ("deepseek", 2), ("google", 2), ("moonshotai", 2), ("qwen", 2), ("mistralai", 2),
+                   ("x-ai", 1), ("minimax", 1), ("anthropic", 2), ("openai", 2)),
+}
+# not a plain text model, or a routing/price variant of one: never recommended
+_VARIANT = re.compile(r":(free|batch|extended|nitro|exacto|floor|online)$|"
+                      r"(preview|experimental|image|audio|tts|embed|embedding|moderation|vision|search|lite)", re.I)
 # Per scope (a person, or a work space): enough for real use, bounded so one
 # account cannot flood the shared LiteLLM with deployments.
 MAX_PROVIDERS = 8
-MAX_MODELS_PER_PROVIDER = 40
+MAX_MODELS_PER_PROVIDER = 80
 CURRENCIES = ("USD", "EUR")
 UPSTREAM_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,70}$")
 USES = ("chat", "code")
@@ -306,10 +315,41 @@ async def catalog(p: Dict[str, Any]) -> List[Dict[str, Any]]:
         elif kind == "anthropic" and mid in PRICE_HINTS:
             hi, ho = PRICE_HINTS[mid]
             row["cost"] = {"input_per_mtok": hi, "output_per_mtok": ho, "currency": "USD", "hint": True}
+        # what a picker needs to choose well (SPEC §194): who makes it, how new, tools, free
+        if "/" in mid:
+            row["vendor"] = mid.split("/", 1)[0].lower()
+        if isinstance(m.get("created"), (int, float)) and m["created"] > 0:
+            row["created"] = int(m["created"])
+        sp = m.get("supported_parameters")
+        if isinstance(sp, list):
+            row["tools"] = "tools" in sp
+        cst = row.get("cost") or {}
+        if cst and cst.get("input_per_mtok") == 0 and cst.get("output_per_mtok") == 0:
+            row["free"] = True
         out.append(row)
     if kind == "openai":
         out = [x for x in out if re.match(r"^(gpt|o\d|chatgpt)", x["upstream"])]
-    return sorted(out, key=lambda x: x["upstream"])[:300]
+    # the WHOLE catalog (an aggregator lists 400+; cutting it at 300 in alphabetical order hid z-ai and x-ai)
+    out = sorted(out, key=lambda x: x["upstream"])[:2000]
+    want = recommended_upstreams(kind, out)
+    for x in out:
+        if x["upstream"] in want:
+            x["recommended"] = True
+    return out
+
+
+def recommended_upstreams(kind: str, rows: List[Dict[str, Any]]) -> set:
+    """The models worth ticking first (SPEC §194): the seeded ones of a direct provider, and for an aggregator
+    the newest few of each favoured vendor — text, tool-capable (ERI Code needs tools), priced, not free, not a
+    variant (`:free`, `-preview`, `-image`…)."""
+    out = set(SEED_MODELS.get(kind, ()))
+    for vendor, n in RECOMMEND_VENDORS.get(kind, ()):
+        cands = [r for r in rows
+                 if r.get("vendor") == vendor and r.get("cost") and not r.get("free") and r.get("tools") is not False
+                 and not _VARIANT.search(r["upstream"].split("/", 1)[-1]) and int(r.get("context_window") or 0) >= 32000]
+        cands.sort(key=lambda r: r.get("created") or 0, reverse=True)
+        out.update(r["upstream"] for r in cands[:n])
+    return out
 
 
 def _gemini_rows(models: Any) -> List[Dict[str, Any]]:
@@ -568,6 +608,64 @@ async def add_provider(req: ProviderIn, p: Principal = Depends(require_principal
     log.info("paid provider %s (%s) added", pid, req.kind)
     seeded = await seed_models(provider(pid) or {})
     return {**public_provider(provider(pid) or {}), "seeded": [public_model(m) for m in seeded]}
+
+
+class SelectionIn(BaseModel):
+    upstreams: List[str] = Field(default_factory=list, max_length=300)
+
+
+async def apply_selection(prov: Dict[str, Any], wanted: List[str]) -> Dict[str, Any]:
+    """Make the provider's models EXACTLY `wanted` (catalog ids): register the missing ones with the catalog's
+    price, drop the unticked ones. Idempotent. A model the catalog does not list or does not price is skipped
+    with its reason (the person adds those by hand, with a price). A model without tool support is chat-only."""
+    from .model_registry import ID_RX
+    want: List[str] = []
+    for u in wanted:
+        if u and u not in want:
+            want.append(u)
+    if len(want) > MAX_MODELS_PER_PROVIDER:
+        raise ApiError(409, "models.too_many", f"at most {MAX_MODELS_PER_PROVIDER} models per key")
+    rows = {r["upstream"]: r for r in await catalog(prov)}
+    have = {m["upstream"]: m for m in _q("SELECT * FROM paid_models WHERE provider_id=?", (prov["id"],))}
+    removed: List[str] = []
+    for up, m in have.items():
+        if up not in want:
+            await litellm_delete(m.get("litellm_id"))
+            _q("DELETE FROM paid_models WHERE id=?", (m["id"],))
+            removed.append(up)
+    added: List[Dict[str, Any]] = []
+    skipped: List[Dict[str, str]] = []
+    for up in want:
+        if up in have:
+            continue
+        r = rows.get(up)
+        mid = f"{prov['id']}/{up}".lower()
+        if r is None:
+            skipped.append({"upstream": up, "reason": "not_in_catalog"})
+        elif not r.get("cost"):
+            skipped.append({"upstream": up, "reason": "no_price"})
+        elif not ID_RX.match(mid):
+            skipped.append({"upstream": up, "reason": "bad_id"})
+        else:
+            code = r.get("tools") is not False
+            try:
+                m = await _register_model(
+                    prov, prov["owner"], mid, up, str(r.get("label") or up)[:60],
+                    ["chat", "code"] if code else ["chat"], ["executor", "planner"] if code else [],
+                    {k: r["cost"][k] for k in ("input_per_mtok", "output_per_mtok")},
+                    int(r.get("context_window") or 128000), 16384)
+                added.append(public_model(m))
+            except ApiError as e:
+                skipped.append({"upstream": up, "reason": e.code})
+    mine = [public_model(m) for m in _q("SELECT * FROM paid_models WHERE provider_id=? ORDER BY created", (prov["id"],))]
+    return {"added": added, "removed": removed, "skipped": skipped, "models": mine}
+
+
+@router.post("/providers/{pid}/selection")
+async def set_selection(pid: str, req: SelectionIn, p: Principal = Depends(require_principal)):
+    """SPEC §194: the picker's «Salva» — the provider's models become exactly the ticked ones."""
+    _web_only(p)
+    return await apply_selection(_own_provider(p, pid), req.upstreams)
 
 
 @router.post("/providers/{pid}/seed")

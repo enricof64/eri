@@ -132,3 +132,58 @@ export function filterCatalog(results, q, max = 200) {
   const list = (results || []).filter(r => r && r.upstream);
   return (s ? list.filter(r => `${r.upstream} ${r.label || ''}`.toLowerCase().includes(s)) : list).slice(0, max);
 }
+
+// ── the model picker (SPEC §194) ─────────────────────────────────────────────
+
+/** Catalog rows marked `recommended` by the server. */
+export function recommendedSet(results) {
+  return new Set((results || []).filter(r => r && r.recommended).map(r => r.upstream));
+}
+
+/**
+ * The picker's rows: filtered by the search text and by `only` (`all` | `rec` | `sel`), grouped by vendor —
+ * vendors with recommended models first, then A–Z; inside a vendor recommended first, then newest.
+ */
+export function pickGroups(results, { q = '', only = 'all', picked = new Set() } = {}) {
+  const needle = String(q || '').trim().toLowerCase();
+  let rows = (results || []).filter(r => r && r.upstream
+    && (!needle || `${r.label || ''} ${r.upstream}`.toLowerCase().includes(needle)));
+  if (only === 'rec') rows = rows.filter(r => r.recommended);
+  if (only === 'sel') rows = rows.filter(r => picked.has(r.upstream));
+  const by = new Map();
+  for (const r of rows) {
+    const v = r.vendor || (r.upstream.includes('/') ? r.upstream.split('/')[0] : '');
+    if (!by.has(v)) by.set(v, []);
+    by.get(v).push(r);
+  }
+  const groups = [...by.entries()].map(([vendor, list]) => ({
+    vendor,
+    rec: list.filter(r => r.recommended).length,
+    rows: list.slice().sort((a, b) => (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0)
+      || (b.created || 0) - (a.created || 0) || a.upstream.localeCompare(b.upstream)),
+  }));
+  groups.sort((a, b) => b.rec - a.rec || a.vendor.localeCompare(b.vendor));
+  return groups;
+}
+
+/** What «Salva» will do: models to add, models to take away, the total ticked. */
+export function pickSummary(picked, initial) {
+  let add = 0;
+  let remove = 0;
+  for (const u of picked) if (!initial.has(u)) add++;
+  for (const u of initial) if (!picked.has(u)) remove++;
+  return { add, remove, total: picked.size, changed: add + remove > 0 };
+}
+
+/** What a row says about itself: can it be registered (a price), chat only (no tools), free, context. */
+export function rowFacts(r) {
+  return { priced: !!(r && r.cost), chatOnly: !!r && r.tools === false, free: !!r && r.free === true,
+    ctx: r && r.context_window ? r.context_window : 0 };
+}
+
+/** `128000` → `128k`, `1000000` → `1M`. */
+export function fmtCtx(n) {
+  const v = Number(n) || 0;
+  if (v >= 1e6) return `${Math.round(v / 1e5) / 10}M`.replace('.0M', 'M');
+  return v >= 1000 ? `${Math.round(v / 1000)}k` : String(v || '');
+}

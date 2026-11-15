@@ -354,7 +354,8 @@ def test_catalog_with_openrouter_prices(client, code_env, paid_env):  # noqa: F8
     pid = _add_provider(client, kind="openrouter", key="sk-or-FAKE-000000000000").json()["id"]
     cat = client.get(f"/v1/models/paid/providers/{pid}/catalog", headers=WEB).json()["results"]
     assert cat == [{"upstream": "vendor/model-a", "label": "Model A", "context_window": 200000,
-                    "cost": {"input_per_mtok": 3.0, "output_per_mtok": 15.0, "currency": "USD"}}]
+                    "cost": {"input_per_mtok": 3.0, "output_per_mtok": 15.0, "currency": "USD"},
+                    "vendor": "vendor"}]
     r = _add_model(client, pid, upstream="vendor/model-a")
     mid = f"{pid}/vendor/model-a"
     assert r.json()["id"] == mid

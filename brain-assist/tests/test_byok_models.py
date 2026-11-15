@@ -131,7 +131,8 @@ def test_anthropic_catalog_price_hint_and_window(client, code_env, people, fake)
     pid = _add_provider(client).json()["id"]
     cat = client.get(f"/v1/models/paid/providers/{pid}/catalog", headers=WEB).json()["results"]
     assert cat[0] == {"upstream": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5", "context_window": 1000000,
-                      "cost": {"input_per_mtok": 2.0, "output_per_mtok": 10.0, "currency": "USD", "hint": True}}
+                      "cost": {"input_per_mtok": 2.0, "output_per_mtok": 10.0, "currency": "USD", "hint": True},
+                      "recommended": True}                            # SPEC §194: the seeded models are suggested
     assert "cost" not in cat[1]                                       # no hint: the person types it
 
 

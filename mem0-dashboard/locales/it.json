@@ -890,7 +890,25 @@
         "scope_label": "Chiavi di",
         "scope_personal": "Personale (solo tu)",
         "scope_space": "Spazio di lavoro · {name}",
-        "space_note": "Chiavi dello spazio «{name}»: i suoi membri usano questi modelli solo dentro lo spazio; le chiavi personali non vi si usano."
+        "space_note": "Chiavi dello spazio «{name}»: i suoi membri usano questi modelli solo dentro lo spazio; le chiavi personali non vi si usano.",
+        "pick": {
+          "open": "Scegli modelli",
+          "hint": "Spunta i modelli che vuoi usare: la lista è tutto il catalogo del provider. Salva aggiunge i nuovi e toglie quelli senza spunta.",
+          "filter_all": "Tutti",
+          "filter_rec": "Consigliati",
+          "filter_sel": "Selezionati",
+          "rec_btn": "Spunta i consigliati",
+          "clear_btn": "Togli tutte le spunte",
+          "selected_n": "{n} selezionati",
+          "save": "Salva (+{add} / −{remove})",
+          "recommended": "consigliato",
+          "free": "gratis",
+          "chat_only": "solo chat (senza tool)",
+          "no_price": "senza prezzo: aggiungi a mano",
+          "none": "Nessun modello corrisponde.",
+          "saved": "Modelli aggiornati: +{added} −{removed}.",
+          "skipped": "{n} non aggiunti ({list}): il catalogo non ha il prezzo o non li elenca più."
+        }
       },
       "updates": {
         "title": "Aggiornamenti",
