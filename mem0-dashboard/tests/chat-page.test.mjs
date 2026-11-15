@@ -98,3 +98,11 @@ test('linkTarget: dashboard links go to the dashboard window, the rest is untouc
   assert.equal(linkTarget(null, o), 'default');
   assert.equal(dashboardHref(`${o}/?space=a#b`, o), '/?space=a#b');
 });
+
+test('dashboardOrigin: chat.<domain> opens brain.<domain>, anything else stays', async () => {
+  const { dashboardOrigin } = await import('../js/chat-page-model.js');
+  assert.equal(dashboardOrigin('https://chat.example.org'), 'https://brain.example.org');
+  assert.equal(dashboardOrigin('https://chat.example.org:8443'), 'https://brain.example.org:8443');
+  assert.equal(dashboardOrigin('http://192.0.2.10:8769'), 'http://192.0.2.10:8769');
+  assert.equal(dashboardOrigin('https://brain.example.org'), 'https://brain.example.org');
+});

@@ -30,3 +30,15 @@ export function dashboardHref(href, origin) {
   const u = new URL(String(href), origin);
   return u.pathname + u.search + u.hash;
 }
+
+/**
+ * Origin of the dashboard for a chat page served at `chat.<domain>`: the dashboard is `brain.<domain>`
+ * there (the chat host rewrites `/` to the chat page). Anywhere else the dashboard is the page's own origin.
+ */
+export function dashboardOrigin(origin) {
+  try {
+    const u = new URL(origin);
+    if (u.hostname.startsWith('chat.')) { u.hostname = 'brain.' + u.hostname.slice(5); return u.origin; }
+  } catch { /* not a URL: keep it */ }
+  return origin;
+}

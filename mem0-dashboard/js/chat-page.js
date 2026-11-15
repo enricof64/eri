@@ -12,7 +12,7 @@
 import { applyStatic } from './i18n.js';
 import * as SS from './space-state.js';
 import { initSpaces, toggleWorkMode, render as renderSpaces } from './spaces.js';
-import { DASHBOARD_WINDOW, linkTarget, dashboardHref } from './chat-page-model.js';
+import { DASHBOARD_WINDOW, linkTarget, dashboardHref, dashboardOrigin } from './chat-page-model.js';
 import { escHtml } from './ui.js';
 import { t } from './i18n.js';
 // Registers <eri-orb>; a side-effect import, as in app.js.
@@ -33,7 +33,8 @@ function mount() {
 globalThis.ERI_CHAT_PAGE = { show: () => mount() };
 
 function openDashboard(href = '/') {
-  window.open(href, DASHBOARD_WINDOW);
+  const dash = dashboardOrigin(location.origin);
+  window.open(dash === location.origin ? href : dash + href, DASHBOARD_WINDOW);
 }
 
 document.addEventListener('click', e => {
