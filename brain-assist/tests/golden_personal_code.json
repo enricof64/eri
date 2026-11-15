@@ -377,7 +377,7 @@
      "default_reasoning_level": null,
      "id": "eri-high",
      "kind": "litellm",
-     "label": "ERI (ragiona)",
+     "label": "ERI (ragiona) - locale",
      "paid": false,
      "provider": "litellm",
      "reasoning_levels": [],
@@ -398,7 +398,7 @@
      "default_reasoning_level": null,
      "id": "eri-nothink",
      "kind": "litellm",
-     "label": "ERI",
+     "label": "ERI - locale",
      "paid": false,
      "provider": "litellm",
      "reasoning_levels": [],
@@ -756,7 +756,7 @@
    "model_info": {
     "cloud": false,
     "id": "eri-nothink",
-    "label": "ERI",
+    "label": "ERI - locale",
     "model": "eri-nothink",
     "paid": false,
     "reasoning": null
@@ -810,7 +810,7 @@
      "model_info": {
       "cloud": false,
       "id": "eri-nothink",
-      "label": "ERI",
+      "label": "ERI - locale",
       "model": "eri-nothink",
       "paid": false,
       "reasoning": null
@@ -842,7 +842,7 @@
      "model_info": {
       "cloud": false,
       "id": "eri-nothink",
-      "label": "ERI",
+      "label": "ERI - locale",
       "model": "eri-nothink",
       "paid": false,
       "reasoning": null
@@ -884,7 +884,7 @@
      "model_info": {
       "cloud": false,
       "id": "eri-nothink",
-      "label": "ERI",
+      "label": "ERI - locale",
       "model": "eri-nothink",
       "paid": false,
       "reasoning": null
@@ -916,7 +916,7 @@
      "model_info": {
       "cloud": false,
       "id": "eri-nothink",
-      "label": "ERI",
+      "label": "ERI - locale",
       "model": "eri-nothink",
       "paid": false,
       "reasoning": null
@@ -953,7 +953,7 @@
    "model_info": {
     "cloud": false,
     "id": "eri-nothink",
-    "label": "ERI",
+    "label": "ERI - locale",
     "model": "eri-nothink",
     "paid": false,
     "reasoning": null
@@ -988,7 +988,7 @@
    "model_info": {
     "cloud": false,
     "id": "eri-nothink",
-    "label": "ERI",
+    "label": "ERI - locale",
     "model": "eri-nothink",
     "paid": false,
     "reasoning": null

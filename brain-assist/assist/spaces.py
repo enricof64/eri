@@ -33,6 +33,7 @@ reads the space-wide memory (``SELECTED_DENIED``).
 from __future__ import annotations
 
 import os
+import re
 import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Optional, Tuple
@@ -164,9 +165,24 @@ def reset_cache() -> None:
     _scope_space.clear()
 
 
+#: A work scope id is `w-` + 8 base32 characters (`brain_core.scopes.spaces`);
+#: its agent scope adds `-agents`. A person id never has this shape.
+_WORK_SCOPE_RX = re.compile(r"w-[0-9a-z]{4,}(?:-agents)?")
+
+
+def is_work_scope(scope: Any) -> bool:
+    """Shape check: could `scope` be a work space's scope (or its agent scope)?"""
+    return bool(_WORK_SCOPE_RX.fullmatch(str(scope or "").strip().lower()))
+
+
 def _learn(ctx: "SpaceContext") -> None:
+    """Remember which space owns a work scope. ONLY work scopes: a placeholder
+    context (`stub`) carries the PERSON as its `scope_id` until `recheck` replaces
+    it, and learning that made every later service call naming the person
+    (`user_id=enrico`) carry the work space's header, so mem0-api refused the
+    person's own data (403 on Oggi, Agenda, widget...) until a restart."""
     for scope in (ctx.scope_id, ctx.agent_scope):
-        if scope:
+        if scope and is_work_scope(scope):
             _scope_space[scope.strip().lower()] = ctx.id
 
 
@@ -185,7 +201,8 @@ def header_for(user_ids: Any) -> Dict[str, str]:
         return {}
     if isinstance(user_ids, str):
         user_ids = [user_ids]
-    found = {_scope_space.get(str(u or "").strip().lower()) for u in user_ids or ()}
+    # a person is never a work scope: no header, whatever was learnt
+    found = {_scope_space.get(str(u or "").strip().lower()) for u in user_ids or () if is_work_scope(u)}
     found.discard(None)
     return {"X-Brain-Space": found.pop()} if len(found) == 1 else {}
 

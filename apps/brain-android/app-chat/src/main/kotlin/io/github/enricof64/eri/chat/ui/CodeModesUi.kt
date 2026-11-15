@@ -642,7 +642,7 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
     val row = rows.firstOrNull { it.id == cur.model }
     val name = ref?.label?.ifBlank { null } ?: row?.label?.ifBlank { null } ?: cur.model ?: return
     val loc = ref?.let { choice.location(it) } ?: row?.let { choice.location(it) } ?: io.github.enricof64.eri.shared.history.ModelLocation.SERVER
-    val chip = "$name · ${locationTag(loc)}"
+    val chip = io.github.enricof64.eri.shared.history.pickerText(name, locationTag(loc))
     val selectorLabel = stringResource(R.string.model_selector)
     var open by remember { mutableStateOf(false) }
     Box {

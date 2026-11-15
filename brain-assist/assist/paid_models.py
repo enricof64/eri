@@ -85,6 +85,12 @@ PRICE_HINTS: Dict[str, Tuple[float, float]] = {
     "claude-fable-5-1": (10.0, 50.0), "claude-opus-5-5": (4.0, 20.0),
     "claude-sonnet-5-5": (2.0, 10.0), "claude-haiku-5-5": (0.10, 0.50),
 }
+# The models registered by themselves when a key is saved (the picker lists models, not keys: a
+# key alone showed nothing). Only models whose price is known, so the cost note is real; the person
+# adds or removes any other from the catalog. Never used without an explicit pick + confirmation.
+SEED_MODELS: Dict[str, Tuple[str, ...]] = {
+    "anthropic": ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"),
+}
 # Per scope (a person, or a work space): enough for real use, bounded so one
 # account cannot flood the shared LiteLLM with deployments.
 MAX_PROVIDERS = 8
@@ -560,7 +566,16 @@ async def add_provider(req: ProviderIn, p: Principal = Depends(require_principal
         key_hint(key), float(req.monthly_budget), req.currency, now, now, chk["checked"], spaces.space_id(p),
         spaces.person(p)))
     log.info("paid provider %s (%s) added", pid, req.kind)
-    return public_provider(provider(pid) or {})
+    seeded = await seed_models(provider(pid) or {})
+    return {**public_provider(provider(pid) or {}), "seeded": [public_model(m) for m in seeded]}
+
+
+@router.post("/providers/{pid}/seed")
+async def seed_provider(pid: str, p: Principal = Depends(require_principal)):
+    """Register the recommended models of a key saved before the seed existed (idempotent)."""
+    _web_only(p)
+    seeded = await seed_models(_own_provider(p, pid))
+    return {"seeded": [public_model(m) for m in seeded]}
 
 
 @router.delete("/providers/{pid}")
@@ -617,15 +632,52 @@ async def add_model(req: ModelIn, p: Principal = Depends(require_principal)):
         raise ApiError(409, "models.exists", "this model is already configured")
     if len(_q("SELECT id FROM paid_models WHERE provider_id=?", (prov["id"],))) >= MAX_MODELS_PER_PROVIDER:
         raise ApiError(409, "models.too_many", f"at most {MAX_MODELS_PER_PROVIDER} models per key")
-    cost = {**req.cost.model_dump(), "currency": prov["currency"]}
-    row = {"id": mid, "upstream": req.upstream, "cost": cost}
-    lid = await litellm_add(row, prov)                    # raises: nothing is stored
+    return public_model(await _register_model(
+        prov, p.user_id, mid, req.upstream, req.label.strip() or req.upstream, req.uses, req.code_roles,
+        req.cost.model_dump(), req.context_window, req.max_tokens, req.note.strip()))
+
+
+async def _register_model(prov: Dict[str, Any], owner: str, mid: str, upstream: str, label: str,
+                          uses: List[str], code_roles: List[str], cost_in: Dict[str, Any],
+                          context_window: int, max_tokens: int, note: str = "") -> Dict[str, Any]:
+    """Register one model in LiteLLM, then store it (nothing is stored when LiteLLM refuses)."""
+    cost = {**cost_in, "currency": prov["currency"]}
+    lid = await litellm_add({"id": mid, "upstream": upstream, "cost": cost}, prov)   # raises
     _q("INSERT INTO paid_models (id, provider_id, owner, upstream, label, uses, code_roles, cost, context_window,"
        " max_tokens, enabled, synced, litellm_id, note, created) VALUES (?,?,?,?,?,?,?,?,?,?,1,1,?,?,?)",
-       (mid, prov["id"], p.user_id, req.upstream, req.label.strip() or req.upstream, json.dumps(req.uses),
-        json.dumps(req.code_roles if "code" in req.uses else []), json.dumps(cost), req.context_window,
-        req.max_tokens, lid, req.note.strip(), time.time()))
-    return public_model(model(mid) or {})
+       (mid, prov["id"], owner, upstream, label, json.dumps(uses),
+        json.dumps(code_roles if "code" in uses else []), json.dumps(cost), context_window,
+        max_tokens, lid, note, time.time()))
+    return model(mid) or {}
+
+
+async def seed_models(prov: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Register the provider's SEED_MODELS that its catalog lists and prices (idempotent: a model already
+    configured is skipped). Best effort: a failure on one model never blocks the others or the key."""
+    wanted = SEED_MODELS.get(prov["kind"], ())
+    if not wanted:
+        return []
+    from .model_registry import ID_RX
+    try:
+        by_up = {r["upstream"]: r for r in await catalog(prov)}
+    except ApiError as e:
+        log.warning("paid provider %s: catalog unavailable for the seed (%s)", prov["id"], e.message)
+        return []
+    out: List[Dict[str, Any]] = []
+    for up in wanted:
+        row = by_up.get(up)
+        mid = f"{prov['id']}/{up}".lower()
+        if not row or not row.get("cost") or not ID_RX.match(mid) or model(mid) is not None:
+            continue
+        try:
+            out.append(await _register_model(
+                prov, prov["owner"], mid, up, str(row.get("label") or up)[:60], ["chat", "code"],
+                ["executor", "planner"],
+                {k: row["cost"][k] for k in ("input_per_mtok", "output_per_mtok")},
+                int(row.get("context_window") or 128000), 16384))
+        except ApiError as e:
+            log.warning("paid provider %s: seed of %s failed (%s)", prov["id"], up, e.message)
+    return out
 
 
 class ModelPatch(BaseModel):

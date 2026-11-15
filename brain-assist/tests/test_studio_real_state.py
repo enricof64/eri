@@ -120,7 +120,7 @@ def test_editor_models_follow_the_registry(client, fam, chat_models):  # noqa: F
     assert got[0]["id"] == s.model_default and got[0]["kind"] == "fast"
     assert got[0]["label"] == composer["default_model"]["label"]
     assert [m["id"] for m in got[1:]] == [m["id"] for m in composer["results"] if m["id"] != s.model_default]
-    assert "m-extra" in [m["id"] for m in got] and next(m for m in got if m["id"] == "m-extra")["label"] == "Extra"
+    assert "m-extra" in [m["id"] for m in got] and next(m for m in got if m["id"] == "m-extra")["label"] == "Extra - locale"
     ids = [m["id"] for m in got]
     assert "m-keyboard" not in ids and "m-legacy" not in ids and s.model_deep not in ids  # hidden aliases
     # a registry model can be pinned; an unknown one cannot; a legacy id still validates

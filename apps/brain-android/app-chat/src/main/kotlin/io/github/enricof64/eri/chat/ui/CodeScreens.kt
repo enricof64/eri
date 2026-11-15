@@ -724,7 +724,7 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
 /** SPEC §125: one compact model line, «Qwen 3.8 27B · Server» (never the raw id when there is a label). */
 @Composable
 private fun codeModelRowTitle(m: io.github.enricof64.eri.shared.history.CodeModelInfo): String =
-    "${m.label.ifBlank { m.id }} · ${locationTag(io.github.enricof64.eri.chat.code.CodeModelChoice.location(m))}"
+    io.github.enricof64.eri.shared.history.pickerText(m.label.ifBlank { m.id }, locationTag(io.github.enricof64.eri.chat.code.CodeModelChoice.location(m)))
 
 /** SPEC §125: the chat's reasoning selector under a model list of the new-session form. */
 @Composable

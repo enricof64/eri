@@ -79,7 +79,7 @@ import { compactionLine } from '../chat/context-ring.js';
 import * as RS from '../chat/reasoning.js';
 import {
   chatModelOptions, pickOption, turnModel, needsPaidConfirm, parseConfirmed, rememberConfirmed,
-  paidCost, usageTotal, costPerMtok, fmtMoney,
+  paidCost, usageTotal, costPerMtok, fmtMoney, pickerText,
 } from '../chat/models.js';
 import { hasDraft, insertDictation } from '../chat/composer.js';
 import { DictationRecorder } from '../chat/dictation.js';
@@ -2145,7 +2145,8 @@ function modelPickHtml(ro) {
   if (!opts.length) return '';
   // one compact line per model: name + its location tag (SERVER/LOCAL/API); price and
   // the reason a model is unavailable live in the paid confirm dialog / disabled state
-  const label = o => o.auto ? t('tab.chat.models.auto') : `${o.label} · ${t(`tab.chat.models.location.${o.location}`)}`;
+  const label = o => o.auto ? (o.label ? pickerText(o.label, t('tab.chat.models.location.server')) : t('tab.chat.models.auto'))
+    : pickerText(o.label, t(`tab.chat.models.location.${o.location}`));
   const cur = pickOption(opts, S.modelChoice);
   return `<select class="chat-model-pick${cur && cur.paid ? ' chat-model-pick--paid' : ''}" data-model-pick
       aria-label="${escHtml(t('tab.chat.models.label'))}" title="${escHtml(t('tab.chat.models.label'))}"${ro ? ' disabled' : ''}>`

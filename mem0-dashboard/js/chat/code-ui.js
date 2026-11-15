@@ -20,7 +20,7 @@ import * as NP from './new-project.js';
 import * as A from './artifacts.js';
 import { sourceOf as filesSource } from './code-files.js';
 import { mountCodeFiles } from './code-files-ui.js';
-import { costPerMtok, modelLocation } from './models.js';
+import { costPerMtok, modelLocation, pickerText } from './models.js';
 import { spaceHeader } from '../space-state.js';
 import { orb } from '../orb-ui.js';
 import { queriSvg } from './queri.js';
@@ -519,7 +519,7 @@ function radio(name, value, checked, title, detail, extra = '') {
 }
 
 /** The picker's line of a model: «Qwen 3.8 27B · Server». */
-const choiceText = m => `${m.label} · ${t(`tab.chat.models.location.${m.location}`)}`;
+const choiceText = m => pickerText(m.label, t(`tab.chat.models.location.${m.location}`));
 
 /** The reasoning selector's <option>s of a choice ('' = the choice has no reasoning). */
 function reasoningOptionsHtml(choice, option) {

@@ -3608,8 +3608,8 @@
         "label": "Modello",
         "auto": "Automatico",
         "location": {
-          "server": "Server",
-          "local": "Locale",
+          "server": "locale",
+          "local": "telefono",
           "api": "API"
         },
         "cost_mtok": "Prezzo: {input} per milione di token in ingresso, {output} per milione in uscita.",

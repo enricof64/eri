@@ -44,7 +44,7 @@
     <!-- ERI Chat: scelta del modello (P3) -->
     <string name="model_selector">Modello</string>
     <string name="model_auto">Automatico</string>
-    <string name="model_phone">Sul telefono · %1$s</string>
+    <string name="model_phone">%1$s - telefono</string>
     <string name="model_phone_composer">Sul telefono · %1$s</string>
     <string name="model_phone_use">Usa il telefono</string>
     <string name="model_paid_confirm_title">Usare un modello a pagamento?</string>
@@ -55,8 +55,8 @@
     <string name="model_overrides_reasoning">Risponde il modello scelto: «Ragiona» non si applica.</string>
 
     <!-- Tag del picker: dove risponde il modello (SPEC §…) -->
-    <string name="model_tag_server">Server</string>
-    <string name="model_tag_local">Locale</string>
+    <string name="model_tag_server">locale</string>
+    <string name="model_tag_local">telefono</string>
     <string name="model_tag_api">API</string>
 
     <!-- Cloud models with your own key (SPEC §73) -->

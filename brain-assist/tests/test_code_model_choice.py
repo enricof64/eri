@@ -39,10 +39,10 @@ def _runner_create(env):
 
 class TestDescribe:
     def test_aliases_resolve_to_the_base_name_and_level(self, base_env):
-        assert mc.describe("base-nothink") == {"id": "base-nothink", "model": "base-nothink", "label": "Base 27B",
+        assert mc.describe("base-nothink") == {"id": "base-nothink", "model": "base-nothink", "label": "Base 27B - locale",
                                                "reasoning": "off", "paid": False, "cloud": False}
         high = mc.describe("base-high")
-        assert (high["model"], high["label"], high["reasoning"]) == ("base-nothink", "Base 27B", "high")
+        assert (high["model"], high["label"], high["reasoning"]) == ("base-nothink", "Base 27B - locale", "high")
         assert mc.describe("base-low")["reasoning"] == "low"
         assert mc.describe("base-nothink@medium")["reasoning"] == "medium"
         assert mc.describe(None) is None
@@ -51,11 +51,11 @@ class TestDescribe:
         d = client.get("/v1/code/models", headers=APP).json()
         rows = {r["id"]: r for r in d["results"]}
         base = rows["base-nothink"]
-        assert base["label"] == "Base 27B"
+        assert base["label"] == "Base 27B - locale"
         assert base["reasoning_options"] == ["off", "low", "medium", "high"]
         assert base["start_reasoning"] == "high"             # the chat preference
         deep = rows["base-high"]
-        assert (deep["variant_of"], deep["variant_reasoning"], deep["label"]) == ("base-nothink", "high", "Base 27B")
+        assert (deep["variant_of"], deep["variant_reasoning"], deep["label"]) == ("base-nothink", "high", "Base 27B - locale")
         assert deep["reasoning_options"] == []
 
     def test_start_without_preference_is_the_model_default(self, base_env, client):
@@ -74,7 +74,7 @@ class TestCreate:
         assert body["models"][0] == {"id": "base-high", "context_window": 122880, "max_tokens": 32768,
                                      "vision": False}
         info = r.json()["model_info"]
-        assert (info["label"], info["reasoning"], info["model"]) == ("Base 27B", "high", "base-nothink")
+        assert (info["label"], info["reasoning"], info["model"]) == ("Base 27B - locale", "high", "base-nothink")
         assert svc.row(r.json()["id"])["model"] == "base-high"
 
     def test_reasoning_off_is_the_plain_model(self, base_env, client):
@@ -92,7 +92,7 @@ class TestCreate:
         assert m == {"id": "base-nothink@medium", "upstream": "base-27b", "context_window": 122880,
                      "max_tokens": 32768, "vision": False, "chat_template_kwargs": {"reasoning_effort": "medium"}}
         assert svc.row(r.json()["id"])["model"] == "base-nothink@medium"
-        assert r.json()["model_info"]["label"] == "Base 27B"
+        assert r.json()["model_info"]["label"] == "Base 27B - locale"
 
     def test_unknown_option_is_refused(self, base_env, client):
         r = _create(client, reasoning="turbo")
@@ -122,7 +122,7 @@ class TestChangeBetweenPrompts:
         call = [b for m, p, b in base_env["runner"].calls if p == f"/sessions/{sid}/model"][-1]
         assert call["model"] == "base-low"
         assert call["models"][0]["max_tokens"] == 32768
-        assert call["note"] == {"text": "Base 27B", "mode": "low"}
+        assert call["note"] == {"text": "Base 27B - locale", "mode": "low"}
         assert call["keep_planner"] is True
         assert r.json()["model_info"]["reasoning"] == "low"
         assert svc.row(sid)["model"] == "base-low"

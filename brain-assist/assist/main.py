@@ -150,6 +150,8 @@ async def _lifespan(_app):
     except Exception:  # noqa: BLE001
         logging.getLogger("brain-assist").exception("MCP: refresh at startup")
     await schedules.start()
+    from . import alias_check
+    alias_check.start()                   # logs every model alias LiteLLM no longer serves
     from .agents import studio as agent_studio
     agent_studio.startup_reconcile()      # B1/B2: links of the agents/servers made before the Studio
     from . import work_folders

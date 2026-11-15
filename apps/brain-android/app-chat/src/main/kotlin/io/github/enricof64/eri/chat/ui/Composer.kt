@@ -380,7 +380,9 @@ internal fun ModelRow(name: String, tag: String, paid: Boolean = false) {
             Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (paid) { Spacer(Modifier.width(Space.sm)); PaidBadge() }
         }
-        Text(tag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (tag.isNotBlank() && !io.github.enricof64.eri.shared.history.modelNameHasLocation(name)) {
+            Text(tag, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -429,7 +431,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             // the phone's own model (ERI Brain's, the pill's): offline too, no server tools
             if (localModel != null) {
                 DropdownMenuItem(
-                    text = { ModelRow(localModel, locationTag(ModelLocation.LOCAL)) },
+                    text = { ModelRow(io.github.enricof64.eri.shared.history.pickerText(localModel, locationTag(ModelLocation.LOCAL)), "") },
                     leadingIcon = { RadioButton(selected = phone, onClick = null) },
                     trailingIcon = { Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(18.dp)) },
                     onClick = { open = false; onSelect(ChatModels.PHONE) },

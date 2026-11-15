@@ -16,6 +16,7 @@ module turns that pair into what the runner needs, on the server only:
 """
 from __future__ import annotations
 
+import os
 from typing import Any, Dict, Optional, Tuple
 
 from .. import model_registry as mr
@@ -77,6 +78,9 @@ def _variant_of(mid: str, reg: Optional[mr.Registry]) -> Optional[Tuple[str, str
             return base, mr.REASONING_OFF
         if th.get("on") == mid:
             return base, th.get("default_level") or mr.REASONING_ON
+    opt = mr.local_variant(mid)
+    if opt and mid != s.model_default:
+        return s.model_default, opt
     env_levels = {v: k for k, v in mr._env_levels().items()}
     if mid in env_levels:
         return s.model_default, env_levels[mid]

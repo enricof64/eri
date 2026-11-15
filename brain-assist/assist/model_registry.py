@@ -86,6 +86,35 @@ class RegistryError(ValueError):
     pass
 
 
+def _suffix(paid: bool) -> str:
+    """The owner's naming rule: «<name> - locale» for a model on the server, «<name> - API» for a paid one."""
+    return os.getenv("MODEL_SUFFIX_API" if paid else "MODEL_SUFFIX_LOCAL", "API" if paid else "locale").strip()
+
+
+def display_name(label: str, paid: bool) -> str:
+    """One name for a model in every picker (web, phone, ERI Chat, ERI Code): the model's own name plus
+    where it runs. Idempotent: a label that already ends with the suffix is left as it is."""
+    base = str(label or "").strip()
+    suf = _suffix(paid)
+    if not base or not suf:
+        return base[:80]
+    if re.search(r"[-\u2013\u2014\u00b7]\s*" + re.escape(suf) + r"$", base, re.I):
+        return base[:80]
+    return f"{base[:60 - len(suf) - 3]} - {suf}"
+
+
+#: LiteLLM's local thinking aliases (`locale-1-high`…): the same model as the default, not another one
+_LOCAL_VARIANT_RX = re.compile(r"^locale-\d+-(nothink|low|medium|high)$")
+
+
+def local_variant(mid: Optional[str]) -> Optional[str]:
+    """The reasoning option of a local thinking alias (`locale-1-high` → `high`), None for any other id."""
+    m = _LOCAL_VARIANT_RX.match(mid or "")
+    if not m:
+        return None
+    return "off" if m.group(1) == "nothink" else m.group(1)
+
+
 @dataclass(frozen=True)
 class Provider:
     id: str
@@ -424,6 +453,7 @@ def hidden_chat_ids(reg: Registry) -> set:
     # the default model is listed apart (`default_row`); its deep alias and the
     # alias-form level models are variants of it, never picker entries
     hidden = {s.model_default, s.model_deep} | set(_env_levels().values()) | _variants(auto_thinking(reg))
+    hidden |= {m.id for m in reg.models.values() if not m.paid and local_variant(m.id)}
     for m in reg.models.values():
         if m.thinking:
             hidden |= _variants(m.thinking) - {m.id}
@@ -470,17 +500,28 @@ def may_use(m: "Model", person: str, scope: Optional[str] = None) -> bool:
 
 
 def default_document() -> Dict[str, Any]:
-    """Local models only: what this server has without a registry file."""
+    """Local models only: what this server has without a registry file.
+
+    When the Code executor is one of the base model's own thinking aliases (`locale-1-high`), the
+    chat's default model is listed too, as THE local model: the pickers fold the aliases into it
+    (`variant_of`) instead of showing «ERI» and «ERI (ragiona)» next to «Auto»."""
+    s = settings()
     executor = os.getenv("CODE_MODEL", "").strip() or "eri-nothink"
-    planner = settings().model_deep
-    models = [{"id": executor, "provider": "litellm", "label": "ERI", "uses": ["chat", "code"],
-               "code_roles": ["executor", "planner"]}]
+    planner = s.model_deep
+    raw_name = os.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or "ERI"
+    name = display_name(raw_name, False)
+    models = []
+    if local_variant(executor) and s.model_default not in (executor, planner):
+        models.append({"id": s.model_default, "provider": "litellm", "label": name, "uses": ["chat", "code"],
+                       "code_roles": ["executor", "planner"]})
+    models.append({"id": executor, "provider": "litellm", "label": name, "uses": ["chat", "code"],
+                   "code_roles": ["executor", "planner"]})
     if planner != executor:
-        models.append({"id": planner, "provider": "litellm", "label": "ERI (ragiona)",
-                       "uses": ["chat", "code"], "code_roles": ["planner", "executor"],
-                       "max_tokens": 32768})
-    return {"providers": [{"id": "litellm", "kind": "litellm"}], "models": models + [x for x in env_chat_models()
-                                 if x["id"] not in {executor, planner}],
+        models.append({"id": planner, "provider": "litellm", "label": display_name(f"{raw_name} (ragiona)", False),
+                       "uses": ["chat", "code"], "code_roles": ["planner", "executor"], "max_tokens": 32768})
+    ids = {m["id"] for m in models}
+    return {"providers": [{"id": "litellm", "kind": "litellm"}],
+            "models": models + [x for x in env_chat_models() if x["id"] not in ids],
             "defaults": {"code_executor": executor, "code_planner": planner}}
 
 
@@ -501,8 +542,9 @@ def env_chat_models() -> List[Dict[str, Any]]:
     out = []
     for r in rows:
         if isinstance(r, dict) and r.get("id"):
-            out.append({k: r[k] for k in ("id", "label", "vision", "thinking", "context_window", "max_tokens")
-                        if k in r} | {"provider": "litellm", "uses": ["chat"]})
+            out.append({k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens")
+                        if k in r} | {"label": display_name(str(r.get("label") or r["id"]), False),
+                                      "provider": "litellm", "uses": ["chat"]})
     return out
 
 
@@ -512,7 +554,9 @@ def default_row(reg: Registry) -> Dict[str, Any]:
     else the registry label of ASSIST_MODEL, else its id."""
     mid = settings().model_default
     m = reg.models.get(mid)
-    label = os.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or (m.label if m and m.label != mid else "") or mid
+    label = display_name(
+        os.getenv("ASSIST_MODEL_LABEL", "").strip()[:60] or (m.label if m and m.label != mid else "") or mid,
+        bool(m and m.paid))
     vision = bool(m and m.vision) or mid.lower() in _csv("MODEL_VISION_IDS")
     return {"id": mid, "label": label, "default": True, "paid": False, "available": True,
             "vision": vision, **caps(auto_thinking(reg))}
@@ -652,7 +696,7 @@ def _merge_paid(reg: Registry) -> None:
         model_id = row["id"]
         vision = bool(row.get("vision")) or (model_id.lower() in vision_ids)
         reg.models[model_id] = Model(
-            model_id, pid, model_id, str(row.get("label") or model_id)[:60], uses, roles,
+            model_id, pid, model_id, display_name(str(row.get("label") or model_id), True), uses, roles,
             int(row["context_window"]), int(row["max_tokens"]), True, json.loads(row["cost"]),
             bool(row["enabled"]), paid_models.cost_note(row, row.get("currency") or "USD"),
             "" if row["synced"] else "not registered in LiteLLM", str(row.get("owner") or ""),

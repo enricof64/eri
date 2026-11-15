@@ -3530,8 +3530,8 @@
         "label": "Model",
         "auto": "Automatic",
         "location": {
-          "server": "Server",
-          "local": "Local",
+          "server": "local",
+          "local": "phone",
           "api": "API"
         },
         "cost_mtok": "Price: {input} per million input tokens, {output} per million output tokens.",

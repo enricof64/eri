@@ -27,6 +27,17 @@ export function modelLocation(cloud, paid) {
   return (cloud || paid) ? LOCATION.API : LOCATION.SERVER;
 }
 
+/**
+ * The picker's one line of a model, the same in ERI Chat, ERI Code and the phone apps:
+ * «Qwen 3.8 27B - locale», «Claude Opus 5.5 - API». The server names the model with where it runs;
+ * `tag` (the location's word) completes a name that came without it (an older server).
+ */
+const SUFFIXED = /\s[-\u2013\u00b7]\s*(locale|local|api|telefono|phone|server)$/i;
+export function pickerText(label, tag) {
+  const l = String(label || '');
+  return !tag || SUFFIXED.test(l) ? l : `${l} - ${tag}`;
+}
+
 const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 /**
@@ -65,7 +76,9 @@ export function chatModelOptions(registry) {
   const rows = Array.isArray(registry) ? registry : (registry && (registry.results || registry.models)) || [];
   // SPEC §123: each option carries its reasoning caps (null = no reasoning selector)
   const autoCaps = registry && !Array.isArray(registry) ? reasoningCaps(registry.default_model || registry.auto) : null;
-  const out = [{ key: AUTO, auto: true, label: '', paid: false, available: true, reason: '', cost: null, costNote: '',
+  // «Automatico» is the default model, named: «Qwen 3.8 27B - locale» (an older server: no name, «Automatico»)
+  const autoName = registry && !Array.isArray(registry) && registry.default_model ? registry.default_model.label || '' : '';
+  const out = [{ key: AUTO, auto: true, label: autoName, paid: false, available: true, reason: '', cost: null, costNote: '',
     thinking: autoCaps, capsKnown: !!(registry && !Array.isArray(registry) && (registry.default_model || registry.auto)) }];
   const seen = new Set();
   for (const r of rows) {
