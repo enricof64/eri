@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	detectExecutorCrash, errorTail, isVerificationCommand, scrubSecrets, summarizeToolResult, buildExecutorSignals,
+	detectExecutorCrash, parseOfferAnswer, errorTail, isVerificationCommand, scrubSecrets, summarizeToolResult, buildExecutorSignals,
 } from "../src/advisor-signals.ts";
 
 const ev = (toolName, isError, command) => ({ toolName, summary: `${toolName} ${command ?? ""}`.trim(), command, isError, timestamp: 0 });
@@ -59,4 +59,15 @@ test("a passing test run in between resets the streak", () => {
 test("four failures in six with no passing test is a crash", () => {
 	const events = [ev("edit", true), ev("edit", false), ev("bash", true, "pytest"), ev("edit", true), ev("edit", false), ev("edit", true)];
 	assert.match(detectExecutorCrash(events), /4 failures/);
+});
+
+test("the runner's answer to the crash offer: only an explicit yes or none counts, anything else is no", () => {
+	assert.equal(parseOfferAnswer('{"answer":"yes"}'), "yes");
+	assert.equal(parseOfferAnswer('{"answer":"none"}'), "none");
+	assert.equal(parseOfferAnswer("yes"), "yes");           // a bare string is tolerated
+	assert.equal(parseOfferAnswer('"yes"'), "yes");
+	assert.equal(parseOfferAnswer('{"answer":"maybe"}'), "no");
+	assert.equal(parseOfferAnswer('{"answer":true}'), "no");
+	assert.equal(parseOfferAnswer("not json"), "no");
+	assert.equal(parseOfferAnswer(undefined), "no");        // cancelled or timed out
 });

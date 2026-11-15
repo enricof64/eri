@@ -268,3 +268,20 @@ export function detectExecutorCrash(events: RunToolEvent[]): string | null {
 	}
 	return null;
 }
+
+/** What the executor is told when the person (or the timeout) said no to the crash offer. */
+export const CRASH_NO_STEER =
+	"[harness] Repeated failures. Do not retry the same approach. If you do not see how to proceed, stop, tell the user plainly what blocks you, and suggest asking the API advisor for help.";
+
+/** The runner's answer to the crash offer (`{"answer": ...}`), anything else is a "no". */
+export function parseOfferAnswer(value: string | undefined): "yes" | "no" | "none" {
+	if (typeof value !== "string") return "no";
+	let a: unknown = value;
+	try {
+		const parsed = JSON.parse(value);
+		a = parsed && typeof parsed === "object" ? (parsed as { answer?: unknown }).answer : parsed;
+	} catch {
+		// a bare string
+	}
+	return a === "yes" || a === "none" ? a : "no";
+}

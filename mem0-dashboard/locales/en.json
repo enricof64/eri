@@ -3076,6 +3076,9 @@
         "resume": "Resume",
         "approval": {
           "tool": "The agent asks: {reason}",
+          "advisor_crash": "The local model keeps failing: ask a paid API advisor? ({reason})",
+          "advisor_crash_consent": "If you approve, the conversation context (messages, tool output, file excerpts) leaves the server and is sent to {model}, billed by the provider. It applies from the next message. To use another model, pick it in the Advisor menu: that answers this offer. If you do not want any, deny.",
+          "advisor_crash_any": "an API model of yours",
           "start": "Work directly in the folder {path}",
           "start_why": "The folder itself is changed (a snapshot is taken first).",
           "net_hint": "It reaches the internet after the session read private data: on the phone you can allow only this one or internet for the whole session.",
@@ -3517,7 +3520,7 @@
           "label": "Advisor",
           "off": "Advisor: off",
           "hint": "A stronger API model the agent can consult for a second opinion on its plan and its checks. Applies from your next message; costs are billed by the provider.",
-          "confirm": "Turn on {model} as the advisor of this session? Each consultation is billed by the provider.",
+          "confirm": "Turn on {model} as the advisor of this session? Each consultation is billed by the provider and sends the conversation context (messages, tool output, file excerpts) out of the server.",
           "on_next": "Advisor on: it applies from your next message.",
           "off_next": "Advisor off: it applies from your next message."
         }

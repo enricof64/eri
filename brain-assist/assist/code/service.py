@@ -963,6 +963,14 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     # `args` may be multi-line (host_write diff, host_exec command, SPEC §27):
     # the short label keeps its first line, the push body carries it whole
     reason, args = str(ev.get("reason") or "?"), str(ev.get("args") or "")
+    advisor_mid = ""
+    if ev.get("tool") == ADVISOR_CRASH_TOOL:
+        # SPEC §203: «the local model keeps failing, ask an API advisor?» — the model is picked HERE, among the
+        # person's own; none = no card, the runner tells the agent
+        advisor_mid = advisor_offer_model(p, r)
+        if not advisor_mid:
+            await _answer_runner(r["id"], rid, False, NO_ADVISOR_MODEL + ": the person has no API model to use")
+            return
     # The runner waits CODE_APPROVAL_TIMEOUT_S (150 s) for the answer: a tool
     # approval keeps the old 2-minute life, not the 15 minutes of §26.7, or the
     # phone could approve a call the session already gave up on (2026-10-25).
@@ -970,6 +978,13 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
     mins = max(1, round(life / 60))
     label = t("label_tool", reason=reason)
     body = t("approval_tool_body", title=r.get("title") or "", args=args, mins=mins)
+    card_title = t("approval_tool_title", assistant=assistant(), reason=reason)
+    payload: Dict[str, Any] = {"session_id": r["id"], "request_id": rid, "action": "tool"}
+    if advisor_mid:
+        model = advisor_view({"advisor_model": advisor_mid}).get("label") or advisor_mid
+        body = t("approval_advisor_body", title=r.get("title") or "", model=model, mins=mins)
+        card_title = t("approval_advisor_title", assistant=assistant(), model=model)
+        payload = {**payload, "action": "advisor", "model": advisor_mid}
     if ev.get("net_session"):
         # SPEC §138.2: the exfiltration guard's request; the Code screen also
         # offers «Consenti internet per questa sessione»
@@ -978,9 +993,7 @@ async def _ask_phone(r: Dict[str, Any], ev: Dict[str, Any]) -> None:
         res = await approvals.create_custom(
             p, {"channel": "code", "conversation_id": r.get("conversation_id")}, None, "code", "tool",
             reason, f"{label}: {args.splitlines()[0] if args else ''}",
-            {"session_id": r["id"], "request_id": rid, "action": "tool"},
-            t("approval_tool_title", assistant=assistant(), reason=reason),
-            body, "eri-code",
+            payload, card_title, body, "eri-code",
             open_link=f"brain://code/{r['id']}", expires_in=life)
     except Exception as e:  # noqa: BLE001
         log.exception("code: approval not created")
@@ -1260,6 +1273,8 @@ async def execute_approved(ar: Dict[str, Any]) -> Tuple[bool, str, str]:
         ok = await _answer_runner(sid, str(payload.get("request_id")), True, "approved on the phone", remember=remember,
                                   by=str(ar.get("decided_by") or r.get("owner") or ""))
         return ok, t("approved", label=label), "" if ok else "the request had already expired"
+    if action == "advisor":
+        return await _advisor_crash_yes(r, ar, payload, label)
     if action == "direct":
         try:
             await _start_on_runner(r, json.loads(r.get("start_request") or "{}"))
@@ -1374,6 +1389,8 @@ async def on_denied(ar: Dict[str, Any]) -> None:
     sid = str(payload.get("session_id") or "")
     if payload.get("action") == "tool":
         REMEMBER.pop(str(ar.get("id") or ""), False)  # forget the remember flag on deny
+        await _answer_runner(sid, str(payload.get("request_id")), False, "denied on the phone")
+    elif payload.get("action") == "advisor":
         await _answer_runner(sid, str(payload.get("request_id")), False, "denied on the phone")
     elif payload.get("action") == "direct":
         update(sid, status="denied")
@@ -1502,6 +1519,64 @@ def advisor_view(r: Dict[str, Any]) -> Dict[str, Any]:
     return {"enabled": bool(r.get("advisor_on")) and bool(mid), "model": mid, "label": label}
 
 
+# SPEC §203: the runner's crash offer is an approval of this tool; `NO_ADVISOR_MODEL` is the reason prefix of
+# the refusal when the person has no API model (the runner tells the agent)
+ADVISOR_CRASH_TOOL = "advisor_crash"
+NO_ADVISOR_MODEL = "no_advisor_model"
+
+
+def _advisor_usable(p: Principal, mid: str) -> bool:
+    """An API model of THIS person for the Code advisor: paid, enabled, for Code, theirs to use, available."""
+    from .. import model_registry
+    person, scope = model_registry.caller(p)
+    try:
+        reg = model_registry.load()
+        m = reg.models.get(mid)
+        return bool(m and m.paid and m.enabled and "code" in m.uses and model_registry.may_use(m, person, scope)
+                    and model_registry.available(m, reg, "code")[0])
+    except model_registry.RegistryError:
+        return False
+
+
+def advisor_offer_model(p: Principal, r: Dict[str, Any]) -> str:
+    """The model the crash offer proposes (SPEC §203): the one the person already picked for the advisor of this
+    session, else the first API model of theirs that is usable and within its budget; "" = none. One model,
+    named on the card: a different one is picked from the advisor menu before (the offer then uses it)."""
+    from .. import model_registry, paid_models
+    cands = [str(r.get("advisor_model") or "")]
+    try:
+        cands += list(model_registry.load().models)
+    except model_registry.RegistryError:
+        pass
+    for mid in dict.fromkeys(c for c in cands if c):
+        if not _advisor_usable(p, mid):
+            continue
+        try:
+            paid_models.ensure_budget(mid, model_registry.caller(p)[0])
+        except ApiError:
+            continue
+        return mid
+    return ""
+
+
+async def _advisor_crash_yes(r: Dict[str, Any], ar: Dict[str, Any], payload: Dict[str, Any], label: str):
+    """The person approved the crash offer: the same path as the advisor menu (`set_advisor`: usable model of
+    THEIRS, budget, the session becomes paid, the runner told), then the runner is answered. Any refusal
+    answers the runner «no» (it was approved on the phone, not done)."""
+    sid, rid = r["id"], str(payload.get("request_id"))
+    try:
+        if not r.get("advisor_on"):
+            # already on = the person picked a model in the advisor menu meanwhile: that choice stands
+            p = await acting(r)
+            await set_advisor(p, r, True, str(payload.get("model") or ""))
+    except ApiError as e:
+        await _answer_runner(sid, rid, False, f"advisor not turned on: {e.message}")
+        return False, t("failed", label=label), e.message
+    ok = await _answer_runner(sid, rid, True, "approved on the phone",
+                              by=str(ar.get("decided_by") or r.get("owner") or ""))
+    return ok, t("approved", label=label), "" if ok else "the request had already expired"
+
+
 async def set_advisor(p: Principal, r: Dict[str, Any], enabled: bool, model: Optional[str]) -> Dict[str, Any]:
     """SPEC §193: turn the advisor of a session on or off, and pick its model — an API model, never a local one
     (the point is a stronger second opinion). It takes effect from the NEXT run: the engine starts once per run.
@@ -1518,17 +1593,11 @@ async def set_advisor(p: Principal, r: Dict[str, Any], enabled: bool, model: Opt
         return advisor_view(row(r["id"]) or r)
     if not mid:
         raise ApiError(422, "code.advisor_model", "pick the model of the advisor")
-    person, scope = model_registry.caller(p)
-    try:
-        reg = model_registry.load()
-        m = reg.models.get(mid)
-        ok = bool(m and m.paid and m.enabled and "code" in m.uses and model_registry.may_use(m, person, scope)
-                  and model_registry.available(m, reg, "code")[0])
-    except model_registry.RegistryError:
-        ok = False
-    if not ok:
+    if not _advisor_usable(p, mid):
         raise ApiError(422, "code.advisor_model", "the advisor is an API model: pick one of yours")
-    paid_models.ensure_budget(mid, person)                #  402 code.budget_exceeded
+    reg = model_registry.load()
+    m = reg.models[mid]
+    paid_models.ensure_budget(mid, model_registry.caller(p)[0])    # 402 code.budget_exceeded
     spec = model_choice.entry(m, None, reg)
     await runner("POST", f"/sessions/{r['id']}/advisor",
                  {"enabled": True, "model": spec, "max_uses": ADVISOR_MAX_USES})

@@ -29,6 +29,8 @@ import { buildAdvisorMessages } from "./src/advisor-messages.ts";
 import {
 	buildExecutorSignals,
 	detectExecutorCrash,
+	parseOfferAnswer,
+	CRASH_NO_STEER,
 	detectStage,
 	shouldNudge,
 	summarizeToolResult,
@@ -47,6 +49,10 @@ interface AdvisorConfig {
 	maxTokens: number;
 	reasoning: ThinkingLevel;
 	maxContextMessages: number;
+	/** ERI Code (SPEC §203): title of the `input` dialog that carries the crash offer to the RUNNER, which asks the
+	 *  person on the phone. Unset (the local Pi CLI) = Pi's own confirm dialog. */
+	crashOffer?: string;
+	crashOfferTimeoutS: number;
 }
 
 interface AdvisorUsage {
@@ -73,6 +79,7 @@ const DEFAULT_CONFIG: AdvisorConfig = {
 	maxTokens: 16384,
 	reasoning: "high",
 	maxContextMessages: 18,
+	crashOfferTimeoutS: 60,
 };
 
 const MAX_SYSTEM_PROMPT_CHARS = 12000;
@@ -119,6 +126,11 @@ function loadConfig(): AdvisorConfig {
 			maxTokens: typeof raw.maxTokens === "number" ? raw.maxTokens : DEFAULT_CONFIG.maxTokens,
 			reasoning: VALID_REASONING_LEVELS.includes(raw.reasoning) ? raw.reasoning : DEFAULT_CONFIG.reasoning,
 			maxContextMessages: typeof raw.maxContextMessages === "number" ? raw.maxContextMessages : DEFAULT_CONFIG.maxContextMessages,
+			crashOffer: typeof raw.crashOffer === "string" && raw.crashOffer ? raw.crashOffer : undefined,
+			crashOfferTimeoutS:
+				typeof raw.crashOfferTimeoutS === "number" && raw.crashOfferTimeoutS >= 5 && raw.crashOfferTimeoutS <= 600
+					? raw.crashOfferTimeoutS
+					: DEFAULT_CONFIG.crashOfferTimeoutS,
 		};
 	} catch {
 		return { ...DEFAULT_CONFIG };
@@ -240,6 +252,21 @@ export default function advisorExtension(pi: ExtensionAPI) {
 			const reason = detectExecutorCrash(runToolEvents);
 			if (reason) {
 				crashHandledThisRun = true;
+				if (config.crashOffer) {
+					// ERI Code: the runner asks the person on the phone. The advisor is a paid API model whose
+					// tool/model/egress are fixed per run, so a "yes" turns it on from the NEXT run (the runner
+					// queues that run); this run only has to stop and say what blocks it.
+					const answer = await askRunner(ctx, config.crashOffer, reason, config.crashOfferTimeoutS);
+					pi.sendUserMessage(
+						answer === "yes"
+							? "[harness] The person agreed to ask an API advisor; it is available from your next turn. Do not try another fix now: reply in 2-3 lines with the error and what you already tried, then stop."
+							: answer === "none"
+								? "[harness] Repeated failures and no API advisor model is available to this person. Do not retry the same approach. If you do not see how to proceed, stop, tell the user plainly what blocks you, and suggest they add an API model to use as advisor."
+								: CRASH_NO_STEER,
+						{ deliverAs: "steer" },
+					);
+					return;
+				}
 				const yes = await askPerson(ctx, "Executor is struggling — ask the advisor?",
 					`The local model hit ${reason}.\nEnable ${config.provider}/${config.model} for this session and consult it now?`);
 				if (yes) {
@@ -251,10 +278,7 @@ export default function advisorExtension(pi: ExtensionAPI) {
 						{ deliverAs: "steer" },
 					);
 				} else {
-					pi.sendUserMessage(
-						"[harness] Repeated failures. Do not retry the same approach. If you do not see how to proceed, stop, tell the user plainly what blocks you, and suggest asking the API advisor for help.",
-						{ deliverAs: "steer" },
-					);
+					pi.sendUserMessage(CRASH_NO_STEER, { deliverAs: "steer" });
 				}
 				return;
 			}
@@ -280,6 +304,28 @@ export default function advisorExtension(pi: ExtensionAPI) {
 			return answer === true;
 		} catch {
 			return false;
+		}
+	}
+
+	/**
+	 * ERI Code: the crash offer goes to the runner as an `input` dialog titled `title` (the protocol, like the
+	 * policy dialog); it answers `{"answer": "yes" | "no" | "none"}`. Any failure, a cancel or silence for
+	 * `timeoutS` (longer than the runner's own approval timeout) is "no": it never blocks the run for good.
+	 */
+	async function askRunner(
+		ctx: { ui: { input: (title: string, placeholder?: string) => Promise<string | undefined> } },
+		title: string,
+		reason: string,
+		timeoutS: number,
+	): Promise<"yes" | "no" | "none"> {
+		try {
+			const value = await Promise.race<string | undefined>([
+				ctx.ui.input(title, JSON.stringify({ reason: reason.slice(0, 300) })),
+				new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), timeoutS * 1000)),
+			]);
+			return parseOfferAnswer(value);
+		} catch {
+			return "no";
 		}
 	}
 
@@ -319,6 +365,14 @@ The advisor sees the conversation transcript, your system prompt, and recent too
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			config = loadConfig();
 			ctx.ui.setStatus("advisor-nudge", undefined);
+
+			if (!advisorOn()) {
+				// defence in depth: the tool is not active while the advisor is off (updateToolRegistration)
+				return {
+					content: [{ type: "text", text: "The advisor is off for this session. Continue without it." }],
+					details: { error: "advisor_off", callNumber: usesThisRun } as AdvisorDetails,
+				};
+			}
 
 			if (usesThisRun >= config.maxUsesPerRun) {
 				return {

@@ -1557,16 +1557,25 @@ function approvalHtml(k) {
   const title = k === C.START ? t('tab.chat.code.approval.start', { path: o.session.path || '' })
     : k === C.PR ? t('tab.chat.code.approval.pr', { branch: o.session.branch || '' })
       : k === C.PUBLISH ? t('tab.chat.code.approval.publish', { repo: o.session.path || '' })
-      : t('tab.chat.code.approval.tool', { reason: p ? p.reason : '?' });
+      : C.isAdvisorOffer(p) ? t('tab.chat.code.approval.advisor_crash', { reason: p.reason })
+        : t('tab.chat.code.approval.tool', { reason: p ? p.reason : '?' });
   const state = v.state === 'preparing' ? t('tab.chat.code.approval.preparing')
     : v.state === 'waiting' ? t('tab.chat.code.approval.waiting')
       : t(v.status === 'denied' ? 'tab.chat.code.approval.denied' : v.status === 'expired' ? 'tab.chat.code.approval.expired'
         : v.status === 'approved' || v.status === 'executed' ? 'tab.chat.code.approval.approved' : 'tab.chat.code.approval.cancelled');
   return `<div class="code-approval" role="status"><strong>${escHtml(title)}</strong>`
-    + (p && p.args ? `<code class="code-mono">${escHtml(p.args)}</code>` : '')
+    + (C.isAdvisorOffer(p) ? `<small>${escHtml(t('tab.chat.code.approval.advisor_crash_consent', { model: advisorModelLabel() }))}</small>`
+      : p && p.args ? `<code class="code-mono">${escHtml(p.args)}</code>` : '')
     + (k === C.START ? `<small>${escHtml(t('tab.chat.code.approval.start_why'))}</small>` : '')
     + (p && p.net_session ? `<small>${escHtml(t('tab.chat.code.approval.net_hint'))}</small>` : '')
     + `<span class="code-approval-state${v.state === 'waiting' ? ' code-pulse' : ''}">${escHtml(state)}</span></div>`;
+}
+
+/** SPEC §203: the model the crash offer will use: the one picked in the advisor menu, else «an API model of yours»
+ *  (the phone's card names the one chosen among the person's own). */
+function advisorModelLabel() {
+  const adv = (M.open && M.open.session && M.open.session.advisor) || {};
+  return adv.label || adv.model || t('tab.chat.code.approval.advisor_crash_any');
 }
 
 function checkHtml(c) {

@@ -3142,6 +3142,9 @@
         "resume": "Riprendi",
         "approval": {
           "tool": "L'agente chiede: {reason}",
+          "advisor_crash": "Il modello locale continua a fallire: chiedere a un consulente API a pagamento? ({reason})",
+          "advisor_crash_consent": "Se approvi, il contesto della conversazione (messaggi, output degli strumenti, estratti di file) esce dal server e va a {model}, a pagamento dal provider. Vale dal prossimo messaggio. Per un altro modello sceglilo dal menu Advisor: risponde a questa offerta. Se non ne vuoi nessuno, nega.",
+          "advisor_crash_any": "un tuo modello API",
           "start": "Lavorare direttamente nella cartella {path}",
           "start_why": "Viene modificata la cartella stessa (prima si fa un'istantanea).",
           "net_hint": "Va su internet dopo che la sessione ha letto dati privati: sul telefono puoi consentire solo questa o internet per tutta la sessione.",
@@ -3594,7 +3597,7 @@
           "label": "Advisor",
           "off": "Advisor: spento",
           "hint": "Un modello API più forte che l'agente può consultare per un secondo parere su piano e verifiche. Vale dal tuo prossimo messaggio; i costi li fattura il provider.",
-          "confirm": "Attivare {model} come advisor di questa sessione? Ogni consulto è a pagamento presso il provider.",
+          "confirm": "Attivare {model} come advisor di questa sessione? Ogni consulto è a pagamento presso il provider e invia il contesto della conversazione (messaggi, output degli strumenti, estratti di file) fuori dal server.",
           "on_next": "Advisor attivo: vale dal tuo prossimo messaggio.",
           "off_next": "Advisor spento: vale dal tuo prossimo messaggio."
         }

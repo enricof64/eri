@@ -289,3 +289,14 @@ test('an empty session waits for its first message (SPEC §28.5)', () => {
   assert.equal(C.awaitingFirstMessage({ ...s, awaiting_first_message: false }, C.newLive()), false);
   assert.equal(C.awaitingFirstMessage(null, null), false);
 });
+
+test('SPEC §203: the crash offer is an approval of the advisor_crash tool, kept whole by the reducer', () => {
+  let s = C.newLive();
+  s = C.reduce(s, { seq: 1, type: 'approval_pending', request_id: 'r9', reason: 'the local model is struggling: 3 failed edits',
+    tool: 'advisor_crash', args: 'Turn on a paid API advisor?' });
+  const p = s.pending[0];
+  assert.equal(C.isAdvisorOffer(p), true);
+  assert.equal(C.isAdvisorOffer({ tool: 'bash' }), false);
+  assert.equal(C.isAdvisorOffer(null), false);
+  assert.equal(s.status, 'waiting_approval');
+});

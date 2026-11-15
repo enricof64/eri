@@ -230,6 +230,17 @@ DEFAULT_CONTEXT_WINDOW = 122880
 PI_RESERVE_TOKENS = 16384
 
 
+# SPEC §203: the crash offer (an approval of this tool name; brain-assist picks the model and answers with
+# NO_ADVISOR_MODEL when the person has none)
+ADVISOR_OFFER_TOOL = "advisor_crash"
+NO_ADVISOR_MODEL = "no_advisor_model"
+ADVISOR_OFFER_TEXT = ("Turn on a paid API advisor for this session? The conversation context (messages, tool "
+                      "output, file excerpts) is sent OUT of the server to that provider and billed by it. "
+                      "It applies from the next message.")
+ADVISOR_RESUME_TEXT = ("[harness] The person turned the advisor on. Call the `advisor` tool with "
+                       "stage='recovery' now and pass `question` with what blocks you, then follow its advice.")
+
+
 def advisor_of(sess: "Session") -> Optional[Dict[str, Any]]:
     """The session's advisor config (SPEC §193), or None: `{enabled, model, spec, max_uses}` with a usable spec."""
     a = sess.meta.get("advisor") if isinstance(sess.meta, dict) else None
@@ -1336,6 +1347,12 @@ class Manager:
             spec = dict(advisor["spec"])
             sess.meta["advisor"] = {"enabled": True, "model": spec["id"], "spec": spec,
                                     "max_uses": int(advisor.get("max_uses") or engines.ADVISOR_MAX_USES)}
+            # SPEC §203: picking a model in the advisor menu while the crash offer waits IS the «yes» (the person
+            # chose the model themselves); the agent hears it and the next run starts with the advisor
+            for rid, info in list(sess.pending_info.items()):
+                fut = sess.pending.get(rid)
+                if info.get("tool") == ADVISOR_OFFER_TOOL and fut is not None and not fut.done():
+                    fut.set_result({"approved": True, "reason": "advisor turned on from the menu"})
         else:
             sess.meta.pop("advisor", None)
         self.save(sess)
@@ -1698,7 +1715,9 @@ class Manager:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
             mcp = _mcp_config(self.s, self.s.egress_url, tok)
         files = dict(cls.config_files(run_models, self.s.egress_url, tok, model,
-                                       github=github, mcp=mcp, extra_files=extra_files, advisor=adv))
+                                       github=github, mcp=mcp, extra_files=extra_files, advisor=adv,
+                                       # SPEC §203: the extension must outwait the runner's approval
+                                       offer_timeout_s=self.s.approval_timeout_s + 20))
         for name in ("pip.conf", "npmrc", "advisor.json"):
             stale = os.path.join(agent_dir, name)
             if os.path.exists(stale):
@@ -1928,7 +1947,12 @@ class Manager:
             log.exception("session %s: diff after run", sess.id)
         if sess.check and outcome == "ok" and kind == "prompt":
             await self.run_check(sess)         # plan/task: the check is part of the verify step
-        more = bool(sess.queued_texts) and outcome == "ok" and not sess.abort_requested
+        # SPEC §203: the person said yes to the crash offer: this run ended, the next one starts by itself, now
+        # with the advisor (a new engine process: tools, models and egress token are fixed per run)
+        resume = str(sess.meta.pop("advisor_resume", "") or "")
+        if not (outcome == "ok" and not sess.abort_requested and advisor_of(sess) is not None):
+            resume = ""
+        more = (bool(sess.queued_texts) or bool(resume)) and outcome == "ok" and not sess.abort_requested
         sess.status = "idle"
         self.save(sess)
         extra: Dict[str, Any] = {}
@@ -1964,7 +1988,7 @@ class Manager:
         await self.set_activity(sess, "idle")
         if more:
             # the follow-ups that yielded the slot: one new run, back in the queue
-            nxt = "\n\n".join(sess.queued_texts)
+            nxt = "\n\n".join(([resume] if resume else []) + sess.queued_texts)
             nxt_images = [img for imgs in sess.queued_images for img in imgs]
             sess.queued_texts.clear()
             sess.queued_images.clear()
@@ -2435,6 +2459,16 @@ class Manager:
                         outcome = "loop"
                     if sess.approval_stop and outcome is None:
                         outcome = sess.approval_stop
+                elif k == "advisor_offer":
+                    # SPEC §203: the local model keeps failing; the person decides on the phone
+                    t_wait = time.monotonic()
+                    answer = await self._advisor_offer(sess, ev)
+                    paused += time.monotonic() - t_wait
+                    sess.prompt_paused = paused
+                    last = time.monotonic()
+                    await eng.answer(ev["id"], {"answer": answer})
+                    if sess.approval_stop and outcome is None:
+                        outcome = sess.approval_stop
                 elif k == "forge_request":
                     # pr_status / merge_pr (SPEC §97): a merge waits for the phone
                     t_wait = time.monotonic()
@@ -2635,7 +2669,7 @@ class Manager:
                 k = ev["kind"]
                 if k in ("compaction_start", "compaction_end"):
                     await self._on_compaction(sess, ev)
-                elif k == "unknown_dialog":
+                elif k in ("unknown_dialog", "advisor_offer"):
                     await eng.cancel_dialog(ev["id"])
                 elif k == "response" and ev.get("command") == "compact":
                     if not ev["ok"] and sess.compaction_step is not None:
@@ -2643,6 +2677,24 @@ class Manager:
                         await self._on_compaction(sess, {"kind": "compaction_end", "reason": "manual",
                                                          "ok": False, "error": ev.get("error")})
                     return
+
+    async def _advisor_offer(self, sess: Session, ev: Dict[str, Any]) -> str:
+        """SPEC §203: the pi-advisor crash offer. The sandbox's executor keeps failing and the advisor is off:
+        ask the person on the phone (an approval, like any other: push, rate limit, «denied again» guard,
+        timeout = no) whether to turn on an API advisor for this session. Returns what the extension is told:
+        `yes` (on from the next run: the engine's tools and models are fixed per run, and a paid model is NEVER
+        pre-authorised in the sandbox's token), `none` (the person has no API model to use) or `no`.
+        The consent text lives in `args` (stable, so a «no» is not asked again); the crash reason is `reason`."""
+        if advisor_of(sess) is not None:
+            return "no"                       # already on: nothing to offer
+        reason = _clip(" ".join(str(ev.get("reason") or "").split()), 200)
+        approved, _rid, why = await self._ask_owner(
+            sess, ADVISOR_OFFER_TOOL, _clip("the local model is struggling: " + reason, 160), ADVISOR_OFFER_TEXT)
+        if approved:
+            # when this run ends, the next one starts by itself (see `_run`), now with the advisor on
+            sess.meta["advisor_resume"] = ADVISOR_RESUME_TEXT
+            return "yes"
+        return "none" if str(why).startswith(NO_ADVISOR_MODEL) else "no"
 
     async def _graph(self, sess: Session, ev: Dict[str, Any]) -> Dict[str, Any]:
         """The sandbox's graph_* / coding_sessions tools: the runner asks the

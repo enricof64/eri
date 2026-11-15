@@ -24,6 +24,10 @@ export const ACTIVE = new Set(['running', 'queued', 'starting', 'waiting_approva
 export const CLOSED = new Set(['finished', 'discarded', 'denied']);
 
 /** Empty live state of a session. */
+/** SPEC §203: the approval is the crash offer («the local model keeps failing: ask an API advisor?»). */
+export const ADVISOR_CRASH_TOOL = 'advisor_crash';
+export function isAdvisorOffer(p) { return !!p && p.tool === ADVISOR_CRASH_TOOL; }
+
 export function newLive() {
   return {
     seq: 0, status: '', position: null, queueLength: null, turns: [], terminals: [], files: {},

@@ -126,6 +126,8 @@ POLICY_TITLE = "eri.policy"
 HOST_TITLE = "eri.host"
 GRAPH_TITLE = "eri.graph"
 FORGE_TITLE = "eri.forge"
+# SPEC §203: the pi-advisor crash offer ("the local model keeps failing: ask an API advisor?")
+ADVISOR_OFFER_TITLE = "eri.advisor-offer"
 
 
 def language_note(language: str) -> str:
@@ -245,7 +247,8 @@ class Engine:
                      github: Optional[Dict[str, str]] = None,
                      mcp: Optional[Dict[str, Any]] = None,
                      extra_files: Optional[Dict[str, str]] = None,
-                     advisor: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+                     advisor: Optional[Dict[str, Any]] = None,
+                     offer_timeout_s: float = 170.0) -> Dict[str, str]:
         raise NotImplementedError
 
     @staticmethod
@@ -311,7 +314,8 @@ def effective_window(backend_ctx: int, margin: Optional[float] = None) -> int:
 # Pi's policy gate, host and graph tools: the runner entry of the shared ERI
 # layer (eri-pi/core/src/runner/gate.ts, copied into the sandbox image).
 GATE = "/opt/eri/eri-pi/src/runner/gate.ts"
-# SPEC §193: the advisor tool (vendored pi-advisor), loaded only when the session has it on
+# SPEC §193: the advisor tool (vendored pi-advisor): its TOOL only when the session has it on; the extension itself
+# is always loaded (SPEC §203: the crash offer)
 ADVISOR_EXT = "/opt/eri/pi-advisor/index.ts"
 ADVISOR_TOOL = "advisor"
 ADVISOR_MAX_USES = 3
@@ -327,7 +331,8 @@ class PiEngine(Engine):
                      github: Optional[Dict[str, str]] = None,
                      mcp: Optional[Dict[str, Any]] = None,
                      extra_files: Optional[Dict[str, str]] = None,
-                     advisor: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+                     advisor: Optional[Dict[str, Any]] = None,
+                     offer_timeout_s: float = 170.0) -> Dict[str, str]:
         pm = []
         for m in models:
             input_types = ["text", "image"] if m.get("vision") else ["text"]
@@ -348,6 +353,11 @@ class PiEngine(Engine):
                 "enabled": True, "provider": PiEngine.PROVIDER, "model": advisor["model"],
                 "maxUsesPerRun": max(1, min(int(advisor.get("max_uses") or ADVISOR_MAX_USES), 10)),
                 "maxTokens": 8192, "reasoning": "medium", "maxContextMessages": 18}, indent=1)
+        else:
+            # SPEC §203: advisor off. The extension still loads: `crashOffer` makes it ask the RUNNER (this dialog
+            # title) instead of Pi's own confirm, and wait longer than the runner's approval timeout
+            files["advisor.json"] = json.dumps({"enabled": False, "crashOffer": ADVISOR_OFFER_TITLE,
+                                                "crashOfferTimeoutS": int(offer_timeout_s)}, indent=1)
         if github is not None:
             files["gitconfig"] = gitconfig_content(github)
         if mcp:
@@ -367,8 +377,9 @@ class PiEngine(Engine):
         argv = ["pi", "--mode", "rpc", "--provider", PiEngine.PROVIDER, "--model", model,
                 "--tools", _tools_arg(host_tools, full_access, host_request, advisor), "--no-skills",
                 "--no-prompt-templates", "-e", GATE, "--session-id", sid]
-        if advisor:
-            argv += ["-e", ADVISOR_EXT]
+        # SPEC §203: always loaded. With the advisor off its tool stays out of `--tools` (no prompt text, no
+        # tool schema) and the extension only watches for a streak of failures to OFFER the advisor.
+        argv += ["-e", ADVISOR_EXT]
         if not full_access:
             argv.append(NO_MCP)
         if not context_files:
@@ -455,6 +466,13 @@ class PiEngine(Engine):
                 except ValueError:
                     q = {}
                 return [{"kind": "host_request", "id": ev.get("id"), "req": q}]
+            if ev.get("method") == "input" and ev.get("title") == ADVISOR_OFFER_TITLE:
+                try:
+                    q = json.loads(ev.get("placeholder") or "{}")
+                except ValueError:
+                    q = {}
+                return [{"kind": "advisor_offer", "id": ev.get("id"),
+                         "reason": str(q.get("reason") or "")[:300] if isinstance(q, dict) else ""}]
             if ev.get("method") == "input" and ev.get("title") == POLICY_TITLE:
                 try:
                     q = json.loads(ev.get("placeholder") or "{}")

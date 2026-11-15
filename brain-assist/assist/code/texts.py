@@ -32,6 +32,21 @@ TEXTS = {
                                  "If you did not ask for it, deny.",
                            "fr": "La session «{title}» veut exécuter : {args}. Expire dans {mins} min. "
                                  "Si ce n'est pas vous, refusez."},
+    "approval_advisor_title": {"it": "{assistant} Code: chiedere aiuto a {model}?",
+                               "en": "{assistant} Code: ask {model} for help?",
+                               "fr": "{assistant} Code : demander de l'aide à {model} ?"},
+    "approval_advisor_body": {"it": "Sessione «{title}»: il modello locale continua a fallire. Se accetti, il "
+                                    "contesto della conversazione (messaggi, output degli strumenti, estratti di "
+                                    "file) ESCE dal server verso {model}, a pagamento, dal prossimo messaggio. "
+                                    "Scade fra {mins} min. Se non vuoi, nega.",
+                              "en": "Session «{title}»: the local model keeps failing. If you accept, the "
+                                    "conversation context (messages, tool output, file excerpts) LEAVES the "
+                                    "server for {model}, paid, from the next message. Expires in {mins} min. "
+                                    "If you do not want that, deny.",
+                              "fr": "Session «{title}» : le modèle local échoue en boucle. Si vous acceptez, le "
+                                    "contexte de la conversation (messages, sorties d'outils, extraits de "
+                                    "fichiers) QUITTE le serveur vers {model}, payant, dès le prochain message. "
+                                    "Expire dans {mins} min. Sinon, refusez."},
     "approval_net_hint": {"it": "È una richiesta verso internet dopo che la sessione ha letto dati privati: "
                                 "dalla schermata Code puoi consentire solo questa o internet per tutta la sessione.",
                           "en": "It reaches the internet after the session read private data: from the Code "
