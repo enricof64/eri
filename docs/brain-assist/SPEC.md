@@ -219,7 +219,13 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§197](#197-model-names-and-tags-the-api-models-in-eri-chat-and-what-a-chat-spends-2026-11-15-branch-featmodel-chips-cost) Model names and tags, the API models in ERI Chat, and what a chat spends
 - [§198](#198-everyday-driver-busy-offer-cloud-lane-crash-detector-2026-11-15-branch-feateveryday-driver) Everyday driver: busy offer, cloud lane, crash detector
 - [§199](#199-sampling-profiles-of-the-local-model-2026-11-15-branch-feateveryday-driver) Sampling profiles of the local model
+- [§200](#200-shared-api-keys-one-key-for-several-people-a-monthly-budget-per-person-2026-11-15-branch-featshared-keys) Shared API keys: one key for several people, a monthly budget per person
+- [§201](#201-ios-foundation-the-three-shared-modules-build-and-test-on-ios-2026-11-15-branch-featios-kmp) iOS foundation: the three shared modules build and test on iOS
+- [§202](#202-standalone-chat-page-and-the-desktop-shell-2026-11-15-branch-featdesktop-chat) Standalone chat page and the desktop shell
 - [§203](#203-the-crash-offer-in-eri-code-2026-11-15-branch-featcrash-detector-wiring) The crash offer in ERI Code
+- [§204](#204-ios-the-design-system-is-compose-multiplatform-2026-11-15-branch-featios-compose) iOS: the design system is Compose Multiplatform
+- [§205](#205-ios-the-voice-orb-in-common-code-2026-11-15-branch-featios-orb) iOS: the voice orb in common code
+- [§206](#206-eri-desktop-011-application-menu-and-a-message-instead-of-a-blank-window-2026-11-15-branch-featdesktop-menu) ERI Desktop 0.1.1: application menu and a message instead of a blank window
 
 </details>
 <!-- spec-index:end -->
@@ -19584,6 +19590,20 @@ No brain-assist change: no endpoint, WS message, tool or env var is added. This 
 - Previews in common code use `org.jetbrains.compose.ui.tooling.preview.Preview`.
 - **Next**: an iOS implementation of the orb (Compose `DrawScope`: radial and sweep gradients, `BlendMode.Screen`) next to the Android one; `:core:onboarding`
   (strings are Android resources, QR scan, OIDC, share intents) needs its UI strings moved to Compose resources before it can go to iOS.
+
+## 206. ERI Desktop 0.1.1: application menu and a message instead of a blank window (2026-11-15, branch `feat/desktop-menu`)
+
+- A first test typed the API host (`assist…`) as the server: `/chat.html` there is a 404 and the window stayed blank, with no way back (the shell had only a tray
+  icon, which can be hidden in a crowded menu bar). Now the shell has a native menu bar: ERI ▸ «Server and shortcut…» (⌘,), About, Hide, Quit (⌘Q); Edit (undo, redo, cut,
+  copy, paste, select all — without it ⌘C/⌘V do not work in the webviews); Go (Chat ⌘1, Dashboard ⌘2, Quick chat ⌘3); Window. The tray and the menu share one handler.
+- A script injected in the server windows replaces a short «404 / not found» page or an empty one with a message («use the dashboard address, not the API address… ⌘,»).
+  Remote pages still have no IPC; the way back is the menu.
+- 0.1.2: the message script first ran on every page, including the identity provider's login page, which draws itself after the load, and showed the
+  message over a working login. It now runs only on the server's own origin, waits 3 s after the load for an empty page, and a click dismisses it.
+- 0.1.3: macOS Dock click. Closing a window hides it (the app stays in the tray); the Dock icon then did nothing until the app was quit. The shell now handles
+  the macOS `Reopen` event and shows the chat when no window is visible.
+- Way out without the update: delete `~/Library/Application Support/io.github.enricof64.eri.desktop/config.json` and relaunch.
+- Checked on a Mac: `cargo check --locked` and the 4 Rust tests. Not checked: the menu, the message and the Dock click in a running app.
 
 ## 205. iOS: the voice orb in common code (2026-11-15, branch `feat/ios-orb`)
 
