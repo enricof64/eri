@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A6DE48F8D34F6AAB713C67BB"
+               BlueprintIdentifier = "DCD2C66756A53F02EBD04D84"
                BuildableName = "ERIChat.app"
                BlueprintName = "ERIChat"
                ReferencedContainer = "container:ERIChat.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A6DE48F8D34F6AAB713C67BB"
+            BlueprintIdentifier = "DCD2C66756A53F02EBD04D84"
             BuildableName = "ERIChat.app"
             BlueprintName = "ERIChat"
             ReferencedContainer = "container:ERIChat.xcodeproj">
@@ -53,7 +53,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A6DE48F8D34F6AAB713C67BB"
+            BlueprintIdentifier = "DCD2C66756A53F02EBD04D84"
             BuildableName = "ERIChat.app"
             BlueprintName = "ERIChat"
             ReferencedContainer = "container:ERIChat.xcodeproj">
@@ -70,7 +70,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "A6DE48F8D34F6AAB713C67BB"
+            BlueprintIdentifier = "DCD2C66756A53F02EBD04D84"
             BuildableName = "ERIChat.app"
             BlueprintName = "ERIChat"
             ReferencedContainer = "container:ERIChat.xcodeproj">

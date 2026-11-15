@@ -15,6 +15,14 @@ group = project.main_group.new_group('ERIChat', 'ERIChat')
 target.add_file_references([group.new_file('ERIChatApp.swift')])
 group.new_file('Info.plist')   # referenced for the editor only: it is not a bundle resource
 
+# Geist fonts: the same TTFs Android bundles (single source), copied into the app bundle
+fonts_dir = '../brain-android/core/designsystem/src/androidMain/res/font'
+fonts = project.main_group.new_group('Fonts')
+Dir.glob(File.join(root, fonts_dir, '*.ttf')).sort.each do |f|
+  ref = fonts.new_file(File.join(fonts_dir, File.basename(f)))
+  target.resources_build_phase.add_file_reference(ref)
+end
+
 # the Kotlin framework is built first, by Gradle
 phase = target.new_shell_script_build_phase('Compile Kotlin')
 phase.shell_script = "\"$SRCROOT/scripts/build-kotlin.sh\"\n"
