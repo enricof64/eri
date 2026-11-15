@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_share_permission_label">Condividere il profilo di ERI Brain</string>
+    <string name="profile_share_permission_description">Permette alle app dello stesso sviluppatore di chiedere a ERI Brain il profilo attivo. ERI Brain chiede prima a te.</string>
+    <string name="local_brain_permission_label">Usare il modello locale di ERI Brain</string>
+    <string name="local_brain_permission_description">Permette alle app dello stesso sviluppatore di usare il modello e la cache del brain sul telefono quando il server non si raggiunge.</string>
+</resources>

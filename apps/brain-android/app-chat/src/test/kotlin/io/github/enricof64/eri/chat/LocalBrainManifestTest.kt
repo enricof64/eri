@@ -19,10 +19,10 @@ class LocalBrainManifestTest {
     private fun elements(path: String, tag: String) = doc(path).getElementsByTagName(tag).let { l -> (0 until l.length).map { l.item(it) as org.w3c.dom.Element } }
 
     @Test fun thePermissionIsSignatureOnly() {
-        val p = elements("../core/onboarding/src/main/AndroidManifest.xml", "permission")
+        val p = elements("../core/onboarding/src/androidMain/AndroidManifest.xml", "permission")
             .single { it.getAttributeNS(android, "name") == "\${brainLocalBrainPermission}" }
         assertEquals("signature", p.getAttributeNS(android, "protectionLevel"))
-        assertTrue(elements("../core/onboarding/src/main/AndroidManifest.xml", "uses-permission")
+        assertTrue(elements("../core/onboarding/src/androidMain/AndroidManifest.xml", "uses-permission")
             .any { it.getAttributeNS(android, "name") == "\${brainLocalBrainPermission}" }, "every app of the family requests it")
     }
 

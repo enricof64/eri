@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_share_permission_label">Share the ERI Brain profile</string>
+    <string name="profile_share_permission_description">Lets apps signed by the same developer ask ERI Brain for its active profile. ERI Brain asks you first.</string>
+    <string name="local_brain_permission_label">Use the ERI Brain local model</string>
+    <string name="local_brain_permission_description">Lets apps signed by the same developer use the model and the brain cache on this phone when the server cannot be reached.</string>
+</resources>

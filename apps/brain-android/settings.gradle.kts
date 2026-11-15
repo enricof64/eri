@@ -10,7 +10,7 @@
 //   :core:network      HTTP/WS clients, profiles and tokens, brain:// links (KMP)
 //   :core:assist       Assist logic: voice, tools, local tiers, calls       (KMP)
 //   :core:designsystem theme, components, Markdown                          (Android)
-//   :core:onboarding   add a profile (token/QR)                             (Android)
+//   :core:onboarding   add a profile (token/QR)                             (Android + iOS)
 //   :core:push         UnifiedPush registration, push service and «Nega» bases (Android)
 //   :core:sync         sync loop, WorkManager worker/schedule (Note, Task)      (Android)
 //

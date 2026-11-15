@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.ui.work
 
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res as CoreRes
+import io.github.enricof64.eri.core.onboarding.generated.resources.work_project_tab_maps
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -186,17 +188,15 @@ fun ProjectPage(vm: WorkViewModel, ui: WorkUi, space: Space, pid: String, tab: P
 }
 
 @Composable
-private fun projectTabLabel(t: ProjectTab): String = stringResource(
-    when (t) {
-        ProjectTab.PANORAMICA -> R.string.work_ptab_overview
-        ProjectTab.TICKET -> R.string.work_ptab_tickets
-        ProjectTab.CODICE -> R.string.work_ptab_code
-        ProjectTab.FILE -> R.string.work_ptab_files
-        ProjectTab.ARCHITETTURA -> R.string.work_ptab_architecture
-        ProjectTab.MAPPE -> io.github.enricof64.eri.core.onboarding.R.string.work_project_tab_maps
-        ProjectTab.NOTE -> R.string.work_ptab_notes
-        ProjectTab.DOCUMENTI -> R.string.work_ptab_docs
-        ProjectTab.CHAT -> R.string.work_ptab_chat
-        ProjectTab.MEMBRI -> R.string.work_ptab_members
-    },
-)
+private fun projectTabLabel(t: ProjectTab): String = when (t) {
+    ProjectTab.PANORAMICA -> stringResource(R.string.work_ptab_overview)
+    ProjectTab.TICKET -> stringResource(R.string.work_ptab_tickets)
+    ProjectTab.CODICE -> stringResource(R.string.work_ptab_code)
+    ProjectTab.FILE -> stringResource(R.string.work_ptab_files)
+    ProjectTab.ARCHITETTURA -> stringResource(R.string.work_ptab_architecture)
+    ProjectTab.MAPPE -> org.jetbrains.compose.resources.stringResource(CoreRes.string.work_project_tab_maps)
+    ProjectTab.NOTE -> stringResource(R.string.work_ptab_notes)
+    ProjectTab.DOCUMENTI -> stringResource(R.string.work_ptab_docs)
+    ProjectTab.CHAT -> stringResource(R.string.work_ptab_chat)
+    ProjectTab.MEMBRI -> stringResource(R.string.work_ptab_members)
+}

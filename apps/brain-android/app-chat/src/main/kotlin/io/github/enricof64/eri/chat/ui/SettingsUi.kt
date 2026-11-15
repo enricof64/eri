@@ -34,7 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.chatContainer
-import io.github.enricof64.eri.core.onboarding.R as CoreR
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res as CoreRes
+import io.github.enricof64.eri.core.onboarding.generated.resources.pp_account_title
+import io.github.enricof64.eri.core.onboarding.generated.resources.pp_proactive_title
 import io.github.enricof64.eri.chat.settings.ChatSettings
 import io.github.enricof64.eri.chat.settings.ChatSettingsViewModel
 import io.github.enricof64.eri.shared.history.CodeModelList
@@ -81,11 +83,11 @@ fun ChatSettingsPage(
                 io.github.enricof64.eri.ui.prefs.NotifyPrefsCard(app.profiles, app.http, Modifier.padding(vertical = Space.sm))
                 slots.location()
             }
-            "proactive" -> SettingsSubpage(title = stringResource(CoreR.string.pp_proactive_title), onBack = { sub = null }, modifier) {
+            "proactive" -> SettingsSubpage(title = org.jetbrains.compose.resources.stringResource(CoreRes.string.pp_proactive_title), onBack = { sub = null }, modifier) {
                 val app = LocalContext.current.chatContainer
                 io.github.enricof64.eri.ui.prefs.ProactivePrefsCard(app.profiles, app.http)
             }
-            "account_pages" -> SettingsSubpage(title = stringResource(CoreR.string.pp_account_title), onBack = { sub = null }, modifier) {
+            "account_pages" -> SettingsSubpage(title = org.jetbrains.compose.resources.stringResource(CoreRes.string.pp_account_title), onBack = { sub = null }, modifier) {
                 val app = LocalContext.current.chatContainer
                 io.github.enricof64.eri.ui.prefs.AccountPagesCard(app.profiles, app.http)
             }
@@ -131,12 +133,12 @@ private fun SettingsRootPage(
                 onClick = { onSubpage("notify") }
             )
             SettingsRow(
-                title = stringResource(CoreR.string.pp_proactive_title),
+                title = org.jetbrains.compose.resources.stringResource(CoreRes.string.pp_proactive_title),
                 summary = "",
                 onClick = { onSubpage("proactive") }
             )
             SettingsRow(
-                title = stringResource(CoreR.string.pp_account_title),
+                title = org.jetbrains.compose.resources.stringResource(CoreRes.string.pp_account_title),
                 summary = "",
                 onClick = { onSubpage("account_pages") }
             )

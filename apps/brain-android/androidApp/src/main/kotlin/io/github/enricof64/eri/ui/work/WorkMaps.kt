@@ -21,7 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.enricof64.eri.container
-import io.github.enricof64.eri.core.onboarding.R as CoreR
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res as CoreRes
+import io.github.enricof64.eri.core.onboarding.generated.resources.maps_close
 import io.github.enricof64.eri.ui.maps.CodeMapsPane
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -39,7 +40,7 @@ fun ProjectMapsTab(spaceId: String, pid: String) {
             BackHandler { close() }
             Column(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = close) { Icon(Icons.Rounded.Close, stringResource(CoreR.string.maps_close), tint = BrainTheme.colors.t1) }
+                    IconButton(onClick = close) { Icon(Icons.Rounded.Close, org.jetbrains.compose.resources.stringResource(CoreRes.string.maps_close), tint = BrainTheme.colors.t1) }
                     Text(title, style = BrainType.bodySmall, color = BrainTheme.colors.t1)
                 }
                 ArchitectureWebView(page, key = System.identityHashCode(page), modifier = Modifier.fillMaxSize())
