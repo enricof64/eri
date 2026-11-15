@@ -20,6 +20,7 @@ COPY mem0-dashboard/sw.js /usr/share/nginx/html/sw.js
 # root like index.html; without these two lines /chat.html would fall back to
 # index.html (try_files) and the chat would open as the whole dashboard.
 COPY mem0-dashboard/chat.html /usr/share/nginx/html/chat.html
+COPY mem0-dashboard/desktop-login.html /usr/share/nginx/html/desktop-login.html
 COPY mem0-dashboard/chat-manifest.json /usr/share/nginx/html/chat-manifest.json
 COPY mem0-dashboard/css/ /usr/share/nginx/html/css/
 COPY mem0-dashboard/js/ /usr/share/nginx/html/js/

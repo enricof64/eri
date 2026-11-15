@@ -32,7 +32,7 @@ from .app_routes_brain import router as app_brain_router
 from .app_routes_services import router as app_services_router
 from .integrations import router as integrations_router
 from .messaging import router as messaging_router
-from . import approvals, auth_exchange, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
+from . import approvals, auth_exchange, desktop_login, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
 from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
@@ -247,6 +247,7 @@ app.include_router(approvals.conversation_router)  # SPEC §47.2: pending approv
 app.include_router(browser_router)      # SPEC §157: live view of ERI's browser, saved logins
 app.include_router(ops_devices.router)  # phones that may ask for / approve server actions
 app.include_router(pairing.router)      # «Collega l'app»: one-time QR code -> token (audit #21)
+app.include_router(desktop_login.router)  # ERI Desktop: sign in through the system browser (SPEC §208)
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)

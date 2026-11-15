@@ -247,3 +247,10 @@ test('the allowlist stays an allowlist', () => {
     '/assist/v1/app/notifications', '/assist/v1/anything', '/assist/v1/news/../internal/x',
     '/assist/v1/app/spaces/ws_' + U + '/tickets']) assert.ok(!re.test(no), no);
 });
+
+test('SPEC §208: the desktop handoff passes nginx, the claim does not (it goes through the reverse proxy)', () => {
+  const re = allowRegex();
+  assert.ok(re.test('/assist/v1/desktop/handoff'));
+  for (const no of ['/assist/v1/desktop/claim', '/assist/v1/desktop', '/assist/v1/desktop/', '/assist/v1/desktop/handoff/x',
+    '/assist/v1/desktop/handoffx']) assert.ok(!re.test(no), no);
+});

@@ -5573,5 +5573,18 @@
         "generic": "Non è stato possibile caricare i file."
       }
     }
+  },
+  "desktoplogin": {
+    "title": "Accedi a ERI Desktop",
+    "ask": "ERI Desktop su questo computer chiede di usare il tuo accesso. Continua solo se hai appena scelto «Accedi…» nell'app.",
+    "go": "Accedi a ERI Desktop",
+    "retry": "Riprova",
+    "done_title": "Torna all'app",
+    "done": "Puoi chiudere questa scheda.",
+    "bad_title": "Questo link non è valido",
+    "bad": "Ricomincia da ERI Desktop: menu «Accedi…».",
+    "err_session": "La sessione web non è più valida. Ricarica la pagina, accedi e riprova.",
+    "err_network": "Il server non risponde. Controlla la connessione e riprova.",
+    "err_server": "Il server ha rifiutato la richiesta. Riprova tra un minuto."
   }
 }

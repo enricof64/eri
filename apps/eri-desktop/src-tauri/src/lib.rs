@@ -14,6 +14,7 @@
 //! but new windows are routed: the dashboard link focuses the dashboard window,
 //! anything else opens in the system browser.
 
+mod auth;
 mod config;
 
 use config::Config;
@@ -91,6 +92,7 @@ async fn save_config(app: AppHandle, state: tauri::State<'_, State>, server_url:
         let _ = w.hide();
     }
     show(&app, Kind::Chat);
+    auth::auto_sign_in(&app);
     Ok(origin.origin().ascii_serialization())
 }
 
@@ -104,7 +106,7 @@ fn spawn<F: FnOnce() + Send + 'static>(f: F) {
     tauri::async_runtime::spawn(async move { f() });
 }
 
-fn server(app: &AppHandle) -> Option<Url> {
+pub(crate) fn server(app: &AppHandle) -> Option<Url> {
     app.state::<State>().cfg.lock().unwrap().server()
 }
 
@@ -164,6 +166,7 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
     let origin = base.origin();
     let origin_string = origin.ascii_serialization();
     let handle = app.clone();
+    let (nav_app, nav_base) = (app.clone(), base.clone());
     let quick = kind == Kind::Quick;
     let mut b = WebviewWindowBuilder::new(app, kind.label(), WebviewUrl::External(url))
         .title(match kind {
@@ -173,6 +176,11 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
         })
         .inner_size(if quick { 440.0 } else { 1100.0 }, if quick { 640.0 } else { 780.0 })
         .initialization_script(&not_found_guard(&origin_string))
+        // SPEC §208: a lost session shows up as a redirect to the identity provider; always allowed
+        .on_navigation(move |to| {
+            auth::on_navigation(&nav_app, &nav_base, to);
+            true
+        })
         .on_new_window(move |url, _features| {
             // `window.open('/', 'eri-dashboard')` from the chat page, and any
             // other link into the dashboard shell: the dashboard window.
@@ -282,6 +290,9 @@ fn handle_menu(app: &AppHandle, id: &str) {
         "quick" => toggle_quick(&h),
         "dashboard" => show(&h, Kind::Dashboard),
         "setup" => show_setup(&h),
+        "signin" => auth::sign_in(&h),
+        "signout" => auth::sign_out(&h),
+        "reload" => auth::reload(&h),
         _ => {}
     });
 }
@@ -329,13 +340,24 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
             &item("quick", "Quick chat", Some("CmdOrCtrl+3"))?,
         ],
     )?;
+    // SPEC §208: sign in through the system browser (passkeys do not work in this web view)
+    let account = Submenu::with_items(
+        app,
+        "Account",
+        true,
+        &[
+            &item("signin", "Sign in…", Some("CmdOrCtrl+L"))?,
+            &item("reload", "Reload", Some("CmdOrCtrl+R"))?,
+            &item("signout", "Sign out", None)?,
+        ],
+    )?;
     let window = Submenu::with_items(
         app,
         "Window",
         true,
         &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::close_window(app, None)?],
     )?;
-    app.set_menu(Menu::with_items(app, &[&eri, &edit, &go, &window])?)?;
+    app.set_menu(Menu::with_items(app, &[&eri, &edit, &go, &account, &window])?)?;
     Ok(())
 }
 
@@ -348,6 +370,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &item("quick", "Quick chat")?,
             &item("dashboard", "Dashboard")?,
             &PredefinedMenuItem::separator(app)?,
+            &item("signin", "Sign in…")?,
+            &item("signout", "Sign out")?,
             &item("setup", "Server and shortcut…")?,
             &item("quit", "Quit")?,
         ],
@@ -389,6 +413,7 @@ pub fn run() {
             app.on_menu_event(|app, ev| handle_menu(app, ev.id().as_ref()));
             register_shortcut(&handle);
             show(&handle, Kind::Chat);
+            auth::auto_sign_in(&handle);
             Ok(())
         })
         // Closing the chat/dashboard window keeps the app in the tray, ready

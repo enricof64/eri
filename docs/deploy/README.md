@@ -9,6 +9,7 @@ back after a disaster.
 | [`reverse-proxy.md`](reverse-proxy.md) | How to put the dashboard behind a reverse proxy without opening the identity hole. The two-port model and why the port — not a header — decides who you are, then concrete configurations for **Caddy**, **nginx** and **Traefik**. |
 | [`oidc.md`](oidc.md) | How to turn on OIDC login with oauth2-proxy: the container flags and why each one, client setup for **Pocket ID**, **Authentik** and **Keycloak**, how an email becomes a scope, and the traps this project has already paid for. |
 | [`backup-restore.md`](backup-restore.md) | What is stateful, what the shipped scripts protect, what they do **not** protect, how to back up and restore, and how to prove the restore works. |
+| [`desktop-login.md`](desktop-login.md) | ERI Desktop signs in through the system browser (passkeys do not work in an embedded web view): the one route the reverse proxy must send around the login, the Caddy snippet, the rate limit, the threat model. |
 | [`tracker-webhooks.md`](tracker-webhooks.md) | Optional: GitHub webhooks for tracker sync — the one public path, routed around the login proxy (no `--skip-auth-route`), the Cloudflare rule, the self-test. Polling works without it. |
 | [`../operate/`](../operate/README.md) | upgrades, rollback, troubleshooting, configuration reference |
 | [below](#what-is-in-the-compose-files-and-what-is-optional) | which services are optional, which profile or overlay turns each on |

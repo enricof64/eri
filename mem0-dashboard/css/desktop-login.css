@@ -1,0 +1,9 @@
+/* desktop-login.html (SPEC §208): one centred card, the dashboard's tokens. */
+body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 16px; box-sizing: border-box; background: var(--bg); color: var(--t1); font-family: var(--font-ui); }
+.dl-card { width: min(100%, 420px); background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-card); padding: 28px 24px; box-sizing: border-box; }
+.dl-card h1 { font-size: 1.25rem; font-weight: 600; margin: 0 0 10px; }
+.dl-card p { color: var(--t2); line-height: 1.5; margin: 0 0 16px; }
+.dl-card .dl-error { color: var(--rose); }
+.dl-card button { font: inherit; font-weight: 600; padding: 10px 18px; border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); cursor: pointer; }
+.dl-card button:disabled { opacity: .6; cursor: default; }
+.dl-card button:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }

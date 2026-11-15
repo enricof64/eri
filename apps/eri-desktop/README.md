@@ -18,7 +18,7 @@ Needs Rust >= 1.85 (CI pins 1.100.0) and the platform's Tauri prerequisites
 
 ```bash
 cd apps/eri-desktop/src-tauri
-cargo test --locked             # config.rs: address normalisation, config file
+cargo test --locked             # config.rs (address, config file), auth.rs (sign-in: callback, cookies, claim)
 cargo check --locked
 npx @tauri-apps/cli@2.12.4 dev  # or: cargo run
 npx @tauri-apps/cli@2.12.4 build --bundles dmg   # macOS (msi on Windows)
@@ -33,6 +33,15 @@ Open Anyway the first time (or `xattr -dr com.apple.quarantine "ERI Desktop.app"
 
 The server must serve `chat.html` (dashboard image of this repo or later). Both windows use the server's existing login:
 OIDC behind oauth2-proxy on the authenticated port, or the LAN port. See `docs/deploy/oidc.md`.
+
+## Signing in (passkeys)
+
+A passkey login does not work inside the app's web view (SPEC §208): **«Sign in…»** (macOS menu Account, ⌘L; tray item on every OS)
+opens the system browser, where the normal web login runs, and the app receives the session cookies through a one-shot listener on
+`127.0.0.1` and a ticket the server hands out for 90 s (PKCE style: the app proves possession of a secret `verifier`). It also starts
+by itself the first time a server is saved and at launch when the server asks for a login and the web view has no session. «Sign out»
+deletes the session cookies; «Reload» (⌘R) reloads the windows. A lost session (expired, revoked) is noticed: at launch the app asks the login page with the web view's cookies instead of trusting their presence, and while running a server window's redirect to the identity provider starts the sign-in once (at most every 10 minutes; the navigation itself is not blocked). Needs an `https` server and **one reverse-proxy rule**: the claim
+route must go around oauth2-proxy, see `docs/deploy/desktop-login.md` (Caddy snippet, rate limit, threat model). Code: `src-tauri/src/auth.rs`.
 
 ## Security model
 
@@ -63,7 +72,9 @@ modules) and `chat.html` in headless Chromium against stubbed 502 backends (the 
 **Not tested** (no GUI session was available): launching the app, the first-run page, the tray, the global shortcut,
 the quick window's behaviour, microphone prompts on either OS, the Windows build and the CI workflow.
 
-- **OIDC inside the webview: not verified.** The flow is ordinary (cookie session + redirects; the app keeps cookies in
+- **Sign in through the system browser (SPEC §208): the pure parts, the loopback sockets and the claim call are unit-tested on macOS arm64
+  (`cargo test --locked`); the real thing is not** (a passkey login in a browser, the menu and tray items, `set_cookie` on WKWebView/WebView2, the reload).
+- **OIDC inside the webview (the old way, still possible): not verified.** The flow is ordinary (cookie session + redirects; the app keeps cookies in
   the default data store, and the chat/dashboard pages use only same-origin fetch/WebSocket), so it should work with any
   identity provider that logs in through a normal web page. The main risk is a **passkey-only provider**: WebAuthn in a macOS
   `WKWebView` of a third-party app can require the app to be associated with the relying party's domain (Associated

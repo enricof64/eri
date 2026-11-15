@@ -35,7 +35,7 @@ const REFERENCE = 'en';
 
 // Sources scanned for `t('…')`, `data-i18n="…"` and template-literal keys.
 const SCAN_DIRS = [join(DASH, 'js')];
-const SCAN_FILES = [join(DASH, 'index.html'), join(DASH, 'chat.html')];
+const SCAN_FILES = [join(DASH, 'index.html'), join(DASH, 'chat.html'), join(DASH, 'desktop-login.html')];
 
 // Namespaces whose English lives in the backend, not in en.json: the dashboard
 // derives the key from the connector key and passes the API string as fallback

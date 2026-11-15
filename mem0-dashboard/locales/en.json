@@ -5354,5 +5354,18 @@
         "generic": "The files could not be loaded."
       }
     }
+  },
+  "desktoplogin": {
+    "title": "Sign in ERI Desktop",
+    "ask": "ERI Desktop on this computer is asking to use your sign-in. Continue only if you just chose “Sign in…” in the app.",
+    "go": "Sign in ERI Desktop",
+    "retry": "Try again",
+    "done_title": "Back to the app",
+    "done": "You can close this tab.",
+    "bad_title": "This link is not valid",
+    "bad": "Start again from ERI Desktop: menu “Sign in…”.",
+    "err_session": "Your web session is not valid any more. Reload this page, sign in, and try again.",
+    "err_network": "The server could not be reached. Check the connection and try again.",
+    "err_server": "The server refused the request. Try again in a minute."
   }
 }
