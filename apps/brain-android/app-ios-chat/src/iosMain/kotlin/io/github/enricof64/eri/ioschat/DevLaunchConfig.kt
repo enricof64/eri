@@ -1,0 +1,65 @@
+package io.github.enricof64.eri.ioschat
+
+import io.github.enricof64.eri.shared.profile.Profile
+import io.github.enricof64.eri.shared.profile.ProfileStore
+import io.github.enricof64.eri.shared.profile.SecretStorage
+import platform.Foundation.NSLog
+import platform.Foundation.NSUserDefaults
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.Platform
+
+/**
+ * DEBUG SEAM — development only, ignored in release builds. Until the onboarding screen exists the app takes its
+ * server and token from launch arguments, which iOS exposes through NSUserDefaults:
+ *
+ *   xcrun simctl launch <udid> <bundle id> -eriDevServer https://host -eriDevToken <token>
+ *   ... -eriDevFixture YES            scripted fake server (no network): list, streaming, long Markdown
+ *   ... -eriDevOpenChat fx-long       open that chat at start
+ *   ... -eriDevNewChat YES            open an empty new chat at start
+ *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
+ *
+ * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
+ */
+internal class DevLaunchConfig(
+    val server: String?,
+    val token: String?,
+    val fixture: Boolean,
+    val openChat: String?,
+    val autoSend: String?,
+    val newChat: Boolean,
+) {
+    /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
+    suspend fun seed(profiles: ProfileStore) {
+        val url = server ?: return
+        val tok = token ?: return
+        val existing = profiles.state.value.profiles.firstOrNull { it.serverUrl == url }
+        val profile = existing ?: Profile(id = Profile.newId(), name = "Dev", serverUrl = url)
+        profiles.save(profile, tok)
+        profiles.setActive(profile.id)
+    }
+
+    /** Keychain first, memory when the Keychain does not give the token back (logged). */
+    class MemoryFallback(private val inner: SecretStorage) : SecretStorage {
+        private val mem = mutableMapOf<String, String>()
+        override fun get(key: String): String? = inner.get(key) ?: mem[key]?.also { NSLog("DevLaunchConfig: Keychain gave no token, using memory") }
+        override fun put(key: String, value: String) { mem[key] = value; inner.put(key, value) }
+        override fun remove(key: String) { mem.remove(key); inner.remove(key) }
+    }
+
+    companion object {
+        @OptIn(ExperimentalNativeApi::class)
+        fun read(): DevLaunchConfig? {
+            if (!Platform.isDebugBinary) return null
+            val d = NSUserDefaults.standardUserDefaults
+            val cfg = DevLaunchConfig(
+                server = d.stringForKey("eriDevServer")?.takeIf { it.isNotBlank() },
+                token = d.stringForKey("eriDevToken")?.takeIf { it.isNotBlank() },
+                fixture = d.boolForKey("eriDevFixture"),
+                openChat = d.stringForKey("eriDevOpenChat")?.takeIf { it.isNotBlank() },
+                autoSend = d.stringForKey("eriDevAutoSend")?.takeIf { it.isNotBlank() },
+                newChat = d.boolForKey("eriDevNewChat"),
+            )
+            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat }
+        }
+    }
+}

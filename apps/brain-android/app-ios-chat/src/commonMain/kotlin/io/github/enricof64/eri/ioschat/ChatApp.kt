@@ -1,51 +1,70 @@
 package io.github.enricof64.eri.ioschat
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.ui.components.EriOrb
-import io.github.enricof64.eri.ui.components.OrbMode
-import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.chatui.ChatBackend
+import io.github.enricof64.eri.chatui.ChatRoot
+import io.github.enricof64.eri.chatui.ChatVoiceHook
+import io.github.enricof64.eri.chatui.FixtureChatBackend
+import io.github.enricof64.eri.chatui.NoProfileScreen
+import io.github.enricof64.eri.chatui.RepositoryChatBackend
+import io.github.enricof64.eri.chatui.rememberChatController
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
-import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
 
-/** The first iOS screen: ERI's orb in every mode, on the shared design system. The chat comes next. */
+/** What the platform side gives the shared screen. */
+class ChatAppEnv(
+    val repository: BrainRepository,
+    val hello: () -> ClientMessage.Hello,
+    /** The iOS voice path (another module); null = no microphone button. */
+    val voice: ChatVoiceHook? = null,
+    /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
+    val devPrepare: suspend () -> Unit = {},
+    /** DEBUG SEAM: use the scripted [FixtureChatBackend] instead of a server. */
+    val devFixture: Boolean = false,
+    /** DEBUG SEAM: open this chat when the UI starts. */
+    val devOpenChat: String? = null,
+    /** DEBUG SEAM: start a new chat and send this text when the UI starts. */
+    val devAutoSend: String? = null,
+    /** DEBUG SEAM: open an empty new chat when the UI starts. */
+    val devNewChat: Boolean = false,
+)
+
+/** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
 @Composable
-fun ChatApp() {
+fun ChatApp(env: ChatAppEnv) {
     BrainTheme(ThemeMode.SYSTEM) {
-        Surface(modifier = Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
-            var mode by remember { mutableStateOf(OrbMode.IDLE) }
-            Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("ERI", style = BrainType.display, color = BrainTheme.colors.t1)
-                Spacer(Modifier.height(24.dp))
-                EriOrb(size = 240.dp, mode = mode, style = OrbStyle.Hero)
-                Spacer(Modifier.height(32.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (m in listOf(OrbMode.IDLE, OrbMode.LISTENING, OrbMode.THINKING, OrbMode.SPEAKING)) {
-                        FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(m.name.lowercase()) })
-                    }
-                }
+        var ready by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { env.devPrepare(); ready = true }
+        if (!ready) return@BrainTheme
+        val profiles by env.repository.profiles.state.collectAsState()
+        val active = profiles.active
+        val backend: ChatBackend? = remember(active?.id, env.devFixture) {
+            when {
+                env.devFixture -> FixtureChatBackend()
+                active != null -> RepositoryChatBackend(env.repository)
+                else -> null
             }
         }
+        if (backend == null) {
+            NoProfileScreen()
+            return@BrainTheme
+        }
+        val controller = rememberChatController(backend, env.hello, env.voice)
+        LaunchedEffect(controller) {
+            when {
+                env.devAutoSend != null -> { controller.newChat(); controller.send(env.devAutoSend) }
+                env.devOpenChat != null -> controller.open(env.devOpenChat)
+                env.devNewChat -> controller.newChat()
+            }
+        }
+        ChatRoot(controller)
     }
 }

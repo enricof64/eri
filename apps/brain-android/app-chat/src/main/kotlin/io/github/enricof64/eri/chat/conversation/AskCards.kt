@@ -29,7 +29,7 @@ object AskCards {
      * answer, or a message typed instead) it is read-only.
      */
     fun answerable(state: ConversationState, m: UiMessage): Boolean =
-        m.ask != null && m.ask.questions.isNotEmpty() && !m.streaming && !state.busy && state.canSend &&
+        m.ask?.questions?.isNotEmpty() == true && !m.streaming && !state.busy && state.canSend &&
             state.messages.lastOrNull()?.id == m.id
 
     /** Picks [label] on question [q]: replaces the pick (single choice) or toggles it (multi). */

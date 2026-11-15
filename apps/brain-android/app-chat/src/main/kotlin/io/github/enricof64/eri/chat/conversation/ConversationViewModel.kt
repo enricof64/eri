@@ -1253,7 +1253,7 @@ class ConversationViewModel(
         when {
             resumeDetachedTurn() -> Unit
             // the socket looks open but may have died silently while away: ask the server
-            s.busy && s.turnId != null && connection != null -> viewModelScope.launch { checkFinishedTurn(cid, s.turnId) }
+            s.busy && s.turnId != null && connection != null -> viewModelScope.launch { s.turnId?.let { t -> checkFinishedTurn(cid, t) } }
             staleTurn(s) -> viewModelScope.launch { checkRunningTurn(cid) }
             !s.busy && !s.loading && !s.offlineCopy -> viewModelScope.launch { checkRunningTurn(cid) }
         }

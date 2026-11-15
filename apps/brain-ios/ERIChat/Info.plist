@@ -5,5 +5,11 @@
 	<!-- Compose Multiplatform refuses to run on iPhone without this: it lets the UI render above 60 Hz. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Plain http to a server on the local network (LAN, Tailscale name): ServerUrlPolicy still refuses http elsewhere. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

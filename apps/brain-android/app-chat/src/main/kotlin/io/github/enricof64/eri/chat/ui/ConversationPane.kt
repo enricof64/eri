@@ -395,7 +395,7 @@ fun ConversationPane(
         if (panel != null) panel(Modifier.weight(1f).fillMaxHeight()) else Box(Modifier.weight(1f).fillMaxHeight()) {
             when {
                 s.loading && s.messages.isEmpty() && extras == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = c.t2)
-                s.error != null && s.messages.isEmpty() && extras == null -> ErrorBox(s.error, actions.onRetry, Modifier.align(Alignment.Center))
+                s.error != null && s.messages.isEmpty() && extras == null -> ErrorBox(s.error.orEmpty(), actions.onRetry, Modifier.align(Alignment.Center))
                 s.messages.isEmpty() && extras == null -> EmptyChat(model, actions, Modifier.align(Alignment.Center))
             }
             // Only with messages: an empty list on top would swallow the taps of the

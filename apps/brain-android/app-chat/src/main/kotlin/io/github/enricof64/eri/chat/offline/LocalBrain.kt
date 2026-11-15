@@ -41,16 +41,6 @@ interface LocalBrain {
     suspend fun transcribe(pcm: ShortArray, lang: String?): String? = null
 }
 
-/** Where a turn goes. */
-enum class ChatRoute {
-    SERVER,
-    /** The phone's model, with the brain cache. */
-    LOCAL,
-    /** Offline and nothing local to answer with: say how to get it. */
-    LOCAL_NOT_INSTALLED,
-    LOCAL_NO_MODEL,
-}
-
 /**
  * The routing rule of ERI Chat: the server whenever [io.github.enricof64.eri.shared.net.ServerReachability]
  * says it is reachable (the same rule as Second Brain's Assist), else the

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_title">ERI Chat</string>
+    <string name="chat_new">New chat</string>
+    <string name="chat_untitled">New chat</string>
+    <string name="chat_empty_title">No chats yet</string>
+    <string name="chat_empty_body">Start a conversation with ERI.</string>
+    <string name="chat_greeting">How can I help?</string>
+    <string name="chat_composer_hint">Message ERI</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_stop">Stop</string>
+    <string name="chat_voice">Voice mode</string>
+    <string name="chat_back">Back</string>
+    <string name="chat_retry">Retry</string>
+    <string name="chat_loading">Loading</string>
+    <string name="chat_offline_title">No connection</string>
+    <string name="chat_offline_body">The ERI server cannot be reached. Check your network and try again.</string>
+    <string name="chat_error_title">Something went wrong</string>
+    <string name="chat_error_auth">The server did not accept the access token.</string>
+    <string name="chat_error_generic">The request failed.</string>
+    <string name="chat_thinking">ERI is thinking…</string>
+    <string name="chat_working">ERI is working…</string>
+    <string name="chat_writing">ERI is writing…</string>
+    <string name="chat_reattaching">ERI is still answering…</string>
+    <string name="chat_connection_lost">Connection lost. The answer may still be arriving.</string>
+    <string name="chat_reconnect_failed">Could not reconnect to the answer.</string>
+    <string name="chat_read_only">This conversation is read-only.</string>
+    <string name="chat_copy_code">Copy</string>
+    <string name="chat_copied">Copied</string>
+    <string name="chat_code">Code</string>
+    <string name="chat_no_profile_title">Not signed in</string>
+    <string name="chat_no_profile_body">Add your server and access token to start chatting.</string>
+</resources>

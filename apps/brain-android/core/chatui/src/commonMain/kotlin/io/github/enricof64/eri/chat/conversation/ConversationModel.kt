@@ -27,6 +27,9 @@ import io.github.enricof64.eri.shared.model.PaidTurn
 import io.github.enricof64.eri.shared.model.ServerMessage
 import io.github.enricof64.eri.shared.model.ToolTiming
 
+/** This device's clock, in ms (the shared code has no `System`). */
+internal fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
 enum class Role { USER, ASSISTANT }
 
 /** A message as the screen shows it: from the archive, or still being written. */
@@ -288,7 +291,7 @@ object ConversationReducer {
         editOf: String? = null,
         deepResearch: Boolean = false,
         reasoning: Boolean = false,
-        nowMs: Long = System.currentTimeMillis(),
+        nowMs: Long = nowMs(),
     ): ConversationState {
         val base = if (editOf != null) {
             val i = state.messages.indexOfFirst { it.id == editOf }
@@ -400,7 +403,7 @@ object ConversationReducer {
      * was opened from scratch (deep link, app restarted).
      */
     fun attached(state: ConversationState, st: TurnStatus, stillReconnecting: Boolean = false,
-                 nowMs: Long = System.currentTimeMillis()): ConversationState {
+                 nowMs: Long = nowMs()): ConversationState {
         val turn = st.turnId ?: return state
         var messages = state.messages
         // our own turn under another id (should not happen): adopt the server's

@@ -1,0 +1,41 @@
+// :core:chatui — the ERI Chat conversation experience shared by Android and iOS (SPEC §212):
+// the chat list, the conversation with streamed Markdown answers, the composer, the orb in the header,
+// error and offline states. Compose Multiplatform; the conversation logic (ConversationReducer, UiMessage,
+// StepTimeline) lives here too and :app-chat uses it unchanged (same package names).
+// Not in here: voice (a hook, ChatVoiceHook), ERI Code, settings, Android Auto, the assist overlay.
+plugins {
+    alias(libs.plugins.brain.kmp.library)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+kotlin {
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:network"))
+            api(project(":core:designsystem"))
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.material3)
+            implementation(compose.ui)
+            implementation(compose.components.resources)
+            implementation(libs.cmp.icons.extended)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
+    }
+}
+
+compose.resources {
+    packageOfResClass = "io.github.enricof64.eri.chatui.resources"
+    generateResClass = always
+}
+
+android {
+    namespace = "io.github.enricof64.eri.core.chatui"
+}

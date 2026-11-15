@@ -1,0 +1,303 @@
+package io.github.enricof64.eri.chatui
+
+import io.github.enricof64.eri.chat.conversation.ConversationReducer
+import io.github.enricof64.eri.chat.conversation.ConversationState
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.shared.model.ServerMessage
+import io.github.enricof64.eri.shared.net.AssistFrame
+import io.github.enricof64.eri.shared.net.AssistTransport
+import io.github.enricof64.eri.shared.net.BrainApiException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+
+/** The chat list: loading, loaded, or why not (and whether the server was simply unreachable). */
+data class ChatListState(
+    val items: List<HistoryConversation> = emptyList(),
+    val loading: Boolean = false,
+    /** The list was loaded at least once (an empty list is then «no chats yet», not «not loaded»). */
+    val loaded: Boolean = false,
+    val error: String? = null,
+    /** [error] is a network failure: the screen says «offline», not just «error». */
+    val offline: Boolean = false,
+)
+
+/** Everything the chat screens draw. */
+data class ChatScreenState(
+    val list: ChatListState = ChatListState(),
+    val conversation: ConversationState = ConversationState(),
+    /** The conversation screen is on top of the list. */
+    val open: Boolean = false,
+    /** Set when the open conversation could not be loaded (network or server). */
+    val openOffline: Boolean = false,
+    /** A message the server never got comes back here, into the composer, so it is not lost. */
+    val handBack: String? = null,
+)
+
+/**
+ * The state machine of ERI Chat on any platform: drives the shared [ConversationReducer] from the Assist WebSocket
+ * and a [ChatBackend]. A plain class with its own [scope] (the UI passes its main-thread scope); no view-model library,
+ * so it runs the same on Android and iOS. Behaviour follows Android's `ConversationViewModel` where they overlap:
+ * `client = "chat"` on every connection, a turn is attached again after the socket closed mid-answer (SPEC §16.8),
+ * a message the server refused goes back to the composer.
+ */
+class ChatController(
+    private val backend: ChatBackend,
+    private val scope: CoroutineScope,
+    private val hello: () -> ClientMessage.Hello,
+    private val describe: (Throwable) -> String,
+    private val connectionLost: String,
+    private val reconnectFailed: String = connectionLost,
+    /** Another module's voice path; null = no microphone button. */
+    val voice: ChatVoiceHook? = null,
+    @OptIn(ExperimentalUuidApi::class)
+    private val newTurnId: () -> String = { Uuid.random().toString() },
+) {
+    private val _state = MutableStateFlow(ChatScreenState())
+    val state: StateFlow<ChatScreenState> = _state.asStateFlow()
+
+    private val connectLock = Mutex()
+    private var connection: AssistTransport? = null
+    private var reader: Job? = null
+    private var reattach: Job? = null
+    private var listJob: Job? = null
+    private var openJob: Job? = null
+    /** The text of the turn in flight, handed back if the server refuses it. */
+    private var sentText: String? = null
+
+    // ── list ────────────────────────────────────────────────────────────────
+
+    fun refreshList() {
+        listJob?.cancel()
+        _state.update { it.copy(list = it.list.copy(loading = true, error = null, offline = false)) }
+        listJob = scope.launch {
+            try {
+                val items = backend.conversations()
+                _state.update { it.copy(list = ChatListState(items = items, loaded = true)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(list = it.list.copy(loading = false, error = describe(e), offline = isNetwork(e))) }
+            }
+        }
+    }
+
+    // ── conversation ────────────────────────────────────────────────────────
+
+    /** A new, empty chat: nothing is created on the server until the first message. */
+    fun newChat() {
+        openJob?.cancel()
+        _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(), handBack = null) }
+    }
+
+    fun open(id: String) {
+        openJob?.cancel()
+        _state.update { it.copy(open = true, openOffline = false, handBack = null, conversation = ConversationState(loading = true)) }
+        openJob = scope.launch { load(id) }
+    }
+
+    /** Loads [id] again (the error screen's «Retry»). */
+    fun reload() {
+        val id = _state.value.conversation.conversation?.id ?: return
+        openJob?.cancel()
+        _state.update { it.copy(openOffline = false, conversation = it.conversation.copy(loading = true, error = null)) }
+        openJob = scope.launch { load(id) }
+    }
+
+    private suspend fun load(id: String) {
+        try {
+            val page = backend.page(id)
+            _state.update { it.copy(conversation = ConversationReducer.loaded(ConversationState(), page)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(openOffline = isNetwork(e), conversation = it.conversation.copy(loading = false, error = describe(e))) }
+        }
+    }
+
+    /** Back to the list; a turn in flight goes on on the server and is attached again when the chat is reopened. */
+    fun back() {
+        openJob?.cancel()
+        reattach?.cancel()
+        _state.update { it.copy(open = false, handBack = null) }
+        refreshList()
+    }
+
+    /** The composer took the handed-back text. */
+    fun handBackConsumed() = _state.update { it.copy(handBack = null) }
+
+    fun send(text: String): Boolean {
+        val clean = text.trim()
+        val s = _state.value.conversation
+        if (clean.isEmpty() || ConversationReducer.running(s) || !s.canSend || s.loading) return false
+        val turnId = newTurnId()
+        sentText = clean
+        _state.update { it.copy(conversation = ConversationReducer.userTurn(it.conversation, turnId, clean), handBack = null) }
+        scope.launch {
+            try {
+                val cid = ensureConversation()
+                connected().send(ClientMessage.Text(turnId = turnId, text = clean, conversationId = cid))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                dropConnection()
+                _state.update { it.copy(conversation = ConversationReducer.fail(it.conversation, turnId, describe(e)), handBack = clean) }
+            }
+        }
+        return true
+    }
+
+    /** «Stop»: asks the server to cancel the turn in flight. */
+    fun stop() {
+        val turn = _state.value.conversation.turnId ?: return
+        scope.launch { runCatching { connection?.send(ClientMessage.Cancel(turn)) } }
+    }
+
+    /** «Retry» on a bubble whose connection was lost: the turn is shown as running and attached again. */
+    fun retry() {
+        _state.update { it.copy(conversation = ConversationReducer.retrying(it.conversation)) }
+        scheduleReattach()
+    }
+
+    /** The app came back to the foreground (or the network did): re-attach a turn left running. */
+    fun resume() {
+        val s = _state.value.conversation
+        if (s.lostTurnId != null) retry()
+        else if (s.busy && s.turnId != null && connection == null) {
+            _state.update { it.copy(conversation = ConversationReducer.detached(it.conversation)) }
+            scheduleReattach()
+        }
+    }
+
+    fun close() {
+        reader?.cancel(); reattach?.cancel(); listJob?.cancel(); openJob?.cancel()
+        val c = connection
+        connection = null
+        if (c != null) scope.launch { runCatching { c.close() } }
+    }
+
+    // ── socket ──────────────────────────────────────────────────────────────
+
+    private suspend fun ensureConversation(): String {
+        _state.value.conversation.conversation?.let { return it.id }
+        val created = backend.create()
+        _state.update { it.copy(conversation = it.conversation.copy(conversation = created)) }
+        return created.id
+    }
+
+    private suspend fun connected(): AssistTransport = connectLock.withLock {
+        connection?.let { return it }
+        // client = "chat" on EVERY connection, or the server files the turns under the daily assistant conversation.
+        val conn = backend.connect(hello().copy(client = CHAT_CLIENT))
+        connection = conn
+        reader = scope.launch {
+            try {
+                conn.incoming.collect { frame -> if (frame is AssistFrame.Message) onServer(frame.message) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // a closed or broken socket is handled below like a normal close
+            } finally {
+                if (connection === conn) connection = null
+                val s = _state.value.conversation
+                if (s.busy && s.turnId != null && s.conversation != null) {
+                    // the server keeps answering without us (SPEC §16.8): not an error, attach again
+                    _state.update { it.copy(conversation = ConversationReducer.detached(it.conversation)) }
+                    scheduleReattach()
+                } else {
+                    _state.update { it.copy(conversation = ConversationReducer.disconnected(it.conversation, connectionLost)) }
+                }
+            }
+        }
+        conn
+    }
+
+    private fun dropConnection() {
+        reader?.cancel()
+        val c = connection
+        connection = null
+        if (c != null) scope.launch { runCatching { c.close() } }
+    }
+
+    internal suspend fun onServer(m: ServerMessage) {
+        if (m is ServerMessage.TurnState) {
+            onTurnState(m)
+            return
+        }
+        val before = _state.value.conversation
+        _state.update { it.copy(conversation = ConversationReducer.onServer(it.conversation, m)) }
+        if (m is ServerMessage.Error && before.busy && (m.turnId == null || m.turnId == before.turnId)) {
+            sentText?.let { t -> _state.update { it.copy(handBack = t) } }
+        }
+        if (m is ServerMessage.Done && m.turnId == before.turnId) {
+            sentText = null
+            val cid = m.conversationId ?: _state.value.conversation.conversation?.id ?: return
+            // the stored version replaces the live one (ids, sources, the title of a new chat)
+            runCatching { backend.page(cid) }.getOrNull()?.let { page ->
+                if (_state.value.conversation.conversation?.id == cid && !_state.value.conversation.busy) {
+                    _state.update { it.copy(conversation = ConversationReducer.loadedKeepingLive(it.conversation, page)) }
+                }
+            }
+        }
+    }
+
+    /** The answer to `attach`: still running → keep streaming it; finished → the stored answer. */
+    private suspend fun onTurnState(m: ServerMessage.TurnState) {
+        val st = m.toStatus()
+        val cid = st.conversationId ?: _state.value.conversation.conversation?.id ?: return
+        if (_state.value.conversation.conversation?.id != cid) return
+        if (st.streaming) {
+            _state.update { it.copy(conversation = ConversationReducer.attached(it.conversation, st)) }
+        } else {
+            runCatching { backend.page(cid) }.getOrNull()?.let { page ->
+                _state.update { it.copy(conversation = ConversationReducer.loaded(it.conversation, page).copy(busy = false, turnId = null, reattaching = false)) }
+            }
+        }
+    }
+
+    private fun scheduleReattach() {
+        val cid = _state.value.conversation.conversation?.id ?: return
+        reattach?.cancel()
+        reattach = scope.launch {
+            repeat(REATTACH_TRIES) { attempt ->
+                if (attempt > 0) delay(REATTACH_BACKOFF_MS * (1L shl (attempt - 1)))
+                val s = _state.value.conversation
+                if (!s.reattaching || s.conversation?.id != cid) return@launch
+                val ok = try {
+                    connected().send(ClientMessage.Attach(cid))
+                    true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    dropConnection()
+                    false
+                }
+                if (ok) return@launch
+            }
+            _state.update { s ->
+                if (s.conversation.reattaching && s.conversation.conversation?.id == cid)
+                    s.copy(conversation = ConversationReducer.connectionLost(s.conversation, reconnectFailed))
+                else s
+            }
+        }
+    }
+
+    private fun isNetwork(e: Throwable): Boolean = if (e is BrainApiException) e.isNetwork else true
+
+    companion object {
+        const val CHAT_CLIENT = "chat"
+        private const val REATTACH_TRIES = 3
+        private const val REATTACH_BACKOFF_MS = 1_000L
+    }
+}

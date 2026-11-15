@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_title">ERI Chat</string>
+    <string name="chat_new">Nuova chat</string>
+    <string name="chat_untitled">Nuova chat</string>
+    <string name="chat_empty_title">Ancora nessuna chat</string>
+    <string name="chat_empty_body">Inizia una conversazione con ERI.</string>
+    <string name="chat_greeting">Come posso aiutarti?</string>
+    <string name="chat_composer_hint">Scrivi a ERI</string>
+    <string name="chat_send">Invia</string>
+    <string name="chat_stop">Interrompi</string>
+    <string name="chat_voice">Modalità voce</string>
+    <string name="chat_back">Indietro</string>
+    <string name="chat_retry">Riprova</string>
+    <string name="chat_loading">Caricamento</string>
+    <string name="chat_offline_title">Nessuna connessione</string>
+    <string name="chat_offline_body">Il server di ERI non è raggiungibile. Controlla la rete e riprova.</string>
+    <string name="chat_error_title">Qualcosa è andato storto</string>
+    <string name="chat_error_auth">Il server non ha accettato il token di accesso.</string>
+    <string name="chat_error_generic">La richiesta non è riuscita.</string>
+    <string name="chat_thinking">ERI sta pensando…</string>
+    <string name="chat_working">ERI sta lavorando…</string>
+    <string name="chat_writing">ERI sta scrivendo…</string>
+    <string name="chat_reattaching">ERI sta ancora rispondendo…</string>
+    <string name="chat_connection_lost">Connessione persa. La risposta potrebbe essere ancora in arrivo.</string>
+    <string name="chat_reconnect_failed">Non sono riuscito a ricollegarmi alla risposta.</string>
+    <string name="chat_read_only">Questa conversazione è di sola lettura.</string>
+    <string name="chat_copy_code">Copia</string>
+    <string name="chat_copied">Copiato</string>
+    <string name="chat_code">Codice</string>
+    <string name="chat_no_profile_title">Accesso non effettuato</string>
+    <string name="chat_no_profile_body">Aggiungi il tuo server e il token di accesso per iniziare a chattare.</string>
+</resources>

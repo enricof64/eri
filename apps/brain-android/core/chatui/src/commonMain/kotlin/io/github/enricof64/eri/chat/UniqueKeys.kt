@@ -1,6 +1,6 @@
 package io.github.enricof64.eri.chat
 
-import android.util.Log
+import kotlin.concurrent.Volatile
 
 /**
  * The one place a list becomes the rows of a LazyColumn/LazyRow/LazyGrid.
@@ -13,13 +13,9 @@ import android.util.Log
  * logged (non-fatal) with [where] — the list that produced it.
  */
 object UniqueKeys {
-    private const val TAG = "UniqueKeys"
-
-    /** Logs a dropped duplicate; overridable in tests (there is no Log on the JVM). */
+    /** Logs a dropped duplicate; overridable in tests. */
     @Volatile
-    var report: (where: String, key: Any) -> Unit = { where, key ->
-        runCatching { Log.w(TAG, "duplicate lazy-list key dropped in $where: $key") }
-    }
+    var report: (where: String, key: Any) -> Unit = ::logDuplicateKey
 
     /**
      * [items] with each [key] once, in order; a repeated key keeps its LAST
@@ -39,3 +35,6 @@ object UniqueKeys {
     }
 }
 
+
+/** The platform log of a dropped duplicate: Android `Log.w`, iOS NSLog. */
+internal expect fun logDuplicateKey(where: String, key: Any)

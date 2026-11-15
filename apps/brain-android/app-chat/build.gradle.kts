@@ -73,6 +73,8 @@ android {
 dependencies {
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
+    // the conversation logic (ConversationReducer, UiMessage, StepTimeline) shared with iOS (SPEC §212)
+    implementation(project(":core:chatui"))
     implementation(project(":core:network"))
     // voice: dictation and the in-chat voice mode reuse the Assist's audio and session
     implementation(project(":core:assist"))

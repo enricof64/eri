@@ -242,9 +242,9 @@ private fun CompactionDivider(r: TimelineRow.Compaction) {
             "compact.aborted" -> stringResource(R.string.compact_err_aborted)
             else -> r.error?.takeIf { it.isNotBlank() } ?: r.errorCode.orEmpty()
         })
-        else -> if (r.before != null && r.after != null) stringResource(R.string.steps_compaction_ok,
-            io.github.enricof64.eri.ui.components.ContextRingMath.tokens(r.before), io.github.enricof64.eri.ui.components.ContextRingMath.tokens(r.after))
-            else stringResource(R.string.steps_compaction_ok_plain)
+        else -> r.before?.let { b -> r.after?.let { a -> stringResource(R.string.steps_compaction_ok,
+            io.github.enricof64.eri.ui.components.ContextRingMath.tokens(b), io.github.enricof64.eri.ui.components.ContextRingMath.tokens(a)) } }
+            ?: stringResource(R.string.steps_compaction_ok_plain)
     }
     val color = if (r.status == "error") BrainTheme.colors.rose else muted
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(vertical = 6.dp)) {
