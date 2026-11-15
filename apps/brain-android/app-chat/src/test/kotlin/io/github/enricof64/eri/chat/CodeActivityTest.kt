@@ -84,4 +84,23 @@ class CodeActivityTest {
         assertEquals(0xFF000000.toInt(), QueriPixels.color(9, 6))
         assertNull(QueriPixels.color(0, 0))
     }
+
+    // SPEC §195: a ten-minute reasoning shows what it is working on, not just «thinking».
+    @Test fun theHeadlinesOfALongReasoningAreKeptTheNewestFour() {
+        val s = CodeReducer.applyAll(CodeLive(), listOf(
+            ev("""{"seq":1,"type":"activity","phase":"thinking","elapsed_ms":9000,
+                "llm":{"model":"eri-high","think_tokens":4200,"tps":21.0,
+                       "lines":["The user wants a retry","Read sync/client.py first","","The bug is in the loop","Add a helper","Run the suite"]}}"""),
+        ))
+        val l = s.activity!!.llm!!
+        assertEquals(listOf("Read sync/client.py first", "The bug is in the loop", "Add a helper", "Run the suite"), l.lines)
+        assertEquals(4200, l.thinkTokens)
+    }
+
+    @Test fun noHeadlinesIsAnEmptyList() {
+        val s = CodeReducer.applyAll(CodeLive(), listOf(
+            ev("""{"seq":1,"type":"activity","phase":"thinking","elapsed_ms":1000,"llm":{"think_tokens":10}}"""),
+        ))
+        assertTrue(s.activity!!.llm!!.lines.isEmpty())
+    }
 }

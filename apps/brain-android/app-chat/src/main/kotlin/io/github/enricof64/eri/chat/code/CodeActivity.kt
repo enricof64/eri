@@ -93,6 +93,8 @@ data class CodeLlm(
     val errorStatus: Int? = null,
     val calls: Int? = null,
     val last: CodeLlmCall? = null,
+    /** SPEC §195: what a long reasoning is working on — the newest few one-line headlines. */
+    val lines: List<String> = emptyList(),
 ) {
     companion object {
         fun parse(o: JsonObject): CodeLlm {
@@ -108,6 +110,8 @@ data class CodeLlm(
                 slotsBusy = sl?.int("busy"), slotsTotal = sl?.int("total"),
                 interactive = o.int("interactive"), loading = o.str("loading"),
                 errorStatus = err?.int("status"), calls = o.int("calls"),
+                lines = (o["lines"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+                    .orEmpty().takeLast(4),
                 last = (o["last"] as? JsonObject)?.let { l ->
                     CodeLlmCall(l.long("prompt"), l.long("cached"), l.long("completion"), l.long("ttft_ms"),
                         l.long("gen_ms"), l.double("tps"), l.long("total_ms"), l.long("wait_ms"))

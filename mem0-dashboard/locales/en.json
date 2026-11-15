@@ -3407,7 +3407,8 @@
           "turns_one": "{n} chat turn in progress",
           "turns_other": "{n} chat turns in progress",
           "calls_one": "{n} call",
-          "calls_other": "{n} calls"
+          "calls_other": "{n} calls",
+          "steps": "What it is working on"
         },
         "chat": {
           "name": "ERI Code",

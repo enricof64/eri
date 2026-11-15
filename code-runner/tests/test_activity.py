@@ -39,9 +39,11 @@ def test_stream_meter_counts_without_keeping_text():
     for i in range(0, len(raw), 7):            # chunks split anywhere, mid-line included
         out += m.feed(raw[i:i + 7])
     kinds = [k for k, _ in out]
-    assert kinds == ["thinking", "generating", "generating", "usage"]
+    # SPEC §195: the reasoning delta also goes out as a `thought` (for the headlines); the answer never does
+    assert kinds == ["thinking", "thought", "generating", "generating", "usage"]
+    assert dict(out)["thought"] == "hmm"
     assert out[-1][1]["completion_tokens"] == 3
-    assert "Ciao" not in repr(m.__dict__)
+    assert "Ciao" not in repr(m.__dict__) and "hmm" not in repr(m.__dict__)      # the meter keeps no text
     assert m.feed(b'data: {"error": {"code": "rate_limit"}}\n') == [("error", "rate_limit")]
     assert m.feed(b"not sse\n: ping\n") == []
 

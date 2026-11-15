@@ -15,7 +15,10 @@ a call waits for its first token and at most once a second:
     busy = the model is serving someone else (a chat, a cron job, another
     session); a slot whose read prompt grows, of about our size = our
     prefill, with its progress and rate.
-Nothing here carries prompt text or answers: counts and timings only.
+Nothing here carries prompt text or answers: counts and timings only — with ONE bounded exception (SPEC §195):
+while the model reasons, a few one-line headlines of what it is working on (`lines`, see headlines.py: at most six,
+140 characters each, in memory, replaced at every call, never stored or logged) so a ten-minute reasoning shows
+progress instead of just «thinking». The reasoning text itself is not kept.
 """
 from __future__ import annotations
 
@@ -23,6 +26,8 @@ import asyncio
 import json
 import time
 from typing import Any, Dict, List, Optional, Tuple
+
+from .headlines import Headlines
 
 # phases of one LLM call (the runner adds its own: queued, tool, approval…)
 WAITING_TURN = "waiting_turn"       # chat/voice turns go first (§25.8)
@@ -55,6 +60,7 @@ class Tracker:
         self._t0 = self._phase_t0 = self._first = 0.0
         self._wait_s = 0.0
         self._chars = 0
+        self._hl = Headlines()
         # characters of the request per prompt token, learned from the last call's
         # `usage` (same session = same tokenizer and kind of content)
         self.chars_per_token = DEFAULT_CHARS_PER_TOKEN
@@ -89,6 +95,7 @@ class Tracker:
         self._t0 = time.monotonic()
         self._first = 0.0
         self._wait_s = 0.0
+        self._hl = Headlines()            # headlines belong to ONE call (SPEC §195)
         last = self.st.get("last")
         self.st = {"phase": None, "model": model, "prompt_est": prompt_est, "tokens": 0,
                    "think_tokens": 0, "upstream": None}
@@ -147,6 +154,12 @@ class Tracker:
             await self._bump(True)
 
     # ── reading ─────────────────────────────────────────────────────────────
+    async def thought(self, text: str) -> None:
+        """A piece of the reasoning passed by: keep only the headlines that come out of it (SPEC §195)."""
+        if self._hl.feed(text):
+            self.st["lines"] = self._hl.as_list()
+            await self._bump(False)
+
     def snapshot(self) -> Dict[str, Any]:
         out = {k: v for k, v in self.st.items() if v is not None and k != "prompt_est"}
         out["v"] = self.v
@@ -222,8 +235,11 @@ class StreamMeter:
             d = ch.get("delta") if isinstance(ch, dict) else None
             if not isinstance(d, dict):
                 continue
-            if d.get("reasoning_content") or d.get("reasoning"):
+            thought = d.get("reasoning_content") or d.get("reasoning")
+            if thought:
                 out.append((THINKING, 1))
+                if isinstance(thought, str):
+                    out.append(("thought", thought))
             if d.get("content") or d.get("tool_calls"):
                 out.append((GENERATING, 1))
         if isinstance(obj.get("usage"), dict):

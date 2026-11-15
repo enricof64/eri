@@ -72,3 +72,11 @@ test('internet after a private read in the banner (SPEC §138)', () => {
   live = C.reduce(live, { type: 'approval_pending', request_id: 'r', reason: 'x', net_session: true });
   assert.equal(live.pending[0].net_session, true);
 });
+
+test('activityView carries the headlines of a long reasoning, the newest four (SPEC §195)', () => {
+  const a = { phase: 'thinking', since: 1, llm: { tps: 20, think_tokens: 4000, lines: ['One line here', 'Two', '', 'Three', 'Four', 'Five', 7] } };
+  const v = C.activityView(a, 5000);
+  assert.deepEqual(v.lines, ['Two', 'Three', 'Four', 'Five']);
+  assert.deepEqual(C.activityView({ phase: 'thinking', since: 1, llm: {} }, 5000).lines, []);
+  assert.deepEqual(C.activityView({ phase: 'queued', since: 1 }, 5000).lines, []);
+});

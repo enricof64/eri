@@ -223,6 +223,16 @@ fun CodeActivityBar(a: CodeActivity, usage: CodeUsage?, modifier: Modifier = Mod
                 Modifier.size(18.dp), tint = c.t3)
             onFold?.let { FoldButton(it) }
         }
+        // SPEC §195: what a long reasoning is working on, as it goes (the newest line in full colour)
+        val steps = a.llm?.lines.orEmpty()
+        if (steps.isNotEmpty() && a.phase in setOf(CodeActivity.THINKING, CodeActivity.GENERATING)) {
+            Column(Modifier.fillMaxWidth().padding(start = Space.lg + 30.dp + Space.md, end = Space.lg, bottom = Space.sm)) {
+                steps.forEachIndexed { i, line ->
+                    Text("› $line", style = CodeMonoSmall, color = if (i == steps.lastIndex) c.t1 else c.t2,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
         if (open) ActivityDetails(a, usage)
     }
 }
@@ -357,7 +367,9 @@ fun CodeLiveSlimLine(a: CodeActivity?, command: String?, onOpen: () -> Unit, mod
         }
     }
     val live = a?.let { act ->
-        val numbers = phaseNumbers(act, now).takeIf { act.phase !in setOf(CodeActivity.TOOL, CodeActivity.WAITING_APPROVAL) }
+        // while it reasons, the slim line says WHAT (the newest headline) instead of the token counters
+        val numbers = (act.llm?.lines?.lastOrNull()?.takeIf { act.phase == CodeActivity.THINKING }?.let { "› $it" }
+            ?: phaseNumbers(act, now)).takeIf { act.phase !in setOf(CodeActivity.TOOL, CodeActivity.WAITING_APPROVAL) }
         listOfNotNull(phaseTitle(act) + " " + ActivityFmt.duration(act.elapsedAt(now)), numbers?.takeIf { it.isNotBlank() })
             .joinToString(" · ")
     }

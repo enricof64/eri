@@ -796,6 +796,10 @@ button.chat-title:hover { color: var(--accent); }
 .code-live-title { color: var(--text-strong); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-live-time { color: var(--text-dim); font-size: var(--f-xs); }
 .code-live-nums { grid-column: 1 / -1; color: var(--text-muted); font-size: var(--f-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-live-steps { margin: 0; padding: 0 4px 6px 40px; list-style: none; font-size: var(--f-xs); display: flex; flex-direction: column; gap: 2px; color: var(--text-2, inherit); }
+.code-live-steps li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.code-live-steps li::before { content: '\203A\00a0'; opacity: .6; }
+.code-live-steps li:last-child { color: var(--text-1, inherit); }
 .code-live-details { padding: 0 4px 8px 40px; font-size: var(--f-xs); display: flex; flex-direction: column; gap: 2px; }
 .code-live-details div { display: flex; gap: 8px; }
 .code-live-details .code-banner-k { width: 10ch; }

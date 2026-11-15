@@ -1499,12 +1499,22 @@ function renderLive() {
     // built once: the orb's canvas keeps animating while the texts change
     el.innerHTML = `<button type="button" class="code-live-row" data-code-act="live" aria-expanded="false">${orb(24, { nohalo: true, core: 0.62 })}`
       + '<span class="code-live-main"><span class="code-live-title" role="status" aria-live="polite"></span><span class="code-live-time code-mono"></span>'
-      + '<span class="code-live-nums code-mono"></span></span></button><div class="code-live-details code-mono" hidden></div>';
+      + '<span class="code-live-nums code-mono"></span></span></button>'
+      + `<ul class="code-live-steps code-mono" aria-label="${escHtml(t('tab.chat.code.activity.steps'))}" hidden></ul>`
+      + '<div class="code-live-details code-mono" hidden></div>';
   }
   el.querySelector('eri-orb').setAttribute('mode', v.orb);
   el.querySelector('.code-live-title').textContent = actText(v.title);
   el.querySelector('.code-live-time').textContent = v.elapsed;
   el.querySelector('.code-live-nums').textContent = v.numbers.map(actText).join(' · ');
+  // SPEC §195: what a long reasoning is working on, as it goes (redrawn only when the lines change)
+  const steps = el.querySelector('.code-live-steps');
+  const key = v.lines.join('\n');
+  if (steps.dataset.key !== key) {
+    steps.dataset.key = key;
+    steps.innerHTML = v.lines.map(x => `<li>${escHtml(x)}</li>`).join('');
+  }
+  steps.hidden = !v.lines.length;
   const det = el.querySelector('.code-live-details');
   el.querySelector('.code-live-row').setAttribute('aria-expanded', String(!!o.liveOpen));
   det.hidden = !o.liveOpen;

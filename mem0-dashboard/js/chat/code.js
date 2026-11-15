@@ -923,7 +923,9 @@ export function activityView(a, nowMs) {
       break;
     default: title = { key: 'requesting', params: {} };
   }
-  return { orb: activityOrb(a), title, elapsed: fmtElapsed(elapsed), numbers: nums.filter(Boolean) };
+  // SPEC §195: the headlines of a long reasoning (what the model is working on), the newest few
+  const lines = Array.isArray(l.lines) ? l.lines.filter(x => typeof x === 'string' && x.trim()).slice(-4) : [];
+  return { orb: activityOrb(a), title, elapsed: fmtElapsed(elapsed), numbers: nums.filter(Boolean), lines };
 }
 
 /**

@@ -440,7 +440,8 @@ ACTIVE_STATES = ("queued", "running", "waiting_approval", "starting")
 # refreshes their `llm` detail (a compaction IS a model call: its tokens show)
 STICKY_PHASES = ("queued", "starting", "tool", "waiting_approval", "compacting")
 LLM_KEYS = ("model", "upstream", "tokens", "think_tokens", "tps", "ttft_ms", "prefill", "slots",
-            "interactive", "loading", "usage", "last", "error", "calls", "call_ms")
+            "interactive", "loading", "usage", "last", "error", "calls", "call_ms",
+            "lines")      # SPEC §195: the headlines of a long reasoning
 
 
 def activity_public(a: Dict[str, Any]) -> Optional[Dict[str, Any]]:

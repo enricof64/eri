@@ -416,6 +416,8 @@ async def proxy(path: str, request: Request):
                     if kind in (act.THINKING, act.GENERATING):
                         stop_probe()
                         await tr.token(kind, val)
+                    elif kind == "thought":
+                        await tr.thought(val)
                     elif kind == "usage":
                         tr.usage(val)
                     elif kind == "error":
