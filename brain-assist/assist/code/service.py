@@ -325,7 +325,10 @@ _COLUMNS = {"summary": "TEXT", "paid": "INTEGER NOT NULL DEFAULT 0", "paid_recor
             "pr_status": "TEXT",
             # SPEC §147: artifacts sent to the session with «Manda a ERI Code» (JSON list of ids),
             # readable by its read_artifact tool while the person may see them
-            "artifacts": "TEXT"}
+            "artifacts": "TEXT",
+            # SPEC §193: the advisor — the API model the person picked, and whether it is on (the model stays
+            # chosen while it is off, so turning it back on is one tap)
+            "advisor_model": "TEXT", "advisor_on": "INTEGER NOT NULL DEFAULT 0"}
 
 
 def _db() -> sqlite3.Connection:
@@ -532,6 +535,7 @@ def public(r: Dict[str, Any], live: Optional[Dict[str, Any]] = None) -> Dict[str
     out["model_info"] = model_choice.describe(r.get("model"))
     out["planner_model_info"] = model_choice.describe(r.get("planner_model"))
     out["paid"] = bool(r.get("paid"))
+    out["advisor"] = advisor_view(r)
     out["cost"] = session_cost(r)
     out["awaiting_first_message"] = bool(r.get("first_context"))
     # SPEC §97: the PR status, live or the row's cache (absent = no PR: shape unchanged)
@@ -1479,6 +1483,57 @@ async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reaso
     paid = bool(r.get("paid")) or ex.paid or bool(pl and pl.paid)
     update(r["id"], model=stored, planner_model=stored_pl, paid=1 if paid else 0)
     return {**public(row(r["id"]) or r), "changed": bool(out.get("changed"))}
+
+
+ADVISOR_MAX_USES = 3
+
+
+def advisor_view(r: Dict[str, Any]) -> Dict[str, Any]:
+    """What the clients show of a session's advisor (SPEC §193): on/off, the model (id + name)."""
+    mid = r.get("advisor_model") or None
+    label = None
+    if mid:
+        from .. import model_registry
+        try:
+            m = model_registry.load().models.get(mid)
+        except model_registry.RegistryError:
+            m = None
+        label = m.label if m else mid
+    return {"enabled": bool(r.get("advisor_on")) and bool(mid), "model": mid, "label": label}
+
+
+async def set_advisor(p: Principal, r: Dict[str, Any], enabled: bool, model: Optional[str]) -> Dict[str, Any]:
+    """SPEC §193: turn the advisor of a session on or off, and pick its model — an API model, never a local one
+    (the point is a stronger second opinion). It takes effect from the NEXT run: the engine starts once per run.
+    The session becomes a paid one (the consultation is the advisor model's usage, recorded with the session's
+    cost); the budget is checked here and the client asked the confirmation, as for a paid executor."""
+    from .. import model_registry, paid_models
+    from . import model_choice
+    if r["status"] in CLOSED:
+        raise ApiError(409, "code.state", f"session is {r['status']}")
+    mid = (model or r.get("advisor_model") or "").strip()
+    if not enabled:
+        await runner("POST", f"/sessions/{r['id']}/advisor", {"enabled": False})
+        update(r["id"], advisor_on=0, **({"advisor_model": mid} if mid else {}))
+        return advisor_view(row(r["id"]) or r)
+    if not mid:
+        raise ApiError(422, "code.advisor_model", "pick the model of the advisor")
+    person, scope = model_registry.caller(p)
+    try:
+        reg = model_registry.load()
+        m = reg.models.get(mid)
+        ok = bool(m and m.paid and m.enabled and "code" in m.uses and model_registry.may_use(m, person, scope)
+                  and model_registry.available(m, reg, "code")[0])
+    except model_registry.RegistryError:
+        ok = False
+    if not ok:
+        raise ApiError(422, "code.advisor_model", "the advisor is an API model: pick one of yours")
+    paid_models.ensure_budget(mid)                       # 402 code.budget_exceeded
+    spec = model_choice.entry(m, None, reg)
+    await runner("POST", f"/sessions/{r['id']}/advisor",
+                 {"enabled": True, "model": spec, "max_uses": ADVISOR_MAX_USES})
+    update(r["id"], advisor_model=mid, advisor_on=1, paid=1)
+    return advisor_view(row(r["id"]) or r)
 
 
 async def _start_on_runner(r: Dict[str, Any], req: Dict[str, Any]) -> Dict[str, Any]:

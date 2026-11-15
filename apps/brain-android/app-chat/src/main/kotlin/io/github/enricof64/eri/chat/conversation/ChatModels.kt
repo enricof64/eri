@@ -31,6 +31,8 @@ data class PaidConfirm(
     /** The text to send once confirmed; null = a regeneration of [regenerate]. */
     val text: String? = null,
     val regenerate: UiMessage? = null,
+    /** SPEC §193.2: confirming asks [model] for a second opinion on the conversation (the chat's model is untouched). */
+    val secondOpinion: Boolean = false,
 )
 
 /** The model selector of the composer. */

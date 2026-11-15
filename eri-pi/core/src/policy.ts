@@ -392,6 +392,8 @@ export class Policy {
       if (tool in ASK_TOOLS) return ask(ASK_TOOLS[tool]);
       if (this.isMcp(tool)) return this.mcpDecision(tool, args);
       if (["read", "grep", "find", "ls"].includes(tool)) return this.readTool(tool, p);
+      // SPEC §193: the advisor only reads the transcript; the person turned it on and picked its API model
+      if (tool === "advisor") return allow();
       if (GRAPH_TOOLS.includes(tool) || HOST_TOOLS.includes(tool)) return allow();
       if (this.c.fullAccess) return ask(`unrecognised tool: ${tool}`);
       return allow();
@@ -432,7 +434,7 @@ function escapeRx(s: string): string {
 export type PermissionMode = "ask" | "auto" | "plan" | "bypass";
 export const PERMISSION_MODES: PermissionMode[] = ["ask", "auto", "plan", "bypass"];
 
-const READ_TOOLS = ["read", "grep", "find", "ls", ...GRAPH_TOOLS, ...WEB_READ_TOOLS.filter((t) => !EGRESS_TOOLS.includes(t))];
+const READ_TOOLS = ["read", "grep", "find", "ls", "advisor", ...GRAPH_TOOLS, ...WEB_READ_TOOLS.filter((t) => !EGRESS_TOOLS.includes(t))];
 
 /**
  * What the person is asked, given the policy's decision and the mode:

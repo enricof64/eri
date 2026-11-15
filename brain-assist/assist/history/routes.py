@@ -754,6 +754,22 @@ def _forget_sessions(cid: str, p: Principal) -> None:
             s.history = []
 
 
+class SecondOpinionIn(BaseModel):
+    model: str = Field(min_length=1, max_length=120)
+    question: str = Field("", max_length=4000)
+
+
+@router.post("/conversations/{cid}/second-opinion")
+async def second_opinion(cid: str, req: SecondOpinionIn, p: Principal = Depends(require_principal)):
+    """SPEC §193.2: ask another model — an API model of the person's — for an independent opinion on this
+    conversation, without changing its model; the answer is added to the chat as a message with the model's name."""
+    from .. import advisor
+    conv, _acc = await svc.readable(cid, p)
+    if conv["read_only"]:
+        raise ApiError(409, "history.read_only", "this conversation is read-only")
+    return await advisor.second_opinion(p, conv, req.model, req.question)
+
+
 class RegenerateIn(BaseModel):
     model: Optional[str] = Field(None, max_length=64)
     thinking: Optional[bool] = None

@@ -776,6 +776,21 @@ async def set_model(sid: str, req: ModelIn):
                                      note=req.note)
 
 
+class AdvisorIn(BaseModel):
+    enabled: bool
+    model: Optional[ModelSpec] = None
+    max_uses: int = Field(3, ge=1, le=10)
+
+
+@app.post("/sessions/{sid}/advisor", dependencies=[Depends(_auth)])
+async def set_advisor(sid: str, req: AdvisorIn):
+    """SPEC §193: the advisor on/off for the session's next runs; `model` = the advisor's API model entry."""
+    if req.enabled and req.model is None:
+        raise HTTPException(422, "an advisor model is needed to turn the advisor on")
+    adv = {"spec": req.model.model_dump(exclude_none=True), "max_uses": req.max_uses} if req.enabled else None
+    return await manager().set_advisor(sid, adv)
+
+
 class PermissionIn(BaseModel):
     permission_mode: Literal["ask", "auto", "plan", "bypass"]
     confirmed: bool = False

@@ -66,6 +66,8 @@ data class CodeSession(
     val cost: CodeCost? = null,
     /** The executor or the planner is a paid API model. */
     val paid: Boolean = false,
+    /** SPEC §193: the advisor, an API model the agent may consult for a second opinion; null = an older server. */
+    val advisor: CodeAdvisor? = null,
     /** The last run was interrupted or failed: «Resume» (`POST …/resume`) makes sense. */
     val resumable: Boolean = false,
     /** The worktree was archived by the stale-worktree cleanup; the next message restores it. */
@@ -701,6 +703,35 @@ data class CodeCheckout(
  * SPEC §125: `POST /v1/code/sessions/{id}/model`, between prompts. [model] null
  * (not sent) = keep the current model and change only [reasoning].
  */
+/** SPEC §193.2: «Secondo parere» — `POST /v1/history/conversations/{id}/second-opinion`. */
+@Serializable
+data class SecondOpinionRequest(
+    val model: String,
+    val question: String = "",
+)
+
+@Serializable
+data class SecondOpinionResult(
+    @SerialName("message_id") val messageId: String = "",
+    val text: String = "",
+    val model: String = "",
+    val label: String = "",
+)
+
+@Serializable
+data class CodeAdvisor(
+    val enabled: Boolean = false,
+    val model: String? = null,
+    val label: String? = null,
+)
+
+/** SPEC §193: `POST /v1/code/sessions/{id}/advisor` — turn the advisor on (with its API model) or off. */
+@Serializable
+data class CodeAdvisorRequest(
+    val enabled: Boolean,
+    val model: String? = null,
+)
+
 @Serializable
 data class CodeModelChangeRequest(
     val model: String? = null,

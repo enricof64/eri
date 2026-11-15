@@ -66,19 +66,23 @@ HOST_TOOLS = ("host_ls", "host_read", "host_write", "host_exec")
 HOST_ENABLE_TOOL = "enable_host_tools"
 
 
-def tool_list(host_tools: bool = True, host_request: bool = False) -> str:
+def tool_list(host_tools: bool = True, host_request: bool = False, advisor: bool = False) -> str:
     """PI_TOOLS, without the host_* tools for projects that may not use them
     (SPEC §27.7: the model of such a session does not even see them); with
-    `host_request`, plus the tool that asks the owner to turn them on."""
+    `host_request`, plus the tool that asks the owner to turn them on; with
+    `advisor` (SPEC §193), plus the advisor tool: `--tools` is an allowlist, so an extension's tool must be in it."""
     if host_tools:
-        return PI_TOOLS
-    out = [t for t in PI_TOOLS.split(",") if t not in HOST_TOOLS]
-    if host_request:
-        out.append(HOST_ENABLE_TOOL)
+        out = PI_TOOLS.split(",")
+    else:
+        out = [t for t in PI_TOOLS.split(",") if t not in HOST_TOOLS]
+        if host_request:
+            out.append(HOST_ENABLE_TOOL)
+    if advisor:
+        out.append(ADVISOR_TOOL)
     return ",".join(out)
 
 
-def _tools_arg(host_tools: bool, full_access: bool, host_request: bool = False) -> str:
+def _tools_arg(host_tools: bool, full_access: bool, host_request: bool = False, advisor: bool = False) -> str:
     """The `--tools` argument (SPEC §83).
 
     - default regime: the explicit allowlist (no web/worker tools — the
@@ -89,9 +93,11 @@ def _tools_arg(host_tools: bool, full_access: bool, host_request: bool = False) 
       kept unless an entry starts with `mcp__`.
     """
     if not full_access:
-        return tool_list(host_tools, host_request)
+        return tool_list(host_tools, host_request, advisor)
     extra = list(GRAPH_TOOLS) + list(FORGE_TOOLS) + (list(HOST_TOOLS) if host_tools else
                                  [HOST_ENABLE_TOOL] if host_request else [])
+    if advisor:
+        extra.append(ADVISOR_TOOL)
     return ",".join("+" + t for t in extra)
 
 
@@ -238,14 +244,16 @@ class Engine:
                      default_model: str,
                      github: Optional[Dict[str, str]] = None,
                      mcp: Optional[Dict[str, Any]] = None,
-                     extra_files: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+                     extra_files: Optional[Dict[str, str]] = None,
+                     advisor: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
         raise NotImplementedError
 
     @staticmethod
     def command(model: str, sid: str, context_files: bool = True, reply_language: str = "",
                 host_tools: bool = True, skills_dir: str = "",
                 full_access: bool = False, skills_always: bool = False,
-                host_request: bool = False, toolchains_note: str = "") -> List[str]:
+                host_request: bool = False, toolchains_note: str = "",
+                advisor: bool = False) -> List[str]:
         raise NotImplementedError
 
     def normalize(self, ev: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -303,6 +311,10 @@ def effective_window(backend_ctx: int, margin: Optional[float] = None) -> int:
 # Pi's policy gate, host and graph tools: the runner entry of the shared ERI
 # layer (eri-pi/core/src/runner/gate.ts, copied into the sandbox image).
 GATE = "/opt/eri/eri-pi/src/runner/gate.ts"
+# SPEC §193: the advisor tool (vendored pi-advisor), loaded only when the session has it on
+ADVISOR_EXT = "/opt/eri/pi-advisor/index.ts"
+ADVISOR_TOOL = "advisor"
+ADVISOR_MAX_USES = 3
 
 
 class PiEngine(Engine):
@@ -314,7 +326,8 @@ class PiEngine(Engine):
                      default_model: str,
                      github: Optional[Dict[str, str]] = None,
                      mcp: Optional[Dict[str, Any]] = None,
-                     extra_files: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+                     extra_files: Optional[Dict[str, str]] = None,
+                     advisor: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
         pm = []
         for m in models:
             input_types = ["text", "image"] if m.get("vision") else ["text"]
@@ -329,6 +342,12 @@ class PiEngine(Engine):
                      "quietStartup": True, "images": {"autoResize": True}}
         files = {"models.json": json.dumps(cfg, indent=1),
                  "settings.json": json.dumps(settings_, indent=1)}
+        if advisor and advisor.get("model"):
+            # SPEC §193: pi-advisor's own config; the provider is ours, so the consultation passes the egress
+            files["advisor.json"] = json.dumps({
+                "enabled": True, "provider": PiEngine.PROVIDER, "model": advisor["model"],
+                "maxUsesPerRun": max(1, min(int(advisor.get("max_uses") or ADVISOR_MAX_USES), 10)),
+                "maxTokens": 8192, "reasoning": "medium", "maxContextMessages": 18}, indent=1)
         if github is not None:
             files["gitconfig"] = gitconfig_content(github)
         if mcp:
@@ -343,10 +362,13 @@ class PiEngine(Engine):
     def command(model: str, sid: str, context_files: bool = True, reply_language: str = "",
                 host_tools: bool = True, skills_dir: str = "",
                 full_access: bool = False, skills_always: bool = False,
-                host_request: bool = False, toolchains_note: str = "") -> List[str]:
+                host_request: bool = False, toolchains_note: str = "",
+                advisor: bool = False) -> List[str]:
         argv = ["pi", "--mode", "rpc", "--provider", PiEngine.PROVIDER, "--model", model,
-                "--tools", _tools_arg(host_tools, full_access, host_request), "--no-skills",
+                "--tools", _tools_arg(host_tools, full_access, host_request, advisor), "--no-skills",
                 "--no-prompt-templates", "-e", GATE, "--session-id", sid]
+        if advisor:
+            argv += ["-e", ADVISOR_EXT]
         if not full_access:
             argv.append(NO_MCP)
         if not context_files:
@@ -385,9 +407,17 @@ class PiEngine(Engine):
             return [{"kind": "tool_update", "id": ev.get("toolCallId"), "name": ev.get("toolName"),
                      "text": _content_text((ev.get("partialResult") or {}).get("content"))}]
         if t == "tool_execution_end":
-            return [{"kind": "tool_end", "id": ev.get("toolCallId"), "name": ev.get("toolName"),
-                     "ok": not ev.get("isError"),
-                     "text": _content_text((ev.get("result") or {}).get("content"))}]
+            end = {"kind": "tool_end", "id": ev.get("toolCallId"), "name": ev.get("toolName"),
+                   "ok": not ev.get("isError"),
+                   "text": _content_text((ev.get("result") or {}).get("content"))}
+            det = (ev.get("result") or {}).get("details") if isinstance(ev.get("result"), dict) else None
+            use = det.get("usage") if isinstance(det, dict) else None
+            if ev.get("toolName") == ADVISOR_TOOL and isinstance(use, dict):
+                # SPEC §193: what the consultation cost, to be counted as the advisor model's usage
+                end["advisor_usage"] = {"input": _int(use.get("inputTokens")) or 0,
+                                        "output": _int(use.get("outputTokens")) or 0,
+                                        "model": str(use.get("model") or "")[:120]}
+            return [end]
         if t == "message_update":
             ame = ev.get("assistantMessageEvent") or {}
             if ame.get("type") == "text_delta" and ame.get("delta"):

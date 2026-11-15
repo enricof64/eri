@@ -950,6 +950,11 @@ private fun CodeHeader(o: OpenSession, vm: CodeViewModel, fold: CodeFoldUi) {
         PaidConfirmDialog(io.github.enricof64.eri.chat.conversation.PaidConfirm(m),
             onConfirm = vm::confirmPaidSwitch, onDismiss = vm::cancelPaidSwitch)
     }
+    // SPEC §193: the advisor is an API model too
+    o.paidAdvisor?.let { m ->
+        PaidConfirmDialog(io.github.enricof64.eri.chat.conversation.PaidConfirm(m),
+            onConfirm = vm::confirmPaidAdvisor, onDismiss = vm::cancelPaidAdvisor)
+    }
 }
 
 /** The header's details (SPEC §148): everything the one-line header folds away. */

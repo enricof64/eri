@@ -735,6 +735,7 @@ fun ChatHome(
                 onCondense = conversation::condenseNow,
                 onShowThinking = conversation::setShowThinking,
                 onSelectModel = conversation::selectModel,
+                onSecondOpinion = { conversation.askSecondOpinion(it) },
                 onConfirmPaid = conversation::confirmPaid,
                 onDismissPaid = conversation::dismissPaid,
                 onAttach = conversation::addAttachments,

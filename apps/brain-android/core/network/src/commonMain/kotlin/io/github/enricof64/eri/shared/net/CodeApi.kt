@@ -6,6 +6,8 @@ import io.github.enricof64.eri.shared.history.CodeCatalogAll
 import io.github.enricof64.eri.shared.history.CodeCheckResult
 import io.github.enricof64.eri.shared.history.CodeCheckout
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeAdvisor
+import io.github.enricof64.eri.shared.history.CodeAdvisorRequest
 import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeDiff
 import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
@@ -410,6 +412,15 @@ class CodeApi(
     suspend fun setModel(id: String, body: CodeModelChangeRequest): CodeSession =
         post("/v1/code/sessions/${seg(id)}/model", BrainJson.encodeToString(CodeModelChangeRequest.serializer(), body),
             CodeSession.serializer())
+
+    /**
+     * SPEC §193: the advisor of a session on or off, with its API model (the next run uses it).
+     * 422 `code.advisor_model` (not an API model of yours), 402 `code.budget_exceeded`.
+     */
+    suspend fun setAdvisor(id: String, enabled: Boolean, model: String? = null): CodeAdvisor =
+        post("/v1/code/sessions/${seg(id)}/advisor",
+            BrainJson.encodeToString(CodeAdvisorRequest.serializer(), CodeAdvisorRequest(enabled, model)),
+            CodeAdvisor.serializer())
 
     /** Switch a running session to a STRICTER session mode (legacy; use setCodeMode for new code_mode). */
     suspend fun setMode(id: String, sessionMode: String, openspecInit: Boolean? = null): CodeModeResult =

@@ -232,6 +232,16 @@ class HistoryApi(
         send("/v1/history/conversations/${seg(id)}/regenerate", Verb.POST,
             BrainJson.encodeToString(RegenerateRequest.serializer(), RegenerateRequest(model, thinking, reasoningLevel)), RegenerateResponse.serializer())
 
+    /**
+     * SPEC §193.2: ask ANOTHER model — an API model of yours — for an independent opinion on the conversation, without
+     * changing its model; the answer joins the chat. 422 `advisor.model`, 402 `models.budget_exceeded`, 409 `advisor.empty`.
+     */
+    suspend fun secondOpinion(id: String, model: String, question: String = ""): io.github.enricof64.eri.shared.history.SecondOpinionResult =
+        send("/v1/history/conversations/${seg(id)}/second-opinion", Verb.POST,
+            BrainJson.encodeToString(io.github.enricof64.eri.shared.history.SecondOpinionRequest.serializer(),
+                io.github.enricof64.eri.shared.history.SecondOpinionRequest(model, question)),
+            io.github.enricof64.eri.shared.history.SecondOpinionResult.serializer())
+
     /** Make the branch through [messageId] the active one; returns the new page. */
     suspend fun switchBranch(id: String, messageId: String): ConversationPage =
         send("/v1/history/conversations/${seg(id)}/branch", Verb.POST,

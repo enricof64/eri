@@ -3465,7 +3465,15 @@
         "model_idle_only": "You can change the model between prompts, when the session is idle.",
         "model_paid_confirm": "Switch this session to {model}, a paid API model?",
         "artifact_sent": "The artifact «{title}» is sent to the session: ERI Code reads it with read_artifact.",
-        "artifact_pick_project": "The chat is not in a project: pick the project below."
+        "artifact_pick_project": "The chat is not in a project: pick the project below.",
+        "advisor": {
+          "label": "Advisor",
+          "off": "Advisor: off",
+          "hint": "A stronger API model the agent can consult for a second opinion on its plan and its checks. Applies from your next message; costs are billed by the provider.",
+          "confirm": "Turn on {model} as the advisor of this session? Each consultation is billed by the provider.",
+          "on_next": "Advisor on: it applies from your next message.",
+          "off_next": "Advisor off: it applies from your next message."
+        }
       },
       "ask": {
         "label": "Questions from the assistant",
@@ -4274,6 +4282,12 @@
           "PageUp": "Page up",
           "PageDown": "Page down"
         }
+      },
+      "second": {
+        "label": "Second opinion",
+        "hint": "Ask another model — an API model of yours — about this conversation, without changing the model of the chat.",
+        "confirm": "Ask {model} for a second opinion on this conversation? One call to a paid API model, billed by the provider.",
+        "asking": "Asking {model}…"
       }
     },
     "accessi": {

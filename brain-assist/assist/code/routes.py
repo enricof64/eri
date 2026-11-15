@@ -617,6 +617,23 @@ async def set_model(sid: str, req: ModelIn, p: Principal = Depends(require_princ
         raise _mapped(e)
 
 
+class AdvisorIn(BaseModel):
+    enabled: bool
+    model: Optional[str] = Field(None, max_length=120)
+
+
+@router.post("/v1/code/sessions/{sid}/advisor")
+async def set_advisor(sid: str, req: AdvisorIn, p: Principal = Depends(require_principal)):
+    """SPEC §193: the advisor on/off for this session, with its API model (the next run uses it)."""
+    svc.require_code(p)
+    r = svc.owned(sid, p)
+    svc.drive(r, p)
+    try:
+        return await svc.set_advisor(p, r, req.enabled, req.model)
+    except ApiError as e:
+        raise _mapped(e)
+
+
 @router.post("/v1/code/sessions/{sid}/message")
 async def message(sid: str, req: MessageIn, p: Principal = Depends(require_principal)):
     svc.require_code(p)

@@ -3542,7 +3542,15 @@
         "model_idle_only": "Il modello si cambia tra un messaggio e l'altro, a sessione ferma.",
         "model_paid_confirm": "Passare questa sessione a {model}, un modello API a pagamento?",
         "artifact_sent": "L'artifact «{title}» viene mandato alla sessione: ERI Code lo legge con read_artifact.",
-        "artifact_pick_project": "La chat non è in un progetto: scegli il progetto qui sotto."
+        "artifact_pick_project": "La chat non è in un progetto: scegli il progetto qui sotto.",
+        "advisor": {
+          "label": "Advisor",
+          "off": "Advisor: spento",
+          "hint": "Un modello API più forte che l'agente può consultare per un secondo parere su piano e verifiche. Vale dal tuo prossimo messaggio; i costi li fattura il provider.",
+          "confirm": "Attivare {model} come advisor di questa sessione? Ogni consulto è a pagamento presso il provider.",
+          "on_next": "Advisor attivo: vale dal tuo prossimo messaggio.",
+          "off_next": "Advisor spento: vale dal tuo prossimo messaggio."
+        }
       },
       "ask": {
         "label": "Domande dell'assistente",
@@ -4354,6 +4362,12 @@
           "PageUp": "Pag su",
           "PageDown": "Pag giù"
         }
+      },
+      "second": {
+        "label": "Secondo parere",
+        "hint": "Chiedi a un altro modello — un modello API tuo — un parere su questa conversazione, senza cambiare il modello della chat.",
+        "confirm": "Chiedere a {model} un secondo parere su questa conversazione? Una chiamata a un modello API a pagamento, fatturata dal provider.",
+        "asking": "Chiedo a {model}…"
       }
     },
     "accessi": {

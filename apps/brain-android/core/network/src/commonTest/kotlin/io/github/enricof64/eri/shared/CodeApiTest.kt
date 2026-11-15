@@ -81,6 +81,23 @@ class CodeApiTest {
         assertNull(plain["planner_reasoning"])
     }
 
+    // SPEC §193: the advisor of a session, on with its API model or off
+    @Test fun setAdvisorPostsTheChoiceAndReadsTheView() = runTest {
+        val a = api(body = """{"enabled":true,"model":"p1/claude-opus-5-5","label":"Claude Opus 5.5 - API"}""")
+        val v = a.setAdvisor("s1", true, "p1/claude-opus-5-5")
+        assertEquals("/v1/code/sessions/s1/advisor", seen.last().url.encodedPath)
+        assertEquals("POST", seen.last().method.value)
+        val sent = Json.parseToJsonElement(bodies.last()).jsonObject
+        assertEquals("true", sent["enabled"]!!.jsonPrimitive.content)
+        assertEquals("p1/claude-opus-5-5", sent["model"]!!.jsonPrimitive.content)
+        assertEquals("Claude Opus 5.5 - API", v.label)
+        assertEquals(true, v.enabled)
+        val off = api(body = """{"enabled":false,"model":"p1/claude-opus-5-5","label":"Claude Opus 5.5 - API"}""")
+            .setAdvisor("s1", false)
+        assertEquals(false, off.enabled)
+        assertNull(Json.parseToJsonElement(bodies.last()).jsonObject["model"])
+    }
+
     @Test fun setModelPostsTheChoiceAndReadsTheSession() = runTest {
         val a = api(body = """{"id":"s1","status":"idle","model":"local-coder","changed":true,
             "model_info":{"id":"local-coder","model":"local-coder","label":"Local Coder 27B","reasoning":"medium","paid":false,"cloud":false},

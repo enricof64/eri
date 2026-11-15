@@ -57,6 +57,14 @@
     <string name="model_tag_local">phone</string>
     <string name="model_tag_api">API</string>
 
+    <string name="second_opinion_header">Ask for a second opinion</string>
+
+    <!-- ERI Code advisor (SPEC §193) -->
+    <string name="code_advisor_off">Advisor: off</string>
+    <string name="code_advisor_chip">Advisor: %1$s</string>
+    <string name="code_advisor_menu_off">Advisor off</string>
+    <string name="code_advisor_hint">An API model the agent can consult for a second opinion; applies from your next message</string>
+
     <!-- Cloud models with your own key (SPEC §73) -->
     <string name="model_space_key">work space key</string>
     <string name="model_cloud_privacy">Privacy: this conversation, with the memories and documents used in each turn, leaves the server for the model\'s provider.</string>

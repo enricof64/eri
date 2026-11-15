@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -664,5 +665,33 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
     val options = choice.options(o.models, cur.model)
     if (options.isNotEmpty()) {
         ReasoningChip(options, cur.reasoning ?: choice.start(row), locked = false, enabled = enabled, onSelect = vm::changeReasoning)
+    }
+    // SPEC §193: the advisor — an API model the agent may consult for a second opinion; any time, applies from the next message
+    val apis = rows.filter { it.paid && it.available }
+    if (apis.isNotEmpty()) {
+        val adv = o.session.advisor
+        val on = adv?.enabled == true
+        val advLabel = if (on) stringResource(R.string.code_advisor_chip, adv?.label?.ifBlank { null } ?: adv?.model.orEmpty())
+        else stringResource(R.string.code_advisor_off)
+        var advOpen by remember { mutableStateOf(false) }
+        Box {
+            ChatChip(advLabel, selected = on, onClick = { advOpen = true }, enabled = !o.closed && o.busy == null,
+                icon = Icons.Rounded.Lightbulb, height = 34.dp, fontSize = 12.5.sp,
+                modifier = Modifier.widthIn(max = 220.dp), description = stringResource(R.string.code_advisor_hint))
+            DropdownMenu(expanded = advOpen, onDismissRequest = { advOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.code_advisor_menu_off)) },
+                    leadingIcon = { androidx.compose.material3.RadioButton(selected = !on, onClick = null) },
+                    onClick = { advOpen = false; vm.changeAdvisor(null) },
+                )
+                apis.forEach { m ->
+                    DropdownMenuItem(
+                        text = { ModelRow(m.label.ifBlank { m.id }, locationTag(choice.location(m)), paid = true) },
+                        leadingIcon = { androidx.compose.material3.RadioButton(selected = on && adv?.model == m.id, onClick = null) },
+                        onClick = { advOpen = false; vm.changeAdvisor(m.id) },
+                    )
+                }
+            }
+        }
     }
 }

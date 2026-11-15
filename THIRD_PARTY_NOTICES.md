@@ -75,6 +75,7 @@ to it.
 
 | Path | Component | Version | Licence | Copyright |
 |---|---|---|---|---|
+| `code-sandbox/pi-advisor/` | [pi-advisor](https://github.com/RimuruW/pi-advisor), the advisor tool of Pi, unchanged (`VENDORED.md`) | 0.3.0 | MIT | © 2026 RimuruW (`LICENSE`) |
 | `mem0-dashboard/vendor/leaflet/` | [Leaflet](https://leafletjs.com/) (JS, CSS, marker images) | 1.9.4 | BSD-2-Clause | © 2010-2023 Volodymyr Agafonkin |
 | `mem0-dashboard/vendor/leaflet-heat/` | [Leaflet.heat](https://github.com/Leaflet/Leaflet.heat), includes [simpleheat](https://github.com/mourner/simpleheat) | 0.2.0 | BSD-2-Clause | © 2014 Vladimir Agafonkin |
 | `mem0-dashboard/vendor/d3/` | [D3](https://d3js.org/) | 7.8.5 | ISC | © 2010-2023 Mike Bostock |

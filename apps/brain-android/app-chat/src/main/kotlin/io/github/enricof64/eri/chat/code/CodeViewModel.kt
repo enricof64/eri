@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.history.CodeAdvisor
 import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
@@ -129,6 +130,8 @@ interface CodeSource {
     suspend fun setVisibility(id: String, visibility: String): CodeSession = throw UnsupportedOperationException()
     /** SPEC §125: `POST /v1/code/sessions/{id}/model`, between prompts. */
     suspend fun setModel(id: String, body: CodeModelChangeRequest): CodeSession = throw UnsupportedOperationException()
+    /** SPEC §193: `POST /v1/code/sessions/{id}/advisor`. */
+    suspend fun setAdvisor(id: String, enabled: Boolean, model: String?): CodeAdvisor = throw UnsupportedOperationException()
     /** Request or revoke server access (SPEC §27.9). */
     suspend fun hostAccess(id: String, enable: Boolean, reason: String = ""): JsonObject = throw UnsupportedOperationException()
     /** «Revoca internet» (SPEC §138.2). */
@@ -202,6 +205,7 @@ class ApiCodeSource(
         api().setCodeMode(id, codeMode, planTasks, openspecInit, confirmed)
     override suspend fun setVisibility(id: String, visibility: String) = repository.spacesApi().setSessionVisibility(id, visibility)
     override suspend fun setModel(id: String, body: CodeModelChangeRequest) = api().setModel(id, body)
+    override suspend fun setAdvisor(id: String, enabled: Boolean, model: String?) = api().setAdvisor(id, enabled, model)
     override suspend fun hostAccess(id: String, enable: Boolean, reason: String) = api().hostAccess(id, enable, reason)
     override suspend fun revokeNet(id: String) = api().revokeNet(id)
     override suspend fun forks(project: String, fresh: Boolean) = api().forks(project, fresh)
@@ -448,6 +452,8 @@ data class OpenSession(
     val models: List<CodeModelInfo> = emptyList(),
     /** SPEC §125: a switch to this paid model waits for the paid confirmation. */
     val paidSwitch: CodeModelInfo? = null,
+    /** SPEC §193: turning the advisor on with this paid model waits for the paid confirmation. */
+    val paidAdvisor: CodeModelInfo? = null,
     /**
      * `!<command>` (SPEC §27.10): the server's answer to show the owner — never a chat
      * turn (it never touches [live]'s turns), a dialog instead (a toast truncates and
@@ -1415,6 +1421,37 @@ class CodeViewModel(
     }
 
     fun cancelPaidSwitch() = updateOpenCurrent { it.copy(paidSwitch = null) }
+
+    /**
+     * SPEC §193: the advisor of this session — an API model the agent may consult for a second opinion. [modelId]
+     * null = off. Any time (it applies from the next message); an API model asks the paid confirmation first.
+     */
+    fun changeAdvisor(modelId: String?, confirmed: Boolean = false) {
+        val o = _state.value.open ?: return
+        if (o.closed) return
+        if (modelId == null) { postAdvisor(o.session.id, false, null); return }
+        val m = o.models.firstOrNull { it.id == modelId && it.paid && it.available } ?: return
+        if (!confirmed) {
+            updateOpen(o.session.id) { it.copy(paidAdvisor = m) }
+            return
+        }
+        postAdvisor(o.session.id, true, modelId)
+    }
+
+    fun confirmPaidAdvisor() {
+        val m = _state.value.open?.paidAdvisor ?: return
+        updateOpenCurrent { it.copy(paidAdvisor = null) }
+        changeAdvisor(m.id, confirmed = true)
+    }
+
+    fun cancelPaidAdvisor() = updateOpenCurrent { it.copy(paidAdvisor = null) }
+
+    private fun postAdvisor(id: String, enabled: Boolean, model: String?) = act(id, "advisor") {
+        // 422 `code.advisor_model`, 402 `code.budget_exceeded`: the error shows, nothing changes
+        val a = source.setAdvisor(id, enabled, model)
+        updateOpen(id) { it.copy(session = it.session.copy(advisor = a, paid = it.session.paid || a.enabled)) }
+        refreshSession(id)
+    }
 
     /** SPEC §125: another reasoning option for the same model (no `model` sent). */
     fun changeReasoning(option: String) {

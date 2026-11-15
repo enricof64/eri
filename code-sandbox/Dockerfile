@@ -50,6 +50,9 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install --require-hashes -r /
 COPY eri-pi/core/package.json /opt/eri/eri-pi/package.json
 COPY eri-pi/core/src /opt/eri/eri-pi/src
 COPY eri-pi/core/policy/platforms.json /opt/eri/eri-pi/policy/platforms.json
+# The advisor tool of Pi (vendored pi-advisor, MIT): loaded with `-e` only in the runs of a session whose person
+# turned the advisor on (SPEC §193); jiti, no build step.
+COPY code-sandbox/pi-advisor /opt/eri/pi-advisor
 # Code maps (SPEC §181): Floorplan's skill folder at a pinned commit for the
 # runner's `maps` jobs (code_runner/maps.py FLOORPLAN_COMMIT must match; a test
 # checks it). Its own CHECKSUMS.txt is verified file by file, and that file's

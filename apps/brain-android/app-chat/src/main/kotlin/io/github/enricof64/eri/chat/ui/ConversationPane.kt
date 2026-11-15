@@ -215,6 +215,8 @@ class ConversationPaneActions(
     val onUnlinkFolder: ((io.github.enricof64.eri.shared.history.KnowledgeFolder) -> Unit)? = null,
     /** The model selector (P3): null = «Automatico». */
     val onSelectModel: (String?) -> Unit = {},
+    /** «Chiedi un secondo parere a …» (SPEC §193.2): an API model's id. */
+    val onSecondOpinion: (String) -> Unit = {},
     /** The «Deep Search» toggle (SPEC §29.1). */
     val onDeepSearch: (Boolean) -> Unit = {},
     val onConfirmPaid: () -> Unit = {},
@@ -514,6 +516,7 @@ fun ConversationPane(
                     models = model.modelChoice.models,
                     selectedModel = model.modelChoice.selected,
                     onSelectModel = actions.onSelectModel,
+                    onSecondOpinion = actions.onSecondOpinion.takeIf { s.conversation != null && !s.local && !s.offlineCopy },
                     localModel = model.modelChoice.localModel,
                     defaultModel = model.modelChoice.defaultModel,
                     chatTotal = model.modelChoice.total?.let { t -> stringResource(R.string.model_chat_total, moneyText(t.amount, t.currency)) },

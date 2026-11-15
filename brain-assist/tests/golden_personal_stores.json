@@ -262,6 +262,11 @@
  ],
  "code.sessions": [
   {
+   "advisor": {
+    "enabled": false,
+    "label": null,
+    "model": null
+   },
    "approvals": {},
    "awaiting_first_message": false,
    "branch": null,

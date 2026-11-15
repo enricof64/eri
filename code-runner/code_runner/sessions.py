@@ -228,6 +228,17 @@ HOST_ENABLE_MAX_DENIALS = 2
 # (engine.PiEngine.config_files, same default)
 DEFAULT_CONTEXT_WINDOW = 122880
 PI_RESERVE_TOKENS = 16384
+
+
+def advisor_of(sess: "Session") -> Optional[Dict[str, Any]]:
+    """The session's advisor config (SPEC §193), or None: `{enabled, model, spec, max_uses}` with a usable spec."""
+    a = sess.meta.get("advisor") if isinstance(sess.meta, dict) else None
+    if not isinstance(a, dict) or not a.get("enabled"):
+        return None
+    spec = a.get("spec")
+    if not isinstance(spec, dict) or not spec.get("id") or spec.get("id") != a.get("model"):
+        return None
+    return a
 # Pi's `compact` errors (rpc response `error`) -> error code for the clients
 COMPACT_ERRORS = (("already compacted", "compact.already"), ("nothing to compact", "compact.empty"),
                   ("context size", "compact.context"), ("exceeds the available context", "compact.context"))
@@ -1306,6 +1317,22 @@ class Manager:
             **({"mode": str(n["mode"])[:16]} if n.get("mode") else {}), "status": "ok"}})
         return {"model": model, "planner_model": planner, "from": old, "changed": old != model}
 
+    async def set_advisor(self, sid: str, advisor: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        """Turn the advisor (SPEC §193) on or off for the NEXT runs of the session: the engine starts once per
+        run, so a run in flight is untouched. `advisor` = {spec: the model's entry, max_uses}; None = off."""
+        sess = self.get(sid)
+        if sess.status in ("finished", "discarded"):
+            raise ModeError("session.closed", "the session is closed", 409)
+        if advisor:
+            spec = dict(advisor["spec"])
+            sess.meta["advisor"] = {"enabled": True, "model": spec["id"], "spec": spec,
+                                    "max_uses": int(advisor.get("max_uses") or engines.ADVISOR_MAX_USES)}
+        else:
+            sess.meta.pop("advisor", None)
+        self.save(sess)
+        cur = advisor_of(sess)
+        return {"enabled": cur is not None, "model": cur["model"] if cur else None}
+
     async def set_legacy_mode(self, sid: str, session_mode: str = "", permission_mode: str = "",
                               openspec_init: bool = False, confirmed: bool = False) -> Dict[str, Any]:
         """The pre-#42 endpoints (`/mode {session_mode}`, `/permission
@@ -1643,8 +1670,14 @@ class Manager:
             ttl += self.s.wall_s * min(self.s.plan_max_tasks, 30)
         registries = modes.perm_of(sess) in modes.AUTO_PERMS and self.s.auto_registry_egress
         remote_mcp = self.s.full_access and bool(self.s.mcp_brain_url or self.s.mcp_coding_url)
-        tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in sess.models], ttl,
-                          registries=registries, mcp=remote_mcp, routes=model_routes(sess.models))
+        # SPEC §193: the advisor's API model is one more model of THIS run (the egress lets it through, Pi
+        # lists it); the session's own list — executor, planner — is untouched
+        adv = advisor_of(sess)
+        run_models = list(sess.models)
+        if adv and adv["spec"]["id"] not in {m["id"] for m in run_models}:
+            run_models.append(adv["spec"])
+        tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in run_models], ttl,
+                          registries=registries, mcp=remote_mcp, routes=model_routes(run_models))
         sess.egress_tok = tok          # the activity follower reads THIS session only (§90)
         # full access (SPEC §83): git identity and the MCP servers of the
         # session, written into the per-session agent dir. NO credential goes
@@ -1655,9 +1688,9 @@ class Manager:
         if self.s.full_access:
             github = {"user_name": self.s.github_user_name, "user_email": self.s.github_user_email}
             mcp = _mcp_config(self.s, self.s.egress_url, tok)
-        files = dict(cls.config_files(sess.models, self.s.egress_url, tok, model,
-                                       github=github, mcp=mcp, extra_files=extra_files))
-        for name in ("pip.conf", "npmrc"):
+        files = dict(cls.config_files(run_models, self.s.egress_url, tok, model,
+                                       github=github, mcp=mcp, extra_files=extra_files, advisor=adv))
+        for name in ("pip.conf", "npmrc", "advisor.json"):
             stale = os.path.join(agent_dir, name)
             if os.path.exists(stale):
                 os.remove(stale)
@@ -1684,7 +1717,8 @@ class Manager:
                                                            if has_skills else ""),
                                                full_access=self.s.full_access,
                                                skills_always=has_always,
-                                               toolchains_note=toolchains.note(tc_view) if tc_view else ""),
+                                               toolchains_note=toolchains.note(tc_view) if tc_view else "",
+                                               advisor=bool(adv)),
                                    registries=registries, full_access=self.s.full_access,
                                    toolchains=tc_args)
         pipe = sandbox.Pipe(argv, sandbox.container_name(sess.id, run_no))
@@ -2303,6 +2337,16 @@ class Manager:
                         await self.emit(sess, {"type": "terminal", "tool_call_id": ev["id"],
                                                "text": ev["text"][-TERMINAL_CHARS:]})
                 elif k == "tool_end":
+                    au = ev.get("advisor_usage")
+                    if au:
+                        # SPEC §193: not the executor's own calls (budgets, context): only the advisor model's usage
+                        am = au.get("model") or (advisor_of(sess) or {}).get("model") or ""
+                        if am:
+                            per_a = sess.usage_by_model.setdefault(am, {"llm_calls": 0, "input": 0, "output": 0,
+                                                                        "cache_read": 0})
+                            per_a["llm_calls"] += 1
+                            per_a["input"] += int(au.get("input") or 0)
+                            per_a["output"] += int(au.get("output") or 0)
                     args = sess.meta.get("args", {}).pop(ev["id"], {})
                     ms = round((time.monotonic() - starts.pop(ev["id"], time.monotonic())) * 1000)
                     # interrupted: tool failed during an abort (by user or timeout/stall)

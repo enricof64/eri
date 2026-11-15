@@ -148,6 +148,8 @@ fun Composer(
     models: List<CodeModelInfo> = emptyList(),
     selectedModel: String? = null,
     onSelectModel: (String?) -> Unit = {},
+    /** SPEC §193.2: «Chiedi un secondo parere a …»; null = not offered (a new or offline chat). */
+    onSecondOpinion: ((String) -> Unit)? = null,
     /** The phone's own model, by name, offered as «Sul telefono» ([ChatModels.PHONE]); null = not downloaded/loadable: not offered. */
     localModel: String? = null,
     /** The default chat model (null = older server: show «Automatico»). */
@@ -313,7 +315,8 @@ fun Composer(
                 if (models.isNotEmpty() || localModel != null || defaultModel != null) {
                     // offline the phone answers anyway (locked); picked on purpose it can be switched back
                     ModelSelector(models, selectedModel, localModel, defaultModel,
-                        enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy, onSelect = onSelectModel)
+                        enabled = (offlineLabel == null || selectedModel == ChatModels.PHONE) && !busy, onSelect = onSelectModel,
+                        onSecondOpinion = onSecondOpinion)
                 }
                 chatTotal?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
             }
@@ -391,7 +394,8 @@ internal fun ModelRow(name: String, tag: String, paid: Boolean = false) {
  * If defaultModel is null (older server), shows «Automatico» instead.
  */
 @Composable
-private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, enabled: Boolean, onSelect: (String?) -> Unit) {
+private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localModel: String?, defaultModel: CodeModelInfo?, enabled: Boolean, onSelect: (String?) -> Unit,
+                          onSecondOpinion: ((String) -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     val current = models.firstOrNull { it.id == selected }
     val phone = localModel != null && selected == ChatModels.PHONE
@@ -444,6 +448,20 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
                     leadingIcon = { RadioButton(selected = selected == m.id, onClick = null, enabled = m.available) },
                     onClick = { open = false; onSelect(m.id) },
                 )
+            }
+            // SPEC §193.2: a second opinion from another API model, without changing this chat's model
+            val apis = models.filter { it.paid && it.available }
+            if (onSecondOpinion != null && apis.isNotEmpty()) {
+                androidx.compose.material3.HorizontalDivider()
+                Text(stringResource(R.string.second_opinion_header), style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                apis.forEach { m ->
+                    DropdownMenuItem(
+                        text = { ModelRow(m.label.ifBlank { m.id }, locationTag(ChatModels.location(m)), paid = true) },
+                        leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
+                        onClick = { open = false; onSecondOpinion(m.id) },
+                    )
+                }
             }
         }
     }

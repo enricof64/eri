@@ -52,7 +52,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import autorules
 from .config import settings
-from .engine import ARTIFACT_TOOLS, FORGE_TOOLS, GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
+from .engine import ADVISOR_TOOL, ARTIFACT_TOOLS, FORGE_TOOLS, GRAPH_TOOLS, HOST_ENABLE_TOOL, HOST_TOOLS
 from .sandbox import AGENT_DIR
 
 WORKSPACE = "/work"
@@ -402,6 +402,9 @@ class Policy:
                 return self._mcp_decision(tool, args)
             if tool in ("read", "grep", "find", "ls"):
                 return self._read_tool(tool, p)
+            if tool == ADVISOR_TOOL:
+                # SPEC §193: the person turned it on and picked its API model; it only reads the transcript
+                return Decision("allow")
             if tool in GRAPH_TOOLS or tool in HOST_TOOLS or tool == HOST_ENABLE_TOOL or tool in FORGE_TOOLS:
                 # answered by the runner itself: graph = read-only, host_* =
                 # gated in Manager._host (own previews + phone for write/exec),

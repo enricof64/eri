@@ -46,6 +46,20 @@ class HistoryApiTest {
         assertEquals("Bearer sbmcp_t", seen.single().headers[HttpHeaders.Authorization])
     }
 
+    // SPEC §193.2: a second opinion from another API model, the chat's own model untouched
+    @Test fun secondOpinionPostsTheModelAndReadsTheMessage() = runTest {
+        val a = api(body = """{"message_id":"m9","text":"**Secondo parere · Claude Opus 5.5 - API**\n\nok","model":"p1/claude-opus-5-5","label":"Claude Opus 5.5 - API"}""")
+        val r = a.secondOpinion("c1", "p1/claude-opus-5-5")
+        assertEquals("/v1/history/conversations/c1/second-opinion", seen.last().url.encodedPath)
+        assertEquals(HttpMethod.Post, seen.last().method)
+        val sent = kotlinx.serialization.json.Json.parseToJsonElement(seen.last().body.toByteArray().decodeToString())
+            .let { it as kotlinx.serialization.json.JsonObject }
+        assertEquals("p1/claude-opus-5-5", (sent["model"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("m9", r.messageId)
+        assertEquals("Claude Opus 5.5 - API", r.label)
+        assertTrue(r.text.startsWith("**Secondo parere"))
+    }
+
     @Test fun unfiledUsesProjectNone() = runTest {
         api(body = """{"results":[]}""").conversations(ConversationQuery(unfiledOnly = true))
         assertEquals("none", seen.single().url.parameters["project_id"])

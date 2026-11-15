@@ -1160,7 +1160,53 @@ function renderModelChips() {
     + '</select>'
     + (reasonHtml ? `<select class="chat-model-pick chat-reason-pick${thinking ? ' chat-reason-pick--on' : ''}" data-code-reason-pick
       aria-label="${escHtml(t('tab.chat.reason_select.label'))}" title="${escHtml(title)}"${off ? ' disabled' : ''}>${reasonHtml}</select>` : '');
+  span.insertAdjacentHTML('beforeend', advisorPickHtml(o, choices));
   anchor.insertAdjacentElement('afterend', span);
+}
+
+/**
+ * SPEC §193: the advisor — a stronger API model the agent can consult for a second opinion (Pi's advisor tool),
+ * switched on and off by the person, any time, for this session; it applies from the next message. Offered only
+ * with an API model of the person's own to pick.
+ */
+function advisorPickHtml(o, choices) {
+  const apis = (choices || []).filter(m => m.paid && m.available);
+  if (!apis.length) return '';
+  const adv = o.session.advisor || {};
+  const cur = adv.enabled ? adv.model : '';
+  const closed = ['finished', 'discarded'].includes(o.session.status);
+  const text = m => `${t('tab.chat.code.advisor.label')}: ${m.label}`;
+  return `<select class="chat-model-pick chat-model-pick--paid chat-advisor-pick${cur ? ' chat-reason-pick--on' : ''}" data-code-advisor-pick
+      aria-label="${escHtml(t('tab.chat.code.advisor.label'))}" title="${escHtml(t('tab.chat.code.advisor.hint'))}"${closed ? ' disabled' : ''}>`
+    + `<option value=""${cur ? '' : ' selected'}>${escHtml(t('tab.chat.code.advisor.off'))}</option>`
+    + apis.map(m => `<option value="${escHtml(m.id)}"${m.id === cur ? ' selected' : ''}>${escHtml(text(m))}</option>`).join('')
+    + '</select>';
+}
+
+/** A pick of the advisor: `POST …/advisor` (an API model is confirmed first; it applies from the next message). */
+function changeAdvisor(el) {
+  const o = M.open;
+  if (!o) return;
+  const model = el.value;
+  const ch = C.codeModelChoices(M.codeModels, 'executor').find(m => m.id === model);
+  if (model && ch) {
+    const c = costPerMtok(ch.cost, lang());
+    const msg = [t('tab.chat.code.advisor.confirm', { model: ch.label }), ch.costNote || t('tab.chat.code.paid_note'),
+      c ? t('tab.chat.code.cost_mtok', c) : ''].filter(Boolean).join('\n\n');
+    if (!window.confirm(msg)) { renderModelChips(); return; }
+  }
+  act('advisor', async id => {
+    let r;
+    try {
+      r = await cfg.assist(`/v1/code/sessions/${encodeURIComponent(id)}/advisor`,
+        { body: model ? { enabled: true, model } : { enabled: false } });
+    } finally { if (isOpen(id)) renderModelChips(); }
+    if (!isOpen(id) || !r || typeof r !== 'object') return;
+    M.open.session = { ...M.open.session, advisor: r, ...(r.enabled ? { paid: true } : {}) };
+    M.sessions = M.sessions.map(x => (x.id === id ? M.open.session : x));
+    renderModelChips(); renderHeadline();
+    cfg.toast(t(r.enabled ? 'tab.chat.code.advisor.on_next' : 'tab.chat.code.advisor.off_next'));
+  });
 }
 
 /** A pick in the chips: `POST …/model` between prompts (a paid model is confirmed first). */
@@ -2066,6 +2112,10 @@ function onChange(e) {
     else if (role === 'executor') f.execReasoning = C.reasoningOf(ch, el.value);
     else f.planReasoning = C.reasoningOf(ch, el.value);
     render();
+    return;
+  }
+  if (el.dataset && el.dataset.codeAdvisorPick !== undefined && M.open) {
+    changeAdvisor(el);
     return;
   }
   if (el.dataset && (el.dataset.codeModelPick !== undefined || el.dataset.codeReasonPick !== undefined) && M.open) {

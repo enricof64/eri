@@ -757,6 +757,12 @@ class ConversationViewModel(
     /** The user accepted the paid model: the pending turn goes, and this conversation is not asked again. */
     fun confirmPaid() {
         val c = _modelChoice.value.confirm ?: return
+        if (c.secondOpinion) {
+            // not a turn on this model: nothing is remembered as «this chat uses it»
+            _modelChoice.update { it.copy(confirm = null) }
+            askSecondOpinion(c.model.id, confirmed = true)
+            return
+        }
         paidConfirmed = paidConfirmed + ChatModels.key(_state.value.conversation?.id)
         _modelChoice.update { it.copy(confirm = null) }
         when {
@@ -766,6 +772,34 @@ class ConversationViewModel(
     }
 
     fun dismissPaid() = _modelChoice.update { it.copy(confirm = null) }
+
+    /**
+     * SPEC §193.2: «Chiedi un secondo parere a …» — another model, an API model of the person's, gives an independent
+     * opinion on this conversation, without changing the chat's model; the answer joins the chat labelled with its name.
+     * Asks the paid confirmation first (the same dialog as a paid turn).
+     */
+    fun askSecondOpinion(modelId: String, confirmed: Boolean = false) {
+        val s = _state.value
+        val cid = s.conversation?.id ?: return
+        if (s.offlineCopy || cid.startsWith(PendingTurn.LOCAL_PREFIX)) return
+        val m = _modelChoice.value.models.firstOrNull { it.id == modelId && it.paid && it.available } ?: return
+        if (!confirmed) {
+            _modelChoice.update { it.copy(confirm = PaidConfirm(m, secondOpinion = true)) }
+            return
+        }
+        _events.tryEmit(ConversationEvent.Notice(m.label.ifBlank { m.id } + " …"))
+        viewModelScope.launch {
+            try {
+                source.secondOpinion(cid, modelId)
+                reloadKeepingLive(cid)
+                refreshPaidTotal(cid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _events.tryEmit(ConversationEvent.Notice(describe(e)))
+            }
+        }
+    }
 
     private fun paidToConfirm(): io.github.enricof64.eri.shared.history.CodeModelInfo? {
         val mc = _modelChoice.value

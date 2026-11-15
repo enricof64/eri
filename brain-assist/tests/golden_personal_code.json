@@ -742,6 +742,11 @@
  ],
  "session": {
   "body": {
+   "advisor": {
+    "enabled": false,
+    "label": null,
+    "model": null
+   },
    "approvals": {},
    "awaiting_first_message": false,
    "branch": "eri/code/golden",
@@ -796,6 +801,11 @@
   "body": {
    "results": [
     {
+     "advisor": {
+      "enabled": false,
+      "label": null,
+      "model": null
+     },
      "approvals": {},
      "awaiting_first_message": false,
      "branch": "eri/code/golden",
@@ -828,6 +838,11 @@
      "updated": "<ts>"
     },
     {
+     "advisor": {
+      "enabled": false,
+      "label": null,
+      "model": null
+     },
      "approvals": {},
      "awaiting_first_message": false,
      "branch": "eri/code/golden",
@@ -867,6 +882,11 @@
   "body": {
    "results": [
     {
+     "advisor": {
+      "enabled": false,
+      "label": null,
+      "model": null
+     },
      "approvals": {
       "pr": "<id8>",
       "r1": "<id0>"
@@ -902,6 +922,11 @@
      "updated": "<ts>"
     },
     {
+     "advisor": {
+      "enabled": false,
+      "label": null,
+      "model": null
+     },
      "approvals": {},
      "awaiting_first_message": false,
      "branch": "eri/code/golden",
@@ -939,6 +964,11 @@
  },
  "sessions.create": {
   "body": {
+   "advisor": {
+    "enabled": false,
+    "label": null,
+    "model": null
+   },
    "approvals": {},
    "awaiting_first_message": false,
    "branch": "eri/code/golden",
@@ -974,6 +1004,11 @@
  },
  "sessions.create_empty": {
   "body": {
+   "advisor": {
+    "enabled": false,
+    "label": null,
+    "model": null
+   },
    "approvals": {},
    "awaiting_first_message": true,
    "branch": "eri/code/golden",

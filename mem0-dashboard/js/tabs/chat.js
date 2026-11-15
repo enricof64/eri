@@ -2168,6 +2168,44 @@ function reasonPickHtml(ro) {
     + '</select>';
 }
 
+/**
+ * SPEC §193.2: «Secondo parere» — ask ANOTHER model, an API model of the person's, about this conversation,
+ * without changing the conversation's own model. One call; the answer joins the chat labelled with the model.
+ * Offered only with an open conversation and an API model to pick.
+ */
+function secondOpinionHtml(ro) {
+  const apis = (S.models || []).filter(o => !o.auto && o.paid && o.available);
+  const c = S.current && S.current.conv;
+  if (!apis.length || !c || c.read_only || !S.current.messages?.length) return '';
+  const busy = (S.turn && !S.turn.done) || S.secondBusy;
+  return `<select class="chat-model-pick chat-model-pick--paid chat-second-pick" data-second-pick
+      aria-label="${escHtml(t('tab.chat.second.label'))}" title="${escHtml(t('tab.chat.second.hint'))}"${ro || busy ? ' disabled' : ''}>`
+    + `<option value="">${escHtml(t('tab.chat.second.label'))}</option>`
+    + apis.map(o => `<option value="${escHtml(o.key)}">${escHtml(pickerText(o.label, t('tab.chat.models.location.api')))}</option>`).join('')
+    + '</select>';
+}
+
+async function askSecondOpinion(model) {
+  const o = pickOption(S.models || [], model);
+  const id = S.current?.conv?.id;
+  if (!o || !o.paid || !id || S.secondBusy) return;
+  const c = costPerMtok(o.cost, lang);
+  const msg = [t('tab.chat.second.confirm', { model: o.label }), o.costNote || t('tab.chat.models.confirm_note'),
+    c ? t('tab.chat.models.cost_mtok', c) : ''].filter(Boolean).join('\n\n');
+  if (!window.confirm(msg)) return;
+  S.secondBusy = true; renderComposer();
+  toast(t('tab.chat.second.asking', { model: o.label }));
+  try {
+    await assist(`/v1/history/conversations/${encodeURIComponent(id)}/second-opinion`, { body: { model } });
+    if (S.current?.conv?.id === id) await openConversation(id, { quiet: true });
+  } catch (e) {
+    toast(errorText(e));
+  } finally {
+    S.secondBusy = false;
+    if (alive()) renderComposer();
+  }
+}
+
 function modelPickHtml(ro) {
   const opts = S.models || [];
   // Built out even with a single («Automatico») entry on purpose: more are
@@ -3048,6 +3086,7 @@ function renderComposer() {
         ${ro || busy ? ' disabled' : ''}>${icon('travel_explore', { size: 19, fill: S.deepResearch })}</button>
       ${modelPickHtml(ro)}
       ${reasonPickHtml(ro)}
+      ${secondOpinionHtml(ro)}
       <span class="chat-grow"></span>` + ctxRingHtml(ro, busy) + `
       ${busy
         ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
@@ -3388,6 +3427,10 @@ function bind() {
       S.reason = RS.pickReason(e.target.value);
       saveReason(S.current?.conv?.id);
       renderComposer();
+    } else if (e.target.matches('[data-second-pick]')) {
+      const m = e.target.value;
+      e.target.value = '';
+      if (m) askSecondOpinion(m);
     } else if (e.target.matches('[data-model-pick]')) {
       const o = pickOption(S.models || [], e.target.value);
       S.modelChoice = o ? o.key : '';
