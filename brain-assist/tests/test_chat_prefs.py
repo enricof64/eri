@@ -15,11 +15,23 @@ def users(fake, monkeypatch, tmp_path):
     yield fake
 
 
-def test_defaults_have_all_eight(client, users):
+def test_defaults_have_all_ten(client, users):
     assert client.get(URL, headers=A).json() == {
         "show_thinking": True, "ironic_tone": False, "reasoning_default": False,
         "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False,
-        "feedback_project": None}
+        "feedback_project": None, "sampling_chat": None, "sampling_code": None}
+
+
+def test_sampling_prefs_set_clear_and_reject(client, users):
+    """SPEC §199: a profile per context; unknown names are refused, empty clears."""
+    assert client.put(URL, json={"sampling_chat": "creativo", "sampling_code": "preciso"},
+                      headers=A).json()["sampling_chat"] == "creativo"
+    assert client.get(URL, headers=B).json()["sampling_chat"] is None      # per person
+    assert client.put(URL, json={"sampling_chat": "folle"}, headers=A).status_code == 422
+    assert client.put(URL, json={"sampling_chat": ""}, headers=A).json()["sampling_chat"] is None
+    ch = client.get("/v1/app/chat/sampling", headers=A).json()
+    assert [p["id"] for p in ch["profiles"]] == ["preciso", "bilanciato", "creativo"]
+    assert ch["defaults"] == {"chat": "bilanciato", "code": "preciso"}
 
 
 def test_feedback_project_set_and_clear(client, users):

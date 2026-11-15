@@ -64,6 +64,11 @@ class TestDescribe:
         assert rows["base-nothink"]["start_reasoning"] == "off"
 
 
+# SPEC §199: ERI Code's default profile is «preciso»
+SAMPLING_THINK = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0}
+SAMPLING_PLAIN = {"temperature": 0.3, "top_p": 0.8, "top_k": 20, "presence_penalty": 0.0}
+
+
 class TestCreate:
     def test_default_is_the_persons_chat_reasoning_through_the_alias(self, base_env, client):
         r = _create(client)
@@ -72,7 +77,7 @@ class TestCreate:
         # «Automatico» keeps its LiteLLM aliases: what a Code key listing only them can call
         assert body["model"] == "base-high"
         assert body["models"][0] == {"id": "base-high", "context_window": 122880, "max_tokens": 32768,
-                                     "vision": False}
+                                     "vision": False, "sampling": SAMPLING_THINK}
         info = r.json()["model_info"]
         assert (info["label"], info["reasoning"], info["model"]) == ("Base 27B", "high", "base-nothink")
         assert svc.row(r.json()["id"])["model"] == "base-high"
@@ -81,7 +86,8 @@ class TestCreate:
         r = _create(client, model="base-nothink", reasoning="off")
         assert r.status_code == 200, r.text
         m = _runner_create(base_env)["models"][0]
-        assert m == {"id": "base-nothink", "context_window": 122880, "max_tokens": 16384, "vision": False}
+        assert m == {"id": "base-nothink", "context_window": 122880, "max_tokens": 16384, "vision": False,
+                     "sampling": SAMPLING_PLAIN}
         assert r.json()["model_info"]["reasoning"] == "off"
 
     def test_without_aliases_the_parameters_go_through_the_egress(self, base_env, client, monkeypatch):
@@ -90,7 +96,8 @@ class TestCreate:
         assert r.status_code == 200, r.text
         m = _runner_create(base_env)["models"][0]
         assert m == {"id": "base-nothink@medium", "upstream": "base-27b", "context_window": 122880,
-                     "max_tokens": 32768, "vision": False, "chat_template_kwargs": {"reasoning_effort": "medium"}}
+                     "max_tokens": 32768, "vision": False, "chat_template_kwargs": {"reasoning_effort": "medium"},
+                     "sampling": SAMPLING_THINK}
         assert svc.row(r.json()["id"])["model"] == "base-nothink@medium"
         assert r.json()["model_info"]["label"] == "Base 27B"
 

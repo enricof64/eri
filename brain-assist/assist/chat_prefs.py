@@ -22,6 +22,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from . import sampling
 from .auth import Principal, require_principal
 
 log = logging.getLogger("brain-assist.chat_prefs")
@@ -35,6 +36,8 @@ DEFAULTS: Dict[str, Any] = {
     "projects_space": None,
     "work_mode": False,
     "feedback_project": None,
+    "sampling_chat": None,     # SPEC §199: profile of the local model in ERI Chat (None = bilanciato)
+    "sampling_code": None,     # … and in ERI Code (None = preciso)
 }
 
 _LOCK = asyncio.Lock()
@@ -85,6 +88,9 @@ def get(user_id: str) -> Dict[str, Any]:
         out["projects_space"] = raw["projects_space"]
     if isinstance(raw.get("feedback_project"), str) and raw["feedback_project"]:
         out["feedback_project"] = raw["feedback_project"]
+    for k in ("sampling_chat", "sampling_code"):
+        if sampling.valid(raw.get(k)):
+            out[k] = raw[k]
     return out
 
 
@@ -98,6 +104,8 @@ async def put(
     projects_space: Optional[str] = None,
     work_mode: Optional[bool] = None,
     feedback_project: Optional[str] = None,
+    sampling_chat: Optional[str] = None,
+    sampling_code: Optional[str] = None,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -131,6 +139,12 @@ async def put(
                 mine.pop("feedback_project", None)
             else:
                 mine["feedback_project"] = feedback_project
+        for k, v in (("sampling_chat", sampling_chat), ("sampling_code", sampling_code)):
+            if v is not None:
+                if v == "":
+                    mine.pop(k, None)
+                else:
+                    mine[k] = v
         _save(data)
     return get(user_id)
 
@@ -149,6 +163,8 @@ class PrefsIn(BaseModel):
     # SPEC §152: `ws_…/<project id>`; mem0-api decides at ticket time whether the person may write there
     feedback_project: Optional[str] = Field(None, max_length=120,
                                             pattern=r"^(|ws_[0-9A-HJKMNP-TV-Z]{26}/[A-Za-z0-9_.:-]{1,80})$")
+    sampling_chat: Optional[str] = Field(None, max_length=20, pattern=r"^(|preciso|bilanciato|creativo)$")
+    sampling_code: Optional[str] = Field(None, max_length=20, pattern=r"^(|preciso|bilanciato|creativo)$")
 
 
 @router.get("/prefs")
@@ -168,4 +184,12 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.projects_space,
         req.work_mode,
         req.feedback_project,
+        req.sampling_chat,
+        req.sampling_code,
     )
+
+
+@router.get("/sampling")
+async def get_sampling(p: Principal = Depends(require_principal)):
+    """The sampling profiles of the local model with their values (SPEC §199), for the settings page."""
+    return sampling.choices()

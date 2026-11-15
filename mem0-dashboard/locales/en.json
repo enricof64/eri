@@ -622,6 +622,10 @@
         "work_mode_note": "Applies on devices where you have not turned it on or off yourself yet: there the device's choice stays.",
         "feedback_project_label": "Project for «Not right» reports",
         "feedback_project_none": "None (diagnosis only)",
+        "sampling_chat_label": "Local model style in chat",
+        "sampling_code_label": "Local model style in ERI Code",
+        "sampling_default": "{label} (default)",
+        "sampling_note": "Precise = steady answers and code; Balanced = the values Qwen recommends; Creative = more variety, for discussion and writing. Local model only. ERI Code sessions already open apply it at the next model choice.",
         "feedback_project_note": "When you tap «Not right» on an answer, ERI writes its diagnosis and opens it as a ticket in this project, in your name."
       },
       "selfreview": {

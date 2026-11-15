@@ -1456,14 +1456,14 @@ async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reaso
                          else model_choice.default_option(ex.id, chat_prefs.get(person), reg))
             if reasoning not in (model_choice.options(ex.id, reg).get("reasoning_options") or []):
                 reasoning = None
-        e_ex = model_choice.entry(ex, reasoning, reg)
+        e_ex = model_choice.with_sampling(model_choice.entry(ex, reasoning, reg), ex, reasoning, person)
         entries = [e_ex]
         keep_planner = not no_planner and pl is None
         stored_pl = r.get("planner_model") if keep_planner else None
         if pl is not None:
             if planner_reasoning is None:
                 planner_reasoning = model_choice.default_option(pl.id, chat_prefs.get(person), reg)
-            e_pl = model_choice.entry(pl, planner_reasoning, reg)
+            e_pl = model_choice.with_sampling(model_choice.entry(pl, planner_reasoning, reg), pl, planner_reasoning, person)
             entries.append(e_pl)
             stored_pl = row_model_id(pl, e_pl)
     except model_registry.RegistryError as e:
@@ -1565,6 +1565,7 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
     from .. import spaces
     from . import memory
     from . import model_choice
+    from .. import model_registry
     sid = uuid.uuid4().hex
     chosen = [executor] + ([planner] if planner else [])
     paid = any(m.paid for m in chosen)
@@ -1574,7 +1575,8 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
             if m.paid:
                 paid_models.ensure_budget(m.id)          # 402 code.budget_exceeded
     # SPEC §125: model + reasoning → the runner's entry (alias, or id@option with parameters)
-    models = [model_choice.entry(m, o) for m, o in zip(chosen, (reasoning, planner_reasoning))]
+    models = [model_choice.with_sampling(model_choice.entry(m, o), m, o, model_registry.caller(p)[0])
+              for m, o in zip(chosen, (reasoning, planner_reasoning))]
     stored = [row_model_id(m, e) for m, e in zip(chosen, models)]
     graph_repo = (clone or {}).get("name") if mode == "clone" else (path or slug or "")
     work_space = spaces.space_id(p)

@@ -42,7 +42,7 @@ from .router import Route, route, think_command
 from .tools import CANONICAL, REGISTRY, ToolContext, close_report, enabled, open_report, schemas, visible
 from .artifacts import tool as artifact_tool
 from .convert import tool as _convert_tool  # noqa: F401 — registers `convert_file` (SPEC §81)
-from . import ask_user, followups, openui, prompt_blocks, quality, skills, sources, timers, toolcall_text, untrusted, verify
+from . import ask_user, busy_offer, followups, openui, prompt_blocks, quality, skills, sources, timers, toolcall_text, untrusted, verify
 from . import here as here_mod
 from . import owner as _owner
 from . import context as budget
@@ -117,6 +117,14 @@ class TurnState:
     mode: Optional[str] = None
     # Chat template kwargs for the LLM (reasoning params).
     template_kwargs: Optional[Dict[str, Any]] = None
+    # busy_offer.py: the first LLM step may end the turn with an «API model?» card
+    # when the local lane stays full for LLM_BUSY_OFFER_S.
+    busy_offer_ok: bool = False
+    busy_person: str = ""
+    # SPEC §199: the person's sampling profile for the local model (empty = the legacy fixed values)
+    sampling: str = ""
+    # the person has an API model for «Secondo parere»: the loop wrap-up may suggest it
+    second_opinion_ok: bool = False
     # Step timeline and loop guard (SPEC §23).
     steps: "steps.StepLog" = field(default_factory=lambda: steps.StepLog())
     guard: "steps.LoopGuard" = field(default_factory=lambda: steps.LoopGuard())
@@ -540,6 +548,19 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             sess.inbox = []
         _drain_inbox(sess)
         _sync_summary(sess, binding)
+        # busy_offer.py: the answer to the «local model busy» card re-asks the
+        # ORIGINAL question, on the API model or waiting for the local one.
+        busy_model, busy_wait = None, False
+        if busy_offer.is_answer(answer):
+            from . import model_registry
+            who0, scope0 = model_registry.caller(p)
+            # a card we issued, to this person, spent once: a made-up answer is plain text on the local model
+            if busy_offer.claim(answer["ask_id"], who0):
+                orig, use_api = busy_offer.resolve(answer, sess.history)
+                if orig:
+                    text = orig
+                    use_api = use_api and busy_offer.permitted(who0, scope0)   # re-checked, never trusted
+                    busy_model, busy_wait = (busy_offer.fallback_model() if use_api else None), not use_api
         if agent_draft is not None:
             from .agents import studio as agent_studio
             agent = agent_studio.draft_turn(agent_draft, p)
@@ -660,6 +681,12 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         tkw = _pick_template_kwargs(model, speaker, thinking=True if asked_think else thinking,
                                     level=reasoning_level)
         model = _pick_model(model, r, speaker, thinking=True if asked_think else thinking, level=reasoning_level)
+        if busy_model:
+            # the person's click on the card is the consent (the registry's `may_use` is bypassed
+            # only for BUSY_FALLBACK_USERS); the provider's monthly budget still applies
+            from . import paid_models
+            paid_models.ensure_budget(busy_model)
+            model, tkw = busy_model, None
         # 2026-10-25 (C): automatic continuation (approval and follow-ups) uses the
         # default model to avoid reasoning overruns (eri-high reasoned 250 s until
         # max_tokens on 2026-10-24 with a deep response pending approval)
@@ -945,6 +972,14 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                        ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed,
                        user_pinned=pinned, user_pinned_at=pin_at)
         ctx.may_call = lambda n: _callable(st, n) and _agent_ok(st, n, sess)
+        from . import chat_prefs, model_registry, sampling
+        st.sampling = sampling.profile_for(chat_prefs.get(model_registry.caller(speaker)[0]), "chat")
+        if not (busy_wait or consult or (channel or {}).get("auto_resume")):
+            who_, scope_ = model_registry.caller(speaker)
+            cards = any((t.get("function") or {}).get("name") == ask_user.NAME for t in tools)
+            st.busy_offer_ok = busy_offer.eligible(who_, scope_, cards, model)
+            st.busy_person = who_
+            st.second_opinion_ok = busy_offer.can_second_opinion(who_, scope_)
         timings["context_window"] = {"tokens": window, "source": wsrc}
         # SPEC §180.8 (P0): the declared tool block, sized, and the surface,
         # for the per-step telemetry kept in `meta.trace` (numbers only)
@@ -1243,6 +1278,9 @@ NEAR_LAST_STEP_NOTE = ("[One step with tools is left in this turn: use it only f
 LOOP_WRAPUP_NOTE = ("[{tool} was stopped: the last calls repeated earlier ones without anything "
                     "new. Call no more tools. Answer now with what you found so far, say what "
                     "you could not check, and offer to go on if something is left.]")
+# Appended only when the person has an API model: «Secondo parere» is a button that exists for them.
+LOOP_HELP_HINT = (" [If you could not work out how to do it, say so plainly and suggest the person asks "
+                  "«Secondo parere» from an API model.]")
 LOOP_SKIPPED = "Not executed: this call repeats earlier ones; the tool is stopped for this turn."
 LENGTH_RETRY_NOTE = ("[The previous step ran out of room reasoning without answering: reason "
                      "briefly and answer.]")
@@ -1663,6 +1701,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             # a call — as text, since nothing can parse it (2026-10-14).
             # SPEC §155: one step before, a warning to keep what is essential.
             st.step_note = (LOOP_WRAPUP_NOTE.format(tool=st.loop_wrapup.rsplit("__", 1)[-1])
+                            + (LOOP_HELP_HINT if st.second_opinion_ok else "")
                             if st.loop_wrapup else
                             LAST_STEP_NOTE if last and st.step > 1 else
                             LENGTH_RETRY_NOTE if st.length_retried and not st.length_retry_done
@@ -1676,10 +1715,19 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 _n[0] += 1
                 await on_delta(d)
 
+            offer_tok = llm.BUSY_OFFER.set(st.busy_offer_ok and st.step == 1)
+            samp_tok = llm.SAMPLING.set(st.sampling or None)
             try:
                 info = await _llm_step(st, None if last else st.tools,
                                        step_delta if on_delta is not None else None)
             except ApiError as e:
+                if e.code == "llm.busy_offer" and not streamed[0]:
+                    # local lane full for LLM_BUSY_OFFER_S: the card is the answer
+                    text, st.ctx.ask = busy_offer.text(), busy_offer.card(st.busy_person)
+                    st.timings["busy_offer"] = True
+                    if on_delta is not None:
+                        await on_delta(text)
+                    break
                 if e.code != "llm.context":
                     raise
                 # text already shown cannot be taken back: no retry then
@@ -1687,6 +1735,9 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     raise ApiError(502, "llm.context", budget.CONTEXT_FULL_TEXT) from e
                 st.step -= 1        # the same step again, smaller: not one more of the budget
                 continue
+            finally:
+                llm.BUSY_OFFER.reset(offer_tok)
+                llm.SAMPLING.reset(samp_tok)
             msg = info["message"]
             u = info.get("usage") or {}
             entry = {"step": st.step, "ms": info["ms"],

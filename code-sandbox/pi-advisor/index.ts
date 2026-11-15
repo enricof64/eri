@@ -28,6 +28,7 @@ import { getAgentDir, keyHint, type ExtensionAPI, type ToolRenderResultOptions }
 import { buildAdvisorMessages } from "./src/advisor-messages.ts";
 import {
 	buildExecutorSignals,
+	detectExecutorCrash,
 	detectStage,
 	shouldNudge,
 	summarizeToolResult,
@@ -180,7 +181,7 @@ function buildRecentToolActivity(events: RunToolEvent[]): string {
 	if (events.length === 0) return "";
 	return events
 		.slice(-RECENT_TOOL_SUMMARY_COUNT)
-		.map((event) => `- ${event.summary}`)
+		.map((event) => (event.errTail ? `- ${event.summary}\n  error: ${event.errTail}` : `- ${event.summary}`))
 		.join("\n");
 }
 
@@ -213,10 +214,16 @@ export default function advisorExtension(pi: ExtensionAPI) {
 	let config = loadConfig();
 	let usesThisRun = 0;
 	let runToolEvents: RunToolEvent[] = [];
+	// The person said yes to the crash offer for THIS session: lives in RAM only, so advisor.json
+	// is untouched and `loadConfig()` (session_start, execute) cannot wipe it.
+	let sessionEnabled = false;
+	let crashHandledThisRun = false; // asked (or told the model) once per run: never nag
+	const advisorOn = () => config.enabled || sessionEnabled;
 
 	pi.on("agent_start", async (_, ctx) => {
 		usesThisRun = 0;
 		runToolEvents = [];
+		crashHandledThisRun = false;
 		ctx.ui.setStatus("advisor-nudge", undefined);
 	});
 
@@ -226,18 +233,59 @@ export default function advisorExtension(pi: ExtensionAPI) {
 		if (event.toolName === "advisor") return;
 		runToolEvents.push(summarizeToolResult(event));
 
-		const hint = shouldNudge(runToolEvents, usesThisRun, config.enabled, config.maxUsesPerRun);
+		// Advisor OFF but the local executor keeps failing: offer the person to turn it on for this
+		// session; if they decline (or no UI answers), the MODEL is told to stop retrying blindly and to
+		// say what blocks it, suggesting the API advisor.
+		if (!advisorOn() && !crashHandledThisRun) {
+			const reason = detectExecutorCrash(runToolEvents);
+			if (reason) {
+				crashHandledThisRun = true;
+				const yes = await askPerson(ctx, "Executor is struggling — ask the advisor?",
+					`The local model hit ${reason}.\nEnable ${config.provider}/${config.model} for this session and consult it now?`);
+				if (yes) {
+					sessionEnabled = true;
+					updateToolRegistration();
+					ctx.ui.notify(`Advisor enabled for this session (${config.provider}/${config.model})`, "info");
+					pi.sendUserMessage(
+						"You hit repeated errors. Call the `advisor` tool with stage='recovery' now, and pass `question` with what blocks you, before trying another fix.",
+						{ deliverAs: "steer" },
+					);
+				} else {
+					pi.sendUserMessage(
+						"[harness] Repeated failures. Do not retry the same approach. If you do not see how to proceed, stop, tell the user plainly what blocks you, and suggest asking the API advisor for help.",
+						{ deliverAs: "steer" },
+					);
+				}
+				return;
+			}
+		}
+
+		const hint = shouldNudge(runToolEvents, usesThisRun, advisorOn(), config.maxUsesPerRun);
 		ctx.ui.setStatus("advisor-nudge", hint ?? undefined);
 	});
 
 	pi.on("session_start", async () => {
+		sessionEnabled = false; // a new or resumed session never inherits a crash-offer "yes"
 		config = loadConfig();
 		updateToolRegistration();
 	});
 
+	/** A yes/no to the person. Any failure, a cancel or no answer within 60 s is a "no": it never blocks the run. */
+	async function askPerson(ctx: { ui: { confirm: (title: string, message: string) => Promise<boolean> } }, title: string, message: string): Promise<boolean> {
+		try {
+			const answer = await Promise.race<boolean>([
+				ctx.ui.confirm(title, message),
+				new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 60_000)),
+			]);
+			return answer === true;
+		} catch {
+			return false;
+		}
+	}
+
 	function updateToolRegistration() {
 		const activeTools = pi.getActiveTools();
-		if (config.enabled) {
+		if (advisorOn()) {
 			if (!activeTools.includes("advisor")) {
 				pi.setActiveTools([...activeTools, "advisor"]);
 			}
@@ -259,11 +307,13 @@ The advisor sees the conversation transcript, your system prompt, and recent too
 			"Call advisor({ stage: 'recovery' }) when stuck, confused, or after a failed attempt",
 			"Call advisor({ stage: 'final-check' }) after implementation + verification, before declaring complete",
 			"Call advisor() with no args to auto-detect the stage",
+			"Pass question: when you know what you are stuck on (the error, the design doubt): the advisor answers that first",
 			"Do not call advisor for syntax questions, API lookups, routine steps, tasks completable in <5 tool calls, or when your current plan is working",
 			"You remain executor: advisor only advises. Execute returned action items unless evidence contradicts — then state the conflict explicitly instead of silently ignoring",
 		],
 		parameters: Type.Object({
 			stage: Type.Optional(Type.Union([Type.Literal("initial"), Type.Literal("recovery"), Type.Literal("final-check")])),
+			question: Type.Optional(Type.String({ maxLength: 600, description: "What you are stuck on or unsure about; the advisor answers it first" })),
 		}),
 
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
@@ -306,6 +356,7 @@ The advisor sees the conversation transcript, your system prompt, and recent too
 				recentToolActivity,
 				config.maxContextMessages,
 				signals,
+				typeof params.question === "string" ? params.question.trim().slice(0, 600) : undefined,
 			);
 			if (advisorMessages.length === 0) {
 				return {
@@ -476,6 +527,7 @@ The advisor sees the conversation transcript, your system prompt, and recent too
 					config.provider = provider;
 					config.model = modelId;
 					config.enabled = true;
+					sessionEnabled = false;
 					saveConfig(config);
 					updateToolRegistration();
 					ctx.ui.notify(`Advisor enabled: ${config.provider}/${config.model}`, "info");
@@ -484,6 +536,7 @@ The advisor sees the conversation transcript, your system prompt, and recent too
 
 				case "off": {
 					config.enabled = false;
+					sessionEnabled = false;
 					saveConfig(config);
 					updateToolRegistration();
 					ctx.ui.notify("Advisor disabled", "info");
@@ -492,7 +545,7 @@ The advisor sees the conversation transcript, your system prompt, and recent too
 
 				case "config": {
 					if (!rest) {
-						const status = config.enabled ? ctx.ui.theme.fg("success", "enabled") : ctx.ui.theme.fg("dim", "disabled");
+						const status = advisorOn() ? ctx.ui.theme.fg("success", "enabled") : ctx.ui.theme.fg("dim", "disabled");
 						const lines = [
 							"Advisor Configuration",
 							"",
@@ -577,7 +630,7 @@ The advisor sees the conversation transcript, your system prompt, and recent too
 				}
 
 				case "ask": {
-					if (!config.enabled) {
+					if (!advisorOn()) {
 						ctx.ui.notify("Advisor is disabled. Use /advisor on to enable.", "warning");
 						return;
 					}
@@ -591,7 +644,7 @@ The advisor sees the conversation transcript, your system prompt, and recent too
 				}
 
 				default: {
-					const status = config.enabled ? ctx.ui.theme.fg("success", "enabled") : ctx.ui.theme.fg("dim", "disabled");
+					const status = advisorOn() ? ctx.ui.theme.fg("success", "enabled") : ctx.ui.theme.fg("dim", "disabled");
 					const lines = [
 						`Advisor: ${status}`,
 						`Model:     ${config.provider}/${config.model}`,

@@ -56,7 +56,7 @@ export function summarizeAssistantContent(content: Array<{ type?: string; text?:
 function buildContextPolicy(): string {
 	return `Context policy:
 - Assistant tool calls are stripped from the transcript above.
-- Tool results are summarized under "Recent tool activity", not replayed in full.
+- Tool results are summarized under "Recent tool activity" (a failed command keeps its last error lines), not replayed in full.
 - User task framing is retained where possible.
 - If truncated: middle messages omitted, focus on the task framing and recent evidence.`;
 }
@@ -81,6 +81,7 @@ export function buildAdvisorMessages(
 	recentToolActivity: string,
 	maxMessages: number,
 	signals?: ExecutorSignals,
+	question?: string,
 ): AdvisorMessage[] {
 	const transcript: AdvisorMessage[] = [];
 
@@ -116,6 +117,7 @@ export function buildAdvisorMessages(
 	contextBlocks.push(`Why this stage: ${stageInfo.reason}`);
 	if (signals) contextBlocks.push(buildSignalsBlock(signals));
 	contextBlocks.push(recentToolActivity ? `Recent tool activity:\n${recentToolActivity}` : "Recent tool activity: none yet");
+	if (question) contextBlocks.push(`The executor's question (answer it first):\n${question}`);
 	contextBlocks.push("Provide your advisory assessment now based on the transcript and the context above.");
 
 	const closingContextMessage: AdvisorMessage = {

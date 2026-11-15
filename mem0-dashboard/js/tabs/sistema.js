@@ -29,7 +29,7 @@ import { renderProattivo } from './proattivo.js';
 import { renderAppSettings } from './app-settings.js';
 import { sharedConfigured, integrationsById, integrationChipClass, integrationStateKey, integrationReason } from './connectors-model.js';
 import { spacesEnabled, hasWorkSpaces } from '../space-state.js';
-import { normalizePrefs, modelChoices, levelChoices, prefsPatch, projectsSpaceChoices } from './chat-prefs-model.js';
+import { normalizePrefs, modelChoices, levelChoices, prefsPatch, projectsSpaceChoices, samplingChoices } from './chat-prefs-model.js';
 import { feedbackProjectChoices } from '../chat/feedback.js';
 import { renderSelfReview } from './self-review.js';
 import { projects as workProjects } from '../work/api.js';
@@ -1869,6 +1869,21 @@ async function renderInstallPaths(body) {
   });
 }
 
+// SPEC §199: «Stile del modello locale», one menu for the chat and one for ERI Code.
+function samplingMenus(sampling, prefs, select, option, t) {
+  if (!sampling.profiles.length) return '';
+  const menu = (ctx, field, current, labelKey) => {
+    const def = sampling.defaults[ctx];
+    const opts = sampling.profiles.map(p => option(p.id,
+      p.id === def ? t('tab.sistema.chatprefs.sampling_default', { label: p.label }) : p.label,
+      (current || def) === p.id)).join('');
+    return select('chat-sampling-' + ctx, field, t(labelKey), opts);
+  };
+  return menu('chat', 'sampling_chat', prefs.samplingChat, 'tab.sistema.chatprefs.sampling_chat_label')
+    + menu('code', 'sampling_code', prefs.samplingCode, 'tab.sistema.chatprefs.sampling_code_label')
+    + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.sampling_note'))}</div>`;
+}
+
 // ── Chat preferences (SPEC §37.3): the same ones ERI Chat shows ─────────────
 async function renderChatPrefs(body) {
   let prefs;
@@ -1881,6 +1896,9 @@ async function renderChatPrefs(body) {
   // without the registry the two menus offer only the defaults
   let registry = null;
   try { registry = await assist('/v1/models/registry?use=chat'); } catch { /* menus: defaults only */ }
+  // SPEC §199: the local model's sampling styles (chat / code); without them the menus are not shown
+  let sampling = { profiles: [], defaults: {} };
+  try { sampling = samplingChoices(await assist('/v1/app/chat/sampling')); } catch { /* no menus */ }
   // SPEC §126: where «Nuovo progetto» creates a project (only with a work space to choose)
   let spaceRows = [];
   // mem0-api: brain-assist has no /v1/spaces (the call always 404ed)
@@ -1932,6 +1950,7 @@ async function renderChatPrefs(body) {
     + select('chat-level', 'reasoning_level', t('tab.sistema.chatprefs.reasoning_level_label'), levelOpts)
     + '<div class="settings-row settings-row--center"><span class="settings-key settings-key--auto">'
       + escHtml(t('tab.sistema.chatprefs.default_model_label')) + '</span>' + modelMenu + '</div>'
+    + samplingMenus(sampling, prefs, select, option, t)
     + (spaceOpts ? select('chat-projects-space', 'projects_space', t('tab.sistema.chatprefs.projects_space_label'), spaceOpts) : '')
     + (fbOpts ? select('chat-feedback-project', 'feedback_project', t('tab.sistema.chatprefs.feedback_project_label'), fbOpts)
       + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.feedback_project_note'))}</div>` : '')

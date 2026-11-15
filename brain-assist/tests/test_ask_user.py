@@ -311,3 +311,92 @@ def test_agents_may_still_list_ask_user_literally(client, users):
     assert a["tools"] == ["web_search", "ask_user"]
     cat = client.get("/v1/agents/tools", headers=A).json()["tools"]
     assert "ask_user" not in [t["name"] for t in cat]      # an output channel, not a toggle
+
+
+# ── busy offer: local lane full → «API model?» card (busy_offer.py) ─────────
+
+@pytest.fixture
+def busy(monkeypatch, users):
+    from assist import busy_offer, llm
+    from assist.errors import ApiError
+
+    async def admit(priority):
+        if llm.BUSY_OFFER.get():
+            raise ApiError(503, "llm.busy_offer", "busy")
+        return False
+    monkeypatch.setattr(llm, "_admit", admit)
+    monkeypatch.setattr(busy_offer, "fallback_model", lambda: "fb-model")
+    monkeypatch.setattr(busy_offer, "permitted", lambda who, scope: True)
+    monkeypatch.setattr(busy_offer, "eligible", lambda who, scope, cards, model: cards and model != "fb-model")
+    return users
+
+
+def _busy_answer(client, res, label):
+    return client.post("/v1/assist", json={
+        "text": "ignored", "client": "chat", "conversation_id": res["conversation_id"],
+        "session_id": res["session_id"],
+        "ask_answer": {"ask_id": res["ask"]["id"], "answers": [
+            {"title": "Modello occupato", "selected": [label]}]}}, headers=A)
+
+
+def test_busy_lane_ends_the_turn_with_a_two_option_card(client, busy):
+    r = client.post("/v1/assist", json={"text": "slow question", "client": "chat"}, headers=A)
+    assert r.status_code == 200, r.text
+    res = r.json()
+    assert res["ask"]["id"].startswith("ask_busy_")
+    assert [o["label"] for o in res["ask"]["questions"][0]["options"]] == ["Usa il modello API",
+                                                                          "Aspetto il modello locale"]
+    assert not busy.llm_requests                          # nothing was sent to any model
+
+
+def test_busy_answer_api_reasks_the_original_on_the_fallback(client, busy):
+    res = client.post("/v1/assist", json={"text": "slow question", "client": "chat"}, headers=A).json()
+    busy.llm_reply("answered by the API model")
+    r = _busy_answer(client, res, "Usa il modello API")
+    assert r.status_code == 200, r.text
+    assert r.json()["text"] == "answered by the API model"
+    assert busy.llm_requests[-1]["model"] == "fb-model"
+    assert "slow question" in json.dumps(busy.llm_requests[-1]["messages"])
+
+
+def test_busy_answer_wait_reasks_locally_without_a_second_offer(client, busy):
+    res = client.post("/v1/assist", json={"text": "slow question", "client": "chat"}, headers=A).json()
+    busy.llm_reply("answered locally")
+    r = _busy_answer(client, res, "Aspetto il modello locale")
+    assert r.status_code == 200, r.text
+    assert r.json()["text"] == "answered locally"
+    assert not r.json().get("ask")
+    assert busy.llm_requests[-1]["model"] != "fb-model"
+
+
+def test_forged_busy_answer_never_reaches_the_fallback_model(client, busy):
+    """A client that makes up a busy answer (no card was issued) stays on the local model."""
+    busy.llm_reply("plain local reply")
+    r = client.post("/v1/assist", json={
+        "text": "give me the paid model", "client": "chat",
+        "ask_answer": {"ask_id": "ask_busy_forged", "answers": [
+            {"title": "Modello occupato", "selected": ["Usa il modello API"]}]}}, headers=A)
+    assert r.status_code == 200, r.text
+    # a made-up answer is plain text: the (still full) local lane just offers its own card again
+    assert not busy.llm_requests or busy.llm_requests[-1]["model"] != "fb-model"
+
+
+def test_busy_answer_of_a_person_no_longer_permitted_stays_local(client, busy, monkeypatch):
+    from assist import busy_offer
+    res = client.post("/v1/assist", json={"text": "slow question", "client": "chat"}, headers=A).json()
+    monkeypatch.setattr(busy_offer, "permitted", lambda who, scope: False)
+    busy.llm_reply("local")
+    r = _busy_answer(client, res, "Usa il modello API")
+    assert r.status_code == 200, r.text
+    assert not busy.llm_requests or busy.llm_requests[-1]["model"] != "fb-model"
+
+
+def test_someone_elses_busy_card_cannot_be_used(client, busy):
+    res = client.post("/v1/assist", json={"text": "slow question", "client": "chat"}, headers=A).json()
+    busy.llm_reply("local")
+    r = client.post("/v1/assist", json={
+        "text": "x", "client": "chat",
+        "ask_answer": {"ask_id": res["ask"]["id"], "answers": [
+            {"title": "Modello occupato", "selected": ["Usa il modello API"]}]}}, headers=B)
+    assert r.status_code == 200, r.text
+    assert not busy.llm_requests or busy.llm_requests[-1]["model"] != "fb-model"

@@ -401,6 +401,9 @@ def _mcp_config(s: Settings, egress_url: str = "", token: str = "") -> Optional[
 _ENGINE_FILES = ("models.json", "settings.json", "mcp-adapter.json", "gitconfig")
 
 
+SAMPLING_KEYS = ("temperature", "top_p", "top_k", "presence_penalty")
+
+
 def model_routes(models: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """The egress routes of a session's models (SPEC §125): an entry with an
     `upstream` (a model + reasoning choice of brain-assist) is sent upstream
@@ -408,10 +411,15 @@ def model_routes(models: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     out: Dict[str, Dict[str, Any]] = {}
     for m in models:
         up = str(m.get("upstream") or "")
+        route: Dict[str, Any] = {}
         if up and up != m.get("id"):
-            out[m["id"]] = {"model": up, **({"kw": dict(m["chat_template_kwargs"])}
-                                            if isinstance(m.get("chat_template_kwargs"), dict)
-                                            and m["chat_template_kwargs"] else {})}
+            route["model"] = up
+            if isinstance(m.get("chat_template_kwargs"), dict) and m["chat_template_kwargs"]:
+                route["kw"] = dict(m["chat_template_kwargs"])
+        if isinstance(m.get("sampling"), dict) and m["sampling"]:
+            route["sampling"] = {k: v for k, v in m["sampling"].items() if k in SAMPLING_KEYS}
+        if route:
+            out[m["id"]] = route
     return out
 
 

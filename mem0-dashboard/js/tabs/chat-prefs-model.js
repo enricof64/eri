@@ -34,6 +34,8 @@ export function normalizePrefs(raw) {
     projectsSpace: raw.projects_space || '',
     workMode: raw.work_mode === true,
     feedbackProject: raw.feedback_project || '',
+    samplingChat: raw.sampling_chat || '',
+    samplingCode: raw.sampling_code || '',
   };
 }
 
@@ -130,8 +132,22 @@ export function prefsPatch(field, value) {
     'projects_space': 'projects_space',
     'work_mode': 'work_mode',
     'feedback_project': 'feedback_project',
+    'sampling_chat': 'sampling_chat',
+    'sampling_code': 'sampling_code',
   };
   const key = map[field];
   if (!key) return {};
   return { [key]: value };
+}
+
+/**
+ * GET /v1/app/chat/sampling → the style menus (SPEC §199): `profiles` = [{id, label}], `defaults` = {chat, code}.
+ * Empty profiles = the server has none (older brain-assist): no menu.
+ */
+export function samplingChoices(raw) {
+  const rows = (raw && Array.isArray(raw.profiles)) ? raw.profiles : [];
+  return {
+    profiles: rows.filter(r => r && r.id).map(r => ({ id: String(r.id), label: r.label || String(r.id) })),
+    defaults: (raw && raw.defaults) || {},
+  };
 }

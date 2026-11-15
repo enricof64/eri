@@ -629,6 +629,10 @@
         "work_mode_note": "Vale sui dispositivi dove non l'hai ancora accesa o spenta a mano: lì resta la scelta del dispositivo.",
         "feedback_project_label": "Progetto per le segnalazioni «Non va»",
         "feedback_project_none": "Nessuno (solo diagnosi)",
+        "sampling_chat_label": "Stile del modello locale in chat",
+        "sampling_code_label": "Stile del modello locale in ERI Code",
+        "sampling_default": "{label} (predefinito)",
+        "sampling_note": "Preciso = risposte e codice stabili; Bilanciato = i valori consigliati da Qwen; Creativo = più varietà, per discutere e scrivere. Vale solo per il modello locale. Le sessioni di ERI Code già aperte lo applicano alla prossima scelta di modello.",
         "feedback_project_note": "Quando tocchi «Non va» su una risposta, ERI ne scrive la diagnosi e la apre come ticket in questo progetto, a tuo nome."
       },
       "selfreview": {

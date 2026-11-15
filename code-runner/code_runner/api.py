@@ -372,6 +372,9 @@ class ModelSpec(BaseModel):
     # with these template parameters for `id`
     upstream: Optional[str] = Field(None, max_length=120)
     chat_template_kwargs: Optional[Dict[str, Any]] = None
+    # SPEC §199: the person's sampling profile (temperature, top_p, top_k, presence_penalty): the
+    # egress proxy sets them on every request of the session
+    sampling: Optional[Dict[str, float]] = None
 
 
 class SkillFile(BaseModel):

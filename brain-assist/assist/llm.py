@@ -1,6 +1,7 @@
 """Client LiteLLM (API OpenAI-compatibile): chat, chat in streaming, STT, TTS."""
 from __future__ import annotations
 
+import contextvars
 import json
 import re
 import time
@@ -10,7 +11,7 @@ import httpx
 
 import logging
 
-from . import http, stt_filter, thinking, thinking_presets, toolcall_text
+from . import http, sampling, stt_filter, thinking, thinking_presets, toolcall_text
 from .config import settings
 from .errors import ApiError
 
@@ -29,10 +30,57 @@ def _h() -> dict:
     return {"Authorization": f"Bearer {k}"} if k else {}
 
 
+def _is_cloud(model: Optional[str]) -> bool:
+    """An API (paid) model: it does not use the local GPUs, so it does not wait for their slots."""
+    try:
+        from . import model_registry
+        return model_registry.is_paid(model)
+    except Exception:  # noqa: BLE001 - an unreadable registry means "local": the safe lane
+        return False
+
+
+def _alias_thinks(model: Optional[str]) -> bool:
+    """The model is one of the default model's «thinking on» aliases (`eri-high` …): production picks
+    thinking by ALIAS (LiteLLM sets the reasoning), so `template_kwargs` is usually empty."""
+    try:
+        from . import model_registry
+        th = model_registry.thinking_of(None)
+        return bool(model) and model in ({th.get("on")} | set((th.get("levels") or {}).values())) - {None, ""}
+    except Exception:  # noqa: BLE001 - unreadable registry: no change of temperature
+        return False
+
+
+def _local_thinking(model: Optional[str], template_kwargs: Optional[Dict[str, Any]]) -> bool:
+    if _is_cloud(model):
+        return False
+    kw = template_kwargs or {}
+    if kw.get("enable_thinking") is False:
+        return False
+    if "reasoning_effort" in kw or kw.get("enable_thinking") is True:
+        return True
+    return _alias_thinks(model)
+
+
+# The sampling profile of the chat turn in progress (SPEC §199), set by the orchestrator around its
+# LLM calls: structured calls (extraction, condensation) never see it and keep their own temperature.
+SAMPLING: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_sampling", default=None)
+
+
 def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=None,
              response_format=None) -> Dict[str, Any]:
     p: Dict[str, Any] = {"model": model, "messages": messages,
                          "max_tokens": max_tokens, "temperature": 0.4}
+    if _local_thinking(model, template_kwargs):
+        # Qwen in thinking mode loops inside <think> at low temperature (vendor
+        # guidance: 0.6 / top_p 0.95). Local only: Anthropic wants temperature 1
+        # with extended thinking, other APIs have their own defaults.
+        p["temperature"], p["top_p"] = 0.6, 0.95
+    prof = SAMPLING.get()
+    if prof and not _is_cloud(model):
+        p.update(sampling.params(prof, _local_thinking(model, template_kwargs)))
+        if tools:
+            # a step that may call a tool: its JSON repeats quotes, keys and ids on purpose
+            p["presence_penalty"] = 0.0
     if tools:
         p["tools"] = tools
         p["tool_choice"] = "auto"
@@ -78,7 +126,7 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
     `response_format` (SPEC §120): forwarded to the request body only when given
     (e.g. a JSON-schema structured output for `estrai_da_documenti`)."""
     priority = PRIORITY.get()
-    admitted = await _admit(priority)
+    admitted = False if _is_cloud(model) else await _admit(priority)
     try:
         s = settings()
         t0 = time.perf_counter()
@@ -125,7 +173,7 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
     {"final": message, "usage": ..., "first_token_ms": ..., "ms": ...} con le
     tool_calls riassemblate."""
     priority = PRIORITY.get()
-    admitted = await _admit(priority)
+    admitted = False if _is_cloud(model) else await _admit(priority)
     try:
         s = settings()
         t0 = time.perf_counter()
@@ -429,6 +477,9 @@ from typing import Awaitable, Callable
 PRIORITY: "_contextvars.ContextVar[str]" = _contextvars.ContextVar("llm_priority", default="interactive")
 ON_QUEUED: "_contextvars.ContextVar[Optional[Callable[[], Awaitable[None]]]]" = _contextvars.ContextVar(
     "llm_on_queued", default=None)
+# True around a person's main LLM step when it may be offered an API model after
+# `LLM_BUSY_OFFER_S` in the queue (busy_offer.py): then `_admit` raises `llm.busy_offer`.
+BUSY_OFFER: "_contextvars.ContextVar[bool]" = _contextvars.ContextVar("llm_busy_offer", default=False)
 
 
 @_contextlib.contextmanager
@@ -519,8 +570,10 @@ async def _admit(priority: str) -> bool:
             pass
     limit = (_env_num("LLM_QUEUE_TIMEOUT_S", 90) if priority == "interactive"
              else _env_num("LLM_BACKGROUND_MAX_WAIT_S", 300))
+    offer_s = _env_num("LLM_BUSY_OFFER_S", 30) if (priority == "interactive" and BUSY_OFFER.get()) else 0.0
+    offering = 0 < offer_s < limit
     try:
-        await _asyncio.wait_for(_asyncio.shield(fut), timeout=max(0.0, limit))
+        await _asyncio.wait_for(_asyncio.shield(fut), timeout=max(0.0, offer_s if offering else limit))
     except BaseException as e:
         if item in _WAITERS:
             _WAITERS.remove(item)
@@ -529,6 +582,8 @@ async def _admit(priority: str) -> bool:
         else:
             fut.cancel()
         if isinstance(e, _asyncio.TimeoutError):
+            if offering:
+                raise ApiError(503, "llm.busy_offer", "the local model is busy: offer an API model")
             raise ApiError(503, "llm.busy", "the model is busy, try again shortly")
         raise
     return True

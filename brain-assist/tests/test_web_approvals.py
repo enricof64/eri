@@ -12,6 +12,7 @@ Fictional users only: alice (owner), bob (another user).
 import asyncio
 import json
 import os
+import time
 
 import httpx
 import pytest
@@ -162,7 +163,11 @@ def test_web_oidc_owner_approves_and_the_phone_card_updates(client, fake, env, p
                     headers=proxy_headers("alice@example.org", "oidc"),
                     json={"decision": "approve", "nonce": w["nonce"]})
     assert r.status_code == 200, r.text
-    run(approvals.drain())
+    # the executor runs in the TestClient's own loop (older anyio) or ours: wait on the status, not the tasks
+    for _ in range(200):
+        if approvals.get(aid)["status"] == "executed":
+            break
+        time.sleep(0.02)
     # the phone's pending card is updated (approval_update), not only the web
     up = [e for e in phone.sent if e["type"] == "approval_update"][-1]["approval"]
     assert up["status"] == "executed" and up["id"] == aid

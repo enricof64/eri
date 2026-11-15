@@ -272,3 +272,25 @@ def test_oversized_body_is_refused(c, world, monkeypatch):
     assert r.status_code == 413
     ok = c.post("/agentmemory/remember", json={"content": "small"}, headers=B("sbmcp_agent_alice"))
     assert ok.status_code == 200
+
+
+def test_session_owner_cached_only_when_found(monkeypatch):
+    """A found session's owner is cached; a missing one is NOT (it may be created a moment later)."""
+    import asyncio
+    import gateway as g
+    g._session_cache.clear()
+    calls = []
+    sessions = []
+
+    async def fake_get(path, params):
+        calls.append(path)
+        return {"sessions": list(sessions)}
+    monkeypatch.setattr(g, "_get_json", fake_get)
+
+    assert asyncio.run(g._session_agent("s1")) == (False, None)
+    assert asyncio.run(g._session_agent("s1")) == (False, None)
+    assert len(calls) == 2                       # the miss was not cached
+    sessions.append({"id": "s1", "agentId": "ns-a"})
+    assert asyncio.run(g._session_agent("s1")) == (True, "ns-a")
+    assert asyncio.run(g._session_agent("s1")) == (True, "ns-a")
+    assert len(calls) == 3                       # the hit was

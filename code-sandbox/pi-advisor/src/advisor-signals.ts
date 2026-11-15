@@ -17,6 +17,8 @@ export interface RunToolEvent {
 	command?: string;
 	isError: boolean;
 	timestamp: number;
+	/** Last lines of a failed bash command's output (scrubbed, <= 240 chars): the advisor can read the error itself. */
+	errTail?: string;
 }
 
 export type ExecutorSignals = {
@@ -46,6 +48,29 @@ function extractPrimaryText(content: unknown): string {
 		.map((block) => block.text)
 		.join("\n")
 		.trim();
+}
+
+const SECRET_PATTERNS: RegExp[] = [
+	/\b(authorization\s*:\s*)\S+(?:\s+\S+)?/gi,
+	/\bbearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+	/\b(?:sk|pk|ghp|gho|ghs|github_pat|xox[abp]|sbmcp|glpat)[-_][A-Za-z0-9_-]{8,}/g,
+	/\b((?:api[_-]?key|token|secret|passw(?:or)?d|pwd)\s*[=:]\s*)["']?[^\s"']+/gi,
+];
+
+/** The error output of a failed command, safe to send to an API model: secrets masked. */
+export function scrubSecrets(text: string): string {
+	let out = text;
+	for (const pattern of SECRET_PATTERNS) {
+		out = out.replace(pattern, (match, prefix) => (typeof prefix === "string" && prefix ? `${prefix}[redacted]` : "[redacted]"));
+	}
+	return out;
+}
+
+/** Last non-empty lines of `text` (default 5), squeezed and clipped to `maxChars` from the END (the error is last). */
+export function errorTail(text: string, maxLines = 5, maxChars = 240): string {
+	const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+	const tail = scrubSecrets(lines.slice(-maxLines).join(" | "));
+	return tail.length > maxChars ? `…${tail.slice(-(maxChars - 1))}` : tail;
 }
 
 export function extractBashExitCode(text: string): number | undefined {
@@ -92,12 +117,14 @@ export function summarizeToolResult(event: ToolResultLike): RunToolEvent {
 			const command = typeof input?.command === "string" ? squeezeWhitespace(input.command).slice(0, 140) : undefined;
 			const exitCode = extractBashExitCode(text);
 			const suffix = exitCode !== undefined ? ` (exit ${exitCode})` : isError ? " (error)" : "";
+			const failed = isError || (exitCode !== undefined && exitCode !== 0);
 			return {
 				toolName,
 				summary: `$ ${command ?? "(unknown command)"}${suffix}`,
 				command,
-				isError: isError || (exitCode !== undefined && exitCode !== 0),
+				isError: failed,
 				timestamp: Date.now(),
+				...(failed && text ? { errTail: errorTail(text) } : {}),
 			};
 		}
 		default:
@@ -118,6 +145,7 @@ const VERIFICATION_SEGMENT_PATTERNS: RegExp[] = [
 	/^make\s+(?:test|check|lint|build)\b/,
 	/^node\s+--test\b/,
 	/^python3?\s+-m\s+pytest\b/,
+	/^(?:\.\/)?gradlew?\s+/,
 ];
 
 export function isVerificationCommand(command?: string): boolean {
@@ -185,7 +213,7 @@ export function buildExecutorSignals(events: RunToolEvent[]): ExecutorSignals {
 	const recentFailures = events
 		.filter((e) => e.isError)
 		.slice(-3)
-		.map((e) => e.summary);
+		.map((e) => (e.errTail ? `${e.summary} → ${e.errTail}` : e.summary));
 
 	let phase: ExecutorSignals["phase"] = "exploring";
 	if (mutationsCount > 0 && verificationCommands.length > 0) {
@@ -213,6 +241,30 @@ export function shouldNudge(
 
 	if (hasMutation && !hasVerification) {
 		return "Code changed, tests not run. Consider advisor({stage: 'final-check'})";
+	}
+	return null;
+}
+
+/**
+ * Is the (local) executor crashing against its own errors? Only failures that mean something count:
+ * a failed edit/write, or a failed VERIFICATION command (tests, build, lint). A bash command that exits
+ * non-zero for routine reasons (`grep` with no match, `test -f`, `git diff --exit-code`) is not a crash.
+ * Returns a short reason, or null.
+ */
+export function detectExecutorCrash(events: RunToolEvent[]): string | null {
+	const meaningful = events.filter(
+		(e) => e.toolName === "edit" || e.toolName === "write" || (e.toolName === "bash" && isVerificationCommand(e.command)),
+	);
+	let streak = 0;
+	for (let i = meaningful.length - 1; i >= 0 && meaningful[i].isError; i--) streak++;
+	if (streak >= 3) {
+		return `${streak} failed edits or test runs in a row (last: ${meaningful[meaningful.length - 1].summary})`;
+	}
+	const recent = meaningful.slice(-6);
+	const failures = recent.filter((e) => e.isError);
+	const anyPass = recent.some((e) => !e.isError && e.toolName === "bash");
+	if (failures.length >= 4 && !anyPass) {
+		return `${failures.length} failures in the last ${recent.length} edits/test runs, none passing (last: ${failures[failures.length - 1].summary})`;
 	}
 	return null;
 }

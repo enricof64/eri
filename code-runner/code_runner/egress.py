@@ -358,6 +358,9 @@ async def proxy(path: str, request: Request):
         return _err(403, "egress.model", "model not allowed for this session")
     asked = str(body["model"])         # the session's id: what activity and usage name
     route = (claims.get("routes") or {}).get(asked)
+    if isinstance(route, dict) and isinstance(route.get("sampling"), dict):
+        # SPEC §199: the person's sampling profile wins over whatever the sandbox's agent sent
+        body.update(route["sampling"])
     if isinstance(route, dict) and route.get("model"):
         # SPEC §125: a model + reasoning choice — the upstream model, with the
         # session's template parameters (the sandbox's own ones do not count)

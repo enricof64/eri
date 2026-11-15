@@ -324,3 +324,103 @@ def test_chat_stream_releases_when_the_consumer_stops_early(fake):
         await gen.aclose()
         assert llm._STATE["interactive"] == 0
     _run_async(test())
+
+
+# --- busy offer (local lane full -> «API model?» card) and cloud bypass -------
+
+def test_busy_offer_raised_after_offer_s(monkeypatch):
+    """With BUSY_OFFER on, a full lane raises llm.busy_offer after LLM_BUSY_OFFER_S, not llm.busy."""
+    async def test():
+        monkeypatch.setenv("LLM_MAX_CONCURRENT", "1")
+        monkeypatch.setenv("LLM_BUSY_OFFER_S", "0.05")
+        monkeypatch.setenv("LLM_QUEUE_TIMEOUT_S", "5")
+        await llm._admit("interactive")
+        tok = llm.BUSY_OFFER.set(True)
+        try:
+            with pytest.raises(ApiError) as e:
+                await llm._admit("interactive")
+        finally:
+            llm.BUSY_OFFER.reset(tok)
+        assert e.value.code == "llm.busy_offer"
+        assert not llm._WAITERS            # the waiter left the queue
+
+    _run_async(test())
+
+
+def test_no_offer_without_flag(monkeypatch):
+    """Without the flag the wait is the plain queue timeout (llm.busy)."""
+    async def test():
+        monkeypatch.setenv("LLM_MAX_CONCURRENT", "1")
+        monkeypatch.setenv("LLM_BUSY_OFFER_S", "0.05")
+        monkeypatch.setenv("LLM_QUEUE_TIMEOUT_S", "0.2")
+        await llm._admit("interactive")
+        with pytest.raises(ApiError) as e:
+            await llm._admit("interactive")
+        assert e.value.code == "llm.busy"
+
+    _run_async(test())
+
+
+def test_offer_not_before_queue_limit(monkeypatch):
+    """An offer time >= the queue limit never offers: plain llm.busy."""
+    async def test():
+        monkeypatch.setenv("LLM_MAX_CONCURRENT", "1")
+        monkeypatch.setenv("LLM_BUSY_OFFER_S", "10")
+        monkeypatch.setenv("LLM_QUEUE_TIMEOUT_S", "0.1")
+        await llm._admit("interactive")
+        tok = llm.BUSY_OFFER.set(True)
+        try:
+            with pytest.raises(ApiError) as e:
+                await llm._admit("interactive")
+        finally:
+            llm.BUSY_OFFER.reset(tok)
+        assert e.value.code == "llm.busy"
+
+    _run_async(test())
+
+
+def test_payload_temperature_local_thinking_only(monkeypatch):
+    """0.6/top_p 0.95 for a LOCAL model that thinks; 0.4 otherwise; never for an API model."""
+    monkeypatch.setattr(llm, "_is_cloud", lambda m: m == "claude-x")
+    think = {"reasoning_effort": "high"}
+    p = llm._payload([], None, "qwen", 100, template_kwargs=think)
+    assert (p["temperature"], p["top_p"]) == (0.6, 0.95)
+    assert llm._payload([], None, "qwen", 100, template_kwargs={"enable_thinking": False})["temperature"] == 0.4
+    assert llm._payload([], None, "qwen", 100)["temperature"] == 0.4
+    p = llm._payload([], None, "claude-x", 100, template_kwargs=think)
+    assert p["temperature"] == 0.4 and "top_p" not in p
+
+
+def test_cloud_model_skips_the_local_lane(monkeypatch):
+    """An API model is never queued behind the GPU slots."""
+    monkeypatch.setattr(llm, "_is_cloud", lambda m: m == "claude-x")
+    seen = []
+
+    async def fake_admit(priority):
+        seen.append(priority)
+        return False
+    monkeypatch.setattr(llm, "_admit", fake_admit)
+
+    async def boom(*a, **k):
+        raise httpx.ConnectError("no network in tests")
+    monkeypatch.setattr(assist_http.client(), "post", boom, raising=False)
+
+    async def test():
+        for m in ("claude-x", "qwen"):
+            try:
+                await llm.chat([], None, m)
+            except Exception:  # noqa: BLE001 - only the admission matters
+                pass
+    _run_async(test())
+    assert seen == ["interactive"]          # qwen only
+
+
+def test_payload_temperature_follows_the_thinking_alias(monkeypatch):
+    """Production picks thinking by alias (eri-high …), with no template kwargs: the alias counts."""
+    from assist import model_registry
+    monkeypatch.setattr(llm, "_is_cloud", lambda m: False)
+    monkeypatch.setattr(model_registry, "thinking_of",
+                        lambda mid, reg=None: {"on": "alias-think", "levels": {"low": "alias-low"}, "off": "alias-off"})
+    assert llm._payload([], None, "alias-think", 100)["temperature"] == 0.6
+    assert llm._payload([], None, "alias-low", 100)["top_p"] == 0.95
+    assert llm._payload([], None, "alias-off", 100)["temperature"] == 0.4

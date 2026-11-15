@@ -601,6 +601,12 @@
       "context_window": 122880,
       "id": "eri-nothink",
       "max_tokens": 16384,
+      "sampling": {
+       "presence_penalty": 0.0,
+       "temperature": 0.3,
+       "top_k": 20,
+       "top_p": 0.8
+      },
       "vision": false
      }
     ],
@@ -648,6 +654,12 @@
       "context_window": 122880,
       "id": "eri-nothink",
       "max_tokens": 16384,
+      "sampling": {
+       "presence_penalty": 0.0,
+       "temperature": 0.3,
+       "top_k": 20,
+       "top_p": 0.8
+      },
       "vision": false
      }
     ],

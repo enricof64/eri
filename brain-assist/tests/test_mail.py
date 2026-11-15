@@ -4,8 +4,10 @@ si prova anche il passaggio argv/stdin/JSON del sottoprocesso."""
 import asyncio
 import json
 import os
+import shlex
 import stat
 import sys
+import sysconfig
 import time
 
 import httpx
@@ -56,9 +58,19 @@ def mbox(tmp_path, monkeypatch, fake):
     exe = tmp_path / "himalaya"
     # MAIL_FAKE_DIR anche per le caselle collegate, a cui il processo NON passa
     # le MAIL_* dell'impianto (assist/himalaya._env)
-    exe.write_text(f"#!{sys.executable}\nimport os, runpy\n"
-                   f"os.environ.setdefault('MAIL_FAKE_DIR', {str(tmp_path)!r})\n"
-                   f"runpy.run_path({os.path.join(HERE, 'fake_himalaya.py')!r}, run_name='__main__')\n")
+    # A /bin/sh launcher, not `#!{sys.executable}`: himalaya runs with a cleaned environment, and a
+    # python built with a shared libpython (the Unraid runtime) cannot start without LIBDIR in the
+    # loader path. The launcher puts it back; elsewhere it is a no-op.
+    exe_dir = os.path.dirname(os.path.realpath(sys.executable))
+    libdir = ":".join(d for d in (sysconfig.get_config_var("LIBDIR") or "",
+                                  os.path.join(exe_dir, "..", "lib64"), os.path.join(exe_dir, "..", "lib"))
+                      if d and os.path.isdir(d))
+    code = ("import os, runpy\n"
+            f"os.environ.setdefault('MAIL_FAKE_DIR', {str(tmp_path)!r})\n"
+            f"runpy.run_path({os.path.join(HERE, 'fake_himalaya.py')!r}, run_name='__main__')\n")
+    exe.write_text("#!/bin/sh\n"
+                   f"export LD_LIBRARY_PATH={shlex.quote(libdir)}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}\n"
+                   f"exec {shlex.quote(sys.executable)} -c {shlex.quote(code)} \"$@\"\n")
     exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("MAIL_HIMALAYA_CONFIG", str(cfg))
     monkeypatch.setenv("HIMALAYA_BIN", str(exe))

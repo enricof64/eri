@@ -185,6 +185,17 @@ def entry(m: mr.Model, option: Optional[str], reg: Optional[mr.Registry] = None)
     return row
 
 
+def with_sampling(row: Dict[str, Any], m: mr.Model, option: Optional[str], person: str) -> Dict[str, Any]:
+    """SPEC §199: the person's ERI Code sampling profile on a LOCAL model's entry — the egress proxy
+    sends it with every request of the session (Pi sends none of its own). API models: untouched."""
+    if m.paid:
+        return row
+    from .. import chat_prefs, sampling
+    prof = sampling.profile_for(chat_prefs.get(person) if person else None, "code")
+    row["sampling"] = sampling.params(prof, bool(option) and option != mr.REASONING_OFF)
+    return row
+
+
 def by_base(usage_by_model: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     """Usage per registry model: the `<base>@<option>` ids of one model summed
     under the base (paid spend and project budgets price the base)."""

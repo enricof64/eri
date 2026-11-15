@@ -115,3 +115,32 @@ def test_pi_config_lists_the_session_ids():
     cfg = json.loads(files["models.json"])
     assert [m["id"] for m in cfg["providers"]["eri"]["models"]] == ["eri-nothink@high"]
     assert json.loads(files["settings.json"])["defaultModel"] == "eri-nothink@high"
+
+
+def test_sampling_profile_rides_the_route_even_without_an_upstream():
+    """SPEC §199: a model entry with a `sampling` gets a route (only the known keys), upstream or not."""
+    s = {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0, "evil": 1}
+    r = model_routes([{"id": "eri-high", "sampling": s}, {**HIGH, "sampling": {"temperature": 1.0}}])
+    assert r["eri-high"] == {"sampling": {"temperature": 0.6, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0}}
+    assert r["eri-nothink@high"]["model"] == "base-27b" and r["eri-nothink@high"]["sampling"] == {"temperature": 1.0}
+
+
+def test_egress_applies_the_sampling_profile_over_the_agents_own(monkeypatch):
+    from fastapi.testclient import TestClient
+    import httpx
+    seen = []
+    monkeypatch.setenv("CODE_EGRESS_KEY", KEY)
+    monkeypatch.setenv("CODE_LLM_KEY", "real")
+    monkeypatch.setenv("CODE_LLM_UPSTREAM", "http://litellm/v1")
+    monkeypatch.delenv("CODE_PRIORITY_URL", raising=False)
+    monkeypatch.delenv("CODE_LLAMA_SWAP_URL", raising=False)
+    monkeypatch.setattr(egress, "TRANSPORT", httpx.MockTransport(
+        lambda req: (seen.append(json.loads(req.content)), httpx.Response(200, json={"choices": []}))[1]))
+    routes = model_routes([{"id": "eri-high", "sampling": {"temperature": 0.6, "top_k": 20}}])
+    tok = tokens.mint(KEY, "s1", ["eri-high"], 60, routes=routes)
+    r = TestClient(egress.app).post("/v1/chat/completions", headers={"authorization": f"Bearer {tok}"},
+                                    json={"model": "eri-high", "temperature": 0.9,
+                                          "messages": [{"role": "user", "content": "hi"}]})
+    assert r.status_code == 200
+    assert seen[-1]["model"] == "eri-high"
+    assert seen[-1]["temperature"] == 0.6 and seen[-1]["top_k"] == 20

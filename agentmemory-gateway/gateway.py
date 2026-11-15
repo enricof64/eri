@@ -85,6 +85,9 @@ _IDENTITY = ("x-forwarded-email", "x-admin-token")
 app = FastAPI(title="agentmemory-gateway", docs_url=None, redoc_url=None, openapi_url=None)
 _client: Optional[httpx.AsyncClient] = None
 _policy_cache: Dict[str, Tuple[float, int, Dict[str, Any]]] = {}
+# session id -> (expiry, agentId): POSITIVE hits only. A "not found" is never cached, or a
+# session created a moment later would be refused on its first /observe.
+_session_cache: Dict[str, Tuple[float, Optional[str]]] = {}
 
 
 def client() -> httpx.AsyncClient:
@@ -99,6 +102,7 @@ def set_client(c: Optional[httpx.AsyncClient]) -> None:
     global _client
     _client = c
     _policy_cache.clear()
+    _session_cache.clear()
 
 
 def _deny(status: int, code: str, msg: str) -> JSONResponse:
@@ -171,9 +175,16 @@ async def _get_json(path: str, params: List[Tuple[str, str]]) -> Any:
 
 async def _session_agent(session_id: str) -> Tuple[bool, Optional[str]]:
     """(exists, agentId) of a session, read upstream across all namespaces."""
+    now = time.monotonic()
+    hit = _session_cache.get(session_id)
+    if hit and hit[0] > now:
+        return True, hit[1]
     d = await _get_json(f"{P}/sessions", [("agentId", "*")]) or {}
     for s in d.get("sessions") or []:
         if s.get("id") == session_id:
+            if len(_session_cache) > 5000:
+                _session_cache.clear()
+            _session_cache[session_id] = (now + POLICY_TTL, s.get("agentId"))
             return True, s.get("agentId")
     return False, None
 
