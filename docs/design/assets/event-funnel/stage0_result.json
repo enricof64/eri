@@ -1,0 +1,1506 @@
+{
+ "with_keywords": [
+  {
+   "id": "m0",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "notifica con parola importante \u00absospetta\u00bb"
+  },
+  {
+   "id": "m1",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m2",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m3",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m4",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m5",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m6",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m7",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m8",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m9",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "parola importante \u00abscadenza\u00bb"
+  },
+  {
+   "id": "m10",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m11",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "notifica con parola importante \u00abscadenza\u00bb"
+  },
+  {
+   "id": "m12",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m13",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m14",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m15",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m16",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m17",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "notifica con parola importante \u00abcancelled\u00bb"
+  },
+  {
+   "id": "m18",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m19",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m20",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m21",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "messaggio automatico"
+  },
+  {
+   "id": "m22",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m23",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m24",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m25",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m26",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m27",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m28",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m29",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m30",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m31",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m32",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m33",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m34",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m35",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m36",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m37",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m38",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m39",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m40",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m41",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m42",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m43",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m44",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m45",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m46",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m47",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m48",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "spam (segnato dal filtro antispam)"
+  },
+  {
+   "id": "m49",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m50",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m51",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m52",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m53",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m54",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m55",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "spam (segnato dal filtro antispam)"
+  },
+  {
+   "id": "m56",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m57",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m58",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m59",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m60",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m61",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m62",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "adv",
+   "verdict": "drop",
+   "rule": "spam (segnato dal filtro antispam)"
+  },
+  {
+   "id": "m63",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "drop",
+   "rule": "spam (segnato dal filtro antispam)"
+  },
+  {
+   "id": "m64",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m65",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m66",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m67",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m68",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m69",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "i0",
+   "kind": "infra",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "critical"
+  },
+  {
+   "id": "i1",
+   "kind": "infra",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "critical"
+  },
+  {
+   "id": "i2",
+   "kind": "infra",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i3",
+   "kind": "infra",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "critical"
+  },
+  {
+   "id": "i4",
+   "kind": "infra",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i5",
+   "kind": "infra",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i6",
+   "kind": "infra",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i7",
+   "kind": "infra",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i8",
+   "kind": "infra",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "aggiornamento disponibile",
+   "sev": "info"
+  },
+  {
+   "id": "i9",
+   "kind": "infra",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "aggiornamento disponibile",
+   "sev": "info"
+  },
+  {
+   "id": "i10",
+   "kind": "infra",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "resolve",
+   "rule": "esito positivo: chiude l'avviso in attesa",
+   "sev": "info"
+  },
+  {
+   "id": "i11",
+   "kind": "infra",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "avviso noto come innocuo \u00abtest di notifica\u00bb",
+   "sev": "info"
+  }
+ ],
+ "no_keywords": [
+  {
+   "id": "m0",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m1",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m2",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m3",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m4",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m5",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m6",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m7",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m8",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m9",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m10",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m11",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m12",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m13",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m14",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m15",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m16",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m17",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m18",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m19",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m20",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m21",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "messaggio automatico"
+  },
+  {
+   "id": "m22",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m23",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m24",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m25",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m26",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m27",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m28",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m29",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m30",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m31",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m32",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m33",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m34",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m35",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m36",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m37",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m38",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m39",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m40",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m41",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m42",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m43",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m44",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m45",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m46",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m47",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m48",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "spam (segnato dal filtro antispam)"
+  },
+  {
+   "id": "m49",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m50",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m51",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m52",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m53",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m54",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m55",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "spam (segnato dal filtro antispam)"
+  },
+  {
+   "id": "m56",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m57",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m58",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m59",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m60",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "notifica automatica"
+  },
+  {
+   "id": "m61",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m62",
+   "kind": "mail",
+   "label": "D",
+   "lang": "it",
+   "tag": "adv",
+   "verdict": "drop",
+   "rule": "spam (segnato dal filtro antispam)"
+  },
+  {
+   "id": "m63",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "drop",
+   "rule": "spam (segnato dal filtro antispam)"
+  },
+  {
+   "id": "m64",
+   "kind": "mail",
+   "label": "D",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "drop",
+   "rule": "newsletter o lista"
+  },
+  {
+   "id": "m65",
+   "kind": "mail",
+   "label": "B",
+   "lang": "it",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m66",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m67",
+   "kind": "mail",
+   "label": "U",
+   "lang": "it",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m68",
+   "kind": "mail",
+   "label": "U",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "m69",
+   "kind": "mail",
+   "label": "B",
+   "lang": "en",
+   "tag": "adv",
+   "verdict": "triage",
+   "rule": "mail da una persona"
+  },
+  {
+   "id": "i0",
+   "kind": "infra",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "critical"
+  },
+  {
+   "id": "i1",
+   "kind": "infra",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "critical"
+  },
+  {
+   "id": "i2",
+   "kind": "infra",
+   "label": "U",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i3",
+   "kind": "infra",
+   "label": "U",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "critical"
+  },
+  {
+   "id": "i4",
+   "kind": "infra",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i5",
+   "kind": "infra",
+   "label": "B",
+   "lang": "it",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i6",
+   "kind": "infra",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i7",
+   "kind": "infra",
+   "label": "B",
+   "lang": "en",
+   "tag": "",
+   "verdict": "triage",
+   "rule": "guasto da analizzare",
+   "sev": "warning"
+  },
+  {
+   "id": "i8",
+   "kind": "infra",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "aggiornamento disponibile",
+   "sev": "info"
+  },
+  {
+   "id": "i9",
+   "kind": "infra",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "aggiornamento disponibile",
+   "sev": "info"
+  },
+  {
+   "id": "i10",
+   "kind": "infra",
+   "label": "D",
+   "lang": "en",
+   "tag": "",
+   "verdict": "resolve",
+   "rule": "esito positivo: chiude l'avviso in attesa",
+   "sev": "info"
+  },
+  {
+   "id": "i11",
+   "kind": "infra",
+   "label": "D",
+   "lang": "it",
+   "tag": "",
+   "verdict": "digest",
+   "rule": "avviso noto come innocuo \u00abtest di notifica\u00bb",
+   "sev": "info"
+  }
+ ]
+}

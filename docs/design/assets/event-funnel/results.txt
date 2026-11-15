@@ -1,0 +1,43 @@
+residual after stage-0 drop/resolve: 62 of 82  URGENT in it: 27
+
+bge-m3-cpu kNN(LOO) via llama-swap  lat p50=70ms p95=92ms rss=0MB threads=8
+  all     : n=82 nU=27 auroc=0.93 oracle_pass_B=0.75 oracle_pass_D=0.41 cv_recall=0.96 cv_noise_pass=0.56
+  residual: n=62 nU=27 auroc=0.92 oracle_pass_B=0.75 oracle_pass_D=0.14 cv_recall=0.96 cv_noise_pass=0.60
+  adversarial (label, U-score): [('D', 0.59), ('D', 0.37), ('D', 0.18), ('B', 0.39), ('U', 0.84), ('U', 0.65), ('U', 0.83), ('B', 0.39)]
+
+e5-small-knn(LOO):onnx/model.onnx  lat p50=9ms p95=11ms rss=1245MB threads=4
+  all     : n=82 nU=27 auroc=0.85 oracle_pass_B=0.71 oracle_pass_D=0.37 cv_recall=0.93 cv_noise_pass=0.51
+  residual: n=62 nU=27 auroc=0.80 oracle_pass_B=0.71 oracle_pass_D=0.43 cv_recall=0.93 cv_noise_pass=0.63
+  adversarial (label, U-score): [('D', 0.4), ('D', 0.4), ('D', 0.2), ('B', 0.0), ('U', 0.8), ('U', 0.8), ('U', 0.61), ('B', 0.4)]
+
+e5-small-knn(LOO):onnx/model_qint8_avx512_vnni.onnx  lat p50=9ms p95=11ms rss=637MB threads=4
+  all     : n=82 nU=27 auroc=0.86 oracle_pass_B=0.71 oracle_pass_D=0.37 cv_recall=0.93 cv_noise_pass=0.47
+  residual: n=62 nU=27 auroc=0.81 oracle_pass_B=0.71 oracle_pass_D=0.43 cv_recall=0.93 cv_noise_pass=0.60
+  adversarial (label, U-score): [('D', 0.39), ('D', 0.4), ('D', 0.2), ('B', 0.0), ('U', 0.81), ('U', 0.61), ('U', 0.41), ('B', 0.4)]
+
+gliclass-x-base(torch fp32)  lat p50=75ms p95=101ms rss=1080MB threads=4
+  all     : n=82 nU=27 auroc=0.83 oracle_pass_B=0.57 oracle_pass_D=0.74 cv_recall=0.96 cv_noise_pass=0.58
+  residual: n=62 nU=27 auroc=0.89 oracle_pass_B=0.57 oracle_pass_D=0.71 cv_recall=0.96 cv_noise_pass=0.51
+  adversarial (label, U-score): [('D', 0.66), ('D', 0.74), ('D', 0.87), ('B', 0.46), ('U', 0.73), ('U', 0.31), ('U', 0.38), ('B', 0.26)]
+
+llm:Qwen3-0.6B-Q8_0 (llama.cpp CPU, 1 token)  lat p50=157ms p95=282ms rss=24MB threads=4
+  all     : n=82 nU=27 auroc=0.44 oracle_pass_B=1.00 oracle_pass_D=1.00 cv_recall=0.96 cv_noise_pass=0.98
+  residual: n=62 nU=27 auroc=0.43 oracle_pass_B=1.00 oracle_pass_D=1.00 cv_recall=0.96 cv_noise_pass=1.00
+  adversarial (label, U-score): [('D', 0.31), ('D', 0.76), ('D', 0.79), ('B', 0.14), ('U', 0.01), ('U', 0.6), ('U', 0.81), ('B', 0.91)]
+  argmax: URGENT recall 0.81, non-urgent called URGENT 0.89, confusion {('B', 'B'): 4, ('B', 'D'): 1, ('B', 'U'): 23, ('D', 'B'): 1, ('D', 'U'): 26, ('U', 'B'): 4, ('U', 'D'): 1, ('U', 'U'): 22}
+
+llm:Qwen3-1.7B-Q8_0 (llama.cpp CPU, 1 token)  lat p50=346ms p95=510ms rss=24MB threads=4
+  all     : n=82 nU=27 auroc=0.80 oracle_pass_B=1.00 oracle_pass_D=1.00 cv_recall=1.00 cv_noise_pass=1.00
+  residual: n=62 nU=27 auroc=0.80 oracle_pass_B=1.00 oracle_pass_D=1.00 cv_recall=1.00 cv_noise_pass=1.00
+  adversarial (label, U-score): [('D', 1.0), ('D', 1.0), ('D', 1.0), ('B', 0.0), ('U', 0.0), ('U', 0.0), ('U', 0.0), ('B', 0.0)]
+  argmax: URGENT recall 0.81, non-urgent called URGENT 0.27, confusion {('B', 'B'): 13, ('B', 'D'): 5, ('B', 'U'): 10, ('D', 'B'): 14, ('D', 'D'): 8, ('D', 'U'): 5, ('U', 'B'): 1, ('U', 'D'): 4, ('U', 'U'): 22}
+
+nli:onnx/model.onnx  lat p50=94ms p95=169ms rss=2150MB threads=4
+  all     : n=82 nU=27 auroc=0.73 oracle_pass_B=0.96 oracle_pass_D=1.00 cv_recall=0.85 cv_noise_pass=0.85
+  residual: n=62 nU=27 auroc=0.81 oracle_pass_B=0.96 oracle_pass_D=1.00 cv_recall=0.85 cv_noise_pass=0.77
+  adversarial (label, U-score): [('D', 0.94), ('D', 0.95), ('D', 0.97), ('B', 0.29), ('U', 0.74), ('U', 0.97), ('U', 0.9), ('B', 0.94)]
+
+nli:onnx/model_quantized.onnx  lat p50=37ms p95=56ms rss=948MB threads=4
+  all     : n=82 nU=27 auroc=0.68 oracle_pass_B=0.93 oracle_pass_D=0.96 cv_recall=0.96 cv_noise_pass=0.95
+  residual: n=62 nU=27 auroc=0.72 oracle_pass_B=0.93 oracle_pass_D=1.00 cv_recall=0.96 cv_noise_pass=0.94
+  adversarial (label, U-score): [('D', 0.57), ('D', 0.34), ('D', 0.59), ('B', 0.61), ('U', 0.68), ('U', 0.5), ('U', 0.47), ('B', 0.6)]

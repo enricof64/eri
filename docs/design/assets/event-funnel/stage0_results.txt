@@ -1,0 +1,14 @@
+== with_keywords
+mail 70 {'triage': 34, 'digest': 17, 'drop': 19}
+  label x verdict: {('B', 'digest'): 11, ('B', 'triage'): 13, ('D', 'digest'): 4, ('D', 'drop'): 19, ('U', 'digest'): 2, ('U', 'triage'): 21}
+infra 12 {'triage': 8, 'digest': 3, 'resolve': 1}
+  label x verdict: {('B', 'triage'): 4, ('D', 'digest'): 3, ('D', 'resolve'): 1, ('U', 'triage'): 4}
+URGENT lost by stage 0: [('m7', 'digest', 'notifica automatica'), ('m12', 'digest', 'notifica automatica')]
+noise surviving: 0
+== no_keywords
+mail 70 {'digest': 20, 'triage': 31, 'drop': 19}
+  label x verdict: {('B', 'digest'): 11, ('B', 'triage'): 13, ('D', 'digest'): 4, ('D', 'drop'): 19, ('U', 'digest'): 5, ('U', 'triage'): 18}
+infra 12 {'triage': 8, 'digest': 3, 'resolve': 1}
+  label x verdict: {('B', 'triage'): 4, ('D', 'digest'): 3, ('D', 'resolve'): 1, ('U', 'triage'): 4}
+URGENT lost by stage 0: [('m0', 'digest', 'notifica automatica'), ('m7', 'digest', 'notifica automatica'), ('m11', 'digest', 'notifica automatica'), ('m12', 'digest', 'notifica automatica'), ('m17', 'digest', 'notifica automatica')]
+noise surviving: 0
