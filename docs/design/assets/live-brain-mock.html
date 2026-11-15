@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Brain View - mock (synthetic data)</title>
+<style>
+:root{--bg:#0b0d14;--fg:#d8dbe8;--dim:#6c7189;--amber:#f4b860;--lilac:#b3a6ff;--aqua:#7fd6c8;--rose:#ff8a80;--ok:#5fd38d}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,sans-serif;overflow:hidden}
+#stage{position:relative;width:100%;height:100%}canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;font-size:12px}
+#cache{top:14px;right:16px;text-align:right}
+#cache b{font-size:22px;color:var(--ok);font-variant-numeric:tabular-nums}
+#cache.cold b{color:var(--amber)}
+#packs{top:14px;left:16px;display:flex;gap:6px;flex-wrap:wrap;max-width:60%}
+.pack{padding:2px 9px;border:1px solid #2a2f45;border-radius:99px;color:var(--dim);transition:all .4s}
+.pack.on{color:var(--bg);background:var(--amber);border-color:var(--amber);box-shadow:0 0 12px var(--amber)}
+#voice{bottom:56px;left:16px;color:var(--dim)}#voice span{color:var(--lilac)}
+#log{bottom:14px;left:16px;right:16px;height:32px;display:flex;gap:4px;align-items:center}
+.seg{height:8px;border-radius:4px;background:#2a2f45;transition:background .3s}
+.seg.mem{background:var(--aqua)}.seg.tool{background:var(--amber)}.seg.agent{background:var(--lilac)}.seg.llm{background:#4a5170}
+#badge{top:14px;left:50%;transform:translateX(-50%);color:var(--dim);letter-spacing:.08em;font-size:11px}
+#eng{bottom:56px;right:16px;color:var(--dim);font:11px ui-monospace,monospace;text-align:right;display:none}
+body.eng #eng{display:block}
+</style></head><body>
+<div id="stage"><canvas id="c"></canvas>
+<div id="badge" class="hud">SYNTHETIC DATA - DEMO MODE</div>
+<div id="packs" class="hud"></div>
+<div id="cache" class="hud">KV prefix hit<br><b id="cv">--</b></div>
+<div id="voice" class="hud">voice: <span id="vs">idle</span></div>
+<div id="eng" class="hud"></div>
+<div id="log" class="hud"></div></div>
+<script>
+"use strict";
+// Fixed seed, fixed layout: the same frames every run (deterministic demo).
+let seed=7;const rnd=()=>(seed=(seed*1664525+1013904223)>>>0)/4294967296;
+const names=Array.from({length:15},(_,i)=>"Person "+(i+1)).concat(Array.from({length:45},(_,i)=>"Topic "+(i+1)));
+const N=names.length,nodes=names.map((n,i)=>{const a=rnd()*6.283,r=Math.sqrt(rnd())*0.42;
+ return{id:i,label:n,x:0.5+Math.cos(a)*r*1.15,y:0.5+Math.sin(a)*r*0.8,r:i<15?4.5:2.6,lit:0,t:0}});
+const links=[];for(let i=15;i<N;i++){links.push([i,Math.floor(rnd()*15)]);if(rnd()<.4)links.push([i,15+Math.floor(rnd()*30)])}
+const PACKS=["agenda","home","places","mail","code"];
+// Hand-authored script: [t(s), event]. Event shape follows the design doc (v1).
+const S=[
+[0.2,{k:"turn.start",lane:"local",voice:"listening"}],
+[0.9,{k:"route",packs:["agenda"]}],
+[1.0,{k:"pack.on",id:"agenda"}],
+[1.2,{k:"voice",state:"thinking"}],
+[1.4,{k:"mem.hit",ids:[1,16,22,3],scores:[.91,.74,.6,.55]}],
+[1.5,{k:"cache",ratio:1,stable:true}],
+[2.3,{k:"tool.start",name:"calendar_search"}],
+[2.9,{k:"tool.end",name:"calendar_search",ok:true,ms:610,hits:[5,27]}],
+[3.1,{k:"agent.start",name:"consult: planner"}],
+[3.5,{k:"mem.hit",ids:[8,31,40],scores:[.8,.7,.5]}],
+[4.4,{k:"agent.end"}],
+[4.6,{k:"voice",state:"speaking"}],
+[6.2,{k:"turn.end",ms:6000}],
+[6.4,{k:"voice",state:"idle"}]];
+const cv=document.getElementById("c"),g=cv.getContext("2d"),dpr=Math.min(devicePixelRatio||1,2);
+let W,H;function fit(){W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0)}
+fit();addEventListener("resize",fit);
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const px=n=>[n.x*W,n.y*H];
+const packsEl=document.getElementById("packs");PACKS.forEach(p=>{const d=document.createElement("span");d.className="pack";d.id="p-"+p;d.textContent=p;packsEl.appendChild(d)});
+const logEl=document.getElementById("log");
+const state={pulses:[],edges:[],agent:0,tool:0,toolName:""};
+let applied=0;
+function apply(e,t){
+ if(e.k==="mem.hit"){e.ids.forEach((id,i)=>{nodes[id].lit=1;nodes[id].t=t;nodes[id].w=e.scores[i];
+   state.pulses.push({id,t,c:"#7fd6c8"})});seg("mem",t)}
+ else if(e.k==="pack.on"){document.getElementById("p-"+e.id).classList.add("on")}
+ else if(e.k==="tool.start"){state.tool=t;state.toolName=e.name}
+ else if(e.k==="tool.end"){state.tool=0;e.hits.forEach(id=>{nodes[id].lit=1;nodes[id].t=t;state.pulses.push({id,t,c:"#f4b860"})});seg("tool",t)}
+ else if(e.k==="agent.start"){state.agent=t;seg("agent",t)}
+ else if(e.k==="agent.end"){state.agent=0}
+ else if(e.k==="cache"){const c=document.getElementById("cache");document.getElementById("cv").textContent=Math.round(e.ratio*100)+"%";c.classList.toggle("cold",!e.stable)}
+ else if(e.k==="voice"){document.getElementById("vs").textContent=e.state}
+ else if(e.k==="turn.start"){document.getElementById("vs").textContent=e.voice}
+ else if(e.k==="turn.end"){seg("llm",t)}
+}
+function seg(c,t){const s=document.createElement("div");s.className="seg "+c;s.style.width=(c==="llm"?30:14)+"px";logEl.appendChild(s)}
+const LIT=2.2; // seconds a node stays visibly lit (ease-out)
+function draw(t){
+ g.clearRect(0,0,W,H);
+ g.lineWidth=1;g.strokeStyle="rgba(120,130,170,.16)";
+ links.forEach(([a,b])=>{const A=px(nodes[a]),B=px(nodes[b]);g.beginPath();g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1]);g.stroke()});
+ // lit links: between simultaneously lit nodes
+ const lit=nodes.filter(n=>n.lit&&t-n.t<LIT);
+ links.forEach(([a,b])=>{const na=nodes[a],nb=nodes[b];if(na.lit&&nb.lit&&t-na.t<LIT&&t-nb.t<LIT){const A=px(na),B=px(nb);
+  g.strokeStyle="rgba(127,214,200,.55)";g.lineWidth=1.6;g.beginPath();g.moveTo(A[0],A[1]);g.lineTo(B[0],B[1]);g.stroke()}});
+ nodes.forEach(n=>{const [x,y]=px(n);const k=n.lit?Math.max(0,1-(t-n.t)/LIT):0;const e=k*k*(3-2*k); // smoothstep fade
+  if(e>0){const rr=n.r+14*e*(RM?0.4:1);const gr=g.createRadialGradient(x,y,0,x,y,rr*2.2);
+   gr.addColorStop(0,"rgba(127,214,200,"+(0.55*e)+")");gr.addColorStop(1,"rgba(127,214,200,0)");g.fillStyle=gr;g.beginPath();g.arc(x,y,rr*2.2,0,6.283);g.fill()}
+  g.fillStyle=e>0?"#bff3ea":"#4a5170";g.beginPath();g.arc(x,y,n.r+e*2,0,6.283);g.fill();
+  if(e>0.15||n.r>4){g.fillStyle=e>0.15?"rgba(216,219,232,"+Math.min(1,e+.3)+")":"rgba(108,113,137,.8)";g.font="11px system-ui";g.fillText(n.label,x+8,y+4)}});
+ // pulses (rings) - skipped under reduced motion
+ if(!RM)state.pulses.forEach(p=>{const a=(t-p.t)/1.2;if(a<0||a>1)return;const [x,y]=px(nodes[p.id]);
+  g.strokeStyle=p.c;g.globalAlpha=1-a;g.lineWidth=2;g.beginPath();g.arc(x,y,6+a*34,0,6.283);g.stroke();g.globalAlpha=1});
+ // tool pulse: particles travelling from the "tools" dock (bottom centre) to the hub
+ if(state.tool){const a=((t-state.tool)*1.6)%1;const hub=px(nodes[5]);const sx=W/2,sy=H-70;
+  g.fillStyle="#f4b860";g.beginPath();g.arc(sx+(hub[0]-sx)*a,sy+(hub[1]-sy)*a,4,0,6.283);g.fill();
+  g.fillStyle="#f4b860";g.fillText(state.toolName+" ...",sx-50,sy+16)}
+ // sub-agent branch: a dashed arc from the centre
+ if(state.agent){g.setLineDash([6,5]);g.strokeStyle="#b3a6ff";g.lineWidth=2;g.beginPath();
+  g.arc(W*0.5,H*0.5,Math.min(W,H)*0.33+(RM?0:Math.sin(t*3)*4),-0.4,2.2);g.stroke();g.setLineDash([]);
+  g.fillStyle="#b3a6ff";g.fillText("consult: planner",W*0.5+Math.min(W,H)*0.3,H*0.5-Math.min(W,H)*0.26)}
+ // engineer line
+ document.getElementById("eng").innerHTML="t="+t.toFixed(1)+"s &middot; prefix_fp stable &middot; cached 4120/4388 tok<br>mem.hit n="+lit.length;
+}
+// "?at=4.2" freezes the scene at that time (screenshots); "?eng" shows raw numbers.
+const q=new URLSearchParams(location.search);
+if(q.has("eng"))document.body.classList.add("eng");
+const freeze=q.has("at")?parseFloat(q.get("at")):null;
+function stepTo(t){while(applied<S.length&&S[applied][0]<=t){apply(S[applied][1],S[applied][0]);applied++}}
+if(freeze!==null){stepTo(freeze);draw(freeze)}
+else{let t0=null;const loop=ts=>{if(t0===null)t0=ts;let t=(ts-t0)/1000;
+  if(t>9){location.reload();return}stepTo(t);draw(t);requestAnimationFrame(loop)};requestAnimationFrame(loop)}
+</script></body></html>
