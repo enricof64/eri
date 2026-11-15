@@ -331,7 +331,9 @@ let bound = null;
 async function openSession(id, sid) {
   const m = await import('../tabs/chat.js');
   m.openLater?.({ code: id, space: sid || '' });
-  const { showTab } = await import('../app.js');
+  // The standalone chat page (chat.html, SPEC §202) has no dashboard shell to
+  // switch: it shows the chat itself, and must never load app.js (its boot code).
+  const { showTab } = globalThis.ERI_CHAT_PAGE ? { showTab: () => globalThis.ERI_CHAT_PAGE.show() } : await import('../app.js');
   close();
   showTab('chat');
 }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Merged into the bundle's Info.plist by Tauri. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>ERI uses the microphone only when you dictate a message or talk to the assistant.</string>
+  <!-- A server on the LAN is usually plain http://<lan-ip>:port or a .local name:
+       this exception covers local-network hosts only, not the internet. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

@@ -1,0 +1,12 @@
+{
+  "id": "/chat.html",
+  "name": "ERI Chat", "short_name": "ERI Chat", "lang": "en",
+  "start_url": "/chat.html", "scope": "/chat.html", "display": "standalone",
+  "background_color": "#0C0D0F", "theme_color": "#0C0D0F",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

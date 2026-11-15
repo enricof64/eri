@@ -1,0 +1,106 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ERI Desktop (apps/eri-desktop, SPEC §202): .dmg (macOS arm64) and .msi (Windows).
+#
+# MINUTES: macOS runners bill ~10x and Windows ~2x. So this workflow NEVER runs
+# on a pull request or on a push to main. It starts only
+#   - by hand (workflow_dispatch), or
+#   - on a tag `desktop-v*` (NOT `v*`: the Android release tags are `v1.0.N`
+#     and must not trigger a macOS build).
+# A change under apps/eri-desktop is compiled on the developer's machine
+# (`cargo check`, `cargo test`, see the README); CI is for producing installers.
+#
+# Unsigned: no Apple Developer ID or Windows certificate is configured, so the
+# .dmg is not notarized (first launch: System Settings → Privacy & Security → Open Anyway; ad-hoc signed so the
+# microphone entitlement applies) and the .msi trips
+# SmartScreen. Signing needs secrets this repository does not hold.
+#
+# Pinned: Rust 1.100.0, Tauri CLI 2.12.4 (prebuilt, from npm), `--locked` so the
+# committed Cargo.lock is what is built.
+# ─────────────────────────────────────────────────────────────────────────────
+name: 🖥️ Desktop release
+
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (desktop-vX.Y.Z). Empty = build only, no Release.
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUST_VERSION: "1.100.0"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64 (.dmg)
+            os: macos-14
+            target: aarch64-apple-darwin
+            bundles: dmg
+            glob: "*.dmg"
+          - name: Windows x64 (.msi)
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            bundles: msi
+            glob: "*.msi"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target "${{ matrix.target }}"
+          rustup default "$RUST_VERSION"
+      - name: Tauri CLI
+        shell: bash
+        run: npm install --global @tauri-apps/cli@2.12.4
+      - name: Build
+        shell: bash
+        working-directory: apps/eri-desktop/src-tauri
+        run: tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" -- --locked
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: eri-desktop-${{ matrix.target }}
+          path: apps/eri-desktop/src-tauri/target/${{ matrix.target }}/release/bundle/*/${{ matrix.glob }}
+          if-no-files-found: error
+
+  release:
+    name: Draft Release
+    if: startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != ''
+    needs: build
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in desktop-v*) ;; *) echo "tag must be desktop-v*"; exit 1;; esac
+          (cd dist && sha256sum * > SHA256SUMS)
+          gh release create "$TAG" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --draft --title "ERI Desktop ${TAG#desktop-v}" \
+            --notes "Unsigned builds. macOS: System Settings → Privacy & Security → Open Anyway the first time. Windows: SmartScreen → More info → Run anyway." dist/*

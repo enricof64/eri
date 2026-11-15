@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en" data-page="chat" data-active-tab="chat">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F7F7F5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0C0D0F">
+<title>ERI Chat</title>
+<!-- SPEC §202: the chat as a page of its own (ERI Chat + ERI Code), without the
+     dashboard around it. Same origin, same session cookie, same /api and /assist
+     paths as index.html; js/chat-page.js mounts the SAME js/tabs/chat.js.
+     `use-credentials`: the manifest sits behind the oauth2-proxy cookie, and a
+     plain <link rel="manifest"> fetch would be redirected to the login page. -->
+<link rel="manifest" href="chat-manifest.json" crossorigin="use-credentials">
+<link rel="icon" href="icons/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="js/theme-boot.js"></script>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/chat.css">
+<link rel="stylesheet" href="css/chat-artifacts.css">
+<link rel="stylesheet" href="css/work.css">
+<link rel="stylesheet" href="css/chat-page.css">
+</head>
+<body>
+<a class="visually-hidden" href="#main" data-i18n="app.skip_to_content">Skip to content</a>
+<div id="center">
+  <!-- A thin strip, not a topbar: the dashboard (sources, Brain) opens in its own
+       named window so both can stay on screen. «Modalità Lavoro» only appears
+       for people with a work space (js/spaces.js render()). -->
+  <header id="chatbar">
+    <span id="space-switch" class="space-seg" role="group" hidden></span>
+    <span id="space-badge" class="work-pill" hidden></span>
+    <button id="open-dashboard" class="icon-btn" type="button" data-action="open-dashboard"
+            data-i18n-attrs="aria-label=chatpage.open_dashboard;title=chatpage.open_dashboard">
+      <span class="ms" aria-hidden="true">dashboard</span>
+    </button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script type="module" src="js/chat-page.js"></script>
+</body>
+</html>

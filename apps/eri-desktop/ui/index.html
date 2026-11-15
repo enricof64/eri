@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ERI Desktop</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<main>
+  <h1 id="t-title">Connect to your ERI server</h1>
+  <p id="t-lead">Type the address you use in the browser. It is kept on this computer only.</p>
+  <form id="form" autocomplete="off">
+    <label for="url" id="t-url">Server address</label>
+    <input id="url" name="url" type="text" inputmode="url" placeholder="https://eri.example.org" required autofocus>
+    <label for="shortcut" id="t-shortcut">Quick chat shortcut</label>
+    <input id="shortcut" name="shortcut" type="text" placeholder="CommandOrControl+Shift+Space">
+    <p id="error" role="alert" hidden></p>
+    <button type="submit" id="t-save">Connect</button>
+  </form>
+  <p class="hint" id="t-hint">Sign-in happens in this window, with the same account you use on the web.</p>
+</main>
+<script src="setup.js"></script>
+</body>
+</html>

@@ -1,4 +1,7 @@
 {
+  "chatpage": {
+    "open_dashboard": "Apri la dashboard in una finestra a parte"
+  },
   "app": {
     "skip_to_content": "Salta al contenuto",
     "sections": "Sezioni",

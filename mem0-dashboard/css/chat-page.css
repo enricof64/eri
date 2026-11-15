@@ -1,0 +1,18 @@
+/* The standalone chat page (chat.html, SPEC §202). desktop.css / mobile.css are
+ * NOT loaded: their body grid puts the page in the dashboard's sidebar column
+ * and chat.css's mobile .chat-host height subtracts the dashboard's header and
+ * bottom bar. */
+html[data-page="chat"] body { margin: 0; height: 100dvh; overflow: hidden; display: block; }
+html[data-page="chat"] #center { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+html[data-page="chat"] #chatbar {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+  padding: 4px 8px; border-bottom: 1px solid var(--line);
+}
+/* Nothing to show (no work space, no dashboard to open outside an app): no strip. */
+html[data-page="chat"] #chatbar:not(:has(> :not([hidden]))) { display: none; }
+html[data-page="chat"] #main {
+  flex: 1 1 auto; min-height: 0; padding: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+html[data-page="chat"] .chat-host { height: auto; }
+html[data-page="chat"] .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
