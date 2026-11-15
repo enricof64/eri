@@ -195,7 +195,7 @@ object ContactNavigation {
     fun people(pq: PersonQuery, all: List<ContactCandidate>, directory: ContactDirectory): List<ContactCandidate> {
         val byId = all.associateBy { it.id }
         val out = LinkedHashMap<String, ContactCandidate>()
-        fun add(c: ContactCandidate?) { if (c != null) out.putIfAbsent(c.id, c) }
+        fun add(c: ContactCandidate?) { if (c != null && c.id !in out) out[c.id] = c }
         val phrase = NameText.normalize(pq.text)
         val words = Kinship.wordsFor(pq.kinds) + phrase
         for (r in directory.relations()) {

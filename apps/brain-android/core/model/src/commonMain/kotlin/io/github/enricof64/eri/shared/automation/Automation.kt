@@ -332,8 +332,17 @@ data class ScheduleWords(
     val weekdays: String = "Weekdays",
 )
 
+/** `String.format` is JVM-only: the templates only use `%s`, `%d` and positional `%1$s` / `%2$d`. */
+internal fun fmt(template: String, vararg args: Any?): String {
+    var next = 0
+    return Regex("%(?:(\\d+)\\$)?[sd]").replace(template) { m ->
+        val i = m.groupValues[1].toIntOrNull()?.minus(1) ?: next++
+        args.getOrNull(i)?.toString().orEmpty()
+    }
+}
+
 fun ScheduleSpec.summary(w: ScheduleWords = ScheduleWords()): String = when (kind) {
-    ScheduleKind.DAILY -> w.daily.format(time.orEmpty())
+    ScheduleKind.DAILY -> fmt(w.daily, time.orEmpty())
     ScheduleKind.WEEKLY -> {
         val d = days.orEmpty()
         val label = when {
@@ -341,11 +350,11 @@ fun ScheduleSpec.summary(w: ScheduleWords = ScheduleWords()): String = when (kin
             d.toSet() == ScheduleSpec.DAY_KEYS.take(5).toSet() -> w.weekdays
             else -> ScheduleSpec.DAY_KEYS.filter { it in d }.joinToString(", ") { w.dayNames[it] ?: it }
         }
-        w.weekly.format(label, time.orEmpty())
+        fmt(w.weekly, label, time.orEmpty())
     }
-    ScheduleKind.HOURLY -> if ((everyHours ?: 1) <= 1) w.everyHour.format((minute ?: 0).toString().padStart(2, '0'))
-        else w.everyHours.format(everyHours ?: 1)
-    else -> w.cron.format(cron.orEmpty())
+    ScheduleKind.HOURLY -> if ((everyHours ?: 1) <= 1) fmt(w.everyHour, (minute ?: 0).toString().padStart(2, '0'))
+        else fmt(w.everyHours, everyHours ?: 1)
+    else -> fmt(w.cron, cron.orEmpty())
 }
 
 @Serializable

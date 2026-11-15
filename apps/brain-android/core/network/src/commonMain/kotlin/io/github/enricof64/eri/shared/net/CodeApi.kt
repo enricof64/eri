@@ -65,7 +65,7 @@ import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -192,7 +192,7 @@ class CodeApi(
      * server shows its approvals here instead of a push (SPEC §26.3). The caller
      * closes the stream when the app goes to the background.
      */
-    fun events(id: String, after: Int): Flow<JsonObject?> = flow {
+    fun events(id: String, after: Int): Flow<JsonObject?> = channelFlow {   // not `flow`: `execute` may resume on another dispatcher (Darwin engine)
         val stmt = http.prepareGet("$baseUrl/v1/code/sessions/${seg(id)}/events") {
             auth()
             parameter("after", after)
@@ -208,9 +208,9 @@ class CodeApi(
                 while (true) {
                     val line = ch.readUTF8Line() ?: break
                     when (val out = parser.line(line)) {
-                        SseParser.Ping -> emit(null)
+                        SseParser.Ping -> send(null)
                         is SseParser.Event -> runCatching { BrainJson.parseToJsonElement(out.data).jsonObject }
-                            .getOrNull()?.let { emit(it) }
+                            .getOrNull()?.let { send(it) }
                         null -> Unit
                     }
                 }

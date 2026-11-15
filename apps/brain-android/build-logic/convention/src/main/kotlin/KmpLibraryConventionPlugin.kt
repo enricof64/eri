@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 /**
  * Kotlin Multiplatform library: `brain.kmp.library`.
  *
- * Only the Android target is enabled today. commonMain must never import
+ * Android plus the two iOS targets (arm64 device, arm64 simulator). commonMain must never import
  * android.* or java.* (PureCommonMainTest checks it in every module): that is
  * what lets iOS be added later without rewrites.
  *
@@ -22,6 +22,10 @@ class KmpLibraryConventionPlugin : Plugin<Project> {
             androidTarget {
                 compilerOptions { jvmTarget.set(BrainBuild.JVM_TARGET) }
             }
+            // iOS (SPEC §201): compiled only on macOS; on Linux the targets are skipped, so the
+            // Android build and CI do not change. Simulator on Apple Silicon + device.
+            iosArm64()
+            iosSimulatorArm64()
         }
         extensions.configure(LibraryExtension::class.java) {
             configureAndroidCommon(this)

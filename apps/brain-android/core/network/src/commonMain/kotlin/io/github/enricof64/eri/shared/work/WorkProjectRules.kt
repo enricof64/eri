@@ -300,16 +300,22 @@ object WorkProjectRules {
     /**
      * Format tokens: "950", "12,3k", "1,2M" with Italian decimal comma.
      */
+    /** "%.1f" without the JVM-only String.format (half-up, always a dot). */
+    private fun oneDecimal(x: Double): String {
+        val t = kotlin.math.round(x * 10).toLong()
+        return "${t / 10}.${t % 10}"
+    }
+
     fun formatTokens(n: Long): String {
         return when {
             n < 1000 -> n.toString()
             n < 1_000_000 -> {
                 val k = n / 1000.0
-                String.format("%.1f", k).replace(".", ",").removeSuffix(",0") + "k"
+                oneDecimal(k).replace(".", ",").removeSuffix(",0") + "k"
             }
             else -> {
                 val m = n / 1_000_000.0
-                String.format("%.1f", m).replace(".", ",").removeSuffix(",0") + "M"
+                oneDecimal(m).replace(".", ",").removeSuffix(",0") + "M"
             }
         }
     }
