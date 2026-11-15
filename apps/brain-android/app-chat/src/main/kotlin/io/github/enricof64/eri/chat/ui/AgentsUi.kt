@@ -263,13 +263,9 @@ fun AgentEditor(
                         FilterChip(selected = f.model == null, onClick = { f = f.copy(model = null) },
                             label = { Text(stringResource(R.string.agents_model_auto)) })
                         catalogue?.models?.forEach { m ->
-                            val kind = when (m.kind) {
-                                "fast" -> stringResource(R.string.agents_model_fast)
-                                "reasoning" -> stringResource(R.string.agents_model_reasoning)
-                                else -> null
-                            }
+                            // SPEC §197: the model's own name and a coloured tag of where it runs
                             FilterChip(selected = f.model == m.id, onClick = { f = f.copy(model = m.id) },
-                                label = { Text(kind?.let { "$it · ${m.label ?: m.id}" } ?: (m.label ?: m.id)) })
+                                label = { ModelRow(m.label ?: m.id, m.location) })
                         }
                     }
 

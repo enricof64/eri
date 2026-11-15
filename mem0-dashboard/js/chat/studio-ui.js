@@ -28,6 +28,8 @@
  */
 import { t, lang, d as fmtIn } from '../i18n.js';
 import { escHtml, toast, modal } from '../ui.js';
+import { menuHtml } from './model-menu.js';
+import { modelLocation } from './models.js';
 import { assist as rawAssist, ChatSocket } from './client.js';
 import { agentForm, agentBody, agentGlyph, cssColor, TOOLS_ALL, TOOLS_NONE, TOOLS_CUSTOM } from './agents.js';
 import { TurnState, newTurnId } from './stream.js';
@@ -699,11 +701,13 @@ function builderHtml() {
   const tpl = (ST.agentTpl && ST.agentTpl.templates) || [];
   const models = (ST.catalogue && ST.catalogue.models) || [];
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-  const modelOpts = [`<option value="">${escHtml(t('tab.chat.agents.model_default'))}</option>`]
-    .concat(models.map(m => `<option value="${escHtml(m.id)}"${m.id === f.model ? ' selected' : ''}>`
-      + escHtml(m.kind === 'other' ? (m.label || m.id) : t(`tab.chat.agents.model_${m.kind}`) + ' — ' + (m.label || m.id))
-      + '</option>'));
-  if (f.model && !models.some(m => m.id === f.model)) modelOpts.push(`<option value="${escHtml(f.model)}" selected>${escHtml(f.model)}</option>`);
+  // SPEC §197: the model's own name and a coloured tag of where it runs (the same menu as the chat's)
+  const modelMenu = menuHtml({
+    attr: 'agent-model', inputName: 'model', current: f.model || '', down: true, label: t('tab.chat.agents.model'), t, escHtml,
+    options: [{ key: '', label: t('tab.chat.agents.model_default'), location: null, available: true }]
+      .concat(models.map(m => ({ key: m.id, label: m.label || m.id, location: modelLocation(m.cloud === true, m.paid === true), available: true })))
+      .concat(f.model && !models.some(m => m.id === f.model) ? [{ key: f.model, label: f.model, location: null, available: true }] : []),
+  });
   const mode = (v, label) => `<label class="chat-check"><input type="radio" name="toolsMode" value="${escHtml(v)}"${b.mode === v ? ' checked' : ''}> ${escHtml(label)}</label>`;
   const title = a ? (editable ? t('tab.chat.agents.edit') : a.name) : t('tab.chat.agents.new');
   const owner = !a ? ownerSelect() : `<p class="chat-auto-dim">${escHtml(agentScopeLine(a))}</p>`;
@@ -751,7 +755,7 @@ function builderHtml() {
         <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.write_hint'))}</small>
       </fieldset>
       <fieldset class="st-card"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.agents.model'))}</legend>
-        <select name="model">` + modelOpts.join('') + `</select>
+        ` + modelMenu + `
       </fieldset>
       <fieldset class="st-card"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.agents.tools'))}</legend>
         <div class="chat-seg-row">` + mode(TOOLS_ALL, t('tab.chat.agents.tools_all'))

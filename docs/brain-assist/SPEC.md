@@ -19372,3 +19372,8 @@ Owner requests after adding an OpenRouter key.
   chat's «Secondo parere» use the tag menu too (`menuHtml` options may have no `location` — a «none» / «off» entry — a `button`
   text of their own, a `placeholder` for an action menu, `down` to open below); the phone's new-session rows show the coloured tag
   instead of «Name - API» and the yellow badge. No native select with model names is left in ERI Chat / ERI Code.
+- **Agents and settings too.** The agent builder's model (web «Studio Agenti», phone «Agenti»), and the chat's default model in
+  the settings (web, phone) use the same tag menu: the model's own name and API / locale. The menu can stand in for a form field
+  (`inputName` → a hidden input read with FormData, `inputPref` → a hidden `data-pref` field that fires `change`), and it
+  updates itself on a pick (`setCurrent`). The catalogue rows of `GET /v1/agents/tools` already carried `paid` / `cloud`
+  (the registry rows): `AgentModel` on the phone reads them. No native select with model names is left anywhere.

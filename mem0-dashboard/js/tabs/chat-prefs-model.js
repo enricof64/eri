@@ -49,7 +49,8 @@ export function modelChoices(registry) {
   for (const r of rows) {
     if (!r || !r.id || seen.has(r.id)) continue;
     seen.add(r.id);
-    out.push({ id: String(r.id), label: r.label || r.id, available: r.available !== false });
+    out.push({ id: String(r.id), label: r.label || r.id, available: r.available !== false,
+      location: r.cloud === true || r.paid === true ? 'api' : 'server' });
   }
   return out;
 }

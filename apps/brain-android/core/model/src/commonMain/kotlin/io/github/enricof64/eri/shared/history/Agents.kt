@@ -147,7 +147,11 @@ data class AgentTool(
 /** A model an agent can pin (`kind`: `fast` | `reasoning` | `other`), as the
  *  composer lists it (the server's model registry; `label` = its display name). */
 @Serializable
-data class AgentModel(val id: String, val kind: String = "other", val label: String? = null)
+data class AgentModel(val id: String, val kind: String = "other", val label: String? = null,
+                      val paid: Boolean = false, val cloud: Boolean = false) {
+    /** Where it runs: an API model (cloud or paid) or the owner's server (SPEC §197). */
+    val location: ModelLocation get() = if (cloud || paid) ModelLocation.API else ModelLocation.SERVER
+}
 
 @Serializable
 data class AgentCatalogue(val tools: List<AgentTool> = emptyList(), val models: List<AgentModel> = emptyList())

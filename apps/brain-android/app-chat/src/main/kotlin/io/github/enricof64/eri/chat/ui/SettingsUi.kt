@@ -6,6 +6,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import io.github.enricof64.eri.shared.history.location
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -257,6 +260,7 @@ private fun ChatSettingsSubpage(
                     title = stringResource(R.string.settings_default_model_title),
                     selected = prefs.defaultModel ?: "",
                     options = listOf("" to stringResource(R.string.settings_default_model_auto)) + choices.map { it.id to (it.label.ifBlank { it.id }) },
+                    tags = choices.associate { it.id to it.location() },
                     onSelected = { vm.setDefaultModel(it.takeIf { it.isNotEmpty() }) },
                     modifier = Modifier.padding(bottom = Space.md)
                 )
@@ -283,6 +287,8 @@ private fun DropdownSettingRow(
     options: List<Pair<String, String>>,
     onSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Where each option's model runs (SPEC §197): a coloured tag right of its name; none for an option without one. */
+    tags: Map<String, io.github.enricof64.eri.shared.history.ModelLocation> = emptyMap(),
 ) {
     var expanded by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
@@ -300,8 +306,10 @@ private fun DropdownSettingRow(
             Text(
                 options.firstOrNull { it.first == selected }?.second ?: options.firstOrNull()?.second ?: "",
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f, fill = false)
             )
+            tags[selected ?: ""]?.let { loc -> Spacer(Modifier.width(Space.sm)); ModelTag(loc) }
+            Spacer(Modifier.weight(1f))
             Icon(Icons.Default.ChevronRight, null, tint = BrainTheme.colors.t2)
         }
         if (expanded) {
@@ -313,18 +321,24 @@ private fun DropdownSettingRow(
                     .border(1.dp, BrainTheme.colors.line, MaterialTheme.shapes.small)
             ) {
                 options.forEach { (id, label) ->
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
+                    Row(
+                        Modifier
                             .fillMaxWidth()
                             .clickable {
                                 onSelected(id)
                                 expanded = false
                             }
                             .padding(Space.sm),
-                        color = if (id == selected) BrainTheme.colors.aqua else BrainTheme.colors.t1
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (id == selected) BrainTheme.colors.aqua else BrainTheme.colors.t1,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        tags[id]?.let { loc -> Spacer(Modifier.width(Space.sm)); ModelTag(loc) }
+                    }
                 }
             }
         }

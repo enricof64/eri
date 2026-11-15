@@ -22,6 +22,24 @@ export function tagHtml(location, { t, escHtml }) {
 
 let bound = false;
 
+/** Shows `key` as the current entry of a menu right away (button text and tag, `is-cur`, `aria-selected`). */
+export function setCurrent(menu, key) {
+  const opts = [...menu.querySelectorAll('[data-mmenu-opt]')];
+  const hit = opts.find(o => o.dataset.mmenuOpt === key);
+  if (!hit) return;
+  opts.forEach(o => {
+    const on = o === hit;
+    o.classList.toggle('is-cur', on);
+    o.setAttribute('aria-selected', String(on));
+  });
+  const btn = menu.querySelector('[data-mmenu-toggle]');
+  if (!btn) return;
+  btn.querySelector('.mmenu-name').textContent = hit.dataset.button || hit.dataset.label || '';
+  btn.querySelectorAll('.mtag').forEach(x => x.remove());
+  const tag = hit.querySelector('.mtag');
+  if (tag) btn.querySelector('.mmenu-caret').before(tag.cloneNode(true));
+}
+
 function closeAll(except) {
   document.querySelectorAll('.mmenu-pop:not([hidden])').forEach(p => {
     if (p === except) return;
@@ -47,8 +65,16 @@ function bindOnce() {
     const opt = e.target.closest('[data-mmenu-opt]');
     if (opt && !opt.disabled) {
       const menu = opt.closest('[data-mmenu]');
+      const key = opt.dataset.mmenuOpt;
       closeAll(null);
-      menu.dispatchEvent(new CustomEvent('mmenu-pick', { bubbles: true, detail: { attr: menu.dataset.mmenu, key: opt.dataset.mmenuOpt } }));
+      setCurrent(menu, key);
+      // a menu that stands in for a form field (a hidden input): the field changes, and says so
+      const field = menu.querySelector('input[type="hidden"]');
+      if (field) {
+        field.value = key;
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      menu.dispatchEvent(new CustomEvent('mmenu-pick', { bubbles: true, detail: { attr: menu.dataset.mmenu, key } }));
       return;
     }
     closeAll(null);
@@ -60,7 +86,8 @@ function bindOnce() {
  * `options`: `[{ key, label, location, available }]` (`key` '' is allowed: «Automatico»); `current`: the key shown.
  * Everything is escaped here; the result is markup.
  */
-export function menuHtml({ attr, options, current, disabled = false, label = '', title = '', placeholder = '', down = false, t, escHtml }) {
+export function menuHtml({ attr, options, current, disabled = false, label = '', title = '', placeholder = '', down = false,
+  inputName = '', inputPref = '', t, escHtml }) {
   bindOnce();
   const list = Array.isArray(options) ? options : [];
   // `placeholder`: the button always says that (an action menu: «Secondo parere»), nothing is «current»
@@ -68,6 +95,10 @@ export function menuHtml({ attr, options, current, disabled = false, label = '',
   // an entry without a `location` (a «none» / «off» entry) has no tag
   const tag = o => (o && o.location ? tagHtml(o.location, { t, escHtml }) : '');
   let h = '<span class="mmenu' + (down ? ' mmenu--down' : '') + '" data-mmenu="' + escHtml(attr) + '">'
+    // the value of the menu as a form field (the page reads it with FormData, or listens for its change)
+    + (inputName || inputPref
+      ? '<input type="hidden"' + (inputName ? ' name="' + escHtml(inputName) + '"' : '')
+        + (inputPref ? ' data-pref="' + escHtml(inputPref) + '"' : '') + ' value="' + escHtml(cur ? cur.key : '') + '">' : '')
     + '<button type="button" class="chat-model-pick mmenu-btn" data-mmenu-toggle aria-haspopup="listbox" aria-expanded="false"'
     + ' aria-label="' + escHtml(label) + '" title="' + escHtml(title || label) + '"' + (disabled ? ' disabled' : '') + '>'
     + '<span class="mmenu-name">' + escHtml(placeholder || (cur ? (cur.button || cur.label) : '')) + '</span>' + tag(cur)
@@ -76,6 +107,7 @@ export function menuHtml({ attr, options, current, disabled = false, label = '',
   for (const o of list) {
     const on = !!cur && o.key === cur.key;
     h += '<button type="button" role="option" class="mmenu-opt' + (on ? ' is-cur' : '') + '" data-mmenu-opt="' + escHtml(o.key) + '"'
+      + ' data-label="' + escHtml(o.label) + '"' + (o.button ? ' data-button="' + escHtml(o.button) + '"' : '')
       + ' aria-selected="' + (on ? 'true' : 'false') + '"' + (o.available === false ? ' disabled' : '') + '>'
       + '<span class="mmenu-name">' + escHtml(o.label) + '</span>' + tag(o) + '</button>';
   }

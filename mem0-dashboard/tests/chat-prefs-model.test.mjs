@@ -127,3 +127,13 @@ test('Impostazioni → Chat: «Modalità Lavoro all\'avvio» only for a person w
   const src = readFileSync(new URL('../js/tabs/sistema.js', import.meta.url), 'utf8');
   assert.match(src, /hasWorkSpaces\(\) \? check\('work_mode', t\('tab\.sistema\.chatprefs\.work_mode_label'\), prefs\.workMode\)/);
 });
+
+test('modelChoices: where each model runs (SPEC §197): API for a cloud or paid one, the owner\'s server otherwise', () => {
+  const opts = PM.modelChoices({ results: [
+    { id: 'eri-nothink', label: 'Qwen' },
+    { id: 'p1/gemini', label: 'Gemini', paid: true, cloud: true },
+    { id: 'p1/glm', label: 'GLM', cloud: true },
+  ] });
+  assert.equal(opts[0].location, undefined);                    // «Automatico» is not a model: no tag
+  assert.deepEqual(opts.slice(1).map(o => o.location), ['server', 'api', 'api']);
+});

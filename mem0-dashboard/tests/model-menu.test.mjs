@@ -65,3 +65,12 @@ test('down opens the popup below (the page forms), the composer\'s opens above',
   assert.match(menuHtml({ attr: 'form:executor', current: '', down: true, t, escHtml, options: OPTS }), /class="mmenu mmenu--down"/);
   assert.match(menuHtml({ attr: 'chat', current: '', t, escHtml, options: OPTS }), /class="mmenu" /);
 });
+
+test('a menu can stand in for a form field: a hidden input with the current key; options carry their label for the button', () => {
+  const h = menuHtml({ attr: 'agent-model', inputName: 'model', current: 'p1/gemini-4', t, escHtml, options: OPTS });
+  assert.match(h, /<input type="hidden" name="model" value="p1\/gemini-4">/);
+  assert.match(h, /data-mmenu-opt="p1\/gemini-4"[^>]*data-label="Gemini 4 Hydrogen"|data-label="Gemini 4 Hydrogen"[^>]*data-mmenu-opt="p1\/gemini-4"/);
+  const pref = menuHtml({ attr: 'pref-model', inputPref: 'default_model', current: '', t, escHtml, options: OPTS });
+  assert.match(pref, /<input type="hidden" data-pref="default_model" value="">/);
+  assert.ok(!menuHtml({ attr: 'x', current: '', t, escHtml, options: OPTS }).includes('type="hidden"'));
+});

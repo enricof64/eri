@@ -14,6 +14,7 @@
 import { assist } from '../chat/client.js';
 import { api, RAG, errMessage } from '../api.js';
 import { escHtml, toast, modal, spinner, icon } from '../ui.js';
+import { menuHtml } from '../chat/model-menu.js';
 import { state, loadUsers } from '../app.js';
 import { t, lang, n, d, mountLanguagePicker } from '../i18n.js';
 import { renderCollegaApp } from './collega-app.js';
@@ -1897,11 +1898,16 @@ async function renderChatPrefs(body) {
     `<option value="${escHtml(value)}"${selected ? ' selected' : ''}${disabled ? ' disabled' : ''}>${escHtml(label)}</option>`;
   const levelOpts = option('', t('tab.sistema.chatprefs.reasoning_level_default'), !prefs.reasoningLevel)
     + levelChoices(registry, prefs.defaultModel).map(l => option(l, l, prefs.reasoningLevel === l)).join('');
-  const modelOpts = modelChoices(registry).map(m => {
-    const label = m.label === null ? t('tab.sistema.chatprefs.default_model_auto') : m.label;
-    return option(m.id, m.available ? label : t('tab.sistema.chatprefs.unavailable_model', { label }),
-      prefs.defaultModel === m.id, !m.available);
-  }).join('');
+  // SPEC §197: the default model with its coloured tag (the same menu as the chat's); the hidden field carries the value
+  const modelMenu = menuHtml({
+    attr: 'pref-model', inputPref: 'default_model', current: prefs.defaultModel || '', down: true,
+    label: t('tab.sistema.chatprefs.default_model_label'), t, escHtml,
+    options: modelChoices(registry).map(m => {
+      const label = m.label === null ? t('tab.sistema.chatprefs.default_model_auto') : m.label;
+      return { key: m.id, location: m.location || null, available: m.available,
+        label: m.available ? label : t('tab.sistema.chatprefs.unavailable_model', { label }) };
+    }),
+  });
   const spaceOpts = projectsSpaceChoices(spaceRows).map(c => option(c.id,
     c.id === '' ? t('tab.sistema.chatprefs.projects_space_auto')
       : c.id === 'personal' ? t('tab.sistema.chatprefs.projects_space_personal') : c.label,
@@ -1924,7 +1930,8 @@ async function renderChatPrefs(body) {
     </div>`;
   const inner = `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.intro'))}</div>` + checks
     + select('chat-level', 'reasoning_level', t('tab.sistema.chatprefs.reasoning_level_label'), levelOpts)
-    + select('chat-model', 'default_model', t('tab.sistema.chatprefs.default_model_label'), modelOpts)
+    + '<div class="settings-row settings-row--center"><span class="settings-key settings-key--auto">'
+      + escHtml(t('tab.sistema.chatprefs.default_model_label')) + '</span>' + modelMenu + '</div>'
     + (spaceOpts ? select('chat-projects-space', 'projects_space', t('tab.sistema.chatprefs.projects_space_label'), spaceOpts) : '')
     + (fbOpts ? select('chat-feedback-project', 'feedback_project', t('tab.sistema.chatprefs.feedback_project_label'), fbOpts)
       + `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.feedback_project_note'))}</div>` : '')
