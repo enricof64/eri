@@ -33,21 +33,32 @@ class MediaFileCache(private val api: MatrixApi, private val session: MatrixSess
 
     /** `null` for a malformed `mxc://` url, no active session, or a download failure (network,
      * 404, disk full, ...) — callers show a retry affordance, never a silent empty player. */
-    suspend fun fileFor(mxcUrl: String): File? {
+    suspend fun fileFor(mxcUrl: String, expectedSize: Long? = null): File? {
         val (server, mediaId) = parseMxcUrl(mxcUrl) ?: return null
         val dest = File(cacheDir, "msg-$server-$mediaId")
-        if (dest.length() > 0L) return dest
+        if (isComplete(dest, expectedSize)) return dest
         val account = session.current() ?: return null
         val token = session.accessToken() ?: return null
         val lock = locks.getOrPut(mxcUrl) { Mutex() }
         return lock.withLock {
             // Re-check: another caller may have finished the download while this one waited for
             // the lock.
-            if (dest.length() > 0L) return@withLock dest
+            if (isComplete(dest, expectedSize)) return@withLock dest
+            // A leftover that is not complete (a download cut by a process kill, or a stub) is never
+            // reused: it is how a PDF ended up «impossible to open» for good — the viewer got a
+            // truncated file every time. The download goes to a temporary file and is renamed only
+            // when whole, so a cut one can never look like a finished one.
+            dest.delete()
+            val part = File(dest.path + ".part")
             runCatching {
-                api.downloadMediaToFile(account.homeserverUrl, token, server, mediaId, dest)
+                api.downloadMediaToFile(account.homeserverUrl, token, server, mediaId, part)
+                check(isComplete(part, expectedSize)) { "download incomplete" }
+                if (!part.renameTo(dest)) {
+                    part.copyTo(dest, overwrite = true)
+                    part.delete()
+                }
                 dest
-            }.onFailure { dest.delete() }.getOrNull()
+            }.onFailure { part.delete(); dest.delete() }.getOrNull()
         }
     }
 
@@ -64,8 +75,17 @@ class MediaFileCache(private val api: MatrixApi, private val session: MatrixSess
      * its own. Checking here first lets a bubble light up its preview for free once the file is
      * ALREADY local — e.g. Enrico tapped "apri" on it earlier this session — without ever deciding
      * to call [fileFor] (and pay for a real fetch) just because the bubble recomposed. */
-    fun cachedFileFor(mxcUrl: String): File? {
+    fun cachedFileFor(mxcUrl: String, expectedSize: Long? = null): File? {
         val (server, mediaId) = parseMxcUrl(mxcUrl) ?: return null
-        return File(cacheDir, "msg-$server-$mediaId").takeIf { it.length() > 0L }
+        return File(cacheDir, "msg-$server-$mediaId").takeIf { isComplete(it, expectedSize) }
     }
+
+    /**
+     * A cached file is usable when it has bytes and is not SMALLER than the size the message declares
+     * (`info.size`): a truncated download is smaller. Larger or equal is accepted — a bridge may re-encode
+     * a file, so the declared size is a floor to detect cuts, never an exact match that could refuse a good
+     * file. No declared size: any non-empty file, as before.
+     */
+    private fun isComplete(f: File, expectedSize: Long?): Boolean =
+        f.length() > 0L && (expectedSize == null || expectedSize <= 0L || f.length() >= expectedSize)
 }

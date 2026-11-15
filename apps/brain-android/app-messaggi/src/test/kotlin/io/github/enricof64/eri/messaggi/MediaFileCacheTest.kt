@@ -64,4 +64,16 @@ class MediaFileCacheTest {
         File(cacheDir, "msg-example.org-abc123").createNewFile()
         assertNull(cache.cachedFileFor("mxc://example.org/abc123"))
     }
+
+    // A truncated download must never be mistaken for the file (SPEC §196): a PDF «impossible to open».
+    @Test fun aFileSmallerThanTheDeclaredSizeIsNotUsable() {
+        val f = File(cacheDir, "msg-example.org-abc123")
+        f.writeBytes(ByteArray(1_000))
+        assertNull(cache.cachedFileFor("mxc://example.org/abc123", expectedSize = 5_000L))
+        assertEquals(f, cache.cachedFileFor("mxc://example.org/abc123", expectedSize = 1_000L))
+        // a bridge may re-encode: a larger file, or an unknown/zero size, is accepted as before
+        assertEquals(f, cache.cachedFileFor("mxc://example.org/abc123", expectedSize = 400L))
+        assertEquals(f, cache.cachedFileFor("mxc://example.org/abc123", expectedSize = null))
+        assertEquals(f, cache.cachedFileFor("mxc://example.org/abc123", expectedSize = 0L))
+    }
 }

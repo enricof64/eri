@@ -690,12 +690,12 @@ fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, pdfThumbnails: PdfT
     var pdfStatus by remember(mxcUrl) { mutableStateOf<PdfPreviewStatus>(PdfPreviewStatus.Unavailable) }
     if (isPdf) {
         LaunchedEffect(mxcUrl) {
-            if (mediaFiles.cachedFileFor(mxcUrl) != null) previewRequested = true
+            if (mediaFiles.cachedFileFor(mxcUrl, msg.mediaSizeBytes) != null) previewRequested = true
         }
         LaunchedEffect(previewRequested) {
             if (!previewRequested) return@LaunchedEffect
             pdfStatus = PdfPreviewStatus.Loading
-            val file = mediaFiles.fileFor(mxcUrl)
+            val file = mediaFiles.fileFor(mxcUrl, msg.mediaSizeBytes)
             pdfStatus = file?.let { f ->
                 pdfThumbnails.load(mxcUrl, f)?.let { PdfPreviewStatus.Ready(it.asImageBitmap()) } ?: PdfPreviewStatus.Failed
             } ?: PdfPreviewStatus.Failed
@@ -710,7 +710,7 @@ fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, pdfThumbnails: PdfT
     }
     LaunchedEffect(downloading) {
         if (!downloading) return@LaunchedEffect
-        val file = mediaFiles.fileFor(mxcUrl)
+        val file = mediaFiles.fileFor(mxcUrl, msg.mediaSizeBytes)
         downloading = false
         if (file != null) onOpen(file, filename, msg.mediaMimeType) else onFailed()
     }

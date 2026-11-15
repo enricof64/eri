@@ -2,6 +2,10 @@ package io.github.enricof64.eri.messaggi
 
 import android.media.AudioDeviceInfo
 import io.github.enricof64.eri.messaggi.data.EarpieceRoute
+import io.github.enricof64.eri.messaggi.data.FADE_STEPS
+import io.github.enricof64.eri.messaggi.data.fadeInSteps
+import io.github.enricof64.eri.messaggi.data.playbackUsage
+import io.github.enricof64.eri.messaggi.data.shouldSwitchRoute
 import io.github.enricof64.eri.messaggi.data.hasExternalAudioRoute
 import io.github.enricof64.eri.messaggi.data.isNearProximity
 import io.github.enricof64.eri.messaggi.data.routeFor
@@ -113,5 +117,33 @@ class ProximityRoutingTest {
 
     @Test fun doesNotHoldTheLockWhenAnExternalRouteLeftItAtDefault() {
         assertFalse(shouldHoldScreenOffLock(route = EarpieceRoute.DEFAULT, levelSupported = true))
+    }
+
+    // --- headphones, smooth switching (SPEC §196) ---
+
+    @Test fun bluetoothEarbudsAndWiredHeadphonesAreExternalRoutes() {
+        assertTrue(hasExternalAudioRoute(listOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)))
+        assertTrue(hasExternalAudioRoute(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_WIRED_HEADPHONES)))
+        assertFalse(hasExternalAudioRoute(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)))
+    }
+
+    @Test fun withAnExternalRouteTheNoteIsPlainMedia() {
+        assertEquals(android.media.AudioAttributes.USAGE_MEDIA, playbackUsage(externalRoute = true))
+        assertEquals(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION, playbackUsage(externalRoute = false))
+    }
+
+    @Test fun aRouteIsOnlySwitchedWhenItActuallyChanges() {
+        assertTrue(shouldSwitchRoute(null, EarpieceRoute.SPEAKER))
+        assertTrue(shouldSwitchRoute(EarpieceRoute.SPEAKER, EarpieceRoute.EARPIECE))
+        assertFalse(shouldSwitchRoute(EarpieceRoute.EARPIECE, EarpieceRoute.EARPIECE))
+    }
+
+    @Test fun theFadeInIsAscendingNeverSilentAndEndsAtFullVolume() {
+        val steps = fadeInSteps()
+        assertEquals(FADE_STEPS, steps.size)
+        assertEquals(1.0f, steps.last())
+        assertTrue(steps.first() > 0f)
+        assertEquals(steps, steps.sorted())
+        assertEquals(listOf(1.0f), fadeInSteps(0))        // never an empty or divide-by-zero fade
     }
 }

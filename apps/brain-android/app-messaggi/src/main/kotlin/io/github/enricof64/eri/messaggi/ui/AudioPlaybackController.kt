@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.enricof64.eri.messaggi.data.ProximityEarpieceRouter
+import io.github.enricof64.eri.messaggi.data.playbackUsage
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -53,6 +54,11 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
 
     private var player: MediaPlayer? = null
     private var tickerJob: Job? = null
+    /** The pending start of the sound (see [PLAY_START_DELAY_MS]); null once it started or was cancelled. */
+    private var startJob: Job? = null
+    /** The player is really playing (not just waiting out the start delay): `setPlaybackParams` on a
+     * prepared player acts as `start()`, so the speed must never be applied before this is true. */
+    private var started = false
     private val proximityRouter = ProximityEarpieceRouter(context)
 
     /** Play/pause for [eventId]'s bubble. Switching to a different message's bubble while one is
@@ -73,9 +79,12 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
             // makes the earpiece route sound right (correct gain staging for an in-call-style
             // output) instead of just quieter media audio — and it must be set before prepare(),
             // same as setDataSource.
+            // With headphones/earbuds connected the note is plain media (it goes where the person already
+            // listens); otherwise a communication stream, so the earpiece route sounds right.
+            val external = proximityRouter.externalRouteActive()
             mp.setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setUsage(playbackUsage(external))
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build(),
             )
@@ -92,9 +101,22 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
             // already-started player. applySpeed swallows any OEM rejection on its own (see its
             // doc), so a new note always starts at whatever playbackSpeed was last selected,
             // silently falling back to 1x if that's refused.
-            applySpeed(mp, playbackSpeed)
-            mp.start()
+            // The sound starts after PLAY_START_DELAY_MS (not with headphones: nothing to bring to the ear),
+            // so the phone can be raised before the first word; the bubble shows «playing» at once.
+            val delayMs = if (external) 0L else PLAY_START_DELAY_MS
+            player = mp          // before the job: with no delay it runs at once and checks `player === mp`
+            startJob = scope.launch {
+                if (delayMs > 0) delay(delayMs)
+                if (player === mp) {
+                    applySpeed(mp, playbackSpeed)
+                    runCatching { mp.start() }
+                    started = true
+                }
+            }
         } catch (e: Exception) {
+            startJob?.cancel()
+            startJob = null
+            player = null
             proximityRouter.stop()
             runCatching { mp.release() }
             return
@@ -114,6 +136,9 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
     }
 
     private fun pauseCurrent() {
+        startJob?.cancel()
+        startJob = null
+        started = false
         proximityRouter.stop()
         player?.let { runCatching { it.pause() } }
         isPlaying = false
@@ -122,12 +147,21 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
     private fun resumeCurrent() {
         player?.let {
             proximityRouter.start(it)
-            runCatching { it.start() }
-            // Picks up a speed selected via cycleSpeed() WHILE paused (that call deliberately
-            // leaves the live player alone — see its own doc) — applied after it.start(), when
-            // the player is already Started, so this is a plain rate change here, not another
-            // implicit start().
-            applySpeed(it, playbackSpeed)
+            // Same half-second as a new note: the phone may have been put down while paused.
+            val delayMs = if (proximityRouter.externalRouteActive()) 0L else PLAY_START_DELAY_MS
+            startJob?.cancel()
+            startJob = scope.launch {
+                if (delayMs > 0) delay(delayMs)
+                if (player === it) {
+                    runCatching { it.start() }
+                    // Picks up a speed selected via cycleSpeed() WHILE paused (that call deliberately
+                    // leaves the live player alone — see its own doc) — applied after it.start(), when
+                    // the player is already Started, so this is a plain rate change here, not another
+                    // implicit start().
+                    applySpeed(it, playbackSpeed)
+                    started = true
+                }
+            }
         }
         isPlaying = true
     }
@@ -146,7 +180,7 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
      * [resumeCurrent] applies it when actually starting the player back up. */
     fun cycleSpeed() {
         playbackSpeed = nextPlaybackSpeed(playbackSpeed)
-        if (isPlaying) player?.let { applySpeed(it, playbackSpeed) }
+        if (isPlaying && started) player?.let { applySpeed(it, playbackSpeed) }
     }
 
     /** Best-effort only: a `playbackParams` rejection on some OEM — the exact kind of thing every
@@ -168,6 +202,9 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
     }
 
     private fun reset() {
+        startJob?.cancel()
+        startJob = null
+        started = false
         proximityRouter.stop()
         tickerJob?.cancel()
         tickerJob = null
@@ -184,6 +221,10 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
      * past the screen that created it. */
     fun release() = reset()
 }
+
+/** Half a second between the tap on «play» and the first sound (feature request: time to bring the
+ * phone to the ear before the voice note starts). Not applied when headphones are connected. */
+const val PLAY_START_DELAY_MS = 500L
 
 /** 1x → 1.5x → 2x → 1x (feature request: WhatsApp-style playback-speed cycling). Pure/testable on
  * its own, no [MediaPlayer] involved — same "pure core + thin Android wrapper" split

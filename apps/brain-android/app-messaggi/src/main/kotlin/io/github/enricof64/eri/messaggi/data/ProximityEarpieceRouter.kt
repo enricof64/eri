@@ -5,9 +5,12 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 
@@ -45,6 +48,36 @@ private val EXTERNAL_ROUTE_TYPES = setOf(
     AudioDeviceInfo.TYPE_HEARING_AID,
     AudioDeviceInfo.TYPE_USB_HEADSET,
 )
+
+/** Wait this long after the sensor says «near» before switching to the earpiece, and this long after
+ * «far» before going back to the speaker: a proximity sensor flaps (a finger, a pocket edge, the
+ * phone swinging toward the ear), and every flap used to re-route the audio and make it stutter. */
+const val NEAR_DEBOUNCE_MS = 120L
+const val FAR_DEBOUNCE_MS = 250L
+
+/** The volume is dropped to zero while the output changes, then brought back in [FADE_STEPS] small
+ * steps [FADE_STEP_MS] apart, after [ROUTE_SETTLE_MS] (the time the audio policy needs to move the
+ * stream): the switch becomes a short dip instead of a click or a burst at the wrong volume. */
+const val ROUTE_SETTLE_MS = 70L
+const val FADE_STEPS = 5
+const val FADE_STEP_MS = 35L
+
+/** `[0.2, 0.4, …, 1.0]`: ascending, never 0, always ends at full volume. */
+fun fadeInSteps(count: Int = FADE_STEPS): List<Float> = (1..count.coerceAtLeast(1)).map { it.toFloat() / count.coerceAtLeast(1) }
+
+/** A route change is only worth doing when the route is actually different: the sensor repeats
+ * the same value, and re-applying the same output restarts the stream for nothing. */
+fun shouldSwitchRoute(current: EarpieceRoute?, next: EarpieceRoute): Boolean = current != next
+
+/**
+ * The audio usage the voice note plays with. With an external output (Bluetooth earbuds, wired
+ * headphones, a hearing aid) the note is plain media: `USAGE_VOICE_COMMUNICATION` made Android treat it
+ * as a call — forced to the speaker, or squeezed through the low-quality hands-free link — which is
+ * why the audio ignored the headphones. Without one it stays a communication stream, which is what
+ * lets the earpiece route sound right when the phone is brought to the ear.
+ */
+fun playbackUsage(externalRoute: Boolean): Int =
+    if (externalRoute) AudioAttributes.USAGE_MEDIA else AudioAttributes.USAGE_VOICE_COMMUNICATION
 
 /** Pure decision: given whether the ear is near the phone right now and whether an external
  * route is already in use, which device the player should prefer. An external route always
@@ -102,6 +135,14 @@ class ProximityEarpieceRouter(context: Context) {
 
     private var listener: SensorEventListener? = null
 
+    private val handler = Handler(Looper.getMainLooper())
+    /** The route applied now (null = none yet): [applyRoute] does nothing when asked for the same one. */
+    private var currentRoute: EarpieceRoute? = null
+    /** The player of this playback, for the volume dip around a route change; null when stopped. */
+    private var player: MediaPlayer? = null
+    private var pendingSwitch: Runnable? = null
+    private var pendingFade: List<Runnable> = emptyList()
+
     /** Lazily created, same pattern as [io.github.enricof64.eri.phone.incall.InCallActivity]'s
      * own `proximity` field — only allocated the first time it is actually needed. */
     private var screenOff: PowerManager.WakeLock? = null
@@ -124,8 +165,25 @@ class ProximityEarpieceRouter(context: Context) {
      * [AudioManager] level) — kept as a parameter only so call sites read the same way as before
      * ("start routing for THIS playback"). No-ops (but still applies the speaker route) when the
      * device has no proximity sensor at all. */
+    /**
+     * Is something other than the phone's own speaker/earpiece connected right now — Bluetooth earbuds
+     * (A2DP), wired headphones, a hearing aid, USB audio? Asked of ALL output devices: the previous check
+     * only looked at `availableCommunicationDevices`, where A2DP earbuds do not appear, so with Bluetooth
+     * headphones on the router saw «nothing external» and forced the loudspeaker.
+     */
+    fun externalRouteActive(): Boolean {
+        val am = audioManager ?: return false
+        val all = runCatching { am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type } }.getOrDefault(emptyList())
+        val comm = runCatching { am.availableCommunicationDevices.map { it.type } }.getOrDefault(emptyList())
+        return hasExternalAudioRoute(all) || hasExternalAudioRoute(comm)
+    }
+
     fun start(player: MediaPlayer) {
         stop()
+        this.player = player
+        // Headphones/earbuds on: the note is plain media, played where the person already listens. No
+        // communication mode, no forced device, no proximity switching, the screen stays on.
+        if (externalRouteActive()) return
         audioManager?.let {
             // Bug fix (real-device, post-MODIFY_AUDIO_SETTINGS-permission-fix follow-up): now that
             // setMode() actually takes effect, blindly forcing MODE_IN_COMMUNICATION would step on
@@ -139,14 +197,14 @@ class ProximityEarpieceRouter(context: Context) {
                 it.mode = AudioManager.MODE_IN_COMMUNICATION
             }
         }
-        applyRoute(near = false)
+        applyRoute(near = false, smooth = false)
         val sensor = proximitySensor ?: return
         val mgr = sensorManager ?: return
         val l = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 val near = isNearProximity(event.values[0], sensor.maximumRange)
                 Log.i(TAG, "onSensorChanged: near=$near")
-                applyRoute(near)
+                scheduleRoute(near)
             }
 
             override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
@@ -167,13 +225,43 @@ class ProximityEarpieceRouter(context: Context) {
     fun stop() {
         listener?.let { sensorManager?.unregisterListener(it) }
         listener = null
+        pendingSwitch?.let { handler.removeCallbacks(it) }
+        pendingSwitch = null
+        pendingFade.forEach { handler.removeCallbacks(it) }
+        pendingFade = emptyList()
+        runCatching { player?.setVolume(1f, 1f) }
+        player = null
+        currentRoute = null
         runCatching { audioManager?.clearCommunicationDevice() }
         previousAudioMode?.let { mode -> audioManager?.let { it.mode = mode } }
         previousAudioMode = null
         releaseScreenOff()
     }
 
-    private fun applyRoute(near: Boolean) {
+    /** A sensor change, after a short wait that a flapping sensor cannot keep resetting forever: only
+     * the LAST value within [NEAR_DEBOUNCE_MS]/[FAR_DEBOUNCE_MS] is applied. */
+    private fun scheduleRoute(near: Boolean) {
+        pendingSwitch?.let { handler.removeCallbacks(it) }
+        val task = Runnable { applyRoute(near, smooth = true) }
+        pendingSwitch = task
+        handler.postDelayed(task, if (near) NEAR_DEBOUNCE_MS else FAR_DEBOUNCE_MS)
+    }
+
+    /** Volume to zero before [change], back to full in small steps after the route has settled. */
+    private fun fadeAround(change: () -> Unit) {
+        val p = player
+        pendingFade.forEach { handler.removeCallbacks(it) }
+        runCatching { p?.setVolume(0f, 0f) }
+        change()
+        val steps = fadeInSteps().mapIndexed { i, v ->
+            Runnable { runCatching { p?.setVolume(v, v) } }.also {
+                handler.postDelayed(it, ROUTE_SETTLE_MS + i * FADE_STEP_MS)
+            }
+        }
+        pendingFade = steps
+    }
+
+    private fun applyRoute(near: Boolean, smooth: Boolean) {
         val manager = audioManager ?: return
         // Per setCommunicationDevice()'s own docs, the device passed in must come from
         // getAvailableCommunicationDevices() — not the general output-device list, which can
@@ -181,22 +269,27 @@ class ProximityEarpieceRouter(context: Context) {
         val devices = manager.availableCommunicationDevices
         val external = hasExternalAudioRoute(devices.map { it.type })
         val route = routeFor(near, external)
+        if (!shouldSwitchRoute(currentRoute, route)) return
+        currentRoute = route
         val target = when (route) {
             EarpieceRoute.EARPIECE -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
             EarpieceRoute.SPEAKER -> devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
             EarpieceRoute.DEFAULT -> null
         }
-        if (target != null) {
-            runCatching { manager.setCommunicationDevice(target) }
-                .onSuccess { success ->
-                    Log.i(TAG, "setCommunicationDevice(${target.type}) -> $success, mode=${manager.mode}")
-                }
-                .onFailure { e ->
-                    Log.i(TAG, "setCommunicationDevice(${target.type}) threw $e, mode=${manager.mode}")
-                }
-        } else {
-            runCatching { manager.clearCommunicationDevice() }
+        val apply: () -> Unit = {
+            if (target != null) {
+                runCatching { manager.setCommunicationDevice(target) }
+                    .onSuccess { success ->
+                        Log.i(TAG, "setCommunicationDevice(${target.type}) -> $success, mode=${manager.mode}")
+                    }
+                    .onFailure { e ->
+                        Log.i(TAG, "setCommunicationDevice(${target.type}) threw $e, mode=${manager.mode}")
+                    }
+            } else {
+                runCatching { manager.clearCommunicationDevice() }
+            }
         }
+        if (smooth) fadeAround(apply) else apply()
         applyScreenOff(route)
     }
 
