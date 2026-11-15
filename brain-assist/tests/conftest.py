@@ -137,6 +137,8 @@ os.environ.update({
     # ERI Code P3: paid API models store (temporary), no memory sources
     # unless a test configures them
     "PAID_MODELS_STORE": os.path.join(_P9_DIR, "paid_models.sqlite"),
+    # SPEC §217: restart counters in a temporary file, no loop-lag worker
+    "LIFECYCLE_STORE": os.path.join(_P9_DIR, "lifecycle.json"), "LOOP_LAG_WORKER": "0",
     "CODE_MEMORY_MCP_URL": "", "CODE_GRAPH_MCP_URL": "", "CODE_AGENTMEMORY_URL": "", "LITELLM_ADMIN_KEY": "",
 })
 
@@ -276,7 +278,14 @@ def _fresh_registry_cache():
     """The registry decides the primary user (authz, SPEC §39.5): a cache
     left by a previous test must never decide who the owner is in the next."""
     brain.reset_cache()
+    from assist import lifecycle
+    lifecycle.reset()           # SPEC §217: no draining flag or counters from another test
+    try:
+        os.remove(os.environ["LIFECYCLE_STORE"])
+    except (KeyError, OSError):
+        pass
     yield
+    lifecycle.reset()
 
 
 @pytest.fixture(autouse=True)

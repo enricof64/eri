@@ -26,7 +26,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
-from . import agents, attachments, brain, egress, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
+from . import agents, attachments, brain, egress, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
 from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
@@ -1501,6 +1501,10 @@ async def _run_guarded(sess: Session, st: TurnState, on_delta: DeltaCb, on_statu
         raise
 
 
+# SPEC §217: what the person reads when a deploy cut a chat/API turn
+RESTART_NOTE = "Interrotto dal riavvio del server: la richiesta non è stata completata, riprova."
+
+
 def note_interrupted(st: Optional[TurnState], client: str = "",
                      sess: Optional[Session] = None,
                      binding: Optional["history.Binding"] = None,
@@ -1515,30 +1519,48 @@ def note_interrupted(st: Optional[TurnState], client: str = "",
     (prefetch, condensation): nothing was executed then, and the note is
     built from the raw request. Background clients (chat, api) intentionally
     discard their cancelled turns (outbox, §16.8.1): no note.
+    SPEC §217: while the process is shutting down (`lifecycle.draining`) a
+    background client's turn IS recorded, with a restart note: the person sees
+    «interrotto dal riavvio, riprova» instead of silence, and the re-sent
+    message finds its user message again (same `turn_id`, no second bubble).
     Idempotent, never raises into the turn."""
     try:
+        restart = lifecycle.draining()
         if st is not None:
             if st.recorded or st.binding is None:
                 return
-            if st.client in BACKGROUND_CLIENTS:
+            restarted = restart and st.client in BACKGROUND_CLIENTS
+            if st.client in BACKGROUND_CLIENTS and not restarted:
                 return
             st.recorded = True          # tried: never twice
             done = sorted(st.executed)
-            note = (f"Turno interrotto: eseguite {', '.join(done)}; la risposta non è arrivata."
-                    if done else
-                    "Turno interrotto prima di rispondere: la richiesta non è stata eseguita.")
+            if restarted:
+                lifecycle.bump("interrupted_turns")
+                note = (f"{RESTART_NOTE} Eseguite prima dell'interruzione: {', '.join(done)}."
+                        if done else RESTART_NOTE)
+            else:
+                note = (f"Turno interrotto: eseguite {', '.join(done)}; la risposta non è arrivata."
+                        if done else
+                        "Turno interrotto prima di rispondere: la richiesta non è stata eseguita.")
             binding, text, input_kind = st.binding, st.user_compact, st.input_kind
             sess = st.ctx.session
             turn = _close_dangling(_compact_turn(st, note))
+            turn_id = st.turn_id if restarted else ""
         else:
-            if client in BACKGROUND_CLIENTS or binding is None or sess is None:
+            restarted = restart and client in BACKGROUND_CLIENTS
+            if (client in BACKGROUND_CLIENTS and not restarted) or binding is None or sess is None:
                 return
             if not (text or "").strip():
                 return
-            note = "Turno interrotto prima di rispondere: la richiesta non è stata eseguita."
+            if restarted:
+                lifecycle.bump("interrupted_turns")
+            note = RESTART_NOTE if restarted else \
+                "Turno interrotto prima di rispondere: la richiesta non è stata eseguita."
+            turn_id = ""
             turn = [{"role": "user", "content": _user_content(text, None)},
                     {"role": "assistant", "content": note}]
-        rec = history.record_interrupted(binding, sess, text, input_kind, note)
+        rec = history.record_interrupted(binding, sess, text, input_kind, note, turn_id=turn_id,
+                                         attachments=(st.attachments_meta if st is not None and turn_id else None))
         if rec:
             # stored ids (SPEC §34): where a later condensation's summary ends
             turn[0]["_mid"], turn[-1]["_mid"] = rec["user_id"], rec["note_id"]

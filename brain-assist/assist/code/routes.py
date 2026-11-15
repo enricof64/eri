@@ -58,7 +58,7 @@ from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from .. import approvals, model_registry
+from .. import approvals, lifecycle, model_registry
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from . import forges, graph, work
@@ -529,14 +529,15 @@ async def events(sid: str, request: Request, after: int = 0, wait: int = 1, view
         if view:
             svc.add_viewer(sid, p)
         try:
-            yield ": open\n\n"
-            async for ev in svc.runner_events(sid, after, keepalive=True):
-                if await request.is_disconnected():
-                    return
-                if not ev:
-                    yield ": ping\n\n"
-                    continue
-                yield f"id: {ev.get('seq')}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
+            with lifecycle.stream("code_events"):     # SPEC §217: reported, not a turn
+                yield ": open\n\n"
+                async for ev in svc.runner_events(sid, after, keepalive=True):
+                    if await request.is_disconnected() or lifecycle.draining():
+                        return      # restarting: the client resumes from `id: seq`
+                    if not ev:
+                        yield ": ping\n\n"
+                        continue
+                    yield f"id: {ev.get('seq')}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n"
         finally:
             if view:
                 svc.drop_viewer(sid, p)

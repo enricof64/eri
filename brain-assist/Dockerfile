@@ -75,4 +75,10 @@ EXPOSE 8000
 # al processo che non conosce la sessione.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3).status==200 else 1)"
-CMD ["uvicorn", "assist.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers"]
+# `assist.serve` is `uvicorn assist.main:app --workers 1 --proxy-headers` plus a
+# SIGTERM hook and --timeout-graceful-shutdown (SPEC §217): with an open SSE
+# stream the plain CLI never reached the lifespan shutdown (no turn drain) and
+# Docker killed it. Every wait of the shutdown is capped by one deadline,
+# STOP_GRACE_S (45) minus an 8 s cleanup margin, counted from SIGTERM
+# (docs/deploy/graceful-restart.md).
+CMD ["python", "-m", "assist.serve"]

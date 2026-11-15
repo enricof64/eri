@@ -305,12 +305,13 @@ def seen(cid: Optional[str], turn_id: str, user_id: str) -> Optional[str]:
 
 
 def drain_seconds() -> float:
-    """`TURN_DRAIN_S` (default 30, 0 = off). Keep it below the container's
-    stop grace period (docker-compose `stop_grace_period`)."""
+    """`TURN_DRAIN_S` (default 20, 0 = off). `lifecycle.drain_budget()` clamps
+    it to what the container's stop grace period (45 s) leaves after
+    `SHUTDOWN_GRACEFUL_S` (SPEC §217)."""
     try:
-        return max(0.0, float(os.getenv("TURN_DRAIN_S", "30")))
+        return max(0.0, float(os.getenv("TURN_DRAIN_S", "20")))
     except ValueError:
-        return 30.0
+        return 20.0
 
 
 def notify_grace_seconds() -> float:
@@ -379,11 +380,51 @@ async def drain(timeout: float) -> int:
     log.info("shutdown: waiting up to %.0f s for %d running turn(s)", timeout, len(tasks))
     _done, pending = await asyncio.wait(tasks, timeout=timeout)
     if _PENDING_NOTIFY:
-        # pushes still in their grace: send them before the process goes
-        await asyncio.wait(list(_PENDING_NOTIFY), timeout=notify_grace_seconds() + 5)
+        # pushes still in their grace: send them before the process goes (while
+        # shutting down never past what is left of the stop grace, SPEC §217)
+        from . import lifecycle
+        cap = notify_grace_seconds() + 5
+        await asyncio.wait(list(_PENDING_NOTIFY),
+                           timeout=min(cap, lifecycle.remaining()) if lifecycle.draining() else cap)
     if pending:
         log.warning("shutdown: %d turn(s) still running after %.0f s: interrupted", len(pending), timeout)
     return len(pending)
+
+
+async def shutdown(budget: float) -> Dict[str, Any]:
+    """The whole shutdown of the live turns (SPEC §217), in the lifespan:
+
+    1. a turn suspended on a phone action can never be answered by this
+       process: its request is recorded with a restart note and it ends
+       `interrupted` (the phone's late `action_result` gets `action.unexpected`);
+    2. the running turns get `budget` seconds (`drain`);
+    3. what is still running is cancelled and awaited briefly, so each one
+       records its own restart note instead of dying with the interpreter.
+
+    Returns a summary for the shutdown log line and the `last_shutdown` record.
+    """
+    from . import lifecycle, orchestrator
+    lifecycle.report_drain_start()
+    for run in [r for r in list(_RUNS.values()) if not r.finished and r.pending is not None]:
+        st = getattr(run.sess, "pending", None)
+        run.pending = None
+        run.notify_detached = False         # no push from a process that is going away
+        orchestrator.note_interrupted(st)
+        await finish(run, "error", "interrupted")
+    left = await drain(min(budget, lifecycle.remaining()))
+    cancelled = 0
+    tasks = [r.task for r in list(_RUNS.values())
+             if not r.finished and r.task is not None and not r.task.done()]
+    for t in tasks:
+        t.cancel()
+        cancelled += 1
+    if tasks:
+        # long enough for each to write its note, short enough for the grace
+        await asyncio.wait(tasks, timeout=max(1.0, min(5.0, lifecycle.remaining())))
+    out = {"budget_s": round(budget, 1), "left_after_drain": left, "cancelled": cancelled,
+           **{k: v for k, v in lifecycle.drain_report().items()}}
+    log.warning("shutdown: %s", out) if (left or cancelled) else log.info("shutdown: %s", out)
+    return out
 
 
 def owned_by(cid: str, user_id: str, person: Optional[str] = None) -> bool:

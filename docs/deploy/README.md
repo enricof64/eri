@@ -11,6 +11,7 @@ back after a disaster.
 | [`backup-restore.md`](backup-restore.md) | What is stateful, what the shipped scripts protect, what they do **not** protect, how to back up and restore, and how to prove the restore works. |
 | [`desktop-login.md`](desktop-login.md) | ERI Desktop signs in through the system browser (passkeys do not work in an embedded web view): the one route the reverse proxy must send around the login, the Caddy snippet, the rate limit, the threat model. |
 | [`tracker-webhooks.md`](tracker-webhooks.md) | Optional: GitHub webhooks for tracker sync — the one public path, routed around the login proxy (no `--skip-auth-route`), the Cloudflare rule, the self-test. Polling works without it. |
+| [`graceful-restart.md`](graceful-restart.md) | Restarting brain-assist without killing live work: the SIGTERM sequence, the shutdown budget inside `stop_grace_period`, `scripts/deploy-when-idle.sh`, the restart counters in `/health/deep`. |
 | [`../operate/`](../operate/README.md) | upgrades, rollback, troubleshooting, configuration reference |
 | [below](#what-is-in-the-compose-files-and-what-is-optional) | which services are optional, which profile or overlay turns each on |
 

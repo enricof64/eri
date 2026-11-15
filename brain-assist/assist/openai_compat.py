@@ -40,7 +40,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from . import orchestrator, vision
+from . import lifecycle, orchestrator, vision
 from .auth import Principal, require_principal
 from .config import settings
 from .errors import ApiError
@@ -51,6 +51,7 @@ MODELS = ("eri", "eri-high")
 CHANNEL_NOTE = ("text chat (OpenAI API), not read aloud: you may use short lists, "
                 "light markdown and links")
 KEEPALIVE_S = 15.0
+RESTART_TEXT = "Il server si sta riavviando: la risposta è stata interrotta, riprova tra poco."
 _SID_RE = re.compile(r"[^A-Za-z0-9_.:-]")
 
 
@@ -218,12 +219,13 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
     created = int(time.time())
 
     async def run(on_delta=None, on_status=None):
-        async with sess.lock:
-            sess.history = list(hist)
-            return await orchestrator.start_turn(p, sess, parsed["text"], ctx, model,
-                                                 on_delta=on_delta, on_status=on_status,
-                                                 image=image, conversation_id=conv_id, client="api",
-                                                 thinking=thinking, reasoning_level=reasoning_level)
+        with lifecycle.api_turn():          # SPEC §217: counted by /health `active_turns`
+            async with sess.lock:
+                sess.history = list(hist)
+                return await orchestrator.start_turn(
+                    p, sess, parsed["text"], ctx, model, on_delta=on_delta, on_status=on_status,
+                    image=image, conversation_id=conv_id, client="api",
+                    thinking=thinking, reasoning_level=reasoning_level)
 
     if not body.get("stream"):
         res = await run()
@@ -274,14 +276,32 @@ async def _stream(run, cid: str, created: int, model: str, include_usage: bool) 
 
     task = asyncio.create_task(worker())
     sent_any = False
+    last_out = time.monotonic()
     try:
         yield _chunk(cid, created, model, {"role": "assistant", "content": ""})
         while True:
+            # SPEC §217: look every second whether the process started draining
+            # and the time uvicorn gives open streams is nearly up (a longer wait
+            # begun before SIGTERM would sleep through it)
             try:
-                kind, val = await asyncio.wait_for(q.get(), timeout=KEEPALIVE_S)
+                kind, val = await asyncio.wait_for(q.get(), timeout=1.0)
             except asyncio.TimeoutError:
-                yield ": keep-alive\n\n"
+                if lifecycle.stream_deadline_passed():
+                    # say goodbye ourselves, with the turn's note written first:
+                    # a truncated stream looks like a network failure to the client
+                    task.cancel()
+                    await asyncio.wait([task], timeout=3)
+                    yield _chunk(cid, created, model,
+                                 {"content": ("\n\n" if sent_any else "") + RESTART_TEXT})
+                    yield _chunk(cid, created, model, {}, "stop")
+                    yield "data: " + json.dumps({"error": {"code": "server.restarting",
+                                                           "message": RESTART_TEXT}}) + "\n\n"
+                    break
+                if time.monotonic() - last_out >= KEEPALIVE_S:
+                    last_out = time.monotonic()
+                    yield ": keep-alive\n\n"
                 continue
+            last_out = time.monotonic()
             if kind == "delta":
                 if val:
                     sent_any = True

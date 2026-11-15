@@ -374,8 +374,8 @@ def test_shutdown_waits_for_running_turns_then_gives_up():
 def test_drain_seconds(monkeypatch):
     from assist import turns
     monkeypatch.delenv("TURN_DRAIN_S", raising=False)
-    assert turns.drain_seconds() == 30.0
+    assert turns.drain_seconds() == 20.0
     monkeypatch.setenv("TURN_DRAIN_S", "0")
     assert turns.drain_seconds() == 0.0
     monkeypatch.setenv("TURN_DRAIN_S", "x")
-    assert turns.drain_seconds() == 30.0
+    assert turns.drain_seconds() == 20.0

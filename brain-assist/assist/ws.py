@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from . import (__version__, attachments, config, earcons, live_stt, llm, longjob, memory_end, orchestrator, spaces,
+from . import (__version__, attachments, config, earcons, lifecycle, live_stt, llm, longjob, memory_end, orchestrator, spaces,
                turns, vision, voice_rt)
 from . import share as share_mod
 from . import pill_profiles
@@ -462,6 +462,10 @@ class Conn:
             await factory(run)
         except asyncio.CancelledError:
             status, err = "error", "cancelled"
+            if run.background and lifecycle.draining():
+                # SPEC §217: cut by the restart, not by the person: `turn_state`
+                # says `interrupted` (the app offers a retry) and no push goes
+                status, err, run.notify_detached = "error", "interrupted", False
         except ApiError as e:
             status, err = "error", e.code
             await run.emit({"type": "error", "turn_id": run.turn_id, "code": e.code,
@@ -749,6 +753,14 @@ async def assist_ws(websocket: WebSocket):
 async def dispatch(conn: Conn, msg: dict) -> None:
     t = msg.get("type")
     turn_id = str(msg.get("turn_id") or "")
+    if lifecycle.draining() and t in ("text", "audio_start", "audio_end"):
+        # SPEC §217: a new turn would die with the process. uvicorn closes the
+        # sockets with 1012 at SIGTERM; one that races in gets the same code,
+        # and the client reconnects (and re-sends) to the new container.
+        await conn.send({"type": "error", "turn_id": turn_id, "code": "server.restarting",
+                         "message": "the server is restarting: reconnect and retry"})
+        await _close(conn.ws, 1012)
+        return
     if t == "ping":
         await conn.send({"type": "pong"})
     elif t == "context":
@@ -862,6 +874,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             log.info("action_result %s gia' gestito: ignorato", str(msg.get("id", ""))[:40])
             return
         if run is None or run.pending is None or run.finished:
+            # SPEC §217: the gate for persisting suspended turns (design 2026-11-15)
+            lifecycle.bump("action_result_without_pending")
             await conn.send({"type": "error", "turn_id": conn.turn_id, "code": "action.unexpected",
                              "message": "no pending device action"})
             return

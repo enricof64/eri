@@ -49,7 +49,7 @@ from .tasks.internal_api import router as tasks_internal_router
 from .agents import router as agents_router
 from .browser.routes import router as browser_router
 from .importers.owi import router as owi_router
-from . import checkins, followups, mcp_client, notes_push, schedules, timers, turns
+from . import checkins, followups, lifecycle, mcp_client, notes_push, schedules, timers, turns
 from . import app_settings, call_lookup, chat_prefs
 from . import earcons
 from .proactive import engine as proactive_engine
@@ -76,6 +76,9 @@ _MPP.spool_max_size = max(_MPP.spool_max_size, attachments.max_bytes() + 1024 * 
 
 @asynccontextmanager
 async def _lifespan(_app):
+    # SPEC §217: restart counters (and whether the previous process was killed)
+    lifecycle.startup()
+    lifecycle.start_lag_monitor()
     # /data stores: 0600/0700 for what exists and for what the stores create
     datadir.secure()
     # P9: lavori in background rimasti a meta' da un riavvio -> di nuovo in coda
@@ -174,35 +177,43 @@ async def _lifespan(_app):
         yield
     finally:
         # SPEC §16.8.1: a deploy must not cut off the answers being written
+        # (SPEC §217: draining is already set by `assist.serve` at SIGTERM; set
+        # it here too for a run under another launcher)
+        lifecycle.mark_draining()
+        summary: Dict[str, Any] = {}
         try:
-            await turns.drain(turns.drain_seconds())
-        except Exception:  # noqa: BLE001 — shutting down anyway
-            logging.getLogger("brain-assist").exception("shutdown: waiting for running turns")
-        if whatsapp.CHANNEL is not None:
-            notify.set_whatsapp_sender(None)
-            await whatsapp.CHANNEL.stop()
-            whatsapp.CHANNEL = None
-        await bgtasks.stop_worker()
-        await approvals.stop_sweeper()
-        await instance_settings.stop()
-        await timers.stop_worker()
-        await notes_push.stop_worker()
-        await followups.stop_worker()
-        await checkins.stop_worker()
-        await proactive_engine.stop_worker()
-        await task_shared.stop_worker()
-        await ticket_notifier.stop_worker()
-        await ticket_files_sweep.stop_worker()
-        await trash_purge.stop_worker()
-        await ticket_sync.stop_worker()
-        await ticket_hooks.stop_listener()
-        await calls.stop_worker()
-        await memory_end.stop_worker()
-        await ctx_budget.stop()
-        await schedules.stop()
-        await work_folders.stop()
-        await code_mod.service.stop_watchers()
-        await http.aclose()
+            try:
+                summary = await turns.shutdown(lifecycle.drain_budget())
+            except Exception:  # noqa: BLE001 — shutting down anyway
+                logging.getLogger("brain-assist").exception("shutdown: waiting for running turns")
+            if whatsapp.CHANNEL is not None:
+                notify.set_whatsapp_sender(None)
+                await whatsapp.CHANNEL.stop()
+                whatsapp.CHANNEL = None
+            await bgtasks.stop_worker()
+            await approvals.stop_sweeper()
+            await instance_settings.stop()
+            await timers.stop_worker()
+            await notes_push.stop_worker()
+            await followups.stop_worker()
+            await checkins.stop_worker()
+            await proactive_engine.stop_worker()
+            await task_shared.stop_worker()
+            await ticket_notifier.stop_worker()
+            await ticket_files_sweep.stop_worker()
+            await trash_purge.stop_worker()
+            await ticket_sync.stop_worker()
+            await ticket_hooks.stop_listener()
+            await calls.stop_worker()
+            await memory_end.stop_worker()
+            await ctx_budget.stop()
+            await schedules.stop()
+            await work_folders.stop()
+            await code_mod.service.stop_watchers()
+            await lifecycle.stop_lag_monitor()
+            await http.aclose()
+        finally:
+            lifecycle.mark_clean(summary)   # a raising stop_* must not look like a SIGKILL
 
 
 feedback_logring.install()            # SPEC §152: the last warnings, for the «Non va» trace
@@ -310,7 +321,9 @@ async def _any_exc(request: Request, exc: Exception):
 @app.get("/health")
 async def health():
     """Liveness for the Docker healthcheck: static and instant on purpose."""
-    return {"status": "ok", "version": __version__}
+    # SPEC §217: how much work a restart would cut (integers only, no auth:
+    # the idle-aware deploy script polls it)
+    return {"status": "ok", "version": __version__, **lifecycle.active()}
 
 
 @app.get("/health/deep")

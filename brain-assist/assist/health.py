@@ -22,7 +22,7 @@ from typing import Any, Awaitable, Callable, Dict, List
 
 import httpx
 
-from . import http, workers
+from . import http, lifecycle, workers
 from .config import settings
 
 CHECK_TIMEOUT_S = 3.0
@@ -101,7 +101,8 @@ async def deep() -> tuple:
     status = "fail" if failing else ("degraded" if degraded else "ok")
     from . import __version__
     body: Dict[str, Any] = {"status": status, "version": __version__, "failing": failing,
-                            "degraded": degraded, "checks": results, "workers": ws}
+                            "degraded": degraded, "checks": results, "workers": ws,
+                            "lifecycle": lifecycle.snapshot()}
     return (503 if failing else 200), body
 
 

@@ -474,7 +474,9 @@ services:
     security_opt:
       - no-new-privileges:true
     # Un deploy non tronca le risposte in corso: allo spegnimento brain-assist
-    # le attende fino a TURN_DRAIN_S (30 s), poi Docker lo uccide (SPEC §16.8.1).
+    # attende gli stream HTTP SHUTDOWN_GRACEFUL_S (15 s) e le risposte dei turni
+    # TURN_DRAIN_S (20 s), poi Docker lo uccide (SPEC §16.8.1, §217). STOP_GRACE_S
+    # dice al processo quanto vale questo numero: tienili uguali.
     stop_grace_period: 45s
     depends_on:
       mem0-api:
@@ -505,6 +507,8 @@ services:
       MEM0_API: http://mem0-api:8050
       RAG_API_URL: http://eri-rag-api:8771
       BRAIN_REST_TOKEN: ${BRAIN_REST_TOKEN:?genera con openssl rand -hex 32 e mettilo nel .env}
+      # SPEC §217: the stop_grace_period above, in seconds (the shutdown budget).
+      STOP_GRACE_S: ${STOP_GRACE_S:-45}
       # Work spaces (SPEC §53): the SAME value as mem0-api and eri-rag-api.
       # brain-assist does not read the .env (its env_file is brain-assist.env),
       # so without this line SPACES_ENABLED=1 would switch the spaces on in the
