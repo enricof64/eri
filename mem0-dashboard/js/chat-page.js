@@ -37,7 +37,30 @@ function openDashboard(href = '/') {
   window.open(dash === location.origin ? href : dash + href, DASHBOARD_WINDOW);
 }
 
+// Light / dark, as in the dashboard (same storage key `sb-theme`, same attribute; theme-boot.js sets the first value).
+function currentTheme() {
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+}
+function renderThemeToggle() {
+  const btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+  const light = currentTheme() === 'light';
+  btn.innerHTML = `<span class="ms" aria-hidden="true">${light ? 'dark_mode' : 'light_mode'}</span>`;
+  const label = t(light ? 'app.theme_light' : 'app.theme_dark');
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+  btn.setAttribute('aria-pressed', String(light));
+}
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('sb-theme', theme); } catch { /* theme-boot.js: private mode */ }
+  document.querySelectorAll('meta[name="theme-color"]').forEach(meta =>
+    meta.setAttribute('content', theme === 'light' ? '#F7F7F5' : '#0C0D0F'));
+  renderThemeToggle();
+}
+
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-action="theme-toggle"]')) return applyTheme(currentTheme() === 'light' ? 'dark' : 'light');
   if (e.target.closest('[data-action="open-dashboard"]')) return openDashboard('/');
   if (e.target.closest('[data-action="work-mode"]')) return toggleWorkMode();
   // A link into the dashboard shell opens the dashboard window, not this one.
@@ -50,6 +73,7 @@ document.addEventListener('click', e => {
 });
 
 applyStatic();
+renderThemeToggle();
 
 (async () => {
   try {
@@ -58,6 +82,7 @@ applyStatic();
     SS.setLens(SS.lensOn(SS.readLens(), false, SS.hasWorkSpaces()));
     renderSpaces();
     await mount();
+    renderThemeToggle();    // the labels need the translations
   } catch (e) {
     console.error('chat page:', e);
     main.innerHTML = `<div class="empty">${escHtml(t('app.boot_failed', { message: e.message }))}</div>`;
