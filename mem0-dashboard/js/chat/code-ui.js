@@ -20,7 +20,7 @@ import * as NP from './new-project.js';
 import * as A from './artifacts.js';
 import { sourceOf as filesSource } from './code-files.js';
 import { mountCodeFiles } from './code-files-ui.js';
-import { costPerMtok, modelLocation, pickerText, fmtMoney } from './models.js';
+import { costPerMtok, modelLocation, fmtMoney } from './models.js';
 import { menuHtml } from './model-menu.js';
 import { spaceHeader, hasWorkSpaces } from '../space-state.js';
 import { orb } from '../orb-ui.js';
@@ -125,7 +125,10 @@ function bindHost(el, forEmbed) {
   el.addEventListener('keydown', on(onKey));
   // a pick in the model menu (coloured tags, SPEC §197) = a pick in the old select
   el.addEventListener('mmenu-pick', on(e => {
-    if (e.detail.attr === 'code-model' && M.open) changeModel({ dataset: { codeModelPick: '' }, value: e.detail.key });
+    const { attr, key } = e.detail;
+    if (attr === 'code-model' && M.open) changeModel({ dataset: { codeModelPick: '' }, value: key });
+    else if (attr === 'code-advisor' && M.open) changeAdvisor({ value: key });
+    else if (attr.startsWith('form:')) onChange({ target: { tagName: 'SELECT', name: attr.slice(5), value: key, dataset: {} } });
   }));
   el.addEventListener('toggle', on(onToggle), true);
   el.dataset[key] = '1';
@@ -533,9 +536,6 @@ function radio(name, value, checked, title, detail, extra = '') {
     <span><strong>${escHtml(title)}</strong>${detail ? `<small>${escHtml(detail)}</small>` : ''}</span></label>`;
 }
 
-/** The picker's line of a model: «Qwen 3.8 27B · Server». */
-const choiceText = m => pickerText(m.label, t(`tab.chat.models.location.${m.location}`));
-
 /** The reasoning selector's <option>s of a choice ('' = the choice has no reasoning). */
 function reasoningOptionsHtml(choice, option) {
   if (!choice || !choice.caps) return '';
@@ -546,16 +546,19 @@ function reasoningOptionsHtml(choice, option) {
 /** New session (SPEC §125): one model select («none» first for the planner) + the reasoning select. */
 function modelFieldHtml(name, legend, choices, value, reasoning, none, detail, help = '') {
   const cur = choices.find(m => m.id === value) || null;
-  const optsHtml = (none !== null ? `<option value=""${value ? '' : ' selected'}>${escHtml(none)}</option>` : '')
-    + choices.map(m => `<option value="${escHtml(m.id)}"${m.id === value ? ' selected' : ''}${m.available ? '' : ' disabled'}>${escHtml(
-      choiceText(m))}</option>`).join('');
+  // SPEC §197: the model's own name and a coloured tag of where it runs (the same menu as the chat's)
+  const menu = menuHtml({
+    attr: 'form:' + name, current: value || '', label: legend, down: true, t, escHtml,
+    options: (none !== null ? [{ key: '', label: none, location: null, available: true }] : [])
+      .concat(choices.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available }))),
+  });
   const reasonHtml = reasoningOptionsHtml(cur, reasoning);
   const more = [detail(cur), help].filter(Boolean).join(' · ');
   return `<fieldset class="code-fs"><legend>${escHtml(legend)}</legend><div class="code-modelpick">`
-    + `<select name="${escHtml(name)}" class="chat-model-pick${cur && cur.paid ? ' chat-model-pick--paid' : ''}" aria-label="${escHtml(legend)}">${optsHtml}</select>`
+    + menu
     + (reasonHtml ? `<select name="${escHtml(name)}_reasoning" class="chat-model-pick chat-reason-pick" aria-label="${escHtml(
       t('tab.chat.reason_select.label'))}">${reasonHtml}</select>` : '')
-    + (cur && cur.paid ? paidChip() : '') + '</div>'
+    + '</div>'
     + (more ? `<small class="code-muted">${escHtml(more)}</small>` : '') + '</fieldset>';
 }
 
@@ -1181,12 +1184,13 @@ function advisorPickHtml(o, choices) {
   const adv = o.session.advisor || {};
   const cur = adv.enabled ? adv.model : '';
   const closed = ['finished', 'discarded'].includes(o.session.status);
-  const text = m => `${t('tab.chat.code.advisor.label')}: ${m.label}`;
-  return `<select class="chat-model-pick chat-advisor-pick${cur ? ' chat-reason-pick--on' : ''}" data-code-advisor-pick
-      aria-label="${escHtml(t('tab.chat.code.advisor.label'))}" title="${escHtml(t('tab.chat.code.advisor.hint'))}"${closed ? ' disabled' : ''}>`
-    + `<option value=""${cur ? '' : ' selected'}>${escHtml(t('tab.chat.code.advisor.off'))}</option>`
-    + apis.map(m => `<option value="${escHtml(m.id)}"${m.id === cur ? ' selected' : ''}>${escHtml(text(m))}</option>`).join('')
-    + '</select>';
+  return menuHtml({
+    attr: 'code-advisor', current: cur || '', disabled: closed, label: t('tab.chat.code.advisor.label'),
+    title: t('tab.chat.code.advisor.hint'), t, escHtml,
+    options: [{ key: '', label: t('tab.chat.code.advisor.off'), location: null, available: true }]
+      .concat(apis.map(m => ({ key: m.id, label: m.label, button: `${t('tab.chat.code.advisor.label')}: ${m.label}`,
+        location: m.location, available: true }))),
+  });
 }
 
 /** A pick of the advisor: `POST …/advisor` (an API model is confirmed first; it applies from the next message). */

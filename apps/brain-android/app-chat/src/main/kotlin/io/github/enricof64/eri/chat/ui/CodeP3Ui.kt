@@ -120,12 +120,12 @@ fun ModelTag(loc: io.github.enricof64.eri.shared.history.ModelLocation, modifier
 
 /** The detail line of a model in a picker: label, «a pagamento», price per Mtok, why unavailable. */
 @Composable
-fun modelDetail(m: CodeModelInfo, withLabel: Boolean = true): String {
+fun modelDetail(m: CodeModelInfo, withLabel: Boolean = true, withPaid: Boolean = true): String {
     val comma = decimalComma()
     val price = CodeFormat.pricePerMtok(m.cost, comma)?.let { (i, o) -> stringResource(R.string.code_price_mtok, i, o) }
     return listOfNotNull(
         m.label.ifBlank { null }?.takeIf { withLabel && it != m.id },
-        if (m.paid) stringResource(R.string.code_model_paid) else null,
+        if (m.paid && withPaid) stringResource(R.string.code_model_paid) else null,
         io.github.enricof64.eri.chat.conversation.ChatModels.vendorName(m.vendor),
         if (io.github.enricof64.eri.chat.conversation.ChatModels.isSpaceKey(m)) stringResource(R.string.model_space_key) else null,
         price,

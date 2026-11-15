@@ -80,7 +80,7 @@ import * as RS from '../chat/reasoning.js';
 import { menuHtml } from '../chat/model-menu.js';
 import {
   chatModelOptions, pickOption, turnModel, needsPaidConfirm, parseConfirmed, rememberConfirmed,
-  paidCost, usageTotal, costPerMtok, fmtMoney, pickerText,
+  paidCost, usageTotal, costPerMtok, fmtMoney,
 } from '../chat/models.js';
 import { hasDraft, insertDictation } from '../chat/composer.js';
 import { DictationRecorder } from '../chat/dictation.js';
@@ -2180,11 +2180,11 @@ function secondOpinionHtml(ro) {
   const c = S.current && S.current.conv;
   if (!apis.length || !c || c.read_only || !S.current.messages?.length) return '';
   const busy = (S.turn && !S.turn.done) || S.secondBusy;
-  return `<select class="chat-model-pick chat-second-pick" data-second-pick
-      aria-label="${escHtml(t('tab.chat.second.label'))}" title="${escHtml(t('tab.chat.second.hint'))}"${ro || busy ? ' disabled' : ''}>`
-    + `<option value="">${escHtml(t('tab.chat.second.label'))}</option>`
-    + apis.map(o => `<option value="${escHtml(o.key)}">${escHtml(pickerText(o.label, t('tab.chat.models.location.api')))}</option>`).join('')
-    + '</select>';
+  return menuHtml({
+    attr: 'second', current: '', placeholder: t('tab.chat.second.label'), disabled: !!ro || !!busy,
+    label: t('tab.chat.second.label'), title: t('tab.chat.second.hint'), t, escHtml,
+    options: apis.map(o => ({ key: o.key, label: o.label, location: o.location, available: true })),
+  });
 }
 
 async function askSecondOpinion(model) {
@@ -3454,6 +3454,7 @@ function bind() {
   // SPEC §197: the model menu (coloured tags) announces a pick; the cost note shows right away, the
   // confirmation comes before the first paid turn
   root.addEventListener('mmenu-pick', e => {
+    if (e.detail.attr === 'second') { if (e.detail.key) askSecondOpinion(e.detail.key); return; }
     if (e.detail.attr !== 'chat') return;
     const o = pickOption(S.models || [], e.detail.key);
     S.modelChoice = o ? o.key : '';

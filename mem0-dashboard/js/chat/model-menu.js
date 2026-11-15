@@ -60,15 +60,17 @@ function bindOnce() {
  * `options`: `[{ key, label, location, available }]` (`key` '' is allowed: «Automatico»); `current`: the key shown.
  * Everything is escaped here; the result is markup.
  */
-export function menuHtml({ attr, options, current, disabled = false, label = '', title = '', t, escHtml }) {
+export function menuHtml({ attr, options, current, disabled = false, label = '', title = '', placeholder = '', down = false, t, escHtml }) {
   bindOnce();
   const list = Array.isArray(options) ? options : [];
-  const cur = list.find(o => o.key === current) || list[0] || null;
-  const tag = o => tagHtml(o.location, { t, escHtml });
-  let h = '<span class="mmenu" data-mmenu="' + escHtml(attr) + '">'
+  // `placeholder`: the button always says that (an action menu: «Secondo parere»), nothing is «current»
+  const cur = placeholder ? null : (list.find(o => o.key === current) || list[0] || null);
+  // an entry without a `location` (a «none» / «off» entry) has no tag
+  const tag = o => (o && o.location ? tagHtml(o.location, { t, escHtml }) : '');
+  let h = '<span class="mmenu' + (down ? ' mmenu--down' : '') + '" data-mmenu="' + escHtml(attr) + '">'
     + '<button type="button" class="chat-model-pick mmenu-btn" data-mmenu-toggle aria-haspopup="listbox" aria-expanded="false"'
     + ' aria-label="' + escHtml(label) + '" title="' + escHtml(title || label) + '"' + (disabled ? ' disabled' : '') + '>'
-    + '<span class="mmenu-name">' + escHtml(cur ? cur.label : '') + '</span>' + (cur ? tag(cur) : '')
+    + '<span class="mmenu-name">' + escHtml(placeholder || (cur ? (cur.button || cur.label) : '')) + '</span>' + tag(cur)
     + '<span class="mmenu-caret" aria-hidden="true">\u25be</span></button>'
     + '<div class="mmenu-pop" role="listbox" aria-label="' + escHtml(label) + '" hidden>';
   for (const o of list) {

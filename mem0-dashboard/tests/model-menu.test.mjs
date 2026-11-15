@@ -42,3 +42,26 @@ test('menuHtml: disabled, and nothing to show', () => {
   assert.match(menuHtml({ attr: 'x', options: OPTS, current: '', disabled: true, t, escHtml }), /data-mmenu-toggle[^>]* disabled/);
   assert.match(menuHtml({ attr: 'x', options: [], current: '', t, escHtml }), /<div class="mmenu-pop"/);
 });
+
+test('an entry without a location has no tag (a «none» / «off» entry); a button text of its own', () => {
+  const h = menuHtml({ attr: 'code-advisor', current: 'p1/x', t, escHtml, options: [
+    { key: '', label: 'Advisor: off', location: null },
+    { key: 'p1/x', label: 'Opus', button: 'Advisor: Opus', location: 'api' }] });
+  assert.match(h, /data-mmenu-opt=""[^>]*>\s*<span class="mmenu-name">Advisor: off<\/span><\/button>/);   // no tag after it
+  assert.match(h, /data-mmenu-toggle[^>]*>.*?Advisor: Opus<\/span><span class="mtag mtag--api">API<\/span>/s);
+  assert.match(h, /data-mmenu-opt="p1\/x"[^>]*>\s*<span class="mmenu-name">Opus<\/span><span class="mtag mtag--api">API<\/span>/);
+  const off = menuHtml({ attr: 'x', current: '', t, escHtml, options: [{ key: '', label: 'Advisor: off', location: null }] });
+  assert.ok(!off.includes('mtag'));
+});
+
+test('a placeholder menu (an action: «Secondo parere») says the placeholder and marks nothing current', () => {
+  const h = menuHtml({ attr: 'second', current: '', placeholder: 'Secondo parere', t, escHtml, options: OPTS.slice(1, 2) });
+  assert.match(h, /data-mmenu-toggle[^>]*><span class="mmenu-name">Secondo parere<\/span><span class="mmenu-caret"/);   // no tag on the button
+  assert.match(h, /data-mmenu-opt="p1\/gemini-4"[^>]*aria-selected="false"/);
+  assert.ok(!h.includes('is-cur'));
+});
+
+test('down opens the popup below (the page forms), the composer\'s opens above', () => {
+  assert.match(menuHtml({ attr: 'form:executor', current: '', down: true, t, escHtml, options: OPTS }), /class="mmenu mmenu--down"/);
+  assert.match(menuHtml({ attr: 'chat', current: '', t, escHtml, options: OPTS }), /class="mmenu" /);
+});

@@ -678,7 +678,8 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         // SPEC §125: the chat's compact list («name · Server/API», variants folded) + its one reasoning selector
         Section(stringResource(R.string.code_model))
         f.executors.forEach { m ->
-            ChoiceRow(f.executor == m.id, codeModelRowTitle(m), modelDetail(m, withLabel = false), enabled = m.available, paid = m.paid) {
+            ChoiceRow(f.executor == m.id, m.label.ifBlank { m.id }, modelDetail(m, withLabel = false, withPaid = false), enabled = m.available,
+                loc = io.github.enricof64.eri.chat.code.CodeModelChoice.location(m)) {
                 vm.editForm { it.withExecutor(m.id) }
             }
         }
@@ -690,7 +691,8 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
             vm.editForm { it.withPlanner(null) }
         }
         f.planners.forEach { m ->
-            ChoiceRow(f.planner == m.id, codeModelRowTitle(m), modelDetail(m, withLabel = false), enabled = m.available, paid = m.paid) {
+            ChoiceRow(f.planner == m.id, m.label.ifBlank { m.id }, modelDetail(m, withLabel = false, withPaid = false), enabled = m.available,
+                loc = io.github.enricof64.eri.chat.code.CodeModelChoice.location(m)) {
                 vm.editForm { it.withPlanner(m.id) }
             }
         }
@@ -721,11 +723,6 @@ private fun SourceStep(f: NewSessionForm, vm: CodeViewModel) {
         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Space.xs))
 }
 
-/** SPEC §125: one compact model line, «Qwen 3.8 27B · Server» (never the raw id when there is a label). */
-@Composable
-private fun codeModelRowTitle(m: io.github.enricof64.eri.shared.history.CodeModelInfo): String =
-    io.github.enricof64.eri.shared.history.pickerText(m.label.ifBlank { m.id }, locationTag(io.github.enricof64.eri.chat.code.CodeModelChoice.location(m)))
-
 /** SPEC §125: the chat's reasoning selector under a model list of the new-session form. */
 @Composable
 private fun FormReasoning(options: List<String>, selected: String?, onSelect: (String) -> Unit) {
@@ -744,7 +741,7 @@ internal fun Section(title: String) {
 
 @Composable
 internal fun ChoiceRow(selected: Boolean, title: String, detail: String, mono: Boolean = false, enabled: Boolean = true,
-                      paid: Boolean = false, onClick: () -> Unit) {
+                      paid: Boolean = false, loc: io.github.enricof64.eri.shared.history.ModelLocation? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
@@ -758,7 +755,11 @@ internal fun ChoiceRow(selected: Boolean, title: String, detail: String, mono: B
                 Text(title, style = if (mono) io.github.enricof64.eri.ui.theme.BrainType.mono.copy(fontSize = 14.sp, lineHeight = 18.sp) else io.github.enricof64.eri.ui.theme.BrainType.body,
                     color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f, fill = false))
-                if (paid) {
+                if (loc != null) {
+                    // a model row: where it runs, as the coloured tag of the pickers (SPEC §197)
+                    Spacer(Modifier.width(Space.sm))
+                    ModelTag(loc)
+                } else if (paid) {
                     Spacer(Modifier.width(Space.sm))
                     PaidBadge()
                 }

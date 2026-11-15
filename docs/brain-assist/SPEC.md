@@ -19368,3 +19368,7 @@ Owner requests after adding an OpenRouter key.
   conversation opens and after a turn or a second opinion), web and phone ERI Code (the session's cost), phone chat (popup; the
   inline total was already there).
 - Tests: `test_models_unified.py` (names), `model-menu.test.mjs`, `ProximityRoutingTest`… (unchanged), Android CI.
+- **The same menu everywhere a model is picked.** The web's new-session form (executor, planner), the ERI Code advisor and the
+  chat's «Secondo parere» use the tag menu too (`menuHtml` options may have no `location` — a «none» / «off» entry — a `button`
+  text of their own, a `placeholder` for an action menu, `down` to open below); the phone's new-session rows show the coloured tag
+  instead of «Name - API» and the yellow badge. No native select with model names is left in ERI Chat / ERI Code.
