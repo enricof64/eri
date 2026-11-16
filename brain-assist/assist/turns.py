@@ -406,13 +406,19 @@ async def shutdown(budget: float) -> Dict[str, Any]:
 
     Returns a summary for the shutdown log line and the `last_shutdown` record.
     """
-    from . import lifecycle, orchestrator
+    from . import lifecycle, orchestrator, suspended
     lifecycle.report_drain_start()
     for run in [r for r in list(_RUNS.values()) if not r.finished and r.pending is not None]:
         st = getattr(run.sess, "pending", None)
         run.pending = None
         run.notify_detached = False         # no push from a process that is going away
-        orchestrator.note_interrupted(st)
+        if suspended.has((run.user_id, run.person, (run.space or {}).get("id", "")),
+                         run.conversation_id or "", run.turn_id):
+            # SPEC §219: its row survives the restart; the phone's answer resumes it,
+            # and an expired row leaves the note then
+            log.info("shutdown: turn %s stays resumable", run.turn_id[:40])
+        else:
+            orchestrator.note_interrupted(st)
         await finish(run, "error", "interrupted")
     left = await drain(min(budget, lifecycle.remaining()))
     cancelled = 0

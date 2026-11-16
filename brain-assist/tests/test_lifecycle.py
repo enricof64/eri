@@ -64,7 +64,8 @@ def test_health_deep_carries_the_lifecycle_block(client):
     lc = client.get("/health/deep").json()["lifecycle"]
     assert lc["counters"]["restarts"] >= 1 and lc["active_turns"] == 0
     assert set(lc["counters"]) == {"restarts", "unclean_restarts", "interrupted_turns",
-                                   "suspended_at_shutdown", "action_result_without_pending"}
+                                   "suspended_at_shutdown", "action_result_without_pending",
+                                   "suspended_saved", "suspended_resumed", "suspended_expired"}
     assert lc["stop_grace_s"] == 45.0 and lc["graceful_s"] == 15.0
 
 

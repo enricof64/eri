@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from . import (__version__, attachments, config, earcons, lifecycle, live_stt, livebus, llm, longjob, memory_end,
-               orchestrator, spaces, turns, vision, voice_cue, voice_metrics, voice_rt, warmcache)
+               orchestrator, spaces, suspended, turns, vision, voice_cue, voice_metrics, voice_rt, warmcache)
 from . import share as share_mod
 from . import pill_profiles
 from .history import service as history
@@ -623,6 +623,47 @@ class Conn:
         except Exception:  # noqa: BLE001
             log.exception("voice metrics not recorded")
 
+    async def resume_persisted(self, run: "turns.TurnRun", rec: dict, msg: dict) -> None:
+        """SPEC §219: the turn a restart suspended, rebuilt from its stored record
+        and continued with the phone's answer. Chat/API clients only (nothing is
+        spoken); the stream goes to this socket like any turn."""
+        assert self.p and self.sess
+        sess = self.sess
+        run.sess = sess
+        cid = str((rec.get("binding") or {}).get("conversation_id") or "")
+        sp = Speaker(run, run.turn_id, time.perf_counter(), False)
+        self.speaker = run.speaker = sp
+
+        async def on_delta(d: str) -> None:
+            await run.emit({"type": "text_delta", "turn_id": run.turn_id, "delta": d})
+
+        async def on_status(s: str) -> None:
+            await run.emit({"type": "status", "turn_id": run.turn_id, "text": s})
+
+        st = suspended.rebuild(rec, self.p, sess, run.emit)
+        if cid:
+            turns.reserve(cid, run)
+            await run.emit({"type": "turn_started", "turn_id": run.turn_id, "conversation_id": cid})
+        aid = str(msg.get("id", ""))
+        sess.pending = st
+        run.pending = (sp, on_delta, on_status)
+        run.acting.add(aid)
+        try:
+            async with sess.lock:
+                res = await orchestrator.resume_turn(
+                    sess, aid, bool(msg.get("ok")), msg.get("result"), msg.get("error"),
+                    on_delta=on_delta, on_status=on_status)
+        finally:
+            run.acting.discard(aid)
+            run.acted.add(aid)
+        if res.awaiting and not res.device_actions:
+            return                                 # more answers to come: the in-memory path now
+        run.pending = None
+        # the session was born with this turn: the next one reloads its context
+        # from the store (prepare_turn does, whenever the history is empty)
+        sess.history = []
+        await self._after(run, res, sp, on_delta, on_status)
+
     async def resume_with(self, run: "turns.TurnRun", msg: dict) -> None:
         sess = run.sess or self.sess
         assert sess
@@ -885,6 +926,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         draft = msg.get("agent_draft") if isinstance(msg.get("agent_draft"), dict) else None
         thinking, reasoning_level = _turn_thinking(msg)
         shared = share_mod.mark(msg.get("share"))
+        if conn.p is not None:
+            suspended.discard(suspended.scope_of(conn.p), turn_id, cid or None)   # SPEC §219: a re-send supersedes it
         conn.start(turn_id, lambda run: conn.run_text_turn(run, turn_id, text, t0, image=img,
                                                            files=files, parent_id=parent,
                                                            model=model, agent_id=agent,
@@ -975,6 +1018,18 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             log.info("action_result %s gia' gestito: ignorato", str(msg.get("id", ""))[:40])
             return
         if run is None or run.pending is None or run.finished:
+            # SPEC §219 (flag): a suspension written before a restart (or a kill -9)
+            # is claimed once and resumed here, on this socket
+            # only on a socket with no live turn (a running one is never cancelled by a
+            # late answer) and of a client whose turns outlive the socket (never voice)
+            if (conn.p is not None and conn.sess is not None and (run is None or run.finished)
+                    and conn.client in turns.BACKGROUND_CLIENTS):
+                got = suspended.claim(conn.p, str(msg.get("id", "")), conn.conversation_id)
+                if got is not None:
+                    lifecycle.bump("suspended_resumed")
+                    conn.start(got.turn_id, lambda r: conn.resume_persisted(r, got.record, msg),
+                               user_text=str(got.record.get("user_compact") or ""))
+                    return
             # SPEC §217: the gate for persisting suspended turns (design 2026-11-15)
             lifecycle.bump("action_result_without_pending")
             await conn.send({"type": "error", "turn_id": conn.turn_id, "code": "action.unexpected",
@@ -1027,11 +1082,15 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         if run is not None:
             sess = run.sess or conn.sess
             if sess:
+                if sess.pending is not None:
+                    suspended.discard(suspended.scope_of(sess.pending.ctx.principal), sess.pending.turn_id)
                 sess.pending = None
             if run.pending is not None:         # suspended on a device action: nothing to cancel
                 run.pending = None
                 await turns.finish(run, "error", "cancelled")
         elif conn.sess:
+            if conn.sess.pending is not None:
+                suspended.discard(suspended.scope_of(conn.sess.pending.ctx.principal), conn.sess.pending.turn_id)
             conn.sess.pending = None
         await conn.send({"type": "done", "turn_id": turn_id or conn.turn_id,
                          "expect_followup": False, "cancelled": was, "timings": {}})

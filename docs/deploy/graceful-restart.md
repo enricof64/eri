@@ -89,3 +89,22 @@ counted: they are persisted and resume at start.
 A Prometheus blackbox probe already scrapes the health URLs ([SPEC §38.3](../brain-assist/SPEC.md)); brain-assist has
 no `/metrics` endpoint and no metrics dependency. To graph these numbers, add a JSON exporter (or a Healthchecks
 pinger) on `/health/deep`. The shutdown also logs one line, `shutdown: SIGTERM with {...}`, with what was in flight.
+
+## Suspended turns that survive a restart (experimental, off)
+
+SPEC §219. A turn that asks the phone for an action waits in memory; a restart used to lose it (the phone's late
+answer got `action.unexpected`). With `ASSIST_SUSPENDED_TURNS=1` the suspension is also written to
+`$DATA_DIR/suspended_turns.sqlite` and the first `action_result` that finds no live turn resumes it, once.
+
+**Turn it on only if `counters.action_result_without_pending` says it is worth it** (the design asks for more than
+about one a week): it keeps a copy of a turn's messages (the person's text and the tools' results) on disk for a few
+minutes. Safeguards: chat/API clients only (never voice), a TTL of `SUSPENDED_TURNS_TTL_S` (default 300 s), the row
+is deleted by the claim itself (a turn resumes at most once), the person and the work space are re-checked on the new
+socket, the file is 0600 with `secure_delete`, no token or principal is stored, and `sqlite-snapshot.py` skips it. A
+turn that holds anything that cannot be rebuilt (an image, a location answer, tool packs, an agent, a ticking timer)
+is not stored and is lost as before. An expired row writes the restart note in its conversation. Counters:
+`suspended_saved`, `suspended_resumed`, `suspended_expired`.
+
+To check it on a test install: start a chat turn that needs a phone action, `docker kill -s KILL brain-assist`, start
+it again, reconnect the app with the same conversation: the phone's answer continues the turn. Not verified against a
+real app (see SPEC §219).

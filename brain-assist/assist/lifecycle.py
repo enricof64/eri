@@ -41,7 +41,10 @@ LAG_INTERVAL_S = 0.5
 LAG_WINDOW = 120                      # samples kept: a minute at LAG_INTERVAL_S
 
 _COUNTERS = ("restarts", "unclean_restarts", "interrupted_turns",
-             "suspended_at_shutdown", "action_result_without_pending")
+             "suspended_at_shutdown", "action_result_without_pending",
+             # SPEC §219 (ASSIST_SUSPENDED_TURNS): suspensions written, resumed after a
+             # restart by the phone's late answer, and expired (their conversation got the note)
+             "suspended_saved", "suspended_resumed", "suspended_expired")
 
 _lock = threading.Lock()
 _data: Dict[str, Any] = {}

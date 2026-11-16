@@ -43,7 +43,7 @@ from .tools import CANONICAL, REGISTRY, ToolContext, close_report, enabled, open
 from .artifacts import tool as artifact_tool
 from .convert import tool as _convert_tool  # noqa: F401 — registers `convert_file` (SPEC §81)
 from . import livebus
-from . import ask_user, busy_offer, followups, openui, prompt_blocks, quality, skills, sources, timers, toolcall_text, untrusted, verify
+from . import ask_user, busy_offer, followups, openui, prompt_blocks, quality, skills, sources, suspended, timers, toolcall_text, untrusted, verify
 from . import here as here_mod
 from . import owner as _owner
 from . import context as budget
@@ -537,6 +537,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         raise ApiError(422, "assist.empty", "empty text")
     if sess.pending is not None:
         # Un nuovo turno abbandona le device_action non risolte del precedente.
+        suspended.discard(suspended.scope_of(sess.pending.ctx.principal), sess.pending.turn_id)
         sess.pending = None
     # Before anything reads sess.history: binding may reload it from the store.
     # Shared accounts the caller belongs to (registry, cached): a member may
@@ -606,6 +607,11 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                 reach = [binding.owner]
         if proj is not None:
             proj.scopes = sorted(reach)
+        if binding is not None:
+            # SPEC §219: a new turn abandons what the person left unanswered on the
+            # phone in this conversation, in the store as it does in memory
+            for who in {suspended.scope_of(speaker), suspended.scope_of(p)}:
+                suspended.discard_conversation(who, binding.conversation_id)
         if on_event is not None and binding is not None:
             # The conversation is known from here on (SPEC §16.8): a client that
             # disconnects can re-attach to the turn by its conversation_id.
@@ -1201,6 +1207,7 @@ async def resume_turn(sess: Session, action_id: str, ok: bool, result: Any = Non
                              "ms": round((time.perf_counter() - st.paused_at) * 1000)}
     missing = [i for i in st.awaiting if i not in st.results]
     if missing:
+        suspended.update_results(st)           # SPEC §219: the answers so far survive a restart
         return TurnResult(sess.id, "", [], st.timings, awaiting=missing)
     for cid in st.awaiting:
         res = st.results[cid]
@@ -1233,6 +1240,8 @@ async def resume_turn(sess: Session, action_id: str, ok: bool, result: Any = Non
         st.messages.append({"role": "tool", "tool_call_id": cid, "content": content})
     st.awaiting, st.results = {}, {}
     sess.pending = None
+    suspended.discard(suspended.scope_of(st.ctx.principal), st.turn_id,
+                      st.binding.conversation_id if st.binding is not None else None)
     # I tempi si accumulano sull'intero turno; il giro sul telefono (esecuzione
     # dell'azione + rete) e' misurato a parte, ed e' l'unica cosa nel totale
     # che non dipende dal server.
@@ -2071,6 +2080,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     await st.steps.tool_start(f"s{st.step}-{c['id']}", name, args)
                     actions.append(action)
                 sess.pending = st
+                suspended.save(st, sess)       # SPEC §219: flag off = no-op
                 st.paused_at = time.perf_counter()
                 _finish_timings(st)
                 st.timings["to_device_action"] = st.timings["total"]

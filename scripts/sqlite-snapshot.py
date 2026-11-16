@@ -52,9 +52,13 @@ def is_sqlite(path: str) -> bool:
         return False
 
 
+# minutes of work in flight (SPEC §219), not data to keep: never in a backup
+EPHEMERAL = ("suspended_turns.sqlite",)
+
+
 def skipped(name: str) -> bool:
     return (name.endswith(SIDE_SUFFIXES) or name.endswith(".tmp") or ".bak" in name
-            or name.startswith(".tmp-"))
+            or name.startswith(".tmp-") or name in EPHEMERAL)
 
 
 def backup_sqlite(src: str, dst: str) -> None:

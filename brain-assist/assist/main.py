@@ -81,6 +81,9 @@ async def _lifespan(_app):
     # SPEC §217: restart counters (and whether the previous process was killed)
     lifecycle.startup()
     lifecycle.start_lag_monitor()
+    from . import suspended
+    if suspended.enabled():                  # SPEC §219: rows older than their TTL leave the note
+        suspended.purge()
     # /data stores: 0600/0700 for what exists and for what the stores create
     datadir.secure()
     # P9: lavori in background rimasti a meta' da un riavvio -> di nuovo in coda
