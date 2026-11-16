@@ -75,6 +75,8 @@ DATA_ROUTES = [
     ("memories.supersession_report", "GET", "/v1/memories/supersession-report?user_id={u}", None),
     ("memories.flatten_chains", "POST", "/v1/memories/flatten-chains?user_id={u}", None),
     ("memories.flatten_chains_apply", "POST", "/v1/memories/flatten-chains?user_id={u}&dry_run=false", None),
+    ("memories.fact_key_restore", "POST", "/v1/memories/fact-key-restore?user_id={u}", None),
+    ("memories.fact_key_restore_apply", "POST", "/v1/memories/fact-key-restore?user_id={u}&dry_run=false", None),
     # tasks: the person's own store via brain-assist (SPEC §36.11)
     ("tasks.lists", "GET", "/v1/tasks/lists?user_id={u}", None),
     ("tasks.list", "GET", "/v1/tasks/?user_id={u}", None),

@@ -2,6 +2,7 @@
 
 import re
 from brain_core.auth.deps import require_scope as require_scope_dep
+from brain_core.facts import lineage as _lineage
 from brain_core.facts import vincitore as _vincitore
 from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional
@@ -109,6 +110,9 @@ def supersede_sweep(user_id: Optional[str] = None, dry_run: bool = True,
 
             esito = []
             for uid, fk, n in gruppi:
+                # modalita' lineage: la passata non ha un documento «nuovo», quindi collassa solo le classi globali
+                if _lineage.mode() == _lineage.MODE_LINEAGE and not _lineage.is_global(fk):
+                    continue
                 # L'id serve a chi vuole SEPARARE invece di collassare: e' quello
                 # che si passa a /v1/memories/fact-key. Senza, l'interfaccia
                 # potrebbe solo dire di si' alla supersessione, cioe' offrire

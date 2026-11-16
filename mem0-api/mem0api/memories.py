@@ -3,6 +3,7 @@
 import json
 import traceback
 from brain_core.auth.deps import require_actor as any_actor, require_scope as require_scope_dep
+from brain_core.facts import lineage as _lineage
 from brain_core.facts import vincitore as _vincitore
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
@@ -65,7 +66,7 @@ def _reset_valid_from(memory_id: str):
     except Exception:
         print(traceback.format_exc())
 
-def _supersede_by_fact_key(user_id: str, fact_key: str) -> List[str]:
+def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None) -> List[str]:
     """Single-valued facts keep exactly one live value.
 
     Before this, every monthly payslip distilled from Paperless produced its own
@@ -81,6 +82,10 @@ def _supersede_by_fact_key(user_id: str, fact_key: str) -> List[str]:
     never deleted — the same convention full-consolidation.py uses, and search
     already filters that tag out.
 
+    FACT_KEY_SUPERSEDE_MODE=lineage (default: legacy) narrows that: values of a class that is not declared single-valued
+    globally retire each other only inside ONE source document (`new_lineage` = (source, source_doc_id) of the row just
+    written); across documents they stay live and the new row records `fact_key_related`. See brain_core.facts.lineage.
+
     Returns the human-readable supersession lines for the journal trail.
     """
     if not fact_key:
@@ -89,7 +94,8 @@ def _supersede_by_fact_key(user_id: str, fact_key: str) -> List[str]:
         conn = get_pg_conn()
         with conn, conn.cursor() as cur:
             cur.execute(
-                "SELECT id, payload->>'data', payload->>'valid_from', payload->>'created_at' "
+                "SELECT id, payload->>'data', payload->>'valid_from', payload->>'created_at', "
+                "payload->>'source', payload->>'source_doc_id' "
                 "FROM mem0_memories "
                 "WHERE payload->>'user_id' = %s AND payload->>'fact_key' = %s "
                 "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)",
@@ -97,11 +103,23 @@ def _supersede_by_fact_key(user_id: str, fact_key: str) -> List[str]:
             rows = cur.fetchall()
             if len(rows) < 2:
                 return []
+            all_rows = rows
+            rows, related = _lineage.select_for_supersession(all_rows, new_lineage, fact_key)
+            if related:
+                # kept alive on purpose: link, don't retire. The rows of THIS document remember who they coexist with.
+                rel = json.dumps(related)
+                for r in all_rows:
+                    if _lineage.same_lineage(new_lineage, _lineage.lineage_of(r[4], r[5])):
+                        cur.execute("UPDATE mem0_memories SET payload = payload || jsonb_build_object('fact_key_related', %s::jsonb) "
+                                    "WHERE id = %s AND payload->'fact_key_related' IS DISTINCT FROM %s::jsonb",
+                                    (rel, r[0], rel))
+            if len(rows) < 2:
+                return []
             # sort key: valid_from first (empty sorts oldest), created_at breaks ties
             rows.sort(key=lambda r: ((r[2] or ""), (r[3] or "")))
             keep, regola = _vincitore(rows)
             losers = [r for r in rows if r[0] != keep[0]]
-            stamp = json.dumps({"superseded_by": str(keep[0]),
+            stamp = json.dumps({"superseded_by": str(keep[0]), "superseded_rule": "fact_key",
                                 "superseded_at": datetime.now(timezone.utc).date().isoformat()})
             for lo in losers:
                 cur.execute(
@@ -179,8 +197,10 @@ def add_memory(req: AddRequest):
         # already a candidate to win.
         fk = (_build_metadata(req).get("fact_key") or "").strip().lower()
         if fk:
+            _md = _build_metadata(req)
             _log_supersession(req.user_id, _supersede_by_fact_key(
-                require_known_user(req.user_id, project_filtered=True), fk))
+                require_known_user(req.user_id, project_filtered=True), fk,
+                _lineage.lineage_of(_md.get("source"), _md.get("source_doc_id"))))
         return res
     except HTTPException: raise
     except Exception as e: print(traceback.format_exc()); raise HTTPException(500, "internal server error")

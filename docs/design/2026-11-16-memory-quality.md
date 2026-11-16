@@ -207,3 +207,37 @@ script): supersessions per day per path, chains count, trail share of the journa
 4. The cross-person link and the missing survivor: fix by hand (1 row each) after looking at them.
 5. The verification card and its limits (§5), and whether `confirmed_at` should lift facts older than a year back into review.
 6. Alarm threshold (`SUPERSESSION_DAILY_ALARM`, default 400) and the cron slot.
+
+## 10. Findings: `fact_key` supersession across documents (2026-11-16, counts only, SPEC §266)
+
+Read-only aggregates over the whole history (person A = the one with most rows, B = the second; never mixed). Key classes are shown
+only when they are in the ingest prompt vocabulary; any other key is invented by the model and can embed personal data (some do), so it is aggregated.
+
+**Code facts.** The key is assigned by the distillation LLM (`DISTILL_WEEKLY_PROMPT` in `mem0-ingest/ingest.py`): «reuse the same key for the same fact even when the value differs», with the keys already in use injected, plus the umbrella-key regex. Nothing in `_supersede_by_fact_key` looks at source, document, period or entity: the query is `user_id` + `fact_key` + not superseded/archived. The docstring's «payslip» sentence explains why it collapses across documents; it is a rationale, not a guard. The same function is also called by `supersede-sweep`.
+
+**Counts** (5,038 superseded rows carry a `fact_key`; survivor found through `superseded_by`):
+
+| | A | B |
+|---|---|---|
+| retired by a survivor of the SAME document | 6 | 6 |
+| retired by a survivor of a DIFFERENT document, different month | 2,283 | 1,356 |
+| different document, same month of `valid_from` | 220 | 156 |
+| survivor (or loser) without `source_doc_id`, mostly survivors of the 2026-09-13 run | 1,006 | 0 |
+
+So «same document» practically never happens: cross-document is the design, and a pure lineage rule alone would switch supersession off. The load-bearing part is the list of classes that really hold one value at a time.
+
+By day (all cross-document except the handful above): 2026-09-13 A 2,463 rows (1,704 cross-document, 755 survivor without a document id, 147 distinct keys), 2026-09-20 A 717, 2026-10-25 B 1,436 (1,431 cross-document, 122 keys). The 755 on 09-13 have survivors from an older distillation version that never stored `source_doc_id`.
+
+**Concentration.** Largest retired groups by class: `home_address` A 441 (from 430 documents), `bank_iban` A 335, `employer` A 90, `date_of_birth` A 65, `phone_mobile` A 54 / B 53, `home_address` B 191, `landlord` B 54, `bank_iban` B 58, plus model-invented classes (account numbers, mandate references, dossier numbers, pets, study programme: 100-ish each). Classes with several legitimate simultaneous values (accounts, mandates, dossiers, vehicles, pets) are the ones the rule should not collapse; identity and contact classes are the ones it was made for.
+
+**Digit signature (hash of the digits in the text, compared inside SQL, no text read).** Of the cross-document retirements, 819 (A) and 553 (B) differ in digits from the survivor in a different month, 66 and 117 have the same digits, 1,398 and 686 have none. The signature is coarse (a year or date inside the sentence changes it) so «different digits» is an upper bound on «different value», and «no digits» (names, institutions) cannot be judged without reading text: **not determined, and not read**.
+
+**Verdict.** Too aggressive for classes with unbounded cardinality, correct for single-valued identity/contact classes. Where exactly: the missing class distinction in `_supersede_by_fact_key` (no document or entity check) combined with a prompt that asks for singular keys and mandatory reuse. Restatements are a minority of the 5,038 (228 same text, 169 same digits).
+
+**Fix.** SPEC §266: `FACT_KEY_SUPERSEDE_MODE=lineage` (default `legacy`, current behaviour), global-class list, `fact_key_related` links, and `POST /v1/memories/fact-key-restore` (dry-run, soft, compare-and-set).
+
+**Dry-run on production with the default global list (counts).** Computed by an SQL emulation of the planner (same buckets; not the endpoint itself), years and dates stripped before the digit comparison, rows already marked outdated-by-person excluded. A: 1,450 `restore_candidate`, 915 undecidable (no digits), 866 global class (kept retired), 107 same digits, 99 same text, 73 retired by another path (survivor with a different or no `fact_key`: consolidation, review), 5 same document. B: 440 candidates, 445 undecidable, 427 global, 118 same text, 66 same digits, 17 other path, 5 same document. Candidates by day: A 2026-09-13 1,019, 2026-09-20 360, 2026-07-27 26; B 2026-10-25 428. 717 of the 1,891 candidates have a survivor that is itself superseded. Candidates include `bank_iban` (84, A), the two salary keys (76, A) and model-invented classes (A 1,031, B 336).
+
+**Calibration.** These are UPPER bounds. A digit signature still differs for any reformulation that adds or drops a number, and a check on the digit signature of `date_of_birth` (truly single-valued) showed it «interleaving» before dates were stripped. A candidate means «another document, different numbers», not «a different real-world value». Whether the 1,360 no-digit rows are separate entities or restatements, and whether `home_address` rows are the person's own address or another party's, **cannot be determined without reading text and was not read**.
+
+**Risks of the fix (owner decisions).** (1) Corrections written without a document id (conversation memory, onboarding, MCP `add_memory`) never retire a non-global class in `lineage` mode: a corrected rent or IBAN leaves the old value live next to the new one. (2) Without the salary keys in `FACT_KEY_GLOBAL_CLASSES`, payslips accumulate as N live rows again. (3) `history.py` `by_value` shows overlapping live values. (4) The restore tool refuses to apply unless the server runs in `lineage` mode, otherwise the next write or sweep would retire the restored rows again.
