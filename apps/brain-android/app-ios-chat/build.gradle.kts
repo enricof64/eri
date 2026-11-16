@@ -16,6 +16,7 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
+            implementation(project(":core:assist"))
             implementation(project(":core:chatui"))
             implementation(project(":core:designsystem"))
             implementation(project(":core:network"))

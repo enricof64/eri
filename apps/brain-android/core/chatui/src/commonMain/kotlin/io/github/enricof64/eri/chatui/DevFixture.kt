@@ -3,6 +3,8 @@ package io.github.enricof64.eri.chatui
 import io.github.enricof64.eri.shared.history.ConversationPage
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.history.HistoryMessage
+import io.github.enricof64.eri.shared.mail.MailCardApi
+import io.github.enricof64.eri.shared.mail.MailCardRef
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.ServerMessage
 import io.github.enricof64.eri.shared.net.AssistFrame
@@ -21,20 +23,51 @@ class FixtureChatBackend(
     /** Pause between streamed pieces; 0 in tests. */
     private val pieceDelayMs: Long = 45,
     private val answer: String = FIXTURE_ANSWER,
+    /** The state the fixture's email card starts in: `draft`, `sending` (a window that does not end) or `sent`. */
+    mailState: String = "draft",
 ) : ChatBackend {
+
+    private val mail = FixtureMailApi(mailState)
+    override suspend fun mailCards(): MailCardApi = mail
 
     private val created = mutableListOf<HistoryConversation>()
     /** The turns stored for the chats created here, as the server would keep them. */
     private val stored = mutableMapOf<String, MutableList<HistoryMessage>>()
 
-    override suspend fun conversations(): List<HistoryConversation> = created + FIXTURE_CHATS
+    /** The fixture chats as edited here (pin, rename, archive, delete work in memory). */
+    private val chats = FIXTURE_CHATS.toMutableList()
+
+    override suspend fun conversations(): List<HistoryConversation> = (created + chats).sortedByDescending { it.pinned }
+
+    override suspend fun patch(id: String, patch: io.github.enricof64.eri.shared.history.ConversationPatch): HistoryConversation {
+        val all = created + chats
+        val cv = all.firstOrNull { it.id == id } ?: throw IllegalStateException("no such chat")
+        val n = cv.copy(title = patch.title ?: cv.title, pinned = patch.pinned ?: cv.pinned, archived = patch.archived ?: cv.archived)
+        created.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { created[it] = n }
+        chats.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { chats[it] = n }
+        if (n.archived) { created.removeAll { it.id == id }; chats.removeAll { it.id == id } }
+        return n
+    }
+
+    override suspend fun regenerate(id: String) {
+        val turns = stored.getOrPut(id) { page(id).messages.toMutableList() }
+        val last = turns.lastOrNull { it.role == "assistant" } ?: return
+        turns[turns.indexOf(last)] = last.copy(content = "Here is another take: " + last.content.take(120))
+    }
+
+    override suspend fun delete(id: String) { created.removeAll { it.id == id }; chats.removeAll { it.id == id } }
 
     override suspend fun page(id: String): ConversationPage {
-        val cv = (created + FIXTURE_CHATS).firstOrNull { it.id == id } ?: HistoryConversation(id = id, title = "Chat")
+        val cv = (created + chats + FIXTURE_CHATS).firstOrNull { it.id == id } ?: HistoryConversation(id = id, title = "Chat")
         val messages = stored[id] ?: when (id) {
             FIXTURE_LONG_CHAT -> listOf(
                 HistoryMessage(id = "m1", seq = 1, role = "user", content = "Show me a small Kotlin example, a checklist and a comparison table."),
-                HistoryMessage(id = "m2", parentId = "m1", seq = 2, role = "assistant", content = answer),
+                HistoryMessage(id = "m2", parentId = "m1", seq = 2, role = "assistant", content = answer, sources = FIXTURE_SOURCES),
+            )
+            FIXTURE_MAIL_CHAT -> listOf(
+                HistoryMessage(id = "e1", seq = 1, role = "user", content = "Write to Anna Example asking if Saturday dinner still works, and send it."),
+                HistoryMessage(id = "e2", parentId = "e1", seq = 2, role = "assistant", content = "I prepared the email. Check it and press Send.",
+                    mailCard = FIXTURE_MAIL_REF),
             )
             else -> listOf(
                 HistoryMessage(id = "$id-1", seq = 1, role = "user", content = cv.title),
@@ -83,10 +116,20 @@ class FixtureChatBackend(
 
     companion object {
         const val FIXTURE_LONG_CHAT = "fx-long"
+        const val FIXTURE_MAIL_CHAT = "fx-mail"
+        /** Invented sources (example.org): the «Sources» row under the long answer. */
+        val FIXTURE_SOURCES = listOf(
+            io.github.enricof64.eri.shared.history.ChatSource(n = 1, title = "Kotlin documentation: functions", url = "https://example.org/kotlin/functions", domain = "example.org"),
+            io.github.enricof64.eri.shared.history.ChatSource(n = 2, title = "Style guide", url = "https://example.org/style", domain = "example.org"),
+        )
+
+        /** Invented ids: valid in shape, matching nothing real. */
+        val FIXTURE_MAIL_REF = MailCardRef("mc_" + "a".repeat(32), "b".repeat(32))
         private const val PIECE = 14
 
         val FIXTURE_CHATS = listOf(
             HistoryConversation(id = FIXTURE_LONG_CHAT, title = "Kotlin example and checklist", preview = "A small Kotlin example, a checklist and a comparison table.", updatedAt = ago(600)),
+            HistoryConversation(id = FIXTURE_MAIL_CHAT, title = "Dinner on Saturday", preview = "I prepared the email. Check it and press Send.", updatedAt = ago(1800)),
             HistoryConversation(id = "fx-trip", title = "Weekend in the mountains", preview = "Pack layers, check the trail report and leave early.", updatedAt = ago(7200)),
             HistoryConversation(id = "fx-bills", title = "Utilities this month", preview = "Electricity is slightly up, water is flat.", updatedAt = ago(100_000)),
         )

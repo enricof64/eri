@@ -257,6 +257,12 @@ On the phone: open the Brain chat and type (composer above the keyboard, header 
 type fast in the Note search box and in a note, open Preview in the dark theme.
 
 
+## ERI Chat, wave 2 (2026-11-16)
+
+What changed: the email composer card (SPEC §281: `hello.cards`, `done.mail_card`, Send with the 10 s Undo window, Help me write, new-recipient warnings) in the shared chat; the microphone button now opens a hands-free voice conversation (`IosChatVoice` over `VoiceChatSession`, `NSMicrophoneUsageDescription` added); Sources chips; list actions (pin, rename, archive, delete); Copy / Regenerate / Share under the newest answer; failures are short localised sentences, never the raw text.
+New launch argument (debug): `-eriDevMailState draft|sending|sent` with `-eriDevFixture YES -eriDevOpenChat fx-mail` (invented people; nothing is ever sent; the `sending` window does not run out). In the fixture the microphone button only shows the «allow the microphone» notice.
+Look at on the phone: the card inside an answer (edit, Send, Undo), the mic permission prompt and a real spoken turn, the share sheet, the ⋮ menu of a chat row. NOT done: a real send against a live mailbox, read aloud, model picker, attachments, project folders, ERI Code sessions.
+
 ## ERI Brain, wave 2 (2026-11-16): Agenda views, Notifications, Today, Altro, theme, hold-the-orb
 
 What changed (SPEC 266, 267): Agenda Day/Week/Month with the event detail; Notifications with filter chips, day groups and category pills; Today counts the whole day

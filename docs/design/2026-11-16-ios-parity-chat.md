@@ -44,3 +44,15 @@ the shared theme and Geist font, and (since PR 1) the shared onboarding.
 
 Onboarding en and it: orb, title, subtitle, three fields, Connect, Scan a QR, Keychain note, all translated.
 Tables of `fx-long`: single-word columns are no longer broken; a wide prose column wraps between words at the cap and scrolls sideways.
+
+## Wave 2 additions (2026-11-16): email card, sources, list actions, answer actions
+
+| State | Android | iOS |
+|---|---|---|
+| Email card, draft | `assets/parity/android/chat/mail-draft-light-en.png` | `assets/parity/ios/chat/mail-draft-light-en.png` |
+| Email card, sending (Undo) | `assets/parity/android/chat/mail-sending-light-en.png` | `assets/parity/ios/chat/mail-sending-dark-it.png` |
+| Email card, sent | `assets/parity/android/chat/mail-sent-light-en.png` | `assets/parity/ios/chat/mail-sent-light-en.png` |
+| Sources chips + Copy / Regenerate / Share | (app-chat, existing) | `assets/parity/ios/chat/answer-sources-actions-light-en.png` |
+| Chat list with the ⋮ menu button | history drawer | `assets/parity/ios/chat/list-actions-light-en.png` |
+
+Android shots are of the card alone (Robolectric); the iOS ones are the card inside the chat. Still different: Android's Android-only composer (model picker, Deep Search, context ring, attachments), drawer filters and project folders, read aloud.

@@ -26,11 +26,17 @@ fun MainViewController(): UIViewController {
     val env = ChatAppEnv(
         repository = repository,
         hello = ::iosHello,
+        // the microphone: the fixture has no audio (its button only shows the permission notice)
+        voice = if (dev?.fixture == true) FixtureVoiceHost() else IosChatVoice(
+            connect = { h -> repository.assistSocket().connect(h) },
+            hello = ::iosHello,
+        ),
         devPrepare = { dev?.seed(profiles) },
         devFixture = dev?.fixture == true,
         devOpenChat = dev?.openChat,
         devAutoSend = dev?.autoSend,
         devNewChat = dev?.newChat == true,
+        devMailState = dev?.mailState,
         devSearch = dev?.search,
         devConnect = dev?.connect,
     )

@@ -8,6 +8,10 @@ import io.github.enricof64.eri.chatui.resources.chat_copy_answer
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.text.input.ImeAction
 import io.github.enricof64.eri.chatui.resources.chat_search_clear
@@ -98,10 +102,14 @@ fun rememberChatController(
     backend: ChatBackend,
     hello: () -> ClientMessage.Hello,
     voice: ChatVoiceHook? = null,
+    /** The language of the email card's texts: `it` for Italian, English otherwise. */
+    mailLang: String = hello().lang,
 ): ChatController {
     val scope = rememberCoroutineScope()
     val auth = stringResource(Res.string.chat_error_auth)
     val generic = stringResource(Res.string.chat_error_generic)
+    val offline = stringResource(Res.string.chat_offline_body)
+    val server = stringResource(Res.string.chat_error_server)
     val lost = stringResource(Res.string.chat_connection_lost)
     val failed = stringResource(Res.string.chat_reconnect_failed)
     val controller = remember(backend) {
@@ -109,14 +117,33 @@ fun rememberChatController(
             backend = backend,
             scope = scope,
             hello = hello,
-            describe = { e -> if (e is BrainApiException && e.isAuth) auth else e.message?.takeIf { it.isNotBlank() } ?: generic },
+            // Never the exception's own text (English, technical, sometimes the server's): a short localised sentence by kind.
+            describe = { e -> ChatErrors.describe(e, auth = auth, offline = offline, server = server, generic = generic) },
             connectionLost = lost,
             reconnectFailed = failed,
             voice = voice,
+            mailCards = io.github.enricof64.eri.chatui.mailcard.MailCardRegistry(
+                api = { backend.mailCards() },
+                now = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+                strings = io.github.enricof64.eri.chatui.mailcard.MailCardStrings.forLanguage(mailLang),
+            ),
         )
     }
     DisposableEffect(controller) { onDispose { controller.close() } }
     return controller
+}
+
+/** Which short, localised sentence a failure gets. Pure, so it is tested without the resources. */
+object ChatErrors {
+    fun describe(e: Throwable, auth: String, offline: String, server: String, generic: String): String {
+        val api = e as? BrainApiException ?: return generic
+        return when {
+            api.isAuth -> auth
+            api.isNetwork -> offline
+            api.status >= 500 -> server
+            else -> generic
+        }
+    }
 }
 
 /** ERI Chat: the list of chats, and a conversation over it. The one screen Android and iOS share. */
@@ -124,10 +151,12 @@ fun rememberChatController(
 fun ChatRoot(controller: ChatController, modifier: Modifier = Modifier) {
     val state by controller.state.collectAsState()
     LaunchedEffect(controller) { controller.refreshList() }
-    Surface(modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            AnimatedContent(targetState = state.open, label = "chat-screen") { open ->
-                if (open) ConversationScreen(controller, state) else ChatListScreen(controller, state.list)
+    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides controller.mailCards) {
+        Surface(modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                AnimatedContent(targetState = state.open, label = "chat-screen") { open ->
+                    if (open) ConversationScreen(controller, state) else ChatListScreen(controller, state.list)
+                }
             }
         }
     }
@@ -149,6 +178,10 @@ fun ChatListScreen(controller: ChatController, list: ChatListState) {
             BrainOutlineIconButton(Icons.Rounded.Add, stringResource(Res.string.chat_new), onClick = controller::newChat)
         }
         if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
+        list.actionError?.let { msg ->
+            Text(msg, style = BrainType.bodySmall, color = c.rose,
+                modifier = Modifier.fillMaxWidth().clickable(onClick = controller::dismissActionError).padding(horizontal = Space.gutter, vertical = Space.xs))
+        }
         when {
             list.loaded && list.items.isEmpty() && list.query.isNotBlank() && !list.searching -> Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) {
                 Text(stringResource(Res.string.chat_search_empty), style = BrainType.bodySmall, color = c.t3)
@@ -165,7 +198,7 @@ fun ChatListScreen(controller: ChatController, list: ChatListState) {
             }
             list.items.isEmpty() -> EmptyList(controller)
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(list.items, key = { it.id }) { cv -> ConversationRow(cv) { controller.open(cv.id) } }
+                items(list.items, key = { it.id }) { cv -> ConversationRow(cv, controller, onClick = { controller.open(cv.id) }) }
             }
         }
     }
@@ -214,16 +247,59 @@ private fun EmptyList(controller: ChatController) {
 }
 
 @Composable
-private fun ConversationRow(cv: HistoryConversation, onClick: () -> Unit) {
+private fun ConversationRow(cv: HistoryConversation, controller: ChatController, onClick: () -> Unit) {
     val c = BrainTheme.colors
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.gutter, vertical = Space.md)) {
-        Text(cv.title.ifBlank { stringResource(Res.string.chat_untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val age = relativeAge(cv.updatedAt)
-        if (age != null) Text(age, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 2.dp))
-        val sub = cv.preview.ifBlank { cv.summary }
-        if (sub.isNotBlank()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Space.gutter, top = Space.md, bottom = Space.md, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (cv.pinned) {
+                    Icon(Icons.Rounded.PushPin, stringResource(Res.string.chat_pinned), Modifier.size(14.dp), tint = c.t3)
+                    Spacer(Modifier.size(Space.xs))
+                }
+                Text(cv.title.ifBlank { stringResource(Res.string.chat_untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val age = relativeAge(cv.updatedAt)
+            if (age != null) Text(age, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 2.dp))
+            val sub = cv.preview.ifBlank { cv.summary }
+            if (sub.isNotBlank()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Box {
+            IconButton(onClick = { menu = true }, Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.MoreVert, stringResource(Res.string.chat_more), Modifier.size(20.dp), tint = c.t3)
+            }
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(if (cv.pinned) Res.string.chat_unpin else Res.string.chat_pin)) },
+                    onClick = { menu = false; controller.pin(cv) })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.chat_rename)) }, onClick = { menu = false; renaming = true })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.chat_archive)) }, onClick = { menu = false; controller.archive(cv) })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.chat_delete), color = c.rose) }, onClick = { menu = false; deleting = true })
+            }
+        }
     }
     Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter).height(1.dp).background(c.line))
+    if (renaming) {
+        var title by remember { mutableStateOf(cv.title) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text(stringResource(Res.string.chat_rename)) },
+            text = { androidx.compose.material3.OutlinedTextField(title, { title = it }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { renaming = false; controller.rename(cv, title) }, enabled = title.isNotBlank()) { Text(stringResource(Res.string.chat_save)) } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(Res.string.chat_cancel)) } },
+        )
+    }
+    if (deleting) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(stringResource(Res.string.chat_delete_title)) },
+            text = { Text(stringResource(Res.string.chat_delete_body)) },
+            confirmButton = { TextButton(onClick = { deleting = false; controller.delete(cv) }) { Text(stringResource(Res.string.chat_delete), color = c.rose) } },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(Res.string.chat_cancel)) } },
+        )
+    }
 }
 
 // ── conversation ─────────────────────────────────────────────────────────────
@@ -284,7 +360,9 @@ private fun MessageList(controller: ChatController, s: ConversationState) {
         items(rows, key = { it.listKey }) { m ->
             when (m.role) {
                 Role.USER -> UserBubble(m)
-                Role.ASSISTANT -> AssistantMessage(m, s, labels, onRetry = controller::retry)
+                Role.ASSISTANT -> AssistantMessage(m, s, labels, onRetry = controller::retry,
+                    // «Regenerate» only under the newest answer of a chat the person can write in
+                    onRegenerate = if (m.id == s.messages.lastOrNull()?.id && s.canSend && !ConversationReducer.running(s) && !m.local) ({ controller.regenerate(m) }) else null)
             }
         }
     }
@@ -302,7 +380,7 @@ private fun UserBubble(m: UiMessage) {
 }
 
 @Composable
-private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMarkdownLabels, onRetry: () -> Unit) {
+private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMarkdownLabels, onRetry: () -> Unit, onRegenerate: (() -> Unit)?) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.sm)) {
         EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = m.streaming, mode = if (m.streaming) OrbMode.THINKING else OrbMode.IDLE)
@@ -311,25 +389,35 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
             when {
                 m.isError -> Text(m.text, style = BrainType.body, color = c.rose)
                 m.text.isBlank() && m.streaming -> Text(waitingLabel(m, s), style = BrainType.bodySmall, color = c.t3)
-                else -> ChatMarkdown(m.text, labels)
+                else -> ChatMarkdown(m.text, labels, citations = remember(m.sources) { m.sources.map { it.n }.toSet() })
             }
+            // SPEC §281: the email ERI prepared; the person's tap on Send is the only way it leaves
+            m.mailCard?.let { ref -> io.github.enricof64.eri.chatui.mailcard.MailCardSlotView(ref, Modifier.padding(top = Space.sm)) }
+            if (!m.streaming && !m.isError) SourcesRow(m.sources, Modifier.padding(top = Space.sm))
             if (m.streaming && s.reattaching) Text(stringResource(Res.string.chat_reattaching), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
-            if (!m.streaming && !m.isError && m.text.isNotBlank()) CopyAnswer(m.text)
+            if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.text, onRegenerate = onRegenerate)
             if (m.connectionLost) TextButton(onClick = onRetry) { Text(stringResource(Res.string.chat_retry), color = c.t1) }
         }
     }
 }
 
-/** «Copy» under a finished answer (Android's message action row, first action). */
+/** The actions under a finished answer, as on Android: Copy, Regenerate (newest answer only), Share. */
 @Composable
-private fun CopyAnswer(text: String) {
+private fun AnswerActions(text: String, onRegenerate: (() -> Unit)?) {
     val c = BrainTheme.colors
     val clipboard = LocalClipboardManager.current
+    val share = rememberShareText()
     var copied by remember(text) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
     Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { clipboard.setText(AnnotatedString(text)); copied = true }, Modifier.size(32.dp)) {
             Icon(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, stringResource(Res.string.chat_copy_answer), Modifier.size(18.dp), tint = c.t3)
+        }
+        if (onRegenerate != null) IconButton(onClick = onRegenerate, Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.Refresh, stringResource(Res.string.chat_regenerate), Modifier.size(18.dp), tint = c.t3)
+        }
+        IconButton(onClick = { share(text) }, Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.IosShare, stringResource(Res.string.chat_share), Modifier.size(18.dp), tint = c.t3)
         }
         if (copied) Text(stringResource(Res.string.chat_copied), style = BrainType.meta, color = c.t3)
     }

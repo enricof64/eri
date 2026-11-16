@@ -139,11 +139,90 @@ class ChatControllerTest {
         assertTrue(c.state.value.list.loaded)
     }
 
+    @Test fun pinRenameArchiveAndDeleteEditTheListAndTheBackend() = runTest {
+        val c = controller(FixtureChatBackend(pieceDelayMs = 0))
+        c.refreshList(); advanceUntilIdle()
+        val first = c.state.value.list.items.first { it.id == "fx-trip" }
+        c.pin(first); advanceUntilIdle()
+        assertTrue(c.state.value.list.items.first().pinned); assertEquals("fx-trip", c.state.value.list.items.first().id)   // pinned on top
+        c.refreshList(); advanceUntilIdle()
+        assertTrue(c.state.value.list.items.first { it.id == "fx-trip" }.pinned)          // the backend kept it
+        c.rename(first, "  Hiking  "); advanceUntilIdle()
+        assertEquals("Hiking", c.state.value.list.items.first { it.id == "fx-trip" }.title)
+        c.archive(first); advanceUntilIdle()
+        assertTrue(c.state.value.list.items.none { it.id == "fx-trip" })
+        val bills = c.state.value.list.items.first { it.id == "fx-bills" }
+        c.delete(bills); advanceUntilIdle()
+        c.refreshList(); advanceUntilIdle()
+        assertTrue(c.state.value.list.items.none { it.id == "fx-bills" })
+    }
+
+    @Test fun aFailedListActionPutsTheListBackWithAShortMessage() = runTest {
+        val backend = object : FixtureLike() {
+            override suspend fun patch(id: String, patch: io.github.enricof64.eri.shared.history.ConversationPatch): HistoryConversation =
+                throw BrainApiException(0, "network", "raw")
+        }
+        val c = ChatController(backend, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "OFFLINE" }, "lost")
+        c.refreshList(); advanceUntilIdle()
+        c.pin(c.state.value.list.items.first { it.id == "fx-trip" }); advanceUntilIdle()
+        assertEquals("OFFLINE", c.state.value.list.actionError)
+        assertFalse(c.state.value.list.items.first { it.id == "fx-trip" }.pinned)
+    }
+
+    @Test fun regenerateReplacesTheLastAnswerFromTheStoredPage() = runTest {
+        val c = controller(FixtureChatBackend(pieceDelayMs = 0))
+        c.open(FixtureChatBackend.FIXTURE_LONG_CHAT); advanceUntilIdle()
+        val last = c.state.value.conversation.messages.last()
+        c.regenerate(last); advanceUntilIdle()
+        val after = c.state.value.conversation
+        assertFalse(after.busy); assertTrue(after.messages.last().text.startsWith("Here is another take"))
+        assertFalse(after.messages.any { it.streaming })
+    }
+
+    @Test fun failuresAreShortLocalisedSentencesNeverTheRawText() {
+        fun d(e: Throwable) = ChatErrors.describe(e, "AUTH", "OFFLINE", "SERVER", "GENERIC")
+        assertEquals("AUTH", d(BrainApiException(401, "x", "raw")))
+        assertEquals("OFFLINE", d(BrainApiException(0, "network", "Unable to resolve host 10.0.0.1")))
+        assertEquals("SERVER", d(BrainApiException(502, "http_502", "<html>Bad gateway</html>")))
+        assertEquals("GENERIC", d(BrainApiException(400, "decode", "Unexpected response format: x")))
+        assertEquals("GENERIC", d(IllegalStateException("kotlinx.serialization.SerializationException ...")))
+    }
+
+    @Test fun theHelloDeclaresMailCardsOnlyWhenTheScreenDrawsThem() = runTest {
+        val seen = mutableListOf<ClientMessage.Hello>()
+        val backend = object : FixtureLike() {
+            override suspend fun connect(hello: ClientMessage.Hello): AssistTransport { seen += hello; return super.connect(hello) }
+        }
+        val reg = io.github.enricof64.eri.chatui.mailcard.MailCardRegistry({ backend.mailCards() }, { 0L }, io.github.enricof64.eri.chatui.mailcard.MailCardStrings.english())
+        val withCards = ChatController(backend, scope, { ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "e" }, "lost", mailCards = reg, newTurnId = { "tA" })
+        withCards.newChat(); withCards.send("hi"); advanceUntilIdle()
+        assertEquals(listOf("mail"), seen.single().cards); assertEquals("chat", seen.single().client)
+        seen.clear()
+        val without = controller(backend)
+        without.newChat(); without.send("hi"); advanceUntilIdle()
+        assertNull(seen.single().cards)
+    }
+
+    @Test fun theFixtureChatHasACardThatLoadsAndSendsThroughTheRegistry() = runTest {
+        val backend = FixtureChatBackend(pieceDelayMs = 0)
+        val page = backend.page(FixtureChatBackend.FIXTURE_MAIL_CHAT)
+        val ref = page.messages.last().mailCard
+        assertNotNull(ref); assertTrue(ref.valid)
+        val reg = io.github.enricof64.eri.chatui.mailcard.MailCardRegistry({ backend.mailCards() }, { 0L }, io.github.enricof64.eri.chatui.mailcard.MailCardStrings.english())
+        reg.ensure(ref)
+        val ready = reg.slot(ref.id) as io.github.enricof64.eri.chatui.mailcard.MailCardSlot.Ready
+        ready.controller.send()
+        assertEquals(io.github.enricof64.eri.chatui.mailcard.MailCardPhase.SENDING, ready.controller.state.phase)
+    }
+
     /** The fixture with the methods a test overrides. */
     private open class FixtureLike : ChatBackend {
+        override suspend fun mailCards() = inner.mailCards()
         private val inner = FixtureChatBackend(pieceDelayMs = 0)
         override suspend fun conversations() = inner.conversations()
         override suspend fun page(id: String): ConversationPage = inner.page(id)
+        override suspend fun patch(id: String, patch: io.github.enricof64.eri.shared.history.ConversationPatch) = inner.patch(id, patch)
+        override suspend fun delete(id: String) = inner.delete(id)
         override suspend fun create() = inner.create()
         override suspend fun connect(hello: ClientMessage.Hello): AssistTransport = inner.connect(hello)
     }

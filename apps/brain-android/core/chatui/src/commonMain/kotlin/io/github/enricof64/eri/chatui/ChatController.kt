@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chatui
 
 import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
+import io.github.enricof64.eri.shared.history.ConversationPatch
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.ServerMessage
@@ -38,6 +39,8 @@ data class ChatListState(
     val query: String = "",
     /** A search is on the way (the list below is still the previous one). */
     val searching: Boolean = false,
+    /** A pin / rename / archive / delete that failed (short, localised); cleared by the next list load. */
+    val actionError: String? = null,
 )
 
 /** Everything the chat screens draw. */
@@ -68,6 +71,8 @@ class ChatController(
     private val reconnectFailed: String = connectionLost,
     /** Another module's voice path; null = no microphone button. */
     val voice: ChatVoiceHook? = null,
+    /** The email cards of this chat (SPEC §281); null = this host draws none and does not declare them. */
+    val mailCards: io.github.enricof64.eri.chatui.mailcard.MailCardRegistry? = null,
     @OptIn(ExperimentalUuidApi::class)
     private val newTurnId: () -> String = { Uuid.random().toString() },
 ) {
@@ -114,7 +119,7 @@ class ChatController(
         listJob = scope.launch {
             try {
                 val items = if (q.isBlank()) backend.conversations() else backend.search(q.trim())
-                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q)) }
+                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -122,6 +127,45 @@ class ChatController(
             }
         }
     }
+
+    // ── list actions (SPEC §16.4: pin, rename, archive, delete) ─────────────
+
+    fun pin(cv: HistoryConversation) = edit(cv, ConversationPatch(pinned = !cv.pinned)) { it.copy(pinned = !cv.pinned) }
+
+    fun rename(cv: HistoryConversation, title: String) {
+        val t = title.trim()
+        if (t.isEmpty() || t == cv.title) return
+        edit(cv, ConversationPatch(title = t)) { it.copy(title = t) }
+    }
+
+    /** Archived chats leave the list (they are not shown here). */
+    fun archive(cv: HistoryConversation) = edit(cv, ConversationPatch(archived = true), remove = true) { it }
+
+    fun delete(cv: HistoryConversation) {
+        removeLocally(cv.id)
+        scope.launch {
+            try { backend.delete(cv.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
+        }
+    }
+
+    /** Shows the change at once and sends it; a failure puts the list back as the server has it, with a short message. */
+    private fun edit(cv: HistoryConversation, patch: ConversationPatch, remove: Boolean = false, local: (HistoryConversation) -> HistoryConversation) {
+        if (remove) removeLocally(cv.id)
+        else _state.update { s -> s.copy(list = s.list.copy(items = s.list.items.map { if (it.id == cv.id) local(it) else it }.sortedByDescending { it.pinned }, actionError = null)) }
+        scope.launch {
+            try { backend.patch(cv.id, patch) } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
+        }
+    }
+
+    private fun removeLocally(id: String) = _state.update { s -> s.copy(list = s.list.copy(items = s.list.items.filterNot { it.id == id }, actionError = null)) }
+
+    private fun failedAction(e: Exception) {
+        val msg = describe(e)
+        refreshList()
+        _state.update { it.copy(list = it.list.copy(actionError = msg)) }
+    }
+
+    fun dismissActionError() = _state.update { it.copy(list = it.list.copy(actionError = null)) }
 
     // ── conversation ────────────────────────────────────────────────────────
 
@@ -188,6 +232,29 @@ class ChatController(
         return true
     }
 
+    /** «Regenerate» under the last answer: a new answer as a sibling, then the stored page replaces the bubble. */
+    fun regenerate(assistant: io.github.enricof64.eri.chat.conversation.UiMessage) {
+        val s = _state.value.conversation
+        val cid = s.conversation?.id ?: return
+        if (ConversationReducer.running(s) || !s.canSend || s.loading) return
+        _state.update { it.copy(conversation = ConversationReducer.regenerating(it.conversation, assistant.id)) }
+        scope.launch {
+            try {
+                backend.regenerate(cid)
+                val page = backend.page(cid)
+                _state.update { it.copy(conversation = ConversationReducer.loaded(it.conversation, page).copy(busy = false, turnId = null)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = describe(e)
+                runCatching { backend.page(cid) }.getOrNull()?.let { page ->
+                    _state.update { it.copy(conversation = ConversationReducer.loaded(it.conversation, page).copy(busy = false, turnId = null)) }
+                }
+                _state.update { it.copy(conversation = it.conversation.copy(error = msg, busy = false)) }
+            }
+        }
+    }
+
     /** «Stop»: asks the server to cancel the turn in flight. */
     fun stop() {
         val turn = _state.value.conversation.turnId ?: return
@@ -229,7 +296,8 @@ class ChatController(
     private suspend fun connected(): AssistTransport = connectLock.withLock {
         connection?.let { return it }
         // client = "chat" on EVERY connection, or the server files the turns under the daily assistant conversation.
-        val conn = backend.connect(hello().copy(client = CHAT_CLIENT))
+        // `cards` only when the screen really draws the email card (otherwise the server asks for the web chat)
+        val conn = backend.connect(hello().copy(client = CHAT_CLIENT, cards = if (mailCards != null) listOf("mail") else null))
         connection = conn
         reader = scope.launch {
             try {

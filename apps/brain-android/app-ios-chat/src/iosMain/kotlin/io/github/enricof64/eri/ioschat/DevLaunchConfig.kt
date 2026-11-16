@@ -17,6 +17,7 @@ import kotlin.native.Platform
  *   ... -eriDevOpenChat fx-long       open that chat at start
  *   ... -eriDevSearch text            type this in the list's search field at start
  *   ... -eriDevNewChat YES            open an empty new chat at start
+ *   ... -eriDevMailState draft|sending|sent   the email card of the fixture chat `fx-mail` starts in that state
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
@@ -30,6 +31,7 @@ internal class DevLaunchConfig(
     val newChat: Boolean,
     val search: String? = null,
     val connect: String? = null,
+    val mailState: String? = null,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -63,6 +65,7 @@ internal class DevLaunchConfig(
                 newChat = d.boolForKey("eriDevNewChat"),
                 search = d.stringForKey("eriDevSearch")?.takeIf { it.isNotBlank() },
                 connect = d.stringForKey("eriDevConnect")?.takeIf { it.isNotBlank() },
+                mailState = d.stringForKey("eriDevMailState")?.takeIf { it in setOf("draft", "sending", "sent") },
             )
             return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null }
         }

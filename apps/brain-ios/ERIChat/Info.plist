@@ -14,5 +14,7 @@
 	<!-- The QR scanner of the onboarding (without this key iOS kills the app when it asks for the camera). -->
 	<key>NSCameraUsageDescription</key>
 	<string>ERI Chat scans the QR code of an invitation to pair with your server.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ERI Chat listens while you talk to ERI in a voice conversation.</string>
 </dict>
 </plist>

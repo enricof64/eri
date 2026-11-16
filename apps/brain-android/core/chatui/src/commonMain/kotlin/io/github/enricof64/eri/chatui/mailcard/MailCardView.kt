@@ -75,6 +75,7 @@ fun MailCardPanel(
     var addTo by remember { mutableStateOf("") }
     var addCc by remember { mutableStateOf("") }
     var helpText by remember { mutableStateOf("") }
+    var helpOpen by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     fun bump() { rev++ }
     fun act(block: suspend () -> Unit) { scope.launch { block(); bump() } }
@@ -99,9 +100,9 @@ fun MailCardPanel(
             // From: the person's own mailboxes only
             if (state.fromOptions.size > 1 && editable) {
                 var fromMenu by remember { mutableStateOf(false) }
-                Row {
-                    Text("${strings.from}: ", style = MaterialTheme.typography.bodyMedium)
-                    TextButton({ fromMenu = true }) { Text(state.fromEmail.ifEmpty { state.account }) }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("${strings.from}:", style = MaterialTheme.typography.bodyMedium)
+                    TextButton({ fromMenu = true }) { Text(state.fromEmail.ifEmpty { state.account }); Icon(Icons.Rounded.ExpandMore, null) }
                     DropdownMenu(fromMenu, { fromMenu = false }) {
                         state.fromOptions.forEach { o ->
                             DropdownMenuItem(text = { Text(o.email.ifEmpty { o.name }) },
@@ -130,20 +131,22 @@ fun MailCardPanel(
                 label = { Text(strings.body) }, minLines = 6, maxLines = 14)
 
             if (editable) {
-                // «Help me write»: rewrites THIS card in place, never sends
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                // «Help me write»: rewrites THIS card in place, never sends. Closed by default: the card stays short.
+                TextButton({ helpOpen = !helpOpen }) {
                     Icon(Icons.Rounded.AutoAwesome, null)
                     Text(" ${strings.help}", style = MaterialTheme.typography.labelLarge)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(MailPreset.SHORTER to strings.presetShorter, MailPreset.FORMAL to strings.presetFormal,
-                        MailPreset.ENGLISH to strings.presetEnglish).forEach { (p, label) ->
-                        AssistChip(onClick = { act { controller.rewrite(p.instruction) } }, label = { Text(label) })
+                if (helpOpen) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(MailPreset.SHORTER to strings.presetShorter, MailPreset.FORMAL to strings.presetFormal,
+                            MailPreset.ENGLISH to strings.presetEnglish).forEach { (p, label) ->
+                            AssistChip(onClick = { act { controller.rewrite(p.instruction) } }, label = { Text(label) })
+                        }
                     }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(helpText, { helpText = it }, Modifier.weight(1f), placeholder = { Text(strings.helpHint) }, singleLine = true)
-                    OutlinedButton({ val t = helpText; helpText = ""; act { controller.rewrite(t) } }, enabled = helpText.isNotBlank()) { Text(strings.helpGo) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        OutlinedTextField(helpText, { helpText = it }, Modifier.weight(1f), placeholder = { Text(strings.helpHint) }, singleLine = true)
+                        OutlinedButton({ val t = helpText; helpText = ""; act { controller.rewrite(t) } }, enabled = helpText.isNotBlank()) { Text(strings.helpGo) }
+                    }
                 }
             }
 
@@ -208,12 +211,14 @@ private fun RecipientRow(
                 val w = state.warningFor(a)
                 val why = listOfNotNull(if (w?.new == true) strings.warnNew else null,
                     if (w?.external == true) strings.warnExternal else null).joinToString(" · ")
-                InputChip(selected = w != null, onClick = { if (editable) { state.removeRecipient(field, a); commit(field, "") } },
-                    label = { Text(if (w != null) "! $a" else a) }, enabled = editable || true,
-                    trailingIcon = if (editable) {
-                        { Icon(Icons.Rounded.Close, strings.remove(a)) }
-                    } else null)
-                if (why.isNotEmpty()) Text(why, style = MaterialTheme.typography.labelSmall)
+                Column {
+                    InputChip(selected = w != null, onClick = { if (editable) { state.removeRecipient(field, a); commit(field, "") } },
+                        label = { Text(if (w != null) "! $a" else a) }, enabled = editable || true,
+                        trailingIcon = if (editable) {
+                            { Icon(Icons.Rounded.Close, strings.remove(a)) }
+                        } else null)
+                    if (why.isNotEmpty()) Text(why, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
             }
         }
         if (editable) {

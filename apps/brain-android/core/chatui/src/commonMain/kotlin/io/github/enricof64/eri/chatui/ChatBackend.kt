@@ -3,8 +3,10 @@ package io.github.enricof64.eri.chatui
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.history.ChatCategory
 import io.github.enricof64.eri.shared.history.ConversationCreate
+import io.github.enricof64.eri.shared.history.ConversationPatch
 import io.github.enricof64.eri.shared.history.ConversationPage
 import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.shared.mail.MailCardApi
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.net.AssistTransport
 import io.github.enricof64.eri.shared.net.ConversationQuery
@@ -29,6 +31,18 @@ interface ChatBackend {
 
     /** Opens the Assist WebSocket with [hello] (the chat sends `client = "chat"`). */
     suspend fun connect(hello: ClientMessage.Hello): AssistTransport
+
+    /** Rename, pin or archive a conversation (`PATCH /v1/history/conversations/{id}`); returns the stored one. */
+    suspend fun patch(id: String, patch: ConversationPatch): HistoryConversation = throw IllegalStateException("this backend cannot edit chats")
+
+    /** Deletes a conversation for good. */
+    suspend fun delete(id: String): Unit = throw IllegalStateException("this backend cannot delete chats")
+
+    /** A new answer to the last question as a sibling of the current one (`POST …/regenerate`); the caller reloads the page. */
+    suspend fun regenerate(id: String): Unit = throw IllegalStateException("this backend cannot regenerate")
+
+    /** The email composer card's calls (SPEC §281); the real backend uses the active profile, never a work space. */
+    suspend fun mailCards(): MailCardApi = throw IllegalStateException("this backend has no mail cards")
 }
 
 /** The real backend: the active profile of [repository]. */
@@ -44,6 +58,14 @@ class RepositoryChatBackend(private val repository: BrainRepository) : ChatBacke
     override suspend fun create(): HistoryConversation = repository.history().createConversation(ConversationCreate())
 
     override suspend fun connect(hello: ClientMessage.Hello): AssistTransport = repository.assistSocket().connect(hello)
+
+    override suspend fun patch(id: String, patch: ConversationPatch): HistoryConversation = repository.history().patchConversation(id, patch)
+
+    override suspend fun delete(id: String) { repository.history().deleteConversation(id) }
+
+    override suspend fun regenerate(id: String) { repository.history().regenerate(id) }
+
+    override suspend fun mailCards(): MailCardApi = repository.mailCards()
 }
 
 /**

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -64,11 +66,32 @@ class ChatParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun conversation() = shoot("conversation") { ConversationPane(Fx.model(), Fx.actions(), Modifier) }
     @Test fun newChat() = shoot("new-chat") { ConversationPane(Fx.model(empty = true), Fx.actions(), Modifier) }
 
+    // SPEC §281: the email card in an answer, in its three states (FixtureMailApi: invented people, nothing is sent)
+    @Test fun mailDraft() = shoot("mail-draft") { MailFx.card("draft", lang) }
+    @Test fun mailSending() = shoot("mail-sending") { MailFx.card("sending", lang) }
+    @Test fun mailSent() = shoot("mail-sent") { MailFx.card("sent", lang) }
+
     @Test fun list() = shoot("list") {
         ConversationPane(Fx.model(), Fx.actions(), Modifier)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
         val chats = FixtureChatBackend.FIXTURE_CHATS
         HistoryPane(HistoryState(items = chats), chats.first().id, "ERI Chat", false, Fx.historyActions, Modifier.width(300.dp).fillMaxHeight())
+    }
+}
+
+private object MailFx {
+    @Composable fun card(start: String, lang: String) {
+        val strings = io.github.enricof64.eri.chatui.mailcard.MailCardStrings.forLanguage(lang)
+        val api = io.github.enricof64.eri.chatui.FixtureMailApi(start)
+        val ref = FixtureChatBackend.FIXTURE_MAIL_REF
+        val controller = remember {
+            val view = kotlinx.coroutines.runBlocking { api.get(ref.id) }
+            io.github.enricof64.eri.chatui.mailcard.MailCardController(
+                io.github.enricof64.eri.chatui.mailcard.MailCardState(view, ref.nonce), api, { 0L }, strings::errorOf)
+        }
+        Box(Modifier.fillMaxSize().padding(16.dp)) {
+            io.github.enricof64.eri.chatui.mailcard.MailCardPanel(controller, strings, nowMs = { 0L })
+        }
     }
 }
 

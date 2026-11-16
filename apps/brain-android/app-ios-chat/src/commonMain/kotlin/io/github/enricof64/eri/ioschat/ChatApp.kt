@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatRoot
-import io.github.enricof64.eri.chatui.ChatVoiceHook
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.chatui.RepositoryChatBackend
 import io.github.enricof64.eri.chatui.rememberChatController
@@ -22,7 +21,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
 import io.github.enricof64.eri.chatui.resources.chat_app_name
+import io.github.enricof64.eri.chatui.resources.chat_voice_denied
 import io.github.enricof64.eri.chatui.resources.chat_onboarding_subtitle
 import io.github.enricof64.eri.core.onboarding.generated.resources.account_qr_camera_denied
 import io.github.enricof64.eri.core.onboarding.generated.resources.account_qr_invalid
@@ -44,7 +47,7 @@ class ChatAppEnv(
     val repository: BrainRepository,
     val hello: () -> ClientMessage.Hello,
     /** The iOS voice path (another module); null = no microphone button. */
-    val voice: ChatVoiceHook? = null,
+    val voice: ChatVoiceHost? = null,
     /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
     val devPrepare: suspend () -> Unit = {},
     /** DEBUG SEAM: use the scripted [FixtureChatBackend] instead of a server. */
@@ -55,6 +58,8 @@ class ChatAppEnv(
     val devAutoSend: String? = null,
     /** DEBUG SEAM: open an empty new chat when the UI starts. */
     val devNewChat: Boolean = false,
+    /** DEBUG SEAM: the state the fixture's email card starts in (`draft`, `sending`, `sent`). */
+    val devMailState: String? = null,
     /** DEBUG SEAM: type this in the list's search field when the UI starts. */
     val devSearch: String? = null,
     /** DEBUG SEAM: on the onboarding screen, try to connect to this server with a made-up token (shows the error path). */
@@ -70,9 +75,9 @@ fun ChatApp(env: ChatAppEnv) {
         if (!ready) return@BrainTheme
         val profiles by env.repository.profiles.state.collectAsState()
         val active = profiles.active
-        val backend: ChatBackend? = remember(active?.id, env.devFixture) {
+        val backend: ChatBackend? = remember(active?.id, env.devFixture, env.devMailState) {
             when {
-                env.devFixture -> FixtureChatBackend()
+                env.devFixture -> FixtureChatBackend(mailState = env.devMailState ?: "draft")
                 active != null -> RepositoryChatBackend(env.repository)
                 else -> null
             }
@@ -91,6 +96,13 @@ fun ChatApp(env: ChatAppEnv) {
             }
         }
         ChatRoot(controller)
+        val voice = env.voice
+        if (voice != null) {
+            val session by voice.session.collectAsState()
+            val denied by voice.denied.collectAsState()
+            session?.let { s -> ChatVoiceOverlay(s, onEnd = { voice.end(); controller.refreshList() }) }
+            if (denied) VoiceDenied(onDismiss = voice::dismissDenied)
+        }
     }
 }
 
@@ -125,5 +137,23 @@ private fun Pairing(repository: BrainRepository, devConnect: String?) {
             defaultServerUrl = "",
             oidcApp = "chat",
         )
+    }
+}
+
+/** The microphone was refused: a one-line notice with where to allow it (the system asks only once). */
+@Composable
+private fun VoiceDenied(onDismiss: () -> Unit) {
+    val c = BrainTheme.colors
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+        contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+    ) {
+        androidx.compose.material3.Surface(
+            Modifier.clickable(onClick = onDismiss), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = c.s2,
+            border = androidx.compose.foundation.BorderStroke(1.dp, c.line),
+        ) {
+            androidx.compose.material3.Text(stringResource(ChatRes.string.chat_voice_denied), Modifier.padding(16.dp),
+                style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall, color = c.t1)
+        }
     }
 }
