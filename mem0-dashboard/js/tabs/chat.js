@@ -2166,7 +2166,9 @@ function reasonPickHtml(ro) {
     const k = x.level ? RS.levelKey(x.level) : '';
     return t(x.key, x.level ? { level: k ? t(k) : x.level.charAt(0).toUpperCase() + x.level.slice(1) } : undefined);
   };
-  const title = t('tab.chat.reason_hint');
+  const sel = pickOption(S.models || [], S.modelChoice);
+  const hint = RS.costHintKey(cur, !!(sel && sel.paid));
+  const title = t('tab.chat.reason_hint') + (hint ? ` ${t(hint)}` : '');
   return `<select class="chat-model-pick chat-reason-pick${cur !== RS.OFF ? ' chat-reason-pick--on' : ''}" data-reason-pick
       aria-label="${escHtml(t('tab.chat.reason_select.label'))}" title="${escHtml(title)}"${ro ? ' disabled' : ''}>`
     + caps.options.map(o => `<option value="${escHtml(o)}"${o === cur ? ' selected' : ''}>${escHtml(text(o))}</option>`).join('')

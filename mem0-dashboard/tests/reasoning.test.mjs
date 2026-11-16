@@ -72,3 +72,21 @@ test('an API model with thinking levels (SPEC §286) gets the same selector as a
   assert.equal(c.start, 'off');                      // a chat starts without thinking: nothing is billed by surprise
   assert.equal(reasoningCaps({ id: 'p1/plain', paid: true, supports_thinking: false }), null);
 });
+
+test('switching to a model without the chosen level picks the nearest one, never off', () => {
+  const caps = RS.reasoningCaps({ supports_thinking: true, reasoning_levels: ['low', 'medium'], thinking_toggle: true,
+    reasoning_options: ['off', 'low', 'medium'], default_reasoning: 'off' });
+  assert.equal(RS.currentOption(caps, 'high'), 'medium');
+  assert.equal(RS.currentOption(caps, 'xhigh'), 'medium');
+  assert.equal(RS.currentOption(caps, 'low'), 'low');
+  assert.equal(RS.currentOption(caps, false), 'off');                 // an explicit off stays off
+  assert.equal(RS.nearestLevel(['low', 'high'], 'medium'), 'low');    // a tie goes to the cheaper level
+  assert.equal(RS.nearestLevel(['low'], 'weird'), '');
+});
+
+test('cost hint only for higher levels of an API model', () => {
+  assert.equal(RS.costHintKey('high', true), 'tab.chat.reason_select.cost_hint');
+  assert.equal(RS.costHintKey('high', false), '');
+  assert.equal(RS.costHintKey('low', true), '');
+  assert.equal(RS.costHintKey('off', true), '');
+});

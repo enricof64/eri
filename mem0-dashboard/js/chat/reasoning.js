@@ -38,9 +38,36 @@ export function currentOption(caps, reason) {
   const { options } = caps;
   if ((reason === false || reason === OFF || reason == null) && caps.toggle && options.includes(OFF)) return OFF;
   if (typeof reason === 'string' && reason !== OFF && options.includes(reason)) return reason;
+  const near = nearestLevel(options, reason);
+  if (near) return near;
   if (caps.defaultLevel && options.includes(caps.defaultLevel)) return caps.defaultLevel;
   if (options.includes(ON)) return ON;
   return options.find(o => o !== OFF) || options[0];
+}
+
+const RANK = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/**
+ * Switching to a model that lacks the chosen level (`high` -> a model with low/medium): the NEAREST level it
+ * offers, never silently «off». '' when `reason` is not a known level or the model offers none.
+ */
+export function nearestLevel(options, reason) {
+  const r = RANK.indexOf(String(reason));
+  if (r < 0) return '';
+  let best = '';
+  let bestD = Infinity;
+  for (const o of options || []) {
+    const i = RANK.indexOf(o);
+    if (i < 0) continue;
+    const d = Math.abs(i - r);
+    if (d < bestD || (d === bestD && i < RANK.indexOf(best))) { best = o; bestD = d; }
+  }
+  return best;
+}
+
+/** Locale key of the cost hint of a level on an API model (thinking is billed as output), else ''. */
+export function costHintKey(option, paid) {
+  return paid && ['medium', 'high', 'xhigh', 'max'].includes(option) ? 'tab.chat.reason_select.cost_hint' : '';
 }
 
 /** A pick in the selector → the chat's stored value. */

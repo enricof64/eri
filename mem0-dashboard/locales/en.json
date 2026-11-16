@@ -2979,6 +2979,7 @@
       "reason_on": "on",
       "reason_off": "off",
       "reason_select": {
+        "cost_hint": "Higher levels use more thinking tokens, billed as output.",
         "label": "Reasoning",
         "off": "No reasoning",
         "on": "Reasoning",

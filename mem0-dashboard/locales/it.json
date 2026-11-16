@@ -3045,6 +3045,7 @@
       "reason_on": "acceso",
       "reason_off": "spento",
       "reason_select": {
+        "cost_hint": "I livelli alti usano più token di ragionamento, fatturati come output.",
         "label": "Ragionamento",
         "off": "No ragionamento",
         "on": "Ragiona",
