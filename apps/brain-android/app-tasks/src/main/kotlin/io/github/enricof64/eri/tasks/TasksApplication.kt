@@ -14,6 +14,8 @@ import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.ProfileDefaults
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.shared.profile.SessionWatch
+import io.github.enricof64.eri.store.TasksSchema
+import io.github.enricof64.eri.store.openAndroidSqlDb
 import io.github.enricof64.eri.tasks.data.SqliteTaskStore
 import io.github.enricof64.eri.tasks.data.TasksApi
 import io.github.enricof64.eri.tasks.data.dirty
@@ -76,7 +78,8 @@ class TasksContainer(private val context: Context) {
 
     fun tasksFor(profileId: String): ProfileTasks = synchronized(perProfile) {
         perProfile.getOrPut(profileId) {
-            val store = SqliteTaskStore(context, dbFile(profileId))
+            val store = SqliteTaskStore(
+                openAndroidSqlDb(context, dbFile(profileId).also { it.parentFile?.mkdirs() }.path, TasksSchema), Dispatchers.IO)
             val engine = SyncEngine(store, ApiTasksRemote.of(repository, http, profileId), { System.currentTimeMillis() }, { UUID.randomUUID().toString() })
             val sync = SyncCoordinator(store, engine, reachability, scope, onSynced = { afterChange() })
             val actions = TaskActions(store, { System.currentTimeMillis() }, { UUID.randomUUID().toString() },

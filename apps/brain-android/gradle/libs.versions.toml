@@ -11,6 +11,8 @@ agp = "9.4.1"
 kotlin = "2.4.21"
 coroutines = "1.11.0"
 serialization = "1.11.0"
+# 0.7.x already comes with Compose Multiplatform (material3 date picker); declared here for the pure date logic of :core:tasks
+datetime = "0.7.1"
 ktor = "3.5.2"
 compose-bom = "2025.12.01"
 compose-multiplatform = "1.11.1"
@@ -55,6 +57,7 @@ shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizu
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "datetime" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }

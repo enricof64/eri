@@ -390,7 +390,7 @@ private fun viewSubtitle(ui: TasksUi): String {
             when {
                 l == null -> base
                 l.isShared && others.isNotEmpty() -> base + " · " + stringResource(R.string.shared_with_names, others.joinToString(", "))
-                l.shared && l.owner != null -> base + " · " + stringResource(R.string.shared_by, l.owner)
+                l.shared && l.owner != null -> base + " · " + stringResource(R.string.shared_by, l.owner!!)
                 else -> base
             }
         }

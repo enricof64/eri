@@ -82,11 +82,11 @@ fun attributionLine(t: LocalTask, list: LocalList?, me: String?): String? {
     val f = t.fields
     fun who(u: String) = if (u == me) null else list.nameOf(u) ?: u
     return when {
-        f.done && f.completedBy != null -> who(f.completedBy)?.let { stringResource(R.string.completed_by, it) }
+        f.done && f.completedBy != null -> who(f.completedBy!!)?.let { stringResource(R.string.completed_by, it) }
             ?: stringResource(R.string.completed_by_you)
         // made in another app by somebody the server could not tell (§36.9.1): never a guessed person
         f.done && f.completedExt -> stringResource(R.string.completed_by_other_app)
-        f.createdBy != null && f.createdBy != me -> stringResource(R.string.created_by, who(f.createdBy) ?: f.createdBy)
+        f.createdBy != null && f.createdBy != me -> stringResource(R.string.created_by, who(f.createdBy!!) ?: f.createdBy!!)
         f.createdBy == null && f.createdExt -> stringResource(R.string.created_by_other_app)
         else -> null
     }

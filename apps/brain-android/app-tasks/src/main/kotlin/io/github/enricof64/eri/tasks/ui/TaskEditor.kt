@@ -376,10 +376,10 @@ private fun PermissionHint(text: String, onAllow: () -> Unit) {
 
 @Composable
 private fun reminderLabel(r: Reminder, zone: ZoneId): String = when {
-    r.at != null -> Due.parse(r.at, zone)?.let { dueLabel(it) } ?: r.at
+    r.at != null -> Due.parse(r.at, zone)?.let { dueLabel(it) } ?: r.at!!
     r.beforeMin == 0 -> stringResource(R.string.reminder_at_due)
     r.beforeMin != null -> {
-        val m = r.beforeMin
+        val m = r.beforeMin!!
         val span = when {
             m % 1440 == 0 -> "${m / 1440} d"
             m % 60 == 0 -> "${m / 60} h"

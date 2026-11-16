@@ -76,6 +76,8 @@ dependencies {
     implementation(project(":core:network"))
     // SQLite shared with iOS: SQL layer, schemas, store logic and models (SPEC §210).
     implementation(project(":core:store"))
+    // The tasks engine shared with iOS: models, store, sync engine, server API, date logic (SPEC §231).
+    implementation(project(":core:tasks"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

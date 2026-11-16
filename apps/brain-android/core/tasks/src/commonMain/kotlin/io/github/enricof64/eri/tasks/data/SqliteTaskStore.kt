@@ -1,10 +1,8 @@
 package io.github.enricof64.eri.tasks.data
 
-import android.content.Context
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.store.TasksDb
-import io.github.enricof64.eri.store.TasksSchema
-import io.github.enricof64.eri.store.openAndroidSqlDb
+import io.github.enricof64.eri.store.SqlDb
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,21 +12,19 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
-import java.io.File
 
 /**
  * The tasks of one profile in SQLite (no library: same choice as ERI Note). Rows are
  * JSON blobs keyed by local id, cached in memory after the first read; every write goes
  * to disk before [changes] moves. The SQL and the schema are [TasksDb] in `:core:store`
  * (shared with iOS, SPEC §210); the JSON, the cache and the write lock stay here. The
- * file lives in `no_backup/` (a cache of the server + unsent edits).
+ * file lives in `no_backup/` on Android and in Application Support (excluded from backup) on iOS: a cache of the server + unsent edits.
  */
 class SqliteTaskStore(
-    context: Context,
-    file: File,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    db: SqlDb,
+    private val io: CoroutineDispatcher = Dispatchers.Default,
 ) : TaskStore {
-    private val tasks = TasksDb(openAndroidSqlDb(context, file.also { it.parentFile?.mkdirs() }.path, TasksSchema))
+    private val tasks = TasksDb(db)
     private val lock = Mutex()
     private var cache: LinkedHashMap<String, LocalTask>? = null
     private var listCache: List<LocalList>? = null

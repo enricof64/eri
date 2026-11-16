@@ -10,6 +10,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.datetime.toKotlinTimeZone
 
 /**
  * Every change the person makes, on the local store (offline first): the
@@ -24,6 +25,9 @@ class TaskActions(
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     private val onLocalChange: () -> Unit = {},
 ) {
+    // The store-level writes (add, edit, delete, restore, reorder, move) are shared with iOS: TaskOps in :core:tasks.
+    private val ops = TaskOps(store, clock, newId, { zone().toKotlinTimeZone() }, onLocalChange)
+
     fun now(): ZonedDateTime = ZonedDateTime.ofInstant(Instant.ofEpochMilli(clock()), zone())
 
     suspend fun defaultListId(): String? =
@@ -42,23 +46,10 @@ class TaskActions(
         return add(f, target)
     }
 
-    suspend fun add(f: TaskFields, listId: String): LocalTask {
-        val t = LocalTask(localId = newId(), listId = listId, uid = newId(), fields = f,
-            dirty = true, rev = 1, modified = clock())
-        store.insert(t)
-        onLocalChange()
-        return t
-    }
+    suspend fun add(f: TaskFields, listId: String): LocalTask = ops.add(f, listId)
 
-    suspend fun edit(localId: String, listId: String? = null, change: (TaskFields) -> TaskFields): LocalTask? {
-        val out = store.update(localId) { t ->
-            val f = change(t.fields)
-            if (f == t.fields && (listId == null || listId == t.listId)) null
-            else t.copy(fields = f, listId = listId ?: t.listId, dirty = true, rev = t.rev + 1, modified = clock())
-        }
-        onLocalChange()
-        return out
-    }
+    suspend fun edit(localId: String, listId: String? = null, change: (TaskFields) -> TaskFields): LocalTask? =
+        ops.edit(localId, listId, change)
 
     /**
      * Done / not done. A recurring task with a due date moves to its next
@@ -69,13 +60,13 @@ class TaskActions(
         return edit(localId) { f ->
             val due = Due.parse(f.due, zone())
             if (done && !f.done && f.rrule != null && due != null) {
-                val next = Recurrence.nextDue(due, f.rrule, after = now().toLocalDate())
+                val next = Recurrence.nextDue(due, f.rrule!!, after = now().toLocalDate())
                 if (next != null) {
                     val delta = java.time.temporal.ChronoUnit.DAYS.between(due.date, next.date)
                     val start = Due.parse(f.start, zone())?.let { s ->
                         when (s) { is Due.Day -> Due.Day(s.date.plusDays(delta)); is Due.At -> Due.At(s.at.plusDays(delta)) }
                     }
-                    return@edit f.copy(due = next.wire(), start = start?.wire() ?: f.start, rrule = Recurrence.advance(f.rrule))
+                    return@edit f.copy(due = next.wire(), start = start?.wire() ?: f.start, rrule = Recurrence.advance(f.rrule!!))
                 }
             }
             f.copy(done = done, completedAt = if (done) stamp else null)
@@ -99,40 +90,13 @@ class TaskActions(
     }
 
     /** Deleted with its subtasks; tombstones until the server has deleted them. */
-    suspend fun delete(localId: String) {
-        val t = store.get(localId) ?: return
-        val all = store.all()
-        val doomed = ArrayList<LocalTask>()
-        fun collect(x: LocalTask) {
-            doomed += x
-            all.filter { it.fields.parentUid == x.uid && !it.deleted && it !in doomed }.forEach(::collect)
-        }
-        collect(t)
-        for (x in doomed) {
-            if (x.remoteId == null) store.purge(x.localId)
-            else store.update(x.localId) { it.copy(deleted = true, dirty = true, rev = it.rev + 1, modified = clock()) }
-        }
-        onLocalChange()
-    }
+    suspend fun delete(localId: String) = ops.delete(localId)
 
     /** Undo of [delete] for one task (snackbar): only while the tombstone is still here. */
-    suspend fun restore(task: LocalTask) {
-        if (store.get(task.localId) == null) store.insert(task.copy(remoteId = null, remoteListId = null, etag = null, base = null, dirty = true))
-        else store.update(task.localId) { it.copy(deleted = false, dirty = true, rev = it.rev + 1) }
-        onLocalChange()
-    }
+    suspend fun restore(task: LocalTask) = ops.restore(task)
 
     /** Manual order inside a list: positions spaced by 1024, only changed rows are written. */
-    suspend fun reorder(orderedLocalIds: List<String>) {
-        orderedLocalIds.forEachIndexed { i, id ->
-            val pos = (i + 1) * 1024L
-            store.update(id) { t ->
-                if (t.fields.position == pos) null
-                else t.copy(fields = t.fields.copy(position = pos), dirty = true, rev = t.rev + 1, modified = clock())
-            }
-        }
-        onLocalChange()
-    }
+    suspend fun reorder(orderedLocalIds: List<String>) = ops.reorder(orderedLocalIds)
 
-    suspend fun move(localId: String, listId: String) = edit(localId, listId = listId) { it }
+    suspend fun move(localId: String, listId: String) = ops.move(localId, listId)
 }

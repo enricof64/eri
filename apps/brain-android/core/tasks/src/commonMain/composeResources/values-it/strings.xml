@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_title">Task</string>
+    <string name="no_profile_title">Nessun server</string>
+    <string name="no_profile_body">Collega questa app al tuo server per vedere e sincronizzare i task.</string>
+
+    <string name="view_today">Oggi</string>
+    <string name="view_upcoming">In arrivo</string>
+    <string name="view_inbox">Inbox</string>
+    <string name="view_completed">Fatti</string>
+    <string name="header_overdue">Scaduti</string>
+    <string name="header_today">Oggi</string>
+    <string name="header_later">Più avanti</string>
+    <string name="late_days">%1$d g di ritardo</string>
+
+    <string name="add_hint">Aggiungi un task</string>
+    <string name="add_button">Aggiungi</string>
+    <string name="add_no_list">In attesa delle liste: sincronizza una volta per aggiungere task.</string>
+    <string name="empty_today">Niente in scadenza oggi.</string>
+    <string name="empty_upcoming">Niente in arrivo.</string>
+    <string name="empty_inbox">Inbox vuota.</string>
+    <string name="empty_completed">Ancora niente di fatto.</string>
+    <string name="empty_list">Nessun task in questa lista.</string>
+
+    <string name="syncing">Sincronizzo…</string>
+    <string name="offline_hint">Offline: le modifiche sono salvate e si sincronizzeranno dopo.</string>
+    <string name="sync_error">Errore di sincronizzazione: %1$s</string>
+    <string name="sync_pending">%1$d modifiche in attesa di sincronizzare</string>
+    <string name="save_synced">Sincronizzato</string>
+
+    <string name="editor_title">Task</string>
+    <string name="field_title">Titolo</string>
+    <string name="field_notes">Note</string>
+    <string name="field_due">Scadenza</string>
+    <string name="field_priority">Priorità</string>
+    <string name="field_list">Lista</string>
+    <string name="field_subtasks">Sotto-task</string>
+    <string name="due_none">Senza data</string>
+    <string name="due_today">Oggi</string>
+    <string name="due_tomorrow">Domani</string>
+    <string name="due_next_week">Settimana prossima</string>
+    <string name="due_earlier">Giorno prima</string>
+    <string name="due_later">Giorno dopo</string>
+    <string name="due_at">%1$s alle %2$s</string>
+    <string name="prio_none">Nessuna</string>
+    <string name="prio_low">Bassa</string>
+    <string name="prio_medium">Media</string>
+    <string name="prio_high">Alta</string>
+    <string name="subtask_hint">Aggiungi un sotto-task</string>
+    <string name="repeats">Si ripete: %1$s</string>
+    <string name="done_label">Segna come fatto</string>
+    <string name="reopen_label">Riapri</string>
+    <string name="delete">Elimina</string>
+    <string name="delete_title">Eliminare questo task?</string>
+    <string name="delete_body">Verrà rimosso insieme ai suoi sotto-task.</string>
+    <string name="cancel">Annulla</string>
+    <string name="close">Chiudi</string>
+    <string name="shared_by">Assegnato a qualcun altro</string>
+
+    <string-array name="weekdays_short">
+        <item>lun</item>
+        <item>mar</item>
+        <item>mer</item>
+        <item>gio</item>
+        <item>ven</item>
+        <item>sab</item>
+        <item>dom</item>
+    </string-array>
+    <string-array name="months_short">
+        <item>gen</item>
+        <item>feb</item>
+        <item>mar</item>
+        <item>apr</item>
+        <item>mag</item>
+        <item>giu</item>
+        <item>lug</item>
+        <item>ago</item>
+        <item>set</item>
+        <item>ott</item>
+        <item>nov</item>
+        <item>dic</item>
+    </string-array>
+</resources>

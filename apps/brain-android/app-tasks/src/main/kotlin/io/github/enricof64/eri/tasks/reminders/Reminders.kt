@@ -53,7 +53,7 @@ object ReminderPlan {
                             is Due.At -> due.at
                             is Due.Day -> due.date.atTime(dayTime).atZone(zone)
                         }
-                        base.minusMinutes(r.beforeMin.toLong()).toInstant().toEpochMilli()
+                        base.minusMinutes(r.beforeMin!!.toLong()).toInstant().toEpochMilli()
                     }
                     else -> null
                 }

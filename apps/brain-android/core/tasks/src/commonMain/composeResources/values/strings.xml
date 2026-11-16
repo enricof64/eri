@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_title">Tasks</string>
+    <string name="no_profile_title">No server yet</string>
+    <string name="no_profile_body">Connect this app to your server to see and sync your tasks.</string>
+
+    <string name="view_today">Today</string>
+    <string name="view_upcoming">Upcoming</string>
+    <string name="view_inbox">Inbox</string>
+    <string name="view_completed">Done</string>
+    <string name="header_overdue">Overdue</string>
+    <string name="header_today">Today</string>
+    <string name="header_later">Later</string>
+    <string name="late_days">%1$d d late</string>
+
+    <string name="add_hint">Add a task</string>
+    <string name="add_button">Add</string>
+    <string name="add_no_list">Waiting for your lists: sync once to add tasks.</string>
+    <string name="empty_today">Nothing due today.</string>
+    <string name="empty_upcoming">Nothing coming up.</string>
+    <string name="empty_inbox">The inbox is empty.</string>
+    <string name="empty_completed">Nothing done yet.</string>
+    <string name="empty_list">No tasks in this list.</string>
+
+    <string name="syncing">Syncing…</string>
+    <string name="offline_hint">Offline: changes are saved and will sync later.</string>
+    <string name="sync_error">Sync error: %1$s</string>
+    <string name="sync_pending">%1$d changes waiting to sync</string>
+    <string name="save_synced">Synced</string>
+
+    <string name="editor_title">Task</string>
+    <string name="field_title">Title</string>
+    <string name="field_notes">Notes</string>
+    <string name="field_due">Due</string>
+    <string name="field_priority">Priority</string>
+    <string name="field_list">List</string>
+    <string name="field_subtasks">Subtasks</string>
+    <string name="due_none">No date</string>
+    <string name="due_today">Today</string>
+    <string name="due_tomorrow">Tomorrow</string>
+    <string name="due_next_week">Next week</string>
+    <string name="due_earlier">Earlier day</string>
+    <string name="due_later">Later day</string>
+    <string name="due_at">%1$s at %2$s</string>
+    <string name="prio_none">None</string>
+    <string name="prio_low">Low</string>
+    <string name="prio_medium">Medium</string>
+    <string name="prio_high">High</string>
+    <string name="subtask_hint">Add a subtask</string>
+    <string name="repeats">Repeats %1$s</string>
+    <string name="done_label">Mark as done</string>
+    <string name="reopen_label">Reopen</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete this task?</string>
+    <string name="delete_body">It will be removed together with its subtasks.</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="shared_by">Assigned to someone else</string>
+
+    <string-array name="weekdays_short">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+    <string-array name="months_short">
+        <item>Jan</item>
+        <item>Feb</item>
+        <item>Mar</item>
+        <item>Apr</item>
+        <item>May</item>
+        <item>Jun</item>
+        <item>Jul</item>
+        <item>Aug</item>
+        <item>Sep</item>
+        <item>Oct</item>
+        <item>Nov</item>
+        <item>Dec</item>
+    </string-array>
+</resources>

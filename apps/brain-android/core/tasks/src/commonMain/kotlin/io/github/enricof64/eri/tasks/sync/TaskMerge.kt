@@ -73,7 +73,7 @@ object TaskMerge {
         val r = remote.map(::k).toSet()
         val removed = (b - l) + (b - r)
         val out = LinkedHashMap<String, String>()
-        (remote + local).forEach { if (k(it) !in removed) out.putIfAbsent(k(it), it) }
+        (remote + local).forEach { if (k(it) !in removed) if (k(it) !in out) out[k(it)] = it }
         return out.values.toList()
     }
 }

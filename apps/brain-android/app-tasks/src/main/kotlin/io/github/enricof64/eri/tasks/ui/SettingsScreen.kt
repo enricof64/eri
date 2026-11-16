@@ -163,7 +163,7 @@ fun SettingsScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(l.name, style = MaterialTheme.typography.bodyLarge)
-                                if (l.shared && l.owner != null) Text(stringResource(R.string.shared_by, l.owner),
+                                if (l.shared && l.owner != null) Text(stringResource(R.string.shared_by, l.owner!!),
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (l.isShared) {
                                     MemberAvatars(l.members, ui.me)

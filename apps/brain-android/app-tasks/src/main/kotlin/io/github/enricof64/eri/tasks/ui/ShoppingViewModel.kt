@@ -195,7 +195,7 @@ class ShoppingViewModel(
                 val newList = res?.list?.id
                 if (newList != null && a.listId == null) rest = rest.map { x -> withList(x, newList) }
             }
-            val sameList = res?.list?.id != null && (res.list.id == s.listId || s.listId == null)
+            val sameList = res?.list?.id != null && (res.list!!.id == s.listId || s.listId == null)
             s = s.copy(queue = rest, server = if (sameList) res else s.server,
                 defaultId = s.defaultId ?: res?.list?.id?.takeIf { s.selectedId == null })
             save(s)
