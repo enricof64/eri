@@ -16,3 +16,11 @@ html[data-page="chat"] #main {
 }
 html[data-page="chat"] .chat-host { height: auto; }
 html[data-page="chat"] .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
+
+/* ERI Code: the eri CLI's sessions, mirrored read-only (SPEC §252) */
+.code-cli-log { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.code-cli-ev { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.code-cli-ev pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .9em; max-height: 24em; overflow: auto; }
+.code-cli-ev--user { border-left: 3px solid var(--accent, #F4B860); }
+.code-cli-ev--tool, .code-cli-ev--result { font-family: ui-monospace, monospace; font-size: .85em; }
+.code-cli-ev--bad { border-color: var(--err, #c0392b); }

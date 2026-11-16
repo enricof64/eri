@@ -40,6 +40,18 @@ modelli AI di Pi — e funziona anche prima di un primo `eri login` (ticket inte
 
 Esegui `eri --help` per le opzioni. Poi esegui `eri -p "ciao"`: dovresti ricevere una risposta dal tuo server.
 
+## Le sessioni del terminale in ERI Chat/Code (sola lettura)
+
+Se il server abilita `CODE_CLI_SYNC=1`, `eri` copia le sue sessioni sul tuo server dopo ogni turno, così le vedi nell'elenco di ERI Code
+della dashboard (scheda «Terminale», sola lettura). Prima dell'invio i segreti noti sono oscurati sul tuo computer (variabili d'ambiente,
+file `.env`, token, chiavi, file ignorati da git): è un controllo euristico, non una garanzia. Vengono copiate solo le sessioni che usano
+i modelli ERI, e non quelle già esistenti prima dell'attivazione.
+
+- `eri sync status` · `eri sync pause|resume` · `eri sync disable|enable` (aggiungi `--here` per la sola cartella: crea `.eri/no-sync`).
+- `eri sync purge` cancella dal server tutte le sessioni caricate con questo accesso (se ti sei ricollegato con un altro nome, quelle vecchie restano: cancellale dalla dashboard).
+- `eri doctor` controlla versioni, server, token e mirror (esce con 1 se qualcosa non va).
+- `ERI_NO_SYNC=1` lo spegne. Con `ERI_TOKEN` nell'ambiente (CI) è spento, salvo `eri sync enable --ci`.
+
 ## Limiti
 
 - Su macOS, la privacy «Rete locale» può bloccare `node` (`EHOSTUNREACH` verso un server in LAN). In Impostazioni

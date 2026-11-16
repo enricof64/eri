@@ -39,6 +39,11 @@ import { PROVIDER_ID, providerConfig, type EriEndpoint, type ModelInfo } from ".
 import { installUi } from "./ui.ts";
 import { contextMargin, installContextFit } from "./context.ts";
 import { withWorkingPrompt } from "./working.ts";
+import { installSync, type SyncOptions } from "./sync/sync.ts";
+
+export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
+export { toEvents, type MirrorEvent } from "./sync/events.ts";
+export { SyncClient, folderExcluded, installSync, readSyncState, writeSyncState, type SyncOptions, type SyncState } from "./sync/sync.ts";
 
 export { headerLines, factLines, PLAIN, type HeaderFacts, type HeaderOptions, type Styler } from "./header.ts";
 export { detectLang, t, type Lang } from "./i18n.ts";
@@ -135,6 +140,8 @@ export interface EriExtensionOptions {
    * the same device-grant/paste flow `eri login` uses.
    */
   oauth?: ProviderConfig["oauth"];
+  /** The session mirror (SPEC §252): installed by the CLI only, never by the default export or the runner. */
+  sync?: SyncOptions | null;
   /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
   refreshModels?: ProviderConfig["refreshModels"];
 }
@@ -175,6 +182,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
         denyAsAsk: true,
       },
     });
+    if (o.sync) installSync(pi, { ...o.sync, lang });
     installCommands(pi, {
       lang,
       eriVersion,

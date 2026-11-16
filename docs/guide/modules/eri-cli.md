@@ -40,6 +40,18 @@ even before a first `eri login` (internal ticket #48).
 
 Run `eri --help` for the options. Then run `eri -p "ciao"`: you should get one answer from your server.
 
+## Terminal sessions in ERI Chat/Code (read-only)
+
+When the server sets `CODE_CLI_SYNC=1`, `eri` copies its sessions to your server after each turn, so you see them in the dashboard's
+ERI Code list (a «Terminal» card, read-only). Known secrets are masked on your machine before sending (environment variables, `.env`
+files, tokens, keys, git-ignored files): a heuristic, not a guarantee. Only sessions on ERI's models are copied, and not sessions that
+existed before it was turned on.
+
+- `eri sync status` · `eri sync pause|resume` · `eri sync disable|enable` (add `--here` for this folder only: it creates `.eri/no-sync`).
+- `eri sync purge` deletes every session uploaded with this login from the server (after a re-login under another name the old ones stay: delete them from the dashboard).
+- `eri doctor` checks versions, server, token and the mirror (exit 1 on a problem).
+- `ERI_NO_SYNC=1` turns it off. With `ERI_TOKEN` in the environment (CI) it is off, unless `eri sync enable --ci`.
+
 ## Limits
 
 - On macOS, «Local Network» privacy can block `node` (`EHOSTUNREACH` to a LAN server). In System Settings →

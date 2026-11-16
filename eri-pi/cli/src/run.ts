@@ -19,6 +19,7 @@ import {
   isValidToken,
   normalizeBaseUrl,
   pickModel,
+  readSyncState,
   type EriEndpoint,
   type ModelInfo,
 } from "@enricof64/eri-pi";
@@ -28,6 +29,7 @@ import { EXIT_AUTH, EXIT_OK, EXIT_USAGE, login, logout, type Io } from "./login.
 import { msg } from "./messages.ts";
 import { createEriOAuth, createEriRefreshModels } from "./oauth-login.ts";
 import { update } from "./update.ts";
+import { doctorCommand, syncCommand } from "./sync-cmd.ts";
 import { CREDENTIALS_FILE, credentialsTooOpen, piHasDefaultProvider, readConfig, readToken } from "./store.ts";
 
 export const ERI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
@@ -46,6 +48,11 @@ eri commands:
   eri login --base-url URL --token-stdin   A raw OpenAI-compatible endpoint instead
   eri logout              Revoke the token on the server and forget it
   eri update [--check]    Install the latest eri published by your ERI server
+  eri doctor              Check versions, server, token and the session mirror (exit 1 on a problem)
+  eri sync status|pause|resume|enable|disable|purge [--here] [--ci]
+                          The read-only mirror of this terminal's sessions to your ERI server
+                          (SPEC §252): on by default when the server enables it; --here = this folder
+                          (.eri/no-sync); purge deletes this machine's mirrored sessions on the server
   eri --version           Versions of eri, eri-pi and Pi
   --color truecolor|256|none   QuERI's colours (default: from the terminal)
   --lang it|en            Language of eri's own messages and header
@@ -101,6 +108,14 @@ function doctorLines(dir: string, fromEnv: boolean): string[] {
   return out;
 }
 
+/** The mirror, only for a logged-in CLI session: not with `ERI_TOKEN` from the environment (CI) unless `eri sync enable --ci`. */
+function syncOptions(dir: string, token: string | null, io: RunIo, cfgServer?: string) {
+  const server = io.env.ERI_SERVER ?? cfgServer;
+  if (!server || !token || io.env.ERI_NO_SYNC === "1") return null;
+  if (io.envToken && !readSyncState(dir, io.env).ci) return null;
+  return { server, token, dir, env: io.env, secrets: io.envToken ? [io.envToken] : [], version: ERI_VERSION, fetch: io.fetch };
+}
+
 export interface RunIo extends Io {
   envToken: string | null;
   /** Pi's entry point; replaced in tests. */
@@ -130,6 +145,10 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
         (s) => io.stdout.write(`${s}\n`),
         (s) => warn(s),
       );
+    case "sync":
+      return syncCommand(a.sub ?? "status", { here: a.here, ci: a.ci }, dir, lang, io, ERI_VERSION);
+    case "doctor":
+      return doctorCommand(dir, lang, io, doctorLines(dir, io.envToken !== null), ERI_VERSION);
     case "run":
       break;
   }
@@ -202,6 +221,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           access: a.access,
           agentDir: dir,
           env: io.env,
+          sync: syncOptions(dir, token, io, config.server),
           doctor: () => doctorLines(dir, io.envToken !== null),
           oauth: createEriOAuth({ env: io.env, lang, dir, fetch: io.fetch }),
           refreshModels: endpoint ? undefined : createEriRefreshModels({ dir, fetch: io.fetch }),

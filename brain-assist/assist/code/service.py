@@ -390,6 +390,9 @@ def sees(r: Optional[Dict[str, Any]], p: Principal) -> bool:
 
 
 def owned(sid: str, p: Principal) -> Dict[str, Any]:
+    if sid.startswith("cli-"):
+        # a mirrored `eri` CLI session (cli_sync.py): read-only, nothing to drive (no runner behind it)
+        raise ApiError(409, "code.read_only", "this session runs in a terminal and is mirrored read-only")
     r = row(sid)
     if not sees(r, p):
         raise ApiError(404, "code.not_found", "no such Code session")

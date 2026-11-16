@@ -14,6 +14,7 @@
  * its end is notified on the phone (`brain://code/<id>`).
  */
 import * as C from './code.js';
+import * as CLI from './code-cli.js';
 import * as F from './forks.js';
 import * as Ring from './context-ring.js';
 import * as NP from './new-project.js';
@@ -74,8 +75,8 @@ const inWork = () => !!viewSpaceId();
  * no space header.
  */
 const listSessions = () => (hasWorkSpaces()
-  ? cfg.assist('/v1/code/sessions?limit=50&all_spaces=true', { space: false })
-  : cfg.assist('/v1/code/sessions?limit=50'));
+  ? cfg.assist('/v1/code/sessions?limit=50&all_spaces=true&include=cli', { space: false })
+  : cfg.assist('/v1/code/sessions?limit=50&include=cli'));
 
 /** Access as last seen (the side panel hides the entry when 'forbidden'). */
 export function access() { return M.access; }
@@ -189,6 +190,7 @@ function render() {
   }
   if (M.page === 'new') { renderNew(); return; }
   if (M.page === 'session' && M.open) { renderSession(); return; }
+  if (M.page === 'cli' && M.cli) { renderCli(); return; }
   renderHome();
 }
 
@@ -235,6 +237,13 @@ function renderHome() {
     + `</div><p>${escHtml(t('tab.chat.code.empty'))}</p></div>`;
   else {
     body = '<div class="code-list">' + M.sessions.map(s => {
+      if (CLI.isCli(s)) {
+        // SPEC §252: a terminal session, mirrored read-only: its own card, never a Code session's actions
+        return `<button type="button" class="chat-card code-card" data-code-cli-open="${escHtml(s.id)}">
+        <span class="chat-card-top"><strong>${escHtml(s.title || s.path || s.id.slice(0, 8))}</strong>`
+          + `<span class="code-chip">${escHtml(t('tab.chat.code.cli.terminal'))}</span></span>
+        <span class="chat-card-meta code-mono">${escHtml(CLI.cliMeta(s, t, agoText(C.ago(s.updated, now))))}</span></button>`;
+      }
       const q = C.queueView(s, null);
       const meta = [s.path, s.branch, agoText(C.ago(s.updated, now)), C.costText(s, lang()),
         q ? queueText(q) : '', s.parked ? t('tab.chat.code.parked_short') : ''].filter(Boolean).join(' · ');
@@ -248,6 +257,39 @@ function renderHome() {
     }).join('') + '</div>';
   }
   host.innerHTML = head + maintHtml() + body;
+}
+
+/** A mirrored CLI session: the transcript, read-only (SPEC §252). */
+function renderCli() {
+  const s = M.cli.session;
+  host.innerHTML = cfg.pageHead(s.title || s.path || t('tab.chat.code.cli.title'),
+    `<button type="button" class="btn chat-page-btn" data-code-cli-back>${escHtml(t('tab.chat.code.cli.back'))}</button>`
+    + `<button type="button" class="btn chat-page-btn" data-code-cli-del>${escHtml(t('tab.chat.code.cli.delete'))}</button>`)
+    + `<p class="code-muted">${escHtml(t('tab.chat.code.cli.note'))} ${escHtml(CLI.cliMeta(s, t, ''))}</p>`
+    + (M.cli.error ? `<p class="code-err">${escHtml(t('tab.chat.code.cli.error'))}</p>` : CLI.transcriptHtml(M.cli.events || [], t, escHtml));
+}
+
+async function openCli(id) {
+  const s = M.sessions.find(x => x.id === id);
+  if (!s) return;
+  M.page = 'cli'; M.cli = { session: s, events: [], error: false };
+  render();
+  try {
+    const d = await cfg.assist(`/v1/code/cli/sessions/${encodeURIComponent(id)}/events?limit=500`);
+    M.cli.events = d.results || [];
+  } catch { M.cli.error = true; }
+  if (alive() && M.page === 'cli') render();
+}
+
+async function deleteCli() {
+  const id = M.cli && M.cli.session.id;
+  if (!id || !window.confirm(t('tab.chat.code.cli.confirm'))) return;
+  try {
+    await cfg.assist(`/v1/code/cli/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    M.sessions = M.sessions.filter(x => x.id !== id);
+    cfg.toast(t('tab.chat.code.cli.deleted'));
+  } catch (e) { cfg.toast(cfg.errorText(e)); return; }
+  M.page = 'home'; M.cli = null; render();
 }
 
 /** A work session's project and «private» (SPEC §55.3); nothing on a personal one. */
@@ -1981,6 +2023,10 @@ function goHome() {
 function onClick(e) {
   const x = e.target;
   if (M.open && M.open.ctxOpen && !x.closest('.code-ctx')) { M.open.ctxOpen = false; renderHeadline(); }
+  const cliOpen = x.closest('[data-code-cli-open]');
+  if (cliOpen) { openCli(cliOpen.dataset.codeCliOpen); return; }
+  if (x.closest('[data-code-cli-back]')) { M.page = 'home'; M.cli = null; render(); return; }
+  if (x.closest('[data-code-cli-del]')) { deleteCli(); return; }
   const open = x.closest('[data-code-open]');
   if (open) { openInChat(open.dataset.codeOpen); return; }
   const tab = x.closest('[data-code-tab]');

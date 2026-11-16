@@ -24,7 +24,12 @@ export interface LoginArgs {
 }
 
 export interface EriArgs {
-  command: "run" | "version" | "login" | "logout" | "update";
+  command: "run" | "version" | "login" | "logout" | "update" | "sync" | "doctor";
+  /** `eri sync SUB`: status, pause, resume, enable, disable, purge. */
+  sub?: string;
+  /** `eri sync … --here` (this folder) and `eri sync enable --ci`. */
+  here?: boolean;
+  ci?: boolean;
   /** `eri update --check`: only say whether there is a newer eri. */
   check?: boolean;
   /** `--color truecolor|256|none` (QuERI's colour level). */
@@ -55,8 +60,8 @@ function valueOf(argv: readonly string[], i: number, name: string): [string | un
 export function parseEriArgs(argv: readonly string[]): EriArgs {
   const out: EriArgs = { command: "run", piArgs: [] };
   const rest = [...argv];
-  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update") {
-    out.command = rest.shift() as "login" | "logout" | "update";
+  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "doctor") {
+    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "doctor";
   }
   const login: LoginArgs = { tokenStdin: false, verify: true };
   for (let i = 0; i < rest.length; ) {
@@ -88,6 +93,19 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
     }
     if (a === "--no-anim") {
       out.noAnim = true;
+      i++;
+      continue;
+    }
+    if (out.command === "sync") {
+      if (a === "--here") out.here = true;
+      else if (a === "--ci") out.ci = true;
+      else if (!a.startsWith("-") && !out.sub) out.sub = a;
+      else out.error ??= a;
+      i++;
+      continue;
+    }
+    if (out.command === "doctor") {
+      out.error ??= a;
       i++;
       continue;
     }

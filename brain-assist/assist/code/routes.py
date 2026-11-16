@@ -61,7 +61,7 @@ from pydantic import BaseModel, Field
 from .. import approvals, lifecycle, model_registry
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import forges, graph, work
+from . import cli_sync, forges, graph, work
 from . import service as svc
 
 log = logging.getLogger("brain-assist.code.routes")
@@ -426,10 +426,15 @@ def _mapped(e: ApiError) -> ApiError:
 
 @router.get("/v1/code/sessions")
 async def list_sessions(status: Optional[str] = None, limit: int = Query(50, ge=1, le=200),
-                        all_spaces: bool = False, p: Principal = Depends(require_principal)):
+                        all_spaces: bool = False, include: Optional[str] = None,
+                        p: Principal = Depends(require_principal)):
     if not all_spaces:
         svc.require_code(p)
-        return {"results": [_out(r, p) for r in svc.list_visible(p, status, limit)]}
+        rows = [_out(r, p) for r in svc.list_visible(p, status, limit)]
+        if include == "cli" and not status:
+            # SPEC §252: opt-in, so clients that cannot render a read-only row never get one
+            rows = sorted(rows + cli_sync.list_for(p, limit), key=lambda r: r.get("updated") or 0, reverse=True)[:limit]
+        return {"results": rows}
     # SPEC §191.5: the personal view lists the sessions of every space together (the phone's way, §78), each
     # work row carrying its `space`. Each space is read with its own reach (`list_visible` = `sees`); a space
     # where the person has no ERI Code is skipped (Personal's Code is the owner's: a member who has it only in
@@ -453,6 +458,8 @@ async def list_sessions(status: Optional[str] = None, limit: int = Query(50, ge=
             rows.append(out)
     if not allowed and refused is not None:
         raise refused
+    if include == "cli" and not status:
+        rows += cli_sync.list_for(p, limit)      # SPEC §252: the personal space's terminal sessions
     rows.sort(key=lambda r: r.get("updated") or 0, reverse=True)
     return {"results": rows[:limit]}
 
