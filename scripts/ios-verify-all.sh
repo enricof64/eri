@@ -139,7 +139,9 @@ app_brain() {
   link_framework app-ios-brain
   generate_project ERIBrain
   build_app ERIBrain "ERI Brain"
-  launch_app ERIBrain "ERI Brain" io.github.enricof64.eri.brain.ios -eriDevFixture YES
+  # the fixture only fakes the chat tab: without a server the app shows the onboarding screen
+  launch_app ERIBrain "ERI Brain" io.github.enricof64.eri.brain.ios -eriDevFixture YES \
+    ${ERI_DEV_SERVER:+-eriDevServer "$ERI_DEV_SERVER" -eriDevToken "${ERI_DEV_TOKEN:-x}"}
   echo "Deep link check:"
   run xcrun simctl openurl "$SIM_UDID" "brain://today"
 }

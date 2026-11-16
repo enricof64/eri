@@ -1,6 +1,6 @@
 # iOS on the Mac: one session for the four apps
 
-**In breve (italiano).** Quattro app iOS (ERI Chat, Task, Note, Brain) sono scritte, ma solo Chat è già stata eseguita su iOS. Sul server (Linux) sono verificati
+**In breve (italiano).** Quattro app iOS (ERI Chat, Task, Note, Brain) sono scritte; il 2026-11-16 tutte e quattro hanno compilato, linkato e girato sul simulatore (sezione 11). Sul server (Linux) sono verificati
 i test JVM, `compileCommonMainKotlinMetadata` e la compilazione Kotlin fino al klib per iOS (`compileKotlinIosSimulatorArm64`) di tutti
 i moduli; mancano link, test su simulatore, tutto lo Swift e i progetti Xcode. Una sessione sul Mac: `scripts/ios-verify-all.sh` fa tutto in ordine
 Chat (il controllo, funzionava) → Task → Note → Brain, si ferma al primo comando che fallisce e lo stampa; tutto
@@ -72,7 +72,7 @@ From `apps/brain-android`; `UDID` is a booted iPhone simulator (`xcrun simctl li
    (also `-eriDevSearch gro`, `-eriDevNewText "text"`, or `-eriDevServer/-eriDevToken` for the real server).
 4. **Brain**: `./gradlew :core:today:iosSimulatorArm64Test :core:brainshell:iosSimulatorArm64Test :app-ios-brain:linkDebugFrameworkIosSimulatorArm64`;
    `ruby apps/brain-ios/generate-xcodeproj.rb ERIBrain`; xcodebuild as above;
-   `xcrun simctl launch $UDID io.github.enricof64.eri.brain.ios -eriDevFixture YES` (or `-eriDevServer/-eriDevToken`);
+   `xcrun simctl launch $UDID io.github.enricof64.eri.brain.ios -eriDevServer <url> -eriDevToken <token> -eriDevFixture YES` (the fixture alone shows only onboarding: see section 11);
    deep links: `xcrun simctl openurl $UDID 'brain://today'`, `brain://eri`, `brain://profiles`,
    `'brain://add-profile?server=<url>&pair=<code>'`.
 
@@ -166,3 +166,37 @@ git checkout -- apps/brain-ios/ERIChat.xcodeproj && rm -rf apps/brain-ios/ERI{No
 ```
 
 It should print `wrote .../ERIChat.xcodeproj`, `ERINote`, `ERITask`, `ERIBrain`. `ruby apps/brain-ios/generate-xcodeproj.rb bogus` must exit with `unknown app(s): bogus`.
+
+## 11. What really happened in the first Mac session
+
+Mac: Apple Silicon, macOS 26.5, Xcode 26.6, simulator iPhone 17 Pro (iOS 26.3), `xcodeproj` gem 1.24.0 (already there). Run on `main` at
+the commit of PR #322, nothing had to be changed in any source file: **all four apps compiled, linked and launched at the first attempt**.
+
+| App | Gradle tests (Kotlin/Native, simulator) | Link | `xcodebuild` | Launch |
+|-----|-----------------------------------------|------|--------------|--------|
+| Chat  | sync 4, store 23 (shared base), all green | ok | ok (committed project) | fixture chat `fx-long`: header, Markdown, list, code block, table, quote, composer |
+| Task  | tasks 49 green | ok | ok (generated) | `-eriDevServer http://127.0.0.1:9 -eriDevToken x`: «Today» with the Today/Upcoming/Inbox/Done chips, «Offline: changes are saved and will sync later», empty state |
+| Note  | notes 56 green | ok | ok (generated) | `-eriDevFixture YES`: 4 notes, search, chips, star, «Synced», «New note»; `-eriDevOpen "Weekend trip"`: editor with heading, checklist (one ticked, struck), format pill above the bottom edge |
+| Brain | today 17, brainshell 10 green | ok | ok (generated) | without a profile: onboarding screen; with `-eriDevServer` (local fake) + `-eriDevFixture`: Today and tab bar, en/it, light/dark |
+
+Corrections to the checklist above:
+
+- **Brain's `-eriDevFixture YES` alone is not enough.** It only swaps the chat tab for the scripted fake backend; the profile still comes from
+  `-eriDevServer/-eriDevToken` (no profile = the onboarding screen, as seen). Task has no fixture at all. Working launch for Brain without the real server:
+  a throwaway local fake (a 40-line Python `http.server` on `127.0.0.1:8999` answering `GET /v1/agenda/widget`, `/v1/me`, `POST /v1/app/pair` with synthetic data), then
+  `xcrun simctl launch $UDID io.github.enricof64.eri.brain.ios -eriDevServer http://127.0.0.1:8999 -eriDevToken x -eriDevFixture YES`.
+  Seen with it: Today (date, greeting «Dev», weather/events/tasks/overdue chips, Morning brief, Agenda, To do today with overdue label), tab bar Today/ERI/Settings,
+  one `GET /v1/agenda/widget` reaching the fake; with `-AppleLanguages "(it)" -AppleLocale it_IT` and `simctl ui $UDID appearance dark` everything switches
+  to Italian (Oggi, Buongiorno, In ritardo, Impostazioni) and to a correct dark theme.
+- **Italian hard-coded in onboarding (not fixed, Android has it too):** `core/onboarding/.../OnboardingScreen.kt` uses literal Italian strings
+  («Nome del profilo», «Collega», «Scansiona un QR», «Solo LAN o Tailscale»), so on an English device the first-run screen is half English, half Italian.
+- `simctl openurl brain://...` makes iOS show an «Open in "ERI Brain"?» dialog that must be tapped by hand: from a script the deep link is therefore
+  not delivered (the script's `openurl` step exits 0 anyway). Not exercised: the ERI and Settings tabs, App Shortcuts, pairing, taps of any kind (the simulator cannot be tapped from ssh: `osascript` UI scripting hangs on the accessibility prompt).
+- On a machine where the shell has no `JAVA_HOME`, `/usr/libexec/java_home` finds nothing: export `JAVA_HOME=~/toolchains/jdk/Contents/Home` and `ANDROID_HOME=~/toolchains/android-sdk` (`build-kotlin.sh` already does it for Xcode's phase, not for a manual `./gradlew`).
+- An orphan Gradle daemon (13 h old) was running: `./gradlew --stop` in `apps/brain-android` before starting.
+- Over ssh run Gradle/xcodebuild with `nohup ... > log &` and poll the log: Gradle took 26-55 s warm, `xcodebuild` 1-2 min per app.
+- Test counts come from `build/test-results/iosSimulatorArm64Test/*.xml`.
+
+Cosmetic things seen, not fixed: in Chat the Markdown table breaks words mid-word in narrow columns («Memor/y», «mediu/m»);
+Task's sync line and Note's card meta use the monospace font. Not verified (needs a real phone or a server): everything under «Task», «Brain» in section 4 that
+involves taps, keyboard, sync, camera, Keychain on a device, App Shortcuts, OIDC.
