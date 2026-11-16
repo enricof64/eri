@@ -12,6 +12,7 @@ pages assume you have read it.
 | [tool-servers.md](tool-servers.md) | build a new specialised agent backed by its own tool server, like `finance-agent` |
 | [brain-assist-tools-and-agents.md](brain-assist-tools-and-agents.md) | add a built-in tool to the assistant, or ship an agent preset |
 | [android.md](android.md) | change or add an Android app or a `core:*` module |
+| [ios-mac-verification.md](ios-mac-verification.md) | the first Mac session for the four iOS apps (checklist; script: `scripts/ios-verify-all.sh`) |
 | [dashboard.md](dashboard.md) | change the web UI (tabs, chat, i18n) |
 | [testing-and-ci.md](testing-and-ci.md) | write offline tests, read a red CI run, add a service to the image pipeline |
 | [security.md](security.md) | touch identity, credentials, outbound HTTP or write operations |

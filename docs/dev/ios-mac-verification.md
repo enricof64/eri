@@ -1,0 +1,155 @@
+# iOS on the Mac: one session for the four apps
+
+**In breve (italiano).** Quattro app iOS (ERI Chat, Task, Note, Brain) sono scritte, ma solo Chat è già stata eseguita su iOS. Sul server (Linux) sono verificati
+i test JVM, `compileCommonMainKotlinMetadata` e la compilazione Kotlin fino al klib per iOS (`compileKotlinIosSimulatorArm64`) di tutti
+i moduli; mancano link, test su simulatore, tutto lo Swift e i progetti Xcode. Una sessione sul Mac: `scripts/ios-verify-all.sh` fa tutto in ordine
+Chat (il controllo, funzionava) → Task → Note → Brain, si ferma al primo comando che fallisce e lo stampa; tutto
+l'output finisce in `build/ios-verify/verify-<ora>.log`: in caso di errore mandare quel file. L'account Apple gratuito
+ammette 3 app per dispositivo: **lasciare fuori ERI Chat dal telefono** (Brain contiene già la scheda chat); nel
+simulatore non c'è limite, quindi provarle tutte e quattro lì. I progetti Xcode di Task/Note/Brain si generano sul Mac
+e non si committano (gli ID sono casuali: ogni esecuzione riscrive tutto).
+
+This is the single checklist for the first Mac session. Everything below the Italian summary is English.
+
+## 0. What is and is not known
+
+Verified on Linux (Gradle in a container, JDK 17, Android SDK): the JVM unit tests of every shared module; the Android builds;
+`compileCommonMainKotlinMetadata` of every common module (compiles `commonMain` against the common API only; it already
+caught `putIfAbsent`, `WindowInsets.isImeVisible` and the deprecated `String(CharArray)`); and, which is more than the
+earlier SPEC sections claimed, **`compileKotlinIosSimulatorArm64` and `compileIosMainKotlinMetadata` of the four `app-ios-*`
+modules and of `:core:sync`, `:core:store`, `:core:notes`, `:core:tasks`, `:core:today`, `:core:brainshell`, `:core:chatui`,
+`:core:onboarding`, `:core:network`, `:core:designsystem`** (Kotlin type-checks iOS code against the platform libraries and
+writes the klib on Linux; it found a missing `timeIntervalSince1970` import in the Note app). So the Kotlin of `iosMain`
+(Keychain, UserDefaults, `NSURL`, `NSDate`, QR scan) compiles. **Not verified**: linking the frameworks, the
+`iosSimulatorArm64Test` runs (the tasks are SKIPPED on Linux), every Swift file, the Kotlin/Native runtime behaviour
+(regexes, `kotlinx-datetime`), and anything that runs. The generator was run (and `ruby -c` checked) on the server in a
+`ruby:3.3` container with `xcodeproj` 1.28.1, so its API calls work; whether Xcode accepts the projects is not known.
+
+| App | Gradle module / framework | Bundle id | SPEC |
+|-----|---------------------------|-----------|------|
+| ERI Chat  | `:app-ios-chat` / `ERIChatShared`   | `io.github.enricof64.eri.chat.ios`  | 207, 212 |
+| ERI Task  | `:app-ios-task` / `ERITaskShared`   | `io.github.enricof64.eri.tasks.ios` | 231 |
+| ERI Note  | `:app-ios-note` / `ERINoteShared`   | `io.github.enricof64.eri.notes.ios` | 232 (PR #322) |
+| ERI Brain | `:app-ios-brain` / `ERIBrainShared` | `io.github.enricof64.eri.brain.ios` | 230 |
+
+## 1. Prerequisites
+
+Xcode with the iOS Simulator runtime, JDK 17 or newer (`JAVA_HOME` or `~/toolchains/jdk`, see
+`apps/brain-ios/scripts/build-kotlin.sh`), an Android SDK (Gradle needs it to configure the project, `ANDROID_HOME` or
+`~/toolchains/android-sdk`), Ruby with `gem install xcodeproj` (it also ships with CocoaPods). Apple Silicon only: the
+Kotlin frameworks have an arm64 simulator slice. `git pull` on `main` first.
+
+## 2. The fast way
+
+```bash
+scripts/ios-verify-all.sh                                   # all four, in order, log in build/ios-verify/
+ONLY="chat" scripts/ios-verify-all.sh                       # just the control
+ERI_DEV_SERVER=https://<server> ERI_DEV_TOKEN=<token> scripts/ios-verify-all.sh   # also launches Task (it has no fixture)
+```
+
+It runs, per app: the Kotlin/Native tests of its shared modules, the framework link, the generator (not for Chat), `xcodebuild`
+for the simulator with `CODE_SIGNING_ALLOWED=NO`, `simctl install/launch` with the fixture arguments, and a screenshot in
+`build/ios-verify/<App>.png`. It stops at the first failing command and prints it as `FAILED (exit N): <command>`.
+
+## 3. Order and exact commands (what the script does, by hand)
+
+From `apps/brain-android`; `UDID` is a booted iPhone simulator (`xcrun simctl list devices available`).
+
+**Order: Chat first.** It is the one that worked before, so a failure there is the toolchain, not new code. Then Task
+(the smallest new engine, no fixture, needs a server), Note, Brain (the widest: onboarding, camera, App Intents).
+
+0. Shared base: `./gradlew :core:sync:iosSimulatorArm64Test :core:store:iosSimulatorArm64Test`
+1. **Chat**: `./gradlew :app-ios-chat:linkDebugFrameworkIosSimulatorArm64`, then
+   `xcodebuild -project apps/brain-ios/ERIChat.xcodeproj -scheme ERIChat -sdk iphonesimulator -destination "platform=iOS Simulator,id=$UDID" CODE_SIGNING_ALLOWED=NO build`,
+   then `xcrun simctl launch $UDID io.github.enricof64.eri.chat.ios -eriDevFixture YES -eriDevOpenChat fx-long`.
+   ERI Chat's `.xcodeproj` is the committed one: **do not regenerate it** (the generator would rewrite it wholesale, see 7).
+2. **Task**: `./gradlew :core:tasks:iosSimulatorArm64Test :app-ios-task:linkDebugFrameworkIosSimulatorArm64`;
+   `ruby apps/brain-ios/generate-xcodeproj.rb ERITask`; `xcodebuild ... -project apps/brain-ios/ERITask.xcodeproj -scheme ERITask ...`;
+   `xcrun simctl launch $UDID io.github.enricof64.eri.tasks.ios -eriDevServer https://<server> -eriDevToken <token>`.
+3. **Note**: `./gradlew :core:notes:iosSimulatorArm64Test :app-ios-note:linkDebugFrameworkIosSimulatorArm64`;
+   `ruby apps/brain-ios/generate-xcodeproj.rb ERINote`; xcodebuild as above;
+   `xcrun simctl launch $UDID io.github.enricof64.eri.notes.ios -eriDevFixture YES -eriDevOpen "Weekend trip"`
+   (also `-eriDevSearch gro`, `-eriDevNewText "text"`, or `-eriDevServer/-eriDevToken` for the real server).
+4. **Brain**: `./gradlew :core:today:iosSimulatorArm64Test :core:brainshell:iosSimulatorArm64Test :app-ios-brain:linkDebugFrameworkIosSimulatorArm64`;
+   `ruby apps/brain-ios/generate-xcodeproj.rb ERIBrain`; xcodebuild as above;
+   `xcrun simctl launch $UDID io.github.enricof64.eri.brain.ios -eriDevFixture YES` (or `-eriDevServer/-eriDevToken`);
+   deep links: `xcrun simctl openurl $UDID 'brain://today'`, `brain://eri`, `brain://profiles`,
+   `'brain://add-profile?server=<url>&pair=<code>'`.
+
+`generate-xcodeproj.rb` with no argument generates all four; with names, only those. `ERI_SHORTCUTS=0` leaves Brain's
+`AppShortcuts.swift` out of the target (use it if that file is what breaks the build: see 6). Each app runs one
+`build-kotlin.sh :<module>` in its "Compile Kotlin" build phase (`embedAndSignAppleFrameworkForXcode`).
+
+## 4. What to look at on screen
+
+**Chat** (control): the orb, the list, streaming of the fixture chat, long Markdown (`fx-long`) scrolls and wraps, Geist
+font, no crash on keyboard open. Same as it looked before this session; anything different is a regression of the shared code.
+
+**Task** (SPEC 231.4): strings follow the device language (en/it, weekday and month chips); Geist font; the quick-add bar
+rides above the keyboard and respects the home indicator; the check circle ticks/unticks and strikes the title; a
+recurring task moves to its next date instead of closing; the editor autosaves (type a title, kill the app after a second,
+relaunch); airplane mode, add a task, the "offline" line, back online, "synced" and the task is on the server (and in the
+Android app); edit the title on one device and the due date on the other, both survive; two profiles give two files in
+`Application Support/ERITask`, each with the backup-exclusion attribute (`xattr -l`, `com.apple.MobileBackup`).
+Without launch arguments the app shows the "no server" screen: there is no onboarding in Task on iOS.
+
+**Note** (SPEC 232): the list with search (type a prefix: `gro` finds "Groceries"), folder and favourite chips, cards with
+preview and age; the editor with title, block body and the format pill (bold, headings, code, bullets, checklist; the
+pill must stay above the keyboard); favourite, delete with confirmation; the conflict banner; the save state and the sync
+line; the fixture runs the real sync engine against an in-memory server. Also: Dynamic Type, VoiceOver on the list, a
+hardware keyboard.
+
+**Brain** (SPEC 230.3): the Today header (date, greeting, chips); tick a task and watch it reach the server (and revert
+with the server stopped); pull to refresh; tap the brief (lands in the chat tab on that conversation); the three tabs and
+the bottom bar while the keyboard is up; Settings (account, change token, add profile); pairing by `brain://add-profile`
+(the simulator has no camera: the QR scanner and the camera permission text need a real phone); the OIDC sheet;
+foreground refresh (background the app for more than five minutes and return: Today reloads); dark mode, a small phone
+(safe areas), the Italian locale. App Shortcuts: the Shortcuts app lists "Talk to ERI" and "Today in ERI"; run both.
+
+## 5. Failures: capture them in one file
+
+The script already writes everything to `build/ios-verify/verify-<time>.log`. By hand:
+
+```bash
+mkdir -p build/ios-verify
+{ cd apps/brain-android && ./gradlew --console=plain <tasks> ; } 2>&1 | tee -a build/ios-verify/errors.txt
+xcodebuild ... 2>&1 | tee -a build/ios-verify/errors.txt
+xcrun simctl spawn $UDID log show --last 2m --predicate 'process BEGINSWITH "ERI"' >> build/ios-verify/errors.txt   # a crash at launch
+```
+
+First error only: Kotlin prints `e: file:///...:line:col message`; grep `^e: ` and `error:` (Swift/Xcode). One failing
+module usually hides the rest, so fix in order and rerun with `ONLY="<app>"`. Do not "fix" by editing generated projects.
+
+## 6. Suspected first-compile problems (from the SPEC sections)
+
+- **Kotlin/Native, all new modules**: `kotlinx-datetime` on native (`Instant.parse` with an offset, `TimeZone.currentSystemDefault()`, `Europe/Rome` rules in `DuesTest`); Compose resources on iOS (en/it); the common regexes of `NoteDoc` and `MarkdownLite` (lookbehind on Kotlin/Native); `-lsqlite3` (the generator adds it to Task, Note and Brain; a link error mentioning `sqlite3_*` means it is missing).
+- **iosMain of Task/Note/Brain, compiled to klib on Linux but never linked**: these now compile to klibs, so what is left is the link and the runtime: the backup-exclusion attribute really set on the file (`xattr -l`), the Keychain on a simulator without a signed team, `NSDateFormatter` output for conflict titles (Note), an exported name that Swift does not see.
+- **Compose on iOS (Brain)**: `PullToRefreshBox`, `LifecycleResumeEffect` (does `ComposeUIViewController` deliver ON_RESUME on foreground?), `NavigationBar(windowInsets = ...)`, `WindowInsets.ime`; the multiplatform `viewModel()` is not published for iOS, the shell uses `remember`.
+- **Swift**: `AppShortcuts.swift` (App Intents; `openAppWhenRun` may warn as deprecated on the newest SDK, it should not break the build; it calls `MainViewControllerKt.handleBrainLink(url:)` and needs the Kotlin framework to export that name exactly); `ERIBrainApp.swift` `.onOpenURL`; `ERITaskApp.swift`/`ERINoteApp.swift` against the framework's generated header (a Kotlin top-level function `MainViewController()` appears as `MainViewControllerKt.MainViewController()`).
+- **Generated project**: `Info.plist` merge with `GENERATE_INFOPLIST_FILE` (the camera and microphone keys are build settings, the URL scheme `brain` and ATS come from the file); signing on a free team (pick the Personal Team once per project; App Intents need no entitlement, to be confirmed).
+- **Two apps, one Gradle**: `build-kotlin.sh` runs Gradle inside Xcode's build phase; with the Gradle daemon busy from the script, run the app builds one at a time.
+
+## 7. Generated projects and ERI Chat's committed one
+
+The generator assigns random object ids, so every run rewrites the whole `project.pbxproj` (checked on the server:
+two consecutive runs differ in every id). Therefore: only `ERIChat.xcodeproj` stays committed (the one that already worked),
+the other three are generated on the Mac and **not committed**. If you ran the generator with no argument, discard the
+ERI Chat diff: `git checkout -- apps/brain-ios/ERIChat.xcodeproj`. This supersedes SPEC §231.4 step 4 («ERITask.xcodeproj is new: commit it»): do not commit generated projects.
+
+## 8. Free Apple account: three apps per device
+
+A free (Personal Team) account may have 3 apps with distinct App IDs installed on one device at a time (and signing
+expires after 7 days). There are four apps, so one stays off the phone. **Recommendation: leave ERI Chat off.**
+Reasons: ERI Brain contains the chat (its middle tab is the same `ChatRoot` of `:core:chatui`), so no function is lost on the
+phone; ERI Chat is the control, and the simulator has no such limit, so it is tested there first; Task and Note are
+standalone engines with their own local database that only exist as separate apps; Brain is the least certain and the most
+valuable to try on real hardware (QR camera, App Shortcuts, the Action button). Deleting an app from the phone frees its slot
+after a short while; a week-old signature is re-signed by running from Xcode again.
+
+## 9. Known unverified (do not be surprised)
+
+Everything iOS-compiled; all Swift; the generated projects in Xcode; real device runs, sync against the real server,
+hardware keyboard, VoiceOver and Dynamic Type, keyboard avoidance of Note's format pill and Task's quick-add bar;
+the Brain `/v1/agenda/widget` to `/v1/app/tasks/<id>` id match; the QR scanner and OIDC (`ASWebAuthenticationSession`); push
+(pull-first design only); no onboarding screen in Chat/Task/Note (they need the launch arguments or an existing profile);
+whether the App Intents/Shortcuts work with a free account; Android is untouched by all of this and stays covered by CI.

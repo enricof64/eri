@@ -82,3 +82,6 @@ brain-assist.env
 # chiave di firma: mai nel repo (sta nei segreti della CI)
 apps/brain-android/keystore/*.keystore
 *.jks
+
+# output of scripts/ios-verify-all.sh (Mac)
+/build/
