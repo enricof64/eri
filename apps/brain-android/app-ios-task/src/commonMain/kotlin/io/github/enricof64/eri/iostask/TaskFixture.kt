@@ -2,7 +2,10 @@ package io.github.enricof64.eri.iostask
 
 import io.github.enricof64.eri.tasks.data.LocalList
 import io.github.enricof64.eri.tasks.data.LocalTask
+import io.github.enricof64.eri.tasks.data.Reminder
 import io.github.enricof64.eri.tasks.data.TaskFields
+import io.github.enricof64.eri.tasks.domain.Dues
+import kotlinx.datetime.LocalTime
 import io.github.enricof64.eri.tasks.data.TaskStore
 import io.github.enricof64.eri.tasks.sync.SyncEngine
 import kotlinx.datetime.DateTimeUnit
@@ -32,6 +35,8 @@ object TaskFixture {
         put("work", TaskFields("Prepare the quarterly slides", due = day(2), priority = 1))
         put("work", TaskFields("Review the budget draft", due = day(5)))
         put("inbox", TaskFields("Renew the library card"))
+        put("home", TaskFields("Call the dentist", due = Dues.atWire(today.plus(1, DateTimeUnit.DAY), LocalTime(15, 0), TimeZone.currentSystemDefault()),
+            labels = listOf("health"), reminders = listOf(Reminder(beforeMin = 30))))
         put("inbox", TaskFields("Order new running shoes", done = true, completedAt = day(-1)))
     }
 }

@@ -69,6 +69,26 @@
         <item quantity="other">%1$d task</item>
     </plurals>
 
+    <string name="due_pick">Scegli una data</string>
+    <string name="time_none">Senza ora</string>
+    <string name="field_repeat">Ripeti</string>
+    <string name="field_reminder">Promemoria</string>
+    <string name="field_labels">Etichette</string>
+    <string name="label_hint">Aggiungi etichetta</string>
+    <string name="repeat_none">Non si ripete</string>
+    <string name="repeat_daily">Ogni giorno</string>
+    <string name="repeat_weekdays">Nei giorni feriali</string>
+    <string name="repeat_weekly">Ogni settimana</string>
+    <string name="repeat_monthly">Ogni mese</string>
+    <string name="repeat_yearly">Ogni anno</string>
+    <string name="reminder_none">Nessuno</string>
+    <string name="reminder_at_due">All\'ora della scadenza</string>
+    <string name="reminder_10">10 min prima</string>
+    <string name="reminder_60">1 ora prima</string>
+    <string name="reminder_1440">1 giorno prima</string>
+    <string name="reminder_needs_time">Scegli prima un\'ora.</string>
+    <string name="ok">OK</string>
+
     <string-array name="weekdays_short">
         <item>lun</item>
         <item>mar</item>

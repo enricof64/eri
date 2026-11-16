@@ -50,6 +50,14 @@ import androidx.compose.ui.text.input.ImeAction
 import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.ParsedQuickAdd
 import org.jetbrains.compose.resources.pluralStringResource
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberDatePickerState
+import io.github.enricof64.eri.tasks.data.Reminder
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -468,6 +476,7 @@ private fun CheckCircle(done: Boolean, ring: Color?, onClick: () -> Unit) {
 }
 
 /** The task editor: autosaves a moment after every change, and when it closes. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskEditorScreen(env: TasksEnv, model: TasksModel, localId: String, onClose: () -> Unit) {
     val c = BrainTheme.colors
@@ -478,6 +487,11 @@ private fun TaskEditorScreen(env: TasksEnv, model: TasksModel, localId: String, 
     var priority by remember(localId) { mutableStateOf(0) }
     var due by remember(localId) { mutableStateOf<String?>(null) }
     var listId by remember(localId) { mutableStateOf("") }
+    var rrule by remember(localId) { mutableStateOf<String?>(null) }
+    var labels by remember(localId) { mutableStateOf<List<String>>(emptyList()) }
+    var reminders by remember(localId) { mutableStateOf<List<Reminder>>(emptyList()) }
+    var labelDraft by remember(localId) { mutableStateOf("") }
+    var picking by remember(localId) { mutableStateOf(false) }
     var isDone by remember(localId) { mutableStateOf(false) }
     var loaded by remember(localId) { mutableStateOf(false) }
     var confirmDelete by remember(localId) { mutableStateOf(false) }
@@ -490,6 +504,7 @@ private fun TaskEditorScreen(env: TasksEnv, model: TasksModel, localId: String, 
         val t = model.task(localId)
         if (t == null) { onClose(); return@LaunchedEffect }
         task = t; title = t.fields.title; notes = t.fields.notes; priority = t.fields.priority; due = t.fields.due; listId = t.listId; isDone = t.fields.done
+        rrule = t.fields.rrule; labels = t.fields.labels; reminders = t.fields.reminders
         loaded = true
     }
     // What the person sees in the subtask list follows the store (sync and the add field both change it).
@@ -497,10 +512,10 @@ private fun TaskEditorScreen(env: TasksEnv, model: TasksModel, localId: String, 
     suspend fun save() {
         if (!loaded) return
         env.ops.edit(localId, listId = listId.takeIf { it.isNotEmpty() }) { f ->
-            f.copy(title = title.trim().ifEmpty { f.title }, notes = notes, priority = priority, due = due)
+            f.copy(title = title.trim().ifEmpty { f.title }, notes = notes, priority = priority, due = due, rrule = rrule, labels = labels, reminders = if (due == null) emptyList() else reminders)
         }
     }
-    LaunchedEffect(title, notes, priority, due, listId) {
+    LaunchedEffect(title, notes, priority, due, listId, rrule, labels, reminders) {
         if (!loaded) return@LaunchedEffect
         delay(500)
         save()
@@ -533,9 +548,10 @@ private fun TaskEditorScreen(env: TasksEnv, model: TasksModel, localId: String, 
                 item { BrainChip("−1", false, { due = withDay(due, (parsed?.date ?: today).plus(-1, DateTimeUnit.DAY), zone) }) }
                 item { BrainChip("+1", false, { due = withDay(due, (parsed?.date ?: today).plus(1, DateTimeUnit.DAY), zone) }) }
             }
-            task?.fields?.rrule?.let { rule ->
-                Text(stringResource(Res.string.repeats, RecurrenceRules.describe(rule, isItalian()) ?: rule), style = BrainType.meta, color = c.t3)
-            }
+            DueExtras(
+                due = due, zone = zone, today = today, rrule = rrule, reminders = reminders, italian = isItalian(),
+                onPick = { picking = true }, onDue = { due = it }, onRrule = { rrule = it }, onReminders = { reminders = it },
+            )
             Label(stringResource(Res.string.field_priority))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BrainChip(stringResource(Res.string.prio_none), priority == 0, { priority = 0 })
@@ -549,6 +565,21 @@ private fun TaskEditorScreen(env: TasksEnv, model: TasksModel, localId: String, 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(writable, key = { it.id }) { l -> BrainChip(l.name, listId == l.id, { listId = l.id }) }
                 }
+            }
+            Label(stringResource(Res.string.field_labels))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                labels.forEach { l -> BrainChip("#$l  ×", true, { labels = labels - l }) }
+            }
+            Row(Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(c.s2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (labelDraft.isEmpty()) Text(stringResource(Res.string.label_hint), style = BrainType.body, color = c.t3)
+                    BasicTextField(labelDraft, { labelDraft = it.take(40) }, singleLine = true, textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1), modifier = Modifier.fillMaxWidth())
+                }
+                IconButton(onClick = {
+                    val l = labelDraft.trim().trimStart('#')
+                    if (l.isNotEmpty() && labels.none { it.equals(l, true) }) labels = labels + l
+                    labelDraft = ""
+                }, enabled = labelDraft.isNotBlank()) { Icon(Icons.Rounded.Add, stringResource(Res.string.add_button), tint = c.t1) }
             }
             Label(stringResource(Res.string.field_subtasks))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -581,6 +612,7 @@ private fun TaskEditorScreen(env: TasksEnv, model: TasksModel, localId: String, 
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (picking) DuePickerDialog(due?.let { Dues.parse(it, zone)?.date } ?: today, onDismiss = { picking = false }) { d -> picking = false; due = withDay(due, d, zone) }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -612,4 +644,68 @@ private fun Field(label: String, content: @Composable () -> Unit) {
         Label(label)
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(14.dp)).padding(14.dp)) { content() }
     }
+}
+
+
+/** What goes with the due date: time of day, repeat and reminder (the same choices as the Android editor, as chips). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DueExtras(
+    due: String?, zone: TimeZone, today: LocalDate, rrule: String?, reminders: List<Reminder>, italian: Boolean,
+    onPick: () -> Unit, onDue: (String?) -> Unit, onRrule: (String?) -> Unit, onReminders: (List<Reminder>) -> Unit,
+) {
+    val c = BrainTheme.colors
+    val parsed = Dues.parse(due, zone)
+    val hasTime = parsed?.time != null
+    fun at(h: Int) = (parsed ?: DueValue(today, null, zone)).copy(time = LocalTime(h, 0)).wire()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BrainChip(stringResource(Res.string.due_pick), false, onPick, icon = Icons.Rounded.Event)
+        BrainChip(stringResource(Res.string.time_none), parsed != null && !hasTime, { parsed?.let { onDue(it.copy(time = null).wire()) } })
+        listOf(9, 12, 18).forEach { h -> BrainChip(hhmm(h, 0), parsed?.time?.let { it.hour == h && it.minute == 0 } == true, { onDue(at(h)) }) }
+        // a time typed in the quick add («alle 15:30») is none of the three: shown selected so the row never looks empty
+        parsed?.time?.takeIf { t -> t.minute != 0 || t.hour !in listOf(9, 12, 18) }?.let { t -> BrainChip(hhmm(t.hour, t.minute), true, {}) }
+    }
+    if (parsed == null) return
+    Label(stringResource(Res.string.field_repeat))
+    val rules = listOf(
+        null to Res.string.repeat_none, "FREQ=DAILY" to Res.string.repeat_daily, "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" to Res.string.repeat_weekdays,
+        "FREQ=WEEKLY" to Res.string.repeat_weekly, "FREQ=MONTHLY" to Res.string.repeat_monthly, "FREQ=YEARLY" to Res.string.repeat_yearly,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rules.forEach { (r, label) -> BrainChip(stringResource(label), rrule == r, { onRrule(r) }) }
+    }
+    // a rule typed in the quick add that is none of the above (every 2 weeks, every monday and thursday…) stays and is shown
+    if (rrule != null && rules.none { it.first == rrule }) {
+        Text(stringResource(Res.string.repeats, RecurrenceRules.describe(rrule, italian) ?: rrule), style = BrainType.meta, color = c.t3)
+    }
+    Label(stringResource(Res.string.field_reminder))
+    if (!hasTime) {
+        Text(stringResource(Res.string.reminder_needs_time), style = BrainType.meta, color = c.t3)
+    } else {
+        val options = listOf(null to Res.string.reminder_none, 0 to Res.string.reminder_at_due, 10 to Res.string.reminder_10, 60 to Res.string.reminder_60, 1440 to Res.string.reminder_1440)
+        val current = reminders.firstOrNull()?.beforeMin
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (current != null && options.none { it.first == current }) {
+                BrainChip(stringResource(Res.string.chip_reminder_short, current), true, {})
+            }
+            options.forEach { (min, label) ->
+                BrainChip(stringResource(label), if (min == null) reminders.isEmpty() else current == min, { onReminders(if (min == null) emptyList() else listOf(Reminder(beforeMin = min))) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DuePickerDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds())
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let { onPick(kotlin.time.Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date) } ?: onDismiss()
+            }) { Text(stringResource(Res.string.ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
+    ) { DatePicker(state) }
 }

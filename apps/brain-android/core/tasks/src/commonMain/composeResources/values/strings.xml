@@ -69,6 +69,26 @@
         <item quantity="other">%1$d tasks</item>
     </plurals>
 
+    <string name="due_pick">Pick a date</string>
+    <string name="time_none">No time</string>
+    <string name="field_repeat">Repeat</string>
+    <string name="field_reminder">Reminder</string>
+    <string name="field_labels">Labels</string>
+    <string name="label_hint">Add a label</string>
+    <string name="repeat_none">Does not repeat</string>
+    <string name="repeat_daily">Every day</string>
+    <string name="repeat_weekdays">Every weekday</string>
+    <string name="repeat_weekly">Every week</string>
+    <string name="repeat_monthly">Every month</string>
+    <string name="repeat_yearly">Every year</string>
+    <string name="reminder_none">None</string>
+    <string name="reminder_at_due">At the due time</string>
+    <string name="reminder_10">10 min before</string>
+    <string name="reminder_60">1 hour before</string>
+    <string name="reminder_1440">1 day before</string>
+    <string name="reminder_needs_time">Pick a time first.</string>
+    <string name="ok">OK</string>
+
     <string-array name="weekdays_short">
         <item>Mon</item>
         <item>Tue</item>

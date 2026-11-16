@@ -20522,3 +20522,8 @@ Audit and plan: `docs/design/2026-11-16-ios-parity-task.md` (gap table, 25 rows)
   `-eriDevSearch <text>`, `-eriDevDraft "<text>"`, `-eriDevOpen "<title>"`.
 - **Not done in this step:** drawer, detail sheet, editor extras (labels, repeat, reminders, date picker), settings and list management,
   shared lists, shopping, work, onboarding (waits for `:core:onboarding`), local notifications, widget (see the audit).
+
+### 240.1 Editor (step 2, branch `feat/ios-parity-task-2`)
+The task editor gains what Android's has: a date picker dialog, time of day chips (none, 09:00, 12:00, 18:00), the repeat choices
+(none, daily, weekdays, weekly, monthly, yearly; a custom rule from the quick add is kept and described), the reminder
+(none, at the due time, 10 min, 1 hour, 1 day before; needs a time) and labels (add, remove). All autosave like the rest.
