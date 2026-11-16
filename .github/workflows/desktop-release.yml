@@ -32,12 +32,21 @@ on:
         required: false
         default: ""
         type: string
+      rebuild:
+        description: "Build again even if the Release already has this OS installer (default: skip, so a tag push plus a dispatch for the same tag do not build twice)."
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-release-${{ inputs.tag || github.ref }}
+  # The SAME key for the tag push (`github.ref_name` = the tag) and for a
+  # dispatch with `tag` set: they used to differ (`refs/tags/x` vs `x`), so the
+  # two paths ran side by side and built the same tag twice. Now the second one
+  # queues, and the «already on the Release» check below makes it a no-op.
+  group: desktop-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -86,24 +95,53 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
+      # Skip the whole build when this tag's Release already carries this OS's
+      # installer (built by the other path: tag push or dispatch). A failed leg
+      # has no asset, so a re-run or a new dispatch still retries it;
+      # `rebuild: true` forces it.
+      - name: Already on the Release?
+        id: have
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          REBUILD: ${{ inputs.rebuild }}
+          GLOB: ${{ matrix.glob }}
+        run: |
+          skip=false
+          ext="${GLOB#\*}"
+          case "$TAG" in
+            desktop-v*)
+              if [ "$REBUILD" != true ] &&
+                 gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -q -F "$ext"; then
+                skip=true
+                echo "Release $TAG already has a $ext: this build is skipped (rebuild: true forces it)." >> "$GITHUB_STEP_SUMMARY"
+              fi ;;
+          esac
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.have.outputs.skip != 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.have.outputs.skip != 'true'
         with:
           node-version: "22"
       - name: Rust toolchain
+        if: steps.have.outputs.skip != 'true'
         shell: bash
         run: |
           rustup toolchain install "$RUST_VERSION" --profile minimal --target "${{ matrix.target }}"
           rustup default "$RUST_VERSION"
       - name: Tauri CLI
+        if: steps.have.outputs.skip != 'true'
         shell: bash
         run: npm install --global @tauri-apps/cli@2.12.4
       - name: Build
+        if: steps.have.outputs.skip != 'true'
         shell: bash
         working-directory: apps/eri-desktop/src-tauri
         run: tauri build --target "${{ matrix.target }}" --bundles "${{ matrix.bundles }}" -- --locked
       - name: Upload to the Release
-        if: startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != ''
+        if: steps.have.outputs.skip != 'true' && (startsWith(github.ref, 'refs/tags/desktop-v') || inputs.tag != '')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

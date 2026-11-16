@@ -17,16 +17,27 @@
 # Make "Privacy guard" a REQUIRED check of `main` (Settings → Branches).
 name: Privacy
 
+# One trigger per case (2026-11-15): a pull request is scanned by its
+# `pull_request` run; `push` is only for what lands without one (main, tags).
+# Before, every branch push ALSO ran it, so each PR commit was scanned twice
+# (90 push + 48 PR runs of the same commits in one day, 92 of the push runs on
+# non-main branches).
 on:
   pull_request:
   push:
+    branches: [main]
+    tags: ["**"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: privacy-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A new push to a PR cancels the superseded scan. On main and tags NOTHING is
+  # cancelled and every sha has its own group: the scan covers BEFORE..AFTER of
+  # that push, so a cancelled (or replaced-while-pending) run would leave that
+  # range unscanned.
+  group: privacy-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   privacy:

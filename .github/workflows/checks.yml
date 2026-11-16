@@ -52,15 +52,33 @@ on:
 # rieseguire tutto (fail-safe), cioè spreca minuti in silenzio.
 
 jobs:
+  # ── UN solo job per tutti i cancelli rapidi (dal 2026-11-15) ──────────────
+  # Prima erano cinque job da ~10 s (Secrets, Licences, Pinned versions, SPEC
+  # section numbers, What to check), ognuno con la propria attesa di uno slot
+  # sul runner (mediana 35 s, p90 ~5 min) e il proprio checkout. Ora sono
+  # step di un job solo, con UN checkout. Ogni step ha `if: !cancelled()`: un
+  # cancello rosso non nasconde gli altri, e ognuno riporta ancora il suo
+  # esito sotto il suo nome. L'id `piano` resta (gli output del workflow sono
+  # invariati). Il contratto verso l'esterno è l'esito dell'intero workflow
+  # (`needs.checks.result` in pr.yml e publish.yml → «Checks result»): i nomi
+  # dei job interni non li legge nessuno.
   piano:
-    name: What to check
+    name: Gates
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       esegui: ${{ steps.codice.outputs.cambiato == 'true' && steps.codice.outputs.promuovibile != 'true' }}
       eri_pi: ${{ steps.eripi.outputs.cambiato == 'true' && steps.eripi.outputs.promuovibile != 'true' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # fetch-depth: 0 non è opzionale per gitleaks. Con la profondità 1 di
+          # default vedrebbe solo lo stato finale dell'albero, e un segreto
+          # aggiunto in un commit e tolto in quello dopo — dentro la stessa PR —
+          # passerebbe. Su GitHub quel commit resta raggiungibile per sempre.
+          # Il piano (build-una-volta) funziona anche su un clone completo.
+          fetch-depth: 0
+
       # Pathspec di git (vedi lo script). Esclusione, non inclusione: ruff
       # guarda tutti i .py del repo, i18n-lint/ui-lint la dashboard e scripts/,
       # i test sei cartelle diverse — elencarle tutte sarebbe un elenco che
@@ -111,20 +129,10 @@ jobs:
             code-runner/code_runner/policy.py
             code-runner/code_runner/sandbox.py
 
-  secrets:
-    name: Secrets
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          # fetch-depth: 0 non è opzionale qui. Con la profondità 1 di default
-          # gitleaks vede solo lo stato finale dell'albero, e un segreto
-          # aggiunto in un commit e tolto in quello dopo — dentro la stessa PR —
-          # passerebbe. Su GitHub quel commit resta raggiungibile per sempre.
-          fetch-depth: 0
-
+      # ── Segreti ───────────────────────────────────────────────────────────
       - name: gitleaks
+        id: gitleaks
+        if: ${{ !cancelled() }}
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -150,7 +158,7 @@ jobs:
           #     git /repo --redact --exit-code 1
 
       - name: Spiega il fallimento
-        if: failure()
+        if: ${{ !cancelled() && steps.gitleaks.outcome == 'failure' }}
         run: |
           {
             echo "## Il controllo dei segreti non è passato"
@@ -182,51 +190,41 @@ jobs:
             echo "   (file E valore) nell'allowlist di \`.gitleaks.toml\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  licences:
-    name: Licences
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # ── Licenze ───────────────────────────────────────────────────────────
       # Every declared dependency (requirements, go.mod, Gradle catalog, npm in
       # Dockerfiles) must be listed in THIRD_PARTY_NOTICES.md, and a new
       # copyleft / non-commercial Python licence fails until it is decided
       # (ACCEPTED in the script). Standard library only; PyPI down = warning.
       - name: licence-check
+        if: ${{ !cancelled() }}
         run: python3 .github/scripts/licence-check.py
 
-  # Versions that can float (base images without digest, pip/npm installs
-  # without an exact version, actions by tag, `:latest`…): the 2026-10-14
-  # agentmemory outage was an unpinned `npm install -g` picked up by a
-  # rebuild. Also checks that every requirements.lock still satisfies its
-  # requirements.txt. Standard library, seconds: runs on every PR, like the
-  # licences. Exceptions: .github/pin-allowlist.txt. Guide: docs/dev/pinning.md.
-  pins:
-    name: Pinned versions
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # ── Versioni fissate ──────────────────────────────────────────────────
+      # Versions that can float (base images without digest, pip/npm installs
+      # without an exact version, actions by tag, `:latest`…): the 2026-10-14
+      # agentmemory outage was an unpinned `npm install -g` picked up by a
+      # rebuild. Also checks that every requirements.lock still satisfies its
+      # requirements.txt. Standard library, seconds: runs on every PR, like the
+      # licences. Exceptions: .github/pin-allowlist.txt. Guide: docs/dev/pinning.md.
       - name: pin-check
+        if: ${{ !cancelled() }}
         run: python3 .github/scripts/pin-check.py --list
 
-  # docs/brain-assist/SPEC.md is referenced as «§NN» from code and docs: a
-  # number used twice (two «## 10.» once happened) makes those references
-  # ambiguous. Fails on duplicates only; a stale section index is a warning
-  # (parallel PRs append sections at the end). Standard library, seconds.
-  spec:
-    name: SPEC section numbers
-    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # ── Numeri di sezione della SPEC ──────────────────────────────────────
+      # docs/brain-assist/SPEC.md is referenced as «§NN» from code and docs: a
+      # number used twice (two «## 10.» once happened) makes those references
+      # ambiguous. Fails on duplicates only; a stale section index is a warning
+      # (parallel PRs append sections at the end). Standard library, seconds.
       - name: spec-sections
+        if: ${{ !cancelled() }}
         run: python3 scripts/spec-sections.py
 
   lint:
     name: Lint
     needs: piano
-    if: needs.piano.outputs.esegui == 'true'
+    # !cancelled(): a red gate must not hide a lint failure (they used to run
+    # in parallel); `piano` decides only whether lint is needed at all.
+    if: ${{ !cancelled() && needs.piano.outputs.esegui == 'true' }}
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:

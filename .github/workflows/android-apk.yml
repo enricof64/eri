@@ -1,42 +1,46 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# App Android "ERI Brain" (apps/brain-android/androidApp) on MAIN → test, lint, APK.
+# The Android apps (apps/brain-android) on MAIN → test, lint, APKs. ONE workflow
+# and ONE job for every app a merge touches (since 2026-11-15).
 #
 # The steps live in _android-app.yml (shared by all the apps): read the header
 # there for versioning, signing and «build once, reuse on merge».
 #
-# This file stays named android-apk.yml and keeps the artifact
-# `brain-android-debug` with the file `second-brain-<ver>-debug.apk`:
-# the server's APK publish script and Obtainium depend on both.
+# This file keeps its name and the artifact `brain-android-debug` with the file
+# `second-brain-<ver>-debug.apk` (the server's APK publish script and Obtainium
+# depend on both); the other apps keep `eri-<app>-debug` / `eri-<app>-<ver>`.
+#
+# Before 2026-11-15 five workflows (this one, android-chat-apk.yml, -notes-, -tasks-,
+# -phone-) fired on the same merge, and each job held a runner while queueing
+# on the host build lock. Measured on one core-touching merge: 5 jobs, 1356 s
+# of runner time, 121-471 s per Gradle step. Now `apps: auto` picks the apps
+# the merge touches (same path rules as the PR, .github/android-apps.json) and
+# one Gradle run builds them. With exactly one app touched the PR's APK is
+# still promoted when it can be. The per-app files are workflow_dispatch only.
 #
 # Since 2026-10-20 pull requests do NOT run this file: pr.yml builds every app
-# the PR touches in one job, after the fast gates. Here: push on main (promote
-# the PR's APK or rebuild, then publish) and workflow_dispatch.
-#
-# Rebuilt when ERI Brain or anything it uses changes (core/, build-logic/,
-# gradle/, root Gradle files) — not for changes to the other apps only nor for
-# .md files. Same scope as its entry in .github/android-apps.json.
+# the PR touches in one job, after the fast gates.
 # ─────────────────────────────────────────────────────────────────────────────
-name: 📱 Android app (ERI Brain)
+name: 📱 Android apps (main)
 
 on:
-  # (GitHub limit: the filter looks at the first 300 files of the diff; for a
-  # huge merge that skips because of it: `gh workflow run android-apk.yml`.)
   push:
     branches: [main]
     paths:
       - 'apps/brain-android/**'
-      - '!apps/brain-android/app-chat/**'
-      - '!apps/brain-android/app-notes/**'
-      - '!apps/brain-android/app-tasks/**'
-      - '!apps/brain-android/app-phone/**'
       - '!apps/brain-android/**/*.md'
-      - '.github/workflows/android-apk.yml'
+      - '.github/workflows/android-*apk.yml'
       - '.github/workflows/_android-app.yml'
       - '.github/android-apps.json'
       - '.github/gradle/**'
       - '.github/actions/build-una-volta/**'
       - '.github/scripts/build-una-volta.sh'
   workflow_dispatch:
+    inputs:
+      apps:
+        description: "App keys of .github/android-apps.json separated by spaces, or `auto` (every app: a manual run has no diff)."
+        required: false
+        default: second-brain
+        type: string
 
 permissions:
   contents: read
@@ -44,16 +48,19 @@ permissions:
   actions: read
 
 # On main a run is never cancelled: an interrupted merge run would leave main
-# without the APK of that merge. Runs of the same ref queue instead.
+# without the APK of that merge. Runs of the same ref queue instead (GitHub
+# keeps one pending run per group: a third merge replaces a still-pending
+# second one, whose apps are then missed until they next change; the same
+# limit the per-app workflows had).
 concurrency:
-  group: brain-android-${{ github.ref }}
+  group: android-main-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  second-brain:
-    name: ERI Brain
+  android:
+    name: Android apps
     uses: ./.github/workflows/_android-app.yml
     secrets: inherit
     with:
-      # Module, tasks, artifact and path filter: .github/android-apps.json.
-      apps: second-brain
+      # push: the apps the merge touches. dispatch: the `apps` input.
+      apps: ${{ github.event_name == 'push' && 'auto' || inputs.apps }}

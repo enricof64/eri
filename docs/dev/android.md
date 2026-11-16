@@ -84,7 +84,7 @@ the ones for the app you touched.
 
 | App | Workflow | Tests | Lint |
 |---|---|---|---|
-| ERI Brain | `android-apk.yml` | `:core:{model,network,assist,onboarding}:testDebugUnitTest :androidApp:testDebugUnitTest` | `:androidApp:lintDebug :core:{onboarding,designsystem,model,network,assist}:lintDebug` |
+| ERI Brain | `android-apk.yml` (also main for all apps) | `:core:{model,network,assist,onboarding}:testDebugUnitTest :androidApp:testDebugUnitTest` | `:androidApp:lintDebug :core:{onboarding,designsystem,model,network,assist}:lintDebug` |
 | ERI Chat | `android-chat-apk.yml` | core model/network/assist/onboarding + `:app-chat:testDebugUnitTest` | `:app-chat:lintDebug` + core onboarding/designsystem/model/network/assist |
 | ERI Note | `android-notes-apk.yml` | core model/network/onboarding + `:app-notes:testDebugUnitTest` | `:app-notes:lintDebug` + core onboarding/designsystem/model/network/assist |
 | ERI Task | `android-tasks-apk.yml` | core model/network/onboarding + `:app-tasks:testDebugUnitTest` | `:app-tasks:lintDebug` + core onboarding/designsystem/model/network |
@@ -156,7 +156,11 @@ check where enabled), and an artifact named `<apk_prefix>-<versionName>-debug.ap
 
   A build on `main` without the secret **fails** on purpose. Never commit a
   keystore, and never rotate the published key.
-- **Build once.** A PR's APK is uploaded as `<artifact>-pr<N>`. On merge, if
+- **Build once.** A PR's APKs are kept on the runners' shared drop folder
+  (`.pr/<N>/<app>/`; not as a GitHub artifact: one APK is ~170 MB, a core
+  change builds five, and the free plan's 500 MB artifact quota made every
+  upload fail, so nothing was ever promoted before 2026-11-15; hosted runners
+  still fall back to an artifact `<artifact>-pr<N>`). On merge, if
   the app files are identical to the PR head, that APK is promoted instead of
   rebuilt (`.github/scripts/build-una-volta.sh`). The promoted file's name
   carries the versionCode, and main checks it against the versionCode its own
@@ -165,6 +169,14 @@ check where enabled), and an artifact named `<apk_prefix>-<versionName>-debug.ap
   checkout undercounted `git rev-list --count HEAD` as 1 instead of 222
   (shallow-clone state left over on a reused self-hosted runner workspace),
   so its APK carried versionCode 1001 instead of the 1222 main expected.
+  Promotion also needs `count(main^1) < count(head) <= count(main)` so
+  versionCodes never go down: after a squash that holds only for a PR that is
+  up to date with main and has one commit (2 of 4 sampled PRs). With several
+  apps touched by one merge a single Gradle run builds them all, no promotion.
+- **On main** one workflow, `android-apk.yml` (`apps: auto`), builds the apps
+  a merge touches in ONE job. The per-app workflows `android-{chat,notes,tasks,
+  phone}-apk.yml` are manual (`workflow_dispatch`) only. They used to fire five
+  at a time, each holding a runner while queueing on the host build lock.
 - **Distribution.** The debug APKs are fetched from the CI artifacts or the
   runner's drop folder, and installed with Obtainium, which matches the
   `<apk_prefix>-([0-9.]+)` file name.

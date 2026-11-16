@@ -12,9 +12,13 @@
 #     builds that app; core/, build-logic/, gradle/ and root Gradle files
 #     build them all; docs, .md files, mem0-dashboard… build none). It runs
 #     AFTER the fast gates (`needs: checks`), so a red secret scan skips it.
-#   - android-apk.yml, android-chat-apk.yml, android-notes-apk.yml,
-#     android-tasks-apk.yml, `apps: <one app>`: push on main (publication,
-#     promotion of the PR's APK) and workflow_dispatch.
+#   - android-apk.yml, `apps: auto`: push on main (publication, promotion of
+#     the PR's APK) — ONE job and ONE Gradle run for every app the merge
+#     touches, like the PR (since 2026-11-15; before, five per-app workflows
+#     each held a runner while queueing on the host lock). It also takes
+#     workflow_dispatch (`apps`: one or more app keys, or `auto`).
+#   - android-chat-apk.yml, android-notes-apk.yml, android-tasks-apk.yml,
+#     android-phone-apk.yml, `apps: <one app>`: workflow_dispatch only.
 # The core modules shared by several apps are compiled and tested ONCE per
 # run, not once per app as with the old four parallel jobs.
 #
@@ -58,12 +62,22 @@
 # would not upgrade the installed ones.
 #
 # ── «BUILD ONCE, ON THE PR» (since 2026-10-06) ──────────────────────────────
-#   - PR: build the PR HEAD, one artifact per app `<artifact>-pr<N>` (7 days),
-#     in the pr.yml run.
-#   - push on main (one app per caller): if the merged PR head has THE SAME
-#     app files as main, its pr.yml run succeeded, the artifact is still there
-#     and its versionCode does not make the sequence go down, DOWNLOAD that APK
-#     and republish it as `<artifact>` (no SDK, no Gradle). Otherwise build.
+#   - PR: build the PR HEAD and keep each app's APK for the merge. Where it is
+#     kept: the runners' shared drop folder, `/apk-drop/.pr/<N>/<app>/`
+#     (since 2026-11-15). The old home, a GitHub artifact `<artifact>-pr<N>`,
+#     could not work: one APK is ~170 MB, a PR that touches core/ builds five,
+#     and the free plan holds 500 MB in total — every upload failed with
+#     «Artifact storage quota has been hit» (hidden by `continue-on-error`) and
+#     the merge always found «no artifact» and rebuilt. The artifact is still
+#     uploaded where there is no drop folder (hosted runners).
+#   - push on main, ONE app touched: if the merged PR head has THE SAME app
+#     files as main, its pr.yml run succeeded, its APK is still there and its
+#     versionCode does not make the sequence go down, take that APK and
+#     republish it as `<artifact>` (no SDK, no Gradle). Otherwise build.
+#     Several apps touched: one Gradle run builds them all (no promotion).
+#     The versionCode rule means a PR is promotable only when it is up to date
+#     with main and, squashed, still counts as main's next commit — in practice
+#     a single-commit PR merged while main has not moved (2 of 4 sampled PRs).
 #     The downloaded APK's FILE NAME is checked against the versionCode this
 #     job's own checkout computes («♻️ Verifica l'APK promosso»): a mismatch
 #     (e.g. the PR run's checkout undercounted `git rev-list --count HEAD`,
@@ -184,7 +198,10 @@ jobs:
         uses: ./.github/actions/build-una-volta
         with:
           workflow: pr.yml
-          artefatto: ${{ steps.piano.outputs.artifact }}-pr{pr}
+          # No `artefatto:` check: the APK lives on the runners' drop folder, not
+          # (only) as an artifact. Whether it is really there is decided by the
+          # two «Prendi/Scarica» steps and «Verifica l'APK promosso», which fall
+          # back to a normal build.
           percorsi: ${{ steps.piano.outputs.percorsi }}
 
       # versionCode must ALWAYS go up across the APKs published from main. An
@@ -237,13 +254,34 @@ jobs:
           echo "versionCode=$codice versionName=1.0.$codice promuovi=$promuovi"
 
       # ── Promotion: main's APK is the one already built on the PR ──────────
+      # (First the runners' shared drop folder, then the GitHub artifact.)
       # Tried BEFORE the build steps, which have an `|| steps.verifica.outputs.ok
       # == 'false'` escape hatch: a promotion that turns out to be wrong does
       # NOT fail main, it builds instead (fail-safe, same contract as
       # build-una-volta.sh). `continue-on-error` on the download: a transient
       # download failure must reach the same fallback, not fail the job here.
+      - name: ♻️ Prendi l'APK della PR dal disco dell'host
+        id: dalpr
+        if: steps.versione.outputs.promuovi == 'true' && runner.environment == 'self-hosted'
+        env:
+          PR: ${{ steps.promo.outputs.pr_numero }}
+          APP: ${{ steps.piano.outputs.apps }}
+          TESTA: ${{ steps.promo.outputs.pr_head_sha }}
+        run: |
+          src="/apk-drop/.pr/$PR/$APP"
+          # the folder is only good if it was built from the merged PR head
+          if [ -d "$src" ] && [ "$(cat "$src/.head" 2>/dev/null)" = "$TESTA" ] && ls "$src"/*.apk >/dev/null 2>&1; then
+            mkdir -p "$APK_DIR/$APP"
+            cp "$src"/*.apk "$APK_DIR/$APP/"
+            rm -rf "${src:?}"; rmdir "/apk-drop/.pr/$PR" 2>/dev/null || true
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "- no APK of PR #$PR (for the merged head) on the host drop folder: trying the GitHub artifact" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: ♻️ Scarica l'APK costruito sulla PR
-        if: steps.versione.outputs.promuovi == 'true'
+        if: steps.versione.outputs.promuovi == 'true' && steps.dalpr.outputs.found != 'true'
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -437,64 +475,96 @@ jobs:
             echo "⚠️ Compiled and unit-tested. **Run** on a phone only if the release notes say so."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The PR's APKs go to the runners' shared drop folder, where the merge
+      # takes them from (see «BUILD ONCE» above): no GitHub storage quota
+      # involved. One directory per PR and app; a new push of the PR replaces
+      # it, and directories older than 1 day are pruned here (an older APK would fall back
+      # to a normal build anyway). Only when ONE app is built: main promotes only
+      # a single-app merge, a core change would park ~850 MB for nothing.
+      - name: Keep the PR's APKs on the runner host
+        id: prdrop
+        if: github.event_name == 'pull_request' && runner.environment == 'self-hosted' && steps.versione.outputs.costruisci == 'true' && steps.piano.outputs.n == '1'
+        env:
+          APPS: ${{ steps.piano.outputs.apps }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ env.SHA_SORGENTE }}
+        run: |
+          [ -d /apk-drop ] || { echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          ok=true
+          for a in $APPS; do
+            d="/apk-drop/.pr/$PR/$a"
+            rm -rf "${d:?}"; mkdir -p "$d"
+            for f in "$APK_DIR/$a"/*.apk; do
+              [ -f "$f" ] || continue
+              cp "$f" "$d/.$(basename "$f").part" && mv "$d/.$(basename "$f").part" "$d/$(basename "$f")" || ok=false
+            done
+            ls "$d"/*.apk >/dev/null 2>&1 || ok=false
+            # which head this APK was built from: main only takes it for the merged head
+            printf '%s\n' "$HEAD_SHA" > "$d/.head"
+          done
+          find /apk-drop/.pr -mindepth 1 -maxdepth 1 -mtime +1 -exec rm -rf {} + 2>/dev/null || true
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "- PR APKs kept on the host drop folder (.pr/$PR): $ok" >> "$GITHUB_STEP_SUMMARY"
+
       # One upload per app (an artifact name cannot be computed in a loop).
-      # On PRs the APK is kept 7 days and named `<artifact>-pr<N>`: it is what
-      # the merge will reuse instead of rebuilding. On main/dispatch it is
+      # On PRs, only where the host drop folder did not take the APK (hosted
+      # runners): kept 1 day (the quota is 500 MB, an APK ~170 MB) and named
+      # `<artifact>-pr<N>`: it is what the merge will reuse instead of rebuilding. On main/dispatch it is
       # `<artifact>` (3 days), what the server's APK publish script downloads
       # when the host drop folder below is missing.
       - name: Upload APK — ERI Brain
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' second-brain ')
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' second-brain ') && steps.prdrop.outputs.ok != 'true'
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: brain-android-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
           path: ${{ runner.temp }}/apk/second-brain/*.apk
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
           overwrite: true
 
       - name: Upload APK — ERI Chat
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-chat ')
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-chat ') && steps.prdrop.outputs.ok != 'true'
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eri-chat-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
           path: ${{ runner.temp }}/apk/eri-chat/*.apk
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
           overwrite: true
 
       - name: Upload APK — ERI Note
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-note ')
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-note ') && steps.prdrop.outputs.ok != 'true'
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eri-note-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
           path: ${{ runner.temp }}/apk/eri-note/*.apk
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
           overwrite: true
 
       - name: Upload APK — ERI Task
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-task ')
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-task ') && steps.prdrop.outputs.ok != 'true'
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eri-task-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
           path: ${{ runner.temp }}/apk/eri-task/*.apk
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
           overwrite: true
 
       - name: Upload APK — ERI Telefono
-        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-phone ')
+        if: contains(format(' {0} ', steps.piano.outputs.apps), ' eri-phone ') && steps.prdrop.outputs.ok != 'true'
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: eri-phone-debug${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
           path: ${{ runner.temp }}/apk/eri-phone/*.apk
           if-no-files-found: error
-          retention-days: ${{ github.event_name == 'pull_request' && 7 || 3 }}
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 3 }}
           overwrite: true
 
       # Self-hosted runners may mount a drop folder (/apk-drop) shared with the

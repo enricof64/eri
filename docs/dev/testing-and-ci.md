@@ -68,11 +68,12 @@ The workflows are in `.github/workflows/`:
 | Workflow | When | What |
 |---|---|---|
 | `pr.yml` | every PR to `main` | the fast gates (`checks.yml`) first; then, only if they are green, `tests.yml`, `images.yml` and the touched Android apps (`_android-app.yml`); then **"Checks result"**, the single required status check (a job skipped because a gate failed counts as red). A new push cancels the previous run. |
-| `checks.yml` | called by pr/publish | the fast gates: `piano` decides whether code checks are needed; `secrets` (gitleaks, full history), `licences` and `pins` always run; `lint` (ruff, i18n-lint, ui-lint, dashboard tests) when needed. |
+| `checks.yml` | called by pr/publish | the fast gates, ONE job (`piano`, shown as «Gates») with one checkout and these steps, each reporting even if an earlier one failed: the plan (does code need checking? already green on the PR?), gitleaks (full history), licences, pinned versions, SPEC section numbers; then `lint` (ruff, i18n-lint, ui-lint, dashboard tests) when needed. |
 | `tests.yml` | called by pr/publish, after `checks.yml` | `test` (Python 3.14), `test-eri-pi` and `test-go`, when needed |
 | `images.yml` | called by pr/publish | builds or promotes the Docker images of the touched services only |
+| `privacy.yml` | every PR; push to `main` and tags only | privacy-guard on the commits the push adds. One trigger per case: a branch push is NOT scanned separately from its PR. A new push to a PR cancels the superseded scan; on main and tags nothing is cancelled. |
 | `publish.yml` | push to `main`, tags `v*`, manual | re-runs the checks (skipped if the same tree was already green on the PR), publishes images |
-| `_android-app.yml` | PRs (from `pr.yml`, all touched apps in one job) and push to `main` (from `android-*-apk.yml`, one app each) | Android tests, lint, APK. Apps, tasks and path filters: `.github/android-apps.json` |
+| `_android-app.yml` | PRs (from `pr.yml`) and push to `main` (from `android-apk.yml`): all touched apps in one job. The other `android-*-apk.yml` are manual only | Android tests, lint, APK. Apps, tasks and path filters: `.github/android-apps.json` |
 
 ### Selective runs ("build once, on the PR")
 

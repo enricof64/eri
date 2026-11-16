@@ -323,7 +323,7 @@ optional integration, the person's own Vikunja; the app talks only to `/v1/tasks
 - Icon: the family launcher icon (ERI orb + check), generated from `design/icons/`
 - Settings via Gradle properties: `brain.tasks.applicationId` (`io.github.enricof64.eri.tasks`),
   `brain.tasks.appName` (`ERI Task`), `brain.chat.applicationId` / `brain.chat.appName`,
-  `brain.defaultServerUrl`, `brain.assistantName`. CI: `android-tasks-apk.yml`, artifact
+  `brain.defaultServerUrl`, `brain.assistantName`. CI: `android-apk.yml` (manuale: `android-tasks-apk.yml`), artifact
   `eri-task-debug`, file `eri-task-<ver>-debug.apk`, published under `<server>/app/eri-task/`
   (Obtainium regex `eri-task-([0-9.]+)`).
 - **Run** (2026-10-13): emulator Android 35 against a fake `/v1/tasks`: onboarding, Today
@@ -342,11 +342,11 @@ colonne adattive (340 dp).
 
 In CI: `.github/workflows/_android-app.yml` (app e task in
 `.github/android-apps.json`; sulle PR tutte le app toccate in un solo job, da
-`pr.yml`), chiamato su main da `android-apk.yml`
-(ERI Brain → artifact `brain-android-debug`, file
-`second-brain-<ver>-debug.apk`) e da `android-chat-apk.yml` (ERI Chat →
-`eri-chat-debug`, `eri-chat-<ver>-debug.apk`) e da `android-notes-apk.yml` (ERI Note →
-`eri-note-debug`, `eri-note-<ver>-debug.apk`). Test → lint → `assembleDebug`
+`pr.yml`), chiamato su main da `android-apk.yml` (tutte le app toccate dal merge in un
+solo job; ERI Brain → artifact `brain-android-debug`, file
+`second-brain-<ver>-debug.apk`; ERI Chat → `eri-chat-debug`, `eri-chat-<ver>-debug.apk`;
+ERI Note → `eri-note-debug`, `eri-note-<ver>-debug.apk`). I workflow per-app
+`android-{chat,notes,tasks,phone}-apk.yml` sono solo manuali. Test → lint → `assembleDebug`
 (ERI Chat ed ERI Note anche la release R8). Un cambio in `core/`, `build-logic/` o
 `gradle/` ricostruisce entrambe; un cambio in una app solo quella; i `.md`
 nessuna. Sul server, senza toccare `docker.img` (serializzato col lock):
