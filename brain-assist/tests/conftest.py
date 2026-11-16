@@ -323,6 +323,8 @@ def fake():
     brain.reset_cache()
     from assist import push as _push
     _push.reset_token_cache()
+    from assist import notes_backend as _nb
+    _nb.reset_cache()
     orchestrator.SESSIONS.clear()
     from assist.tools import home
     home.reset_cache()      # cache di 2 s degli stati HA (e delle stanze): mai fra un test e l'altro

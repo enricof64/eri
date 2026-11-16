@@ -1,7 +1,7 @@
 import contextvars
 import os, asyncio, logging, re, json, base64, io, tempfile, zipfile, tarfile, email, hashlib, mimetypes, glob, socket
 from email import policy as email_policy
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, unquote, quote
 import httpx
 import pages as page_map  # SPEC §156
@@ -2183,6 +2183,78 @@ async def ingest_siyuan():
     except Exception as e:
         log.error(f"SiYuan error: {e}")
 
+# ── ERI Note's own store (SPEC §243) ─────────────────────────────────────────
+# Notes of a person WITHOUT Nextcloud live in mem0-api (`/v1/internal/notes`);
+# the Nextcloud ones reach the RAG as ordinary files of the Notes folder
+# (`ingest_nextcloud`, source `nextcloud`), so each note is indexed once. This
+# pulls the internal ones as source `notes`, doc_id `notes:<owner>:<id>`, the way
+# SiYuan does: hash skip, stale deletion, Markdown mirror. The feed already
+# leaves out the trash, notes migrated away and folders called `nobrain` (the
+# internal store has no tags: the folder name is its equivalent of Nextcloud's
+# `nobrain` tag), so those drop out of the RAG at the next pass as stale.
+# A copy imported from Nextcloud is skipped only while the connector is linked AND
+# nobody has edited it here (`edited`): its Nextcloud file is already indexed; once
+# it is edited the Nextcloud file is stale and this one is the live text.
+NOTES_MIN_CHARS = 40
+
+async def ingest_notes():
+    """Un giro per ogni persona; chi non ha note interne non produce nulla."""
+    nc_linked = {u for u, cfg in connections("nextcloud")
+                 if is_configured(cfg.get("url"), cfg.get("user"), cfg.get("password"))}
+    failed = []
+    for owner in all_users():
+        try:
+            await _ingest_notes_one(owner, owner in nc_linked)
+        except Exception as e:
+            # one person's failure must not leave the others unindexed; the source
+            # is still reported failed at the end
+            log.error(f"Notes[{owner}] error: {e}")
+            failed.append(owner)
+    if failed:
+        raise RuntimeError("notes: ingest failed for " + ", ".join(failed))
+
+async def _ingest_notes_one(owner: str, nextcloud_linked: bool):
+    async with httpx.AsyncClient(timeout=60, headers=_REST_H) as c:
+        r = await c.get(f"{MEM0_API}/v1/internal/notes/feed", params={"user_id": owner})
+    if r.status_code == 404:
+        log.info("Notes: mem0-api senza l'archivio note, skip"); return
+    r.raise_for_status()                    # un feed illeggibile NON cancella nulla
+    feed = r.json().get("notes") or []
+    known = await rag_fetch_known("notes", only_user=owner)
+    live_ids: set = set()
+    n = 0
+    for note in feed:
+        # una nota importata da Nextcloud, con Nextcloud ancora collegato, e' gia'
+        # indicizzata dai suoi file: due copie darebbero doppioni nelle risposte
+        if (nextcloud_linked and str(note.get("source_ref") or "").startswith("nextcloud:")
+                and not note.get("edited")):
+            continue                        # unchanged since the import; an edited copy IS indexed
+        doc_id = f"notes:{owner}:{note['id']}"
+        title = (note.get("title") or "untitled").strip()
+        content = (note.get("content") or "").strip()
+        if len(content) < NOTES_MIN_CHARS:
+            continue
+        live_ids.add(doc_id)
+        h = _md5(f"{title}\0{content}")
+        if is_known_unchanged(known, doc_id, h, owner) and md_exists("notes", title, doc_id, owner):
+            continue
+        when = ""
+        if note.get("modified"):
+            when = datetime.fromtimestamp(int(note["modified"]), timezone.utc).strftime("%Y-%m-%d")
+        write_markdown(content, "notes", title, doc_id, h, user=owner)
+        ok = await rag_ingest(content, "notes", title, doc_id, file_type="markdown",
+                              content_hash=h, user=owner, doc_date=when)
+        if ok:
+            n += 1
+            log.info(f"Notes RAG: '{title}' → {owner} ({len(content)} chars)")
+            await enqueue_weekly_distill("notes", title, doc_id, h, owner, when)
+    stale = set(known) - live_ids
+    for doc_id in stale:
+        deleted = await rag_delete_known_owners(doc_id, "notes", known)
+        delete_markdown("notes", doc_id, user=owner)
+        log.info(f"Notes: deleted stale doc_id={doc_id} ({deleted} chunks)")
+    log.info(f"Notes[{owner}]: {n} nuovi/aggiornati, {len(stale)} eliminati")
+
 async def ingest_monica():
     """Un giro per ogni utente: in Monica ogni persona ha il proprio account e
     vede solo i propri contatti."""
@@ -4011,7 +4083,7 @@ async def run_all():
     jobs = [
         ("paperless", ingest_paperless), ("affine", ingest_affine),
         ("nextcloud", ingest_nextcloud), ("hinotes", ingest_hinotes),
-        ("siyuan", ingest_siyuan), ("monica", ingest_monica),
+        ("siyuan", ingest_siyuan), ("notes", ingest_notes), ("monica", ingest_monica),
         ("dawarich", ingest_dawarich), ("immich", ingest_immich),
         ("monica-photo-link", link_photos_to_monica), ("wearables", ingest_wearables),
         ("calendar", ingest_calendar), ("digest", ingest_daily_digest),

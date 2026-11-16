@@ -42,7 +42,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Uplo
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import docstores, http, llm, notes_push, trash, untrusted
+from . import docstores, http, llm, notes_backend, notes_internal, notes_push, trash, untrusted
 from .auth import Principal, require_principal
 from .docstores import NextcloudConf
 from .errors import ApiError, body
@@ -73,13 +73,16 @@ async def conf_for(p: Principal) -> tuple[Optional[NextcloudConf], Optional[str]
     return conf, None
 
 
-async def _require(p: Principal) -> NextcloudConf:
-    conf, why = await conf_for(p)
-    if conf is None:
-        raise ApiError(503, "notes.not_configured",
-                       "Nextcloud is not linked for this user" if why == "not_linked"
-                       else "notes are personal: this profile has no Nextcloud account of its own")
-    return conf
+async def _require(p: Principal) -> Optional[NextcloudConf]:
+    """The person's Nextcloud connector, or None when their notes are in ERI's own
+    store (`notes_backend`, SPEC §243: written on first use, never re-derived).
+    Raises 503 when they have no notes at all (a shared account) or the lookup failed."""
+    b = await notes_backend.resolve(p)
+    if b.kind == "nextcloud":
+        return b.conf
+    if b.kind == "internal":
+        return None
+    raise notes_backend.unavailable(b)
 
 
 # ── Nextcloud Notes client ──────────────────────────────────────────────────
@@ -179,9 +182,12 @@ async def _body(request: Request) -> Dict[str, Any]:
 
 @router.get("/status")
 async def status(p: Principal = Depends(require_principal)):
-    """Whether this profile has notes, without touching Nextcloud Notes."""
-    conf, why = await conf_for(p)
-    return {"configured": conf is not None, "reason": why, "user_id": p.user_id}
+    """Whether this profile has notes, and in which store (`backend`: nextcloud |
+    internal), without touching Nextcloud Notes. `migration_available`: on the
+    internal store with a Nextcloud connector now linked (SPEC §243)."""
+    b = await notes_backend.resolve(p)
+    return {"configured": b.kind is not None, "reason": b.reason, "user_id": p.user_id,
+            "backend": b.kind, "migration_available": b.migration_available}
 
 
 @router.get("")
@@ -195,6 +201,10 @@ async def list_notes(prune_before: Optional[int] = Query(None, ge=0, alias="prun
     `{notes, last_modified, etag}`; the same `ETag` and `X-Notes-LastModified`
     as response headers; 304 when nothing changed."""
     conf = await _require(p)
+    if conf is None:
+        keep = ",".join(f.strip() for f in (exclude or "").split(",")
+                        if f.strip() in FIELDS and f.strip() != "id")
+        return await notes_internal.list_notes(p.user_id, prune_before, category, keep, if_none_match)
     params: Dict[str, Any] = {}
     if prune_before:
         params["pruneBefore"] = prune_before
@@ -248,6 +258,8 @@ async def categories(p: Principal = Depends(require_principal)):
     """`{categories: [{name, count}]}` — the folders in use (Notes has no
     endpoint of its own: derived from the list without contents)."""
     conf = await _require(p)
+    if conf is None:
+        return await notes_internal.categories(p.user_id)
     r = await _nc(conf, "GET", "/notes", params={"exclude": "content,etag,title,readonly"})
     if r.status_code != 200:
         raise _provider_error(r)
@@ -385,6 +397,8 @@ async def list_trash(p: Principal = Depends(require_principal)):
     TRASH_RETENTION_DAYS are deleted for good on the way (Nextcloud's own
     expiry, `trashbin_retention_obligation`, does it for everyone else)."""
     conf = await _require(p)
+    if conf is None:
+        return await notes_internal.list_trash(p.user_id)
     items = await _trash(conf)
     if items is None:
         return {"available": False, "retention_days": trash.retention_days(), "items": []}
@@ -405,6 +419,8 @@ async def restore_note(item: str, p: Principal = Depends(require_principal)):
     """Back where it was (Nextcloud renames it if that name is taken now); the
     app sees it at its next pull."""
     conf = await _require(p)
+    if conf is None:
+        return await notes_internal.restore(p.user_id, item)
     n = await _trashed_note(conf, item)
     r = await _dav(conf, "MOVE", _trash_url(conf, "trash", n["id"]),
                    headers={"Destination": _trash_url(conf, "restore", n["id"]), "Overwrite": "F"})
@@ -416,6 +432,8 @@ async def restore_note(item: str, p: Principal = Depends(require_principal)):
 @router.delete("/trash/{item}")
 async def purge_note(item: str, p: Principal = Depends(require_principal)):
     conf = await _require(p)
+    if conf is None:
+        return await notes_internal.purge(p.user_id, item)
     n = await _trashed_note(conf, item)
     if not await _forever(conf, n["id"]):
         raise ApiError(502, "notes.provider_error", "Nextcloud did not delete it")
@@ -427,6 +445,8 @@ async def empty_trash(p: Principal = Depends(require_principal)):
     """«Svuota cestino» of the NOTES only: the rest of the account's trash bin
     (files deleted in Nextcloud) is never touched."""
     conf = await _require(p)
+    if conf is None:
+        return await notes_internal.empty_trash(p.user_id)
     n = 0
     for x in await _trash(conf) or []:
         if await _forever(conf, x["id"]):
@@ -437,7 +457,10 @@ async def empty_trash(p: Principal = Depends(require_principal)):
 @router.get("/{note_id}")
 async def get_note(note_id: str, p: Principal = Depends(require_principal)):
     conf = await _require(p)
-    r = await _nc(conf, "GET", f"/notes/{_note_id(note_id)}")
+    nid = _note_id(note_id)
+    if conf is None:
+        return await notes_internal.get_note(p.user_id, str(nid))
+    r = await _nc(conf, "GET", f"/notes/{nid}")
     if r.status_code == 404:
         raise ApiError(404, "notes.not_found", "note not found")
     if r.status_code != 200:
@@ -461,6 +484,11 @@ def _changed(p: Principal, request: Request) -> None:
 async def create_note(request: Request, p: Principal = Depends(require_principal)):
     conf = await _require(p)
     payload = _clean(await _body(request), create=True)
+    if conf is None:
+        res = await notes_internal.create_note(p.user_id, payload)
+        if res.status_code == 201:
+            _changed(p, request)
+        return res
     r = await _nc(conf, "POST", "/notes", json=payload)
     if r.status_code not in (200, 201):
         if r.status_code == 404:
@@ -485,6 +513,11 @@ async def update_note(note_id: str, request: Request, if_match: Optional[str] = 
     raw = await _body(request)
     payload = _clean(raw, create=False)
     etag = (if_match or "").strip() or str(raw.get("etag") or "").strip()
+    if conf is None:
+        res = await notes_internal.update_note(p.user_id, str(nid), payload, etag)
+        if res.status_code == 200:
+            _changed(p, request)
+        return res
     headers = {"If-Match": _quoted(etag)} if etag else {}
     r = await _nc(conf, "PUT", f"/notes/{nid}", json=payload, headers=headers)
     if r.status_code == 412:
@@ -518,7 +551,13 @@ async def update_note(note_id: str, request: Request, if_match: Optional[str] = 
 @router.delete("/{note_id}", status_code=204)
 async def delete_note(note_id: str, request: Request, p: Principal = Depends(require_principal)):
     conf = await _require(p)
-    r = await _nc(conf, "DELETE", f"/notes/{_note_id(note_id)}")
+    nid = _note_id(note_id)
+    if conf is None:
+        res = await notes_internal.delete_note(p.user_id, str(nid))
+        if res.status_code == 204:
+            _changed(p, request)
+        return res
+    r = await _nc(conf, "DELETE", f"/notes/{nid}")
     if r.status_code == 404:
         raise ApiError(404, "notes.not_found", "note not found")
     if r.status_code == 403:
@@ -695,6 +734,8 @@ async def add_image(note_id: str, file: UploadFile = File(...),
         raise ApiError(422, "notes.image_empty", "empty image")
     if len(raw) > IMAGE_MAX_BYTES:
         raise ApiError(413, "notes.image_too_large", "image over 10 MB")
+    if conf is None:
+        return await notes_internal.add_image(p.user_id, str(nid), raw, mime)
     folder = await _note_dir(conf, nid) + f"/.attachments.{nid}"
     try:
         await docstores.make_folders(conf, folder, folder.split("/"))
@@ -766,6 +807,8 @@ async def save_drawing(note_id: str, png: UploadFile = File(...), ink: UploadFil
     if len(vec) > INK_MAX_BYTES:
         raise ApiError(413, "notes.ink_too_large", "ink over 2 MB")
     _ink_doc(vec)
+    if conf is None:
+        return await notes_internal.save_drawing(p.user_id, str(nid), img, vec)
     rel_dir = f".attachments.{nid}"
     folder = await _note_dir(conf, nid) + "/" + rel_dir
     try:
@@ -794,6 +837,8 @@ async def get_drawing(note_id: str, path: str = Query(..., max_length=260),
     m = _DRAWING.match(path)
     if not m or int(m.group(1)) != nid:
         raise ApiError(404, "notes.not_found", "drawing not found")
+    if conf is None:
+        return await notes_internal.get_drawing(p.user_id, str(nid), f"drawing-{m.group(2)}.ink.json")
     folder = await _note_dir(conf, nid)
     try:
         r = await docstores._dav(conf, "GET", conf.dav(f"{folder}/.attachments.{nid}/drawing-{m.group(2)}.ink.json"))
@@ -820,6 +865,8 @@ async def get_image(note_id: str, path: str = Query(..., max_length=260),
     m = _ATTACH.match(path)
     if not m or int(m.group(1)) != nid or m.group(2) in (".", ".."):
         raise ApiError(404, "notes.not_found", "attachment not found")
+    if conf is None:
+        return await notes_internal.get_image(p.user_id, str(nid), m.group(2))
     folder = await _note_dir(conf, nid)
     try:
         r = await docstores._dav(conf, "GET", conf.dav(f"{folder}/{path}"))

@@ -225,7 +225,9 @@ INTERNAL_OK = {"service-all"}
 
 
 @pytest.mark.parametrize("caller", list(CALLERS))
-@pytest.mark.parametrize("path", ["/v1/internal/connections/paperless", "/v1/internal/settings/ingest"])
+@pytest.mark.parametrize("path", ["/v1/internal/connections/paperless", "/v1/internal/settings/ingest",
+                                  "/v1/internal/notes?user_id=alice", "/v1/internal/notes/choice?user_id=bob",
+                                  "/v1/internal/notes/feed?user_id=alice"])
 def test_internal_routes_service_only(client, caller, path):
     r = client.get(path, headers=CALLERS[caller])
     if caller in DENY_STATUS:

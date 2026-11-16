@@ -1,8 +1,10 @@
 """Notes (SPEC §24): `/v1/notes/*` proxies the user's Nextcloud Notes.
 
-Fictional users only: `alice` (own Nextcloud account), `bob` (no account),
-`team` (shared account reaching Nextcloud only through a fallback root).
-A fake Notes API (tests/fake_notes.py); no network.
+Fictional users only: `alice` (own Nextcloud account), `bob` (no account: ERI's
+own store, SPEC §243), `team` (shared account reaching Nextcloud only through a
+fallback root). A fake Notes API (tests/fake_notes.py); no network. What every
+backend must do alike is in test_notes_contract.py; this file keeps what only
+Nextcloud does (read-only notes, its HTTP errors, where its files land).
 """
 import re
 
@@ -11,8 +13,9 @@ import pytest
 
 from conftest import bearer
 from fake_notes import FakeNotes
+from notes_mem0 import Mem0Notes
 
-from assist import docstores
+from assist import docstores, notes_backend
 
 A, B, T = bearer("sbmcp_alice"), bearer("sbmcp_bob"), bearer("sbmcp_team")
 
@@ -29,33 +32,44 @@ def env(fake, monkeypatch):
     fake.add_token("sbmcp_team", "team", ["team"], name="app-team")
     monkeypatch.setenv("NEXTCLOUD_FALLBACK_ROOTS", "team=Shared Team")
     docstores.reset_cache()
+    notes_backend.reset_cache()
     fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
         200, json={"service": "nextcloud", "scope": "per_user", "users": {
             "alice": {"url": "http://nc", "user": "alice-nc", "password": "pw"}}})
     clock = {"t": 1_800_000_000}
     notes = FakeNotes(clock=lambda: clock["t"])
+    mem0 = Mem0Notes(clock=lambda: clock["t"])
     orig = fake.handler
 
     def handler(req):
         if req.url.host == "nc":
             return notes.httpx_handler(req)
+        if mem0.owns(req):
+            return mem0.handle(req)
         return orig(req)
     from assist import http
     http.reset(httpx.MockTransport(handler))
     yield notes, clock
     docstores.reset_cache()
+    notes_backend.reset_cache()
 
 
 def test_status_per_user_only(client, env):
     assert client.get("/v1/notes/status", headers=A).json() == {
-        "configured": True, "reason": None, "user_id": "alice"}
-    assert client.get("/v1/notes/status", headers=B).json()["reason"] == "not_linked"
+        "configured": True, "reason": None, "user_id": "alice", "backend": "nextcloud",
+        "migration_available": False}
+    # no Nextcloud of their own: ERI's own store (SPEC §243), not an error
+    assert client.get("/v1/notes/status", headers=B).json() == {
+        "configured": True, "reason": None, "user_id": "bob", "backend": "internal",
+        "migration_available": False}
     # a shared account only has a folder inside the primary user's account:
     # the Notes API cannot be confined to it, so no notes (never the primary's)
-    assert client.get("/v1/notes/status", headers=T).json()["reason"] == "shared_account"
-    for h in (B, T):
-        r = client.get("/v1/notes", headers=h)
-        assert r.status_code == 503 and r.json()["error"]["code"] == "notes.not_configured"
+    assert client.get("/v1/notes/status", headers=T).json() == {
+        "configured": False, "reason": "shared_account", "user_id": "team", "backend": None,
+        "migration_available": False}
+    r = client.get("/v1/notes", headers=T)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "notes.not_configured"
+    assert client.get("/v1/notes", headers=B).status_code == 200
 
 
 def test_requires_token(client, env):
@@ -306,10 +320,12 @@ def test_image_rules(client, env):
                 f".attachments.{other['id']}/x.png", f".attachments.{n['id']}/a/b.png"):
         g = client.get(f"/v1/notes/{n['id']}/attachment", params={"path": bad}, headers=A)
         assert g.status_code == 404, bad
-    # per user: Bob (no Nextcloud) cannot reach Alice's images
+    # per user: Bob (own store) cannot reach Alice's images, nor her note ids
     r = client.post(f"/v1/notes/{n['id']}/attachments", files={"file": ("p.png", PNG, "image/png")},
                     headers=A)
     g = client.get(f"/v1/notes/{n['id']}/attachment", params={"path": r.json()["path"]}, headers=B)
+    assert g.status_code == 404
+    g = client.get(f"/v1/notes/{n['id']}/attachment", params={"path": r.json()["path"]}, headers=T)
     assert g.status_code == 503
 
 
@@ -364,5 +380,6 @@ def test_drawing_rules(client, env):
                 f".attachments.{n['id']}/x.png", d["ink_path"], f".attachments.{n['id']}/drawing-0123456789abcdef.png"):
         assert client.get(f"/v1/notes/{n['id']}/drawing", params={"path": bad}, headers=A).status_code == 404, bad
     # per user
-    assert client.get(f"/v1/notes/{n['id']}/drawing", params={"path": d["path"]}, headers=B).status_code == 503
-    assert _draw(client, n["id"], headers=B).status_code == 503
+    assert client.get(f"/v1/notes/{n['id']}/drawing", params={"path": d["path"]}, headers=B).status_code == 404
+    assert _draw(client, n["id"], headers=B).status_code == 404
+    assert _draw(client, n["id"], headers=T).status_code == 503

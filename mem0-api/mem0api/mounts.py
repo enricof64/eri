@@ -143,6 +143,26 @@ router.include_router(_move_api.make_router(
     require_service=require_service, refresh=lambda: _refresh_registry(),
     ticket_count=lambda pid: _ticket_store.ticket_count(pid)))
 
+# ERI Note's own store (SPEC §243): notes for a person without Nextcloud, reached
+# by brain-assist on /v1/internal/notes (service credential only).
+import notes_store as _notes_api  # noqa: E402
+_note_service = _notes_api.NoteService(_notes_api.PgNoteStore(get_pg_conn))
+
+
+def _is_personal(user_id: str) -> bool:
+    """Notes are personal: a registry human, never a shared group or an agent."""
+    u = (registry().get("users") or {}).get(user_id) or {}
+    return bool(u) and u.get("kind") == "human" and bool(u.get("active", True))
+
+
+router.include_router(_notes_api.make_router(
+    get_service=lambda: _note_service, require_service=require_service, is_personal=_is_personal))
+
+try:
+    _notes_api.ensure_notes_tables(get_pg_conn)
+except Exception as _e:
+    print(f"notes schema init failed (will be retried at next start): {type(_e).__name__}")
+
 try:
     _spaces_api.ensure_spaces_tables(get_pg_conn)
 except Exception as _e:

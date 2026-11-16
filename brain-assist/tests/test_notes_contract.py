@@ -24,10 +24,12 @@ import pytest
 
 from conftest import bearer
 from fake_notes import FakeNotes
+from notes_mem0 import Mem0Notes
 
 from assist import docstores, notes as notes_mod
+from assist import notes_backend
 
-BACKENDS = ("nextcloud",)
+BACKENDS = ("nextcloud", "internal")
 
 A = bearer("sbmcp_alice")
 NOTE_FIELDS = {"id", "etag", "readonly", "title", "category", "content", "favorite", "modified"}
@@ -94,21 +96,30 @@ def h(request, fake, client, monkeypatch):
     fake.add_token("sbmcp_team", "team", ["team"], name="app-team")
     monkeypatch.setenv("NEXTCLOUD_FALLBACK_ROOTS", "team=Shared Team")
     docstores.reset_cache()
+    notes_backend.reset_cache()
+    mem0 = Mem0Notes(clock=lambda: clock["t"])
+    orig = fake.handler
+    from assist import http
     if request.param == "nextcloud":
         fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
             200, json={"service": "nextcloud", "scope": "per_user", "users": {
                 "alice": {"url": "http://nc", "user": "alice-nc", "password": "pw"}}})
         nc = FakeNotes(clock=lambda: clock["t"])
-        orig = fake.handler
-        from assist import http
-        http.reset(httpx.MockTransport(lambda req: nc.httpx_handler(req) if req.url.host == "nc"
-                                       else orig(req)))
+        http.reset(httpx.MockTransport(
+            lambda req: nc.httpx_handler(req) if req.url.host == "nc"
+            else mem0.handle(req) if mem0.owns(req) else orig(req)))
+    elif request.param == "internal":
+        fake.routes["GET mem0/v1/internal/connections/nextcloud"] = lambda r: httpx.Response(
+            200, json={"service": "nextcloud", "scope": "per_user", "users": {}})
+        http.reset(httpx.MockTransport(lambda req: mem0.handle(req) if mem0.owns(req) else orig(req)))
     else:  # pragma: no cover - a backend added to BACKENDS needs its setup here
         raise AssertionError(request.param)
     harness = Harness(request.param, client, clock)
     harness.pushed = pushed
+    harness.mem0 = mem0
     yield harness
     docstores.reset_cache()
+    notes_backend.reset_cache()
 
 
 # ── status, auth ────────────────────────────────────────────────────────────
@@ -116,6 +127,7 @@ def h(request, fake, client, monkeypatch):
 def test_status_and_token(h):
     d = h.client.get("/v1/notes/status", headers=A).json()
     assert d["configured"] is True and d["reason"] is None and d["user_id"] == "alice"
+    assert d["backend"] == h.name and d["migration_available"] is False
     for path in ("/v1/notes", "/v1/notes/status", "/v1/notes/categories", "/v1/notes/trash", "/v1/notes/1"):
         assert h.client.get(path).status_code == 401, path
 
@@ -279,6 +291,7 @@ def test_list_304_and_every_change_defeats_it(h):
 def test_incremental_list_with_prune_before(h):
     a = h.create("A\none", modified=h.now() - 100)
     b = h.create("B\ntwo", category="Work", modified=h.now() - 50)
+    h.advance(1)                      # the first pull comes a moment after the writes
     first = h.client.get("/v1/notes", headers=A).json()
     h.advance(60)
     h.edit_elsewhere(a["id"], content="A\nchanged")

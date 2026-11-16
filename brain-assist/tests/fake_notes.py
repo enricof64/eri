@@ -144,6 +144,19 @@ class FakeNotes:
         if not path.startswith(prefix):
             return 404, b""
         rel = unquote(path[len(prefix):]).strip("/")
+        if method == "PROPFIND":
+            if rel not in self.dirs:
+                return 404, b""
+            base = f"/remote.php/dav/files/{self.user}/"
+            from urllib.parse import quote as _q
+            parts = [f"<d:response><d:href>{base}{_q(rel)}/</d:href><d:propstat><d:prop><d:resourcetype>"
+                     "<d:collection/></d:resourcetype></d:prop></d:propstat></d:response>"]
+            for f in sorted(self.files):
+                if f.rsplit("/", 1)[0] == rel:
+                    parts.append(f"<d:response><d:href>{base}{_q(f)}</d:href><d:propstat><d:prop>"
+                                 "<d:resourcetype/></d:prop></d:propstat></d:response>")
+            return 207, ('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">' + "".join(parts)
+                         + "</d:multistatus>").encode()
         if method == "MKCOL":
             if rel in self.dirs:
                 return 405, b""

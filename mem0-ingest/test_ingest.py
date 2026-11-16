@@ -678,7 +678,7 @@ class TestRunAllBookkeeping(_IngestCase):
     `last_error` vuoto."""
 
     SOURCES = ["ingest_paperless", "ingest_affine", "ingest_nextcloud",
-               "ingest_hinotes", "ingest_siyuan", "ingest_monica",
+               "ingest_hinotes", "ingest_siyuan", "ingest_notes", "ingest_monica",
                "ingest_dawarich", "ingest_immich", "link_photos_to_monica",
                "ingest_wearables", "ingest_calendar", "ingest_daily_digest"]
 

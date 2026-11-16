@@ -260,9 +260,15 @@ def nc(fake, monkeypatch):
             "alice": {"url": "http://nc", "user": "alice-nc", "password": "pw"}}})
     clock = {"t": int(time.time())}
     notes = FakeNotes(clock=lambda: clock["t"])
+    from notes_mem0 import Mem0Notes
+    from assist import notes_backend
+    notes_backend.reset_cache()
+    mem0 = Mem0Notes(clock=lambda: clock["t"])
     orig = fake.handler
 
     def handler(req):
+        if mem0.owns(req):
+            return mem0.handle(req)
         return notes.httpx_handler(req) if req.url.host == "nc" else orig(req)
     from assist import http
     http.reset(httpx.MockTransport(handler))
@@ -310,9 +316,9 @@ def test_notes_trash_expires_and_is_per_person(client, nc):
     assert client.delete(f"/v1/notes/{m['id']}", headers=A).status_code == 204
     t = client.get("/v1/notes/trash", headers=A).json()
     assert [x["title"] for x in t["items"]] == ["Nuova"] and old_item not in notes.trash
-    # no Nextcloud of one's own: nothing to see (never someone else's trash)
+    # no Nextcloud of one's own: ERI's own store, its own (empty) trash, never someone else's
     r = client.get("/v1/notes/trash", headers=B)
-    assert r.status_code == 503 and r.json()["error"]["code"] == "notes.not_configured"
+    assert r.status_code == 200 and r.json()["items"] == []
     # a Nextcloud without the trash bin app: said plainly
     notes.trashbin = False
     assert client.get("/v1/notes/trash", headers=A).json() == {"available": False, "retention_days": 30,

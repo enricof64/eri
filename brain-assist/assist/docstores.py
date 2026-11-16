@@ -34,10 +34,14 @@ log = logging.getLogger("brain-assist.docstores")
 UPLOAD_TIMEOUT_S = 120.0
 _CONN: Dict[str, Tuple[float, Any]] = {}
 CONN_TTL = 600.0
+# the strict lookup (notes: where a person's notes live): successes only, briefly
+_STRICT: Dict[str, Tuple[float, Dict[str, Any], float]] = {}   # (fresh until, answer, answered at)
+STRICT_TTL = 30.0
 
 
 def reset_cache() -> None:
     _CONN.clear()
+    _STRICT.clear()
 
 
 async def _connection(service: str) -> Dict[str, Any]:
@@ -239,8 +243,37 @@ def _fallback_root(user_id: str) -> Optional[str]:
     return None
 
 
+async def connection_strict(service: str) -> Dict[str, Any]:
+    """The connector registry, or an ApiError when it cannot be read.
+
+    `_connection` turns a failure into "nobody has linked anything" and caches
+    that for a while: fine for a feature that is merely absent, wrong for a
+    decision that picks where a person's notes live (a lookup that failed must
+    never read as «not linked»)."""
+    hit = _STRICT.get(service)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    try:
+        d = await brain._req("GET", brain._m(f"/v1/internal/connections/{service}"), timeout=10)
+    except ApiError as e:
+        if hit and time.time() - hit[2] < CONN_TTL:
+            return hit[1]          # a past SUCCESS stands in while mem0-api restarts, as the plain lookup always did
+        raise ApiError(503, "notes.unavailable", f"the connector registry is unreachable ({e.code})")
+    d = d if isinstance(d, dict) else {}
+    _STRICT[service] = (time.time() + STRICT_TTL, d, time.time())   # a failure is never cached as an answer
+    return d
+
+
 async def nextcloud_conf(user_id: str) -> Optional[NextcloudConf]:
-    d = await _connection("nextcloud")
+    return await _nextcloud_conf_in(await _connection("nextcloud"), user_id)
+
+
+async def nextcloud_conf_strict(user_id: str) -> Optional[NextcloudConf]:
+    """Like `nextcloud_conf`, but an unreadable registry raises instead of reading as «none»."""
+    return await _nextcloud_conf_in(await connection_strict("nextcloud"), user_id)
+
+
+async def _nextcloud_conf_in(d: Dict[str, Any], user_id: str) -> Optional[NextcloudConf]:
     users = d.get("users") or {}
 
     def mk(c: dict, root: str = "") -> Optional[NextcloudConf]:
