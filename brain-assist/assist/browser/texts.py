@@ -55,6 +55,30 @@ TEXTS = {
                      "fr": "Autoriser pour cette session"},
     "done": {"it": "Fatto: {label}", "en": "Done: {label}", "fr": "Fait : {label}"},
     "failed": {"it": "Non riuscito: {label}", "en": "Failed: {label}", "fr": "Échec : {label}"},
+    # credential hand-off (SPEC §232): fixed strings, never an item, a user name or a value
+    "cred_title": {"it": "{agent} chiede di sbloccare un accesso", "en": "{agent} asks to unlock a login",
+                   "fr": "{agent} demande de déverrouiller une connexion"},
+    "cred_body": {"it": "Sito: {origin}\nApri la richiesta sul telefono e sblocca con la tua impronta o il PIN: "
+                        "la scelta dell'accesso e la password restano sul telefono. Scade fra {mins} min; "
+                        "se non l'hai chiesto tu, nega.",
+                  "en": "Site: {origin}\nOpen the request on your phone and unlock with your fingerprint or PIN: "
+                        "the choice of login and the password stay on the phone. Expires in {mins} min; "
+                        "if you did not ask for it, deny.",
+                  "fr": "Site : {origin}\nOuvrez la demande sur le téléphone et déverrouillez : le choix de la "
+                        "connexion et le mot de passe restent sur le téléphone. Expire dans {mins} min ; "
+                        "si ce n'est pas vous, refusez."},
+    "cred_label": {"it": "usare un accesso su {origin}", "en": "use a login on {origin}",
+                   "fr": "utiliser une connexion sur {origin}"},
+    "cred_logged_in": {"it": "Accesso riuscito su {origin}", "en": "Signed in on {origin}",
+                       "fr": "Connecté sur {origin}"},
+    "cred_needs_2fa": {"it": "Il sito chiede un altro passaggio ({origin})",
+                       "en": "The site asks for a further step ({origin})",
+                       "fr": "Le site demande une étape de plus ({origin})"},
+    "cred_failed": {"it": "Accesso non riuscito su {origin}", "en": "Could not sign in on {origin}",
+                    "fr": "Connexion impossible sur {origin}"},
+    "cred_blocked_origin": {"it": "Bloccato: la pagina non è il sito atteso ({origin})",
+                            "en": "Blocked: the page is not the expected site ({origin})",
+                            "fr": "Bloqué : la page n'est pas le site attendu ({origin})"},
     "gone": {"it": "la sessione del browser è stata chiusa: non è stato eseguito nulla",
              "en": "the browser session was closed: nothing was done",
              "fr": "la session du navigateur a été fermée : rien n'a été fait"},

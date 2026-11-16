@@ -35,7 +35,8 @@ log = logging.getLogger("brain-assist.egress")
 # page is private data), an unattended run never gets them.
 BROWSER_TOOLS = frozenset({"browser_open", "browser_read", "browser_look", "browser_click", "browser_type",
                            "browser_select", "browser_scroll", "browser_wait", "browser_back",
-                           "browser_download", "browser_login", "browser_close", "browser_point"})
+                           "browser_download", "browser_login", "browser_close", "browser_point",
+                           "credentials_for_page"})   # SPEC §232: never in an unattended run
 EGRESS_TOOLS = frozenset({"read_url"}) | BROWSER_TOOLS
 
 # Tools that never read private data: a run made ONLY of these may keep

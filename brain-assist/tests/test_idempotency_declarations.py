@@ -56,6 +56,7 @@ NONE = {
     "browser_type": "same",
     "browser_select": "same",
     "browser_login": "the person logs in themselves in the live view",
+    "credentials_for_page": "a phone approval per call, single-use request (SPEC §232)",
     "browser_point": "a visual click: the same state machine as browser_click (SPEC §223)",
 }
 

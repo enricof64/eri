@@ -147,6 +147,11 @@ case "$SVC" in
     # API's real CMD and its health check (Chromium launched in the lifespan).
     imports browser_agent.app browser_agent.proxy browser_agent.selftest
     cmd python -m browser_agent.selftest
+    # SPEC §232: the credential hand-off end to end in the real browser (reference phone, synthetic
+    # login site, hostile pages, the canary grep with its positive control) and its negative control
+    imports browser_agent.credentials browser_agent.pairing browser_agent.credential_selftest
+    cmd python -m browser_agent.credential_selftest
+    cmd python -m browser_agent.credential_selftest --mutation-control
     start -e BROWSER_AGENT_TOKEN=smoke-not-a-real-token
     ;;
   code-docker-proxy)

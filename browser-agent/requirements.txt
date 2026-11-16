@@ -3,4 +3,4 @@
 fastapi>=0.111,<1
 uvicorn[standard]>=0.30,<1
 playwright>=1.55,<2
-cryptography>=42
+cryptography>=47  # HPKE (RFC 9180) for the credential hand-off, SPEC §232

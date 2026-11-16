@@ -23,7 +23,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from . import profiles
+from . import credcrypto, credentials, profiles
 from .proxy import EgressProxy
 from .sessions import Error, Manager, check_owner
 
@@ -41,6 +41,25 @@ def _secret(name: str) -> str:
 STATE: Dict[str, Any] = {}
 
 
+def _harden() -> None:
+    """Credential hand-off only (SPEC §232): no core dumps, not dumpable, no driver debug log
+    (Playwright's `pw:api` prints the arguments of calls), the log scrubber installed."""
+    dbg = (os.getenv("DEBUG", "") + " " + os.getenv("PWDEBUG", "")).lower()
+    if "pw:" in dbg or "playwright" in dbg or os.getenv("PWDEBUG"):
+        raise RuntimeError("CREDENTIAL_HANDOFF refuses to start with the Playwright debug log on")
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    except (ImportError, ValueError, OSError):
+        log.warning("could not disable core dumps")
+    try:
+        import ctypes
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)       # PR_SET_DUMPABLE = 0
+    except Exception:  # noqa: BLE001
+        log.warning("could not clear the dumpable flag")
+    credentials.install_log_scrub()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -51,6 +70,10 @@ async def lifespan(app: FastAPI):
         proxy_url = proxy.url
     m = Manager(proxy_url, headless=os.getenv("BROWSER_HEADLESS", "1") != "0")
     m.proxy = proxy
+    if credentials.flag():
+        _harden()
+        m.creds = credentials.CredentialService()
+        m.creds.identity()                      # generated at first start (0600), public key for pairing
     await m.start()
     STATE.update(manager=m, proxy=proxy, profiles=profiles.Store.from_env())
     try:
@@ -62,6 +85,29 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ERI browser", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def _redact(request: Request, call_next):
+    """The one choke point of what leaves toward brain-assist (SPEC §232): while any filled
+    value is alive, it is replaced in every text body, and a header carrying it is refused."""
+    resp = await call_next(request)
+    if not credentials.SECRETS.active():
+        return resp
+    for k, v in resp.headers.items():
+        if credentials.SECRETS.contains(v):
+            return JSONResponse({"error": {"code": "redacted", "message": "withheld"}}, status_code=409)
+    ctype = resp.headers.get("content-type", "")
+    if not (ctype.startswith("application/json") or ctype.startswith("text/")):
+        return resp
+    body = b"".join([c async for c in resp.body_iterator])
+    try:
+        text = body.decode("utf-8")
+    except UnicodeDecodeError:
+        return JSONResponse({"error": {"code": "redacted", "message": "withheld"}}, status_code=409)
+    headers = {k: v for k, v in resp.headers.items() if k.lower() not in ("content-length",)}
+    return Response(credentials.SECRETS.scrub(text).encode(), status_code=resp.status_code, headers=headers,
+                    media_type=None)
 
 
 @app.exception_handler(Error)
@@ -122,6 +168,9 @@ class Act(Owner):
 
 
 class Shot(Owner):
+    # who looks: `model` (default, fail closed: refused while a credential is on the page) or
+    # `person` (the live view and the approval card: shown with the fields masked)
+    audience: str = Field("model", pattern=r"^(model|person)$")
     ref: Optional[int] = Field(None, ge=1, le=100000)
     quality: int = Field(70, ge=30, le=90)
     cross: Optional[List[float]] = Field(None, min_length=2, max_length=2)   # a crosshair at a client point
@@ -199,7 +248,7 @@ async def act(sid: str, req: Act):
 @app.post("/sessions/{sid}/screenshot", dependencies=[Depends(auth)])
 async def screenshot(sid: str, req: Shot):
     s = mgr().get(sid, req.owner)
-    raw = await mgr().screenshot(s, req.ref, req.quality, req.cross)
+    raw = await mgr().screenshot(s, req.ref, req.quality, req.cross, req.audience)
     return Response(raw, media_type="image/jpeg", headers={"Cache-Control": "no-store",
                                                            "X-View": json.dumps(s.last_view)})
 
@@ -299,3 +348,47 @@ async def login_delete(site: str, owner: str):
     except ValueError:
         raise Error(422, "site", "invalid site")
     return {"deleted": ok}
+
+
+# ── credential hand-off (SPEC §232): behind CREDENTIAL_HANDOFF, default off ──────────
+
+class CredFill(Owner):
+    request_id: str = Field(min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")
+    envelope: Dict[str, Any]
+
+
+def _creds() -> "credentials.CredentialService":
+    c = mgr().creds
+    if not credentials.flag() or c is None:
+        raise Error(404, "credential_off", "not available")
+    return c
+
+
+@app.post("/sessions/{sid}/credentials/request", dependencies=[Depends(auth)])
+async def cred_request(sid: str, req: Owner):
+    c = _creds()
+    s = mgr().get(sid, req.owner)
+    async with s.lock:
+        mgr()._count(s, "agent")
+        try:
+            return await c.request(credentials.PwDriver(s, mgr()), s.owner, s.id)
+        except credcrypto.CredError as e:
+            raise Error(429 if e.code == "rate" else 409, "credential", "no credential request now") from None
+
+
+@app.post("/sessions/{sid}/credentials/fill", dependencies=[Depends(auth)])
+async def cred_fill(sid: str, req: CredFill):
+    c = _creds()
+    s = mgr().get(sid, req.owner)
+    async with s.lock:
+        try:
+            mgr()._count(s, "agent")
+        except Error:
+            return {"result": "failed"}
+        res = await c.fill(credentials.PwDriver(s, mgr()), s.owner, s.id, req.envelope)
+        if res in ("logged_in", "failed", "blocked_origin"):
+            s.cred_hold = False           # a flow that ended: values and pictures come back (echoes stay scrubbed)
+        else:
+            s.cred_hold = True            # needs_2fa: the next step follows
+        s.refs.clear()
+        return {"result": res if res in credcrypto.RESULTS else "failed"}

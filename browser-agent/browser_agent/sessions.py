@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-from . import downloads, grounding, netpolicy
+from . import credentials, downloads, grounding, netpolicy
 from .snapshot import (CLICKPOINT_JS, CROSS_JS, DEEP_AT_JS, ELEMENT_JS, HIGHLIGHT_JS, PAGE_FLAGS_JS, RESOLVE_JS,
                        SNAPSHOT_JS, STATE_JS, VIEW_JS, fingerprint)
 
@@ -104,6 +104,8 @@ class Session:
     expecting_download: bool = False
     last_view: Dict[str, Any] = field(default_factory=dict)   # viewport + scroll at the last screenshot
     point_seq: int = 0
+    nav_log: List[str] = field(default_factory=list)    # main-frame URLs, in order (credential hand-off checks)
+    cred_hold: bool = False       # a credential was filled and the flow is not over: values and pictures stay hidden
 
     def attr_of(self, ref: int) -> str:
         """The data attribute that tags element `ref`: a visual step's element (90001+) has its
@@ -119,7 +121,7 @@ class Session:
         return self.pages[-1]
 
     def note(self, text: str) -> None:
-        self.events.append(text[:200])
+        self.events.append(credentials.SECRETS.scrub(text)[:200])
         del self.events[:-10]
 
     def take_events(self) -> List[str]:
@@ -145,13 +147,16 @@ class Manager:
         self._reaper: Optional[asyncio.Task] = None
         self.user_agent = ""
         self.proxy = None              # in-process EgressProxy, when there is one
+        self.creds: Optional[credentials.CredentialService] = None   # credential hand-off (flag CREDENTIAL_HANDOFF)
 
     async def start(self) -> None:
         from playwright.async_api import async_playwright
         self._pw = await async_playwright().start()
         args = ["--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                 "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking",
-                "--no-pings", "--disable-features=DnsOverHttps"]
+                "--no-pings", "--disable-breakpad", "--disable-crash-reporter", "--password-store=basic",
+                "--disable-save-password-bubble",
+                "--disable-features=DnsOverHttps,AutofillServerCommunication,PasswordLeakDetection"]
         self._browser = await self._pw.chromium.launch(
             headless=self.headless, args=args,
             # EVERY request through the proxy, localhost included (`<-loopback>`
@@ -189,6 +194,9 @@ class Manager:
 
     async def _close(self, s: Session) -> None:
         self.sessions.pop(s.id, None)
+        if getattr(self, "creds", None) is not None:
+            self.creds.forget_session(s.id)
+        credentials.SECRETS.drop(s.id)
         try:
             await s.context.close()
         except Exception:  # noqa: BLE001
@@ -216,6 +224,7 @@ class Manager:
         # tests only (device pixel ratio, a phone viewport): the API never passes these
         opts.update(context_overrides or {})
         ctx = await self._browser.new_context(**opts)
+        await ctx.add_init_script(credentials.INIT_SCRIPT)
         ctx.set_default_timeout(lim["act_timeout_ms"])
         ctx.set_default_navigation_timeout(lim["nav_timeout_ms"])
         s = Session(id=secrets.token_hex(16), owner=owner, context=ctx,
@@ -255,6 +264,12 @@ class Manager:
                        "use browser_download on that element")
                 asyncio.ensure_future(dl.cancel())
 
+        def on_nav(fr: Any) -> None:
+            if fr == page.main_frame:
+                s.nav_log.append(fr.url)
+                del s.nav_log[:-200]
+
+        page.on("framenavigated", on_nav)
         page.on("dialog", on_dialog)
         page.on("download", on_download)
 
@@ -381,6 +396,9 @@ class Manager:
                     frames.append({"index": i, "host": fhost})
             if not main:
                 raise Error(502, "read", "the page could not be read")
+            if s.cred_hold or await credentials.sensitive_state(p):
+                for el in elements:                         # what was typed is not for the model to read back
+                    el.pop("value", None)
             main["elements"] = elements
             main["total"] = total
             main["frames"] = frames
@@ -524,10 +542,33 @@ class Manager:
                 s.refs.clear()
             return out
 
+    async def _sensitive(self, s: Session) -> bool:
+        """Is a secret on this page right now? A credential flow in progress, a password input
+        with a value in ANY frame (whoever filled it), or the page's own text echoing a filled value."""
+        if s.cred_hold or await credentials.sensitive_state(s.page):
+            return True
+        if credentials.SECRETS.has(s.id):
+            try:
+                text = await s.page.evaluate("() => document.body ? document.body.innerText : ''")
+            except Exception:  # noqa: BLE001
+                return True
+            return credentials.SECRETS.contains(str(text), s.id)
+        return False
+
+    async def _masks(self, s: Session) -> List[Any]:
+        p = s.page
+        sel = "input[type=password],input[data-eri-was-pw]"
+        if s.cred_hold:
+            sel += ',input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),textarea'
+        return [fr.locator(sel) for fr in list(p.frames)[:12]] + [p.locator(f"[{s.attr}c]")]
+
     async def screenshot(self, s: Session, ref: Optional[int] = None, quality: int = 70,
-                         cross: Optional[List[float]] = None) -> bytes:
+                         cross: Optional[List[float]] = None, audience: str = "model") -> bytes:
         async with s.lock:
             p = s.page
+            if audience != "person" and await self._sensitive(s):
+                raise Error(409, "sensitive_page", "a credential is on this page: no picture is available for the model")
+            masks = await self._masks(s)
             r = s.refs.get(int(ref)) if ref else None
             if r is not None:
                 try:
@@ -546,7 +587,7 @@ class Manager:
                 s.last_view = {}
             try:
                 return await p.screenshot(type="jpeg", quality=max(30, min(90, quality)),
-                                          timeout=limits()["act_timeout_ms"])
+                                          timeout=limits()["act_timeout_ms"], mask=masks)
             finally:
                 if cross:
                     try:
@@ -621,6 +662,8 @@ class Manager:
         async with s.lock:
             self._count(s, "agent")
             p = s.page
+            if await self._sensitive(s):
+                raise Error(409, "sensitive_page", "a credential is on this page: no visual step is available")
             try:
                 cx, cy = grounding.to_client(x, y, convention, view, image_w, image_h)
                 now = await p.evaluate(VIEW_JS)

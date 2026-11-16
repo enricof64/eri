@@ -710,6 +710,8 @@ async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optio
     `REMEMBER_HANDLERS[kind](row)` — only for kinds that registered one."""
     if kind == "ops" or kind not in EXECUTORS:
         raise ValueError(f"unknown approval kind {kind!r}")
+    if kind == "credential":
+        remember = ""                                     # never rememberable (SPEC §232)
     if remember and kind not in REMEMBER_HANDLERS:
         remember = ""
     return await _create(p, channel, session_id, verb[:40], arg[:120], kind, label[:200],
@@ -854,7 +856,7 @@ async def record_auto(p: Principal, channel: Dict[str, Any], session_id: Optiona
     kind's executor right away and returns (ok, title, body) to the caller (the
     tool result), with NO outcome push and no automatic turn: nothing was asked."""
     fn = EXECUTORS.get(kind)
-    if kind == "ops" or fn is None:
+    if kind in ("ops", "credential") or fn is None:      # a credential is NEVER automatic (SPEC §232)
         raise ValueError(f"no automatic approval for kind {kind!r}")
     now = time.time()
     aid = uuid.uuid4().hex
@@ -974,6 +976,9 @@ def viewer_can_approve(row: Dict[str, Any], p: Optional[Principal]) -> bool:
     pp = _as_person(p)
     if (row.get("kind") or "ops") == "ops":
         return can_approve(pp)
+    if (row.get("kind") or "") == "credential":
+        # SPEC §232: only the owner's phone; the web login never (the key is on the phone)
+        return can_approve(pp) and not web_approver(pp)
     return is_approver_token(pp) or web_approver(pp)
 
 
@@ -1409,6 +1414,9 @@ async def decide(p: Principal, aid: str, decision: str, nonce: str, remember: bo
     # Richiesta di un altro proprietario = inesistente (nessun indizio).
     if r is None or not mine(r, p):
         raise ApiError(404, "approvals.not_found", "approval request not found")
+    if (r.get("kind") or "") == "credential" and decision == "approve":
+        # SPEC §232: the approval IS the sealed envelope (POST /v1/app/credentials/{id}/envelope)
+        raise ApiError(409, "approvals.credential_relay", "a credential request is approved only with its sealed envelope")
     if (r.get("kind") or "ops") == "ops":
         if not configured():
             raise ApiError(503, "approvals.not_configured", "approvals are not configured on this server")

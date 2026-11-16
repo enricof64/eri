@@ -39,7 +39,7 @@ class FakeManager:
     def list(self, owner):
         return [{"id": s.id} for s in self.sessions.values() if s.owner == owner]
 
-    async def screenshot(self, s, ref=None, quality=70, cross=None):
+    async def screenshot(self, s, ref=None, quality=70, cross=None, audience="model"):
         self.last = {"ref": ref, "quality": quality, "cross": cross}
         s.last_view = {"vw": 1280, "vh": 800, "dpr": 1, "sx": 0, "sy": 120}
         return b"\xff\xd8\xff\xe0JPEG"

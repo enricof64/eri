@@ -65,7 +65,7 @@ async def by_conversation(cid: str, p: Principal = Depends(require_principal)):
 async def screen(sid: str, p: Principal = Depends(require_principal)):
     tab = _tab(p, sid)
     try:
-        raw = await client.image(tab.bsid, tab.owner, quality=60)
+        raw = await client.image(tab.bsid, tab.owner, quality=60, audience="person")
     except BrowserError as e:
         if e.code == "not_found":
             state.drop(tab.owner, tab.bsid)

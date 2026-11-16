@@ -80,15 +80,15 @@ async def call(method: str, path: str, owner: str, body: Optional[Dict[str, Any]
 
 
 async def image(sid: str, owner: str, ref: Optional[int] = None, quality: int = 70,
-                cross: Optional[Any] = None) -> bytes:
-    return (await image_view(sid, owner, ref=ref, quality=quality, cross=cross))[0]
+                cross: Optional[Any] = None, audience: str = "model") -> bytes:
+    return (await image_view(sid, owner, ref=ref, quality=quality, cross=cross, audience=audience))[0]
 
 
 async def image_view(sid: str, owner: str, ref: Optional[int] = None, quality: int = 70,
-                     cross: Optional[Any] = None) -> Tuple[bytes, Dict[str, Any]]:
+                     cross: Optional[Any] = None, audience: str = "model") -> Tuple[bytes, Dict[str, Any]]:
     """The screenshot and what the page was at that moment (`vw`, `vh`, `dpr`, `sx`, `sy`:
     viewport in CSS px and scroll), which is what a point on the picture is relative to (SPEC §223)."""
-    body: Dict[str, Any] = {"owner": owner, "quality": quality}
+    body: Dict[str, Any] = {"owner": owner, "quality": quality, "audience": audience}
     if ref:
         body["ref"] = int(ref)
     if cross:

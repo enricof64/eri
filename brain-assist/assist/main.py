@@ -51,6 +51,7 @@ from .tasks.routes import router as tasks_router
 from .tasks.internal_api import router as tasks_internal_router
 from .agents import router as agents_router
 from .browser.routes import router as browser_router
+from .browser.credentials import router as credential_router
 from .importers.owi import router as owi_router
 from . import checkins, followups, lifecycle, mcp_client, notes_push, schedules, timers, turns
 from . import app_settings, call_lookup, chat_prefs
@@ -262,6 +263,7 @@ app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> tras
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
 app.include_router(location.router)     # consenso alla condivisione della posizione
 app.include_router(approval_policy.router)  # SPEC §225: approval policy (owner-only settings, off by default)
+app.include_router(credential_router)   # SPEC §232: blind relay for the credential hand-off (flag, default off)
 app.include_router(approvals.router)    # P9 ops: approvazioni dal telefono delle azioni sul server
 app.include_router(approvals.conversation_router)  # SPEC §47.2: pending approval cards of a chat
 app.include_router(browser_router)      # SPEC §157: live view of ERI's browser, saved logins

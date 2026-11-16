@@ -35,7 +35,7 @@ log = logging.getLogger("brain-assist.browser")
 KIND = "browser"
 NAMES = ("browser_open", "browser_read", "browser_look", "browser_click", "browser_type",
          "browser_select", "browser_scroll", "browser_wait", "browser_back", "browser_download",
-         "browser_login", "browser_close", "browser_point")
+         "browser_login", "browser_close", "browser_point", "credentials_for_page")
 # Tools that never read the person's private data: after any OTHER tool in the
 # conversation, sending data out of the browser asks first (§157.5).
 NOT_PRIVATE = frozenset(PUBLIC_TOOLS) | frozenset(NAMES) | {
@@ -265,7 +265,8 @@ async def _ask(ctx: ToolContext, tab: state.Tab, d: policy.Decision, step: Dict[
     host = step.get("host") or _host(tab.url)
     label = _label(d.category, host)
     try:
-        shot = await client.image(tab.bsid, tab.owner, ref=step.get("ref"), quality=60, cross=step.get("cross"))
+        shot = await client.image(tab.bsid, tab.owner, ref=step.get("ref"), quality=60, cross=step.get("cross"),
+                                  audience="person")
     except BrowserError:
         shot = None
     origin = approvals.origin(ctx)

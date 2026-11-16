@@ -132,8 +132,16 @@ def class_of(kind: str, arg: str) -> str:
     return f"{kind}:{(arg or '').lower()}"[:120]
 
 
+# Kinds that are never automatic and never rememberable, by NAME (SPEC §232): a credential hand-off
+# releases a secret only with the person's own unlock, so no rule, no «after first», no kill-switch
+# state can turn it into anything but a question.
+NEVER_KINDS = frozenset({"credential"})
+
+
 def never(cls: str) -> Optional[str]:
     """Why `cls` can never be automatic, or None."""
+    if cls.split(":", 1)[0] in NEVER_KINDS:
+        return "credential hand-off: only the person's own unlock"
     if not cls.startswith("mcp:"):
         return "kind is not an external read tool"
     if NEVER_NAME_RX.search(cls[4:]):
@@ -176,6 +184,8 @@ def evaluate(p: Principal, *, kind: str, arg: str, args: Any, channel: Optional[
              acting: str = "", now: Optional[float] = None) -> Decision:
     """The decision. Inputs are structural only (see the module docstring)."""
     now = now if now is not None else time.time()
+    if kind in NEVER_KINDS:
+        return Decision(ASK, reason="never: credential hand-off")
     if not enabled():
         return Decision(ASK, reason="policy off")
     cls = class_of(kind, arg)
