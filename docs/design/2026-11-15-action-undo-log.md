@@ -141,7 +141,7 @@ only the first is `_exec_tool`:
 |---|---|---|
 | Model tool call in a turn (native tools, `consult_agent` sub-turns via `orchestrator.start_turn`, pack tools via `use_tool`, which re-enters `_exec_tool` under the **inner** name) | yes | none; the log row carries the inner tool name, `consult_agent` rows are attributed to the outer turn |
 | Prefetch and reruns (`pre*` calls, the phone-location rerun) | yes | prefetch is read-only; a rerun must reuse the original idempotency key, never create a second row |
-| **Approved UI-card actions** (`card_actions.execute_approved`, `task_add`/`task_update`) | **no**: `REGISTRY[tool].handler(...)` is called directly (`card_actions.py`, ~line 316) | route it through the dispatcher (synthetic call id `card-<approval id>`); otherwise the card's writes are invisible to idempotency and to undo |
+| **Approved UI-card actions** (`card_actions.execute_approved`, `task_add`/`task_update`) | **yes since 2026-11-16**: `orchestrator._exec_tool` with call id `card-<approval id>` and idempotency scope `card:<approval id>` | undo hooks added to the dispatcher apply to the card writes too |
 | Phone actions (`resume_turn` with the phone's result) | separate path: the result arrives by `action_result` | log in `resume_turn` using the pending call's key; before-image needs a phone read-back (§2.2) |
 | MCP/OpenAPI tools | yes (`extra_tools`) | class N audit row, plus the approval row link |
 

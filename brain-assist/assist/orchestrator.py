@@ -1558,7 +1558,7 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     if tool is None:
         out, ok, err = f"Strumento sconosciuto: {name}", False, "tool.unknown"
     else:
-        timeout = tool.timeout_s or settings().tool_timeout_s
+        timeout = (ctx.channel or {}).get("tool_timeout_s") or tool.timeout_s or settings().tool_timeout_s
         sp_ = ctx.principal.space
         sp_token = broker_mod.SPACE.set({"id": sp_.id, "role": sp_.role} if sp_ is not None else None)
         try:

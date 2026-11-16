@@ -25,11 +25,10 @@ Where each check happens:
    single use. Execution (`execute_approved`) rebuilds the principal (a work
    space's only while the person still belongs to it), re-checks the tool and
    the agent's permission again (it may have changed while waiting) and runs
-   it like a model call, then notes the outcome in the conversation.
+   it through the dispatcher (`orchestrator._exec_tool`, SPEC §218: idempotency key per approval), then notes the outcome in the conversation.
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import re
@@ -232,6 +231,23 @@ async def agent_ok(p: Any, agent_id: str, tool: str) -> bool:
     return agents._turn_of(a).allows(tool)
 
 
+EXEC_TIMEOUT_S = 30.0       # the card's own cap, as before the dispatcher (the model default is shorter)
+
+
+def _raised_text(tool: str, out: str) -> str:
+    """The text a card showed when the handler RAISED, kept as it was before the dispatcher:
+    `errore (<ExceptionType>)`. The dispatcher words it `<tool>: errore (code: message).`,
+    `<tool>: errore (Type).` or `<tool>: tempo scaduto (N s).`; anything else (a refusal the
+    handler returned) is the handler's own text and stays."""
+    if out.startswith(f"{tool}: tempo scaduto"):
+        return "errore (TimeoutError)"
+    pre = f"{tool}: errore ("
+    if out.startswith(pre) and out.endswith(")."):
+        inner = out[len(pre):-2]
+        return "errore (ApiError)" if ": " in inner else f"errore ({inner})"
+    return out
+
+
 class Refused(Exception):
     def __init__(self, status: int, code: str, message: str):
         super().__init__(message)
@@ -288,7 +304,7 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
     from . import spaces
     from .auth import Principal
     from .errors import ApiError
-    from .tools import REGISTRY, ToolContext
+    from .tools import ToolContext
     pl = json.loads(row.get("payload") or "{}")
     label = row.get("label") or "azione"
     tool, args = str(pl.get("tool") or ""), pl.get("args") or {}
@@ -306,21 +322,26 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
         return False, f"Non riuscito: {label}", "strumento non più disponibile"
     if not await agent_ok(p, str(pl.get("agent_id") or ""), tool):
         return False, f"Non riuscito: {label}", "strumento non più consentito all'agente"
-    from . import toollog
-    from .mcp_client import broker as broker_mod
-    ctx = ToolContext(principal=p, turn_id=f"card-{row['id'][:8]}",
-                      channel={"channel": "card", "conversation_id": pl.get("conversation_id")})
-    sp = p.space
-    tok = broker_mod.SPACE.set({"id": sp.id, "role": sp.role} if sp is not None else None)
+    # SPEC §218 / undo-log design: the SAME dispatcher as a model call (`orchestrator._exec_tool`),
+    # never `handler(...)` directly: idempotency claim, space context, timeout, the tool log line
+    # and whatever the dispatcher gains later. The scope is the approval row, so a second run of
+    # the same approval (a re-sent decide, a flaky client) is answered, not executed again.
+    from . import orchestrator
+    scope = f"card:{row['id']}"
+    ctx = ToolContext(principal=p, turn_id=f"card-{row['id'][:8]}", idem_scope=scope,
+                      channel={"channel": "card", "conversation_id": pl.get("conversation_id"),
+                               "idem_scope": scope, "tool_timeout_s": EXEC_TIMEOUT_S})
+    call = {"id": f"card-{row['id']}", "function": {"name": tool, "arguments": json.dumps(args, ensure_ascii=False)}}
     try:
-        out = await asyncio.wait_for(REGISTRY[tool].handler(ctx, dict(args)), timeout=30)
-        ok = str(out).startswith(CARD_TOOLS[tool]["ok"])
+        _cid, _name, out, ok, _ms, entry = await orchestrator._exec_tool(ctx, call)
+        idem = entry.get("idempotency")
+        # a replay is the first run's outcome (the dispatcher says «already ran»), not a failure
+        ok = (idem == "replay") if idem else bool(ok) and str(out).startswith(CARD_TOOLS[tool]["ok"])
+        if not ok and not idem:
+            out = _raised_text(tool, str(out))
     except Exception as e:  # noqa: BLE001 - the outcome must reach the person
         log.exception("card action %s failed", tool)
         out, ok = f"errore ({type(e).__name__})", False
-    finally:
-        broker_mod.SPACE.reset(tok)
-    toollog.emit(ctx.turn_id, p.user_id, tool, "card", args, None, 0, ok, None if ok else "card")
     cid = pl.get("conversation_id")
     if cid:
         from .history import service as history

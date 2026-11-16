@@ -19899,7 +19899,7 @@ Memory, journal and task writes are inside the ERI stack, not «outside ERI», b
   (3) none (REST, WhatsApp, the OpenAI-compatible API, a consult under an unstable parent): a hash of the normalised text, the channel (`channel`, `chat`, `sender`,
   `room`, `message_id`) and a time bucket (`IDEMPOTENCY_BUCKET_S`, default 120 s). A call is looked up in its bucket and in the previous one, so the protection spans 2 to 4 minutes
   whatever the phase of the clock; two chats that say the same words are two messages. The conversation is deliberately NOT in the key: the first message of a conversation
-  is re-sent before its id is known and lands in a new conversation, which is the very case to catch. Card actions run the handler directly and are one-shot by approval id.
+  is re-sent before its id is known and lands in a new conversation, which is the very case to catch. Card actions (`card_actions.execute_approved`) run through the same dispatcher `_exec_tool` (2026-11-16; before, `handler(...)` was called directly and skipped the key, the log line and any dispatcher hook): scope `card:<approval id>`, so a second run of the same approval is answered «already ran» (reported as done, not failed); `task_add` is `key`, `task_update` `natural`. `tests/test_card_actions_dispatcher.py` fails if any code outside the dispatcher calls `.handler(...)`.
 - **canonical arguments**: only `idem_fields` when the tool names them (`mail_send`: account, to, subject, reply_to_id; not the body the model
   rewords), else all; strings trimmed, whitespace-collapsed and case-folded, empty values dropped, keys sorted.
 - A deliberate second identical call in the SAME turn is therefore answered «already ran» (parallel duplicates collapse to one); the person
