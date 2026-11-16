@@ -39,7 +39,7 @@ SMOKE="$ROOT/install/smoke.py"
 CORE="postgres mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 
-INTERACTIVE=1; MODE=auto; RERANK=0; LAN=0; SMOKE_ON=1; WAIT_S=420
+INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; LAN=0; SMOKE_ON=1; WAIT_S=420
 
 usage() {
   cat <<'EOF'
@@ -49,6 +49,7 @@ Usage: ./install.sh [options]
       --build             build the images on this machine (no registry needed)
       --pull              only pull the images, never build
       --with-rerank       also start the reranker (~5 GB, amd64 only)
+      --with-search       also start SearXNG, so ERI can search the web
       --lan               publish the ports on all interfaces (default: 127.0.0.1)
       --skip-smoke        start the services, skip the smoke checks
       --wait SECONDS      how long to wait for the health checks (default 420)
@@ -71,6 +72,7 @@ while [ $# -gt 0 ]; do
     --build) MODE=build ;;
     --pull) MODE=pull ;;
     --with-rerank) RERANK=1 ;;
+    --with-search) SEARCH=1 ;;
     --lan) LAN=1 ;;
     --skip-smoke) SMOKE_ON=0 ;;
     --wait) shift; WAIT_S="${1:?--wait needs a number}" ;;
@@ -253,11 +255,20 @@ if [ "$LAN" = 1 ]; then
   done
   warn "--lan: the dashboard port gives ADMIN rights to anyone on your network (docs/deploy/reverse-proxy.md)."
 fi
-if [ "$RERANK" = 1 ]; then
-  set_kv "$ENV_FILE" COMPOSE_PROFILES rerank
-  set_kv "$ENV_FILE" RERANK_URL "http://reranker:7997"
+# COMPOSE_PROFILES is a comma list: the flags ADD to what .env already has
+# (never overwrite a profile you set by hand).
+PROFILES="$(get_kv "$ENV_FILE" COMPOSE_PROFILES)"
+has_profile() { case ",$PROFILES," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
+add_profile() { has_profile "$1" || PROFILES="${PROFILES:+$PROFILES,}$1"; }
+[ "$RERANK" = 1 ] && add_profile rerank
+[ "$SEARCH" = 1 ] && add_profile search
+[ -z "$PROFILES" ] || set_kv "$ENV_FILE" COMPOSE_PROFILES "$PROFILES"
+RERANK=0; has_profile rerank && RERANK=1
+SEARCH=0; has_profile search && SEARCH=1
+if [ "$RERANK" = 1 ]; then set_kv "$ENV_FILE" RERANK_URL "http://reranker:7997"; fi
+if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$ENV_FILE" SEARXNG_SECRET)" ]; then
+  set_kv "$ENV_FILE" SEARXNG_SECRET "$(gen_secret)"
 fi
-case "$(get_kv "$ENV_FILE" COMPOSE_PROFILES)" in *rerank*) RERANK=1 ;; esac
 
 # Image tag: on arm64, the multi-arch images when they are published.
 SB_TAG="${SB_TAG:-$(get_kv "$ENV_FILE" SB_TAG)}"; SB_TAG="${SB_TAG:-latest}"
@@ -293,12 +304,19 @@ set_kv "$BA_FILE" ASSIST_TZ "$TZ"
 # Web search and research need services the minimal profile does not run:
 # empty = off (your own SearXNG / Firecrawl can go here later).
 has_key "$BA_FILE" SEARXNG_URL || set_kv "$BA_FILE" SEARXNG_URL ""
+# The `search` profile ships one: point ERI at it (an URL of your own that was
+# already there is kept).
+if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$BA_FILE" SEARXNG_URL)" ]; then
+  set_kv "$BA_FILE" SEARXNG_URL "http://searxng:8080"
+fi
 has_key "$BA_FILE" FIRECRAWL_URL || set_kv "$BA_FILE" FIRECRAWL_URL ""
 ok ".env and brain-assist.env ready (mode 600, not printed)"
 say "chat=$LLM_MODEL deep=$LLM_MODEL_DEEP fast=$LLM_MODEL_FAST embeddings=$EMBED_MODEL"
 say "endpoint=$LLM_BASE_URL${EMBED_BASE_URL:+ embeddings endpoint=$EMBED_BASE_URL}"
 
-SERVICES="$CORE"; [ "$RERANK" = 1 ] && SERVICES="$SERVICES reranker"
+SERVICES="$CORE"
+[ "$RERANK" = 1 ] && SERVICES="$SERVICES reranker"
+[ "$SEARCH" = 1 ] && SERVICES="$SERVICES searxng"
 compose config -q || die "docker compose rejects the configuration (see the message above)."
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -315,7 +333,9 @@ build_images() {
     say "building $BUILT here (first time: 5-15 minutes)…"
   fi
   compose build $BUILT || die "the build failed (see above)."
-  THIRD="postgres"; [ "$RERANK" = 1 ] && THIRD="$THIRD reranker"
+  THIRD="postgres"
+  [ "$RERANK" = 1 ] && THIRD="$THIRD reranker"
+  [ "$SEARCH" = 1 ] && THIRD="$THIRD searxng"
   compose pull $THIRD || die "cannot pull $THIRD from Docker Hub (network?)."
 }
 case "$MODE" in

@@ -91,11 +91,15 @@ class Settings:
     # pocket-tts-proxy diretto manda il primo pezzo in 0,26 s. Per lo
     # streaming a frasi conviene puntare qui pocket-tts-proxy (TTS_MODEL=tts-1).
     tts_base: str = ""
-    searxng_url: str = "http://SearXNG:8080"
+    # Empty = web search is off (and the web tools are not offered). An
+    # explicit URL turns it on: `compose --profile search` ships one
+    # (http://searxng:8080). Unset used to mean «http://SearXNG:8080», which
+    # offered a tool that failed on every install without that service.
+    searxng_url: str = ""
     # Firecrawl self-hosted: used only for deliberate, multi-source research.
     # Empty disables the expensive extractor while ordinary web_search remains
-    # available through SearXNG.
-    firecrawl_url: str = "http://firecrawl-api:3002"
+    # available through SearXNG. Same rule: unset = off.
+    firecrawl_url: str = ""
     # Optional add-on (SPEC §101): empty = the Kiwix tools are not registered.
     kiwix_url: str = ""
     # Optional add-on (SPEC §102): empty = the routing tools are not registered.
@@ -180,8 +184,8 @@ class Settings:
             tts_model=inst["tts_model"],
             tts_voice=inst["tts_voice"],
             tts_base=e.get("TTS_BASE", "").rstrip("/"),
-            searxng_url=e.get("SEARXNG_URL", "http://SearXNG:8080").rstrip("/"),
-            firecrawl_url=e.get("FIRECRAWL_URL", "http://firecrawl-api:3002").rstrip("/"),
+            searxng_url=(e.get("SEARXNG_URL") or "").strip().rstrip("/"),
+            firecrawl_url=(e.get("FIRECRAWL_URL") or "").strip().rstrip("/"),
             kiwix_url=(e.get("KIWIX_URL") or "").strip().rstrip("/"),
             valhalla_url=(e.get("VALHALLA_URL") or "").strip().rstrip("/"),
             map_tiles_url=(e.get("MAP_TILES_URL") or "").strip(),

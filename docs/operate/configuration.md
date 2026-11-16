@@ -451,8 +451,10 @@ Total variables: **294** (103 active lines, 191 commented examples).
 | `EARCONS_DIR` | no | `/earcons` | Directory of the voice-cue pack; unset = feature off |
 | `EARCONS_USERS` | no | (empty) | Users allowed to use the pack; empty = the owner |
 | `EARCONS_PREFS_STORE` | no | `/data/earcons_prefs.json` | Per-person on/off store (default off) |
-| `SEARXNG_URL` | no | `http://SearXNG:8080` | Search endpoint used by deep research |
-| `FIRECRAWL_URL` | no | `http://firecrawl-api:3002` | Web reader for research; empty = the built-in public reader |
+| `SEARXNG_URL` | no | (empty) | Search endpoint for `web_search` and deep research. **Unset/empty = web search is off** and the web tools are not offered. `http://searxng:8080` with the `search` profile (`./install.sh --with-search`) |
+| `FIRECRAWL_URL` | no | (empty) | Web reader for research; empty = the built-in public reader |
+| `SEARXNG_SECRET` | no | generated | Cookie signing key of the `searxng` container (`search` profile; internal only) |
+| `SB_SEARCH_MEM_LIMIT` | no | `512m` | Memory limit of the `searxng` container |
 | `KIWIX_URL` | no | (empty) | Optional local kiwix-serve (e.g. `http://kiwix:8080`) for the offline knowledge tools `cerca_wiki`/`leggi_wiki`; empty = tools not registered |
 | `VALHALLA_URL` | no | (empty) | Optional local Valhalla server (e.g. `http://valhalla:8002`) for the offline routing tools `percorso`/`isocrona` (SPEC §102); empty = tools not registered. Place names are geocoded through `NOMINATIM_URL`; `"lat,lon"` stops need no geocoder |
 | `GITHUB_REPO_TOOL` | no | `1` | ERI Chat's `github_repo` tool (whole-repository reads, SPEC §110). `0`/`false`/`off` = not registered (e.g. an install without internet). It uses `CODE_GITHUB_API` / `CODE_GITHUB_WEB`, the person's «Connetti GitHub» or saved forge connections; without them the unauthenticated public API |

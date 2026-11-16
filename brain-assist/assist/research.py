@@ -230,9 +230,15 @@ def _blocked_engines(data: Any) -> List[str]:
     return out
 
 
+class _NoSearx(Exception):
+    pass
+
+
 async def _search_once(query: str, stats: Dict[str, int], n: int = 8) -> tuple:
     searx_ok = False
     try:
+        if not settings().searxng_url:   # not configured: not an error, no log
+            raise _NoSearx()
         r = await http.client().get(f"{settings().searxng_url}/search", timeout=15,
                                     params={"q": query, "format": "json", "safesearch": 0})
         r.raise_for_status()
@@ -247,6 +253,8 @@ async def _search_once(query: str, stats: Dict[str, int], n: int = 8) -> tuple:
             # DuckDuckGo «CAPTCHA» left SearXNG with no engine after a few queries.
             stats["engines_blocked"] = stats.get("engines_blocked", 0) + 1
             log.warning("research search searxng_empty unresponsive=%s", ",".join(blocked))
+    except _NoSearx:
+        pass
     except (httpx.HTTPError, ValueError, TypeError, AttributeError) as e:
         log.warning("research search searxng_error=%s", type(e).__name__)
     # SearXNG can return HTTP 200 with no results when its engines are blocked.

@@ -62,7 +62,7 @@ The compose project name `second_brain` is kept here too (volume names
 ## Pin the versions of the services you bring
 
 `docker-compose.yml` pins the project's own images through `SB_TAG`. LiteLLM
-(and SearXNG, Home Assistant, Mealie…) are **yours**, outside this stack, and
+(and Home Assistant, Mealie…; SearXNG too, unless you use the optional `search` profile) are **yours**, outside this stack, and
 deserve the same treatment: never a moving tag like `main-latest`. LiteLLM in
 particular sits on the path of every assistant turn, and an unplanned update
 can change tool calling or streaming for everything at once.

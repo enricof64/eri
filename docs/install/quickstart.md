@@ -31,7 +31,8 @@ person under *Settings → Connected modules*) or an optional **module**.
 | WhatsApp | `wa-bridge` | — |
 | Home | Home Assistant | — |
 | Recipes / finance / health *(experimental)* | `chef` / `finance` / `health` profile + Mealie / Wealthfolio / Open Wearables | — |
-| Web search, voice | SearXNG; an STT/TTS endpoint | any OpenAI-compatible audio API |
+| Web search | `search` profile (SearXNG, bundled) or your own `SEARXNG_URL` | — |
+| Voice | an STT/TTS endpoint | any OpenAI-compatible audio API |
 | ERI Code *(experimental)* | `code-runner` stack | — |
 | Login for several people; «Sign in with…» in the apps and CLI | `auth` profile + OIDC | any OIDC provider |
 
@@ -55,7 +56,9 @@ The services of the minimal profile:
 | `mem0-mcp` | MCP server, to use your memories from Claude, Cursor… |
 | `postgres` | The database (pgvector) |
 
-Not in the minimal profile, and how to add them later: the reranker
+Not in the minimal profile, and how to add them later: web search
+(`--with-search`: a small SearXNG container, internal only, ~512 MB; without it
+ERI has no web search tools at all, and says so instead of failing), the reranker
 (`--with-rerank`), login with your identity provider (`docs/deploy/oidc.md`),
 voice, web search, WhatsApp, the code tools (ERI Code), the Chef / Finance /
 Health agents (experimental, profiles in `docker-compose.yml`).
@@ -141,7 +144,7 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
 ```
 
 `./install.sh --help` lists every option: `--build`, `--pull`,
-`--with-rerank`, `--lan`, `--skip-smoke`, `--wait`.
+`--with-rerank`, `--with-search`, `--lan`, `--skip-smoke`, `--wait`.
 
 ## First steps
 

@@ -31,7 +31,8 @@ collega in *Impostazioni → Moduli collegati*) o un **modulo** facoltativo.
 | WhatsApp | `wa-bridge` | — |
 | Casa | Home Assistant | — |
 | Ricette / finanze / salute *(sperimentali)* | profilo `chef` / `finance` / `health` + Mealie / Wealthfolio / Open Wearables | — |
-| Ricerca web, voce | SearXNG; un endpoint STT/TTS | qualsiasi API audio compatibile OpenAI |
+| Ricerca web | profilo `search` (SearXNG incluso) o il tuo `SEARXNG_URL` | — |
+| Voce | un endpoint STT/TTS | qualsiasi API audio compatibile OpenAI |
 | ERI Code *(sperimentale)* | lo stack `code-runner` | — |
 | Login per più persone; «Accedi con…» nelle app e nel CLI | profilo `auth` + OIDC | qualsiasi provider OIDC |
 
@@ -58,6 +59,7 @@ I servizi del profilo minimo:
 
 Restano fuori dal profilo minimo, e si aggiungono dopo:
 
+- la ricerca web (`--with-search`: un piccolo SearXNG, solo rete interna, ~512 MB; senza, ERI non ha strumenti web e lo dice invece di fallire);
 - il reranker (`--with-rerank`);
 - il login col tuo provider di identità (`docs/deploy/oidc.md`);
 - voce, ricerca web, WhatsApp, gli strumenti di codice (ERI Code);
@@ -145,7 +147,7 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
 ```
 
 `./install.sh --help` elenca tutte le opzioni: `--build`, `--pull`,
-`--with-rerank`, `--lan`, `--skip-smoke`, `--wait`.
+`--with-rerank`, `--with-search`, `--lan`, `--skip-smoke`, `--wait`.
 
 ## Primi passi
 

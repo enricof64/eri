@@ -94,6 +94,28 @@ jobs:
           [ "$before" = "$after" ] || { echo "::error::the second run changed the generated secrets"; exit 1; }
           echo "Seconda esecuzione: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
 
+      # Profilo `search` (SearXNG): parte, dice JSON, e brain-assist lo trova.
+      # I motori pubblici possono non rispondere dal runner: si prova il
+      # formato della risposta, non i risultati.
+      - name: Profilo search (SearXNG)
+        run: |
+          ./install.sh -y --build --with-search --skip-smoke
+          docker compose ps --services --status running | grep -qx searxng
+          grep -q '^SEARXNG_URL=http://searxng:8080$' brain-assist.env
+          docker compose exec -T brain-assist python - <<'PY'
+          import asyncio
+          from assist import tools
+          from assist.auth import Principal
+          from assist.config import settings
+          from assist.tools import ToolContext, web
+          assert settings().searxng_url == "http://searxng:8080", settings().searxng_url
+          p = Principal(user_id="alice", scopes=("alice",), token_name="t", declared_scope="alice", display_name="A")
+          assert "web_search" in asyncio.run(tools.enabled(["web_search"], p))
+          out = asyncio.run(web._web_search(ToolContext(principal=p), {"query": "test"}))
+          assert out != web.SEARCH_UNAVAILABLE, out
+          print("web_search wired through ERI")
+          PY
+
       - name: Stato e log (se qualcosa non va)
         if: failure()
         run: |

@@ -89,7 +89,7 @@ a side service).
 | Recipes and meal plan *(experimental)* | `chef` profile + Mealie | — |
 | Finance *(experimental)* | `finance` profile + Wealthfolio | — |
 | Health *(experimental)* | `health` profile + Open Wearables | — |
-| Web search, deep research | SearXNG | — |
+| Web search, deep research | `search` profile (a bundled SearXNG) or your own `SEARXNG_URL` | — |
 | Voice | STT/TTS endpoint | any OpenAI-compatible audio API |
 | Better ranking of search results | `rerank` profile | — |
 | ERI Code *(experimental)* | overlay `docker-compose.code.yml` | — |
@@ -794,6 +794,7 @@ Nothing else is needed to have a working brain. Optional profiles sit on top:
 docker compose --profile auth up -d          # OIDC login + OAuth MCP endpoints
 docker compose --profile code up -d          # code-graph tooling
 docker compose --profile rerank up -d        # reranker (~5 GB, amd64); also set RERANK_URL=http://reranker:7997
+docker compose --profile search up -d        # web search (SearXNG); also set SEARXNG_URL=http://searxng:8080 in brain-assist.env
 docker compose --profile chef up -d          # Chef agent tool server (experimental)
 docker compose --profile finance up -d       # Finance agent tool server (experimental)
 docker compose --profile health up -d        # Health agent tool server (experimental)

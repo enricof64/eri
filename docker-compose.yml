@@ -1194,6 +1194,39 @@ services:
       - --log-level=warn
 
   # ───────────────────────────────────────────────────────────────────────────
+  #  searxng — web search for ERI (profile `search`), optional
+  # ───────────────────────────────────────────────────────────────────────────
+  # A small metasearch engine so that web_search / deep_research work without
+  # any service of yours. Off by default: without a URL ERI does not offer web
+  # tools at all. To turn it on:
+  #   COMPOSE_PROFILES=search  in .env  and  SEARXNG_URL=http://searxng:8080
+  #   in brain-assist.env      (./install.sh --profile full writes both)
+  # Internal only: no published port, nothing reaches it from outside the
+  # compose network. The queries go out to the public search engines it uses.
+  # Its settings are inline (top-level `configs`), so no file has to sit next to
+  # this one: it works with a remote Docker too.
+  searxng:
+    profiles: ["search"]
+    image: searxng/searxng:2026.11.13-219b63b20@sha256:048e613ce4a7ddc35dfb05a0b8ede795a054187b3c3b89518adc37d5e03a8297
+    pull_policy: missing
+    restart: unless-stopped
+    mem_limit: ${SB_SEARCH_MEM_LIMIT:-512m}
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # Cookie/CSRF signing only: the service is not reachable from outside.
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-eri-searxng-internal-only}
+    configs:
+      - source: searxng-settings
+        target: /etc/searxng/settings.yml
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ───────────────────────────────────────────────────────────────────────────
   #  browser-agent + browser-egress — ERI's browser (SPEC §157), optional
   # ───────────────────────────────────────────────────────────────────────────
   # A headless Chromium that ERI's agents drive with the browser_* tools: open
@@ -1355,6 +1388,28 @@ services:
 #  Non è una dimenticanza: è la riga di confine fra "il compose dell'autore" e
 #  "un compose che funziona per chi clona".
 # =============================================================================
+
+configs:
+  # SearXNG for the `search` profile. JSON must be listed in `formats` (the
+  # default is HTML only: ERI would get a 403), and the bot limiter needs a
+  # Valkey/Redis this stack does not run, so it is off: the port is not public.
+  searxng-settings:
+    content: |
+      use_default_settings: true
+      general:
+        instance_name: "ERI search"
+        enable_metrics: false
+      search:
+        safe_search: 0
+        formats:
+          - html
+          - json
+      server:
+        limiter: false
+        image_proxy: false
+        public_instance: false
+      ui:
+        static_use_hash: true
 
 volumes:
   # Tutti NOMINATI. Un bind-mount di un percorso assoluto renderebbe questo file

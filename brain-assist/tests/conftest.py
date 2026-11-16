@@ -327,6 +327,8 @@ def fake():
     _nb.reset_cache()
     orchestrator.SESSIONS.clear()
     from assist.tools import home
+    from assist.tools import web as _web
+    _web.reset()
     home.reset_cache()      # cache di 2 s degli stati HA (e delle stanze): mai fra un test e l'altro
     from assist.channels import identity
     identity.set_config(None)

@@ -154,3 +154,12 @@ What keeps working without any variable:
   deploy code-runner, code-egress and the sandbox image as one).
 - The Android wake word is still the word the bundled keyword model knows
   («Jarvis»); see `brain.wakeWord.*` in `apps/brain-android/androidApp/build.gradle.kts`.
+
+## 8. Web search is off unless you configure it
+
+`SEARXNG_URL` and `FIRECRAWL_URL` used to default to `http://SearXNG:8080` and
+`http://firecrawl-api:3002`; they now default to empty, and an empty
+`SEARXNG_URL` means ERI does not offer the web tools at all. If you relied on
+the old defaults, set the URLs explicitly (in `brain-assist.env`) **before**
+updating, or use the bundled one: `COMPOSE_PROFILES=search` and
+`SEARXNG_URL=http://searxng:8080` (or `./install.sh --with-search`).

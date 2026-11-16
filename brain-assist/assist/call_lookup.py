@@ -134,6 +134,8 @@ def classify(rows: List[Dict[str, Any]], forms: List[str]) -> Dict[str, Any]:
 
 
 async def _search(query: str) -> List[Dict[str, Any]]:
+    if not settings().searxng_url:
+        return []
     try:
         r = await http.client().get(f"{settings().searxng_url}/search", timeout=8,
                                     params={"q": query, "format": "json", "safesearch": 0})

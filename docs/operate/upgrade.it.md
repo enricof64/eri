@@ -160,3 +160,12 @@ Cosa continua a funzionare senza variabili:
   aggiornano insieme);
 - la parola di attivazione Android resta quella che conosce il modello KWS
   incluso («Jarvis»); vedi `brain.wakeWord.*` in `apps/brain-android/androidApp/build.gradle.kts`.
+
+## 8. La ricerca web e' spenta se non la configuri
+
+`SEARXNG_URL` e `FIRECRAWL_URL` valevano per default `http://SearXNG:8080` e
+`http://firecrawl-api:3002`; ora sono vuoti, e un `SEARXNG_URL` vuoto significa
+che ERI non offre affatto gli strumenti web. Se contavi sui vecchi valori,
+impostali esplicitamente (in `brain-assist.env`) **prima** di aggiornare, oppure
+usa quello incluso: `COMPOSE_PROFILES=search` e
+`SEARXNG_URL=http://searxng:8080` (o `./install.sh --with-search`).

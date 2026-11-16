@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
+import time
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional
@@ -17,14 +19,47 @@ from ..config import settings
 from . import ServerTool, ToolContext, clip, register, report
 
 
+# What the model reads when the search service is not there. «do not retry»
+# is what stops it calling the tool again in a loop.
+SEARCH_UNAVAILABLE = ("Web search is not available on this installation right now "
+                      "(the search service does not answer). Do not retry: answer "
+                      "from what you know and say that you could not search the web.")
+# After a failure the service is not asked again for this long: a turn that
+# calls the tool several times pays the timeout once, not every time.
+_DOWN_FOR_S = 60.0
+_down_until = 0.0
+
+
+log = logging.getLogger(__name__)
+
+
+def reset() -> None:
+    """Forget a recent failure (tests; also a config change)."""
+    global _down_until
+    _down_until = 0.0
+
+
 async def _web_search(ctx: ToolContext, args: Dict[str, Any]) -> str:
+    global _down_until
     q = (args.get("query") or "").strip()
     if not q:
         return "A query is required."
-    r = await http.client().get(f"{settings().searxng_url}/search", timeout=8, params={
-        "q": q, "format": "json", "language": args.get("language") or "it", "safesearch": 0})
-    r.raise_for_status()
-    d = r.json()
+    base = settings().searxng_url
+    if not base or time.monotonic() < _down_until:
+        report(err="unavailable")
+        return SEARCH_UNAVAILABLE
+    try:
+        r = await http.client().get(f"{base}/search", timeout=8, params={
+            "q": q, "format": "json", "language": args.get("language") or "it", "safesearch": 0})
+        r.raise_for_status()
+        d = r.json()
+        if not isinstance(d, dict):
+            raise ValueError("not a JSON object")
+    except (httpx.HTTPError, ValueError, TypeError) as e:
+        _down_until = time.monotonic() + _DOWN_FOR_S
+        log.warning("web_search unavailable error=%s", type(e).__name__)
+        report(err=type(e).__name__)
+        return SEARCH_UNAVAILABLE
     report(results=len(d.get("results") or []))
     out: List[str] = []
     for a in (d.get("answers") or [])[:2]:
