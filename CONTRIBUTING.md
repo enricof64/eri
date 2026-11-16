@@ -118,6 +118,24 @@ risks) is in [`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md).
 Running a modified ERI for others over a network has its own duty under the
 AGPL: see the same note.
 
+### Commit and pull-request hygiene (checked by CI)
+
+The repository is public, so commit messages and the PR title/body stay public
+for good. CI (`dco-check`) fails a pull request when any of its commits, its
+title or its body contains a Claude session link, or a `Co-Authored-By:`
+trailer naming Claude or Anthropic; it also fails a commit by the repository
+owner whose author, committer or trailer e-mail is not a GitHub noreply
+address. A model or vendor name in `Assisted-by:` is only a warning. Use exactly:
+
+```
+Signed-off-by: Your Name <your@email>
+Assisted-by: AI
+```
+
+To fix a commit: `git commit --amend` (last one) or `git rebase -i` (reword
+older ones), then `git push --force-with-lease` on your own PR branch. History
+on `main` is never rewritten. For the PR text, edit it and re-run the job.
+
 ## The SPEC: one file per section
 
 The contract between brain-assist and its clients lives in

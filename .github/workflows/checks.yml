@@ -204,12 +204,17 @@ jobs:
       # commit as the owner), bots and merges need a `Signed-off-by` line: see
       # CONTRIBUTING.md and DCO. The owner is the licensor, so the owner's
       # commits are exempt. If the API is unreachable it warns and passes.
+      # Same step: commit hygiene (no Claude session link or co-author trailer,
+      # no personal owner e-mail; `Assisted-by: AI` only, warning). On PRs it
+      # fails; on push to main it only reports. Pattern checks need no API.
       - name: dco-check
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO_OWNER_ID: ${{ github.repository_owner_id }}
-        run: python3 .github/scripts/dco-check.py
+        run: |
+          python3 .github/scripts/dco-check.py --selftest
+          python3 .github/scripts/dco-check.py
 
       # ── Versioni fissate ──────────────────────────────────────────────────
       # Versions that can float (base images without digest, pip/npm installs

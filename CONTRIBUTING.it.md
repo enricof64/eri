@@ -153,6 +153,26 @@ lo stesso, i rischi) è in [`docs/legal/licensing-notes.md`](docs/legal/licensin
 (in inglese). Chi esegue una versione modificata di ERI per altri, via rete, ha
 un obbligo proprio dell'AGPL: vedi la stessa nota.
 
+### Igiene di commit e pull request (controllata dalla CI)
+
+Il repository e pubblico: messaggi dei commit, titolo e descrizione della PR
+restano pubblici per sempre. La CI (`dco-check`) boccia la PR se un commit, il
+titolo o la descrizione contengono un link a una sessione Claude, oppure un
+trailer `Co-Authored-By:` che nomina Claude o Anthropic; boccia anche un commit
+del proprietario del repository il cui indirizzo di autore, committer o
+trailer non sia un noreply di GitHub. Un nome di modello o fornitore in
+`Assisted-by:` e solo un avviso. Usa esattamente:
+
+```
+Signed-off-by: Nome Cognome <tua@email>
+Assisted-by: AI
+```
+
+Per correggere: `git commit --amend` (ultimo commit) o `git rebase -i`
+(reword dei precedenti), poi `git push --force-with-lease` sul tuo ramo della
+PR. La storia di `main` non si riscrive mai. Per il testo della PR: modificalo
+e rilancia il job.
+
 ## Pull request
 
 Piccolo e mirato batte grande e completo. Spiega nella descrizione cosa hai
