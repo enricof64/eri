@@ -341,6 +341,11 @@ def set_cursor(user_id: str, name: str, value: str) -> None:
            " ON CONFLICT(user_id, name) DO UPDATE SET value=excluded.value", (user_id, name, value[:20000]))
 
 
+def ensure_cursor(user_id: str, name: str, value: str) -> None:
+    """Set a cursor only the first time (when a thing started)."""
+    _write("INSERT OR IGNORE INTO cursors (user_id, name, value) VALUES (?,?,?)", (user_id, name, value[:20000]))
+
+
 def purge(now: Optional[float] = None) -> int:
     now = time.time() if now is None else now
     n = _write("DELETE FROM events WHERE updated<?", (now - RETENTION_S,))

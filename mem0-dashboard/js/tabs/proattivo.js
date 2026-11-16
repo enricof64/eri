@@ -223,7 +223,7 @@ async function renderLog(el) {
   el.innerHTML = spinner();
   let data;
   try {
-    data = await assist('/v1/proactive/events' + (day ? '?day=' + encodeURIComponent(day) : ''), { space: false });
+    data = await assist('/v1/proactive/events?shadow=true' + (day ? '&day=' + encodeURIComponent(day) : ''), { space: false });
   } catch (e) {
     el.innerHTML = '<div class="empty settings-err">' + escHtml(t('tab.sistema.proactive.error', { message: errMessage(e) })) + '</div>';
     return;

@@ -62,7 +62,7 @@ export function prefsFromForm(form, { owner = false, limits = {} } = {}) {
 }
 
 /** Order of the log groups: what waits for the person first. */
-export const GROUPS = ['pending', 'done', 'queued', 'digest', 'resolved', 'dropped', 'failed'];
+export const GROUPS = ['pending', 'done', 'queued', 'digest', 'resolved', 'dropped', 'failed', 'shadow'];
 
 /** The group an event of the log belongs to. */
 export function groupOf(ev) {

@@ -20,6 +20,7 @@ waiting when the day's budget is gone goes into the digest unanalysed.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -35,7 +36,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
 from . import prefs as prefs_mod
-from . import rules, store
+from . import funnel, rules, store
 
 log = logging.getLogger("brain-assist.proactive")
 
@@ -419,16 +420,40 @@ _MAIL_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["i
                        "draft": {"type": "string"}}}}}}
 
 
+SHADOW_TITLE = "(shadow)"
+
+
+def _shadow_row(uid: str, source: str, key: str, c: Dict[str, Any], now: float) -> Tuple[Dict[str, Any], str]:
+    """One classified event that nothing acts on (SPEC §226.6). No subject, no
+    sender, no body, no address: the key is a hash, the audit holds class ids."""
+    store.ensure_cursor(uid, f"shadow_since:{source}", str(now))
+    ev, _ = store.ingest(uid, source, "shadow:" + hashlib.sha1(key.encode("utf-8", "replace")).hexdigest()[:20],
+                         SHADOW_TITLE, "", status="shadow", rule=c["rule"], severity="info", data={},
+                         now=now, verdict=c["verdict"], stage=0, sender_class=c["sender_class"],
+                         why=c["why"], shadow=True)
+    return ev, "shadow"
+
+
 def ingest_mail(uid: str, p: Dict[str, Any], account: str, msg_id: str, headers: Dict[str, str],
-                body: str, own: Tuple[str, ...] = (), now: Optional[float] = None) -> Tuple[Dict[str, Any], str]:
-    """One new mail through stage 1 into the inbox."""
+                body: str, own: Tuple[str, ...] = (), now: Optional[float] = None,
+                known: bool = False) -> Tuple[Dict[str, Any], str]:
+    """One new mail through stage 1 into the inbox. In shadow mode the mail is
+    classified with the whole funnel (contacts included) and only an audit row
+    is written. `known`: the sender is one of the person's contacts."""
     now = time.time() if now is None else now
-    verdict, rule, sev = rules.mail(headers, p, own)
+    key = rules.thread_key(headers, f"{account}:{msg_id}")
+    if prefs_mod.shadow_on(p, "mail"):
+        shadow = _shadow_row(uid, "mail", key, funnel.classify_mail(headers, p, own, known=known), now)
+        if not prefs_mod.source_on(p, "mail"):
+            return shadow
+        # shadow is ADDITIVE: with the live source on, the live path below runs unchanged
+    use_known = known and bool(p.get("funnel_contacts"))
+    c = funnel.classify_mail(headers, p, own, known=use_known)
+    verdict, rule, sev = c["stage0"], c["rule"], c["severity"]
     from ..mail_rules import addr_of
     frm = addr_of(headers.get("from") or "")
     name = re.sub(r"\s*<[^>]*>", "", headers.get("from") or "").strip().strip('"') or frm
     subj = (headers.get("subject") or "(senza oggetto)")[:200]
-    key = rules.thread_key(headers, f"{account}:{msg_id}")
     status = {"drop": "dropped", "digest": "digest"}.get(verdict, "queued")
     delay = cfg()["vip_delay_s"] if verdict == "vip" else int(p["batch_minutes"]) * 60
     data = {"account": account, "id": msg_id, "from": frm, "from_name": name[:80], "subject": subj,
@@ -436,7 +461,8 @@ def ingest_mail(uid: str, p: Dict[str, Any], account: str, msg_id: str, headers:
             "message_id": (headers.get("message-id") or "")[:300],
             "references": ((headers.get("references") or "") + " " + (headers.get("message-id") or "")).strip()[:600]}
     return store.ingest(uid, "mail", key, f"{name[:60]} — {subj}", "", status=status, rule=rule,
-                        severity=sev, data=data, due=now + delay, now=now)
+                        severity=sev, data=data, due=now + delay, now=now, verdict=c["verdict"], stage=0,
+                        sender_class=c["sender_class"], why=c["why"])
 
 
 async def triage_mail(uid: str, p: Dict[str, Any], batch: List[Dict[str, Any]], now: float) -> None:
@@ -515,6 +541,11 @@ _DOC_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["it
 def ingest_document(uid: str, doc: Dict[str, Any], p: Dict[str, Any],
                     now: Optional[float] = None) -> Tuple[Dict[str, Any], str]:
     now = time.time() if now is None else now
+    if prefs_mod.shadow_on(p, "documents"):
+        shadow = _shadow_row(uid, "documents", str(doc.get("doc_id") or doc.get("title") or ""),
+                             funnel.verdict_of_document(doc), now)
+        if not prefs_mod.source_on(p, "documents"):
+            return shadow
     verdict, rule, sev = rules.document(doc)
     status = "dropped" if verdict == "drop" else "queued"
     title = str(doc.get("title") or doc.get("doc_id") or "documento")[:200]
@@ -749,9 +780,9 @@ async def tick_user(uid: str, now: float) -> Dict[str, Any]:
         return out
     c = cfg()
     from . import sources
-    if prefs_mod.source_on(p, "mail") and _due_poll(uid, "mail", c["mail_poll_s"], now):
+    if prefs_mod.polled(p, "mail") and _due_poll(uid, "mail", c["mail_poll_s"], now):
         out["mail_new"] = await sources.poll_mail(uid, p, now)
-    if prefs_mod.source_on(p, "documents") and _due_poll(uid, "documents", c["docs_poll_s"], now):
+    if prefs_mod.polled(p, "documents") and _due_poll(uid, "documents", c["docs_poll_s"], now):
         out["docs_new"] = await sources.poll_documents(uid, p, now)
     if prefs_mod.source_on(p, "calendar") and _due_poll(uid, "calendar", c["cal_poll_s"], now):
         out["conflicts"] = await check_calendar(uid, now)
@@ -822,6 +853,32 @@ def stats(uid: str, now: Optional[float] = None) -> Dict[str, Any]:
             "prompt_tokens": sum(r["prompt_tokens"] for r in rows),
             "completion_tokens": sum(r["completion_tokens"] for r in rows),
             "budget": budget(uid, p, now), "notified": sum(1 for e in evs if e.get("notified"))}
+
+
+SHADOW_DAYS = 14
+
+
+def shadow_report(uid: str, now: Optional[float] = None) -> Dict[str, Any]:
+    """Counters of the shadow sources (SPEC §226.6): classes and counts only."""
+    now = time.time() if now is None else now
+    out: Dict[str, Any] = {"target_days": SHADOW_DAYS, "sources": {}}
+    for src in prefs_mod.SHADOW_SOURCES:
+        since = store.cursor(uid, f"shadow_since:{src}")
+        rows = store.shadow_rows(uid, now - SHADOW_DAYS * 86400, src)
+        if since is None and not rows:
+            continue
+        by_v: Dict[str, int] = {}
+        by_c: Dict[str, int] = {}
+        by_d: Dict[str, int] = {}
+        for r in rows:
+            by_v[r["verdict"]] = by_v.get(r["verdict"], 0) + 1
+            by_c[r["sender_class"]] = by_c.get(r["sender_class"], 0) + 1
+            d = _local(r["created"]).date().isoformat()
+            by_d[d] = by_d.get(d, 0) + 1
+        days = round((now - float(since)) / 86400, 1) if since else 0.0
+        out["sources"][src] = {"total": len(rows), "by_verdict": by_v, "by_sender_class": by_c, "by_day": by_d,
+                               "days_running": days, "done": days >= SHADOW_DAYS}
+    return out
 
 
 # ── the worker ──────────────────────────────────────────────────────────────

@@ -55,8 +55,11 @@ def _has_word(text: str, words: Sequence[str]) -> Optional[str]:
 
 
 def mail(headers: Dict[str, str], prefs: Dict[str, Any], own: Sequence[str] = (),
-         folder: str = "INBOX") -> Decision:
-    """A new mail of the person's mailbox."""
+         folder: str = "INBOX", known_sender: bool = False) -> Decision:
+    """A new mail of the person's mailbox. `known_sender` (the sender is one of
+    the person's contacts, SPEC §226.5) makes the mail undroppable by header
+    heuristics and promotion words: only the owner's deny list, an antispam
+    flag or the spam folder still drop it."""
     frm = mail_rules.addr_of(headers.get("from") or "")
     subj = headers.get("subject") or ""
     if not frm or "@" not in frm:
@@ -67,6 +70,17 @@ def mail(headers: Dict[str, str], prefs: Dict[str, Any], own: Sequence[str] = ()
         return "drop", "mittente bloccato", "info"
     if _matches(frm, prefs.get("vip_senders") or []):
         return "vip", "mittente importante (VIP)", "warning"
+    if known_sender:
+        cat, why = mail_rules.heuristic_category(headers, known_sender=True, folder=folder)
+        if cat == "spam":
+            return "drop", f"spam ({why})", "info"
+        kw = _has_word(subj, prefs.get("important_keywords") or [])
+        if cat == "notification":              # automated even though saved as a contact (a shop, a bank)
+            return ("triage", f"notifica con parola importante «{kw}»", "info") if kw else \
+                   ("digest", "notifica automatica", "info")
+        if mail_rules.is_list(headers) and not kw:
+            return "digest", "contatto in rubrica con intestazioni di lista (mai scartata)", "info"
+        return "triage", "mittente in rubrica", "info"
     cat, why = mail_rules.heuristic_category(headers, folder=folder)
     if cat == "spam":
         return "drop", f"spam ({why})", "info"

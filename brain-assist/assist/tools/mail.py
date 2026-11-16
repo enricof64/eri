@@ -212,7 +212,7 @@ async def _mail_read(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 # ── mail_triage ─────────────────────────────────────────────────────────────
 
-_KNOWN: Dict[str, Tuple[bool, float]] = {}
+_KNOWN: Dict[Tuple[str, str], Tuple[bool, float]] = {}      # (user, address): a contact of one person is not one of another
 KNOWN_TTL = 6 * 3600
 
 
@@ -220,7 +220,7 @@ async def _known_sender(user_id: str, addr: str) -> bool:
     """Mittente in rubrica (Monica cerca anche nei campi, email compresa)."""
     if not addr or "@" not in addr:
         return False
-    hit = _KNOWN.get(addr)
+    hit = _KNOWN.get((user_id, addr))
     if hit and time.time() - hit[1] < KNOWN_TTL:
         return hit[0]
     try:
@@ -228,7 +228,7 @@ async def _known_sender(user_id: str, addr: str) -> bool:
         ok = bool((d or {}).get("contacts"))
     except (asyncio.TimeoutError, ApiError):
         return False                         # non in cache: si riprova la prossima volta
-    _KNOWN[addr] = (ok, time.time())
+    _KNOWN[(user_id, addr)] = (ok, time.time())
     return ok
 
 

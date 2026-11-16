@@ -1310,7 +1310,8 @@
           "digest": "Nel riepilogo",
           "resolved": "Risolti da soli",
           "dropped": "Scartati",
-          "failed": "Non riusciti"
+          "failed": "Non riusciti",
+          "shadow": "In prova (solo osservate)"
         },
         "src": {
           "infra": "server",

@@ -74,7 +74,12 @@ async def poll_mail(uid: str, p: Dict[str, Any], now: Optional[float] = None) ->
             h = dict(msg.headers)
             h.setdefault("from", f"{env.from_name} <{env.from_addr}>")
             h.setdefault("subject", env.subject)
-            engine.ingest_mail(uid, p, acc.name, env.id, h, msg.body, own, now=now)
+            contact = False
+            if p.get("funnel_contacts") or (p.get("shadow") or {}).get("mail"):
+                from ..mail_rules import addr_of
+                from ..tools.mail import _known_sender       # cached 6 h, CRM search by address
+                contact = await _known_sender(uid, addr_of(h.get("from") or ""))
+            engine.ingest_mail(uid, p, acc.name, env.id, h, msg.body, own, now=now, known=contact)
             seen.append(k)
             known.add(k)
             n += 1

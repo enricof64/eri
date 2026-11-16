@@ -50,6 +50,8 @@ class PrefsIn(BaseModel):
     infra_agent: Optional[str] = Field(None, max_length=80)
     doc_deadline_days: Optional[int] = None
     infra_daily_dedup: Optional[bool] = None
+    funnel_contacts: Optional[bool] = None
+    shadow: Optional[Dict[str, bool]] = None
 
 
 @router.get("/prefs")
@@ -80,12 +82,14 @@ def public(e: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": e["id"], "source": e["source"], "title": e["title"], "status": e["status"],
             "rule": e.get("rule") or "", "severity": e.get("severity"), "count": e.get("count", 1),
             "created": e["created"], "updated": e["updated"], "outcome": e.get("outcome") or "",
-            "notified": bool(e.get("notified")), "action": act}
+            "notified": bool(e.get("notified")), "action": act, "shadow": bool(e.get("shadow")),
+            "verdict": e.get("verdict") or "", "sender_class": e.get("sender_class") or ""}
 
 
 @router.get("/events")
 async def list_events(day: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
-                      limit: int = Query(300, ge=1, le=500), p: Principal = Depends(require_principal)):
+                      limit: int = Query(300, ge=1, le=500), shadow: bool = Query(False),
+                      p: Principal = Depends(require_principal)):
     uid = _person(p)
     now = time.time()
     if day:
@@ -98,6 +102,8 @@ async def list_events(day: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d
         start = engine.day_start(now)
     end = start + 86400
     rows: List[Dict[str, Any]] = store.day_events(uid, start, end, limit)
+    if shadow:               # the trial rows, capped apart so they never push real events off the page
+        rows += [r for r in reversed(store.shadow_rows(uid, start)) if r["created"] < end][:100]
     return {"day": datetime.fromtimestamp(start, engine._tz()).date().isoformat(),
             "events": [public(e) for e in rows], "stats": engine.stats(uid, min(now, end - 1))}
 
@@ -173,6 +179,12 @@ class FenceEventIn(BaseModel):
 async def geofence_event(req: FenceEventIn, p: Principal = Depends(require_principal)):
     """One enter / exit from the phone: a place id, never coordinates."""
     return await context.on_fence(_person(p), req.fence_id, req.transition)
+
+
+@router.get("/shadow")
+async def get_shadow(p: Principal = Depends(require_principal)):
+    """Counters of the sources in shadow mode (SPEC §226.6): classes and counts, no content."""
+    return engine.shadow_report(_person(p))
 
 
 @router.get("/stats")

@@ -1295,7 +1295,8 @@
           "digest": "In the digest",
           "resolved": "Resolved by themselves",
           "dropped": "Dropped",
-          "failed": "Failed"
+          "failed": "Failed",
+          "shadow": "Trial (observed only)"
         },
         "src": {
           "infra": "server",

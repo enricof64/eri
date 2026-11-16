@@ -34,8 +34,12 @@ DEFAULTS: Dict[str, Any] = {
     "infra_agent": "",            # specialist agent to consult (empty = read-only checks + one call)
     "doc_deadline_days": 30,      # a deadline closer than this is pushed, later ones go to the digest
     "infra_daily_dedup": False,   # a failure that returns every day: «giorno N», one diagnosis, no new call (§226.2)
+    "funnel_contacts": False,     # a mail from a contact is never dropped (§226.5)
 }
-BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup")
+BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup", "funnel_contacts")
+# Sources that can be run in SHADOW MODE (§226.6): polled and classified, an audit
+# row written, nothing else (no model call, no notification, no proposal).
+SHADOW_SOURCES = ("mail", "documents")
 LIMITS = {"budget_hour": (0, 30), "budget_day": (0, 200), "batch_minutes": (10, 240),
           "doc_deadline_days": (1, 365)}
 LISTS = ("vip_senders", "deny_senders", "important_keywords", "infra_benign", "infra_critical")
@@ -64,6 +68,7 @@ def get(user_id: str) -> Dict[str, Any]:
         if k in SOURCES and isinstance(v, bool):
             src[k] = v
     out["sources"] = src
+    out["shadow"] = {s: bool((raw.get("shadow") or {}).get(s)) is True for s in SHADOW_SOURCES}
     for k, v in raw.items():
         if k not in DEFAULTS:
             continue
@@ -85,6 +90,16 @@ def source_on(p: Dict[str, Any], source: str) -> bool:
     return bool(p.get("enabled")) and bool((p.get("sources") or {}).get(source))
 
 
+def shadow_on(p: Dict[str, Any], source: str) -> bool:
+    """Shadow is additive (SPEC §226.6): the source is classified and logged; if its
+    live switch is also on, the live path runs unchanged. Alone, it never acts."""
+    return bool(p.get("enabled")) and bool((p.get("shadow") or {}).get(source))
+
+
+def polled(p: Dict[str, Any], source: str) -> bool:
+    return source_on(p, source) or shadow_on(p, source)
+
+
 async def put(user_id: str, fields: Dict[str, Any]) -> Dict[str, Any]:
     block: Dict[str, Any] = {}
     for k, v in (fields or {}).items():
@@ -94,6 +109,10 @@ async def put(user_id: str, fields: Dict[str, Any]) -> Dict[str, Any]:
             if not isinstance(v, dict) or any(s not in SOURCES or not isinstance(b, bool) for s, b in v.items()):
                 raise ApiError(422, "proactive.sources", f"sources: {{name: bool}} with names {', '.join(SOURCES)}")
             block["sources"] = {**get(user_id)["sources"], **v}
+        elif k == "shadow":
+            if not isinstance(v, dict) or any(s not in SHADOW_SOURCES or not isinstance(b, bool) for s, b in v.items()):
+                raise ApiError(422, "proactive.shadow", f"shadow: {{name: bool}} with names {', '.join(SHADOW_SOURCES)}")
+            block["shadow"] = {**get(user_id)["shadow"], **v}
         elif k in LIMITS:
             lo, hi = LIMITS[k]
             if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
