@@ -159,7 +159,30 @@ Then it:
    - the chat model answers;
    - the embeddings have 1024 dimensions;
    - a memory is written, found and deleted;
-5. prints the address and the next steps.
+5. **hardens** the fresh install (default, `--no-harden` skips the second part):
+   - generates the **connector key** in `secrets/connectors/connector.key`
+     (mode 600) and makes mem0-api refuse to start without it
+     (`CONNECTOR_ENCRYPTION=required`);
+   - registers the internal service token, switches REST auth from `log` to
+     `enforce` (a request without a valid token gets 401), probes it with real
+     requests and **rolls back to `log` by itself** if a probe fails;
+6. prints the address and the next steps.
+
+The images are pinned too: a new `.env` gets `SB_TAG=<release or sha- tag of
+this checkout>` (with `--build`, `local-<commit>`), not `latest`. If the
+registry cannot be reached, or the packages are private, it falls back to
+`latest` and says so.
+
+> [!WARNING]
+> **Back up `secrets/connectors/connector.key`** (a copy outside this machine,
+> not next to the database dump). If it is lost, the credentials stored in
+> *Connected modules* (tokens, passwords) cannot be recovered: you enter them
+> again. Nothing else is affected. Details:
+> [backup-restore.md §6](../deploy/backup-restore.md#6-secrets-live-in-the-dumps--unless-the-connector-key-is-configured).
+
+If the last line of the installer says that REST auth is in `log` mode, a
+request without a token is only logged. Do not expose the stack beyond this
+machine until `./install.sh --harden` ends with `enforce`.
 
 Everything non-interactively, for example the full preset:
 
@@ -169,7 +192,8 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 ```
 
 `./install.sh --help` lists every option: `--profile core|full|custom`, `--build`, `--pull`,
-`--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`, `--wait`.
+`--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`,
+`--no-harden`, `--harden` (only the hardening, on a running stack), `--wait`.
 
 ## First steps
 
@@ -258,15 +282,17 @@ work on it with nothing else installed.
 | stop / start | `docker compose stop` / `./install.sh` (start + checks) |
 | change model, key or endpoint | edit `.env`, then `./install.sh` (it re-syncs `brain-assist.env`). A variable exported in your shell (`LLM_API_KEY`…) wins over `.env` (the installer warns when the two values differ): `unset` it first |
 | free disk space after a build | `docker builder prune` (the build cache can take several GB) |
-| update | `git pull && ./install.sh` |
-| keep a fixed version | `SB_TAG=sha-xxxxxxx` in `.env` |
+| update | `git pull && bash install/upgrade.sh` (shows the plan, asks for the backup, moves `SB_TAG`): [upgrade guide](../operate/upgrade.md) |
+| keep a fixed version | the installer already pins `SB_TAG`; to choose another, `bash install/upgrade.sh <tag>` |
+| harden an install made before this (connector key, REST auth) | `./install.sh --harden` after a database backup |
 | open it to my LAN | read `docs/deploy/reverse-proxy.md` first, then `./install.sh --lan` |
 | back up | `docs/deploy/backup-restore.md` |
 | **start over (deletes ALL data)** | `docker compose down -v`, then delete `.env` and `brain-assist.env` |
 
 Re-running `./install.sh` is always safe:
 
-- it keeps `.env`, the generated secrets and the database;
+- it keeps `.env`, the generated secrets, the connector key and the database;
+- it does not change `SB_TAG` or `REST_AUTH_MODE` (that is `install/upgrade.sh` and `--harden`);
 - it fills only what is missing;
 - it downloads or builds the images again and repeats every check.
 
@@ -290,7 +316,12 @@ Re-running `./install.sh` is always safe:
 
 - `install.sh` is exercised in CI on a clean Linux VM. The workflow
   `install-smoke.yml` builds the images, uses a fake OpenAI-compatible endpoint,
-  runs the installer twice and checks the helpers under bash 3.2.
+  runs the installer twice and checks the helpers under bash 3.2. It also
+  checks the hardening: the connector key (mode 600, mounted read-only, in
+  use), REST auth `enforce` with internal traffic still passing, 401 without a
+  token, the automatic rollback (a failure injected on purpose) and that
+  `SB_TAG` is not `latest`. Not covered: a registry pull of the pinned tag
+  (CI builds locally), an install with the packages private, Docker rootless.
 - A first install on a clean Apple-Silicon Mac, following only this page,
   succeeded on 2026-10-21: about 7 minutes, images built locally,
   every check green. Its findings are folded in here. Other hardware has no

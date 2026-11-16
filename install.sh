@@ -40,6 +40,7 @@ CORE="postgres mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-in
 BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 
 CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
+HARDEN=auto; HARDEN_ONLY=0
 
 usage() {
   cat <<'EOF'
@@ -58,6 +59,9 @@ Usage: ./install.sh [options]
       --with-calendar     also start a CalDAV server (calendar + tasks, no Nextcloud needed)
       --lan               publish the ports on all interfaces (default: 127.0.0.1)
       --skip-smoke        start the services, skip the smoke checks
+      --no-harden         leave REST auth in `log` (a missing token only logs a warning)
+      --harden            only harden a running stack: connector key + REST auth `enforce`
+                          (what a fresh install does by itself; see docs/operate/upgrade.md)
       --wait SECONDS      how long to wait for the health checks (default 420)
   -h, --help              this help
 
@@ -84,6 +88,8 @@ while [ $# -gt 0 ]; do
     --with-calendar) CALENDAR=1 ;;
     --lan) LAN=1 ;;
     --skip-smoke) SMOKE_ON=0 ;;
+    --no-harden) HARDEN=0 ;;
+    --harden) HARDEN_ONLY=1 ;;
     --wait) shift; WAIT_S="${1:?--wait needs a number}" ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -104,36 +110,8 @@ ok()   { echo "    ${G}ok${N}  $*"; }
 warn() { echo "    ${Y}!!${N}  $*"; }
 die()  { echo; echo "${R}STOP:${N} $*" >&2; exit 1; }
 
-# ── .env helpers (no sed -i: BSD and GNU disagree) ──────────────────────────
-# get_kv FILE KEY -> the value, quotes removed; empty when absent
-get_kv() {
-  [ -f "$1" ] || return 0
-  K="$2" awk -F= '
-    $1 == ENVIRON["K"] { sub(/^[^=]*=/, ""); v = $0 }
-    END { if (v ~ /^'\''.*'\''$/ || v ~ /^".*"$/) v = substr(v, 2, length(v) - 2); printf "%s", v }' "$1"
-}
-# set_kv FILE KEY VALUE -> replaces the KEY= line, or appends it
-set_kv() {
-  _f="$1"; _k="$2"; _v="$3"
-  case "$_v" in
-    *"'"*) die "the value of $_k contains a single quote: not supported in $(basename "$_f")" ;;
-    *[[:space:]\$\#\"\\]*) _v="'$_v'" ;;
-  esac
-  _tmp="$(mktemp "${_f}.XXXXXX")"
-  K="$_k" V="$_v" awk '
-    BEGIN { done = 0 }
-    index($0, ENVIRON["K"] "=") == 1 { if (!done) print ENVIRON["K"] "=" ENVIRON["V"]; done = 1; next }
-    { print }
-    END { if (!done) print ENVIRON["K"] "=" ENVIRON["V"] }' "$_f" > "$_tmp"
-  chmod 600 "$_tmp"
-  mv "$_tmp" "$_f"
-}
-has_key() { [ -f "$1" ] && grep -q "^$2=" "$1"; }
-
-gen_secret() {
-  if command -v openssl >/dev/null 2>&1; then openssl rand -hex 32
-  else od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; fi
-}
+# .env helpers (get_kv, set_kv, has_key, gen_secret): install/lib.sh
+. "$ROOT/install/lib.sh"
 
 # ask VAR "question" DEFAULT [secret]
 # Precedence: environment > .env > answer > DEFAULT. Writes the result to .env.
@@ -193,6 +171,17 @@ else ok "${MEM_GB} GB of RAM for Docker"; fi
 [ -f docker-compose.yml ] && [ -f "$TEMPLATE" ] || die "run ./install.sh from a clone of the repository (docker-compose.yml and install/ missing)."
 
 # ═════════════════════════════════════════════════════════════════════════════
+if [ "$HARDEN_ONLY" = 1 ]; then
+  step "Hardening a running stack (connector key, REST auth)"
+  [ -f "$ENV_FILE" ] || die ".env is missing: run ./install.sh first."
+  say "take a database backup first (docs/deploy/backup-restore.md §4): the key and the token change what mem0-api reads."
+  bash "$ROOT/install/harden.sh" key adopt || die "connector key step failed."
+  compose up -d mem0-api >/dev/null || die "docker compose up mem0-api failed."
+  bash "$ROOT/install/harden.sh" auth || exit 1
+  exit 0
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
 step "2/6 Configuration (.env, brain-assist.env)"
 if [ "$NO_TTY" = 1 ]; then
   say "no terminal: non-interactive mode (values from the environment, then .env, then the defaults)."
@@ -216,6 +205,15 @@ for k in POSTGRES_PASSWORD BRAIN_ADMIN_TOKEN BRAIN_REST_TOKEN ASSIST_PROXY_SECRE
     set_kv "$ENV_FILE" "$k" "$(gen_secret)"; ok "$k generated"
   fi
 done
+
+# The connector key (credentials of the connected modules, encrypted at rest).
+# Only for a NEW database: an existing install adopts it with `./install.sh --harden`.
+# Never regenerated: harden.sh stops if .env names a key file that is gone.
+if [ "$FIRST_DB" = 1 ] || [ -n "$(get_kv "$ENV_FILE" CONNECTOR_KEY_FILE)" ]; then
+  bash "$ROOT/install/harden.sh" key fresh || die "the connector key step failed (above)."
+else
+  warn "this database already exists and has no connector key: connector credentials stay stored in clear. Adopt encryption with ./install.sh --harden (docs/operate/upgrade.md)."
+fi
 
 say "The language model: any OpenAI-compatible endpoint (OpenAI, OpenRouter, LiteLLM, vLLM, llama.cpp, Ollama…)."
 ask LLM_BASE_URL "Base URL of the endpoint (ends with /v1)" ""
@@ -318,9 +316,20 @@ if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$ENV_FILE" SEARXNG_SECRET)" ]; then
   set_kv "$ENV_FILE" SEARXNG_SECRET "$(gen_secret)"
 fi
 
-# Image tag: on arm64, the multi-arch images when they are published.
-SB_TAG="${SB_TAG:-$(get_kv "$ENV_FILE" SB_TAG)}"; SB_TAG="${SB_TAG:-latest}"
+# Image tag. An EMPTY SB_TAG (the template's) is pinned to an immutable tag matching this checkout
+# (install/lib.sh resolve_tag): `latest` moves under you and upgrades are
+# mostly forward-only migrations. A tag you set (environment or .env) is kept;
+# an existing .env that says `latest` is left alone (bash install/upgrade.sh pins it).
 PREFIX="${SB_IMAGE_PREFIX:-$(get_kv "$ENV_FILE" SB_IMAGE_PREFIX)}"; PREFIX="${PREFIX:-ghcr.io/enricof64/eri}"
+SB_TAG="${SB_TAG:-$(get_kv "$ENV_FILE" SB_TAG)}"
+if [ -z "$SB_TAG" ]; then
+  resolve_tag "$PREFIX" "$MODE" "$BUILT"; SB_TAG="$RESOLVE_TAG"
+  if [ "$SB_TAG" = latest ]; then
+    warn "SB_TAG=latest: $RESOLVE_WHY. \`latest\` moves: pin a release or sha- tag before you keep this install (docs/operate/upgrade.md)."
+  else ok "images pinned to SB_TAG=$SB_TAG (this checkout)"; fi
+elif [ "$SB_TAG" = latest ]; then
+  warn "SB_TAG=latest in .env: it moves under you. Pin it with: bash install/upgrade.sh"
+fi
 case "$ARCH" in
   arm64|aarch64)
     if [ "$SB_TAG" = latest ] && [ "$MODE" != build ]; then
@@ -509,6 +518,27 @@ else
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
+# REST auth, phase 2 (phase 1 = the stack you just started, in `log`): only for a
+# NEW database, unless you asked (--harden does it alone). Skipped when a check
+# above failed: hardening a stack that does not work would only hide why.
+HARD_STATE=""
+if [ "$HARDEN" = auto ]; then
+  if [ "$FIRST_DB" = 1 ]; then HARDEN=1; else HARDEN=0; HARD_STATE="existing database: left as it is"; fi
+fi
+if [ "$HARDEN" = 1 ] && [ "$FAIL" = 0 ] && [ "$(get_kv "$ENV_FILE" REST_AUTH_MODE)" != enforce ]; then
+  step "7/7 Hardening REST auth (log → enforce, with probes and automatic rollback)"
+  if bash "$ROOT/install/harden.sh" auth; then HARD_STATE=enforce
+  else HARD_STATE="FAILED, rolled back to log"; FAIL=1; fi
+elif [ "$(get_kv "$ENV_FILE" REST_AUTH_MODE)" = enforce ]; then HARD_STATE=enforce
+elif [ "$HARDEN" = 0 ] && [ -z "$HARD_STATE" ]; then HARD_STATE="skipped (--no-harden)"
+elif [ -z "$HARD_STATE" ]; then HARD_STATE="not run (a check above failed)"; fi
+if [ "$HARD_STATE" != enforce ]; then
+  echo
+  warn "REST auth is in LOG mode ($HARD_STATE): a request without a valid token is only logged, not refused."
+  warn "Do not expose this stack beyond this machine until: ./install.sh --harden"
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
 DASH="$(port_of "$(get_kv "$ENV_FILE" SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
 echo
 if [ "$FAIL" = 0 ]; then echo "${G}${B}ERI is running${N}  ($(( $(date +%s) - T0 )) s)"
@@ -520,6 +550,8 @@ cat <<EOF
   Logs           docker compose logs -f brain-assist
   Stop / start   docker compose stop   |   ./install.sh  (re-checks everything)
   Settings       .env and brain-assist.env (secrets: never share them)
+  REST auth      ${HARD_STATE:-log}      Images  SB_TAG=$(get_kv "$ENV_FILE" SB_TAG)
+  Connector key  $([ -s "${CONNECTOR_SECRETS_DIR:-$ROOT/secrets/connectors}/connector.key" ] && echo "secrets/connectors/connector.key  <- BACK IT UP (lost = stored credentials lost)" || echo "none (credentials stored in clear): ./install.sh --harden")
   Guide          docs/install/quickstart.md
 
   Next steps: ask something in the Chat tab, save a memory, add a task.

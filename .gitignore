@@ -89,3 +89,7 @@ apps/brain-android/keystore/*.keystore
 # SPEC: the index is generated on demand (scripts/spec-sections.py --index), never committed
 docs/brain-assist/spec/INDEX.md
 /scripts/.consolidate-empty.json*
+
+# install/harden.sh keeps the previous .env here while it hardens (deleted on success)
+.env.pre-harden
+.env.pre-upgrade

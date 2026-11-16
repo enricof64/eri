@@ -37,7 +37,7 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `BRAIN_ADMIN_TOKEN` | sì | (vuoto) | Token amministratore delle API (generarlo con openssl rand -hex 32) |
 | `BRAIN_REST_TOKEN` | sì | (vuoto) | Token di servizio con cui i container si parlano |
 | `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Nomi di token ammessi su /v1/internal/* di mem0-api oltre a BRAIN_REST_TOKEN |
-| `REST_AUTH_MODE` | no | `log` | off, log (avvisa e lascia passare) o enforce (risponde 401) |
+| `REST_AUTH_MODE` | no | `log` (compose); `./install.sh` imposta `enforce` su un'installazione nuova | off, log (avvisa e lascia passare) o enforce (risponde 401). Non impostare `enforce` a mano prima di registrare il token di servizio: `./install.sh --harden` lo fa nell'ordine giusto e torna indietro se qualcosa fallisce |
 | `BRAIN_TRUST_IDENTITY_HEADER` | no | `0` | Fidarsi di X-Forwarded-Email; tenerlo a 0 finché davanti all'API non c'è un proxy che autentica |
 | `CORS_ORIGINS` | no | `http://localhost:8769` | Origini del browser ammesse a chiamare le API |
 
@@ -293,8 +293,8 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 
 | Variabile | Obbligatoria? | Predefinito / esempio | Cosa fa |
 |---|---|---|---|
-| `CONNECTOR_KEY_FILE` | no | `/run/secrets/connectors/connector.key` | File della chiave che cifra a riposo i segreti dei connettori |
-| `CONNECTOR_ENCRYPTION` | no | `warn` | off, warn (default, avvisa all'avvio) o required (non parte) |
+| `CONNECTOR_KEY_FILE` | no | vuoto; `./install.sh` imposta `/run/secrets/connectors/connector.key` su un'installazione nuova | File della chiave che cifra a riposo i segreti dei connettori |
+| `CONNECTOR_ENCRYPTION` | no | `warn`; `required` su un'installazione nuova | off, warn (avvisa all'avvio) o required (non parte senza chiave o con segreti in chiaro) |
 
 ## brain-assist: connectable MCP servers (SPEC §19)
 

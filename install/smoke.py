@@ -101,7 +101,9 @@ def embed():
 def memory():
     """Write a memory verbatim (no LLM), find it again, delete it."""
     api = "http://127.0.0.1:8050"
-    hdr = {"X-Admin-Token": os.environ.get("BRAIN_ADMIN_TOKEN", "")}
+    # The bearer too: with REST_AUTH_MODE=enforce the admin header alone is a 401.
+    hdr = {"X-Admin-Token": os.environ.get("BRAIN_ADMIN_TOKEN", ""),
+           "Authorization": "Bearer " + os.environ.get("BRAIN_REST_TOKEN", "")}
     user = os.environ.get("BRAIN_PRIMARY_USER", "") or "owner"
     marker = f"eri-install-check-{int(time.time())}"
     status, body, _ = call("POST", f"{api}/v1/memories/", {

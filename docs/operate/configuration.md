@@ -36,7 +36,7 @@ Total variables: **294** (103 active lines, 191 commented examples).
 | `BRAIN_ADMIN_TOKEN` | yes | (empty) | Admin token for the APIs (generate with openssl rand -hex 32) |
 | `BRAIN_REST_TOKEN` | yes | (empty) | Service token the containers use to talk to each other |
 | `BRAIN_SERVICE_TOKEN_NAMES` | no | `internal-services` | Token names allowed on mem0-api /v1/internal/* besides BRAIN_REST_TOKEN |
-| `REST_AUTH_MODE` | no | `log` | off, log (warn and let through) or enforce (answer 401) |
+| `REST_AUTH_MODE` | no | `log` (compose); `./install.sh` sets `enforce` on a fresh install | off, log (warn and let through) or enforce (answer 401). Do not set `enforce` by hand before the service token is registered: `./install.sh --harden` does it in the right order and rolls back on failure |
 | `BRAIN_TRUST_IDENTITY_HEADER` | no | `0` | Trust X-Forwarded-Email; keep 0 until an authenticating proxy is in front of the API |
 | `CORS_ORIGINS` | no | `http://localhost:8769` | Browser origins allowed to call the APIs |
 
@@ -292,8 +292,8 @@ Total variables: **294** (103 active lines, 191 commented examples).
 
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
-| `CONNECTOR_KEY_FILE` | no | `/run/secrets/connectors/connector.key` | Key file that encrypts connector secrets at rest |
-| `CONNECTOR_ENCRYPTION` | no | `warn` | off, warn (default, logs at startup) or required (refuses to start) |
+| `CONNECTOR_KEY_FILE` | no | unset; `./install.sh` sets `/run/secrets/connectors/connector.key` on a fresh install | Key file that encrypts connector secrets at rest |
+| `CONNECTOR_ENCRYPTION` | no | `warn`; `required` on a fresh install | off, warn (logs at startup) or required (refuses to start without a key or with secrets in clear) |
 
 ## brain-assist: connectable MCP servers (SPEC §19)
 

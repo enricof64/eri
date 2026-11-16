@@ -18,6 +18,7 @@
 
 # ── Dati vivi: mai in un'immagine ───────────────────────────────────────────
 postgres/
+secrets/
 kuzu/
 backups/
 markdown/
@@ -40,6 +41,8 @@ vdirsyncer/status/
 .env
 **/.env
 brain-assist.env
+.env.pre-harden
+.env.pre-upgrade
 *.key
 
 # ── Cache e artefatti ───────────────────────────────────────────────────────

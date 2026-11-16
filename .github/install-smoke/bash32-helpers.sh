@@ -5,7 +5,8 @@ die() { echo "DIE $*"; exit 1; }
 warn() { echo "WARN $*"; }
 say() { echo "SAY $*"; }
 INTERACTIVE=0
-sed -n '/^# ── .env helpers/,/^compose() {/p' /w/install.sh | sed '$d' > /tmp/h.sh
+sed -n '/^# ask VAR/,/^compose() {/p' /w/install.sh | sed '$d' > /tmp/h.sh
+. /w/install/lib.sh
 . /tmp/h.sh
 ENV_FILE=/tmp/e; cp /w/install/minimal.env.example $ENV_FILE
 set_kv $ENV_FILE LLM_API_KEY 'sk-a$b#c d'

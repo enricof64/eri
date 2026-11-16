@@ -833,11 +833,15 @@ not recoverable by re-running the ingest (it is incremental, and its watermark
 does not move backwards).
 
 > [!TIP]
-> `SB_TAG` pins every image of the project at once. The default is `latest`,
-> which is fine for trying it out and wrong for anything that restarts by
-> itself: a merge to `main` would change what you are running at the next
-> reboot, without anybody deciding it. Put `SB_TAG=sha-81d79fb` (or a release
-> tag) in your `.env` once the thing works.
+> `SB_TAG` pins every image of the project at once. `./install.sh` on a fresh
+> machine now writes an immutable one (a release, a `sha-` tag or `local-<commit>`
+> for a local build) and only falls back to `latest`, with a warning, when it
+> cannot resolve it. `latest` is wrong for anything that restarts by itself: a
+> merge to `main` would change what you are running at the next reboot. Move
+> to a newer version with `git pull && bash install/upgrade.sh` (backup first:
+> [upgrade guide](docs/operate/upgrade.md)). The same installer generates the
+> connector key (`secrets/connectors/connector.key`: back it up) and enforces
+> REST auth; installs made before: `./install.sh --harden`.
 
 ### Environment variables
 

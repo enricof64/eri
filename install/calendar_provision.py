@@ -27,6 +27,7 @@ import urllib.request
 API = "http://127.0.0.1:8050"
 CALDAV = os.environ.get("CALDAV_BUNDLED_URL", "http://caldav:5233/dav").rstrip("/")
 ADMIN = os.environ.get("BRAIN_ADMIN_TOKEN", "")
+REST = os.environ.get("BRAIN_REST_TOKEN", "")   # bearer: REST_AUTH_MODE=enforce refuses the admin header alone
 
 MKCOL = ('<?xml version="1.0" encoding="utf-8"?>'
          '<mkcol xmlns="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><set><prop>'
@@ -44,7 +45,8 @@ def fail(msg):
 def api(method, path, body=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(API + path, data=data, method=method, headers={
-        "X-Admin-Token": ADMIN, "Content-Type": "application/json"})
+        "X-Admin-Token": ADMIN, "Authorization": "Bearer " + REST,
+        "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.loads(r.read() or b"null")

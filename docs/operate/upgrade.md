@@ -7,7 +7,63 @@ you run outside this stack (LiteLLM, SearXNG, Home Assistant…). Back up first,
 change one thing at a time, and check each step. Run the commands in the
 directory that holds `docker-compose.yml` and `.env`.
 
+## 0. What a fresh install does, and how an older one adopts it
+
+A fresh `./install.sh` now (a) generates the connector key, (b) enforces REST
+auth after probing it, (c) pins `SB_TAG`. It touches an install that already has
+a database only when you ask:
+
+| You have | Do this |
+|---|---|
+| a stack installed before this change | back up the database (§2), then `./install.sh --harden`: creates the connector key (`CONNECTOR_ENCRYPTION=warn`, because secrets already stored stay in clear until you run `migrate`, [backup-restore.md §6.2](../deploy/backup-restore.md#62-enabling-it-on-an-existing-installation)), registers the service token and flips `REST_AUTH_MODE` to `enforce`, or rolls back to `log` |
+| `SB_TAG=latest` in `.env` | `bash install/upgrade.sh` pins it to the tag of your checkout (the script asks for the backup) |
+| your own compose (Unraid, Portainer…) | the same ideas by hand: mount the key, register `BRAIN_REST_TOKEN` as a token named `internal-services` (scope `all`, no expiry) **before** setting `REST_AUTH_MODE=enforce` |
+
+How the hardening works (`install/harden.sh`): REST auth starts in `log` so the
+first start works. `BRAIN_REST_TOKEN`, the bearer every container presents to
+the others, is not a row of `mcp_tokens` on a new install, so `enforce` first
+would block the stack's own traffic. The script creates the token
+`internal-services` (scope `all`, never expires) through the API, replaces
+`BRAIN_REST_TOKEN` in `.env` with it, checks it against `/v1/mcp-tokens/verify`,
+sets `enforce`, recreates mem0-api and eri-rag-api and probes: no token and a
+wrong token get 401, the service token gets 200, the dashboard proxy, the
+brain-assist call and a memory write/search/delete work, and the mode inside
+each container is `enforce`. If anything fails it puts `REST_AUTH_MODE=log`
+back and exits with an error; the token stays (it works in both modes).
+Take care of two things: an `internal-services` token that already exists and
+is not the one in `.env` stops the script (revoke it from the dashboard
+first), and a `REST_AUTH_MODE` exported in your shell overrides `.env` (it
+refuses to run). Callers that send only `X-Admin-Token` and no bearer get 401 in
+`enforce`: send both, as the dashboard does.
+
+**`--harden` rotates `BRAIN_REST_TOKEN`** (it is replaced in `.env` by the registered
+token). Everything inside this compose project follows by itself (only the
+services that were running are recreated). Anything **outside** it that holds the old
+value gets 401 once auth is enforced: host cron scripts that read the token from
+a file (`BRAIN_ENV_FILE`), session hooks, the Hermes plugin, another compose file
+run as a separate project (`docker-compose.code.yml`, `contacts`, `matrix`). Give them
+the new value from `.env`. Never revoke the `internal-services` token from the
+dashboard: every internal call would answer 401 (recovery: `REST_AUTH_MODE=log` in
+`.env`, recreate mem0-api, `./install.sh --harden`). `.env.pre-harden` and
+`.env.pre-upgrade` hold every secret: delete them once things settle.
+
+The connector key is the other thing to look after: **if
+`secrets/connectors/connector.key` is lost, every stored connector credential is
+lost.** Back it up apart from the dump
+([backup-restore.md §6.1](../deploy/backup-restore.md#61-the-key-where-it-lives-how-it-is-backed-up)).
+mem0-api refuses to start without it when `CONNECTOR_ENCRYPTION=required`.
+
 ## 1. Choose the version: `SB_TAG`
+
+`./install.sh` writes the tag for you on a fresh install: the release tag
+(`1.4.2`) when your checkout is exactly `v1.4.2`, else `sha-<commit>` when
+every image has it, else `latest` with a warning (registry unreachable or
+private, a commit between releases). With `--build` it writes
+`local-<commit>`. To move later: `git pull` (or `git checkout v1.4.2`), then
+`bash install/upgrade.sh` (or `bash install/upgrade.sh 1.4.2`). It shows the
+current and target tag, prints the backup command, waits for you to confirm,
+keeps the old `.env` as `.env.pre-upgrade`, pulls and recreates the services.
+It does not read or apply migrations for you: §4 says what runs.
 
 Every project image uses `${SB_TAG:-latest}` in `docker-compose.yml`. Set
 `SB_TAG` in `.env`. The tags CI publishes (`.github/workflows/images.yml`,
@@ -41,7 +97,8 @@ builds all of them.
 ## 3. Upgrade
 
 ```bash
-# in .env:  SB_TAG=1.4.2        (or sha-<commit>)
+# the easy way:  bash install/upgrade.sh   (it does the lines below, after asking for the backup)
+# by hand, in .env:  SB_TAG=1.4.2        (or sha-<commit>)
 docker compose pull
 docker compose up -d
 docker compose ps                # every service Up; "healthy" where a healthcheck exists

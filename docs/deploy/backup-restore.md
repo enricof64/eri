@@ -469,7 +469,17 @@ dump exactly as you would treat `.env`:
 - never into an image, a public bucket, or a shared drive;
 - rotate connector credentials if a dump **and** the key leak together.
 
+On a **fresh** install `./install.sh` does all of this: it generates
+`secrets/connectors/connector.key` (directory 700, file 600), mounts it
+read-only into `mem0-api` and sets `CONNECTOR_KEY_FILE` and
+`CONNECTOR_ENCRYPTION=required`. It never overwrites a key, and stops if `.env`
+names a key that is gone. **Back that file up now**, apart from the dumps.
+An older install gets the same with `./install.sh --harden` (below).
+
 ### 6.2 Enabling it on an existing installation
+
+`./install.sh --harden` does steps 1-2 (key, mount, `CONNECTOR_KEY_FILE`,
+`CONNECTOR_ENCRYPTION=warn`); steps 3-4 stay yours. By hand:
 
 ```sh
 # 1. key (prints only the key id and a fingerprint, never the key)

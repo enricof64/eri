@@ -278,11 +278,16 @@ services:
       # - ${SB_UPDATES_DIR:-./updates}:/data/updates:ro
       # Chiave che cifra a riposo i segreti dei connettori (token, password,
       # chiavi API dei «Moduli collegati»): directory 700, file 600, SOLO
-      # lettura e FUORI dal dump del database. Con il mount attivo metti nel
-      # .env CONNECTOR_KEY_FILE=/run/secrets/connectors/connector.key; senza,
-      # i segreti restano in chiaro come prima. Procedura (chiave, migrazione,
-      # rotazione, backup): docs/deploy/backup-restore.md §6.
-      # - ${CONNECTOR_SECRETS_DIR:-./secrets/connectors}:/run/secrets/connectors:ro
+      # lettura e FUORI dal dump del database. `./install.sh` la genera in
+      # ./secrets/connectors/connector.key e scrive nel .env
+      # CONNECTOR_KEY_FILE=/run/secrets/connectors/connector.key (con
+      # CONNECTOR_ENCRYPTION=required sulle installazioni nuove: senza chiave
+      # mem0-api NON parte, non salva in chiaro). Il mount è sempre attivo: la
+      # directory sta nel repository (solo un .gitignore dentro), quindi su
+      # un'installazione che non ha ancora la chiave è vuota e innocua; senza
+      # CONNECTOR_KEY_FILE nel .env i segreti restano in chiaro come prima.
+      # Procedura (chiave, migrazione, rotazione, backup): docs/deploy/backup-restore.md §6.
+      - ${CONNECTOR_SECRETS_DIR:-./secrets/connectors}:/run/secrets/connectors:ro
     ports:
       # Legata a 127.0.0.1 di proposito: l'API non è pensata per stare sulla
       # LAN in chiaro. Serve ai client locali (per esempio l'hook che registra

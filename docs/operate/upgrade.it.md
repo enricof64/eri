@@ -7,7 +7,55 @@ che giri fuori da questo stack (LiteLLM, SearXNG, Home Assistant…). Fai prima 
 backup, cambia una cosa alla volta e controlla ogni passo. Esegui i comandi nella
 cartella che contiene `docker-compose.yml` e `.env`.
 
+## 0. Cosa fa un'installazione nuova, e come la adotta una vecchia
+
+Un `./install.sh` nuovo ora (a) genera la chiave dei connettori, (b) impone
+l'autenticazione REST dopo averla provata, (c) fissa `SB_TAG`. Un'installazione
+che ha già un database la tocca solo se lo chiedi:
+
+| Hai | Fai |
+|---|---|
+| uno stack installato prima di questa modifica | backup del database (§2), poi `./install.sh --harden`: crea la chiave (`CONNECTOR_ENCRYPTION=warn`: i segreti già salvati restano in chiaro finché non lanci `migrate`, [backup-restore.md §6.2](../deploy/backup-restore.md)), registra il token di servizio e porta `REST_AUTH_MODE` a `enforce`, oppure torna a `log` |
+| `SB_TAG=latest` nel `.env` | `bash install/upgrade.sh` lo fissa al tag del tuo checkout (chiede il backup) |
+| un compose tuo (Unraid, Portainer…) | le stesse idee a mano: monta la chiave, registra `BRAIN_REST_TOKEN` come token `internal-services` (scope `all`, senza scadenza) **prima** di mettere `REST_AUTH_MODE=enforce` |
+
+`install/harden.sh` parte in `log`, crea il token `internal-services` (scope
+`all`, non scade) tramite l'API, sostituisce `BRAIN_REST_TOKEN` nel `.env`, lo
+verifica su `/v1/mcp-tokens/verify`, imposta `enforce`, ricrea mem0-api ed
+eri-rag-api e prova con richieste vere (senza token e con token sbagliato 401,
+con il token di servizio 200, proxy della dashboard, chiamata di brain-assist,
+scrittura/ricerca/cancellazione di una memoria, modalità dentro i container).
+Se una prova fallisce rimette `REST_AUTH_MODE=log` ed esce con errore; il token
+resta (vale in entrambe le modalità). Un `internal-services` già esistente e
+diverso da quello nel `.env` ferma lo script; un `REST_AUTH_MODE` esportato
+nella shell scavalca il `.env` (lo script si rifiuta). Chi manda solo
+`X-Admin-Token` senza bearer riceve 401 in `enforce`: manda entrambi.
+
+**`--harden` ruota `BRAIN_REST_TOKEN`** (nel `.env` viene sostituito dal token
+registrato). Dentro questo progetto compose tutto segue da solo (si ricreano solo i
+servizi già accesi). Ciò che sta **fuori** e tiene il valore vecchio riceve 401 appena
+l'auth è imposta: gli script cron dell'host che leggono il token da un file
+(`BRAIN_ENV_FILE`), gli hook di sessione, il plugin Hermes, un altro compose come
+progetto separato (`docker-compose.code.yml`, `contacts`, `matrix`): dai loro il
+valore nuovo dal `.env`. Non revocare mai il token `internal-services` dalla dashboard:
+ogni chiamata interna darebbe 401 (rimedio: `REST_AUTH_MODE=log` nel `.env`, ricrea
+mem0-api, `./install.sh --harden`). `.env.pre-harden` e `.env.pre-upgrade` contengono
+tutti i segreti: cancellali quando tutto si è assestato.
+
+**Se `secrets/connectors/connector.key` si perde, si perdono tutte le
+credenziali dei connettori salvate.** Copiala a parte dal dump
+([backup-restore.md §6.1](../deploy/backup-restore.md)).
+
 ## 1. Scegli la versione: `SB_TAG`
+
+`./install.sh` scrive il tag da sé su un'installazione nuova: il tag di release
+(`1.4.2`) se il checkout è esattamente `v1.4.2`, altrimenti `sha-<commit>` se
+tutte le immagini lo hanno, altrimenti `latest` con un avviso. Con `--build`,
+`local-<commit>`. Per spostarti: `git pull` (o `git checkout v1.4.2`) e
+`bash install/upgrade.sh` (o `bash install/upgrade.sh 1.4.2`): mostra tag
+attuale e di arrivo, stampa il comando di backup, aspetta la tua conferma,
+conserva il vecchio `.env` come `.env.pre-upgrade`, scarica e ricrea i servizi.
+Non legge né applica migrazioni: lo spiega il §4.
 
 Ogni immagine del progetto usa `${SB_TAG:-latest}` in `docker-compose.yml`. Imposta
 `SB_TAG` nel `.env`. I tag che la CI pubblica (`.github/workflows/images.yml`,

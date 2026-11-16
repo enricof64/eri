@@ -33,7 +33,9 @@ def call(method, url, body=None, headers=None):
 
 def events(user):
     api = "http://127.0.0.1:8050"
-    hdr = {"X-Admin-Token": os.environ.get("BRAIN_ADMIN_TOKEN", "")}
+    # The bearer too: with REST_AUTH_MODE=enforce the admin header alone is a 401.
+    hdr = {"X-Admin-Token": os.environ.get("BRAIN_ADMIN_TOKEN", ""),
+           "Authorization": "Bearer " + os.environ.get("BRAIN_REST_TOKEN", "")}
     now = datetime.datetime.now()
     start = datetime.datetime.combine(now.date(), datetime.time(0, 5))   # inside «Today» whatever the hour
     summary = f"eri-calendar-check {now:%H%M%S}"

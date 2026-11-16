@@ -25,6 +25,7 @@ on:
     paths:
       - install.sh
       - install/**
+      - secrets/**
       - docker-compose.yml
       - .github/install-smoke/**
       - .github/workflows/install-smoke.yml
@@ -46,6 +47,7 @@ jobs:
       COMPOSE_PROJECT_NAME: eri-ci-${{ github.run_id }}
       SB_IMAGE_PREFIX: eri-ci-local
       ERI_SMOKE_DASHBOARD: container
+      COMPOSE_FILE: docker-compose.yml:.github/install-smoke/compose.keys.yml
       BASH32: bash:3.2.57@sha256:0fd7cb8499c63a3c9345e7088a9cd83bb69f6e895e83833859aff838a0312091
       PY: python:3.14.8-slim-trixie@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
     steps:
@@ -57,7 +59,7 @@ jobs:
         run: |
           tar cf - install.sh install .github/install-smoke |
             docker run -i --rm "$BASH32" sh -c \
-              'mkdir /w && tar xf - -C /w && bash -n /w/install.sh && bash /w/.github/install-smoke/bash32-helpers.sh'
+              'mkdir /w && tar xf - -C /w && bash -n /w/install.sh && bash -n /w/install/lib.sh && bash -n /w/install/harden.sh && bash -n /w/install/upgrade.sh && bash /w/.github/install-smoke/bash32-helpers.sh'
 
       # La rete del progetto si crea qui con le etichette di compose, così il
       # finto endpoint ci sta dentro con il nome `fake-llm` e compose la riusa.
@@ -71,7 +73,34 @@ jobs:
             --network "${COMPOSE_PROJECT_NAME}_default" --network-alias fake-llm \
             "$PY" python -c "$(cat .github/install-smoke/fake_llm.py)"
 
-      - name: ./install.sh -y --build
+      # Il Docker dei runner e' remoto (dind): un bind mount di secrets/connectors
+      # arriverebbe VUOTO in mem0-api (provato: il file scritto accanto al checkout
+      # non c'e'). Con CONNECTOR_ENCRYPTION=required mem0-api non partirebbe.
+      # Quindi: si prova a voce alta che il bind mount non funziona qui, si genera
+      # la chiave con lo stesso formato dell'installer (che la trova e non la
+      # rigenera mai) e la si copia in un volume con nome, montato da
+      # compose.keys.yml allo stesso percorso, sola lettura. Il bind mount reale
+      # (Docker locale) non e' coperto da questo job.
+      - name: Chiave dei connettori nel volume (daemon remoto)
+        run: |
+          mkdir -p secrets/connectors && chmod 700 secrets/connectors
+          echo probe > secrets/connectors/probe.txt
+          if docker run --rm -v "$PWD/secrets/connectors:/k:ro" "$PY" cat /k/probe.txt 2>/dev/null | grep -qx probe; then
+            echo "il daemon vede il checkout"
+          else
+            echo "::notice::il daemon dei runner non vede il checkout (dind): la chiave passa da un volume con nome"
+          fi
+          rm -f secrets/connectors/probe.txt
+          umask 077
+          printf 'k1:%s\n' "$(openssl rand -base64 32 | tr -d '\n' | tr '+/' '-_')" > secrets/connectors/connector.key
+          docker volume create "${COMPOSE_PROJECT_NAME}-keys" > /dev/null
+          tar cf - -C secrets/connectors connector.key |
+            docker run -i --rm -v "${COMPOSE_PROJECT_NAME}-keys:/k" "$PY" sh -c 'tar xf - -C /k && chmod 600 /k/connector.key && ls -l /k'
+
+      # 1a. Installazione NUOVA con un guasto iniettato nelle prove dell'indurimento:
+      # deve uscire con errore, lasciare REST_AUTH_MODE=log (.env e processo) e lo
+      # stack sano e funzionante (rollback automatico).
+      - name: ./install.sh -y --build (indurimento che FALLISCE di proposito)
         env:
           LLM_BASE_URL: http://fake-llm:8000/v1
           LLM_API_KEY: test-key-123
@@ -80,10 +109,80 @@ jobs:
           ERI_USER: alice
           ERI_EMAIL: alice@example.test
           TZ: Europe/Rome
+          ERI_HARDEN_TEST_FAIL: "1"
         run: |
+          set -o pipefail
           start=$(date +%s)
-          ./install.sh -y --build
+          if ./install.sh -y --build 2>&1 | tee /tmp/install-1.log; then
+            echo "::error::install.sh doveva fallire (indurimento con guasto iniettato)"; exit 1
+          fi
           echo "Prima installazione: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
+          grep -q 'back to REST_AUTH_MODE=log' /tmp/install-1.log
+          grep -q 'REST auth is in LOG mode' /tmp/install-1.log
+          docker compose ps --services --status running | sort > /tmp/running-before.txt
+          ! grep -qx eri-coding-mcp /tmp/running-before.txt
+          # rollback: .env, processo e stack
+          [ "$(grep -E '^REST_AUTH_MODE=' .env | cut -d= -f2)" = log ]
+          for s in mem0-api eri-rag-api; do
+            [ "$(docker compose exec -T $s printenv REST_AUTH_MODE | tr -d '\r')" = log ] || { echo "::error::$s is not in log after the rollback"; exit 1; }
+          done
+          docker compose exec -T mem0-api python - memory < install/smoke.py | grep -q '^ok memory'
+          # il token di servizio resta registrato (vale in entrambe le modalita')
+          docker compose exec -T mem0-api python - verify < install/harden_token.py | grep -qx valid
+          # nessun token nei log dell'installazione
+          if grep -q 'sbmcp_' /tmp/install-1.log; then echo "::error::a token was printed"; exit 1; fi
+
+      # 1b. L'indurimento vero, come lo fa chi adotta su un'installazione esistente.
+      - name: ./install.sh --harden (enforce)
+        run: |
+          set -o pipefail
+          ./install.sh --harden 2>&1 | tee /tmp/install-harden.log
+          if grep -q 'sbmcp_' /tmp/install-harden.log; then echo "::error::a token was printed"; exit 1; fi
+          [ "$(grep -E '^REST_AUTH_MODE=' .env | cut -d= -f2)" = enforce ]
+          # the running set is unchanged by the hardening (a bare `up -d` would add eri-coding-mcp)
+          docker compose ps --services --status running | sort > /tmp/running-after.txt
+          diff /tmp/running-before.txt /tmp/running-after.txt
+
+      - name: Chiave dei connettori, modalita' REST, tag immagini
+        run: |
+          set -eo pipefail
+          set -x
+          # chiave: file 600, cartella 700, montata sola lettura in mem0-api, usata (required)
+          [ "$(stat -c %a secrets/connectors/connector.key)" = 600 ] || { echo "::error::key mode"; exit 1; }
+          [ "$(stat -c %a secrets/connectors)" = 700 ] || { echo "::error::key dir mode"; exit 1; }
+          [ "$(grep -E '^CONNECTOR_KEY_FILE=' .env | cut -d= -f2)" = /run/secrets/connectors/connector.key ]
+          [ "$(grep -E '^CONNECTOR_ENCRYPTION=' .env | cut -d= -f2)" = required ]
+          docker compose exec -T mem0-api sh -c 'test -s /run/secrets/connectors/connector.key'
+          docker compose exec -T mem0-api sh -c 'touch /run/secrets/connectors/x 2>/dev/null' && { echo "::error::the key mount is writable"; exit 1; } || true
+          docker compose logs mem0-api 2>&1 | grep -q 'connector-crypto: ok'
+          # il segreto vero e proprio non e' mai finito in un log
+          key="$(cut -d: -f2 secrets/connectors/connector.key)"
+          if docker compose logs --no-color 2>&1 | grep -qF "$key"; then echo "::error::the key is in a log"; exit 1; fi
+          # REST auth: enforce dentro i processi
+          for s in mem0-api eri-rag-api; do
+            [ "$(docker compose exec -T $s printenv REST_AUTH_MODE | tr -d '\r')" = enforce ] || { echo "::error::$s not enforcing"; exit 1; }
+          done
+          # una richiesta senza token a una rotta sensibile: 401 (da un altro container)
+          docker compose exec -T brain-assist python - <<'PY'
+          import urllib.request, urllib.error
+          def code(u):
+              try: return urllib.request.urlopen(u, timeout=20).status
+              except urllib.error.HTTPError as e: return e.code
+          assert code("http://mem0-api:8050/v1/internal/settings/ingest") == 401
+          assert code("http://mem0-api:8050/v1/stats") == 401
+          assert code("http://mem0-api:8050/health") == 200
+          print("unauthenticated -> 401, /health -> 200")
+          PY
+          # il traffico interno passa: proxy della dashboard e prove dei servizi
+          docker compose exec -T mem0-dashboard wget -q -O /dev/null 'http://127.0.0.1:8769/api/v1/stats?user_id=alice'
+          for pair in mem0-api:probe-mem0 mem0-api:probe-rag brain-assist:probe-peer; do
+            docker compose exec -T "${pair%%:*}" python - "${pair#*:}" < install/harden_token.py
+          done
+          docker compose exec -T mem0-api python - memory < install/smoke.py | grep -q '^ok memory'
+          # tag delle immagini: mai `latest`
+          tag="$(grep -E '^SB_TAG=' .env | cut -d= -f2)"
+          echo "SB_TAG=$tag"
+          case "$tag" in ""|latest) echo "::error::SB_TAG is not pinned"; exit 1 ;; esac
 
       - name: Seconda esecuzione (idempotenza)
         run: |
@@ -208,7 +307,9 @@ jobs:
         if: always()
         run: |
           docker compose down -v --remove-orphans > /dev/null 2>&1 || true
+          docker volume rm "${COMPOSE_PROJECT_NAME}-keys" > /dev/null 2>&1 || true
           docker rm -f "${COMPOSE_PROJECT_NAME}-fake-llm" > /dev/null 2>&1 || true
           docker network rm "${COMPOSE_PROJECT_NAME}_default" > /dev/null 2>&1 || true
           docker images --format '{{.Repository}}:{{.Tag}}' | grep '^eri-ci-local/' | xargs -r docker image rm > /dev/null 2>&1 || true
-          rm -f .env brain-assist.env
+          rm -f .env brain-assist.env .env.pre-harden .env.pre-upgrade
+          rm -f secrets/connectors/connector.key

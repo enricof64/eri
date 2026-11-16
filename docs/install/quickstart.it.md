@@ -163,7 +163,30 @@ Poi:
    - il modello di chat risponde;
    - gli embedding hanno 1024 dimensioni;
    - una memoria viene scritta, ritrovata e cancellata;
-5. stampa l'indirizzo e i prossimi passi.
+5. **indurisce** l'installazione nuova (di default; `--no-harden` salta la seconda parte):
+   - genera la **chiave dei connettori** in `secrets/connectors/connector.key`
+     (modo 600) e fa rifiutare l'avvio a mem0-api senza di essa
+     (`CONNECTOR_ENCRYPTION=required`);
+   - registra il token di servizio interno, porta l'autenticazione REST da
+     `log` a `enforce` (una richiesta senza token valido riceve 401), la prova
+     con richieste vere e **torna a `log` da sola** se una prova fallisce;
+6. stampa l'indirizzo e i prossimi passi.
+
+Anche le immagini sono fissate: un `.env` nuovo riceve `SB_TAG=<release o tag
+sha- di questo checkout>` (con `--build`, `local-<commit>`), non `latest`. Se il
+registro non è raggiungibile, o i pacchetti sono privati, ripiega su `latest`
+e lo dice.
+
+> [!WARNING]
+> **Fai una copia di `secrets/connectors/connector.key`** (fuori da questa
+> macchina, non accanto al dump del database). Se si perde, le credenziali
+> salvate in *Moduli collegati* (token, password) non si recuperano: le
+> reinserisci. Nient'altro è toccato. Dettagli:
+> [backup-restore.md §6](../deploy/backup-restore.md).
+
+Se l'ultima riga dell'installer dice che l'autenticazione REST è in modalità
+`log`, una richiesta senza token viene solo registrata. Non esporre lo stack
+oltre questa macchina finché `./install.sh --harden` non finisce con `enforce`.
 
 Senza domande, per esempio con il preset completo:
 
@@ -173,7 +196,8 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 ```
 
 `./install.sh --help` elenca tutte le opzioni: `--profile core|full|custom`, `--build`, `--pull`,
-`--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`, `--wait`.
+`--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`,
+`--no-harden`, `--harden` (solo l'indurimento, su uno stack acceso), `--wait`.
 
 ## Primi passi
 
@@ -264,15 +288,17 @@ eventi e attività, come quello di Nextcloud. Il calendario in chat, la vista
 | fermare / riavviare | `docker compose stop` / `./install.sh` (avvio + prove) |
 | cambiare modello, chiave o endpoint | modifica `.env`, poi `./install.sh` (riallinea `brain-assist.env`). Una variabile esportata nella shell (`LLM_API_KEY`…) vince sul `.env` (l'installer avvisa quando i due valori sono diversi): prima fai `unset` |
 | liberare disco dopo una build | `docker builder prune` (la cache di build può occupare diversi GB) |
-| aggiornare | `git pull && ./install.sh` |
-| tenere una versione fissa | `SB_TAG=sha-xxxxxxx` nel `.env` |
+| aggiornare | `git pull && bash install/upgrade.sh` (mostra il piano, chiede il backup, sposta `SB_TAG`): [guida](../operate/upgrade.it.md) |
+| tenere una versione fissa | l'installer fissa già `SB_TAG`; per sceglierne un altro `bash install/upgrade.sh <tag>` |
+| indurire un'installazione fatta prima (chiave connettori, auth REST) | `./install.sh --harden` dopo un backup del database |
 | aprirlo alla mia rete | prima `docs/deploy/reverse-proxy.md`, poi `./install.sh --lan` |
 | fare il backup | `docs/deploy/backup-restore.md` |
 | **ripartire da zero (cancella TUTTI i dati)** | `docker compose down -v`, poi cancella `.env` e `brain-assist.env` |
 
 Rilanciare `./install.sh` è sempre sicuro:
 
-- tiene `.env`, i segreti generati e il database;
+- tiene `.env`, i segreti generati, la chiave dei connettori e il database;
+- non cambia `SB_TAG` né `REST_AUTH_MODE` (lo fanno `install/upgrade.sh` e `--harden`);
 - completa solo ciò che manca;
 - riscarica o ricostruisce le immagini e ripete tutte le prove.
 
