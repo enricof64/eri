@@ -27,7 +27,9 @@ jobs:
     name: Tests (Python ${{ matrix.python }})
     if: inputs.esegui
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 20
+    # 2026-11-16: da 20 a 45. La suite (brain-assist ~5.700 test + gli altri pacchetti, in sequenza) su runner affollati
+    # supera i 20 minuti e il job veniva ANNULLATO per timeout (non per test rossi): decine di rilanci a vuoto.
+    timeout-minutes: 45
     strategy:
       # Senza fail-fast, se la matrice torna ad avere due versioni, un errore
       # sull'una non nasconde quello sull'altra.
