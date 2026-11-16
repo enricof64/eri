@@ -256,6 +256,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§236](#236-eri-note-on-ios-the-notes-engine-in-common-code-a-second-ios-app-2026-11-16-branch-featios-note) ERI Note on iOS: the notes engine in common code, a second iOS app
 - [§237](#237-dashboard-wiki-a-real-tree-breadcrumbs-and-deep-links-2026-11-16-branch-featdashboard-wiki-nav-1) Dashboard Wiki: a real tree, breadcrumbs and deep links
 - [§238](#238-dashboard-wiki-quick-open-recent-and-pinned-notes-2026-11-16-branch-featdashboard-wiki-nav-2) Dashboard Wiki: quick open, recent and pinned notes
+- [§239](#239-ios-parity-eri-brain-step-1-the-orb-is-already-v2-motion-tests-in-common-code-and-a-common-navorb-2026-11-16-branch-featios-parity-brain-1) iOS parity, ERI Brain, step 1: the orb is already v2; motion tests in common code and a common `NavOrb`
 - [§240](#240-eri-task-on-ios-parity-with-android-step-1-2026-11-16-branch-featios-parity-task-1) ERI Task on iOS: parity with Android, step 1
 
 </details>
@@ -20468,6 +20469,19 @@ Owner's complaint: the Wiki page of the dashboard is very hard to navigate. Anal
 - **Deep links:** `#wiki/<id>` (validated id), `hashchange` and the Back button move between notes; a fresh browser opens the Wiki tab on the note (app.js reads the hash before the last tab), leaving the Wiki clears the hash, a slow answer for an old note cannot paint over a newer one.
 - **Tests:** `mem0-dashboard/tests/wiki-model.test.mjs` (tree from path, duplicate titles, «/» in titles, orphans, loops, natural order, breadcrumb, siblings, expansion, rows, routes), `mem0-api/tests/test_knowledge_tree.py` (shape, fixed statement, paging, 502, members denied) and the owner-only matrix of `test_isolation.py`.
 - **Not verified:** real SiYuan (the SQL is the one `mem0-ingest` and the graph already run; the response shape was not checked against a live instance), real data size, touch devices.
+
+## 239. iOS parity, ERI Brain, step 1: the orb is already v2; motion tests in common code and a common `NavOrb` (2026-11-16, branch `feat/ios-parity-brain-1`)
+
+- **Finding:** the iOS apps already draw EriOrb v2. §205 moved the whole motion model (`OrbMode`, `VoiceOrbMotion`, `VoiceVisuals`, `OrbStyle`, `ConicMath`) to
+  `:core:designsystem` commonMain, and `VoiceOrbPlatform.ios.kt` repeats `AndroidOrbPainter` layer by layer (halo, rings, voice and tap ripples, thinking comets,
+  living core with conic fill, plasma, specular, light-theme shadow, «on the phone» contour). What the owner saw as «no orb v2 on Brain» is that the iOS Brain
+  shell never showed it: a Material `NavigationBar` with an icon, no orb in Today. Step 2 puts it there.
+- `:core:designsystem` gets `commonTest` (`kotlin("test")`): `VoiceOrbMotionCommonTest` (Android's `EriOrbMotionTest` without its `ThemeSettings` line, which is androidMain)
+  and `VoiceOrbSmoothingCommonTest` (the pure tests of app-chat's `VoiceOrbMotionTest`: level, smoothing, glide, haptic rule, throttle, bounds, context ring). They run
+  as JVM tests and as `iosSimulatorArm64Test`. The Android originals stay.
+- `NavOrb` (public, `ui.components`): the nav-bar orb as a button, the same gesture loop as Android's `HomeScreen.NavOrb` (tap, hold 450 ms = talk with a haptic tick,
+  press swells the core). Additive; Android keeps its own internal copy for now.
+- **Checked:** JVM tests (18 new) green; `compileKotlinIosSimulatorArm64` and `:androidApp`/`:app-chat` `compileDebugKotlin` green on Linux.
 
 ## 238. Dashboard Wiki: quick open, recent and pinned notes (2026-11-16, branch `feat/dashboard-wiki-nav-2`)
 

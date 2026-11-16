@@ -20,6 +20,9 @@ kotlin {
             api(libs.cmp.icons.extended)
             implementation(compose.components.uiToolingPreview)
         }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
         androidMain.dependencies {
             // The voice orb pauses its frame loop when the screen is not visible.
             implementation(libs.androidx.lifecycle.runtime.compose)
