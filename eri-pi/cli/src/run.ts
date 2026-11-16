@@ -51,7 +51,7 @@ eri commands:
   eri doctor              Check versions, server, token and the session mirror (exit 1 on a problem)
   eri sync status|pause|resume|enable|disable|purge [--here] [--ci]
                           The read-only mirror of this terminal's sessions to your ERI server
-                          (SPEC §252): on by default when the server enables it; --here = this folder
+                          (SPEC §253): on by default when the server enables it; --here = this folder
                           (.eri/no-sync); purge deletes this machine's mirrored sessions on the server
   eri --version           Versions of eri, eri-pi and Pi
   --color truecolor|256|none   QuERI's colours (default: from the terminal)

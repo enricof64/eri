@@ -17,7 +17,7 @@ html[data-page="chat"] #main {
 html[data-page="chat"] .chat-host { height: auto; }
 html[data-page="chat"] .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 
-/* ERI Code: the eri CLI's sessions, mirrored read-only (SPEC §252) */
+/* ERI Code: the eri CLI's sessions, mirrored read-only (SPEC §253) */
 .code-cli-log { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .code-cli-ev { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 8px; padding: 8px 10px; min-width: 0; }
 .code-cli-ev pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .9em; max-height: 24em; overflow: auto; }

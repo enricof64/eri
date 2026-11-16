@@ -1,5 +1,5 @@
 /**
- * The session mirror (SPEC §252) against a fake Pi and a fake server:
+ * The session mirror (SPEC §253) against a fake Pi and a fake server:
  * what is captured, that it is idempotent and resumable, the opt-outs, the
  * no-backfill rule, a hostile server, and the CANARY test: planted secrets
  * must appear zero times in everything the CLI sent (URL, headers, body).

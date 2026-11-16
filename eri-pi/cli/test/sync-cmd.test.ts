@@ -1,4 +1,4 @@
-/** `eri sync …` and `eri doctor` (SPEC §252): the machine-side controls and the purge. */
+/** `eri sync …` and `eri doctor` (SPEC §253): the machine-side controls and the purge. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

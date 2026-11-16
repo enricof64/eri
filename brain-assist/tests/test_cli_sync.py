@@ -1,4 +1,4 @@
-"""SPEC §252: the eri CLI's sessions mirrored read-only (assist/code/cli_sync.py)."""
+"""SPEC §253: the eri CLI's sessions mirrored read-only (assist/code/cli_sync.py)."""
 import pytest
 
 from assist import model_registry

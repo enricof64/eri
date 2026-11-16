@@ -1,5 +1,5 @@
 /**
- * The session mirror (design 2026-11-16 §3; SPEC §252): the `eri` CLI uploads
+ * The session mirror (design 2026-11-16 §3; SPEC §253): the `eri` CLI uploads
  * its own sessions, READ-ONLY, so the person sees them in ERI Chat/Code.
  *
  * Installed ONLY by the CLI (`createEriExtension({ sync })`): the default

@@ -140,7 +140,7 @@ export interface EriExtensionOptions {
    * the same device-grant/paste flow `eri login` uses.
    */
   oauth?: ProviderConfig["oauth"];
-  /** The session mirror (SPEC §252): installed by the CLI only, never by the default export or the runner. */
+  /** The session mirror (SPEC §253): installed by the CLI only, never by the default export or the runner. */
   sync?: SyncOptions | null;
   /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
   refreshModels?: ProviderConfig["refreshModels"];

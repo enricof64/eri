@@ -1,4 +1,4 @@
-// SPEC §252: the mirrored CLI sessions in the dashboard (js/chat/code-cli.js). Fictional data only.
+// SPEC §253: the mirrored CLI sessions in the dashboard (js/chat/code-cli.js). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isCli, cliMeta, transcriptHtml } from '../js/chat/code-cli.js';

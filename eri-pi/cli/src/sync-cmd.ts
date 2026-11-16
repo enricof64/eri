@@ -1,6 +1,6 @@
 /**
  * `eri sync status|pause|resume|enable|disable|purge` and `eri doctor`
- * (design 2026-11-16 §3.1, §5; SPEC §252). Plain output, no TUI.
+ * (design 2026-11-16 §3.1, §5; SPEC §253). Plain output, no TUI.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

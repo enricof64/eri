@@ -432,7 +432,7 @@ async def list_sessions(status: Optional[str] = None, limit: int = Query(50, ge=
         svc.require_code(p)
         rows = [_out(r, p) for r in svc.list_visible(p, status, limit)]
         if include == "cli" and not status:
-            # SPEC §252: opt-in, so clients that cannot render a read-only row never get one
+            # SPEC §253: opt-in, so clients that cannot render a read-only row never get one
             rows = sorted(rows + cli_sync.list_for(p, limit), key=lambda r: r.get("updated") or 0, reverse=True)[:limit]
         return {"results": rows}
     # SPEC §191.5: the personal view lists the sessions of every space together (the phone's way, §78), each
@@ -459,7 +459,7 @@ async def list_sessions(status: Optional[str] = None, limit: int = Query(50, ge=
     if not allowed and refused is not None:
         raise refused
     if include == "cli" and not status:
-        rows += cli_sync.list_for(p, limit)      # SPEC §252: the personal space's terminal sessions
+        rows += cli_sync.list_for(p, limit)      # SPEC §253: the personal space's terminal sessions
     rows.sort(key=lambda r: r.get("updated") or 0, reverse=True)
     return {"results": rows[:limit]}
 

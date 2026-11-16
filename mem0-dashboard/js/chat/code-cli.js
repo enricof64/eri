@@ -1,5 +1,5 @@
 /**
- * ERI Code: the sessions of the `eri` CLI mirrored read-only (SPEC §252).
+ * ERI Code: the sessions of the `eri` CLI mirrored read-only (SPEC §253).
  * Pure helpers (rows and a transcript as HTML); the page is wired in code-ui.js.
  * Every string from the server goes through `esc` and is shown as text.
  */

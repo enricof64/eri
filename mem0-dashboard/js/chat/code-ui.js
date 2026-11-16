@@ -238,7 +238,7 @@ function renderHome() {
   else {
     body = '<div class="code-list">' + M.sessions.map(s => {
       if (CLI.isCli(s)) {
-        // SPEC §252: a terminal session, mirrored read-only: its own card, never a Code session's actions
+        // SPEC §253: a terminal session, mirrored read-only: its own card, never a Code session's actions
         return `<button type="button" class="chat-card code-card" data-code-cli-open="${escHtml(s.id)}">
         <span class="chat-card-top"><strong>${escHtml(s.title || s.path || s.id.slice(0, 8))}</strong>`
           + `<span class="code-chip">${escHtml(t('tab.chat.code.cli.terminal'))}</span></span>
@@ -259,7 +259,7 @@ function renderHome() {
   host.innerHTML = head + maintHtml() + body;
 }
 
-/** A mirrored CLI session: the transcript, read-only (SPEC §252). */
+/** A mirrored CLI session: the transcript, read-only (SPEC §253). */
 function renderCli() {
   const s = M.cli.session;
   host.innerHTML = cfg.pageHead(s.title || s.path || t('tab.chat.code.cli.title'),

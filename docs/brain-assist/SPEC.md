@@ -266,7 +266,8 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§246](#246-eri-note-without-nextcloud-eris-own-notes-store-2026-11-16-branch-featnotes-internal-store) ERI Note without Nextcloud: ERI's own notes store
 - [§250](#250-eri-chat-on-ios-parity-with-android-steps-1-2-2026-11-16-branches-featios-parity-chat-1--2) ERI Chat on iOS: parity with Android, steps 1-2
 - [§251](#251-web-search-is-off-unless-configured-the-search-profile-2026-11-16-branch-fixsearxng-default) Web search is off unless configured; the `search` profile
-- [§252](#252-the-eri-cli-mirrors-its-sessions-read-only-into-eri-chatcode-2026-11-16-branch-feateri-cli-sync-phase1) The `eri` CLI mirrors its sessions read-only into ERI Chat/Code
+- [§252](#252-calendar-profile-a-bundled-caldav-server-for-installs-without-nextcloud-2026-11-16-branch-featcalendar-profile) Calendar profile: a bundled CalDAV server for installs without Nextcloud
+- [§253](#253-the-eri-cli-mirrors-its-sessions-read-only-into-eri-chatcode-2026-11-16-branch-feateri-cli-sync-phase1) The `eri` CLI mirrors its sessions read-only into ERI Chat/Code
 
 </details>
 <!-- spec-index:end -->
@@ -20723,13 +20724,13 @@ connector is labelled so; the edit screen shows the space of the agent and, for 
 ERI Task on iOS shows the shared `:core:onboarding` screen when there is no profile (token, QR scan, sign-in with `oidcApp = "tasks"`)
 instead of the «No server yet» text; the Task target gets the camera usage text. Rebase on the Chat agent's changes to the module when they land.
 
-## 252. The `eri` CLI mirrors its sessions read-only into ERI Chat/Code (2026-11-16, branch `feat/eri-cli-sync-phase1`)
+## 253. The `eri` CLI mirrors its sessions read-only into ERI Chat/Code (2026-11-16, branch `feat/eri-cli-sync-phase1`)
 
 Phase 1 of feature A of `docs/design/2026-11-16-eri-cli-sync-remote-and-integration.md` (the design also covers
 remote control and the QuERI integration plan, none of which is built here). The person sees the terminal sessions of
 `eri` in the dashboard's ERI Code list, read-only. Nothing in a session can be driven from there.
 
-### 252.1 Server (`brain-assist/assist/code/cli_sync.py`)
+### 253.1 Server (`brain-assist/assist/code/cli_sync.py`)
 
 Off unless `CODE_CLI_SYNC=1`; personal space only (a work-space principal gets 409 `cli_sync.personal_only`; work spaces are a later phase).
 A SEPARATE sqlite store (`CODE_CLI_STORE`, default `code_cli_sessions.sqlite` next to `CODE_STORE`), never rows of
@@ -20752,7 +20753,7 @@ per minute per token (429; the resume `GET` does not count). Session ids follow 
 PEM, JWT…): an event that still matches is **rejected, never stored**; metadata that matches refuses the batch (422). Retention
 `CODE_CLI_RETENTION_DAYS` (default 90), swept on every write. Tests: `brain-assist/tests/test_cli_sync.py`.
 
-### 252.2 The CLI (`eri-pi/core/src/sync/`, installed ONLY by the CLI)
+### 253.2 The CLI (`eri-pi/core/src/sync/`, installed ONLY by the CLI)
 
 `createEriExtension({sync})` installs it; the default export and the runner's `pi -e` never do. Captured from Pi's session ENTRIES
 after each turn (`events.ts`: the event sequence is a pure function of the entries, so the server's `last_seq` is the cursor: idempotent,
@@ -20773,13 +20774,13 @@ Opt-out: `.eri/no-sync` in a folder or above it (up to the git root), `exclude` 
 never re-uploads older events). `eri doctor` (the `/doctor` checks in a shell, exit 1 on a problem, plus the mirror). `ERI_NO_SYNC=1` turns it off.
 Footer status `sync ●/○/◌/✗`. The server's answers are untrusted: no redirects, 8 s timeouts, a non-numeric cursor or any error is survived without breaking the session.
 
-### 252.3 Dashboard
+### 253.3 Dashboard
 
 The Code list asks `include=cli`; a terminal session is a card with a «Terminal» chip, opening a read-only transcript (`js/chat/code-cli.js`;
 text only, every string escaped) with «Delete from the server». nginx allowlists `code/cli/sessions[/<id>[/events]]`. **Not in the apps yet**: they
 need to pass `include=cli`, render a read-only row and hide the composer (follow-up).
 
-### 252.4 Not done, on purpose
+### 253.4 Not done, on purpose
 
 Remote control, anything that executes commands remotely, work spaces, the summaries into the coding journal, the usage tap for paid models in the
 relay (finding of the design: `local_llm.py` does not record paid spend), the advisor in the CLI. **Owner action:** if a reverse proxy in front of brain-assist allowlists paths (as it may for `/v1/code/llm/`), `/v1/code/cli/` must be added to it; nothing in this repository does. Not verified: a real server and a real terminal session.
