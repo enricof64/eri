@@ -146,6 +146,32 @@ TEMPLATES: List[Dict[str, Any]] = [
      "description": {"it": "Documentazione di Cloudflare. Senza account.",
                      "en": "Cloudflare documentation. No account."},
      "fields": []},
+    # Verified against the vendors' public documentation on 2026-11-16 (SPEC §245). ERI's
+    # tool client sends static headers only (no OAuth), so these two are listed with the
+    # API-token mode their docs describe; a token with the narrowest scope is the right one.
+    {"id": "sanity", "group": "remote", "emoji": "🗂️", "name": "Sanity (headless CMS)", "slug": "cms",
+     "type": "mcp", "transport": "streamable_http", "url": "https://mcp.sanity.io", "offer_to_eri": False,
+     "description": {"it": "Un CMS headless: contenuti, schemi, rilasci. Serve un token API (le scritture "
+                           "chiedono conferma).",
+                     "en": "A headless CMS: content, schemas, releases. Needs an API token (writes ask "
+                           "for approval)."},
+     "fields": [_f("token", "secret", {"it": "Token API", "en": "API token"}, "",
+                   help={"it": "Un token con i soli permessi che servono (meglio di sola lettura per un "
+                               "agente autonomo).",
+                         "en": "A token with only the permissions you need (read-only is best for an "
+                               "autonomous agent)."})],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"}},
+    {"id": "cloudflare-api", "group": "remote", "emoji": "🌐", "name": "Cloudflare API (hosting, CDN, analytics)",
+     "slug": "cf-api", "type": "mcp", "transport": "streamable_http", "url": "https://mcp.cloudflare.com/mcp",
+     "offer_to_eri": False,
+     "description": {"it": "Le API di Cloudflare come strumenti: DNS, cache, Workers, statistiche. Serve un "
+                           "token API con permessi ristretti.",
+                     "en": "Cloudflare's API as tools: DNS, cache, Workers, analytics. Needs an API token "
+                           "with narrow permissions."},
+     "fields": [_f("token", "secret", {"it": "Token API", "en": "API token"}, "",
+                   help={"it": "Un token a cui concedere solo le zone e i permessi necessari.",
+                         "en": "A token limited to the zones and permissions you need."})],
+     "auth": {"header": "Authorization", "value": "Bearer {token}"}},
     # ── anything else ──────────────────────────────────────────────────────
     {"id": "custom-mcp", "group": "custom", "emoji": "🔌", "name": "MCP", "slug": "",
      "type": "mcp", "transport": "auto", "url": "{url}", "offer_to_eri": False, "custom": True,

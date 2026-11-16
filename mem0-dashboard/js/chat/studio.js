@@ -88,6 +88,22 @@ export function toggleGroup(selected, group, on) {
 }
 
 /**
+ * The all/some/none control of a connector (SPEC §245). `all` = its pattern,
+ * `none` = nothing of it, `some` = the individual tools: from `all` every tool
+ * stays selected (now by name, so the person can untick a few); from `none`
+ * nothing changes (the caller opens the list).
+ */
+export function setGroupMode(selected, group, mode) {
+  if (mode === 'all') return toggleGroup(selected, group, true);
+  if (mode === 'none') return toggleGroup(selected, group, false);
+  if (groupState(group, selected) === 'all' && group.pattern) {
+    const names = group.tools.map(t => t.name);
+    return Array.from(new Set((selected || []).filter(n => n !== group.pattern).concat(names)));
+  }
+  return (selected || []).slice();
+}
+
+/**
  * One tool on or off. Turning one tool off inside a group selected by its
  * pattern expands the pattern into the other tools of the group.
  */

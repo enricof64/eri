@@ -34,6 +34,8 @@ class AgentIn(BaseModel):
     model: Optional[str] = Field(None, max_length=64)
     # null = every tool of the caller's role; [] = none; names or patterns
     tools: Optional[List[str]] = None
+    # SPEC §245: the same selection by connector (all/some/none per server); compiled to `tools`
+    tool_spec: Optional[Dict[str, Any]] = None
     knowledge: Optional[List[Any]] = None
     starters: Optional[List[str]] = None
     visibility: Optional[str] = Field(None, max_length=16)
@@ -66,7 +68,7 @@ async def list_agents(archived: Optional[bool] = False,
 async def tools(p: Principal = Depends(require_principal)):
     """What the agent editor offers: the caller's tools (checklist) and the
     models an agent may pin."""
-    return {"tools": svc.catalogue(p), "models": svc.models(p)}
+    return {"tools": svc.catalogue(p, for_picker=True), "models": svc.models(p)}
 
 
 # ── Agent Studio (SPEC §17.7): templates, presets, import, writer ──────────
@@ -495,6 +497,33 @@ async def duplicate_agent(aid: str, req: DuplicateIn, p: Principal = Depends(req
     a = svc.duplicate(src, p, owner, req.name)
     studio.record_version(a, p.user_id, "duplicate")
     return svc.public(a, acc)
+
+
+class ToSpaceIn(BaseModel):
+    space_id: str = Field(..., max_length=64)
+    name: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/{aid}/copy-to-space", status_code=201)
+async def copy_to_space(aid: str, req: ToSpaceIn, p: Principal = Depends(require_principal)):
+    """SPEC §245: a COPY of one of the caller's personal agents inside a work space
+    they belong to (no `knowledge`, tools revalidated against the space). Called
+    from the personal space; the source agent is not touched."""
+    from .. import spaces
+    if getattr(p, "space", None) is not None:
+        raise ApiError(422, "agents.copy_from_personal", "copy an agent into a space from your personal space")
+    acc = await history.access(p)
+    src = svc.usable(aid, acc)
+    if src.get("space_id") or src["owner"] != p.user_id:
+        raise ApiError(403, "agents.forbidden", "only your own personal agents can be copied into a space")
+    tp = await spaces.apply(p, req.space_id)
+    if getattr(tp, "space", None) is None:
+        raise ApiError(422, "agents.not_a_work_space", "the target must be a work space")
+    if tp.space.selected:
+        raise ApiError(403, "agents.forbidden", "a project-scoped member cannot create agents in the space")
+    a = svc.copy_to_space(src, tp, req.name)
+    studio.record_version(a, p.user_id, "copy")
+    return svc.public(a, await history.access(tp))
 
 
 @router.delete("/{aid}")

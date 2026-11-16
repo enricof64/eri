@@ -254,3 +254,16 @@ test('catalogAgentRows: an ignored hub version is not offered as an update', () 
   assert.equal(catalogAgentRows(hubData, [], inst)[0].action, 'open');
   assert.equal(catalogAgentRows(hubData, [], [{ id: 'x', hub: { sha256: 'old' } }])[0].action, 'update');
 });
+
+test('setGroupMode: all, none and some keep the selection coherent', async () => {
+  const { setGroupMode, groupState, toolGroups } = await import('../js/chat/studio.js');
+  const cat = [{ name: 'oapi__cms__a', kind: 'mcp', protocol: 'openapi', server_slug: 'cms', server: 'CMS', group: 'openapi:cms' },
+    { name: 'oapi__cms__b', kind: 'mcp', protocol: 'openapi', server_slug: 'cms', server: 'CMS', group: 'openapi:cms' }];
+  const g = toolGroups(cat).find(x => x.kind === 'server');
+  assert.deepEqual(setGroupMode(['web_search'], g, 'all'), ['web_search', 'oapi__cms__*']);
+  assert.deepEqual(setGroupMode(['oapi__cms__*', 'web_search'], g, 'none'), ['web_search']);
+  const some = setGroupMode(['oapi__cms__*'], g, 'some');
+  assert.deepEqual(some.sort(), ['oapi__cms__a', 'oapi__cms__b']);
+  assert.equal(groupState(g, some), 'some');
+  assert.deepEqual(setGroupMode(['web_search'], g, 'some'), ['web_search']);
+});

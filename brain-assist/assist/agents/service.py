@@ -126,7 +126,7 @@ def _clip(s: Any, n: int) -> str:
 
 # ── tool catalogue ──────────────────────────────────────────────────────────
 
-def catalogue(p: Any) -> List[Dict[str, Any]]:
+def catalogue(p: Any, for_picker: bool = False) -> List[Dict[str, Any]]:
     """Server tools an agent of this principal may enable: the principal's own
     tools (owner-only tools are hidden from the others), in canonical order,
     then other registered tools (e.g. MCP tools) by name. Phone actions are one
@@ -136,7 +136,10 @@ def catalogue(p: Any) -> List[Dict[str, Any]]:
     names += sorted(n for n in REGISTRY if n not in CANONICAL and n not in CHANNEL_ONLY
                     and n != CONSULT_TOOL)
     out = []
+    from .. import spaces
     for n in visible([n for n in names if n not in ALWAYS], p):
+        if for_picker and not spaces.tool_allowed(p, n):
+            continue          # the picker offers only what a work space can run; validation keeps the full set
         desc = (REGISTRY[n].description or "").strip()
         first = re.split(r"(?<=[.!?])\s", desc, maxsplit=1)[0]
         out.append({"name": n, "description": _clip(first, 200), "kind": "server", "group": "builtin"})
@@ -147,7 +150,7 @@ def catalogue(p: Any) -> List[Dict[str, Any]]:
     try:
         from ..mcp_client import registry as mcp
         from ..mcp_client import store as mcp_store
-        for s in mcp_store.for_owners(mcp.owners_for(p)):
+        for s in mcp_store.for_owners(mcp.owners_for(p), spaces.space_id(p)):
             if not s["enabled"]:
                 continue
             proto = s.get("kind") or "mcp"
@@ -164,12 +167,64 @@ def catalogue(p: Any) -> List[Dict[str, Any]]:
     except Exception:  # noqa: BLE001 - the editor works without MCP
         pass
     for n in DEVICE_TOOLS:
+        if for_picker and not spaces.tool_allowed(p, n, device=True):
+            continue
         out.append({"name": DEVICE_PREFIX + n, "description": n.replace("_", " "), "kind": "device",
                     "group": "device"})
     # the whole group last (clients and older tests rely on it)
-    out.append({"name": DEVICE_PREFIX + "*", "description": "Phone actions (timers, apps, calls…)",
-                "kind": "device", "group": "device"})
+    if not for_picker or getattr(p, "space", None) is None:   # a work space allows the timer only: no whole-group entry
+        out.append({"name": DEVICE_PREFIX + "*", "description": "Phone actions (timers, apps, calls…)",
+                    "kind": "device", "group": "device"})
     return out
+
+
+def copy_to_space(src: Dict[str, Any], tp: Any, keep_name: Optional[str] = None) -> Dict[str, Any]:
+    """SPEC §245: a COPY of a personal agent inside the work space `tp` (a space
+    principal). Never a move: the source keeps its personal instructions and
+    documents. The copy has no `knowledge` (references may point at personal
+    documents), is private, and keeps only the tools that exist for the space:
+    its built-in tools (SPACE_TOOLS), its phone timer and ITS OWN connectors;
+    what is dropped is listed in `meta.unmapped_tools`."""
+    from .. import spaces
+    from ..mcp_client import registry as mcp
+    from ..mcp_client import store as mcp_store
+    known = known_tools(tp)
+    try:
+        slugs = {s["slug"] for s in mcp_store.for_owners(mcp.owners_for(tp), spaces.space_id(tp))}
+    except Exception:  # noqa: BLE001
+        slugs = set()
+    tools = src.get("tools")
+    dropped: List[str] = []
+    if tools is not None:
+        kept = []
+        for t in tools:
+            hit = next((pre for pre, _ in _SERVER_PREFIX if t.startswith(pre)), None)
+            if hit:
+                ok = t[len(hit):].partition("__")[0] in slugs
+            elif t.startswith(DEVICE_PREFIX):
+                ok = spaces.tool_allowed(tp, t[len(DEVICE_PREFIX):], device=True)
+            else:
+                ok = any(ch in t for ch in "*?") or (t in known and spaces.tool_allowed(tp, t))
+            (kept if ok else dropped).append(t)
+        tools = kept
+    model = src.get("model")
+    if model and not model_ok(model, tp):
+        model = None
+    fields = validate({
+        "name": (keep_name or "").strip() or src["name"], "description": src.get("description") or "",
+        "emoji": src.get("emoji"), "color": src.get("color"),
+        "instructions": src.get("instructions") or "", "model": model, "tools": tools,
+        "knowledge": [], "starters": src.get("starters") or [], "visibility": "private",
+    }, tp)
+    meta: Dict[str, Any] = {"copied_from": src["id"]}
+    if dropped:
+        meta["unmapped_tools"] = dropped
+    sm = src.get("meta") or {}
+    for k in ("summary", "keywords"):
+        if sm.get(k):
+            meta[k] = sm[k]
+    fields["meta"] = meta
+    return store().create(tp.user_id, fields, **space_fields(tp))
 
 
 # ── access ──────────────────────────────────────────────────────────────────
@@ -253,7 +308,8 @@ def public(a: Dict[str, Any], acc: Any = None,
            "knowledge": a.get("knowledge") or [], "starters": a.get("starters") or [],
            "visibility": a.get("visibility") or "private", "archived": bool(a.get("archived")),
            "source": meta.get("source"), "created_at": a["created_at"],
-           "updated_at": a["updated_at"]}
+           "updated_at": a["updated_at"], "space_id": a.get("space_id") or None,
+           "tool_spec": derive_tool_spec(a.get("tools"))}
     if acc is not None:
         out["shared"] = a["owner"] != acc.user_id
         out["editable"] = can_edit(a, acc)
@@ -349,6 +405,108 @@ def _tools(raw: Any, p: Any) -> Optional[List[str]]:
     return out
 
 
+# ── connector-level selection (SPEC §245) ───────────────────────────────────
+# `tool_spec` is an input/derived VIEW of `tools`, never stored: `tools` stays
+# the single enforcement point (`AgentTurn.allows`) and every writer of it
+# (versions, hub updates, bundles, presets, Android) keeps working.
+
+SPEC_MODES = ("all", "some", "none")
+_SLUG_RX = re.compile(r"^[a-z0-9][a-z0-9-]{0,23}$")
+_SERVER_PREFIX = (("mcp__", "mcp"), ("oapi__", "openapi"))
+
+
+def derive_tool_spec(tools: Optional[List[str]]) -> Optional[Dict[str, Any]]:
+    """The connector view of a flat allowlist. None = every tool of the role.
+    A connector absent from `servers` is «none»."""
+    if tools is None:
+        return None
+    builtin: List[str] = []
+    device: List[str] = []
+    other: List[str] = []
+    servers: Dict[str, Dict[str, Any]] = {}
+    for t in tools:
+        if t.startswith(DEVICE_PREFIX):
+            device.append(t[len(DEVICE_PREFIX):])
+            continue
+        hit = next(((pre, kind) for pre, kind in _SERVER_PREFIX if t.startswith(pre)), None)
+        if hit:
+            slug, sep, tool = t[len(hit[0]):].partition("__")
+            if sep and slug and tool and not any(ch in slug for ch in "*?"):
+                e = servers.setdefault(slug, {"kind": hit[1], "mode": "some", "tools": []})
+                if tool == "*":
+                    e["mode"] = "all"
+                elif tool not in e["tools"]:
+                    e["tools"].append(tool)
+                continue
+            other.append(t)
+        elif any(ch in t for ch in "*?"):
+            other.append(t)
+        else:
+            builtin.append(t)
+    for e in servers.values():
+        if e["mode"] == "all":
+            e.pop("tools")
+    return {"builtin": builtin, "servers": servers, "device": device, "other": other}
+
+
+def compile_tool_spec(raw: Any, p: Any) -> List[str]:
+    """The flat allowlist of a `tool_spec`. A connector need not be reachable now
+    (`all` and `none` do not need its tool list, `some` names tools by the
+    deterministic exposed name), so saving works while a server is down."""
+    if not isinstance(raw, dict):
+        raise ApiError(422, "agents.tool_spec_invalid", "tool_spec must be an object")
+    from .. import spaces
+    from ..mcp_client import registry as mcp
+    from ..mcp_client import store as mcp_store
+    try:
+        owned = {s["slug"]: s.get("kind") or "mcp"
+                 for s in mcp_store.for_owners(mcp.owners_for(p), spaces.space_id(p))}
+    except Exception:  # noqa: BLE001
+        owned = {}
+    out: List[str] = []
+    servers = raw.get("servers") or {}
+    if not isinstance(servers, dict):
+        raise ApiError(422, "agents.tool_spec_invalid", "servers must be an object")
+    for slug, e in servers.items():
+        if not _SLUG_RX.match(str(slug)):
+            raise ApiError(422, "agents.tool_spec_invalid", f"invalid connector name: {str(slug)[:40]}")
+        mode = (e or {}).get("mode") if isinstance(e, dict) else None
+        if mode not in SPEC_MODES:
+            raise ApiError(422, "agents.tool_spec_invalid", f"mode of {slug} must be all, some or none")
+        # A connector not connected now (a future one, or one added later) is accepted
+        # like a pattern in `tools` always was: the names are deterministic, and at run
+        # time only the caller's own servers (and the space's) can ever match them.
+        kind = owned.get(slug) or (e.get("kind") if e.get("kind") in ("mcp", "openapi") else "mcp")
+        if mode == "all":
+            out.append(f"{mcp.KIND_PREFIX[mcp._kind(kind)][0]}{slug}__*")
+        elif mode == "some":
+            names = e.get("tools") or []
+            if not isinstance(names, list):
+                raise ApiError(422, "agents.tool_spec_invalid", "tools must be a list")
+            for n in names:
+                n = str(n or "").strip()
+                if not n or len(n) > 100:
+                    raise ApiError(422, "agents.tool_spec_invalid", f"invalid tool name for {slug}")
+                out.append(mcp.exposed_name(slug, n, kind))
+    known = known_tools(p)
+    for n in raw.get("builtin") or []:
+        n = str(n or "").strip()
+        if n not in known:
+            raise ApiError(422, "agents.tool_unknown", f"tool not available to this profile: {n[:40]}")
+        out.append(n)
+    for n in raw.get("device") or []:
+        n = str(n or "").strip()
+        if n != "*" and n not in DEVICE_TOOLS:
+            raise ApiError(422, "agents.tool_unknown", f"unknown phone action: {n[:40]}")
+        out.append(DEVICE_PREFIX + n)
+    for n in raw.get("other") or []:
+        n = str(n or "").strip()
+        if not TOOL_RE.match(n):
+            raise ApiError(422, "agents.tools_invalid", f"invalid tool name: {n[:40]}")
+        out.append(n)
+    return list(dict.fromkeys(out))
+
+
 def _knowledge(raw: Any) -> List[Dict[str, str]]:
     if raw in (None, ""):
         return []
@@ -413,7 +571,15 @@ def validate(data: Dict[str, Any], p: Any, partial: bool = False) -> Dict[str, A
             raise ApiError(422, "agents.model_invalid",
                            "model must be one of the chat models (GET /v1/agents/tools → models)")
         out["model"] = m
-    if has("tools"):
+    if "tool_spec" in data and data.get("tool_spec") is not None:
+        if data.get("tools") is not None:
+            raise ApiError(422, "agents.tools_conflict", "send tools or tool_spec, not both")
+        flat = compile_tool_spec(data["tool_spec"], p)      # every part already validated
+        if len(flat) > MAX_TOOLS:
+            raise ApiError(422, "agents.tools_invalid",
+                           f"tools must be a list of at most {MAX_TOOLS} names")
+        out["tools"] = flat
+    elif has("tools"):
         out["tools"] = _tools(data.get("tools"), p)
     if has("knowledge"):
         out["knowledge"] = _knowledge(data.get("knowledge"))

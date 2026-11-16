@@ -615,3 +615,85 @@ def test_work_tool_calls_use_the_space_connectors(world):
     assert caller.acting_user(_ws_principal("alice")) == SC
     alice = Principal(user_id="alice", scopes=("alice",), token_name="t", declared_scope="alice")
     assert caller.acting_user(alice) == "alice"
+
+
+# ── SPEC §245: the picker and the copy of an agent into a space ──────────────
+
+def test_agent_catalogue_in_a_space_is_the_spaces(client, fake, world, mcp_env):
+    s = _ok(_add_server(client, H("alice"), mcp_env, "Lavoro notes"))
+    p = _ok(_add_server(client, H("alice", False), mcp_env, "Personale"))
+    asyncio.run(registry.refresh(s["id"]))
+    asyncio.run(registry.refresh(p["id"]))
+    work = {t["name"] for t in _ok(client.get("/v1/agents/tools", headers=H("bob")))["tools"]}
+    mine = {t["name"] for t in _ok(client.get("/v1/agents/tools", headers=H("alice", False)))["tools"]}
+    assert "web_search" in work and "task_list" not in work       # personal tools are refused in a space
+    assert "task_list" in mine
+    assert any(n.startswith(f"mcp__{s['slug']}__") for n in work)
+    assert not any(n.startswith(f"mcp__{p['slug']}__") for n in work)
+    assert not any(n.startswith(f"mcp__{s['slug']}__") for n in mine)
+    assert not any(n.startswith("device:") and n != "device:set_timer" for n in work)
+
+
+def test_agent_exposes_its_space(client, fake, world):
+    a = _ok(client.post("/v1/agents", headers=H("alice"), json={"name": "Di lavoro"}))
+    b = _ok(client.post("/v1/agents", headers=H("alice", False), json={"name": "Mio"}))
+    assert a["space_id"] == WS and b["space_id"] is None
+
+
+def test_copy_to_space_is_a_copy_without_personal_data(client, fake, world):
+    src = _ok(client.post("/v1/agents", headers=H("alice", False), json={
+        "name": "Mio", "instructions": "Be brief.", "visibility": "everyone",
+        "tools": ["web_search", "task_list", "device:call", "device:set_timer", "oapi__mine__*"],
+        "knowledge": [{"type": "document", "id": "private-doc"}]}))
+    r = client.post(f"/v1/agents/{src['id']}/copy-to-space", headers=H("alice", False), json={"space_id": WS})
+    cp = _ok(r)
+    assert cp["id"] != src["id"] and cp["space_id"] == WS and cp["owner"] == SC
+    assert cp["knowledge"] == [] and cp["visibility"] == "private" and cp["instructions"] == "Be brief."
+    assert cp["tools"] == ["web_search", "device:set_timer"]
+    assert set(cp["unmapped_tools"]) == {"task_list", "device:call", "oapi__mine__*"}
+    # the source is untouched and still invisible in the space; the copy is invisible outside it
+    assert _ok(client.get(f"/v1/agents/{src['id']}", headers=H("alice", False)))["knowledge"]
+    assert client.get(f"/v1/agents/{src['id']}", headers=H("bob")).status_code == 404
+    assert client.get(f"/v1/agents/{cp['id']}", headers=H("alice", False)).status_code == 404
+    assert _ok(client.get(f"/v1/agents/{cp['id']}", headers=H("bob")))["name"] == "Mio"
+
+
+def test_copy_to_space_refusals(client, fake, world):
+    src = _ok(client.post("/v1/agents", headers=H("alice", False), json={"name": "Mio"}))
+    # not a member
+    assert client.post(f"/v1/agents/{src['id']}/copy-to-space", headers=H("dave", False),
+                       json={"space_id": WS}).status_code in (403, 404)
+    # from inside a space
+    assert client.post(f"/v1/agents/{src['id']}/copy-to-space", headers=H("alice"),
+                       json={"space_id": WS}).status_code in (404, 422)
+    # somebody else's agent
+    other = _ok(client.post("/v1/agents", headers=H("bob", False), json={"name": "Di bob", "visibility": "everyone"}))
+    assert client.post(f"/v1/agents/{other['id']}/copy-to-space", headers=H("alice", False),
+                       json={"space_id": WS}).status_code in (403, 404)
+    # a project-scoped member creates nothing in the space
+    assert client.post(f"/v1/agents/{src['id']}/copy-to-space", headers=H("carol", False),
+                       json={"space_id": WS}).status_code in (403, 404)
+    # an unknown space
+    assert client.post(f"/v1/agents/{src['id']}/copy-to-space", headers=H("alice", False),
+                       json={"space_id": "ws_01JZZZZZZZZZZZZZZZZZZZZZZZ"}).status_code in (403, 404)
+
+
+def test_space_agent_saved_before_the_picker_filter_still_saves(client, fake, world):
+    """A space agent that lists a tool the space refuses (made before SPEC §245) must
+    keep saving: the picker is filtered, the validation is not."""
+    from assist.agents import service as agents_service
+    a = agents_service.store().create(SC, {"name": "Vecchio", "tools": ["task_list", "web_search"]},
+                                      space_id=WS, created_by="alice")
+    r = client.patch(f"/v1/agents/{a['id']}", headers=H("alice"),
+                     json={"tools": ["task_list", "web_search"], "name": "Vecchio 2"})
+    assert r.status_code == 200, r.text
+    assert r.json()["tools"] == ["task_list", "web_search"]
+
+
+def test_studio_draft_runs_as_the_draft_in_a_space_but_not_for_a_project_member(client, fake, world):
+    d = {"name": "Prova", "instructions": "Be brief.", "tools": ["web_search"]}
+    r = _ok(_turn(client, fake, H("bob"), "ciao", agent_draft=d))
+    assert r["timings"].get("agent") == "draft"
+    conv = _project_chat(client, _folder(client, "carol"), who="carol")
+    r = _ok(_turn(client, fake, H("carol"), "ciao", agent_draft=d, conversation_id=conv["id"]))
+    assert r["timings"].get("agent") != "draft"          # project-scoped: plain ERI, as before

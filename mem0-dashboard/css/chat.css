@@ -1296,3 +1296,8 @@ button.chat-title:hover { color: var(--accent); }
 .chat-browser-keys { flex-wrap: wrap; }
 @media (max-width: 600px) { .chat-browser-thumb img { width: 110px; } }
 .modal:has(.chat-browser-live) { width: min(980px, 96vw); max-width: 96vw; }
+
+/* SPEC §245: the all/some/none control of a connector in the agent's tool picker */
+.st-mode { margin-inline-start: auto; }
+.st-mode .chat-seg-btn:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) { .st-mode .chat-seg-btn { transition: background .15s, color .15s; } }

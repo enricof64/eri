@@ -23,7 +23,9 @@
      "owner": "bob",
      "shared": true,
      "source": null,
+     "space_id": null,
      "starters": [],
+     "tool_spec": null,
      "tools": null,
      "updated_at": "<ts>",
      "visibility": "everyone"
@@ -49,7 +51,9 @@
      "owner": "alice",
      "shared": false,
      "source": null,
+     "space_id": null,
      "starters": [],
+     "tool_spec": null,
      "tools": null,
      "updated_at": "<ts>",
      "visibility": "everyone"
@@ -75,7 +79,9 @@
      "owner": "alice",
      "shared": false,
      "source": null,
+     "space_id": null,
      "starters": [],
+     "tool_spec": null,
      "tools": null,
      "updated_at": "<ts>",
      "visibility": "private"
@@ -108,7 +114,9 @@
      "owner": "alice",
      "shared": true,
      "source": null,
+     "space_id": null,
      "starters": [],
+     "tool_spec": null,
      "tools": null,
      "updated_at": "<ts>",
      "visibility": "everyone"
@@ -134,7 +142,9 @@
      "owner": "bob",
      "shared": false,
      "source": null,
+     "space_id": null,
      "starters": [],
+     "tool_spec": null,
      "tools": null,
      "updated_at": "<ts>",
      "visibility": "everyone"

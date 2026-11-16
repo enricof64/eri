@@ -36,6 +36,7 @@ import { TurnState, newTurnId } from './stream.js';
 import { renderMarkdown } from './markdown.js';
 import { TRANSPORTS, serverBody, toolReasonKey, sortTools } from './automation.js';
 import * as SX from './studio.js';
+import { workSpaces, spaceById } from '../space-state.js';
 import * as skillsUi from './skills-ui.js';
 import * as hubUi from './hub-ui.js';
 
@@ -710,7 +711,7 @@ function builderHtml() {
   });
   const mode = (v, label) => `<label class="chat-check"><input type="radio" name="toolsMode" value="${escHtml(v)}"${b.mode === v ? ' checked' : ''}> ${escHtml(label)}</label>`;
   const title = a ? (editable ? t('tab.chat.agents.edit') : a.name) : t('tab.chat.agents.new');
-  const owner = !a ? ownerSelect() : `<p class="chat-auto-dim">${escHtml(agentScopeLine(a))}</p>`;
+  const owner = !a ? ownerSelect() : `<p class="chat-auto-dim">${escHtml(agentScopeLine(a))}</p>` + spaceBlock(a);
   const unmapped = (b.unmapped || []).length
     ? `<p class="chat-auto-note">${escHtml(t('tab.chat.agents.unmapped', { list: b.unmapped.join(', ') }))}</p>` : '';
   return `<header class="chat-page-head st-head">` + ctx.sideButton() + `
@@ -791,6 +792,20 @@ function builderHtml() {
     </div>`;
 }
 
+/** SPEC §245: the work space an agent belongs to, or the copy-to-space control of a personal one. */
+function spaceBlock(a) {
+  if (a.space_id) {
+    const sp = spaceById(a.space_id);
+    return `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.space_bound', { name: (sp && sp.name) || '' }))}</p>`;
+  }
+  const ws = workSpaces();
+  if (!ws.length || a.shared || !a.editable) return '';
+  return `<div class="st-space-copy"><label class="chat-field"><span>${escHtml(t('tab.chat.studio.b.space_copy'))}</span>
+      <select data-st-c="copyspace">` + ws.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.name || x.id)}</option>`).join('') + `</select></label>
+    <button type="button" class="btn" data-st="copy-space">${escHtml(t('tab.chat.studio.b.space_copy_go'))}</button>
+    <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.space_copy_hint'))}</small></div>`;
+}
+
 function agentScopeLine(a) {
   const who = a.shared ? t('tab.chat.shared_of', { owner: a.owner }) : t('tab.chat.studio.owner_me');
   return t('tab.chat.studio.b.owned_by', { who });
@@ -813,10 +828,18 @@ function renderPicker() {
     const label = g.kind === 'builtin' ? t('tab.chat.studio.b.g_builtin') : g.kind === 'device' ? t('tab.chat.studio.b.g_device') : g.server;
     const count = g.tools.filter(x => SX.isSelected(b.selected, x.name, g)).length;
     const unfold = open.has(g.key) || state === 'some';
-    html += `<div class="st-group" data-key="${escHtml(g.key)}"><div class="st-group-head">
-        <label class="chat-check" title="${escHtml(t('tab.chat.studio.b.g_all'))}">
+    const ctl = g.kind === 'server'
+      ? `<div class="chat-seg st-mode" role="group" aria-label="${escHtml(t('tab.chat.studio.b.g_mode', { name: g.server }))}">`
+        + [['all', t('tab.chat.studio.b.mode_all')], ['some', t('tab.chat.studio.b.mode_some')], ['none', t('tab.chat.studio.b.mode_none')]].map(([m, lbl]) => `<button type="button" class="chat-seg-btn${state === m ? ' active' : ''}" data-st="group-mode"
+            data-key="${escHtml(g.key)}" data-mode="${escHtml(m)}" aria-pressed="${state === m ? 'true' : 'false'}">${escHtml(lbl)}</button>`).join('') + '</div>'
+      : '';
+    html += `<div class="st-group" data-key="${escHtml(g.key)}"><div class="st-group-head">`
+      + (g.kind === 'server'
+        ? `<strong>${escHtml(label)}</strong>`
+        : `<label class="chat-check" title="${escHtml(t('tab.chat.studio.b.g_all'))}">
           <input type="checkbox" data-st-c="group" data-key="${escHtml(g.key)}"${state === 'all' ? ' checked' : ''} data-mixed="${state === 'some' ? '1' : ''}">
-          <strong>${escHtml(label)}</strong></label>`
+          <strong>${escHtml(label)}</strong></label>`)
+      + ctl
       + (g.kind === 'server' ? badge(t(`tab.chat.mcp.type.${g.protocol === 'openapi' ? 'openapi' : 'mcp'}`), 'idle') : '')
       + (g.pattern && state === 'all' ? `<code class="chat-auto-mono chat-auto-dim">${escHtml(g.pattern)}</code>` : '') + `</div>
       <details data-key="${escHtml(g.key)}"${unfold ? ' open' : ''}>
@@ -1335,6 +1358,27 @@ async function onClick(e) {
       toast(t('tab.chat.studio.trash.moved', { name: a.name }));
       leaveBuilder(); ST.page = 'list'; ST.trash = null;
       await ctx.reloadAgents(); await loadBackups(); render();
+      break;
+    }
+    case 'copy-space': {
+      const a = ST.builder && ST.builder.agent;
+      const sel = root.querySelector('select[data-st-c="copyspace"]');
+      if (!a || !sel || !sel.value) break;
+      try {
+        const cp = await assist(`/v1/agents/${enc(a.id)}/copy-to-space`, { method: 'POST', body: { space_id: sel.value } });
+        const dropped = (cp.unmapped_tools || []).length;
+        toast(t('tab.chat.studio.b.space_copied', { n: String(dropped) }));
+      } catch (err) { fail(err); }
+      break;
+    }
+    case 'group-mode': {
+      const g = groupByKey(b.dataset.key);
+      if (g) {
+        ST.builder.selected = SX.setGroupMode(ST.builder.selected, g, b.dataset.mode);
+        (ST.builder.openGroups || (ST.builder.openGroups = new Set())).add(g.key);
+        if (b.dataset.mode === 'none') ST.builder.openGroups.delete(g.key);
+      }
+      renderPicker();
       break;
     }
     case 'drop-tool': {

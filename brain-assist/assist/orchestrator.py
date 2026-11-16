@@ -577,9 +577,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             agent = agent_studio.draft_turn(agent_draft, p)
         else:
             agent = agents.for_turn(binding, agent_id, acc)
-        if p.space is not None and agent is not None and (agent.draft or agent.owner != p.user_id
+        if p.space is not None and agent is not None and ((not agent.draft and agent.owner != p.user_id)
                                                           or p.space.selected):
-            # SPEC §53: in a work space only the space's own agents; a person's
+            # SPEC §53: in a work space only the space's own agents (a Studio test draft is the
+            # member's own text, SPEC §245: its tools stay behind SPACE_TOOLS); a person's
             # agents (and the installed presets) may carry personal instructions
             # or reach personal tool servers. Plain ERI instead.
             agent = None
