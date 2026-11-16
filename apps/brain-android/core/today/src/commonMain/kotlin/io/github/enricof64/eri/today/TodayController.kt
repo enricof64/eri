@@ -3,7 +3,6 @@ package io.github.enricof64.eri.today
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetDay
 import io.github.enricof64.eri.shared.model.TaskUpdate
-import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -21,9 +20,9 @@ interface TodayBackend {
 
 /** The real backend: the active profile of [repository]. No `device_id` is sent (no «today changed» push exists on iOS). */
 class RepositoryTodayBackend(private val repository: BrainRepository) : TodayBackend {
-    override suspend fun day(): AgendaWidgetDay = repository.agenda().widget()
+    override suspend fun day(): AgendaWidgetDay = withUiTimeout { repository.agenda().widget() }
     override suspend fun setTaskDone(id: String, done: Boolean) {
-        repository.api().updateTask(id, TaskUpdate(done = done))
+        withUiTimeout { repository.api().updateTask(id, TaskUpdate(done = done)) }
     }
 }
 
@@ -35,11 +34,13 @@ sealed interface TodayUi {
         val day: AgendaWidgetDay,
         val loadedAtSec: Long,
         val refreshing: Boolean = false,
-        val refreshError: String? = null,
+        val refreshError: ErrorKind? = null,
     ) : TodayUi
 
-    /** Nothing to show: [auth] = the token is not accepted (a different message, not a «try again»). */
-    data class Failed(val auth: Boolean, val detail: String) : TodayUi
+    /** Nothing to show: [kind] says why ([ErrorKind.AUTH] = the token is not accepted: a different message, not a «try again»). */
+    data class Failed(val kind: ErrorKind) : TodayUi {
+        val auth: Boolean get() = kind == ErrorKind.AUTH
+    }
 }
 
 /**
@@ -58,8 +59,8 @@ class TodayController(
     /** Tasks ticked here (the checkbox answers at once, the server after); a successful reload drops them. */
     val done: StateFlow<Set<String>> = _done.asStateFlow()
 
-    private val _taskError = MutableStateFlow<String?>(null)
-    val taskError: StateFlow<String?> = _taskError.asStateFlow()
+    private val _taskError = MutableStateFlow<ErrorKind?>(null)
+    val taskError: StateFlow<ErrorKind?> = _taskError.asStateFlow()
 
     private var job: Job? = null
 
@@ -89,9 +90,8 @@ class TodayController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val detail = e.message ?: e::class.simpleName ?: "error"
-                if (previous != null) previous.copy(refreshing = false, refreshError = detail)
-                else TodayUi.Failed(auth = (e as? BrainApiException)?.isAuth == true, detail = detail)
+                val kind = UiError.classify(e)
+                if (previous != null) previous.copy(refreshing = false, refreshError = kind) else TodayUi.Failed(kind)
             }
         }
     }
@@ -108,7 +108,7 @@ class TodayController(
                 throw e
             } catch (e: Exception) {
                 _done.update { if (nowDone) it - id else it + id }
-                _taskError.value = e.message ?: "error"
+                _taskError.value = UiError.classify(e)
             }
         }
     }

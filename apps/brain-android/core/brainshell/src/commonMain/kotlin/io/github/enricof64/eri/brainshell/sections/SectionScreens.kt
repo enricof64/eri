@@ -40,6 +40,7 @@ import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainListRow
 import io.github.enricof64.eri.ui.components.BrainSearchField
 import io.github.enricof64.eri.ui.components.DataDot
+import io.github.enricof64.eri.today.errorMessage
 import io.github.enricof64.eri.ui.components.ErrorState
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.components.SkeletonLine
@@ -72,7 +73,7 @@ private fun <T> LoadBox(load: Load<T>, onRefresh: () -> Unit, content: @Composab
         }
         is Load.Failed -> ErrorState(
             title = stringResource(if (load.auth) Res.string.sec_error_auth_title else Res.string.sec_error_title),
-            message = load.detail,
+            message = errorMessage(load.kind),
             icon = if (load.auth) Icons.Rounded.LockPerson else Icons.Rounded.CloudOff,
             actionLabel = stringResource(Res.string.sec_retry),
             onAction = onRefresh,

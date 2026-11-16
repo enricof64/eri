@@ -56,9 +56,9 @@ class TodayControllerTest {
         }
         val c = controller(b)
         c.refreshIfStale(); advanceUntilIdle()
-        assertEquals(TodayUi.Failed(auth = true, detail = "no"), c.state.value)
+        assertEquals(TodayUi.Failed(ErrorKind.AUTH), c.state.value)
         c.refresh(); advanceUntilIdle()
-        assertEquals(TodayUi.Failed(auth = false, detail = "offline"), c.state.value)
+        assertEquals(TodayUi.Failed(ErrorKind.OFFLINE), c.state.value)
     }
 
     @Test fun aFailedRefreshKeepsTheOldDayAndSaysWhy() = runTest {
@@ -67,7 +67,7 @@ class TodayControllerTest {
         c.refresh(); advanceUntilIdle()
         c.refresh(); advanceUntilIdle()
         val s = assertIs<TodayUi.Loaded>(c.state.value)
-        assertEquals(day, s.day); assertEquals("offline", s.refreshError); assertFalse(s.refreshing)
+        assertEquals(day, s.day); assertEquals(ErrorKind.OFFLINE, s.refreshError); assertFalse(s.refreshing)
     }
 
     @Test fun freshDataIsNotReloadedStaleDataIs() = runTest {
@@ -110,7 +110,7 @@ class TodayControllerTest {
         val c = controller(b)
         c.toggleTask("t1"); advanceUntilIdle()
         assertTrue(c.done.value.isEmpty())
-        assertEquals("server said no", c.taskError.value)
+        assertEquals(ErrorKind.SERVER, c.taskError.value)
         c.consumeTaskError(); assertNull(c.taskError.value)
     }
 

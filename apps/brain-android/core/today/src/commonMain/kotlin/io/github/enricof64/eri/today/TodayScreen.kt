@@ -81,7 +81,7 @@ fun TodayScreen(
         controller.refreshIfStale()
         onPauseOrDispose { }
     }
-    val failedText = taskError?.let { stringResource(Res.string.today_task_failed, it) }
+    val failedText = taskError?.let { stringResource(Res.string.today_task_failed, errorMessage(it)) }
     TodayContent(
         ui = ui,
         done = done,
@@ -124,7 +124,7 @@ internal fun TodayContent(
                 Box(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = Space.margin)) { topBar() }
                 ErrorState(
                     title = stringResource(if (ui.auth) Res.string.today_error_auth_title else Res.string.today_error_title),
-                    message = ui.detail,
+                    message = errorMessage(ui.kind),
                     icon = if (ui.auth) Icons.Rounded.LockPerson else Icons.Rounded.ErrorOutline,
                     actionLabel = stringResource(Res.string.today_error_retry),
                     onAction = onRefresh,
@@ -189,7 +189,7 @@ private fun sectionName(key: String): String = when (key) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(day: AgendaWidgetDay?, displayName: String?, tod: TimeOfDay, now: Long, refreshError: String?) {
+private fun Header(day: AgendaWidgetDay?, displayName: String?, tod: TimeOfDay, now: Long, refreshError: ErrorKind?) {
     val c = BrainTheme.colors
     val greeting = stringResource(
         when (tod) {
@@ -212,7 +212,7 @@ private fun Header(day: AgendaWidgetDay?, displayName: String?, tod: TimeOfDay, 
                 if (n.birthdays > 0) Chip(Icons.Rounded.Cake, pluralStringResource(Res.plurals.today_chip_birthdays, n.birthdays, n.birthdays))
             }
         }
-        if (refreshError != null) Text(stringResource(Res.string.today_refresh_failed, refreshError), style = BrainType.meta, color = c.rose)
+        if (refreshError != null) Text(stringResource(Res.string.today_refresh_failed, errorMessage(refreshError)), style = BrainType.meta, color = c.rose)
     }
 }
 
@@ -359,3 +359,15 @@ private fun Skeleton() {
         }
     }
 }
+
+/** The one short sentence for an [ErrorKind] (localized): what the screens show instead of an exception's text. */
+@Composable
+fun errorMessage(kind: ErrorKind): String = stringResource(
+    when (kind) {
+        ErrorKind.OFFLINE -> Res.string.err_offline
+        ErrorKind.TIMEOUT -> Res.string.err_timeout
+        ErrorKind.AUTH -> Res.string.err_auth
+        ErrorKind.SERVER -> Res.string.err_server
+        ErrorKind.OTHER -> Res.string.err_other
+    },
+)

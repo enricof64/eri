@@ -9,6 +9,7 @@ import io.github.enricof64.eri.shared.model.InboxPage
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.MemoryItem
 import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.today.ErrorKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -70,13 +71,13 @@ class SectionLoadersTest {
         val f = Fake(); val l = loaders(f)
         f.fail = BrainApiException(401, "unauthorized", "token rejected")
         l.notifications.refresh(); testScheduler.advanceUntilIdle()
-        assertEquals(Load.Failed(auth = true, detail = "token rejected"), l.notifications.state.value)
+        assertEquals(Load.Failed(ErrorKind.AUTH), l.notifications.state.value)
         f.fail = null
         l.notifications.refresh(); testScheduler.advanceUntilIdle()
         f.fail = BrainApiException(500, "boom", "server error")
         l.notifications.refresh(); testScheduler.advanceUntilIdle()
         val s = assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value)
-        assertEquals(3, s.value.size); assertEquals("server error", s.refreshError); assertEquals(false, s.refreshing)
+        assertEquals(3, s.value.size); assertEquals(ErrorKind.SERVER, s.refreshError); assertEquals(false, s.refreshing)
     }
 
     @Test fun theAgendaAsksForTwoWeeksFromToday() = runTest(StandardTestDispatcher()) {
