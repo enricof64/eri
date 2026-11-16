@@ -276,3 +276,23 @@ test('SPEC §221: the allowlisted location streams (no buffering, long read time
   assert.match(block, /proxy_set_header Authorization "";/);
   assert.match(block, /proxy_set_header X-Admin-Token "";/);
 });
+
+// SPEC §247: the OAuth return for tool sources. There is NO unauthenticated callback route: the
+// provider sends the browser to a page of the dashboard (behind its login), which posts the code to
+// brain-assist with the person's own session. These are the only paths involved, all under /mcp/.
+test('nginx lets the MCP OAuth start, callback and disconnect through (and nothing wider)', () => {
+  const re = allowRegex();
+  for (const p of ['/assist/v1/mcp/oauth/callback', '/assist/v1/mcp/servers/0123456789abcdef/oauth/start',
+    '/assist/v1/mcp/servers/0123456789abcdef/oauth/disconnect']) {
+    assert.ok(re.test(p), `${p} must reach brain-assist`);
+  }
+  assert.ok(!re.test('/assist/v1/internal/mcp/oauth/callback'), 'internal routes stay closed');
+  assert.ok(!re.test('/assist/v1/oauth/callback'), 'no generic callback outside /mcp');
+});
+
+test('the dashboard calls the MCP OAuth routes that brain-assist really has', () => {
+  const src = readFileSync(join(DASH, 'js/chat/studio-ui.js'), 'utf8');
+  for (const lit of ['/oauth/start', '/oauth/disconnect', '/v1/mcp/oauth/callback']) {
+    assert.ok(src.includes(lit), lit);
+  }
+});

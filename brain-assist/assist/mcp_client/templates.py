@@ -34,6 +34,14 @@ def _f(key: str, kind: str, label: _L, placeholder: str = "", required: bool = T
 BASE = {"it": "Indirizzo del server", "en": "Server address"}
 TOKEN = {"it": "Token", "en": "Token"}
 API_KEY = {"it": "Chiave API (facoltativa)", "en": "API key (optional)"}
+# For the OAuth templates (SPEC §247): only for a provider that does not register clients by itself.
+OAUTH_FIELDS = [
+    _f("oauth_client_id", "text", {"it": "ID client OAuth (solo se il servizio non registra da solo)",
+                                   "en": "OAuth client ID (only if the service does not register clients itself)"},
+       "", required=False),
+    _f("oauth_client_secret", "secret", {"it": "Segreto client OAuth (se il tuo client ne ha uno)",
+                                         "en": "OAuth client secret (if your client has one)"},
+       "", required=False)]
 
 TEMPLATES: List[Dict[str, Any]] = [
     # ── ERI's own agents (packaged with Second Brain) ──────────────────────
@@ -146,8 +154,7 @@ TEMPLATES: List[Dict[str, Any]] = [
      "description": {"it": "Documentazione di Cloudflare. Senza account.",
                      "en": "Cloudflare documentation. No account."},
      "fields": []},
-    # Verified against the vendors' public documentation on 2026-11-16 (SPEC §245). ERI's
-    # tool client sends static headers only (no OAuth), so these two are listed with the
+    # Verified against the vendors' public documentation on 2026-11-16 (SPEC §245), with the
     # API-token mode their docs describe; a token with the narrowest scope is the right one.
     {"id": "sanity", "group": "remote", "emoji": "🗂️", "name": "Sanity (headless CMS)", "slug": "cms",
      "type": "mcp", "transport": "streamable_http", "url": "https://mcp.sanity.io", "offer_to_eri": False,
@@ -172,6 +179,35 @@ TEMPLATES: List[Dict[str, Any]] = [
                    help={"it": "Un token a cui concedere solo le zone e i permessi necessari.",
                          "en": "A token limited to the zones and permissions you need."})],
      "auth": {"header": "Authorization", "value": "Bearer {token}"}},
+    # ── hosted MCP servers that sign in with OAuth (SPEC §247) ──────────────
+    # Endpoints read on the vendors' public documentation on 2026-11-16 (no vendor server was
+    # contacted). Scopes are left to the server (its metadata decides). Not listed, on purpose:
+    # Vercel (its MCP accepts only clients that publish a Client ID Metadata Document or were
+    # reviewed by Vercel: ERI does neither), Contentful, Notion, PostHog and Netlify (their public
+    # pages did not state the authentication on 2026-11-16).
+    {"id": "linear", "group": "remote", "emoji": "📐", "name": "Linear", "slug": "linear", "type": "mcp",
+     "transport": "streamable_http", "url": "https://mcp.linear.app/mcp", "offer_to_eri": False,
+     "oauth": {"scopes": []},
+     "description": {"it": "Issue, progetti e cicli di Linear. Accedi con il tuo account (OAuth); le "
+                           "scritture chiedono conferma.",
+                     "en": "Linear issues, projects and cycles. Sign in with your account (OAuth); writes "
+                           "ask for approval."},
+     "fields": list(OAUTH_FIELDS)},
+    {"id": "sentry", "group": "remote", "emoji": "🛡️", "name": "Sentry", "slug": "sentry", "type": "mcp",
+     "transport": "streamable_http", "url": "https://mcp.sentry.dev/mcp", "offer_to_eri": False,
+     "oauth": {"scopes": []},
+     "description": {"it": "Errori, problemi e rilasci di Sentry. Accedi con il tuo account (OAuth).",
+                     "en": "Sentry errors, issues and releases. Sign in with your account (OAuth)."},
+     "fields": list(OAUTH_FIELDS)},
+    {"id": "amplitude", "group": "remote", "emoji": "📊", "name": "Amplitude", "slug": "amplitude",
+     "type": "mcp", "transport": "streamable_http", "url": "{url}", "offer_to_eri": False,
+     "oauth": {"scopes": []},
+     "description": {"it": "Analytics di prodotto di Amplitude. Accedi con il tuo account (OAuth).",
+                     "en": "Amplitude product analytics. Sign in with your account (OAuth)."},
+     "fields": [_f("url", "url", {"it": "Indirizzo del server (regione)", "en": "Server address (region)"},
+                   "https://mcp.amplitude.com/mcp", default="https://mcp.amplitude.com/mcp",
+                   help={"it": "UE: https://mcp.eu.amplitude.com/mcp", "en": "EU: https://mcp.eu.amplitude.com/mcp"})]
+               + list(OAUTH_FIELDS)},
     # ── anything else ──────────────────────────────────────────────────────
     {"id": "custom-mcp", "group": "custom", "emoji": "🔌", "name": "MCP", "slug": "",
      "type": "mcp", "transport": "auto", "url": "{url}", "offer_to_eri": False, "custom": True,
@@ -217,6 +253,8 @@ def public(tp: Dict[str, Any], lang: str) -> Dict[str, Any]:
             "url": tp["url"] if not _PH.search(tp["url"]) else None,
             "description": _l(tp["description"], lang), "custom": bool(tp.get("custom")),
             "auth_header": (tp.get("auth") or {}).get("header"),
+            "auth_type": "oauth" if tp.get("oauth") else ("header" if tp.get("auth") else "none"),
+            "oauth_scopes": list((tp.get("oauth") or {}).get("scopes") or []),
             "offer_to_eri": bool(tp.get("offer_to_eri")),
             "agent_preset": (tp.get("agent") or {}).get("preset"),
             "fields": [{"key": f["key"], "kind": f["kind"], "label": _l(f["label"], lang),
@@ -249,8 +287,21 @@ def build(tp: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
         body["transport"] = tp.get("transport") or "auto"
     if tp.get("spec_url"):
         body["spec_url"] = _sub(tp["spec_url"], vals)
+    if tp.get("oauth"):
+        # SPEC §247: the person signs in at the provider; the optional client
+        # fields are for providers without automatic registration
+        body["auth_type"] = "oauth"
+        cfg: Dict[str, Any] = {}
+        if tp["oauth"].get("scopes"):
+            cfg["scopes"] = list(tp["oauth"]["scopes"])
+        if vals.get("oauth_client_id"):
+            cfg["client_id"] = vals["oauth_client_id"]
+            if vals.get("oauth_client_secret"):
+                cfg["client_secret"] = vals["oauth_client_secret"]
+        if cfg:
+            body["oauth"] = cfg
     auth = tp.get("auth")
-    if auth:
+    if auth and not tp.get("oauth"):
         keys = _PH.findall(auth["value"])
         if all(vals.get(k) for k in keys):
             body["auth"] = {"header": auth["header"], "value": _sub(auth["value"], vals)}

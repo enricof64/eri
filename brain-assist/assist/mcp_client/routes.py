@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import crypto, netguard, openapi, protocol, registry, store, templates, userconn
+from . import crypto, netguard, oauth, openapi, protocol, registry, store, templates, userconn
 
 router = APIRouter(prefix="/v1/mcp")
 
@@ -62,6 +62,16 @@ class ToolSetting(BaseModel):
     trusted: Optional[bool] = None
 
 
+class OAuthIn(BaseModel):
+    """SPEC §247. `scopes` None = what the server and the template say; a
+    client ID (and secret) only for a provider that offers no automatic
+    registration. An empty `client_id` removes the stored client."""
+    scopes: Optional[List[str]] = Field(None, max_length=30)
+    client_id: Optional[str] = Field(None, max_length=512)
+    client_secret: Optional[str] = Field(None, max_length=2048)
+
+
+AuthType = Literal["none", "header", "oauth"]
 ServerType = Literal["mcp", "openapi"]
 
 
@@ -73,6 +83,8 @@ class ServerIn(BaseModel):
     spec_url: Optional[str] = Field(None, max_length=2048)
     transport: Literal["auto", "streamable_http", "sse"] = "auto"
     auth: Optional[AuthIn] = None
+    auth_type: Optional[AuthType] = None
+    oauth: Optional[OAuthIn] = None
     enabled: bool = True
     offer_to_eri: bool = True
     tool_allow: List[str] = Field(default_factory=list, max_length=100)
@@ -90,6 +102,8 @@ class ServerPatch(BaseModel):
     type: Optional[ServerType] = None
     transport: Optional[Literal["auto", "streamable_http", "sse"]] = None
     auth: Optional[AuthIn] = None
+    auth_type: Optional[AuthType] = None
+    oauth: Optional[OAuthIn] = None
     enabled: Optional[bool] = None
     offer_to_eri: Optional[bool] = None
     tool_allow: Optional[List[str]] = Field(None, max_length=100)
@@ -104,6 +118,7 @@ class ProbeIn(BaseModel):
     spec_url: Optional[str] = Field(None, max_length=2048)
     transport: Literal["auto", "streamable_http", "sse"] = "auto"
     auth: Optional[AuthIn] = None
+    auth_type: Optional[AuthType] = None
     timeout_s: float = Field(15.0, ge=2, le=120)
 
 
@@ -214,7 +229,9 @@ def public(s: Dict[str, Any], p: Principal) -> Dict[str, Any]:
             "tools_fetched_at": s.get("tools_fetched_at"), "last_error": s.get("last_error"),
             "last_ok_at": s.get("last_ok_at"), "server_info": s.get("server_info") or {},
             "created_at": s["created_at"], "updated_at": s["updated_at"], "can_manage": can_manage(p),
-            "template": s.get("template")}
+            "template": s.get("template"),
+            "auth_type": "oauth" if registry.is_oauth(s) else ("header" if s.get("auth_enc") else "none"),
+            "oauth": oauth.status_of(s["id"]) if registry.is_oauth(s) else None}
 
 
 def _public_tool(e: Dict[str, Any]) -> Dict[str, Any]:
@@ -243,6 +260,15 @@ async def _probe(s: Dict[str, Any]) -> Dict[str, Any]:
             "tools_count": len(s.get("tools_cache") or [])}
 
 
+def _redirect_or_none() -> Optional[str]:
+    """The return address to register at a provider that cannot register ERI by
+    itself (not a secret); None when this installation has no public address."""
+    try:
+        return oauth.redirect_uri()
+    except protocol.McpError:
+        return None
+
+
 # ── routes ──────────────────────────────────────────────────────────────────
 
 @router.get("")
@@ -250,7 +276,8 @@ async def overview(p: Principal = Depends(require_principal)):
     return {"enabled": registry.enabled(), "can_manage": can_manage(p),
             "approvals_available": registry.approvals_possible(),
             "encryption_available": crypto.available(), "max_servers": _max_servers(),
-            "transports": list(protocol.TRANSPORTS), "types": ["mcp", "openapi"]}
+            "transports": list(protocol.TRANSPORTS), "types": ["mcp", "openapi"],
+            "oauth_redirect_uri": _redirect_or_none()}
 
 
 @router.get("/servers")
@@ -288,7 +315,12 @@ async def _create(req: ServerIn, p: Principal, template: Optional[str] = None,
     await _vet(req.url)
     spec_url = await _spec(req.type, req.url, req.spec_url)
     header, enc = None, None
-    if req.auth is not None:
+    if req.auth_type == "oauth":
+        _oauth_allowed(req.type, req.auth)
+        if getattr(p, "space", None) is None and owner != p.user_id:
+            raise ApiError(409, "mcp_oauth.personal_only",
+                           "an OAuth connection belongs to one person: add the server to your own account")
+    elif req.auth is not None:
         header = _check_header(req.auth.header)
         enc = _secret(req.auth)
     s = store.insert({"owner": owner, "slug": slug, "name": registry.clean_text(req.name, 60),
@@ -298,10 +330,69 @@ async def _create(req: ServerIn, p: Principal, template: Optional[str] = None,
                       "tool_allow": _patterns(req.tool_allow), "tool_deny": _patterns(req.tool_deny),
                       "tool_settings": _settings(req.tools), "timeout_s": req.timeout_s,
                       "created_by": p.user_id, "template": template,
+                      "auth_type": "oauth" if req.auth_type == "oauth" else None,
                       **({"space_id": p.space.id} if getattr(p, "space", None) is not None else {})})
+    if req.auth_type == "oauth":
+        _oauth_config(s, req.oauth)
     if s["enabled"]:
         registry._refresh_later(s["id"])
     return public(s, p)
+
+
+def _oauth_allowed(kind: str, auth: Optional[AuthIn]) -> None:
+    if kind != "mcp":
+        raise ApiError(422, "mcp.oauth_type", "OAuth works for MCP servers only")
+    if auth is not None and auth.value:
+        raise ApiError(422, "mcp.oauth_auth", "a server uses OAuth or a static header, not both")
+    if not crypto.available():
+        raise ApiError(422, "mcp.no_key", "no encryption key on the server (MCP_SECRET_KEY): "
+                                           "tokens cannot be stored")
+
+
+def _client_changes(row: Dict[str, Any], cfg: Optional[OAuthIn]) -> bool:
+    """Would saving `cfg` replace or remove the stored manual client?"""
+    if cfg is None or "client_id" not in cfg.model_fields_set:
+        return False
+    cid = (cfg.client_id or "").strip()
+    if not cid:
+        return row.get("client_source") == "manual"
+    return cid != row.get("client_id") or bool(cfg.client_secret)
+
+
+def _oauth_config(s: Dict[str, Any], cfg: Optional[OAuthIn]) -> bool:
+    """Store the scopes / manual client of an OAuth server. True when the
+    existing connection no longer matches (the client changed): it is dropped
+    by the caller."""
+    if cfg is None:
+        return False
+    row = store.oauth_get(s["id"]) or {}
+    sent = cfg.model_fields_set
+    scopes = oauth._clean_scopes(cfg.scopes) if "scopes" in sent and cfg.scopes is not None else None
+    changed = False
+    if "client_id" in sent:
+        cid = (cfg.client_id or "").strip()
+        if not cid:
+            if row.get("client_source") == "manual":
+                store.oauth_put(s["id"], {"client_id": None, "client_secret_enc": None, "client_source": None,
+                                          "client_issuer": None, "status": "pending", "access_enc": None,
+                                          "refresh_enc": None})
+                changed = True
+        elif cid != row.get("client_id") or cfg.client_secret:
+            oauth.set_manual_client(s, cid, cfg.client_secret, scopes)
+            changed = True
+            scopes = None
+    if scopes is not None:
+        store.oauth_put(s["id"], {"scopes": scopes})
+    elif not row and "client_id" not in sent:
+        store.oauth_put(s["id"], {"scopes": []})
+    return changed
+
+
+def _oauth_error(e: protocol.McpError) -> ApiError:
+    status = 409 if e.code in ("mcp_oauth.client_required", "mcp_oauth.no_public_url",
+                               "mcp_oauth.issuer_changed", "mcp_oauth.not_connected") else (
+        403 if e.code == "mcp_oauth.bad_state" else 502)
+    return ApiError(status, e.code, e.message)
 
 
 @router.get("/servers/{sid}")
@@ -325,8 +416,11 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
         if store.by_slug(slug) is not None:
             raise ApiError(409, "mcp.slug_taken", "slug already in use")
         f["slug"] = slug
+    drop_oauth = False
     if req.url is not None and req.url.strip() != s["url"]:
         await _vet(req.url)
+        # the token is bound to ONE resource: it never follows the server to another address
+        drop_oauth = registry.is_oauth(s)
         # A stored secret never follows the server to another origin by itself.
         if s.get("auth_enc") and _origin(req.url) != _origin(s["url"]) and "auth" not in sent:
             raise ApiError(422, "mcp.auth_required",
@@ -335,6 +429,16 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
     if s["kind"] == "openapi" and ("spec_url" in sent or "url" in f):
         f["spec_url"] = await _spec("openapi", f.get("url", s["url"]),
                                     req.spec_url if "spec_url" in sent else s.get("spec_url"))
+    if req.auth_type is not None and (req.auth_type == "oauth") != registry.is_oauth(s):
+        if req.auth_type == "oauth":
+            _oauth_allowed(s["kind"], req.auth)
+            f["auth_type"], f["auth_header"], f["auth_enc"] = "oauth", None, None
+            sent = sent - {"auth"}
+        else:
+            await oauth.disconnect(s, keep_client=False)
+            f["auth_type"] = None
+    if "auth" in sent and (req.auth_type or ("oauth" if registry.is_oauth(s) else None)) == "oauth":
+        raise ApiError(422, "mcp.oauth_auth", "a server uses OAuth or a static header, not both")
     if "auth" in sent:
         if req.auth is None:
             f["auth_header"], f["auth_enc"] = None, None
@@ -353,7 +457,15 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
     if req.tools is not None:
         f["tool_settings"] = _settings(req.tools, s.get("tool_settings"))
     store.update(sid, f)
-    if any(k in f for k in ("url", "spec_url", "transport", "auth_enc", "auth_header", "slug")):
+    s2 = store.get(sid) or s
+    if registry.is_oauth(s2):
+        if drop_oauth:
+            await oauth.disconnect(s, keep_client=True)       # revokes at the old address
+        if (not drop_oauth and _client_changes(store.oauth_get(sid) or {}, req.oauth)
+                and (store.oauth_get(sid) or {}).get("status") in ("connected", "needs_reauth")):
+            await oauth.disconnect(s2, keep_client=True)      # tokens of the old client: revoke first
+        _oauth_config(s2, req.oauth)
+    if any(k in f for k in ("url", "spec_url", "transport", "auth_enc", "auth_header", "slug", "auth_type")):
         protocol.forget_session(sid)
         if (f.get("enabled", s["enabled"])):
             registry._refresh_later(sid)
@@ -362,9 +474,102 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
 
 @router.delete("/servers/{sid}")
 async def delete_server(sid: str, p: Principal = Depends(require_principal)):
-    await _manageable(sid, p)
+    s = await _manageable(sid, p)
+    if registry.is_oauth(s):
+        await oauth.disconnect(s, keep_client=False)      # revoke at the provider, best effort
     protocol.forget_session(sid)
     return {"deleted": store.delete(sid)}
+
+
+# ── OAuth (SPEC §247) ───────────────────────────────────────────────────────
+
+def _person(p: Principal) -> str:
+    from .. import spaces
+    return spaces.person(p)
+
+
+def _is_web(p: Principal) -> bool:
+    return not p.unrestricted and p.token_name == f"web:{_person(p)}"
+
+
+def _personal_only(s: Dict[str, Any], person: str) -> None:
+    """An OAuth connection is ONE person's account at the provider: a server
+    shared with a household (or anybody else) would run as them for everyone. A
+    work space's server is the space's own (§54.5), connected by a manager."""
+    if not s.get("space_id") and s["owner"] != person:
+        raise ApiError(409, "mcp_oauth.personal_only",
+                       "an OAuth connection belongs to one person: add the server to your own account")
+
+
+async def _oauth_server(sid: str, p: Principal) -> Dict[str, Any]:
+    s = await _manageable(sid, p)
+    if not registry.is_oauth(s):
+        raise ApiError(422, "mcp.oauth_off", "this server does not use OAuth")
+    _personal_only(s, _person(p))
+    return s
+
+
+@router.post("/servers/{sid}/oauth/start")
+async def oauth_start(sid: str, p: Principal = Depends(require_principal)):
+    """The provider's consent page, to open in the person's own browser. Only
+    from their dashboard session, like the return page that finishes it."""
+    s = await _oauth_server(sid, p)
+    if not _is_web(p):
+        raise ApiError(403, "mcp_oauth.web_only", "connect from the dashboard")
+    try:
+        return await oauth.start(s, _person(p))
+    except protocol.McpError as e:
+        raise _oauth_error(e)
+
+
+class OAuthCallbackIn(BaseModel):
+    state: str = Field(max_length=200)
+    code: Optional[str] = Field(None, max_length=4096)
+    iss: Optional[str] = Field(None, max_length=2048)
+    error: Optional[str] = Field(None, max_length=64)
+
+
+@router.post("/oauth/callback")
+async def oauth_callback(req: OAuthCallbackIn, p: Principal = Depends(require_principal)):
+    """The dashboard's return page hands over what the provider sent. From the
+    person's own web session only; the state must be theirs, fresh and unused,
+    and they must still be allowed to manage that server."""
+    from .. import authz, spaces
+    person = _person(p)
+    if not _is_web(p):
+        raise ApiError(403, "mcp_oauth.web_only", "finish the connection in the dashboard")
+    if not req.state.startswith(oauth.STATE_PREFIX):
+        raise ApiError(403, "mcp_oauth.bad_state", "this sign-in is not yours or has expired: start again")
+    import hashlib
+    st = store.state_peek(hashlib.sha256(req.state.encode()).hexdigest())
+    s = store.get(st["server_id"]) if st else None
+    if st is None or s is None or st["person"] != person or not registry.is_oauth(s):
+        raise ApiError(403, "mcp_oauth.bad_state", "this sign-in is not yours or has expired: start again")
+    # who may manage it NOW (not at the time of «Connect»)
+    if not authz.is_owner(person, "MCP_OWNERS", "MAIL_OWNERS"):
+        raise ApiError(403, "mcp.forbidden", "only the owners can manage MCP servers")
+    if s.get("space_id"):
+        try:
+            sp = await spaces.for_person(person, s["space_id"], p.token_name)
+        except ApiError:
+            raise ApiError(403, "mcp_oauth.bad_state", "this sign-in is not yours or has expired: start again")
+        if not spaces.manager(sp):
+            raise ApiError(403, "mcp.forbidden", "only a space manager can connect a space's server")
+    else:
+        _personal_only(s, person)
+    try:
+        out = await oauth.complete(s, person, req.state, code=req.code or "", iss=req.iss, error=req.error)
+    except protocol.McpError as e:
+        raise _oauth_error(e)
+    registry._refresh_later(s["id"])
+    return {"server_id": s["id"], "oauth": out}
+
+
+@router.post("/servers/{sid}/oauth/disconnect")
+async def oauth_disconnect(sid: str, p: Principal = Depends(require_principal)):
+    s = await _oauth_server(sid, p)
+    await oauth.disconnect(s, keep_client=True)
+    return {"server_id": sid, "oauth": oauth.status_of(sid)}
 
 
 @router.get("/servers/{sid}/tools")
@@ -411,6 +616,17 @@ async def test_unsaved(req: ProbeIn, p: Principal = Depends(require_principal)):
 
 
 async def _probe_unsaved(req: ProbeIn) -> Dict[str, Any]:
+    if req.auth_type == "oauth":
+        # nothing is stored and nobody is signed in: only what discovery says
+        _oauth_allowed(req.type, req.auth)
+        t0 = time.perf_counter()
+        try:
+            info = await oauth.summary(req.url.strip())
+        except protocol.McpError as e:
+            return {"ok": False, "ms": round((time.perf_counter() - t0) * 1000),
+                    "error": {"code": e.code, "message": e.message}}
+        return {"ok": True, "ms": round((time.perf_counter() - t0) * 1000), "oauth": info,
+                "tools_count": 0, "tools": []}
     # SSRF: protocol/openapi vet every connection through netguard
     headers = {}
     if req.auth is not None and req.auth.value:

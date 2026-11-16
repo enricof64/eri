@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
+import json
 import logging
 import os
 from typing import Optional
@@ -83,3 +85,27 @@ def decrypt(token: Optional[str]) -> Optional[str]:
         return f.decrypt(token.encode("ascii")).decode("utf-8")
     except Exception:  # noqa: BLE001 - InvalidToken: key rotated or data damaged
         raise SecretError("stored secret cannot be decrypted with the current key")
+
+
+# ── values bound to their owner (SPEC §247) ─────────────────────────────────
+# Fernet has no associated data: the binding is part of the plaintext and is
+# compared on decryption, so a ciphertext copied to another server's row (or
+# another field) is refused instead of being used.
+
+def encrypt_bound(value: str, aad: str) -> str:
+    return encrypt(json.dumps({"a": aad, "v": value}, separators=(",", ":")))
+
+
+def decrypt_bound(token: Optional[str], aad: str) -> Optional[str]:
+    raw = decrypt(token)
+    if raw is None:
+        return None
+    try:
+        d = json.loads(raw)
+        ok = isinstance(d, dict) and hmac.compare_digest(str(d.get("a")), aad)
+        v = d.get("v") if ok else None
+    except ValueError:
+        ok, v = False, None
+    if not ok or not isinstance(v, str):
+        raise SecretError("stored secret is not bound to this record")
+    return v

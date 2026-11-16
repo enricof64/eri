@@ -3082,6 +3082,64 @@
           "label": "Server type",
           "mcp": "MCP",
           "openapi": "OpenAPI"
+        },
+        "oauth": {
+          "auth_type": "Sign-in",
+          "type": {
+            "none": "None (open server)",
+            "header": "Token or API key",
+            "oauth": "OAuth (sign in at the provider)"
+          },
+          "add_hint": "After saving you press Connect and sign in on the provider's own page. ERI never sees your password.",
+          "scopes": "Permissions (scopes, optional)",
+          "scopes_hint": "empty = what the server asks for",
+          "client_id": "OAuth client ID (optional)",
+          "client_secret": "OAuth client secret (optional)",
+          "client_hint": "Only for a provider that does not register ERI by itself: create the client at the provider with the return address of this ERI and paste its ID here.",
+          "client_set": "A client is saved (the secret is never shown). Leave the ID empty and save to remove it.",
+          "state": {
+            "open": "No sign-in",
+            "token": "Token",
+            "connected": "Connected",
+            "needs_reauth": "Sign in again",
+            "pending": "Not connected"
+          },
+          "account": "as {account}",
+          "provider": "provider: {host}",
+          "expires": "access until {when}",
+          "reauth_hint": "The provider no longer accepts this connection. Press Reconnect to sign in again; the tools do nothing until then.",
+          "pending_hint": "Press Connect: the provider's page opens in a new tab. The tools appear after you approve.",
+          "connect": "Connect",
+          "reconnect": "Reconnect",
+          "disconnect": "Disconnect and revoke",
+          "disconnect_confirm": "Disconnect «{name}»? The access is revoked at the provider.",
+          "settings": "Permissions and client",
+          "opening": "Opening the provider…",
+          "opened": "The provider's page is open in another tab. Approve there; this page updates when you come back.",
+          "open_link": "Open the provider's page",
+          "done": "Connected.",
+          "err": {
+            "client_required": "This provider does not register ERI by itself. Open «Permissions and client» and enter a client ID created at the provider.",
+            "no_public_url": "This installation has no public web address set (WEB_PUBLIC_URL), so the provider cannot send you back.",
+            "issuer_changed": "The server now uses another sign-in service: enter a client ID for it.",
+            "insecure": "Refused: the provider or the return address is not HTTPS.",
+            "blocked": "Refused: the provider points to an address ERI must not contact.",
+            "no_pkce": "Refused: the provider does not support PKCE (S256).",
+            "issuer_mismatch": "Refused: the answer did not come from the provider we sent you to.",
+            "resource_mismatch": "Refused: the server's sign-in description is about another resource.",
+            "bad_state": "This sign-in is not yours or has expired. Press Connect again.",
+            "denied": "The provider did not authorize the connection.",
+            "token_failed": "The provider refused the sign-in. Press Connect again.",
+            "registration_failed": "The provider refused to register ERI.",
+            "not_connected": "Not connected yet: press Connect.",
+            "needs_reauth": "Sign in again: press Reconnect.",
+            "no_metadata": "This server does not describe its sign-in (is it an OAuth server?).",
+            "no_as_metadata": "The provider's sign-in description could not be read.",
+            "web_only": "Connect from the dashboard, not from an app token.",
+            "no_key": "This server has no encryption key (MCP_SECRET_KEY): tokens cannot be stored.",
+            "personal_only": "An OAuth connection belongs to one person: add this server to your own account, not a shared one."
+          },
+          "redirect_uri": "Return address to register at the provider:"
         }
       },
       "sched": {
@@ -4241,7 +4299,9 @@
             "error": "error",
             "pending": "connecting",
             "no_tools": "no tools",
-            "ok": "connected"
+            "ok": "connected",
+            "connect": "Connect",
+            "needs_reauth": "Sign in again"
           },
           "integrated": "Integrated",
           "configured_in_links": "Configured in Links"

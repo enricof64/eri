@@ -36,6 +36,7 @@ import { TurnState, newTurnId } from './stream.js';
 import { renderMarkdown } from './markdown.js';
 import { TRANSPORTS, serverBody, toolReasonKey, sortTools } from './automation.js';
 import * as SX from './studio.js';
+import * as OA from './mcp-oauth-model.js';
 import { workSpaces, spaceById } from '../space-state.js';
 import * as skillsUi from './skills-ui.js';
 import * as hubUi from './hub-ui.js';
@@ -96,9 +97,12 @@ export function mount(el) {
   }
   render();
   loadBasics();
+  document.addEventListener('visibilitychange', onVisible);
+  if (sessionStorage.getItem(OA.RETURN_KEY)) { ST.sub = 'sources'; finishOauthReturn(); }
 }
 
 export function unmount() {
+  document.removeEventListener('visibilitychange', onVisible);
   disposeTest();
   host = null; root = null;
 }
@@ -468,6 +472,7 @@ function sourceHtml() {
     + (s.auth && s.auth.configured ? badge(t('tab.chat.mcp.auth_set'), 'ok') : '') + `</div>
     <div class="chat-auto-mono chat-auto-dim">${escHtml(s.url)}</div>
     ${s.last_error ? `<div class="chat-auto-err">${escHtml(s.last_error)}</div>` : ''}
+    ` + oauthBlock(s, manage) + `
     <div class="chat-form-actions chat-auto-actions">
       <button type="button" class="btn btn--primary" data-st="make-agent" data-id="${escHtml(s.id)}">✦ ${escHtml(t('tab.chat.studio.src.make_agent'))}</button>`
     + (manage ? `<label class="chat-check"><input type="checkbox" data-st-c="src-enabled"${s.enabled ? ' checked' : ''}> ${escHtml(t('tab.chat.mcp.enabled'))}</label>
@@ -489,6 +494,35 @@ function sourceHtml() {
   if (!tools.length) html += `<p class="chat-auto-empty">${escHtml(t('tab.chat.mcp.no_tools'))}</p>`;
   html += '<ul class="chat-auto-list">' + tools.map(x => srcToolRow(x, manage)).join('') + '</ul>';
   return html;
+}
+
+/** The sign-in block of an OAuth source: state, account, expiry, Connect / Disconnect, client settings. */
+function oauthBlock(s, manage) {
+  const a = OA.authState(s);
+  if (a.type !== 'oauth') return '';
+  const o = s.oauth || {};
+  const act = OA.oauthActions(s, manage);
+  const exp = OA.expiresAt(s);
+  let h = `<section class="st-oauth" aria-live="polite"><div class="chat-auto-row">`
+    + badge(t(`tab.chat.mcp.oauth.state.${a.key}`), a.tone)
+    + (o.account ? `<span>${escHtml(t('tab.chat.mcp.oauth.account', { account: o.account }))}</span>` : '')
+    + (o.issuer_host ? `<small class="chat-auto-dim">${escHtml(t('tab.chat.mcp.oauth.provider', { host: o.issuer_host }))}</small>` : '')
+    + (exp && a.key === 'connected' ? `<small class="chat-auto-dim">${escHtml(t('tab.chat.mcp.oauth.expires', { when: when(exp) }))}</small>` : '')
+    + '</div>';
+  if (a.key === 'needs_reauth') h += note(t('tab.chat.mcp.oauth.reauth_hint'), 'err');
+  if (a.key === 'pending') h += note(t('tab.chat.mcp.oauth.pending_hint'), 'warn');
+  if (ST.oauthNote && ST.oauthNote.sid === s.id) h += note(ST.oauthNote.text, ST.oauthNote.tone);
+  if (act.connect) {
+    h += `<div class="chat-form-actions chat-auto-actions">
+      <button type="button" class="btn btn--primary" data-st="oauth-connect">${escHtml(t(`tab.chat.mcp.oauth.${act.connectKey}`))}</button>`
+      + (act.disconnect ? `<button type="button" class="btn" data-st="oauth-disconnect">${escHtml(t('tab.chat.mcp.oauth.disconnect'))}</button>` : '')
+      + `</div>`;
+    h += `<details class="st-oauth-client"${ST.oauthNote && ST.oauthNote.sid === s.id && ST.oauthNote.open ? ' open' : ''}><summary>${escHtml(t('tab.chat.mcp.oauth.settings'))}</summary>
+      <form class="chat-form" data-st-form="oauth-client" autocomplete="off">` + oauthFields(o)
+      + (o.client_source === 'manual' ? `<small class="chat-auto-dim">${escHtml(t('tab.chat.mcp.oauth.client_set'))}</small>` : '')
+      + `<div class="chat-form-actions"><button class="btn">${escHtml(t('common.save'))}</button></div></form></details>`;
+  }
+  return h + '</section>';
 }
 
 function srcToolRow(x, manage) {
@@ -543,6 +577,78 @@ async function patchSourceTool(name, fields) {
   if (host) host.scrollTop = y;
 }
 
+/** «Connect»: the provider's consent page opens in a NEW tab (the tab is opened first, inside the click,
+ * so a pop-up blocker lets it through); the provider sends that tab back to the dashboard, which
+ * finishes the sign-in (js/mcp-oauth-return.js). This tab refreshes when it is shown again. */
+async function oauthConnect() {
+  const s = ST.source && ST.source.server;
+  if (!s) return;
+  let tab = null;
+  try { tab = window.open('about:blank', '_blank'); if (tab) tab.opener = null; } catch { tab = null; }
+  ST.oauthNote = { text: t('tab.chat.mcp.oauth.opening'), tone: 'idle', sid: s.id };
+  render();
+  try {
+    const d = await assist(`/v1/mcp/servers/${enc(s.id)}/oauth/start`, { body: {} });
+    if (tab) tab.location.href = d.url;
+    else ST.oauthLink = d.url;
+    ST.oauthNote = { text: t('tab.chat.mcp.oauth.opened'), tone: 'idle', sid: s.id };
+    ST.oauthWait = s.id;
+  } catch (e) {
+    if (tab) tab.close();
+    const key = OA.errorKey(e && e.code);
+    ST.oauthNote = { text: key ? t(key) : ctx.errorText(e), tone: 'err', sid: s.id, open: !!(e && e.code === 'mcp_oauth.client_required') };
+  }
+  render();
+  if (ST.oauthLink && alive()) {
+    const box = root.querySelector('.st-oauth');
+    if (box) box.insertAdjacentHTML('beforeend', `<p><a class="btn" href="${escHtml(ST.oauthLink)}" target="_blank" rel="noopener noreferrer">${escHtml(t('tab.chat.mcp.oauth.open_link'))}</a></p>`);
+    ST.oauthLink = null;
+  }
+}
+
+async function saveOauthClient(form) {
+  const s = ST.source && ST.source.server;
+  if (!s) return;
+  const f = new FormData(form);
+  const body = { oauth: OA.oauthPatch({ scopes: f.get('oauth_scopes'), client_id: f.get('oauth_client_id'), client_secret: f.get('oauth_client_secret') }, s) };
+  try {
+    ST.source.server = await assist(`/v1/mcp/servers/${enc(s.id)}`, { method: 'PATCH', body });
+    ST.servers = (ST.servers || []).map(x => (x.id === s.id ? ST.source.server : x));
+    ST.oauthNote = { text: t('tab.chat.mcp.saved'), tone: 'ok', sid: s.id };
+  } catch (e) { fail(e); }
+  render();
+}
+
+/** Back from the provider: spend the stored return, with this person's session, then show the source. */
+async function finishOauthReturn() {
+  let ret = null;
+  try { ret = JSON.parse(sessionStorage.getItem(OA.RETURN_KEY) || 'null'); sessionStorage.removeItem(OA.RETURN_KEY); } catch { ret = null; }
+  if (!ret || !ret.state) return;
+  try {
+    const d = await assist('/v1/mcp/oauth/callback', { body: OA.callbackBody(ret) });
+    toast(t('tab.chat.mcp.oauth.done'));
+    await loadSources();
+    if (d && d.server_id) { ST.oauthNote = { text: t('tab.chat.mcp.oauth.done'), tone: 'ok', sid: d.server_id }; openSource(d.server_id, true); }
+  } catch (e) {
+    const key = OA.errorKey(e && e.code);
+    toast(key ? t(key) : ctx.errorText(e));
+  }
+}
+
+/** The sign-in happened in another tab: when this one is shown again, read the new state. */
+function onVisible() {
+  if (document.visibilityState !== 'visible' || !alive() || !ST.oauthWait) return;
+  const id = ST.oauthWait;
+  loadSources().then(() => {
+    const s = (ST.servers || []).find(x => x.id === id);
+    if (s && s.oauth && s.oauth.status === 'connected') {
+      ST.oauthWait = null; ST.oauthNote = { text: t('tab.chat.mcp.oauth.done'), tone: 'ok', sid: id };
+      if (ST.page === 'source' && ST.source && ST.source.server.id === id) openSource(id, true);
+    }
+    if (alive()) render();
+  });
+}
+
 async function patchSource(fields) {
   const s = ST.source.server;
   try {
@@ -580,6 +686,20 @@ function ownerSelect(name = 'owner') {
     + owners.map(o => `<option value="${escHtml(o)}">${escHtml(o)}</option>`).join('') + '</select></label>';
 }
 
+/** The optional OAuth settings: scopes, and a client only for a provider that cannot register one itself. */
+function oauthFields(cur) {
+  return `<label class="chat-field"><span>${escHtml(t('tab.chat.mcp.oauth.scopes'))}</span>
+      <input name="oauth_scopes" maxlength="1000" value="${escHtml((cur.scopes || []).join(' '))}" placeholder="${escHtml(t('tab.chat.mcp.oauth.scopes_hint'))}"></label>
+    <div class="chat-auto-grid">
+      <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.oauth.client_id'))}</span>
+        <input name="oauth_client_id" maxlength="512" autocomplete="off"></label>
+      <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.oauth.client_secret'))}</span>
+        <input name="oauth_client_secret" type="password" maxlength="2048" autocomplete="new-password"></label>
+    </div><small class="chat-auto-dim">${escHtml(t('tab.chat.mcp.oauth.client_hint'))}</small>`
+    + (ST.mcp && ST.mcp.oauth_redirect_uri
+      ? `<p class="chat-auto-dim">${escHtml(t('tab.chat.mcp.oauth.redirect_uri'))} <code class="chat-auto-mono">${escHtml(ST.mcp.oauth_redirect_uri)}</code></p>` : '');
+}
+
 function addHtml() {
   const tp = ST.add && ST.add.tpl;
   if (!tp) return '';
@@ -597,10 +717,17 @@ function addHtml() {
         ? `<label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.spec_url'))}</span>
             <input name="spec_url" maxlength="2048" placeholder="${escHtml(t('tab.chat.mcp.f.spec_url_hint'))}"></label>`
         : `<label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.transport'))}</span><select name="transport">` + transports + '</select></label>') + `
-      <div class="chat-auto-grid">
+      ${tp.type === 'mcp' ? `<label class="chat-field"><span>${escHtml(t('tab.chat.mcp.oauth.auth_type'))}</span>
+        <select name="auth_type" data-st-c="auth-type">`
+        + OA.AUTH_TYPES.map(x => `<option value="${x}">${escHtml(t(`tab.chat.mcp.oauth.type.${x}`))}</option>`).join('')
+        + '</select></label>' : ''}
+      <div class="chat-auto-grid" data-auth-block="header">
         <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.header'))}</span><input name="header" maxlength="64" value="Authorization"></label>
         <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.secret'))}</span>
           <input name="secret" type="password" maxlength="4096" autocomplete="new-password" placeholder="${escHtml(t('tab.chat.mcp.f.secret_hint'))}"></label>
+      </div>
+      <div data-auth-block="oauth" hidden>
+        <p class="chat-auto-dim">${escHtml(t('tab.chat.mcp.oauth.add_hint'))}</p>` + oauthFields({}) + `
       </div>
       <label class="chat-field"><span>${escHtml(t('tab.chat.mcp.f.timeout'))}</span><input name="timeout_s" type="number" min="2" max="120" value="15"></label>`;
   } else {
@@ -613,6 +740,7 @@ function addHtml() {
             value="${escHtml(f.kind === 'secret' ? '' : f.default || '')}"${f.required && !f.default ? ' required' : ''}>
           ${f.help ? `<small class="chat-auto-dim">${escHtml(f.help)}</small>` : ''}</label>`).join('');
     if (tp.fields.some(f => f.kind === 'secret')) fields += `<p class="chat-auto-dim">${escHtml(t('tab.chat.studio.src.secret_note'))}</p>`;
+    if (tp.auth_type === 'oauth') fields += `<p class="chat-auto-note" data-tone="idle">${escHtml(t('tab.chat.mcp.oauth.add_hint'))}</p>`;
   }
   const probe = ST.add.probe;
   return head + `<form class="chat-form st-add" data-st-form="add" autocomplete="off">` + fields + ownerSelect() + `
@@ -644,7 +772,9 @@ function addValues() {
   if (tp.custom) {
     const raw = { type: tp.type, name: f.get('name'), url: f.get('url'), spec_url: f.get('spec_url'),
       transport: f.get('transport'), header: f.get('header'), secret: f.get('secret'), timeout_s: f.get('timeout_s'),
-      offer_to_eri: f.get('offer_to_eri') === 'on' };
+      offer_to_eri: f.get('offer_to_eri') === 'on',
+      auth_type: f.get('auth_type') || 'header', scopes: f.get('oauth_scopes'),
+      client_id: f.get('oauth_client_id'), client_secret: f.get('oauth_client_secret') };
     return { custom: true, raw, body: serverBody(raw), owner: f.get('owner') };
   }
   const raw = {};
@@ -1336,6 +1466,15 @@ async function onClick(e) {
       break;
     }
     case 'src-refresh': ST.catalogue = null; openSource(ST.source.server.id, true); break;
+    case 'oauth-connect': oauthConnect(); break;
+    case 'oauth-disconnect': {
+      const s = ST.source.server;
+      if (!confirm(t('tab.chat.mcp.oauth.disconnect_confirm', { name: s.name }))) return;
+      try { await assist(`/v1/mcp/servers/${enc(s.id)}/oauth/disconnect`, { body: {} }); ST.oauthNote = null; } catch (err) { fail(err); }
+      await loadSources();
+      openSource(s.id);
+      break;
+    }
     case 'src-del': {
       const s = ST.source.server;
       if (!confirm(t('tab.chat.mcp.delete_confirm', { name: s.name }))) return;
@@ -1405,6 +1544,12 @@ async function onChange(e) {
   }
   const c = x.dataset && x.dataset.stC;
   if (!c) return;
+  if (c === 'auth-type') {
+    for (const blk of root.querySelectorAll('[data-auth-block]')) {
+      blk.hidden = blk.dataset.authBlock === 'oauth' ? x.value !== 'oauth' : x.value !== 'header';
+    }
+    return;
+  }
   if (c === 'template') { applyTemplate(x.value); x.value = ''; return; }
   if (c === 'agent-lang') { switchLanguage(x); return; }
   if (c === 'tool') {
@@ -1463,6 +1608,7 @@ function onSubmit(e) {
   else if (f === 'skill-import') skillsUi.submitImport(e.target);
   else if (f === 'skill-collection') skillsUi.submitCollection(e.target);
   else if (f === 'add') saveAdd();
+  else if (f === 'oauth-client') saveOauthClient(e.target);
   else if (f === 'backup') saveBackup(e.target);
   else if (f === 'test') testSend(root.querySelector('.st-test-input')?.value || '');
 }

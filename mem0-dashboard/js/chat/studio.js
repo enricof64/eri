@@ -177,6 +177,9 @@ export function draftFromBody(body) {
 export function sourceState(s) {
   if (!s) return { tone: 'idle', key: 'unknown' };
   if (!s.enabled) return { tone: 'warn', key: 'off' };
+  // SPEC §247: an OAuth source waits for the person to sign in (not an error of the server)
+  if (s.auth_type === 'oauth' && s.oauth && s.oauth.status === 'needs_reauth') return { tone: 'err', key: 'needs_reauth' };
+  if (s.auth_type === 'oauth' && s.oauth && s.oauth.status !== 'connected') return { tone: 'warn', key: 'connect' };
   if (s.last_error) return { tone: 'err', key: 'error' };
   if (!s.tools_fetched_at) return { tone: 'busy', key: 'pending' };
   if (!s.tools_available) return { tone: 'warn', key: 'no_tools' };

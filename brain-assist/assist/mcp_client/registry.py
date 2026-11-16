@@ -40,7 +40,7 @@ from .. import approvals
 from ..auth import Principal
 from ..tools import ServerTool, ToolContext, report
 from ..untrusted import wrap_untrusted
-from . import action_text, broker, crypto, openapi, protocol, store, userconn
+from . import action_text, broker, crypto, oauth, openapi, protocol, store, userconn
 from .texts import t
 
 log = logging.getLogger("brain-assist.mcp")
@@ -488,6 +488,41 @@ def endpoint(server: Dict[str, Any]) -> protocol.Endpoint:
                              timeout_s=float(server.get("timeout_s") or 15), key=server["id"])
 
 
+def is_oauth(s: Dict[str, Any]) -> bool:
+    return s.get("auth_type") == "oauth" and _kind(s) == "mcp"
+
+
+async def _oauth_endpoint(s: Dict[str, Any], rejected: Optional[str] = None,
+                          force: bool = False) -> Tuple[protocol.Endpoint, str]:
+    """(endpoint carrying the renewed OAuth token, the token): SPEC §247."""
+    tok = await oauth.bearer(s, rejected=rejected, force=force)
+    ep = endpoint(s)
+    return dataclasses.replace(ep, headers={**ep.headers, "Authorization": f"Bearer {tok}"}), tok
+
+
+async def _authed(s: Dict[str, Any], op):
+    """Run `op(endpoint)` for a server. A static-header (or open) server is
+    exactly as before. An OAuth one gets its renewed token; if the server
+    still answers 401, ONE forced renewal and ONE retry, then the person must
+    sign in again (no loop)."""
+    if not is_oauth(s):
+        return await op(endpoint(s))
+    ep, tok = await _oauth_endpoint(s)
+    try:
+        return await op(ep)
+    except protocol.McpError as e:
+        if e.code != "mcp.http_401":
+            raise
+    ep, tok = await _oauth_endpoint(s, rejected=tok, force=True)
+    try:
+        return await op(ep)
+    except protocol.McpError as e:
+        if e.code == "mcp.http_401":
+            await oauth.mark_refused(s)
+            raise protocol.McpError("mcp_oauth.needs_reauth", "this connection must be authorized again: press Connect")
+        raise
+
+
 _REFRESHING: Dict[str, asyncio.Task] = {}
 
 
@@ -501,7 +536,7 @@ async def refresh(server_id: str) -> Dict[str, Any]:
         if _kind(s) == "openapi":
             tools, meta = await openapi.list_tools(endpoint(s), s.get("spec_url"))
         else:
-            tools, meta = await protocol.list_tools(endpoint(s))
+            tools, meta = await _authed(s, protocol.list_tools)
     except protocol.McpError as e:
         store.update(server_id, {"last_error": f"{e.code}: {e.message}"[:300]}, touch=False)
         raise
@@ -522,6 +557,9 @@ async def refresh(server_id: str) -> Dict[str, Any]:
 
 
 def _refresh_later(server_id: str) -> None:
+    srv = store.get(server_id)
+    if srv is not None and is_oauth(srv) and (store.oauth_get(server_id) or {}).get("status") != "connected":
+        return          # nothing to ask until the person has pressed Connect
     task = _REFRESHING.get(server_id)
     if task is not None and not task.done():
         return
@@ -542,6 +580,8 @@ async def refresh_stale() -> int:
     """At startup: refresh the enabled servers whose tool list is old."""
     n = 0
     for s in store.all_enabled():
+        if is_oauth(s) and (store.oauth_get(s["id"]) or {}).get("status") != "connected":
+            continue
         if not s.get("tools_fetched_at") or time.time() - s["tools_fetched_at"] > tools_ttl_s():
             _refresh_later(s["id"])
             n += 1
@@ -683,14 +723,15 @@ async def _call(s: Dict[str, Any], tool: str, args: Dict[str, Any],
                 raise protocol.McpError("mcp.unavailable", "operation not found (refresh the server)")
             res = await openapi.call_tool(endpoint(s), openapi.clean_plan(raw["openapi"]), args, forced)
         else:
-            ep = endpoint(s)
-            if forced:
-                # Per-person headers: one MCP session per (server, caller), so a
-                # session opened with somebody's identity is never reused for
-                # somebody else.
-                ep = dataclasses.replace(ep, headers={**ep.headers, **forced},
-                                         key=f"{ep.key}|{forced.get(userconn.HEADER_USER, '')}")
-            res = await protocol.call_tool(ep, tool, args)
+            async def _go(ep: protocol.Endpoint):
+                if forced:
+                    # Per-person headers: one MCP session per (server, caller), so a
+                    # session opened with somebody's identity is never reused for
+                    # somebody else.
+                    ep = dataclasses.replace(ep, headers={**ep.headers, **forced},
+                                             key=f"{ep.key}|{forced.get(userconn.HEADER_USER, '')}")
+                return await protocol.call_tool(ep, tool, args)
+            res = await _authed(s, _go)
     except protocol.McpError as e:
         store.update(s["id"], {"last_error": f"{e.code}: {e.message}"[:300]}, touch=False)
         report(err=e.code)

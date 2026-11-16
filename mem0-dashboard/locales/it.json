@@ -3148,6 +3148,64 @@
           "label": "Tipo di server",
           "mcp": "MCP",
           "openapi": "OpenAPI"
+        },
+        "oauth": {
+          "auth_type": "Accesso",
+          "type": {
+            "none": "Nessuno (server aperto)",
+            "header": "Token o chiave API",
+            "oauth": "OAuth (accedi sul sito del servizio)"
+          },
+          "add_hint": "Dopo il salvataggio premi Collega e accedi sulla pagina del servizio. ERI non vede mai la tua password.",
+          "scopes": "Permessi (scope, facoltativi)",
+          "scopes_hint": "vuoto = quelli che chiede il server",
+          "client_id": "ID client OAuth (facoltativo)",
+          "client_secret": "Segreto client OAuth (facoltativo)",
+          "client_hint": "Solo per un servizio che non registra ERI da solo: crea il client presso il servizio con l'indirizzo di ritorno di questo ERI e incolla qui il suo ID.",
+          "client_set": "Un client è salvato (il segreto non si vede mai). Lascia vuoto l'ID e salva per toglierlo.",
+          "state": {
+            "open": "Nessun accesso",
+            "token": "Token",
+            "connected": "Collegato",
+            "needs_reauth": "Accedi di nuovo",
+            "pending": "Non collegato"
+          },
+          "account": "come {account}",
+          "provider": "servizio: {host}",
+          "expires": "accesso fino a {when}",
+          "reauth_hint": "Il servizio non accetta più questo collegamento. Premi Ricollega per accedere di nuovo; gli strumenti non fanno nulla finché non lo fai.",
+          "pending_hint": "Premi Collega: la pagina del servizio si apre in una nuova scheda. Gli strumenti compaiono dopo la tua approvazione.",
+          "connect": "Collega",
+          "reconnect": "Ricollega",
+          "disconnect": "Scollega e revoca",
+          "disconnect_confirm": "Scollegare «{name}»? L'accesso viene revocato presso il servizio.",
+          "settings": "Permessi e client",
+          "opening": "Apro il servizio…",
+          "opened": "La pagina del servizio è aperta in un'altra scheda. Approva lì; questa pagina si aggiorna quando torni.",
+          "open_link": "Apri la pagina del servizio",
+          "done": "Collegato.",
+          "err": {
+            "client_required": "Questo servizio non registra ERI da solo. Apri «Permessi e client» e inserisci un ID client creato presso il servizio.",
+            "no_public_url": "Questa installazione non ha un indirizzo web pubblico (WEB_PUBLIC_URL): il servizio non può rimandarti qui.",
+            "issuer_changed": "Il server ora usa un altro servizio di accesso: inserisci un ID client per quello.",
+            "insecure": "Rifiutato: il servizio o l'indirizzo di ritorno non è HTTPS.",
+            "blocked": "Rifiutato: il servizio indica un indirizzo che ERI non deve contattare.",
+            "no_pkce": "Rifiutato: il servizio non supporta PKCE (S256).",
+            "issuer_mismatch": "Rifiutato: la risposta non viene dal servizio a cui ti abbiamo mandato.",
+            "resource_mismatch": "Rifiutato: la descrizione di accesso del server riguarda un'altra risorsa.",
+            "bad_state": "Questo accesso non è tuo o è scaduto. Premi di nuovo Collega.",
+            "denied": "Il servizio non ha autorizzato il collegamento.",
+            "token_failed": "Il servizio ha rifiutato l'accesso. Premi di nuovo Collega.",
+            "registration_failed": "Il servizio ha rifiutato di registrare ERI.",
+            "not_connected": "Non ancora collegato: premi Collega.",
+            "needs_reauth": "Accedi di nuovo: premi Ricollega.",
+            "no_metadata": "Questo server non descrive il suo accesso (è un server OAuth?).",
+            "no_as_metadata": "La descrizione di accesso del servizio non si è potuta leggere.",
+            "web_only": "Collega dalla dashboard, non con un token di app.",
+            "no_key": "Questo server non ha una chiave di cifratura (MCP_SECRET_KEY): i token non si possono salvare.",
+            "personal_only": "Un collegamento OAuth appartiene a una persona: aggiungi questo server al tuo account, non a uno condiviso."
+          },
+          "redirect_uri": "Indirizzo di ritorno da registrare presso il servizio:"
         }
       },
       "sched": {
@@ -4319,7 +4377,9 @@
             "error": "errore",
             "pending": "in collegamento",
             "no_tools": "nessuno strumento",
-            "ok": "collegata"
+            "ok": "collegata",
+            "connect": "Da collegare",
+            "needs_reauth": "Accedi di nuovo"
           },
           "integrated": "Integrato",
           "configured_in_links": "Configurato in Collegamenti"

@@ -5,6 +5,8 @@
  * tests/automation.test.mjs.
  */
 
+import { oauthBody } from './mcp-oauth-model.js';
+
 /** Weekdays in display order (Monday first), as the server spells them. */
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export const KINDS = ['daily', 'weekly', 'hourly', 'cron'];
@@ -107,7 +109,11 @@ export function serverBody(f, { forTest = false } = {}) {
   const spec = String(f.spec_url || '').trim();
   if (type === 'openapi' && spec) body.spec_url = spec;
   const secret = String(f.secret || '');
-  if (secret.trim()) body.auth = { header: String(f.header || '').trim() || 'Authorization', value: secret };
+  if (type === 'mcp' && f.auth_type === 'oauth') {
+    // SPEC §247: the person signs in at the provider; no static header at all
+    body.auth_type = 'oauth';
+    if (!forTest) { const o = oauthBody(f); if (Object.keys(o).length) body.oauth = o; }
+  } else if (f.auth_type !== 'none' && secret.trim()) body.auth = { header: String(f.header || '').trim() || 'Authorization', value: secret };
   if (forTest) return body;
   body.name = String(f.name || '').trim();
   body.offer_to_eri = !!f.offer_to_eri;

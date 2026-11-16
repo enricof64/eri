@@ -30,7 +30,26 @@ _ADDED = (("kind", "TEXT NOT NULL DEFAULT 'mcp'"), ("spec_url", "TEXT"),
           # SPEC §54.5: the WORK space that owns it (NULL = personal); its
           # `owner` is then the work scope. The slug stays unique install-wide
           # (it names the tools: `mcp__<slug>__…`).
-          ("space_id", "TEXT"))
+          ("space_id", "TEXT"),
+          # SPEC §247: how the server authenticates: NULL/'header' = the static
+          # header above (or nothing), 'oauth' = the MCP authorization flow
+          ("auth_type", "TEXT"))
+# SPEC §247: one OAuth connection per server (tokens encrypted with a binding
+# to the server), and the one-shot authorization requests in flight.
+_OAUTH_TABLES = (
+    """CREATE TABLE IF NOT EXISTS mcp_oauth (
+      server_id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'pending', issuer TEXT,
+      client_id TEXT, client_secret_enc TEXT, client_source TEXT, client_issuer TEXT, redirect_uri TEXT,
+      scopes TEXT NOT NULL DEFAULT '[]', granted_scope TEXT, resource TEXT,
+      token_endpoint TEXT, revocation_endpoint TEXT, auth_method TEXT,
+      access_enc TEXT, refresh_enc TEXT, expires_at REAL, account TEXT, connected_by TEXT,
+      connected_at REAL, updated_at REAL NOT NULL, last_error TEXT, notified INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS mcp_oauth_states (
+      state_hash TEXT PRIMARY KEY, server_id TEXT NOT NULL, person TEXT NOT NULL, space_id TEXT,
+      verifier_enc TEXT NOT NULL, issuer TEXT NOT NULL, client_id TEXT NOT NULL, redirect_uri TEXT NOT NULL,
+      resource TEXT NOT NULL, scopes TEXT NOT NULL DEFAULT '', iss_supported INTEGER NOT NULL DEFAULT 0,
+      token_endpoint TEXT NOT NULL, revocation_endpoint TEXT, auth_method TEXT, created_at REAL NOT NULL)""",
+)
 _MIGRATED: set = set()
 KINDS = ("mcp", "openapi")
 
@@ -45,6 +64,8 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(p, timeout=5)
     c.row_factory = sqlite3.Row
     c.execute(_SCHEMA)
+    for ddl in _OAUTH_TABLES:
+        c.execute(ddl)
     if p not in _MIGRATED:
         have = {r[1] for r in c.execute("PRAGMA table_info(mcp_servers)").fetchall()}
         for col, decl in _ADDED:
@@ -158,6 +179,8 @@ def delete(sid: str) -> bool:
     c = _db()
     try:
         with c:
+            c.execute("DELETE FROM mcp_oauth WHERE server_id=?", (sid,))
+            c.execute("DELETE FROM mcp_oauth_states WHERE server_id=?", (sid,))
             return c.execute("DELETE FROM mcp_servers WHERE id=?", (sid,)).rowcount == 1
     finally:
         c.close()
@@ -175,3 +198,98 @@ def backfill_templates() -> List[tuple]:
             rows("UPDATE mcp_servers SET template=? WHERE id=? AND template IS NULL", (tid, s["id"]))
             done.append((s["slug"], tid))
     return done
+
+
+# ── OAuth rows (SPEC §247) ───────────────────────────────────────────────────
+
+def oauth_get(sid: str) -> Optional[Dict[str, Any]]:
+    c = _db()
+    try:
+        with c:
+            r = c.execute("SELECT * FROM mcp_oauth WHERE server_id=?", (sid,)).fetchone()
+            if r is None:
+                return None
+            d = dict(r)
+            try:
+                d["scopes"] = json.loads(d.get("scopes") or "[]")
+            except ValueError:
+                d["scopes"] = []
+            return d
+    finally:
+        c.close()
+
+
+def oauth_put(sid: str, fields: Dict[str, Any]) -> None:
+    """Insert or update (only the given columns) the OAuth row of a server."""
+    f = dict(fields)
+    if "scopes" in f and not isinstance(f["scopes"], str):
+        f["scopes"] = json.dumps(list(f["scopes"]))
+    f["updated_at"] = time.time()
+    c = _db()
+    try:
+        with c:
+            c.execute("INSERT OR IGNORE INTO mcp_oauth (server_id, updated_at) VALUES (?,?)", (sid, f["updated_at"]))
+            c.execute(f"UPDATE mcp_oauth SET {', '.join(f'{k}=?' for k in f)} WHERE server_id=?", (*f.values(), sid))
+    finally:
+        c.close()
+
+
+def oauth_delete(sid: str) -> None:
+    c = _db()
+    try:
+        with c:
+            c.execute("DELETE FROM mcp_oauth WHERE server_id=?", (sid,))
+            c.execute("DELETE FROM mcp_oauth_states WHERE server_id=?", (sid,))
+    finally:
+        c.close()
+
+
+def state_put(row: Dict[str, Any], ttl: float) -> None:
+    c = _db()
+    try:
+        with c:
+            c.execute("DELETE FROM mcp_oauth_states WHERE created_at < ?", (time.time() - ttl,))
+            # one request in flight per server and person: a new «Connect» replaces the old
+            c.execute("DELETE FROM mcp_oauth_states WHERE server_id=? AND person=?", (row["server_id"], row["person"]))
+            c.execute(f"INSERT INTO mcp_oauth_states ({','.join(row)}) VALUES ({','.join('?' * len(row))})",
+                      tuple(row.values()))
+    finally:
+        c.close()
+
+
+def state_take(state_hash: str, ttl: float) -> Optional[Dict[str, Any]]:
+    """Atomically consume a state: the row, once, and only while it is fresh."""
+    c = _db()
+    try:
+        with c:
+            r = c.execute("SELECT * FROM mcp_oauth_states WHERE state_hash=?", (state_hash,)).fetchone()
+            if r is None:
+                return None
+            gone = c.execute("DELETE FROM mcp_oauth_states WHERE state_hash=?", (state_hash,)).rowcount
+            if gone != 1 or time.time() - float(r["created_at"]) > ttl:
+                return None
+            return dict(r)
+    finally:
+        c.close()
+
+
+def state_clear(sid: str) -> None:
+    c = _db()
+    try:
+        with c:
+            c.execute("DELETE FROM mcp_oauth_states WHERE server_id=?", (sid,))
+    finally:
+        c.close()
+
+
+def state_peek(state_hash: str) -> Optional[Dict[str, Any]]:
+    """Read (not consume) a state, to find out whose it is before the
+    authorisation checks; `state_take` is what spends it."""
+    c = _db()
+    try:
+        with c:
+            r = c.execute("SELECT server_id, person, space_id FROM mcp_oauth_states WHERE state_hash=?",
+                          (state_hash,)).fetchone()
+            return dict(r) if r else None
+    finally:
+        c.close()

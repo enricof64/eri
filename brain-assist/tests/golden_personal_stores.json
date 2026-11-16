@@ -874,6 +874,7 @@
       "configured": false,
       "header": "Authorization"
      },
+     "auth_type": "none",
      "can_manage": true,
      "created_at": "<ts>",
      "detected_transport": null,
@@ -882,6 +883,7 @@
      "last_error": null,
      "last_ok_at": null,
      "name": "Notes",
+     "oauth": null,
      "offer_to_eri": true,
      "owner": "alice",
      "server_info": {},
