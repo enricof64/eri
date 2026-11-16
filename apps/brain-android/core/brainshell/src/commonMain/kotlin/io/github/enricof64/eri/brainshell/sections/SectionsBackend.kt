@@ -2,6 +2,18 @@ package io.github.enricof64.eri.brainshell.sections
 
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.CalendarEvent
+import io.github.enricof64.eri.shared.model.CallRecord
+import io.github.enricof64.eri.shared.model.ContactDetail
+import io.github.enricof64.eri.shared.model.ContactSummary
+import io.github.enricof64.eri.shared.model.FileDoc
+import io.github.enricof64.eri.shared.model.FileSearch
+import io.github.enricof64.eri.shared.model.Finance
+import io.github.enricof64.eri.shared.model.Health
+import io.github.enricof64.eri.shared.model.SystemStatus
+import io.github.enricof64.eri.shared.model.WikiDoc
+import io.github.enricof64.eri.shared.model.WikiDocs
+import io.github.enricof64.eri.shared.model.WikiNotebook
+import io.github.enricof64.eri.shared.model.WikiSearch
 import io.github.enricof64.eri.shared.model.InboxPage
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.MemoryItem
@@ -16,6 +28,20 @@ interface SectionsBackend {
     suspend fun memories(query: String): List<MemoryItem>
     suspend fun calendar(from: String, to: String): List<CalendarEvent>
     suspend fun journal(): List<JournalEntry>
+
+    // The sections of «Altro». The defaults are for fakes that do not care about them.
+    suspend fun contacts(query: String): List<ContactSummary> = emptyList()
+    suspend fun contact(id: String): ContactDetail = ContactDetail()
+    suspend fun files(query: String): FileSearch = FileSearch()
+    suspend fun file(docId: String, source: String?): FileDoc = FileDoc(docId = docId)
+    suspend fun wikiNotebooks(): List<WikiNotebook> = emptyList()
+    suspend fun wikiDocs(notebook: String, path: String): WikiDocs = WikiDocs()
+    suspend fun wikiSearch(query: String): WikiSearch = WikiSearch()
+    suspend fun wikiDoc(id: String): WikiDoc = WikiDoc(id)
+    suspend fun system(): SystemStatus = SystemStatus(null, emptyList(), null, null, emptyList(), null, emptyMap())
+    suspend fun finance(): Finance = Finance()
+    suspend fun health(): Health = Health()
+    suspend fun calls(): List<CallRecord> = emptyList()
 }
 
 /** The real thing: the active profile's `SectionsApi` (the same calls as Android's sections). */
@@ -27,4 +53,16 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun memories(query: String): List<MemoryItem> = repository.sections().memories(MemoryQuery(text = query))
     override suspend fun calendar(from: String, to: String): List<CalendarEvent> = repository.sections().calendar(from, to).events
     override suspend fun journal(): List<JournalEntry> = repository.sections().journal()
+    override suspend fun contacts(query: String): List<ContactSummary> = repository.sections().contacts(query.ifBlank { null })
+    override suspend fun contact(id: String): ContactDetail = repository.sections().contact(id)
+    override suspend fun files(query: String): FileSearch = repository.sections().searchFiles(query)
+    override suspend fun file(docId: String, source: String?): FileDoc = repository.sections().file(docId, source = source)
+    override suspend fun wikiNotebooks(): List<WikiNotebook> = repository.sections().wikiNotebooks()
+    override suspend fun wikiDocs(notebook: String, path: String): WikiDocs = repository.sections().wikiDocs(notebook, path)
+    override suspend fun wikiSearch(query: String): WikiSearch = repository.sections().wikiSearch(query)
+    override suspend fun wikiDoc(id: String): WikiDoc = repository.sections().wikiDoc(id)
+    override suspend fun system(): SystemStatus = repository.sections().system()
+    override suspend fun finance(): Finance = repository.sections().finance(historyDays = 183)
+    override suspend fun health(): Health = repository.sections().health(limit = 14)
+    override suspend fun calls(): List<CallRecord> = repository.sections().calls()
 }

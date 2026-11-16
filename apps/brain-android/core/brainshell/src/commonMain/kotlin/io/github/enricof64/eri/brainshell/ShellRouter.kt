@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.update
 enum class ShellTab { TODAY, AGENDA, CHAT, MEMORIES, MORE }
 
 /** What «Altro» opens (each has a back arrow to where it was opened from). Only what the iOS app really has. */
-enum class MoreSection { NOTIFICATIONS, JOURNAL, SETTINGS }
+enum class MoreSection { NOTIFICATIONS, HEALTH, FINANCE, JOURNAL, CONTACTS, WIKI, CALLS, FILES, SYSTEM, SETTINGS }
 
 /**
  * Where the shell is and what it was asked to open. The chat requests are one-shot: the chat tab acts on them and
@@ -57,13 +57,16 @@ class ShellRouter {
                     ?: cur.go(ShellTab.CHAT)
                 is BrainRoute.Memories -> cur.go(ShellTab.MEMORIES)
                 is BrainRoute.Journal -> cur.open(MoreSection.JOURNAL)
+                is BrainRoute.Contacts -> cur.open(MoreSection.CONTACTS)
+                is BrainRoute.Calls -> cur.open(MoreSection.CALLS)
+                is BrainRoute.Notes -> cur.open(MoreSection.FILES)
                 is BrainRoute.Notifications -> cur.open(MoreSection.NOTIFICATIONS)
                 is BrainRoute.Profiles -> cur.open(MoreSection.SETTINGS)
                 is BrainRoute.AddProfile -> when (val p = route.parse) {
                     is InviteParse.Ok -> cur.copy(invite = p.invite, addingProfile = true, linkProblem = null)
                     is InviteParse.Invalid -> cur.copy(linkProblem = p.reason)
                 }
-                else -> cur.go(ShellTab.TODAY)   // Tasks (ERI Task), Contacts… are not in the iOS app: same rule as Android for an unknown link
+                else -> cur.go(ShellTab.TODAY)   // Tasks (ERI Task), News, Caller, Work… are not in the iOS app: same rule as Android for an unknown link
             }
         }
         return true

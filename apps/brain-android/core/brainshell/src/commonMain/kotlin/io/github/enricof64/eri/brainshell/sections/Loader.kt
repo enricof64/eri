@@ -45,3 +45,14 @@ class Loader<T>(private val scope: CoroutineScope, private val fetch: suspend ()
     /** Replace the loaded value without a network call (an optimistic «read» mark). */
     fun update(change: (T) -> T) = _state.update { if (it is Load.Loaded) it.copy(value = change(it.value)) else it }
 }
+
+/** A [Loader] driven by a search text: [search] reloads when the text changed (the first call, on open, also loads). */
+class SearchLoader<T>(scope: CoroutineScope, private val fetch: suspend (String) -> T) {
+    private var text = ""
+    val loader = Loader(scope) { fetch(text) }
+    fun search(q: String) {
+        if (q == text && loader.state.value is Load.Loaded) return
+        text = q
+        loader.refresh()
+    }
+}

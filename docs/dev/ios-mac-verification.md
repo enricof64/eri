@@ -256,3 +256,15 @@ seconds», and the search box keeps its own caret (typed slowly «gro» came out
 On the phone: open the Brain chat and type (composer above the keyboard, header stays); switch the server off and open Today (short message, Try again);
 type fast in the Note search box and in a note, open Preview in the dark theme.
 
+
+## ERI Brain, wave 2 (2026-11-16): Agenda views, Notifications, Today, Altro, theme, hold-the-orb
+
+What changed (SPEC 266, 267): Agenda Day/Week/Month with the event detail; Notifications with filter chips, day groups and category pills; Today counts the whole day
+(«N events today») and shows weather, notifications, net worth, health and journal cards; «Altro» has Health, Finance, Contacts, Wiki, Calls, Documents, System besides
+Notifications, Journal, Settings; a theme selector in Settings; **long-press (450 ms) on the orb opens the in-app voice conversation**.
+
+New dev launch tabs (with `-eriDevFixture YES` plus `-eriDevServer http://127.0.0.1:<port> -eriDevToken x` against the local fake): `-eriDevTab agenda-week|agenda-month|health|finance|contacts|wiki|calls|files|system`.
+`-eriDevFixture` now also feeds Today. Deep links: `apps/brain-ios/scripts/ui-qa/deeplinks.txt` (new `openurl` and `expect` commands of the XCUITest harness).
+
+On the phone, look at: the week grid (overlapping events side by side, red line at the current time), the month cells, the chips hiding a calendar, Notifications filters,
+the Today cards under the tasks, Settings > Theme, and **the voice overlay: hold the orb, accept the microphone dialog, talk** (never run on a device yet: the simulator has no microphone).

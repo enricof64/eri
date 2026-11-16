@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,6 +60,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.enricof64.eri.brainshell.sections.AgendaScreen
+import io.github.enricof64.eri.brainshell.sections.CallsSection
+import io.github.enricof64.eri.brainshell.sections.ContactsSection
+import io.github.enricof64.eri.brainshell.sections.FilesSection
+import io.github.enricof64.eri.brainshell.sections.FinanceSection
+import io.github.enricof64.eri.brainshell.sections.HealthSection
+import io.github.enricof64.eri.brainshell.sections.SystemSection
+import io.github.enricof64.eri.brainshell.sections.WikiSection
 import io.github.enricof64.eri.brainshell.sections.JournalSection
 import io.github.enricof64.eri.brainshell.sections.MemoriesSection
 import io.github.enricof64.eri.brainshell.sections.MoreScreen
@@ -80,13 +88,16 @@ import io.github.enricof64.eri.ui.theme.TimeOfDay
 import io.github.enricof64.eri.brainshell.resources.*
 import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatRoot
-import io.github.enricof64.eri.chatui.ChatVoiceHook
+import io.github.enricof64.eri.brainshell.voice.VoiceHost
+import io.github.enricof64.eri.brainshell.voice.VoiceOverlay
+import io.github.enricof64.eri.brainshell.voice.VoicePlatform
 import io.github.enricof64.eri.chatui.RepositoryChatBackend
 import io.github.enricof64.eri.chatui.rememberChatController
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.shared.profile.KeyValueStorage
 import io.github.enricof64.eri.shared.profile.LogoutHooks
 import io.github.enricof64.eri.today.RepositoryTodayBackend
 import io.github.enricof64.eri.today.TodayBackend
@@ -106,6 +117,10 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.ui.theme.ThemeMode
+import androidx.compose.material.icons.rounded.Contrast
+import io.github.enricof64.eri.ui.components.BrainCard
+import io.github.enricof64.eri.ui.components.BrainSegmented
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
 /** What the platform side gives the shell (everything the common code cannot create itself). */
@@ -115,8 +130,8 @@ class BrainShellEnv(
     val hello: () -> ClientMessage.Hello,
     /** The app version shown in Settings. */
     val appVersion: String,
-    /** The iOS voice path; null = no microphone button in the chat. */
-    val voice: ChatVoiceHook? = null,
+    /** The iOS audio for the voice (the long-press of the orb, the microphone of the chat); null = no voice. */
+    val voicePlatform: VoicePlatform? = null,
     val logoutHooks: LogoutHooks = NoLocalDataLogoutHooks,
     /** DEBUG SEAM: another chat backend (the scripted fixture). */
     val chatBackend: (BrainRepository) -> ChatBackend = { RepositoryChatBackend(it) },
@@ -124,6 +139,8 @@ class BrainShellEnv(
     val devPrepare: suspend () -> Unit = {},
     /** The sections of «Altro», Agenda and Memorie read through this (a seam for tests and the dev fixture). */
     val sections: (BrainRepository) -> SectionsBackend = { RepositorySectionsBackend(it) },
+    /** Small preferences (the theme); null = not remembered. */
+    val prefs: KeyValueStorage? = null,
     /** «Oggi» reads through this (a seam for the dev fixture). */
     val todayBackend: (BrainRepository) -> TodayBackend = { RepositoryTodayBackend(it) },
     /** Today's local date `YYYY-MM-DD`; the platform knows the time zone, the default is UTC. */
@@ -136,7 +153,8 @@ class BrainShellEnv(
  */
 @Composable
 fun BrainShell(env: BrainShellEnv, router: ShellRouter) {
-    BrainTheme(ThemeMode.SYSTEM) {
+    var theme by remember { mutableStateOf(ThemePrefs.read(env.prefs)) }
+    BrainTheme(theme) {
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { env.devPrepare(); ready = true }
         if (!ready) return@BrainTheme
@@ -152,7 +170,7 @@ fun BrainShell(env: BrainShellEnv, router: ShellRouter) {
             Pairing(env, router, firstProfile = active == null)
         } else {
             // a new profile = new controllers (the chat and the day belong to one server)
-            key(active.id) { Main(env, router, active.displayName ?: active.name, active.initials) }
+            key(active.id) { Main(env, router, active.displayName ?: active.name, active.initials, theme) { theme = it; ThemePrefs.write(env.prefs, it) } }
         }
     }
 }
@@ -192,10 +210,18 @@ private fun Pairing(env: BrainShellEnv, router: ShellRouter, firstProfile: Boole
 }
 
 @Composable
-private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, initials: String) {
+private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, initials: String, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
     val state by router.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val chat = rememberChatController(remember { env.chatBackend(env.repository) }, env.hello, env.voice)
+    val chatBackend = remember { env.chatBackend(env.repository) }
+    val voiceHost = remember(env) { env.voicePlatform?.let { VoiceHost(it, chatBackend::connect, env.hello, scope) } }
+    DisposableEffect(voiceHost) { onDispose { voiceHost?.end() } }
+    val chat = rememberChatController(chatBackend, env.hello, voiceHost)
+    val voiceSession = voiceHost?.session?.collectAsState()?.value
+    val voiceProblem = voiceHost?.problem?.collectAsState()?.value
+    val micDenied = stringResource(Res.string.voice_mic_denied)
+    val toast = rememberToaster()
+    LaunchedEffect(voiceProblem) { if (voiceProblem != null) { toast(micDenied); voiceHost?.problemShown() } }
     val today = remember { TodayController(env.todayBackend(env.repository), scope) }
     val account = remember(env) { AccountViewModel(env.accounts, env.logoutHooks) }
     val backend = remember(env) { env.sections(env.repository) }
@@ -248,7 +274,14 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, i
                                     onMarkAll = sections::markAllRead,
                                 )
                                 MoreSection.JOURNAL -> JournalSection(sections.journal)
-                                MoreSection.SETTINGS -> Settings(env, router, account)
+                                MoreSection.HEALTH -> HealthSection(backend)
+                                MoreSection.FINANCE -> FinanceSection(backend)
+                                MoreSection.CONTACTS -> ContactsSection(backend)
+                                MoreSection.WIKI -> WikiSection(backend)
+                                MoreSection.CALLS -> CallsSection(backend)
+                                MoreSection.FILES -> FilesSection(backend)
+                                MoreSection.SYSTEM -> SystemSection(backend)
+                                MoreSection.SETTINGS -> Settings(env, router, account, theme, onTheme)
                             }
                         }
                     }
@@ -284,10 +317,12 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, i
                     bottomInset = inset,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    // tap = ERI; hold = ERI too (the voice session starts from the chat tab's own button: no talk-on-hold yet)
-                    NavOrb(visuals, onTap = { router.select(ShellTab.CHAT) }, onLongPress = { router.select(ShellTab.CHAT) }, size = 84, bias = tod.bias, description = "ERI")
+                    // tap = ERI; hold (450 ms) = the voice conversation, in the app (iOS has no side-key assistant)
+                    NavOrb(visuals, onTap = { router.select(ShellTab.CHAT) }, onLongPress = { if (voiceHost != null) voiceHost.start(null) else router.select(ShellTab.CHAT) }, size = 84, bias = tod.bias, description = "ERI")
                 }
             }
+            // the voice conversation covers everything (bar included) until it is ended
+            if (voiceSession != null && voiceHost != null) VoiceOverlay(voiceSession, onEnd = voiceHost::end)
         }
     }
 }
@@ -334,7 +369,7 @@ private fun TodayTopBar(visuals: VoiceVisuals, tod: TimeOfDay, unread: Int, init
 }
 
 @Composable
-private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel) {
+private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
     val c = BrainTheme.colors
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -342,6 +377,8 @@ private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountVi
     ) {
         Text(stringResource(Res.string.shell_settings_title), style = BrainType.screenTitle, color = c.t1, modifier = Modifier.padding(bottom = Space.lg))
         AccountSection(account, online = true)
+        Spacer(Modifier.height(Space.md))
+        ThemeCard(theme, onTheme)
         Spacer(Modifier.height(Space.md))
         OutlinedButton(onClick = router::startAddProfile, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.shell_add_profile))
@@ -351,4 +388,28 @@ private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountVi
         Spacer(Modifier.height(Space.xs))
         Text(stringResource(Res.string.shell_about_version, env.appVersion), style = BrainType.bodySmall, color = c.t3)
     }
+}
+
+/** Theme (system, light, dark): Android's `BrainThemePicker`, as a card with the same segmented control. */
+@Composable
+private fun ThemeCard(theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
+    val c = BrainTheme.colors
+    BrainCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.Contrast, null, tint = c.t2, modifier = Modifier.size(28.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(Res.string.shell_theme_title), style = BrainType.cardTitle, color = c.t1)
+                Text(stringResource(Res.string.shell_theme_blurb), style = BrainType.bodySmall, color = c.t2)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        BrainSegmented(stringArrayResource(Res.array.shell_theme_options), theme.ordinal, { onTheme(ThemeMode.entries[it]) })
+    }
+}
+
+/** The theme choice, kept in [KeyValueStorage] as the enum's name. */
+object ThemePrefs {
+    private const val KEY = "brain.theme"
+    fun read(store: KeyValueStorage?): ThemeMode = store?.getString(KEY)?.let { n -> ThemeMode.entries.firstOrNull { it.name == n } } ?: ThemeMode.SYSTEM
+    fun write(store: KeyValueStorage?, mode: ThemeMode) { store?.putString(KEY, mode.name) }
 }

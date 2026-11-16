@@ -57,9 +57,17 @@ class ShellRouterTest {
     @Test fun sectionsTheIosAppDoesNotHaveLandOnToday() {
         val r = ShellRouter()
         r.select(ShellTab.MORE)
-        r.onLink("brain://contacts"); assertEquals(ShellState(tab = ShellTab.TODAY), r.state.value)
+        r.onLink("brain://tasks"); assertEquals(ShellState(tab = ShellTab.TODAY), r.state.value)   // ERI Task
         r.select(ShellTab.MEMORIES)
         r.onLink("brain://nothing-we-know"); assertEquals(ShellTab.TODAY, r.state.value.tab)
+    }
+
+    @Test fun contactsCallsAndDocumentsHaveTheirSections() {
+        val r = ShellRouter()
+        r.onLink("brain://contacts"); assertEquals(MoreSection.CONTACTS, r.state.value.sub)
+        r.onLink("brain://calls/7"); assertEquals(MoreSection.CALLS, r.state.value.sub)
+        r.onLink("brain://notes"); assertEquals(MoreSection.FILES, r.state.value.sub)
+        assertEquals(ShellTab.MORE, r.state.value.tab)
     }
 
     @Test fun backFromASectionReturnsToTheTabItCameFrom() {

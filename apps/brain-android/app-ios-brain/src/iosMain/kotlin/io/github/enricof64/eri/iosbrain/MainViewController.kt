@@ -6,6 +6,10 @@ import io.github.enricof64.eri.brainshell.BrainShellEnv
 import io.github.enricof64.eri.brainshell.MoreSection
 import io.github.enricof64.eri.brainshell.ShellRouter
 import io.github.enricof64.eri.brainshell.ShellTab
+import io.github.enricof64.eri.assist.voice.IosVoiceAudio
+import io.github.enricof64.eri.brainshell.voice.VoicePlatform
+import io.github.enricof64.eri.brainshell.sections.AgendaView
+import io.github.enricof64.eri.brainshell.sections.devAgendaView
 import io.github.enricof64.eri.brainshell.sections.FixtureSectionsBackend
 import io.github.enricof64.eri.brainshell.sections.FixtureTodayBackend
 import io.github.enricof64.eri.today.RepositoryTodayBackend
@@ -46,6 +50,7 @@ fun MainViewController(): UIViewController {
     val http = brainHttpClient(observer = session::observe)
     val repository = BrainRepository(profiles, http)
     val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    val iosVoice = IosVoiceAudio()
     val env = BrainShellEnv(
         repository = repository,
         accounts = accounts,
@@ -53,6 +58,8 @@ fun MainViewController(): UIViewController {
         appVersion = appVersion(),
         devPrepare = { dev?.seed(profiles); dev?.tab?.let { devOpen(it) } },
         today = ::iosToday,
+        voicePlatform = if (dev?.fixture == true) null else iosVoice.let { v -> VoicePlatform({ v.kit() }, v.permission) },
+        prefs = UserDefaultsKeyValueStorage(),
         todayBackend = if (dev?.fixture == true) { _ -> FixtureTodayBackend(::iosToday) } else { r -> RepositoryTodayBackend(r) },
         sections = if (dev?.fixture == true) { _ -> FixtureSectionsBackend(::iosToday) } else { r -> RepositorySectionsBackend(r) },
         chatBackend = if (dev?.fixture == true) { _ -> FixtureChatBackend() } else { r -> io.github.enricof64.eri.chatui.RepositoryChatBackend(r) },
@@ -65,12 +72,21 @@ private fun devOpen(name: String) {
     when (name.lowercase()) {
         "today" -> router.select(ShellTab.TODAY)
         "agenda" -> router.select(ShellTab.AGENDA)
+        "agenda-week" -> { devAgendaView = AgendaView.WEEK; router.select(ShellTab.AGENDA) }
+        "agenda-month" -> { devAgendaView = AgendaView.MONTH; router.select(ShellTab.AGENDA) }
         "eri", "chat" -> router.select(ShellTab.CHAT)
         "memories" -> router.select(ShellTab.MEMORIES)
         "more" -> router.select(ShellTab.MORE)
         "notifications" -> router.open(MoreSection.NOTIFICATIONS)
         "journal" -> router.open(MoreSection.JOURNAL)
         "settings" -> router.open(MoreSection.SETTINGS)
+        "health" -> router.open(MoreSection.HEALTH)
+        "finance" -> router.open(MoreSection.FINANCE)
+        "contacts" -> router.open(MoreSection.CONTACTS)
+        "wiki" -> router.open(MoreSection.WIKI)
+        "calls" -> router.open(MoreSection.CALLS)
+        "files" -> router.open(MoreSection.FILES)
+        "system" -> router.open(MoreSection.SYSTEM)
     }
 }
 

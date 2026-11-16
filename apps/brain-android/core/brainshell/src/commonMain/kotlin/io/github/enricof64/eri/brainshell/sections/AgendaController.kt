@@ -23,6 +23,9 @@ data class AgendaUi(
     val selected: CalendarEvent? = null,
 )
 
+/** DEBUG SEAM: the view Agenda opens on (`-eriDevTab agenda-week`); null in normal use. */
+var devAgendaView: AgendaView? = null
+
 /** Agenda's state, as Android's `CalendarViewModel`: one fetch per visible range (cached), search, calendar filters. */
 class AgendaController(
     private val backend: SectionsBackend,
@@ -30,7 +33,7 @@ class AgendaController(
     /** Today `YYYY-MM-DD` (the phone's zone). */
     private val todayIso: () -> String,
 ) {
-    private val _state = MutableStateFlow(AgendaUi(day = today()))
+    private val _state = MutableStateFlow(AgendaUi(view = devAgendaView ?: AgendaView.DAY, day = today()))
     val state: StateFlow<AgendaUi> = _state.asStateFlow()
     private val cache = HashMap<Pair<Long, Long>, List<CalendarEvent>>()
     private var job: Job? = null

@@ -18,6 +18,7 @@ kotlin {
         commonMain.dependencies {
             implementation(project(":core:brainshell"))
             implementation(project(":core:chatui"))
+            implementation(project(":core:assist"))
             implementation(project(":core:designsystem"))
             implementation(project(":core:network"))
             implementation(libs.kotlinx.coroutines.core)

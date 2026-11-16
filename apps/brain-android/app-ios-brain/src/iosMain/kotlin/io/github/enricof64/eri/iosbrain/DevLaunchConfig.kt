@@ -13,7 +13,8 @@ import kotlin.native.Platform
  *
  *   xcrun simctl launch <udid> <bundle id> -eriDevServer https://host -eriDevToken <token>
  *   ... -eriDevFixture YES            the chat tab and the sections (Notifiche, Memorie, Agenda, Diario) on scripted fakes (no network)
- *   ... -eriDevTab <name>             opens a tab or section at start: today, agenda, eri, memories, more, notifications, journal, settings
+ *   ... -eriDevTab <name>             opens a tab or section at start: today, agenda, agenda-week, agenda-month, eri, memories, more, notifications, journal, settings,
+ *                                     health, finance, contacts, wiki, calls, files, system
  *
  * (Today has no fixture: it needs a server. A copy of the one in :app-ios-chat, which stays untouched.)
  */
