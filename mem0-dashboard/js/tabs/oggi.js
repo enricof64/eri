@@ -42,7 +42,7 @@
 import { api, errMessage } from '../api.js';
 import { escHtml, toast, spinner, empty, modal, agoText, orb, icon } from '../ui.js';
 import { t, n, d } from '../i18n.js';
-import { state, showTab, brainStats, brainHealth } from '../app.js';
+import { state, showTab, brainStats, brainHealth, brainToday } from '../app.js';
 import { mountWelcome } from '../welcome.js';
 
 let root;
@@ -140,7 +140,7 @@ function openSettings(section) {
   return showTab('sistema');
 }
 
-export async function refresh() { if (root) await load(); }
+export async function refresh() { if (root) await load(true); }
 
 /**
  * «Il brief di ERI» (DESIGN.md §4): it replaces the «Insight del brain» card
@@ -224,14 +224,14 @@ function greetingHtml() {
 // Nessun Promise.all a monte e nessun await in serie: una rotta lenta (§7.8:
 // /v1/stats scandisce due tabelle grandi) non deve trattenere le altre card, e
 // una che cade non deve interrompere il caricamento delle altre.
-async function load() {
-  await Promise.allSettled([loadToday(), loadKpi(), loadHealth(), loadIngest(), loadInsight()]);
+async function load(force = false) {
+  await Promise.allSettled([loadToday(force), loadKpi(), loadHealth(), loadIngest(), loadInsight()]);
 }
 
-async function loadToday() {
+async function loadToday(force) {
   let dd;
   try {
-    dd = await api(`/v1/today?user_id=${encodeURIComponent(state.user)}`);
+    dd = await brainToday(state.user, force);
   } catch (e) {
     for (const id of TODAY_CARDS) fail(id, e);
     return;
@@ -652,7 +652,7 @@ async function quickTask() {
       bk.remove();
       toast(t('tab.oggi.task_created'));
       brainStats(true).then(renderKpi).catch(() => {});
-      await load();
+      await load(true);
     } catch (err) { toast(t('tab.oggi.save_error', { message: errMessage(err) })); }
   });
 }
@@ -699,7 +699,7 @@ async function handleClick(e) {
                 { method: 'PATCH', body: { done: true, user_id: state.user } });
       toast(t('tab.oggi.task_done'));
       brainStats(true).then(renderKpi).catch(() => {});
-      await load();
+      await load(true);
     } catch (err) {
       // La spunta è già disegnata dal browser: se la chiamata fallisce va
       // rimessa a posto, o la riga resta barrata mentre il task è ancora aperto.

@@ -251,6 +251,29 @@ export function brainStats(force) {
   return statsCache;
 }
 
+// /v1/today: the same call fed Oggi's cards and the nav badges, and both fired it
+// (plus a third time from the boot chain): three requests, each making the server
+// crawl the CRM. One promise per person, reused until 15 s after it settled; `force` (entering Oggi,
+// or after a write) starts a new one. Keyed by user because the badges read the
+// PERSON's day while a work space may be the archive on screen.
+const TODAY_FRESH_MS = 15000;
+const todayCache = new Map();
+
+/** The «Oggi» aggregate of `user`. */
+export function brainToday(user, force) {
+  const hit = todayCache.get(user);
+  // Freshness runs from when the answer ARRIVED: an in-flight request is always
+  // reusable, however slow it is (a page that takes 30 s must not fire a second
+  // call the moment the first is still open).
+  if (!force && hit && (hit.at === 0 || Date.now() - hit.at < TODAY_FRESH_MS)) return hit.p;
+  const entry = { at: 0, p: null };
+  entry.p = api(`/v1/today?user_id=${encodeURIComponent(user)}`)
+    .then(d => { entry.at = Date.now(); return d; },
+          e => { if (todayCache.get(user) === entry) todayCache.delete(user); throw e; });
+  todayCache.set(user, entry);
+  return entry.p;
+}
+
 /** Stato dei servizi. Non dipende dall'utente: è lo stesso brain per tutti. */
 export function brainHealth(force) {
   if (force || !healthCache)
@@ -303,6 +326,8 @@ export async function showTab(id) {
   if (id === 'oggi') {
     brainStats(true).then(() => renderTopbar(state.tab)).catch(() => { /* sottotitolo nudo */ });
     brainHealth(true).then(renderStatusPill).catch(hideStatusPill);
+    // Start the day's aggregate now too, not after the tab's module has loaded.
+    brainToday(state.user, true).catch(() => { /* the card shows its own error */ });
   }
   const main = document.getElementById('main');
   // fresh container per init: listeners attached by tab modules die with it
@@ -615,7 +640,7 @@ function setBadge(tabId, n) {
 export async function updateBadges() {
   let d;
   // The person's own day, also while a section reads a work space's archive.
-  try { d = await api(`/v1/today?user_id=${encodeURIComponent(personUser())}`); }
+  try { d = await brainToday(personUser()); }
   catch { return; }
   const overdue = Array.isArray(d.tasks?.overdue) ? d.tasks.overdue.length : 0;
   setBadge('task', overdue);
