@@ -1,0 +1,6 @@
+rust-decrypt/target/
+__pycache__/
+*.pem
+appdata/
+node_modules/
+fixture.json
