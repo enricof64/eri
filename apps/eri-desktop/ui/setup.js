@@ -18,6 +18,9 @@ const $ = id => document.getElementById(id);
 invoke('get_config').then(c => {
   $('url').value = c.server_url || '';
   $('shortcut').value = c.shortcut || '';
+  // which app this is: its name, and the shortcut field only where there is a quick chat
+  if (c.product) { document.title = c.product; $('product').textContent = c.product; }
+  if (c.quick === false) { $('t-shortcut').hidden = true; $('shortcut').hidden = true; }
 }).catch(() => {});
 
 $('form').addEventListener('submit', async e => {

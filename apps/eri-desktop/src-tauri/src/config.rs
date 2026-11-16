@@ -96,6 +96,21 @@ fn is_private_ipv4(host: &str) -> bool {
     p[0] == 10 || p[0] == 127 || (p[0] == 192 && p[1] == 168) || (p[0] == 172 && (16..=31).contains(&p[1]))
 }
 
+/// The identifier of the app this one replaces (ERI Desktop, `desktop-v0.1.x`).
+pub const LEGACY_IDENTIFIER: &str = "io.github.enricof64.eri.desktop";
+
+/// First run of an app with no address: the address a sibling app (or the legacy one) already has, so the person
+/// does not retype it. ONLY `server_url` is read (never a shortcut, a cookie or a web-view store) and the caller
+/// shows it without storing it: the person still presses Connect. `root` is the directory holding every app's
+/// config directory (the parent of this app's own), `candidates` are identifiers, own one excluded.
+pub fn sibling_server_url(root: &Path, own: &str, candidates: &[&str]) -> Option<String> {
+    candidates
+        .iter()
+        .filter(|id| **id != own)
+        .map(|id| load(&root.join(id).join("config.json")))
+        .find_map(|c| c.server().map(|u| u.origin().ascii_serialization()))
+}
+
 pub fn load(path: &Path) -> Config {
     std::fs::read_to_string(path)
         .ok()
@@ -157,5 +172,23 @@ mod tests {
         assert_eq!(c.shortcut_or_default(), DEFAULT_SHORTCUT);
         assert!(c.server().is_some());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn prefills_the_address_from_a_sibling_only() {
+        let root = std::env::temp_dir().join(format!("eri-desktop-sib-{}", std::process::id()));
+        let write = |id: &str, body: &str| {
+            std::fs::create_dir_all(root.join(id)).unwrap();
+            std::fs::write(root.join(id).join("config.json"), body).unwrap();
+        };
+        let ids = ["a.chat", "a.brain", LEGACY_IDENTIFIER];
+        assert_eq!(sibling_server_url(&root, "a.chat", &ids), None);
+        write("a.brain", r#"{"server_url":"https://brain.example.org/x","shortcut":"Ctrl+K"}"#);
+        assert_eq!(sibling_server_url(&root, "a.chat", &ids).as_deref(), Some("https://brain.example.org"));
+        assert_eq!(sibling_server_url(&root, "a.brain", &ids), None); // never its own
+        write("a.brain", r#"{"server_url":"file:///etc/passwd"}"#); // an invalid address is not offered
+        write(LEGACY_IDENTIFIER, r#"{"server_url":"https://old.example.org"}"#);
+        assert_eq!(sibling_server_url(&root, "a.chat", &ids).as_deref(), Some("https://old.example.org"));
+        let _ = std::fs::remove_dir_all(root);
     }
 }

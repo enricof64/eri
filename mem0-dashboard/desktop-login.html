@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>ERI Desktop sign-in</title>
-<!-- SPEC §208: the system browser's half of «Sign in» in ERI Desktop. This page is
+<title>ERI app sign-in</title>
+<!-- SPEC §208: the system browser's half of «Sign in» in the ERI desktop apps. This page is
      behind the normal web login (a passkey works in a real browser); the button asks
      brain-assist for a one-time ticket and sends the browser to the app's loopback
      listener. Nothing happens before the button is pressed. No inline script (CSP). -->
@@ -19,10 +19,10 @@
 <body>
 <main class="dl-card">
   <section id="dl-ask" hidden>
-    <h1 data-i18n="desktoplogin.title">Sign in ERI Desktop</h1>
-    <p data-i18n="desktoplogin.ask">ERI Desktop on this computer is asking to use your sign-in. Continue only if you just chose “Sign in…” in the app.</p>
+    <h1 data-i18n="desktoplogin.title">Sign in the ERI app</h1>
+    <p data-i18n="desktoplogin.ask">The ERI app on this computer is asking to use your sign-in. Continue only if you just chose “Sign in…” in the app.</p>
     <p id="dl-error" class="dl-error" role="alert" hidden></p>
-    <button id="dl-go" type="button" data-i18n="desktoplogin.go">Sign in ERI Desktop</button>
+    <button id="dl-go" type="button" data-i18n="desktoplogin.go">Sign in the ERI app</button>
   </section>
   <section id="dl-done" hidden>
     <h1 data-i18n="desktoplogin.done_title">Back to the app</h1>
@@ -30,7 +30,7 @@
   </section>
   <section id="dl-bad" hidden>
     <h1 data-i18n="desktoplogin.bad_title">This link is not valid</h1>
-    <p data-i18n="desktoplogin.bad">Start again from ERI Desktop: menu “Sign in…”.</p>
+    <p data-i18n="desktoplogin.bad">Start again from the ERI app: menu “Sign in…”.</p>
   </section>
 </main>
 <script type="module" src="js/desktop-login.js"></script>

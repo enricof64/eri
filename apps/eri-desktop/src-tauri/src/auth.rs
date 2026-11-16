@@ -175,7 +175,7 @@ pub fn parse_callback(buf: &[u8], port: u16, state: &str) -> Result<String, Reje
 /// never cached, no referrer, nothing loaded from anywhere.
 pub fn http_response(status: u16, reason: &str, message: &str) -> Vec<u8> {
     let body = format!(
-        "<!doctype html><meta charset=utf-8><title>ERI Desktop</title><body style=\"font:16px system-ui;margin:3em auto;max-width:28em\"><h1>ERI Desktop</h1><p>{message}</p>"
+        "<!doctype html><meta charset=utf-8><title>ERI</title><body style=\"font:16px system-ui;margin:3em auto;max-width:28em\"><h1>ERI</h1><p>{message}</p>"
     );
     format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n{body}",
@@ -255,12 +255,13 @@ fn fail<T>(msg: impl Into<String>) -> Result<T, Stop> {
 /// seconds (the remote windows have no UI of ours), and on stderr.
 fn notice(app: &AppHandle, msg: &str) {
     eprintln!("sign-in: {msg}");
-    if let Some(w) = app.get_webview_window("chat") {
-        let _ = w.set_title(&format!("ERI Chat · {msg}"));
+    let p = crate::product(app);
+    if let Some(w) = app.get_webview_window(p.main_label()) {
+        let _ = w.set_title(&format!("{} · {msg}", p.name));
         let w2 = w.clone();
         let _ = std::thread::Builder::new().spawn(move || {
             std::thread::sleep(Duration::from_secs(12));
-            let _ = w2.set_title("ERI Chat");
+            let _ = w2.set_title(p.name);
         });
     }
 }
@@ -444,7 +445,7 @@ fn run(app: &AppHandle, server: &Url, gen: u64) -> Result<(), Stop> {
     let _ = stream.flush();
     installed?;
     reload_windows(app, server);
-    if let Some(w) = app.get_webview_window("chat") {
+    if let Some(w) = app.get_webview_window(crate::product(app).main_label()) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();

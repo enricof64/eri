@@ -1,6 +1,7 @@
-//! ERI desktop shell (SPEC §202).
+//! ERI desktop shell (SPEC §202, split into products by SPEC §289: `product.rs`).
 //!
-//! Four kinds of window, all built here:
+//! Four kinds of window, all built here (which of them an app uses depends on its product:
+//! ERI Chat has `chat` + `quick`, ERI Brain has `dashboard`):
 //!  - `setup`: the bundled first-run page (`ui/`), the only one with IPC;
 //!  - `chat`: the server's `chat.html` (ERI Chat + ERI Code);
 //!  - `dashboard`: the server's dashboard (`/`);
@@ -16,8 +17,10 @@
 
 mod auth;
 mod config;
+mod product;
 
 use config::Config;
+use product::{Main, Product};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -30,6 +33,19 @@ use tauri_plugin_opener::OpenerExt;
 struct State {
     cfg: Mutex<Config>,
     path: PathBuf,
+    product: &'static Product,
+}
+
+pub(crate) fn product(app: &AppHandle) -> &'static Product {
+    app.state::<State>().product
+}
+
+/// The product's main window.
+fn main_kind(app: &AppHandle) -> Kind {
+    match product(app).main {
+        Main::Chat => Kind::Chat,
+        Main::Dashboard => Kind::Dashboard,
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -58,13 +74,31 @@ impl Kind {
 
 // ── commands of the setup page ──────────────────────────────────────────────
 
+/// What the setup page gets: the stored settings plus which app it is (never stored).
+#[derive(serde::Serialize)]
+struct ConfigView {
+    #[serde(flatten)]
+    cfg: Config,
+    product: &'static str,
+    /// Does this app have a quick chat (and so a shortcut to set)?
+    quick: bool,
+}
+
 #[tauri::command]
-fn get_config(state: tauri::State<State>) -> Config {
+fn get_config(state: tauri::State<State>) -> ConfigView {
     let mut c = state.cfg.lock().unwrap().clone();
+    if c.server_url.is_empty() {
+        // shown, not stored: the person still presses Connect (SPEC §289)
+        if let Some(root) = state.path.parent().and_then(|d| d.parent()) {
+            let mut ids: Vec<&str> = product::ALL.iter().map(|p| p.identifier).collect();
+            ids.push(config::LEGACY_IDENTIFIER);
+            c.server_url = config::sibling_server_url(root, state.product.identifier, &ids).unwrap_or_default();
+        }
+    }
     if c.shortcut.is_empty() {
         c.shortcut = config::DEFAULT_SHORTCUT.into();
     }
-    c
+    ConfigView { cfg: c, product: state.product.name, quick: state.product.quick }
 }
 
 /// Validates and stores the settings, then opens the chat. Returns the
@@ -74,7 +108,8 @@ fn get_config(state: tauri::State<State>) -> Config {
 #[tauri::command]
 async fn save_config(app: AppHandle, state: tauri::State<'_, State>, server_url: String, shortcut: String) -> Result<String, String> {
     let origin = config::normalize_server_url(&server_url)?;
-    let sc = shortcut.trim().to_string();
+    // only the app with a quick chat owns a shortcut
+    let sc = if state.product.quick { shortcut.trim().to_string() } else { String::new() };
     if !sc.is_empty() && sc.parse::<tauri_plugin_global_shortcut::Shortcut>().is_err() {
         return Err(format!("not a valid shortcut: {sc}"));
     }
@@ -91,7 +126,7 @@ async fn save_config(app: AppHandle, state: tauri::State<'_, State>, server_url:
     if let Some(w) = app.get_webview_window("setup") {
         let _ = w.hide();
     }
-    show(&app, Kind::Chat);
+    show(&app, main_kind(&app));
     auth::auto_sign_in(&app);
     Ok(origin.origin().ascii_serialization())
 }
@@ -117,7 +152,7 @@ fn show_setup(app: &AppHandle) {
         return;
     }
     let built = WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("index.html".into()))
-        .title("ERI Desktop")
+        .title(product(app).name)
         .inner_size(460.0, 520.0)
         .resizable(false)
         .build();
@@ -129,8 +164,8 @@ fn show_setup(app: &AppHandle) {
 /// Injected in the server windows. Only on the SERVER's own pages (never on the identity provider's login page, which
 /// draws itself after the load): a short «404 / not found» page, or one that is still empty a few seconds after the load, gets
 /// a message that says what to do (typically the API host was typed instead of the dashboard host). Click it to dismiss.
-/// Remote pages have no IPC (by design): the way back is the menu, ERI ▸ Server and shortcut… (⌘,), or the tray item.
-fn not_found_guard(origin: &str) -> String {
+/// Remote pages have no IPC (by design): the way back is the menu, the app menu's Server… item (⌘,), or the tray item.
+fn not_found_guard(origin: &str, name: &str, setup: &str) -> String {
     let js = r#"
 (function () {
   var ORIGIN = __ORIGIN__;
@@ -149,7 +184,7 @@ fn not_found_guard(origin: &str) -> String {
       box.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#0c0d0f;color:#f2f2ef;font:15px -apple-system,system-ui,sans-serif;text-align:center;padding:32px;cursor:pointer');
       var p = document.createElement('p');
       p.setAttribute('style', 'max-width:460px;line-height:1.5');
-      p.textContent = 'This address did not return the ERI page. Check the server: use the dashboard address (not the API address). Change it with ERI \u25B8 Server and shortcut\u2026 (\u2318,) or the ERI icon in the menu bar. (Click to dismiss.)';
+      p.textContent = 'This address did not return the ERI page. Check the server: use the dashboard address (not the API address). Change it with __NAME__ \u25B8 __SETUP__ (\u2318,) or the icon in the menu bar. (Click to dismiss.)';
       box.appendChild(p);
       box.addEventListener('click', function () { box.remove(); });
       body.appendChild(box);
@@ -158,7 +193,7 @@ fn not_found_guard(origin: &str) -> String {
   window.addEventListener('load', function () { setTimeout(show, 3000); });
 })();
 "#;
-    js.replace("__ORIGIN__", &format!("{:?}", origin))
+    js.replace("__ORIGIN__", &format!("{:?}", origin)).replace("__NAME__", name).replace("__SETUP__", setup)
 }
 
 fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow> {
@@ -168,14 +203,14 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
     let handle = app.clone();
     let (nav_app, nav_base) = (app.clone(), base.clone());
     let quick = kind == Kind::Quick;
+    let has_dashboard = product(app).has_dashboard();
     let mut b = WebviewWindowBuilder::new(app, kind.label(), WebviewUrl::External(url))
         .title(match kind {
-            Kind::Chat => "ERI Chat",
-            Kind::Dashboard => "ERI Brain",
+            Kind::Chat | Kind::Dashboard => product(app).name,
             Kind::Quick => "ERI",
         })
         .inner_size(if quick { 440.0 } else { 1100.0 }, if quick { 640.0 } else { 780.0 })
-        .initialization_script(&not_found_guard(&origin_string))
+        .initialization_script(&not_found_guard(&origin_string, product(app).name, setup_label(product(app))))
         // SPEC §208: a lost session shows up as a redirect to the identity provider; always allowed
         .on_navigation(move |to| {
             auth::on_navigation(&nav_app, &nav_base, to);
@@ -184,7 +219,8 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
         .on_new_window(move |url, _features| {
             // `window.open('/', 'eri-dashboard')` from the chat page, and any
             // other link into the dashboard shell: the dashboard window.
-            if url.origin() == origin && matches!(url.path(), "/" | "/index.html") {
+            // only an app with a dashboard window of its own focuses it; ERI Chat sends the link to the browser
+            if has_dashboard && url.origin() == origin && matches!(url.path(), "/" | "/index.html") {
                 let h = handle.clone();
                 let to = url.clone();
                 spawn(move || focus_dashboard(&h, Some(&to)));
@@ -257,6 +293,9 @@ fn toggle_quick(app: &AppHandle) {
 /// the text is not a shortcut) is reported and the app carries on: the tray
 /// item does the same job.
 fn register_shortcut(app: &AppHandle) {
+    if !product(app).quick {
+        return; // ERI Brain registers nothing: the keys belong to ERI Chat
+    }
     let text = app.state::<State>().cfg.lock().unwrap().shortcut_or_default().to_string();
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
@@ -300,20 +339,21 @@ fn handle_menu(app: &AppHandle, id: &str) {
 /// The macOS menu bar: without it ⌘, ⌘C ⌘V ⌘Q do nothing and there is no way back to the server
 /// settings when a window shows a blank page. «Server and shortcut…» is ⌘,.
 fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
+    let p = product(app);
     let item = |id: &str, text: &str, accel: Option<&str>| MenuItem::with_id(app, id, text, true, accel);
     let eri = Submenu::with_items(
         app,
-        "ERI",
+        p.name,
         true,
         &[
             &PredefinedMenuItem::about(app, None, None)?,
             &PredefinedMenuItem::separator(app)?,
-            &item("setup", "Server and shortcut…", Some("CmdOrCtrl+,"))?,
+            &item("setup", setup_label(p), Some("CmdOrCtrl+,"))?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::hide(app, None)?,
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::separator(app)?,
-            &item("quit", "Quit ERI", Some("CmdOrCtrl+Q"))?,
+            &item("quit", &format!("Quit {}", p.name), Some("CmdOrCtrl+Q"))?,
         ],
     )?;
     let edit = Submenu::with_items(
@@ -330,16 +370,15 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::select_all(app, None)?,
         ],
     )?;
-    let go = Submenu::with_items(
-        app,
-        "Go",
-        true,
-        &[
-            &item("chat", "Chat", Some("CmdOrCtrl+1"))?,
-            &item("dashboard", "Dashboard", Some("CmdOrCtrl+2"))?,
-            &item("quick", "Quick chat", Some("CmdOrCtrl+3"))?,
-        ],
-    )?;
+    let go = match p.main {
+        Main::Chat => Submenu::with_items(
+            app,
+            "Go",
+            true,
+            &[&item("chat", "Chat", Some("CmdOrCtrl+1"))?, &item("quick", "Quick chat", Some("CmdOrCtrl+3"))?],
+        )?,
+        Main::Dashboard => Submenu::with_items(app, "Go", true, &[&item("dashboard", "Dashboard", Some("CmdOrCtrl+2"))?])?,
+    };
     // SPEC §208: sign in through the system browser (passkeys do not work in this web view)
     let account = Submenu::with_items(
         app,
@@ -361,30 +400,42 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn setup_label(p: &Product) -> &'static str {
+    if p.quick {
+        "Server and shortcut…"
+    } else {
+        "Server…"
+    }
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let menu = Menu::with_items(
-        app,
-        &[
-            &item("chat", "Chat")?,
-            &item("quick", "Quick chat")?,
-            &item("dashboard", "Dashboard")?,
-            &PredefinedMenuItem::separator(app)?,
-            &item("signin", "Sign in…")?,
-            &item("signout", "Sign out")?,
-            &item("setup", "Server and shortcut…")?,
-            &item("quit", "Quit")?,
-        ],
-    )?;
+    let p = product(app);
+    let menu = Menu::new(app)?;
+    match p.main {
+        Main::Chat => {
+            menu.append(&item("chat", "Chat")?)?;
+            menu.append(&item("quick", "Quick chat")?)?;
+        }
+        Main::Dashboard => menu.append(&item("dashboard", "Dashboard")?)?,
+    }
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&item("signin", "Sign in…")?)?;
+    menu.append(&item("signout", "Sign out")?)?;
+    menu.append(&item("setup", setup_label(p))?)?;
+    menu.append(&item("quit", "Quit")?)?;
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("ERI")
+        .tooltip(p.name)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| handle_menu(app, ev.id().as_ref()))
         .on_tray_icon_event(|tray, ev| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
                 let h = tray.app_handle().clone();
-                spawn(move || show(&h, Kind::Chat));
+                spawn(move || {
+                    let k = main_kind(&h);
+                    show(&h, k)
+                });
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -402,7 +453,8 @@ pub fn run() {
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let cfg = config::load(&path);
-            app.manage(State { cfg: Mutex::new(cfg), path });
+            let product = Product::from_identifier(&app.config().identifier);
+            app.manage(State { cfg: Mutex::new(cfg), path, product });
             let handle = app.handle().clone();
             if let Err(e) = build_tray(&handle) {
                 eprintln!("tray: {e}");
@@ -412,7 +464,7 @@ pub fn run() {
             }
             app.on_menu_event(|app, ev| handle_menu(app, ev.id().as_ref()));
             register_shortcut(&handle);
-            show(&handle, Kind::Chat);
+            show(&handle, main_kind(&handle));
             auth::auto_sign_in(&handle);
             Ok(())
         })
@@ -427,7 +479,7 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building ERI Desktop")
+        .expect("error while building the ERI desktop app")
         .run(|app, event| {
             // macOS: a click on the Dock icon while every window is hidden (the app lives in the tray after a
             // window is closed) must bring the chat back; without this the icon does nothing until the app is quit.
@@ -435,7 +487,10 @@ pub fn run() {
             if let tauri::RunEvent::Reopen { has_visible_windows, .. } = event {
                 if !has_visible_windows {
                     let h = app.clone();
-                    spawn(move || show(&h, Kind::Chat));
+                    spawn(move || {
+                        let k = main_kind(&h);
+                        show(&h, k)
+                    });
                 }
             }
             #[cfg(not(target_os = "macos"))]

@@ -1,0 +1,20 @@
+{
+  "productName": "ERI Chat",
+  "identifier": "io.github.enricof64.eri.chat.desktop",
+  "mainBinaryName": "eri-chat",
+  "bundle": {
+    "shortDescription": "The ERI chat in a native window",
+    "icon": [
+      "icons/chat/32x32.png",
+      "icons/chat/128x128.png",
+      "icons/chat/128x128@2x.png",
+      "icons/chat/icon.icns",
+      "icons/chat/icon.ico"
+    ],
+    "windows": {
+      "wix": {
+        "upgradeCode": "c3f34f13-ed06-410c-8aa3-d40c21aa3f15"
+      }
+    }
+  }
+}

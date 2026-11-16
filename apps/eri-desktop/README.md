@@ -1,12 +1,22 @@
-# ERI Desktop
+# ERI Chat and ERI Brain (desktop)
 
-A native shell (Tauri v2, Rust) around two web clients that your ERI server already serves:
+Two apps built from this ONE codebase (Tauri v2, Rust; SPEC §289), each a native shell around a web client that your ERI server already serves:
 
-- **Chat**: `<server>/chat.html`, ERI Chat + ERI Code without the control panel (SPEC §202);
-- **Dashboard**: `<server>/`, the full dashboard (sources, Brain, settings), in its own window;
-- **Quick chat**: a small always-on-top chat window, opened from anywhere with a global shortcut
-  (default `Cmd/Ctrl+Shift+Space`), hidden again when you click elsewhere;
-- a **tray icon** (Chat, Quick chat, Dashboard, Server and shortcut…, Quit). Closing a window keeps the app in the tray.
+| | **ERI Chat** | **ERI Brain** |
+|---|---|---|
+| Identifier | `io.github.enricof64.eri.chat.desktop` | `io.github.enricof64.eri.brain.desktop` |
+| Opens | `<server>/chat.html`: ERI Chat + ERI Code, no dashboard chrome (SPEC §202) | `<server>/`: the full dashboard, all tabs, Chat included (last tab restored, Oggi the first time) |
+| Extras | **Quick chat**: small always-on-top window, global shortcut (default `Cmd/Ctrl+Shift+Space`) | none (it never registers the shortcut) |
+| Installers | `ERI.Chat_<v>_aarch64.dmg`, `ERI.Chat_<v>_x64_en-US.msi` | `ERI.Brain_<v>_aarch64.dmg`, `ERI.Brain_<v>_x64_en-US.msi` |
+
+Both have a **tray icon**; closing a window keeps the app in the tray. They install side by side: each has its own server address and its own
+session (config and web-view data are keyed by the bundle identifier), so you sign in once per app: the first run offers the address of a sibling app (not stored until you press Connect), and because the system browser already holds your web login, signing in the second app is one click on the page that opens, no passkey prompt. (A shared Keychain/Credential Manager item was rejected: ad-hoc signed apps have no stable identity, SPEC §289.2.) The old **ERI Desktop** (`desktop-v0.1.x`,
+identifier `io.github.enricof64.eri.desktop`) is superseded and gets no more releases: quit and uninstall it; its settings are not migrated.
+The icons are placeholders (the old icon tinted, with a C / B badge); there is no final design asset yet.
+
+**How the products differ in code:** `src-tauri/src/product.rs` is the one table; `src-tauri/tauri.chat.conf.json` and `tauri.brain.conf.json`
+overlay `tauri.conf.json` (name, identifier, binary name, icons, MSI upgrade code). Adding ERI Note or ERI Task = a table entry, an overlay, an
+`icons/<key>/` folder and a workflow matrix line.
 
 There is no code of the chat here: the app loads the pages the server serves, so a server update is an app update.
 No server address is built in. The first run asks for it (stored in the app's config directory, `config.json`).
@@ -18,16 +28,25 @@ Needs Rust >= 1.85 (CI pins 1.100.0) and the platform's Tauri prerequisites
 
 ```bash
 cd apps/eri-desktop/src-tauri
-cargo test --locked             # config.rs (address, config file), auth.rs (sign-in: callback, cookies, claim)
+cargo test --locked             # product.rs (flavours), config.rs (address, config file), auth.rs (sign-in: callback, cookies, claim)
 cargo check --locked
-npx @tauri-apps/cli@2.12.4 dev  # or: cargo run
-npx @tauri-apps/cli@2.12.4 build --bundles dmg   # macOS (msi on Windows)
+npx @tauri-apps/cli@2.12.4 dev --config tauri.chat.conf.json   # or brain; plain `cargo run` is the Brain
+npx @tauri-apps/cli@2.12.4 build --config tauri.chat.conf.json --bundles dmg   # macOS (msi on Windows)
 ```
 
 `Cargo.lock` is committed and CI builds with `--locked`. Installers come from
 `.github/workflows/desktop-release.yml`: **only** `workflow_dispatch` or a tag `desktop-v*`, never on a PR or a push
-(macOS runners cost about ten times a Linux minute). The builds are **unsigned**: macOS (15+), System Settings → Privacy & Security →
-Open Anyway the first time (or `xattr -dr com.apple.quarantine "ERI Desktop.app"`); Windows, SmartScreen → More info → Run anyway.
+(macOS runners cost about ten times a Linux minute). A tag builds both products on both OSes (tag scheme `desktop-v0.2.0`, pre-release, `.sha256` next to each installer).
+
+### Installing (the apps are not notarized)
+
+The builds are **ad-hoc signed, not notarized** (no Apple Developer ID is held), so macOS blocks the first launch:
+
+1. Open the `.dmg`, drag the app to Applications, open it once (macOS refuses).
+2. System Settings → Privacy & Security → scroll to the message about the app → **Open Anyway** → confirm (macOS 15+; on older versions right-click → Open).
+3. Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/ERI Chat.app"` (same for `ERI Brain.app`).
+
+Windows: run the `.msi`; SmartScreen → More info → Run anyway. Check the download with the `.sha256` file if you like.
 
 ## Server side
 

@@ -1,0 +1,20 @@
+{
+  "productName": "ERI Brain",
+  "identifier": "io.github.enricof64.eri.brain.desktop",
+  "mainBinaryName": "eri-brain",
+  "bundle": {
+    "shortDescription": "The ERI dashboard and Brain in a native window",
+    "icon": [
+      "icons/brain/32x32.png",
+      "icons/brain/128x128.png",
+      "icons/brain/128x128@2x.png",
+      "icons/brain/icon.icns",
+      "icons/brain/icon.ico"
+    ],
+    "windows": {
+      "wix": {
+        "upgradeCode": "ebb497ef-585d-4581-ba5d-545a25d90a6b"
+      }
+    }
+  }
+}

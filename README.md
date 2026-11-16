@@ -486,13 +486,14 @@ asks for its address (or a QR code from the dashboard).
 
 ### Desktop: macOS and Windows
 
-**ERI Desktop** is a native shell (Tauri, Rust) around two web clients your own
-server already serves — [`apps/eri-desktop/`](apps/eri-desktop/README.md):
+**ERI Chat** and **ERI Brain** are two native apps (Tauri, Rust, one codebase) around the web
+clients your own server already serves — [`apps/eri-desktop/`](apps/eri-desktop/README.md):
 
-- **Chat** (ERI Chat and ERI Code, without the control panel) and the **full
-  dashboard**, each in its own window;
-- a **quick chat** window, always on top, opened from anywhere with a global
-  shortcut (`Cmd/Ctrl+Shift+Space`), and a tray icon;
+- **ERI Chat**: the chat (ERI Chat and ERI Code, without the control panel) plus a **quick
+  chat** window, always on top, opened from anywhere with a global shortcut
+  (`Cmd/Ctrl+Shift+Space`), and a tray icon;
+- **ERI Brain**: the **full dashboard** with all its tabs, Chat included;
+- both can be installed side by side, each with its own server address and session;
 - **sign-in through the system browser**, so passkeys work (they do not inside an
   embedded web view); the app receives the session through a one-shot local
   hand-off.
