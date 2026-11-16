@@ -148,14 +148,18 @@ object ChatErrors {
 
 /** ERI Chat: the list of chats, and a conversation over it. The one screen Android and iOS share. */
 @Composable
-fun ChatRoot(controller: ChatController, modifier: Modifier = Modifier) {
+fun ChatRoot(controller: ChatController, modifier: Modifier = Modifier, panel: ChatPanelHost? = null) {
     val state by controller.state.collectAsState()
     LaunchedEffect(controller) { controller.refreshList() }
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides controller.mailCards) {
         Surface(modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 AnimatedContent(targetState = state.open, label = "chat-screen") { open ->
-                    if (open) ConversationScreen(controller, state) else ChatListScreen(controller, state.list)
+                    when {
+                        open -> ConversationScreen(controller, state)
+                        panel != null && panel.pageOpen -> panel.Page()
+                        else -> ChatListScreen(controller, state.list, panel)
+                    }
                 }
             }
         }
@@ -165,7 +169,7 @@ fun ChatRoot(controller: ChatController, modifier: Modifier = Modifier) {
 // ── list ─────────────────────────────────────────────────────────────────────
 
 @Composable
-fun ChatListScreen(controller: ChatController, list: ChatListState) {
+fun ChatListScreen(controller: ChatController, list: ChatListState, panel: ChatPanelHost? = null) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -177,7 +181,9 @@ fun ChatListScreen(controller: ChatController, list: ChatListState) {
             Text(stringResource(Res.string.chat_title), style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
             BrainOutlineIconButton(Icons.Rounded.Add, stringResource(Res.string.chat_new), onClick = controller::newChat)
         }
+        panel?.Tiles()
         if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
+        if (controller.supportsFilters) ChatListFilterBar(list.filter, controller::setFilter)
         list.actionError?.let { msg ->
             Text(msg, style = BrainType.bodySmall, color = c.rose,
                 modifier = Modifier.fillMaxWidth().clickable(onClick = controller::dismissActionError).padding(horizontal = Space.gutter, vertical = Space.xs))
@@ -198,7 +204,7 @@ fun ChatListScreen(controller: ChatController, list: ChatListState) {
             }
             list.items.isEmpty() -> EmptyList(controller)
             else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(list.items, key = { it.id }) { cv -> ConversationRow(cv, controller, onClick = { controller.open(cv.id) }) }
+                items(list.items, key = { it.id }) { cv -> ConversationRow(cv, controller, onClick = { controller.openRow(cv) }) }
             }
         }
     }

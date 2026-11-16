@@ -25,7 +25,18 @@ class FixtureChatBackend(
     private val answer: String = FIXTURE_ANSWER,
     /** The state the fixture's email card starts in: `draft`, `sending` (a window that does not end) or `sent`. */
     mailState: String = "draft",
+    /** The All / Chat / Voice / Code filter row, with a voice chat and a Code session added to the sample chats (ERI Chat on iOS). */
+    private val filters: Boolean = false,
 ) : ChatBackend {
+    override val supportsFilters: Boolean get() = filters
+
+    override suspend fun conversations(filter: ChatListFilter): List<HistoryConversation> =
+        if (!filters) conversations() else (created + chats + FIXTURE_FILTER_CHATS).filter { cv ->
+            filter == ChatListFilter.ALL || cv.effectiveCategory == filter.category || (filter == ChatListFilter.VOICE && cv.voice)
+        }.sortedByDescending { it.pinned }
+
+    override suspend fun search(query: String, filter: ChatListFilter): List<HistoryConversation> =
+        conversations(filter).filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
 
     private val mail = FixtureMailApi(mailState)
     override suspend fun mailCards(): MailCardApi = mail
@@ -132,6 +143,13 @@ class FixtureChatBackend(
             HistoryConversation(id = FIXTURE_MAIL_CHAT, title = "Dinner on Saturday", preview = "I prepared the email. Check it and press Send.", updatedAt = ago(1800)),
             HistoryConversation(id = "fx-trip", title = "Weekend in the mountains", preview = "Pack layers, check the trail report and leave early.", updatedAt = ago(7200)),
             HistoryConversation(id = "fx-bills", title = "Utilities this month", preview = "Electricity is slightly up, water is flat.", updatedAt = ago(100_000)),
+        )
+
+        /** Added when the fixture shows the filter row: a spoken chat and an ERI Code session. */
+        val FIXTURE_FILTER_CHATS = listOf(
+            HistoryConversation(id = "fx-voice", title = "Quick question while driving", preview = "What is the weather like tomorrow?", updatedAt = ago(3000),
+                channel = "assistant", voice = true),
+            HistoryConversation(id = "fx-code", title = "Fix the login redirect", preview = "Session in the web repository.", updatedAt = ago(5400), channel = "code"),
         )
 
         private fun ago(seconds: Long): Double = (kotlin.time.Clock.System.now().epochSeconds - seconds).toDouble()

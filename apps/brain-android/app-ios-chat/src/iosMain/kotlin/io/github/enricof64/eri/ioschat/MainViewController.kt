@@ -39,6 +39,8 @@ fun MainViewController(): UIViewController {
         devMailState = dev?.mailState,
         devSearch = dev?.search,
         devConnect = dev?.connect,
+        devFilter = dev?.filter,
+        devPanel = dev?.panel,
     )
     return ComposeUIViewController { ChatApp(env) }
 }

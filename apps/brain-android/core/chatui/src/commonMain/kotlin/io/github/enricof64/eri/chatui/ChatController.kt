@@ -41,6 +41,8 @@ data class ChatListState(
     val searching: Boolean = false,
     /** A pin / rename / archive / delete that failed (short, localised); cleared by the next list load. */
     val actionError: String? = null,
+    /** The All / Chat / Voice / Code segment (only shown when the backend supports filters). */
+    val filter: ChatListFilter = ChatListFilter.ALL,
 )
 
 /** Everything the chat screens draw. */
@@ -102,7 +104,7 @@ class ChatController(
         listJob = scope.launch {
             delay(SEARCH_DEBOUNCE_MS)
             try {
-                val items = backend.search(query.trim())
+                val items = backend.search(query.trim(), _state.value.list.filter)
                 _state.update { it.copy(list = it.list.copy(items = items, loaded = true, searching = false)) }
             } catch (e: CancellationException) {
                 throw e
@@ -112,14 +114,37 @@ class ChatController(
         }
     }
 
+    /** The filter segment: shows that category (voice = the spoken chats too) and reloads. */
+    fun setFilter(filter: ChatListFilter) {
+        if (filter == _state.value.list.filter) return
+        _state.update { it.copy(list = it.list.copy(filter = filter)) }
+        if (_state.value.list.query.isBlank()) refreshList() else search(_state.value.list.query)
+    }
+
+    /** Whether the list offers the filter segment. */
+    val supportsFilters: Boolean get() = backend.supportsFilters
+
+    /**
+     * ERI Code sessions open in the Code area, not as a chat: the app that has one sets this (null = every row opens as a chat).
+     * Called with the conversation's id.
+     */
+    var codeHook: ((String) -> Unit)? = null
+
+    /** A tap on a list row: a Code session goes to the Code area when there is one, anything else opens the chat. */
+    fun openRow(cv: HistoryConversation) {
+        val code = codeHook
+        if (code != null && cv.effectiveCategory == io.github.enricof64.eri.shared.history.ChatCategory.CODE) code(cv.id) else open(cv.id)
+    }
+
     fun refreshList() {
         listJob?.cancel()
         val q = _state.value.list.query
+        val filter = _state.value.list.filter
         _state.update { it.copy(list = it.list.copy(loading = true, error = null, offline = false)) }
         listJob = scope.launch {
             try {
-                val items = if (q.isBlank()) backend.conversations() else backend.search(q.trim())
-                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError)) }
+                val items = if (q.isBlank()) backend.conversations(filter) else backend.search(q.trim(), filter)
+                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError, filter = filter)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -43,10 +43,36 @@ interface ChatBackend {
 
     /** The email composer card's calls (SPEC §281); the real backend uses the active profile, never a work space. */
     suspend fun mailCards(): MailCardApi = throw IllegalStateException("this backend has no mail cards")
+
+    /** The list shows the All / Chat / Voice / Code filter row; false (the default) = the list is the chats only, as before. */
+    val supportsFilters: Boolean get() = false
+
+    /** The chats of one filter; a backend without filters ignores it. */
+    suspend fun conversations(filter: ChatListFilter): List<HistoryConversation> = conversations()
+
+    /** The search inside one filter; a backend without filters ignores it. */
+    suspend fun search(query: String, filter: ChatListFilter): List<HistoryConversation> = search(query)
+
+    /** A new conversation with a project and/or a custom agent (the first message of a project chat); defaults to a plain [create]. */
+    suspend fun create(body: ConversationCreate): HistoryConversation = create()
 }
 
 /** The real backend: the active profile of [repository]. */
-class RepositoryChatBackend(private val repository: BrainRepository) : ChatBackend {
+class RepositoryChatBackend(
+    private val repository: BrainRepository,
+    /** Show the All / Chat / Voice / Code filter (ERI Chat on iOS); false = the chats only (ERI Brain's Chat tab). */
+    private val filters: Boolean = false,
+) : ChatBackend {
+    override val supportsFilters: Boolean get() = filters
+
+    override suspend fun conversations(filter: ChatListFilter): List<HistoryConversation> =
+        if (!filters) conversations() else repository.history().conversations(filter.query(null)).results
+
+    override suspend fun search(query: String, filter: ChatListFilter): List<HistoryConversation> =
+        if (!filters) search(query) else repository.history().conversations(filter.query(query)).results
+
+    override suspend fun create(body: ConversationCreate): HistoryConversation = repository.history().createConversation(body)
+
     override suspend fun conversations(): List<HistoryConversation> =
         repository.history().conversations(ConversationQuery(categories = setOf(ChatCategory.CHAT), limit = 50)).results
 

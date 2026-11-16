@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.enricof64.eri.chatui.ChatBackend
+import io.github.enricof64.eri.chatui.ChatListFilter
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.chatui.RepositoryChatBackend
@@ -64,6 +65,10 @@ class ChatAppEnv(
     val devSearch: String? = null,
     /** DEBUG SEAM: on the onboarding screen, try to connect to this server with a made-up token (shows the error path). */
     val devConnect: String? = null,
+    /** DEBUG SEAM: the list's filter segment at start (`all`, `chat`, `voice`, `code`). */
+    val devFilter: String? = null,
+    /** DEBUG SEAM: open this side-panel area at start (`projects`, `agents`, ...). */
+    val devPanel: String? = null,
 )
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
@@ -77,8 +82,8 @@ fun ChatApp(env: ChatAppEnv) {
         val active = profiles.active
         val backend: ChatBackend? = remember(active?.id, env.devFixture, env.devMailState) {
             when {
-                env.devFixture -> FixtureChatBackend(mailState = env.devMailState ?: "draft")
-                active != null -> RepositoryChatBackend(env.repository)
+                env.devFixture -> FixtureChatBackend(mailState = env.devMailState ?: "draft", filters = true)
+                active != null -> RepositoryChatBackend(env.repository, filters = true)
                 else -> null
             }
         }
@@ -88,6 +93,7 @@ fun ChatApp(env: ChatAppEnv) {
         }
         val controller = rememberChatController(backend, env.hello, env.voice)
         LaunchedEffect(controller) {
+            env.devFilter?.let { f -> ChatListFilter.entries.firstOrNull { it.name.equals(f, true) }?.let(controller::setFilter) }
             when {
                 env.devAutoSend != null -> { controller.newChat(); controller.send(env.devAutoSend) }
                 env.devOpenChat != null -> controller.open(env.devOpenChat)

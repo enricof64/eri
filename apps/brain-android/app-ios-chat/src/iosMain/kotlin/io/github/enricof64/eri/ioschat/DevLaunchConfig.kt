@@ -18,6 +18,8 @@ import kotlin.native.Platform
  *   ... -eriDevSearch text            type this in the list's search field at start
  *   ... -eriDevNewChat YES            open an empty new chat at start
  *   ... -eriDevMailState draft|sending|sent   the email card of the fixture chat `fx-mail` starts in that state
+ *   ... -eriDevFilter all|chat|voice|code     the list's filter segment at start
+ *   ... -eriDevPanel projects|agents|scheduled|studio|artifacts|code   open that side-panel area at start
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
@@ -32,6 +34,8 @@ internal class DevLaunchConfig(
     val search: String? = null,
     val connect: String? = null,
     val mailState: String? = null,
+    val filter: String? = null,
+    val panel: String? = null,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -66,8 +70,10 @@ internal class DevLaunchConfig(
                 search = d.stringForKey("eriDevSearch")?.takeIf { it.isNotBlank() },
                 connect = d.stringForKey("eriDevConnect")?.takeIf { it.isNotBlank() },
                 mailState = d.stringForKey("eriDevMailState")?.takeIf { it in setOf("draft", "sending", "sent") },
+                filter = d.stringForKey("eriDevFilter")?.takeIf { it.isNotBlank() },
+                panel = d.stringForKey("eriDevPanel")?.takeIf { it.isNotBlank() },
             )
-            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null }
+            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null }
         }
     }
 }
