@@ -2,7 +2,12 @@ package io.github.enricof64.eri.today
 
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetDay
+import io.github.enricof64.eri.shared.model.Finance
+import io.github.enricof64.eri.shared.model.Health
+import io.github.enricof64.eri.shared.model.InboxPage
+import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.TaskUpdate
+import io.github.enricof64.eri.shared.model.Weather
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,7 +21,25 @@ import kotlinx.coroutines.launch
 interface TodayBackend {
     suspend fun day(): AgendaWidgetDay
     suspend fun setTaskDone(id: String, done: Boolean)
+
+    // The extra cards of Android's Today. Each is optional: a failure just leaves its card out. The defaults are for fakes.
+    suspend fun weather(): Weather? = null
+    suspend fun notifications(): InboxPage? = null
+    suspend fun journal(): JournalEntry? = null
+    suspend fun finance(): Finance? = null
+    suspend fun health(): Health? = null
 }
+
+/** What the cards under the day show; a null/false member = that card is not shown (not loaded yet, failed, or the person has none). */
+data class TodayExtras(
+    val weather: Weather? = null,
+    val notifications: InboxPage? = null,
+    /** The journal answered (so the card can say «no page yet»), with [journal] = the newest entry or null. */
+    val journalLoaded: Boolean = false,
+    val journal: JournalEntry? = null,
+    val finance: Finance? = null,
+    val health: Health? = null,
+)
 
 /** The real backend: the active profile of [repository]. No `device_id` is sent (no «today changed» push exists on iOS). */
 class RepositoryTodayBackend(private val repository: BrainRepository) : TodayBackend {
@@ -24,6 +47,11 @@ class RepositoryTodayBackend(private val repository: BrainRepository) : TodayBac
     override suspend fun setTaskDone(id: String, done: Boolean) {
         withUiTimeout { repository.api().updateTask(id, TaskUpdate(done = done)) }
     }
+    override suspend fun weather(): Weather = withUiTimeout { repository.sections().weather() }
+    override suspend fun notifications(): InboxPage = withUiTimeout { repository.sections().notifications(limit = 3) }
+    override suspend fun journal(): JournalEntry? = withUiTimeout { repository.sections().journal(limit = 1) }.firstOrNull()
+    override suspend fun finance(): Finance = withUiTimeout { repository.sections().finance(historyDays = 31) }
+    override suspend fun health(): Health = withUiTimeout { repository.sections().health(limit = 7) }
 }
 
 sealed interface TodayUi {
@@ -55,6 +83,9 @@ class TodayController(
     private val _state = MutableStateFlow<TodayUi>(TodayUi.Loading)
     val state: StateFlow<TodayUi> = _state.asStateFlow()
 
+    private val _extras = MutableStateFlow(TodayExtras())
+    val extras: StateFlow<TodayExtras> = _extras.asStateFlow()
+
     private val _done = MutableStateFlow<Set<String>>(emptySet())
     /** Tasks ticked here (the checkbox answers at once, the server after); a successful reload drops them. */
     val done: StateFlow<Set<String>> = _done.asStateFlow()
@@ -82,6 +113,7 @@ class TodayController(
         job?.cancel()
         val previous = _state.value as? TodayUi.Loaded
         _state.value = previous?.copy(refreshing = true, refreshError = null) ?: TodayUi.Loading
+        loadExtras()
         job = scope.launch {
             _state.value = try {
                 val day = backend.day()
@@ -93,6 +125,26 @@ class TodayController(
                 val kind = UiError.classify(e)
                 if (previous != null) previous.copy(refreshing = false, refreshError = kind) else TodayUi.Failed(kind)
             }
+        }
+    }
+
+    private var extrasJob: Job? = null
+
+    /** The cards under the day load beside it, each on its own: one that fails is left out and the others stay. */
+    private fun loadExtras() {
+        extrasJob?.cancel()
+        extrasJob = scope.launch {
+            fun <T> one(fetch: suspend () -> T?, set: TodayExtras.(T?, Boolean) -> TodayExtras) {
+                launch {
+                    val r = try { Result.success(fetch()) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+                    _extras.update { it.set(r.getOrNull(), r.isSuccess) }
+                }
+            }
+            one(backend::weather) { v, _ -> copy(weather = v ?: weather) }
+            one(backend::notifications) { v, _ -> copy(notifications = v ?: notifications) }
+            one(backend::journal) { v, ok -> if (ok) copy(journalLoaded = true, journal = v) else this }
+            one(backend::finance) { v, _ -> copy(finance = v ?: finance) }
+            one(backend::health) { v, _ -> copy(health = v ?: health) }
         }
     }
 

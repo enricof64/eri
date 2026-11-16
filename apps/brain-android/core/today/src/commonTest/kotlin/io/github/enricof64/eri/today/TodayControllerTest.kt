@@ -2,6 +2,8 @@ package io.github.enricof64.eri.today
 
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetDay
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetTask
+import io.github.enricof64.eri.shared.model.JournalEntry
+import io.github.enricof64.eri.shared.model.Weather
 import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +32,10 @@ class TodayControllerTest {
         var calls = 0
         val ticks = mutableListOf<Pair<String, Boolean>>()
         var tickError: Exception? = null
+        var weatherAnswer: Result<Weather?> = Result.success(null)
+        var journalAnswer: Result<JournalEntry?> = Result.success(null)
+        override suspend fun weather(): Weather? = weatherAnswer.getOrThrow()
+        override suspend fun journal(): JournalEntry? = journalAnswer.getOrThrow()
         override suspend fun day(): AgendaWidgetDay { calls++; gate?.await(); return days.removeFirst().getOrThrow() }
         override suspend fun setTaskDone(id: String, done: Boolean) { tickError?.let { throw it }; ticks += id to done }
     }
@@ -119,5 +125,22 @@ class TodayControllerTest {
         val c = controller(b)
         c.toggleTask(""); advanceUntilIdle()
         assertTrue(c.done.value.isEmpty()); assertTrue(b.ticks.isEmpty())
+    }
+
+    @Test fun theExtraCardsLoadBesideTheDayAndAFailingOneIsLeftOut() = runTest {
+        val b = Fake().apply {
+            days += Result.success(day)
+            weatherAnswer = Result.success(Weather(place = "Home"))
+            journalAnswer = Result.failure(BrainApiException(500, "boom", "x"))
+        }
+        val c = controller(b)
+        c.refresh(); advanceUntilIdle()
+        assertEquals("Home", c.extras.value.weather?.place)
+        assertFalse(c.extras.value.journalLoaded, "a failed journal leaves its card out")
+        assertNull(c.extras.value.finance)
+        b.journalAnswer = Result.success(null)
+        c.refresh(); advanceUntilIdle()
+        assertTrue(c.extras.value.journalLoaded)
+        assertNull(c.extras.value.journal)
     }
 }

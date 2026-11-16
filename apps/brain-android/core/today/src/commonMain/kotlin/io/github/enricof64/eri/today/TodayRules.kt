@@ -9,8 +9,8 @@ data class DateParts(val year: Int, val month: Int, val day: Int, val weekday: I
 /** Where an event stands against the clock. */
 enum class EventState { ALL_DAY, UPCOMING, NOW, ENDED }
 
-/** What the header chips count. */
-data class DayCounts(val eventsLeft: Int, val tasks: Int, val overdue: Int, val birthdays: Int)
+/** What the header chips count. [events] is every event of the day, as Android's «N events today» chip does (not only what is still to come). */
+data class DayCounts(val events: Int, val tasks: Int, val overdue: Int, val birthdays: Int)
 
 /** The morning brief's first line and the conversation it opens. */
 data class BriefLine(val text: String, val conversationId: String?)
@@ -56,15 +56,14 @@ object TodayRules {
         else -> EventState.UPCOMING
     }
 
-    /** Today's events in the server's order (all-day first, then by start), minus what has ended: the phone hides it. */
-    fun visibleEvents(day: AgendaWidgetDay, nowSec: Long): List<AgendaWidgetEvent> =
-        day.events.filter { state(it, nowSec) != EventState.ENDED }
+    /** Today's events in the server's order (all-day first, then by start). Android lists the whole day; what has ended is shown dimmed (see [state]), not hidden. */
+    fun visibleEvents(day: AgendaWidgetDay, @Suppress("UNUSED_PARAMETER") nowSec: Long): List<AgendaWidgetEvent> = day.events
 
     /** An event started before today has «00:00» as its time: show it as running, not as a midnight appointment. */
     fun startedBeforeToday(e: AgendaWidgetEvent): Boolean = !e.allDay && e.time == "00:00" && e.startTs > 0 && e.endTs > e.startTs
 
     fun counts(day: AgendaWidgetDay, nowSec: Long): DayCounts = DayCounts(
-        eventsLeft = day.events.count { state(it, nowSec).let { s -> s == EventState.UPCOMING || s == EventState.NOW || s == EventState.ALL_DAY } },
+        events = day.events.size,
         tasks = day.tasks.size + day.tasksMore,
         overdue = day.tasks.count { it.overdue },
         birthdays = day.birthdays.size,

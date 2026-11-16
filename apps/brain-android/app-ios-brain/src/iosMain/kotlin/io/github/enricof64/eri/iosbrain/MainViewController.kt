@@ -7,6 +7,8 @@ import io.github.enricof64.eri.brainshell.MoreSection
 import io.github.enricof64.eri.brainshell.ShellRouter
 import io.github.enricof64.eri.brainshell.ShellTab
 import io.github.enricof64.eri.brainshell.sections.FixtureSectionsBackend
+import io.github.enricof64.eri.brainshell.sections.FixtureTodayBackend
+import io.github.enricof64.eri.today.RepositoryTodayBackend
 import io.github.enricof64.eri.brainshell.sections.RepositorySectionsBackend
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.shared.BrainRepository
@@ -51,6 +53,7 @@ fun MainViewController(): UIViewController {
         appVersion = appVersion(),
         devPrepare = { dev?.seed(profiles); dev?.tab?.let { devOpen(it) } },
         today = ::iosToday,
+        todayBackend = if (dev?.fixture == true) { _ -> FixtureTodayBackend(::iosToday) } else { r -> RepositoryTodayBackend(r) },
         sections = if (dev?.fixture == true) { _ -> FixtureSectionsBackend(::iosToday) } else { r -> RepositorySectionsBackend(r) },
         chatBackend = if (dev?.fixture == true) { _ -> FixtureChatBackend() } else { r -> io.github.enricof64.eri.chatui.RepositoryChatBackend(r) },
     )

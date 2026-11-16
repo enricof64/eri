@@ -89,6 +89,7 @@ import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.InviteParse
 import io.github.enricof64.eri.shared.profile.LogoutHooks
 import io.github.enricof64.eri.today.RepositoryTodayBackend
+import io.github.enricof64.eri.today.TodayBackend
 import io.github.enricof64.eri.today.TodayController
 import io.github.enricof64.eri.today.TodayScreen
 import io.github.enricof64.eri.ui.OnboardingViewModel
@@ -123,6 +124,8 @@ class BrainShellEnv(
     val devPrepare: suspend () -> Unit = {},
     /** The sections of «Altro», Agenda and Memorie read through this (a seam for tests and the dev fixture). */
     val sections: (BrainRepository) -> SectionsBackend = { RepositorySectionsBackend(it) },
+    /** «Oggi» reads through this (a seam for the dev fixture). */
+    val todayBackend: (BrainRepository) -> TodayBackend = { RepositoryTodayBackend(it) },
     /** Today's local date `YYYY-MM-DD`; the platform knows the time zone, the default is UTC. */
     val today: () -> String = { SectionDates.utcDate(kotlin.time.Clock.System.now().epochSeconds) },
 )
@@ -193,7 +196,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, i
     val state by router.state.collectAsState()
     val scope = rememberCoroutineScope()
     val chat = rememberChatController(remember { env.chatBackend(env.repository) }, env.hello, env.voice)
-    val today = remember { TodayController(RepositoryTodayBackend(env.repository), scope) }
+    val today = remember { TodayController(env.todayBackend(env.repository), scope) }
     val account = remember(env) { AccountViewModel(env.accounts, env.logoutHooks) }
     val backend = remember(env) { env.sections(env.repository) }
     val sections = remember(backend) { SectionLoaders(backend, scope, env.today) }
@@ -250,7 +253,8 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, i
                         }
                     }
                     state.tab == ShellTab.TODAY -> Box(top) {
-                        TodayScreen(today, displayName, onOpenConversation = router::openConversation, onOpenChat = { router.onLink("brain://eri") }, topBar = {
+                        TodayScreen(today, displayName, onOpenConversation = router::openConversation, onOpenChat = { router.onLink("brain://eri") },
+                            unread = unread, onOpenNotifications = { router.open(MoreSection.NOTIFICATIONS) }, onOpenJournal = { router.open(MoreSection.JOURNAL) }, topBar = {
                             TodayTopBar(visuals, tod, unread, initials, onBell = { router.open(MoreSection.NOTIFICATIONS) }, onAvatar = { router.open(MoreSection.SETTINGS) })
                         })
                     }

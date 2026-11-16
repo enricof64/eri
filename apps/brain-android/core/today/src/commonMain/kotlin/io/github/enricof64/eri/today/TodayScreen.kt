@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,8 +76,13 @@ fun TodayScreen(
     onOpenChat: () -> Unit = {},
     /** Scrolls with the day, above the greeting (Android: the orb, the bell, the avatar). Empty by default. */
     topBar: @Composable () -> Unit = {},
+    /** Unread count of the notification inbox (the shell owns it) and where the cards lead. */
+    unread: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onOpenJournal: () -> Unit = {},
 ) {
     val ui by controller.state.collectAsState()
+    val extras by controller.extras.collectAsState()
     val done by controller.done.collectAsState()
     val taskError by controller.taskError.collectAsState()
     LifecycleResumeEffect(controller) {
@@ -96,6 +102,10 @@ fun TodayScreen(
         onOpenChat = onOpenChat,
         modifier = modifier,
         topBar = topBar,
+        extras = extras,
+        unread = unread,
+        onOpenNotifications = onOpenNotifications,
+        onOpenJournal = onOpenJournal,
     )
 }
 
@@ -115,6 +125,10 @@ internal fun TodayContent(
     onOpenChat: () -> Unit = {},
     tod: TimeOfDay = remember { TimeOfDay.now() },
     topBar: @Composable () -> Unit = {},
+    extras: TodayExtras = TodayExtras(),
+    unread: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onOpenJournal: () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         when (ui) {
@@ -136,7 +150,7 @@ internal fun TodayContent(
                 )
             }
             is TodayUi.Loaded -> PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-                Loaded(ui, done, taskErrorText, displayName, tod, nowSec(), onToggleTask, onOpenConversation, onOpenChat, topBar)
+                Loaded(ui, done, taskErrorText, displayName, tod, nowSec(), onToggleTask, onOpenConversation, onOpenChat, topBar, extras, unread, onOpenNotifications, onOpenJournal)
             }
         }
     }
@@ -154,6 +168,10 @@ private fun Loaded(
     onOpenConversation: (String) -> Unit,
     onOpenChat: () -> Unit,
     topBar: @Composable () -> Unit,
+    extras: TodayExtras,
+    unread: Int,
+    onOpenNotifications: () -> Unit,
+    onOpenJournal: () -> Unit,
 ) {
     val day = ui.day
     val c = BrainTheme.colors
@@ -163,7 +181,7 @@ private fun Loaded(
         verticalArrangement = Arrangement.spacedBy(Space.cardGap),
     ) {
         item { topBar() }
-        item { Header(day, displayName, tod, now, ui.refreshError) }
+        item { Header(day, displayName, tod, now, ui.refreshError, extras.weather) }
         TodayRules.failedSections(day).takeIf { it.isNotEmpty() }?.let { failed ->
             item {
                 val names = failed.map { sectionName(it) }.joinToString(", ")
@@ -175,7 +193,13 @@ private fun Loaded(
         }
         item { AgendaCard(day, now) }
         item { TasksCard(day, done, onToggleTask) }
+        // the same order as Android's Today: weather, notifications, people, finance, health, journal
+        extras.weather?.let { w -> item { WeatherCard(w) } }
+        extras.notifications?.takeIf { it.results.isNotEmpty() }?.let { n -> item { NotificationsHomeCard(n, unread, onOpenNotifications) } }
         if (day.birthdays.isNotEmpty() || day.reminders.isNotEmpty()) item { PeopleCard(day) }
+        extras.finance?.let { f -> item { FinanceSnapshotCard(f) } }
+        extras.health?.let { h -> item { HealthSnapshotCard(h) } }
+        if (extras.journalLoaded) item { JournalCard(extras.journal, onOpenJournal) }
         if (taskErrorText != null) item { Text(taskErrorText, style = BrainType.meta, color = c.rose, modifier = Modifier.padding(horizontal = 6.dp)) }
         if (TodayRules.isEmptyDay(day, now)) item {
             Text(stringResource(Res.string.today_empty_all), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(horizontal = 6.dp))
@@ -194,7 +218,7 @@ private fun sectionName(key: String): String = when (key) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(day: AgendaWidgetDay?, displayName: String?, tod: TimeOfDay, now: Long, refreshError: ErrorKind?) {
+private fun Header(day: AgendaWidgetDay?, displayName: String?, tod: TimeOfDay, now: Long, refreshError: ErrorKind?, weather: io.github.enricof64.eri.shared.model.Weather? = null) {
     val c = BrainTheme.colors
     val greeting = stringResource(
         when (tod) {
@@ -210,8 +234,10 @@ private fun Header(day: AgendaWidgetDay?, displayName: String?, tod: TimeOfDay, 
         if (day != null) {
             val n = TodayRules.counts(day, now)
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                day.weather?.takeIf { it.isNotBlank() }?.let { Chip(Icons.Rounded.WbSunny, it) }
-                Chip(Icons.Rounded.Event, pluralStringResource(Res.plurals.today_chip_events, n.eventsLeft, n.eventsLeft))
+                val temp = weather?.current?.temp
+                if (temp != null) Chip(weatherIcon(weather.current.code, weather.current.isDay), deg(temp) + " · " + weather.current.text.lowercase())
+                else day.weather?.takeIf { it.isNotBlank() }?.let { Chip(Icons.Rounded.WbSunny, it) }
+                Chip(Icons.Rounded.Event, pluralStringResource(Res.plurals.today_chip_events, n.events, n.events))
                 Chip(Icons.Rounded.TaskAlt, pluralStringResource(Res.plurals.today_chip_tasks, n.tasks, n.tasks))
                 if (n.overdue > 0) Chip(Icons.Rounded.ErrorOutline, pluralStringResource(Res.plurals.today_chip_overdue, n.overdue, n.overdue), dot = c.rose)
                 if (n.birthdays > 0) Chip(Icons.Rounded.Cake, pluralStringResource(Res.plurals.today_chip_birthdays, n.birthdays, n.birthdays))
@@ -280,7 +306,7 @@ private fun EventRow(e: AgendaWidgetEvent, now: Long) {
     val c = BrainTheme.colors
     val state = TodayRules.state(e, now)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.width(64.dp)) {
+        Column(Modifier.width(64.dp).alpha(if (state == EventState.ENDED) 0.5f else 1f)) {
             when {
                 e.allDay -> Text(stringResource(Res.string.today_event_all_day), style = BrainType.label, color = c.t2)
                 TodayRules.startedBeforeToday(e) -> Text(stringResource(Res.string.today_event_continues), style = BrainType.label, color = c.t2)
@@ -290,7 +316,7 @@ private fun EventRow(e: AgendaWidgetEvent, now: Long) {
                 }
             }
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).alpha(if (state == EventState.ENDED) 0.5f else 1f)) {
             Text(e.title, style = BrainType.body, color = c.t1)
             e.place?.takeIf { it.isNotBlank() }?.let { Text(it, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }

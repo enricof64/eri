@@ -16,8 +16,8 @@
     <string name="today_long_date">%1$s %2$d %3$s</string>
 
     <plurals name="today_chip_events">
-        <item quantity="one">%1$d evento ancora</item>
-        <item quantity="other">%1$d eventi ancora</item>
+        <item quantity="one">%1$d evento oggi</item>
+        <item quantity="other">%1$d eventi oggi</item>
     </plurals>
     <plurals name="today_chip_tasks">
         <item quantity="one">%1$d task</item>
@@ -36,7 +36,7 @@
     <string name="today_brief_open">Apri la conversazione</string>
 
     <string name="today_agenda_title">Agenda</string>
-    <string name="today_agenda_empty">Niente altro in calendario oggi.</string>
+    <string name="today_agenda_empty">Niente in calendario oggi.</string>
     <string name="today_event_all_day">Tutto il giorno</string>
     <string name="today_event_now">Adesso</string>
     <string name="today_event_continues">Continua</string>
@@ -68,4 +68,25 @@
     <string name="err_auth">Il token non è più accettato. Apri Impostazioni per cambiarlo.</string>
     <string name="err_server">Il server ha avuto un problema. Riprova più tardi.</string>
     <string name="err_other">Qualcosa è andato storto. Riprova.</string>
+
+    <string-array name="today_weekdays_short"><item>Lun</item><item>Mar</item><item>Mer</item><item>Gio</item><item>Ven</item><item>Sab</item><item>Dom</item></string-array>
+    <string-array name="today_months_short"><item>gen</item><item>feb</item><item>mar</item><item>apr</item><item>mag</item><item>giu</item><item>lug</item><item>ago</item><item>set</item><item>ott</item><item>nov</item><item>dic</item></string-array>
+    <string name="today_short">Oggi</string>
+    <string name="today_weather_title">Meteo</string>
+    <string name="today_weather_feels">percepita %1$s</string>
+    <string name="today_weather_wind">vento %1$d km/h</string>
+    <string name="today_notifications_title">Notifiche</string>
+    <string name="today_notifications_new">%1$d nuove</string>
+    <string name="today_finance_title">Patrimonio</string>
+    <string name="today_finance_30d">30 gg</string>
+    <string name="today_money">%1$s €</string>
+    <string name="today_thousands">.</string>
+    <string name="today_decimal">,</string>
+    <string name="today_health_title">Salute</string>
+    <string name="today_health_empty">Nessun dato recente</string>
+    <string name="today_health_recovery">Recupero</string>
+    <string name="today_health_sleep">Sonno</string>
+    <string name="today_health_strain">Sforzo</string>
+    <string name="today_journal_title">Diario</string>
+    <string name="today_journal_empty">Nessuna pagina di diario. Stasera, due righe?</string>
 </resources>

@@ -45,24 +45,24 @@ class TodayRulesTest {
         assertEquals(EventState.NOW, TodayRules.state(ev(900, 0), now))
     }
 
-    @Test fun endedEventsAreHiddenTheRestKeepsServerOrder() {
+    @Test fun theWholeDayIsListedLikeOnAndroidEndedEventsStayInServerOrder() {
         val day = AgendaWidgetDay(events = listOf(
             ev(0, 86_400, allDay = true, title = "holiday"),
             ev(100, 500, title = "done"),
             ev(900, 1_500, title = "running"),
             ev(2_000, 2_600, title = "later"),
         ))
-        assertEquals(listOf("holiday", "running", "later"), TodayRules.visibleEvents(day, 1_000).map { it.title })
+        assertEquals(listOf("holiday", "done", "running", "later"), TodayRules.visibleEvents(day, 1_000).map { it.title })
     }
 
-    @Test fun countsIgnoreEndedEventsAndAddTheTasksThatDidNotFit() {
+    @Test fun countsEveryEventOfTheDayAndAddTheTasksThatDidNotFit() {
         val day = AgendaWidgetDay(
             events = listOf(ev(100, 500), ev(900, 1_500), ev(2_000, 2_600)),
             tasks = listOf(AgendaWidgetTask("1", "a", overdue = true), AgendaWidgetTask("2", "b"), AgendaWidgetTask("3", "c", overdue = true)),
             tasksMore = 2,
             birthdays = listOf(AgendaWidgetBirthday("9", "Ada", 30)),
         )
-        assertEquals(DayCounts(eventsLeft = 2, tasks = 5, overdue = 2, birthdays = 1), TodayRules.counts(day, 1_000))
+        assertEquals(DayCounts(events = 3, tasks = 5, overdue = 2, birthdays = 1), TodayRules.counts(day, 1_000))
     }
 
     @Test fun startedBeforeTodayIsAMultiDayEventNotAMidnightOne() {
@@ -79,7 +79,8 @@ class TodayRulesTest {
     }
 
     @Test fun emptyDay() {
-        assertEquals(true, TodayRules.isEmptyDay(AgendaWidgetDay(events = listOf(ev(100, 500))), 1_000))   // only an ended event
+        assertEquals(false, TodayRules.isEmptyDay(AgendaWidgetDay(events = listOf(ev(100, 500))), 1_000))   // an ended event is still on the day
+        assertEquals(true, TodayRules.isEmptyDay(AgendaWidgetDay(), 1_000))
         assertEquals(false, TodayRules.isEmptyDay(AgendaWidgetDay(tasks = listOf(AgendaWidgetTask("1", "a"))), 1_000))
         assertEquals(false, TodayRules.isEmptyDay(AgendaWidgetDay(summary = "hi"), 1_000))
     }
