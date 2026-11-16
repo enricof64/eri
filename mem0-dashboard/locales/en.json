@@ -225,7 +225,8 @@
         "telefono": "Phone & apps",
         "importai": "Import from another assistant",
         "interview": "Get to know each other",
-        "importchats": "Import chats"
+        "importchats": "Import chats",
+        "funzioni": "Features"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -1738,6 +1739,84 @@
           "onboarding_model_not_local": "Reading needs the local model: a paid API model would receive your chats.",
           "onboarding_shared_account": "A shared account has no personal import.",
           "onboarding_personal_only": "The import is only for a person's own archive."
+        }
+      },
+      "features": {
+        "title": "From core to full",
+        "intro": "Each line is a feature of ERI: whether it works on this installation now, what it lacks, and the one thing to do. Nothing is switched on from here. Start from the core and add one piece at a time.",
+        "unavailable": "The list is not available right now.",
+        "kpi": {
+          "ready": "features ready",
+          "progress": "of the way to full"
+        },
+        "full": {
+          "title": "Add everything that needs nothing of yours",
+          "note": "Web search, calendar and tasks, and file conversion run in small containers of this stack. Some of them are not on yet.",
+          "cmd": "./install.sh --profile full",
+          "manual": "Or by hand, in .env: {line} (then run ./install.sh again)."
+        },
+        "todo": "To do",
+        "ready": "Working now",
+        "none_ready": "Nothing yet.",
+        "state": {
+          "ready": "ready",
+          "partial": "partly",
+          "missing": "missing",
+          "unknown": "cannot tell"
+        },
+        "in_full": "comes with --profile full",
+        "act": {
+          "settings": "Open the page to connect it",
+          "profile": "Add to .env and run ./install.sh:",
+          "env": "Set in the server environment:"
+        },
+        "row": {
+          "chat": "Chat, agents, skills, timers",
+          "memories": "Memories, journal, unified search",
+          "mcp": "MCP server for AI clients",
+          "documents": "Document search (RAG)",
+          "weather": "Weather",
+          "web_search": "Web search, deep research",
+          "tasks": "Tasks (ERI Task)",
+          "calendar": "Calendar and the Today view",
+          "files": "Files, «save this to my cloud»",
+          "notes": "Notes (ERI Note)",
+          "scans": "Scanned documents",
+          "photos": "Photos",
+          "contacts": "Contacts",
+          "email": "E-mail",
+          "whatsapp": "WhatsApp",
+          "home": "Home (lights, climate, cameras)",
+          "chef": "Recipes and meal plan (experimental)",
+          "finance": "Finance (experimental)",
+          "health": "Health (experimental)",
+          "voice": "Voice (speech to text and back)",
+          "rerank": "Better ranking of search results",
+          "code": "ERI Code (experimental)",
+          "login": "Login for several people, «Sign in with…»",
+          "convert": "File conversion (PDF, Office)"
+        },
+        "need": {
+          "document_source": "No document source is linked yet: link Nextcloud, Paperless or another source.",
+          "env": "Switched off on this server.",
+          "search_service": "No search service: the bundled SearXNG is off.",
+          "task_store": "No task store: a CalDAV calendar or Vikunja is needed.",
+          "caldav": "No calendar: a CalDAV server is needed.",
+          "nextcloud": "Needs Nextcloud (the only provider today).",
+          "paperless": "Needs Paperless-ngx.",
+          "immich": "Needs Immich.",
+          "monica": "Needs Monica.",
+          "imap": "Needs an IMAP and SMTP mailbox.",
+          "wa_bridge": "Needs the WhatsApp bridge, paired to a phone.",
+          "home_assistant": "Needs Home Assistant.",
+          "chef_agent": "Needs the Chef agent and Mealie.",
+          "finance_agent": "Needs the Finance agent and Wealthfolio.",
+          "health_agent": "Needs the Health agent and Open Wearables.",
+          "audio_endpoint": "Depends on the model endpoint: it must offer speech-to-text and text-to-speech. Cannot be checked from here.",
+          "reranker": "Runs inside the memory services: cannot be checked from here (about 5 GB, amd64).",
+          "code_runner": "Needs the ERI Code runner.",
+          "oidc": "Needs an identity provider (OIDC).",
+          "convert_service": "No conversion service: the bundled Gotenberg is off."
         }
       }
     },

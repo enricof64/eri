@@ -35,4 +35,14 @@ case "$out" in *WARN*) die "warning although the values are equal" ;; esac
 set_kv $ENV_FILE LLM_BASE_URL http://host.docker.internal:8000/v1
 out="$( LLM_BASE_URL=http://localhost:8000/v1; ask LLM_BASE_URL q x )"
 case "$out" in *WARN*) die "warning for the expected localhost rewrite" ;; esac
+# COMPOSE_PROFILES merging (--profile / --with-*): add to what is there, no duplicates, never drop
+sed -n '/^has_profile() /p;/^add_profile() /p' /w/install.sh > /tmp/p.sh
+. /tmp/p.sh
+PROFILES=""; add_profile search; add_profile calendar; add_profile search
+[ "$PROFILES" = "search,calendar" ] || die "profiles merge: [$PROFILES]"
+PROFILES="rerank,custom"; add_profile search
+[ "$PROFILES" = "rerank,custom,search" ] || die "an existing profile was lost: [$PROFILES]"
+has_profile custom || die "has_profile misses a middle item"
+has_profile cust && die "has_profile matched a prefix"
+echo "profiles ok"
 echo "bash $BASH_VERSION: helpers ok"

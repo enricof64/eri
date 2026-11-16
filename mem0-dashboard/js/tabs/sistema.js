@@ -23,6 +23,7 @@ import { renderGithubApp } from './github-app.js';
 import { renderGithubConnect } from './github-connect.js';
 import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
+import { renderFeatures } from './features.js';
 import { renderIstanza } from './istanza.js';
 import { renderSpazi } from './spazi.js';
 import { renderProattivo } from './proattivo.js';
@@ -110,6 +111,8 @@ const SECTIONS = [
   // mem0-api risponde 403 a chiunque altro (GET /v1/system/updates).
   { id: 'aggiornamenti', admin: true, group: 'admin' },
   { id: 'collegamenti', admin: false, group: 'personale' },
+  // SPEC §245: «From core to full»: what works now, what each feature lacks (js/tabs/features.js)
+  { id: 'funzioni',     admin: false, group: 'personale' },
   // The person's chat preferences (SPEC §37.3), the same ones ERI Chat shows
   // in Impostazioni → Chat.
   { id: 'chat',         admin: false, group: 'personale' },
@@ -348,6 +351,7 @@ async function renderSection() {
   });
   try {
     if (section === 'collegamenti') await renderCollegamenti(body);
+    else if (section === 'funzioni')   await renderFeatures(body, { copyable });
     else if (section === 'chat')       await renderChatPrefs(body);
     else if (section === 'proattivo')  await renderProattivo(body);
     else if (section === 'telefono')   await renderAppSettings(body);

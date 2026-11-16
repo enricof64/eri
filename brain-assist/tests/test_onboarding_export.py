@@ -5,7 +5,9 @@ import io
 import json
 import os
 import sqlite3
+import asyncio
 import time
+import types
 import zipfile
 
 import httpx
@@ -400,7 +402,13 @@ def test_model_errors_pause_the_job_without_losing_the_queue(client, brain_fake,
     async def boom(*a, **k):
         raise ApiError(502, "llm.error", "down")
     monkeypatch.setattr(importjob.llm, "chat", boom)
-    monkeypatch.setattr(importjob.asyncio, "sleep", lambda s: _noop())
+    # Only importjob's own `asyncio` name gets the instant sleep. Patching `asyncio.sleep`
+    # itself would also reach the approvals sweeper that the `client` fixture already
+    # started on the same loop: with no real sleep it spins and starves the job, which
+    # hung CI whenever the sweeper had not reached its first sleep yet (flaky).
+    shim = types.SimpleNamespace(**{k: getattr(asyncio, k) for k in dir(asyncio)})
+    shim.sleep = lambda s: _noop()
+    monkeypatch.setattr(importjob, "asyncio", shim)
     jid = run_job(client, brain_fake, fake, [])
     j = wait(client, jid)
     assert j["status"] == "paused" and j["reason"] == "model_error" and j["units_done"] == 0 and j["errors"] == 3

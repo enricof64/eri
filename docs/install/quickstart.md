@@ -3,13 +3,37 @@
 *Italiano: [quickstart.it.md](quickstart.it.md)*  
 *Platform-specific notes: [Install by platform](README.md)*
 
-This guide installs the **minimal profile** of ERI Brain on one machine (a Mac
+This guide installs the **core** (the minimal profile) of ERI Brain on one machine (a Mac
 with Docker Desktop, or Linux) with one command. You bring a language model:
 **any OpenAI-compatible API** (a cloud provider or your own server). No GPU and
 no local model are needed.
 
 Time: about 10 minutes when the images can be downloaded, 15-25 minutes when
 they are built on your machine.
+
+## Core, full, or one piece at a time
+
+ERI is modular. Start from the **core** and add pieces; **full** is the
+shortcut that adds every piece needing nothing of yours.
+
+| | Services | What it gives |
+|---|---|---|
+| **core** (default) | `postgres`, `mem0-api`, `eri-rag-api`, `mem0-mcp`, `brain-assist`, `mem0-dashboard`, `mem0-ingest` | Chat with ERI, agents, skills, timers, memories, journal, unified search, document search over what you connect, MCP server, weather. **No** web search, calendar or tasks store, file conversion; ERI says so instead of failing. |
+| **full** (`./install.sh --profile full`) | core + `searxng`, `radicale` + `caldav`, `gotenberg` | core + web search and deep research, calendar, «Today» and tasks (a bundled CalDAV server, so no Nextcloud is needed; phones sync over CalDAV), conversion of files to PDF. The memory limits of the added containers sum to about 1.9 GB (actual use not measured). |
+| **custom** (`--profile custom`, or the questions at the first interactive install) | core + the pieces you pick | Any of the above, plus the reranker (`--with-rerank`, ~5 GB, amd64). |
+
+Not in `full`, on purpose: login with your identity provider (`auth`, needs
+an OIDC provider), the reranker (about 5 GB), and everything that is **your**
+service: files and notes (Nextcloud only today), scanned documents (Paperless),
+photos (Immich), contacts (Monica), e-mail, Home Assistant, WhatsApp, the
+recipe / finance / health agents, ERI Code. Link them under *Settings →
+Connected modules*. **Settings → Features** lists every row of the table below
+for you: what works now, what is missing and the one thing to do.
+
+Re-running `./install.sh` keeps whatever profiles `.env` already has
+(`COMPOSE_PROFILES`); `--profile core` never switches a piece off, it only
+adds nothing. To remove a piece, edit `COMPOSE_PROFILES` and
+`docker compose --profile <name> down`.
 
 ## What you get
 
@@ -118,6 +142,7 @@ The installer asks for:
 - the endpoint, the key (typed hidden) and the chat model;
 - optionally a reasoning model and a fast model (Enter = same as chat);
 - the embedding model;
+- what to install: core (default), full or custom;
 - your user id, name and e-mail;
 - your time zone (detected).
 
@@ -136,15 +161,15 @@ Then it:
    - a memory is written, found and deleted;
 5. prints the address and the next steps.
 
-Without questions (all values from the environment):
+Everything non-interactively, for example the full preset:
 
 ```bash
 LLM_BASE_URL=https://api.example.com/v1 LLM_API_KEY=sk-... \
-LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
+LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 ```
 
-`./install.sh --help` lists every option: `--build`, `--pull`,
-`--with-rerank`, `--with-search`, `--with-calendar`, `--lan`, `--skip-smoke`, `--wait`.
+`./install.sh --help` lists every option: `--profile core|full|custom`, `--build`, `--pull`,
+`--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`, `--wait`.
 
 ## First steps
 

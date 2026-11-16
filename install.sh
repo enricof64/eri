@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────────────
-# install.sh — ERI Brain, minimal profile, on a fresh machine (#377).
+# install.sh — ERI Brain on a fresh machine: core, full or custom (#377).
 #
 #   ./install.sh                  asks for the model endpoint, then installs
 #   ./install.sh --help           every option
@@ -39,7 +39,7 @@ SMOKE="$ROOT/install/smoke.py"
 CORE="postgres mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 
-INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; LAN=0; SMOKE_ON=1; WAIT_S=420
+CHOICE="${ERI_PROFILE:-}"; INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; CONVERT=0; LAN=0; SMOKE_ON=1; WAIT_S=420
 
 usage() {
   cat <<'EOF'
@@ -48,7 +48,12 @@ Usage: ./install.sh [options]
   -y, --non-interactive   never ask: take values from the environment / .env
       --build             build the images on this machine (no registry needed)
       --pull              only pull the images, never build
+      --profile NAME      what to install: core (the default: ERI Brain alone),
+                          full (core + web search, calendar and tasks on a
+                          bundled CalDAV server, file conversion: nothing of
+                          yours behind them) or custom (asks one by one)
       --with-rerank       also start the reranker (~5 GB, amd64 only)
+      --with-convert      also start file conversion (PDF and Office, ~1 GB)
       --with-search       also start SearXNG, so ERI can search the web
       --with-calendar     also start a CalDAV server (calendar + tasks, no Nextcloud needed)
       --lan               publish the ports on all interfaces (default: 127.0.0.1)
@@ -59,7 +64,7 @@ Usage: ./install.sh [options]
 Values can come from the environment (first) or from .env (then):
   LLM_BASE_URL  LLM_API_KEY  LLM_MODEL  LLM_MODEL_DEEP  LLM_MODEL_FAST
   EMBED_MODEL  EMBED_BASE_URL  EMBED_API_KEY
-  ERI_USER  ERI_NAME  ERI_EMAIL  TZ  SB_TAG  COMPOSE_PROJECT_NAME
+  ERI_USER  ERI_NAME  ERI_EMAIL  TZ  SB_TAG  COMPOSE_PROJECT_NAME  ERI_PROFILE
 
 Example, without questions:
   LLM_BASE_URL=https://api.example.com/v1 LLM_API_KEY=... LLM_MODEL=my-model \
@@ -72,7 +77,9 @@ while [ $# -gt 0 ]; do
     -y|--non-interactive) INTERACTIVE=0 ;;
     --build) MODE=build ;;
     --pull) MODE=pull ;;
+    --profile) shift; CHOICE="${1:?--profile needs core, full or custom}" ;;
     --with-rerank) RERANK=1 ;;
+    --with-convert) CONVERT=1 ;;
     --with-search) SEARCH=1 ;;
     --with-calendar) CALENDAR=1 ;;
     --lan) LAN=1 ;;
@@ -83,6 +90,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+case "$CHOICE" in ""|core|full|custom) ;; *) echo "Unknown --profile '$CHOICE' (core, full or custom)" >&2; exit 2 ;; esac
 NO_TTY=0
 if [ "$INTERACTIVE" = 1 ] && ! ( : < /dev/tty ) 2>/dev/null; then INTERACTIVE=0; NO_TTY=1; fi
 
@@ -262,6 +270,37 @@ fi
 PROFILES="$(get_kv "$ENV_FILE" COMPOSE_PROFILES)"
 has_profile() { case ",$PROFILES," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 add_profile() { has_profile "$1" || PROFILES="${PROFILES:+$PROFILES,}$1"; }
+
+# Core / Full / Custom. core = ERI Brain alone (the services above). full = core
+# plus what makes the «What you get» rows work with NOTHING of yours behind
+# them. It never includes `auth` (needs an identity provider) or `rerank`
+# (~5 GB, amd64): ask for those with --with-rerank or in custom.
+FULL_SET="search calendar convert"
+# A re-run keeps what .env already says; the question is for a fresh install.
+if [ -z "$CHOICE" ] && [ -z "$PROFILES" ] && [ "$RERANK$SEARCH$CALENDAR$CONVERT" = 0000 ] && [ "$INTERACTIVE" = 1 ]; then
+  echo "    What do you want to install?" > /dev/tty
+  echo "      1) core    ERI Brain alone: chat, memories, documents, MCP [default]" > /dev/tty
+  echo "      2) full    core + web search, calendar and tasks (bundled CalDAV), file conversion" > /dev/tty
+  echo "      3) custom  choose each piece" > /dev/tty
+  printf '    Choice [1]: ' > /dev/tty; IFS= read -r _c < /dev/tty || _c=""
+  case "$_c" in 2|full|f) CHOICE=full ;; 3|custom|c) CHOICE=custom ;; *) CHOICE=core ;; esac
+fi
+ask_yn() { # question default(y|n) -> 0 for yes
+  printf '    %s [%s]: ' "$1" "$2" > /dev/tty; IFS= read -r _a < /dev/tty || _a=""
+  case "${_a:-$2}" in y|Y|yes|s|S|si) return 0 ;; *) return 1 ;; esac
+}
+case "$CHOICE" in
+  full) for _p in $FULL_SET; do add_profile "$_p"; done ;;
+  custom)
+    if [ "$INTERACTIVE" = 1 ]; then
+      ask_yn "Web search (SearXNG, ~512 MB)?" n && add_profile search
+      ask_yn "Calendar and tasks without Nextcloud (CalDAV server, small)?" n && add_profile calendar
+      ask_yn "File conversion to PDF (~1 GB)?" n && add_profile convert
+      ask_yn "Better ranking of search results (reranker, ~5 GB, amd64 only)?" n && add_profile rerank
+    else say "--profile custom needs a terminal: use --with-search, --with-calendar, --with-convert, --with-rerank."; fi ;;
+  core|"") : ;;
+esac
+[ "$CONVERT" = 1 ] && add_profile convert
 [ "$RERANK" = 1 ] && add_profile rerank
 [ "$SEARCH" = 1 ] && add_profile search
 [ "$CALENDAR" = 1 ] && add_profile calendar
@@ -269,6 +308,11 @@ add_profile() { has_profile "$1" || PROFILES="${PROFILES:+$PROFILES,}$1"; }
 RERANK=0; has_profile rerank && RERANK=1
 SEARCH=0; has_profile search && SEARCH=1
 CALENDAR=0; has_profile calendar && CALENDAR=1
+CONVERT=0; has_profile convert && CONVERT=1
+if [ "$CONVERT" = 1 ] && [ -z "$(get_kv "$ENV_FILE" CONVERT_URL)" ]; then
+  set_kv "$ENV_FILE" CONVERT_URL "http://gotenberg:3000"
+fi
+if [ -n "$PROFILES" ]; then say "installing: core + $PROFILES"; else say "installing: core"; fi
 if [ "$RERANK" = 1 ]; then set_kv "$ENV_FILE" RERANK_URL "http://reranker:7997"; fi
 if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$ENV_FILE" SEARXNG_SECRET)" ]; then
   set_kv "$ENV_FILE" SEARXNG_SECRET "$(gen_secret)"
@@ -322,6 +366,7 @@ SERVICES="$CORE"
 [ "$RERANK" = 1 ] && SERVICES="$SERVICES reranker"
 [ "$SEARCH" = 1 ] && SERVICES="$SERVICES searxng"
 [ "$CALENDAR" = 1 ] && SERVICES="$SERVICES radicale caldav"
+[ "$CONVERT" = 1 ] && SERVICES="$SERVICES gotenberg"
 compose config -q || die "docker compose rejects the configuration (see the message above)."
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -342,6 +387,7 @@ build_images() {
   [ "$RERANK" = 1 ] && THIRD="$THIRD reranker"
   [ "$SEARCH" = 1 ] && THIRD="$THIRD searxng"
   [ "$CALENDAR" = 1 ] && THIRD="$THIRD radicale caldav"
+  [ "$CONVERT" = 1 ] && THIRD="$THIRD gotenberg"
   compose pull $THIRD || die "cannot pull $THIRD from Docker Hub (network?)."
 }
 case "$MODE" in

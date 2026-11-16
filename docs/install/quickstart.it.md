@@ -11,6 +11,30 @@ tuo server. Non servono GPU né modelli in locale.
 Tempo: circa 10 minuti se le immagini si scaricano, 15-25 minuti se si
 costruiscono sulla tua macchina.
 
+## Core, completo, o un pezzo alla volta
+
+ERI è modulare. Parti dal **core** e aggiungi pezzi; **full** è la scorciatoia
+che aggiunge tutti i pezzi che non richiedono niente di tuo.
+
+| | Servizi | Cosa dà |
+|---|---|---|
+| **core** (predefinito) | `postgres`, `mem0-api`, `eri-rag-api`, `mem0-mcp`, `brain-assist`, `mem0-dashboard`, `mem0-ingest` | Chat con ERI, agenti, skill, timer, memorie, diario, ricerca unificata, ricerca nei documenti che colleghi, server MCP, meteo. **Niente** ricerca web, calendario o archivio di attività, conversione di file: ERI lo dice invece di fallire. |
+| **full** (`./install.sh --profile full`) | core + `searxng`, `radicale` + `caldav`, `gotenberg` | core + ricerca web e ricerca approfondita, calendario, «Oggi» e attività (un server CalDAV incluso: Nextcloud non serve; i telefoni si sincronizzano in CalDAV), conversione di file in PDF. I limiti di memoria dei container aggiunti sommano circa 1,9 GB (l'uso reale non è misurato). |
+| **custom** (`--profile custom`, o le domande alla prima installazione interattiva) | core + i pezzi che scegli | Uno qualsiasi dei precedenti, più il reranker (`--with-rerank`, ~5 GB, amd64). |
+
+Fuori da `full`, di proposito: l'accesso col tuo provider di identità (`auth`,
+serve un provider OIDC), il reranker (circa 5 GB) e tutto ciò che è un servizio
+**tuo**: file e note (oggi solo Nextcloud), documenti scansionati (Paperless),
+foto (Immich), contatti (Monica), e-mail, Home Assistant, WhatsApp, gli agenti
+ricette / finanza / salute, ERI Code. Li colleghi da *Impostazioni → Moduli
+collegati*. **Impostazioni → Funzioni** elenca per te ogni riga della tabella
+qui sotto: cosa funziona, cosa manca e l'unica cosa da fare.
+
+Rilanciare `./install.sh` mantiene i profili che `.env` ha già
+(`COMPOSE_PROFILES`); `--profile core` non spegne mai un pezzo, non aggiunge
+niente. Per toglierne uno, modifica `COMPOSE_PROFILES` e lancia
+`docker compose --profile <nome> down`.
+
 ## Cosa ottieni
 
 Il profilo minimo è il **nucleo**: gli bastano Docker e un endpoint di
@@ -122,6 +146,7 @@ L'installer chiede:
 - l'endpoint, la chiave (non si vede mentre la scrivi) e il modello di chat;
 - se vuoi, un modello di ragionamento e uno veloce (Invio = lo stesso);
 - il modello di embedding;
+- cosa installare: core (predefinito), full o custom;
 - il tuo id utente, nome ed e-mail;
 - il fuso orario (lo rileva da solo).
 
@@ -140,15 +165,15 @@ Poi:
    - una memoria viene scritta, ritrovata e cancellata;
 5. stampa l'indirizzo e i prossimi passi.
 
-Senza domande, con i valori presi dall'ambiente:
+Senza domande, per esempio con il preset completo:
 
 ```bash
 LLM_BASE_URL=https://api.example.com/v1 LLM_API_KEY=sk-... \
-LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
+LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y --profile full
 ```
 
-`./install.sh --help` elenca tutte le opzioni: `--build`, `--pull`,
-`--with-rerank`, `--with-search`, `--with-calendar`, `--lan`, `--skip-smoke`, `--wait`.
+`./install.sh --help` elenca tutte le opzioni: `--profile core|full|custom`, `--build`, `--pull`,
+`--with-rerank`, `--with-search`, `--with-calendar`, `--with-convert`, `--lan`, `--skip-smoke`, `--wait`.
 
 ## Primi passi
 

@@ -227,7 +227,8 @@
         "telefono": "Telefono e app",
         "importai": "Importa da un altro assistente",
         "interview": "Conosciamoci",
-        "importchats": "Importa le chat"
+        "importchats": "Importa le chat",
+        "funzioni": "Funzioni"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -1753,6 +1754,84 @@
           "onboarding_model_not_local": "La lettura richiede il modello locale: un modello API a pagamento riceverebbe le tue chat.",
           "onboarding_shared_account": "Un account condiviso non ha un'importazione personale.",
           "onboarding_personal_only": "L'importazione è solo per l'archivio personale di una persona."
+        }
+      },
+      "features": {
+        "title": "Dal core al completo",
+        "intro": "Ogni riga è una funzione di ERI: se funziona adesso su questa installazione, cosa le manca e l'unica cosa da fare. Da qui non si accende niente. Parti dal core e aggiungi un pezzo alla volta.",
+        "unavailable": "L'elenco non è disponibile in questo momento.",
+        "kpi": {
+          "ready": "funzioni pronte",
+          "progress": "verso il completo"
+        },
+        "full": {
+          "title": "Aggiungi tutto ciò che non richiede niente di tuo",
+          "note": "Ricerca web, calendario e attività, e la conversione dei file girano in piccoli container di questo stack. Alcuni non sono ancora accesi.",
+          "cmd": "./install.sh --profile full",
+          "manual": "Oppure a mano, nel .env: {line} (poi rilancia ./install.sh)."
+        },
+        "todo": "Da fare",
+        "ready": "Funzionano adesso",
+        "none_ready": "Ancora niente.",
+        "state": {
+          "ready": "pronta",
+          "partial": "in parte",
+          "missing": "manca",
+          "unknown": "non verificabile"
+        },
+        "in_full": "arriva con --profile full",
+        "act": {
+          "settings": "Apri la pagina per collegarlo",
+          "profile": "Aggiungi al .env e lancia ./install.sh:",
+          "env": "Imposta nell'ambiente del server:"
+        },
+        "row": {
+          "chat": "Chat, agenti, skill, timer",
+          "memories": "Memorie, diario, ricerca unificata",
+          "mcp": "Server MCP per i client AI",
+          "documents": "Ricerca nei documenti (RAG)",
+          "weather": "Meteo",
+          "web_search": "Ricerca web, ricerca approfondita",
+          "tasks": "Attività (ERI Task)",
+          "calendar": "Calendario e vista Oggi",
+          "files": "File, «salvalo nel mio cloud»",
+          "notes": "Note (ERI Note)",
+          "scans": "Documenti scansionati",
+          "photos": "Foto",
+          "contacts": "Contatti",
+          "email": "E-mail",
+          "whatsapp": "WhatsApp",
+          "home": "Casa (luci, clima, telecamere)",
+          "chef": "Ricette e piano dei pasti (sperimentale)",
+          "finance": "Finanza (sperimentale)",
+          "health": "Salute (sperimentale)",
+          "voice": "Voce (dalla voce al testo e ritorno)",
+          "rerank": "Ordinamento migliore dei risultati",
+          "code": "ERI Code (sperimentale)",
+          "login": "Accesso per più persone, «Accedi con…»",
+          "convert": "Conversione di file (PDF, Office)"
+        },
+        "need": {
+          "document_source": "Nessuna sorgente di documenti collegata: collega Nextcloud, Paperless o un'altra sorgente.",
+          "env": "Spento su questo server.",
+          "search_service": "Nessun servizio di ricerca: SearXNG incluso è spento.",
+          "task_store": "Nessun archivio di attività: serve un calendario CalDAV o Vikunja.",
+          "caldav": "Nessun calendario: serve un server CalDAV.",
+          "nextcloud": "Serve Nextcloud (oggi l'unico provider).",
+          "paperless": "Serve Paperless-ngx.",
+          "immich": "Serve Immich.",
+          "monica": "Serve Monica.",
+          "imap": "Serve una casella IMAP e SMTP.",
+          "wa_bridge": "Serve il bridge WhatsApp, abbinato a un telefono.",
+          "home_assistant": "Serve Home Assistant.",
+          "chef_agent": "Serve l'agente Chef e Mealie.",
+          "finance_agent": "Serve l'agente Finance e Wealthfolio.",
+          "health_agent": "Serve l'agente Health e Open Wearables.",
+          "audio_endpoint": "Dipende dall'endpoint del modello: deve offrire voce-testo e testo-voce. Da qui non si può verificare.",
+          "reranker": "Gira dentro i servizi di memoria: da qui non si può verificare (circa 5 GB, amd64).",
+          "code_runner": "Serve il runner di ERI Code.",
+          "oidc": "Serve un provider di identità (OIDC).",
+          "convert_service": "Nessun servizio di conversione: Gotenberg incluso è spento."
         }
       }
     },

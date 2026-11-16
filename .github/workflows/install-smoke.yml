@@ -94,6 +94,32 @@ jobs:
           [ "$before" = "$after" ] || { echo "::error::the second run changed the generated secrets"; exit 1; }
           echo "Seconda esecuzione: $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
 
+      # Il core resta minimo: l'elenco dei servizi avviati e' esattamente questo,
+      # nessun profilo opzionale si accende da solo, ERI non offre strumenti web.
+      - name: Il core resta minimo
+        run: |
+          set -eo pipefail
+          expected="brain-assist eri-rag-api mem0-api mem0-dashboard mem0-ingest mem0-mcp postgres"
+          got="$(docker compose ps --services --status running | sort | tr '\n' ' ' | sed 's/ $//')"
+          echo "running: $got"
+          [ "$got" = "$expected" ] || { echo "::error::core must start exactly: $expected"; exit 1; }
+          ! grep -q '^COMPOSE_PROFILES=.' .env || { echo "::error::a fresh core install set COMPOSE_PROFILES"; exit 1; }
+          grep -q '^SEARXNG_URL=$' brain-assist.env
+          docker compose exec -T brain-assist python - <<'PY'
+          import asyncio
+          from assist import features
+          from assist.auth import Principal
+          p = Principal(user_id="alice", scopes=("alice",), token_name="t", declared_scope="alice", display_name="A")
+          rows = {r["id"]: r["state"] for r in features.rows(asyncio.run(features.gather(p)))}
+          assert rows["chat"] == "ready" and rows["memories"] == "ready", rows
+          for k in ("web_search", "tasks", "convert"):
+              assert rows[k] == "missing", (k, rows[k])
+          # «unknown» is allowed here: after a first ingest cycle mem0-ingest holds a status row
+          # for every source, which is no proof of a calendar; «ready» would be a lie.
+          assert rows["calendar"] != "ready", rows["calendar"]
+          print("core: the features list says what is missing")
+          PY
+
       # Profilo `search` (SearXNG): parte, dice JSON, e brain-assist lo trova.
       # I motori pubblici possono non rispondere dal runner: si prova il
       # formato della risposta, non i risultati.
@@ -149,6 +175,27 @@ jobs:
           # a second run creates nothing new and keeps the account working
           ./install.sh -y --build --with-calendar --skip-smoke > /tmp/install-calendar2.log 2>&1 || { cat /tmp/install-calendar2.log; exit 1; }
           grep -q "every person already has a calendar" /tmp/install-calendar2.log
+
+      # `--profile full`: il preset sceglie i profili; tutto parte e la lista
+      # delle funzioni lo vede.
+      - name: Profilo full
+        run: |
+          set -eo pipefail
+          ./install.sh -y --build --profile full --skip-smoke > /tmp/install-full.log 2>&1 || { cat /tmp/install-full.log; exit 1; }
+          running="$(docker compose ps --services --status running)"
+          for s in searxng radicale caldav gotenberg brain-assist; do echo "$running" | grep -qx "$s" || { echo "::error::$s is not running"; exit 1; }; done
+          grep -q '^COMPOSE_PROFILES=.*search' .env && grep -q '^COMPOSE_PROFILES=.*calendar' .env && grep -q '^COMPOSE_PROFILES=.*convert' .env
+          ! grep -q '^COMPOSE_PROFILES=.*\(rerank\|auth\)' .env
+          docker compose exec -T brain-assist python - <<'PY'
+          import asyncio
+          from assist import features
+          from assist.auth import Principal
+          p = Principal(user_id="alice", scopes=("alice",), token_name="t", declared_scope="alice", display_name="A")
+          rows = {r["id"]: r["state"] for r in features.rows(asyncio.run(features.gather(p)))}
+          for k in ("web_search", "calendar", "tasks", "convert"):
+              assert rows[k] == "ready", (k, rows[k])
+          print("full: search, calendar, tasks and conversion are ready")
+          PY
 
       - name: Stato e log (se qualcosa non va)
         if: failure()

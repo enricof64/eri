@@ -55,7 +55,7 @@ from .browser.routes import router as browser_router
 from .browser.credentials import router as credential_router
 from .importers.owi import router as owi_router
 from . import checkins, followups, lifecycle, mcp_client, notes_push, schedules, timers, turns
-from . import app_settings, call_lookup, chat_prefs
+from . import app_settings, call_lookup, chat_prefs, features
 from . import earcons
 from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
@@ -255,6 +255,7 @@ app.include_router(onboarding_router)   # import from another assistant, first r
 app.include_router(onboarding_interview_router)   # the interview (SPEC §233)
 app.include_router(onboarding_export_router)      # data-export importers (SPEC §234)
 app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
+app.include_router(features.router)      # «From core to full»: what is available now (SPEC §245)
 app.include_router(app_settings.router)  # app settings edited on the web, apps in parity (SPEC §182)
 from . import undo_log_routes  # noqa: E402
 app.include_router(undo_log_routes.router)  # owner/person counts of the undo log (SPEC §235)

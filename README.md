@@ -64,8 +64,10 @@ to have their own assistant that only ever touches *their* accounts.
 
 ## What you get
 
-The **core** needs only Docker and an OpenAI-compatible model endpoint. The
-rest needs a **provider** (a service you run, linked by each person under
+The **core** needs only Docker and an OpenAI-compatible model endpoint, and
+gives chat, memories, documents, the MCP server and weather; it has **no**
+web search, calendar or tasks until you add them (`./install.sh --profile full`
+adds the three that need nothing of yours). The rest needs a **provider** (a service you run, linked by each person under
 *Settings → Connected modules*) or an optional **module** (a compose profile or
 a side service).
 
@@ -91,6 +93,7 @@ a side service).
 | Health *(experimental)* | `health` profile + Open Wearables | — |
 | Web search, deep research | `search` profile (a bundled SearXNG) or your own `SEARXNG_URL` | — |
 | Voice | STT/TTS endpoint | any OpenAI-compatible audio API |
+| Convert files to PDF (`convert_file`) | `convert` profile (a bundled Gotenberg) | — |
 | Better ranking of search results | `rerank` profile | — |
 | ERI Code *(experimental)* | overlay `docker-compose.code.yml` | — |
 | Login for several people; «Sign in with…» in the apps and CLI | `auth` profile + OIDC | any OIDC provider (Pocket ID, Keycloak, Authentik…) |
@@ -733,10 +736,14 @@ upstream on your machine, and ERI Brain works without them.
 
 ## Quickstart
 
-**Guided install (recommended):** `./install.sh` sets up the minimal profile on
-macOS (Docker Desktop) or Linux. It asks for your OpenAI-compatible endpoint,
-generates the internal secrets, starts the core services and checks them end
-to end. The step-by-step guide is
+**Guided install (recommended):** `./install.sh` sets up ERI on macOS (Docker
+Desktop) or Linux. It asks for your OpenAI-compatible endpoint, generates the
+internal secrets, starts the services and checks them end to end. Pick the
+size: **core** (default: ERI Brain alone, seven containers), **full**
+(`--profile full`: core plus web search, calendar and tasks on a bundled CalDAV
+server, file conversion: nothing of yours behind them) or **custom**. Add
+the rest piece by piece; *Settings → Features* shows what each row of the table
+above still needs. The step-by-step guide is
 [`docs/install/quickstart.md`](docs/install/quickstart.md)
 ([italiano](docs/install/quickstart.it.md)). Platform notes (Linux, macOS, Unraid) and the ERI_HOST_PLATFORM profile: [`docs/install/README.md`](docs/install/README.md). The manual path follows.
 
