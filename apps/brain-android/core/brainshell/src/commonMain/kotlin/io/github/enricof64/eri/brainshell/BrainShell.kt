@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -37,20 +35,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.brainshell.resources.Res
-import io.github.enricof64.eri.brainshell.resources.shell_about_title
-import io.github.enricof64.eri.brainshell.resources.shell_about_version
-import io.github.enricof64.eri.brainshell.resources.shell_add_profile
-import io.github.enricof64.eri.brainshell.resources.shell_app_name
-import io.github.enricof64.eri.brainshell.resources.shell_link_invalid
-import io.github.enricof64.eri.brainshell.resources.shell_logout_body
-import io.github.enricof64.eri.brainshell.resources.shell_onboarding_subtitle
-import io.github.enricof64.eri.brainshell.resources.shell_qr_camera_denied
-import io.github.enricof64.eri.brainshell.resources.shell_qr_invalid
-import io.github.enricof64.eri.brainshell.resources.shell_settings_title
-import io.github.enricof64.eri.brainshell.resources.shell_tab_chat
-import io.github.enricof64.eri.brainshell.resources.shell_tab_settings
-import io.github.enricof64.eri.brainshell.resources.shell_tab_today
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material3.IconButton
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import io.github.enricof64.eri.brainshell.sections.AgendaSection
+import io.github.enricof64.eri.brainshell.sections.JournalSection
+import io.github.enricof64.eri.brainshell.sections.MemoriesSection
+import io.github.enricof64.eri.brainshell.sections.MoreScreen
+import io.github.enricof64.eri.brainshell.sections.NotificationsSection
+import io.github.enricof64.eri.brainshell.sections.RepositorySectionsBackend
+import io.github.enricof64.eri.brainshell.sections.SectionDates
+import io.github.enricof64.eri.brainshell.sections.SectionLoaders
+import io.github.enricof64.eri.brainshell.sections.SectionsBackend
+import io.github.enricof64.eri.ui.components.BrainBadge
+import io.github.enricof64.eri.ui.components.BrainNavBar
+import io.github.enricof64.eri.ui.components.NavOrb
+import io.github.enricof64.eri.ui.components.NavSlot
+import io.github.enricof64.eri.ui.components.OrbMode
+import io.github.enricof64.eri.ui.components.OrbStyle
+import io.github.enricof64.eri.ui.components.VoiceOrb
+import io.github.enricof64.eri.ui.components.VoiceVisuals
+import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
+import io.github.enricof64.eri.ui.theme.TimeOfDay
+import io.github.enricof64.eri.brainshell.resources.*
 import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.chatui.ChatVoiceHook
@@ -94,6 +121,10 @@ class BrainShellEnv(
     val chatBackend: (BrainRepository) -> ChatBackend = { RepositoryChatBackend(it) },
     /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
     val devPrepare: suspend () -> Unit = {},
+    /** The sections of «Altro», Agenda and Memorie read through this (a seam for tests and the dev fixture). */
+    val sections: (BrainRepository) -> SectionsBackend = { RepositorySectionsBackend(it) },
+    /** Today's local date `YYYY-MM-DD`; the platform knows the time zone, the default is UTC. */
+    val today: () -> String = { SectionDates.utcDate(kotlin.time.Clock.System.now().epochSeconds) },
 )
 
 /**
@@ -118,7 +149,7 @@ fun BrainShell(env: BrainShellEnv, router: ShellRouter) {
             Pairing(env, router, firstProfile = active == null)
         } else {
             // a new profile = new controllers (the chat and the day belong to one server)
-            key(active.id) { Main(env, router, active.displayName ?: active.name) }
+            key(active.id) { Main(env, router, active.displayName ?: active.name, active.initials) }
         }
     }
 }
@@ -158,12 +189,15 @@ private fun Pairing(env: BrainShellEnv, router: ShellRouter, firstProfile: Boole
 }
 
 @Composable
-private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String) {
+private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, initials: String) {
     val state by router.state.collectAsState()
     val scope = rememberCoroutineScope()
     val chat = rememberChatController(remember { env.chatBackend(env.repository) }, env.hello, env.voice)
     val today = remember { TodayController(RepositoryTodayBackend(env.repository), scope) }
     val account = remember(env) { AccountViewModel(env.accounts, env.logoutHooks) }
+    val backend = remember(env) { env.sections(env.repository) }
+    val sections = remember(backend) { SectionLoaders(backend, scope, env.today) }
+    val unread by sections.unread.collectAsState()
 
     // one-shot requests of the router (a link, the brief) become calls on the chat controller
     LaunchedEffect(state.openConversation, state.newChat) {
@@ -173,40 +207,120 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String) {
             state.newChat -> { chat.newChat(); router.chatRequestHandled() }
         }
     }
+    // the unread badge: on start and every time the app comes back to the foreground
+    LifecycleResumeEffect(sections) {
+        sections.refreshUnread()
+        onPauseOrDispose { }
+    }
+
+    // the orb: ERI thinking while the chat answers, idle otherwise (the voice path drives its own orb in the chat tab)
+    val chatState by chat.state.collectAsState()
+    val orbMode = if (chatState.conversation.busy) OrbMode.THINKING else OrbMode.IDLE
+    val visuals = rememberVoiceVisuals(orbMode, inputLevel = { 0f }, outputLevel = { 0f }, haptics = false)
+    val tod = remember { TimeOfDay.now() }
 
     AccountDialogs(account, secondBrainPackage = null, logoutBody = stringResource(Res.string.shell_logout_body))
     WithTokenBanner(account) {
-        Column(Modifier.fillMaxSize()) {
-            val bottomOnly = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-            Box(Modifier.weight(1f).consumeWindowInsets(bottomOnly)) {
-                when (state.tab) {
-                    ShellTab.TODAY -> Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                        TodayScreen(today, displayName, onOpenConversation = router::openConversation)
+        val bottomOnly = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+        val inset = with(LocalDensity.current) { WindowInsets.safeDrawing.getBottom(this).toDp() }
+        // the keyboard owns the bottom of the screen while the person types in the chat
+        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
+            Box(Modifier.fillMaxSize().padding(bottom = if (imeVisible) 0.dp else NAV_BAR_HEIGHT + inset).consumeWindowInsets(bottomOnly)) {
+                val top = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                val sub = state.sub
+                when {
+                    sub != null -> Column(top.fillMaxSize()) {
+                        BackRow(onBack = router::back)
+                        Box(Modifier.weight(1f)) {
+                            when (sub) {
+                                MoreSection.NOTIFICATIONS -> NotificationsSection(
+                                    sections.notifications, unread = unread,
+                                    onOpen = { n -> sections.markRead(n.id); n.deepLink?.let { router.onLink(it) } },
+                                    onMarkAll = sections::markAllRead,
+                                )
+                                MoreSection.JOURNAL -> JournalSection(sections.journal)
+                                MoreSection.SETTINGS -> Settings(env, router, account)
+                            }
+                        }
                     }
-                    ShellTab.CHAT -> ChatRoot(chat)
-                    ShellTab.SETTINGS -> Settings(env, router, account)
+                    state.tab == ShellTab.TODAY -> Box(top) {
+                        TodayScreen(today, displayName, onOpenConversation = router::openConversation, topBar = {
+                            TodayTopBar(visuals, tod, unread, initials, onBell = { router.open(MoreSection.NOTIFICATIONS) }, onAvatar = { router.open(MoreSection.SETTINGS) })
+                        })
+                    }
+                    state.tab == ShellTab.AGENDA -> Box(top) { AgendaSection(sections.agenda, sections.todayIso()) }
+                    state.tab == ShellTab.CHAT -> ChatRoot(chat)
+                    state.tab == ShellTab.MEMORIES -> Box(top) { MemoriesSection(sections.memories, sections::searchMemories) }
+                    else -> Box(top) { MoreScreen(unread) { router.open(it) } }
                 }
             }
-            // the keyboard owns the bottom of the screen while the person types in the chat
-            val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             if (!imeVisible) {
-                NavigationBar(windowInsets = bottomOnly) {
-                    val items = listOf(
-                        Triple(ShellTab.TODAY, Icons.Rounded.WbSunny, Res.string.shell_tab_today),
-                        Triple(ShellTab.CHAT, Icons.Rounded.AutoAwesome, Res.string.shell_tab_chat),
-                        Triple(ShellTab.SETTINGS, Icons.Rounded.Settings, Res.string.shell_tab_settings),
-                    )
-                    items.forEach { (tab, icon, label) ->
-                        NavigationBarItem(
-                            selected = state.tab == tab,
-                            onClick = { router.select(tab) },
-                            icon = { Icon(icon, null) },
-                            label = { Text(stringResource(label)) },
-                        )
-                    }
+                BrainNavBar(
+                    left = listOf(
+                        NavSlot(stringResource(Res.string.shell_tab_today), Icons.Outlined.WbSunny, Icons.Rounded.WbSunny),
+                        NavSlot(stringResource(Res.string.shell_tab_agenda), Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth),
+                    ),
+                    right = listOf(
+                        NavSlot(stringResource(Res.string.shell_tab_memories), Icons.Outlined.Psychology, Icons.Rounded.Psychology),
+                        // the notification inbox sits under «Altro»: the unread badge goes here
+                        NavSlot(stringResource(Res.string.shell_tab_more), Icons.Outlined.GridView, Icons.Rounded.GridView, badge = unread),
+                    ),
+                    selected = when (state.tab) {
+                        ShellTab.TODAY -> 0; ShellTab.AGENDA -> 1; ShellTab.MEMORIES -> 2; ShellTab.MORE -> 3; ShellTab.CHAT -> null
+                    },
+                    onSelect = { i -> router.select(listOf(ShellTab.TODAY, ShellTab.AGENDA, ShellTab.MEMORIES, ShellTab.MORE)[i]) },
+                    centerLabel = stringResource(Res.string.shell_tab_chat),
+                    centerSelected = state.tab == ShellTab.CHAT,
+                    bottomInset = inset,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    // tap = ERI; hold = ERI too (the voice session starts from the chat tab's own button: no talk-on-hold yet)
+                    NavOrb(visuals, onTap = { router.select(ShellTab.CHAT) }, onLongPress = { router.select(ShellTab.CHAT) }, size = 84, bias = tod.bias, description = "ERI")
                 }
             }
         }
+    }
+}
+
+/** Height of the glass bar without the system inset: the same 78 dp as Android's. */
+private val NAV_BAR_HEIGHT = 78.dp
+
+@Composable
+private fun BackRow(onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.shell_back), tint = BrainTheme.colors.t1)
+        }
+    }
+}
+
+/** Oggi's top bar, as Android's: the 28 dp orb with the time-of-day bias, the name, the bell with its badge, the avatar. */
+@Composable
+private fun TodayTopBar(visuals: VoiceVisuals, tod: TimeOfDay, unread: Int, initials: String, onBell: () -> Unit, onAvatar: () -> Unit) {
+    val c = BrainTheme.colors
+    val bell = stringResource(Res.string.shell_bell)
+    val profiles = stringResource(Res.string.shell_profiles_and_settings)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 0.dp, top = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        VoiceOrb(visuals, size = 28.dp, style = OrbStyle.TopBar.copy(bias = tod.bias))
+        Text(
+            stringResource(Res.string.shell_app_name),
+            style = BrainType.cardTitle.copy(fontSize = BrainType.body.fontSize, letterSpacing = BrainType.cardTitle.letterSpacing),
+            color = c.t1, maxLines = 1, modifier = Modifier.weight(1f),
+        )
+        Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onBell).semantics { contentDescription = bell }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Notifications, null, tint = c.t1, modifier = Modifier.size(22.dp))
+            BrainBadge(unread, Modifier.align(Alignment.TopEnd).offset(x = (-3).dp, y = 6.dp), height = 16.dp)
+        }
+        Box(
+            Modifier.size(34.dp).clip(CircleShape).background(c.s2).border(1.dp, c.line2, CircleShape)
+                .clickable(onClick = onAvatar).semantics { contentDescription = profiles },
+            contentAlignment = Alignment.Center,
+        ) { Text(initials.take(2).ifBlank { "?" }, style = BrainType.label.copy(fontSize = BrainType.label.fontSize * 1.04f), color = c.t1) }
     }
 }
 

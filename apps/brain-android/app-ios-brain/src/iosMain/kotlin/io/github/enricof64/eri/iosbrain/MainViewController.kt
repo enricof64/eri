@@ -3,7 +3,11 @@ package io.github.enricof64.eri.iosbrain
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.enricof64.eri.brainshell.BrainShell
 import io.github.enricof64.eri.brainshell.BrainShellEnv
+import io.github.enricof64.eri.brainshell.MoreSection
 import io.github.enricof64.eri.brainshell.ShellRouter
+import io.github.enricof64.eri.brainshell.ShellTab
+import io.github.enricof64.eri.brainshell.sections.FixtureSectionsBackend
+import io.github.enricof64.eri.brainshell.sections.RepositorySectionsBackend
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -15,6 +19,7 @@ import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
 import platform.Foundation.NSBundle
 import platform.Foundation.NSDate
+import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSLocale
 import platform.Foundation.preferredLanguages
 import platform.Foundation.timeIntervalSince1970
@@ -44,10 +49,34 @@ fun MainViewController(): UIViewController {
         accounts = accounts,
         hello = ::iosHello,
         appVersion = appVersion(),
-        devPrepare = { dev?.seed(profiles) },
+        devPrepare = { dev?.seed(profiles); dev?.tab?.let { devOpen(it) } },
+        today = ::iosToday,
+        sections = if (dev?.fixture == true) { _ -> FixtureSectionsBackend(::iosToday) } else { r -> RepositorySectionsBackend(r) },
         chatBackend = if (dev?.fixture == true) { _ -> FixtureChatBackend() } else { r -> io.github.enricof64.eri.chatui.RepositoryChatBackend(r) },
     )
     return ComposeUIViewController { BrainShell(env, router) }
+}
+
+/** DEBUG SEAM (`-eriDevTab`): opens a tab or a section of «Altro» at launch. */
+private fun devOpen(name: String) {
+    when (name.lowercase()) {
+        "today" -> router.select(ShellTab.TODAY)
+        "agenda" -> router.select(ShellTab.AGENDA)
+        "eri", "chat" -> router.select(ShellTab.CHAT)
+        "memories" -> router.select(ShellTab.MEMORIES)
+        "more" -> router.select(ShellTab.MORE)
+        "notifications" -> router.open(MoreSection.NOTIFICATIONS)
+        "journal" -> router.open(MoreSection.JOURNAL)
+        "settings" -> router.open(MoreSection.SETTINGS)
+    }
+}
+
+/** Today's date `YYYY-MM-DD` in the phone's time zone. */
+private fun iosToday(): String {
+    val f = NSDateFormatter()
+    f.dateFormat = "yyyy-MM-dd"
+    f.locale = NSLocale(localeIdentifier = "en_US_POSIX")
+    return f.stringFromDate(NSDate())
 }
 
 private fun appVersion(): String = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: "0"

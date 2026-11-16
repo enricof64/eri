@@ -201,6 +201,13 @@ Cosmetic things seen, not fixed: in Chat the Markdown table breaks words mid-wor
 Task's sync line and Note's card meta use the monospace font. Not verified (needs a real phone or a server): everything under «Task», «Brain» in section 4 that
 involves taps, keyboard, sync, camera, Keychain on a device, App Shortcuts, OIDC.
 
+## 13. ERI Brain parity step 2 (2026-11-16)
+
+The shell now has Android's five-slot bar (Oggi, Agenda, orb ERI, Memorie, Altro with the unread badge), the «Altro» grid, Oggi's top bar (orb, bell, avatar) and the screens Notifiche, Memorie, Agenda, Diario (SPEC 243).
+New debug-only launch arguments: `-eriDevTab today|agenda|eri|memories|more|notifications|journal|settings`, and `-eriDevFixture YES` also scripts the sections with invented data. Taps cannot be sent from ssh: screenshots were taken per tab with
+`xcrun simctl launch $UDID io.github.enricof64.eri.brain.ios -eriDevServer http://127.0.0.1:<port> -eriDevToken x -eriDevFixture YES -eriDevTab more` (a local fake answering `/v1/agenda/widget` and `/v1/me`).
+Seen on the simulator (iPhone 17 Pro, en and it, light and dark; JVM and `iosSimulatorArm64Test` green): the bar with the orb and halo raised above it, badge 3 on Altro and on the bell, top bar, «Il tuo Brain» tiles, notifications list with unread dots, agenda grouped by day, Settings under Altro with its back arrow (a little extra space under the arrow, cosmetic), the chat history list above the bar. Not seen: taps and the orb long-press (ssh cannot tap), the Memorie and Diario screens with data (screenshots taken but not inspected), an open conversation with the composer above the bar, the keyboard hiding the bar, the conic-fill seam on a large orb. On the phone, check those, pull-to-refresh, and the bar over the home indicator. Known limits: holding the orb only opens Chat (no voice hook on iOS yet); notification dates are UTC days.
+
 ## 12. ERI Note: the Android look (SPEC 241, `docs/design/2026-11-16-ios-parity-note.md`)
 
 New debug-only launch arguments (with `-eriDevFixture YES`): `-eriDevDrawer YES` (folders drawer open), `-eriDevPreview YES` with `-eriDevOpen "Weekend trip"` (rendered Preview), `-eriDevScreen trash|settings`, `-eriDevOpen "Meeting notes (conflict)"` (conflict banner). The fixture now has six server notes, a local conflict copy and a fake trash.

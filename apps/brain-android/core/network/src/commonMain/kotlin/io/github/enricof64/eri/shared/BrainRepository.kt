@@ -12,6 +12,7 @@ import io.github.enricof64.eri.shared.net.HistoryApi
 import io.github.enricof64.eri.shared.net.NotesApi
 import io.github.enricof64.eri.shared.net.PairingRedeemed
 import io.github.enricof64.eri.shared.net.ProjectFoldersApi
+import io.github.enricof64.eri.shared.net.SectionsApi
 import io.github.enricof64.eri.shared.net.ServerUrlPolicy
 import io.github.enricof64.eri.shared.net.TranscribeApi
 import io.github.enricof64.eri.shared.net.normalizeServerUrl
@@ -64,6 +65,15 @@ class BrainRepository(
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
         return AgendaApi(p.serverUrl, token, http)
+    }
+
+    /** The sections client (memories, journal, calendar, notifications) of the active profile; additive for the iOS shell (SPEC §239). */
+    suspend fun sections(): SectionsApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return SectionsApi(p.serverUrl, token, http)
     }
 
     /** Conversation history (SPEC §16) of the active profile. */

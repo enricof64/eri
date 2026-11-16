@@ -71,6 +71,8 @@ fun TodayScreen(
     displayName: String?,
     onOpenConversation: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Scrolls with the day, above the greeting (Android: the orb, the bell, the avatar). Empty by default. */
+    topBar: @Composable () -> Unit = {},
 ) {
     val ui by controller.state.collectAsState()
     val done by controller.done.collectAsState()
@@ -90,6 +92,7 @@ fun TodayScreen(
         onToggleTask = { controller.consumeTaskError(); controller.toggleTask(it) },
         onOpenConversation = onOpenConversation,
         modifier = modifier,
+        topBar = topBar,
     )
 }
 
@@ -107,14 +110,17 @@ internal fun TodayContent(
     onOpenConversation: (String) -> Unit,
     modifier: Modifier = Modifier,
     tod: TimeOfDay = remember { TimeOfDay.now() },
+    topBar: @Composable () -> Unit = {},
 ) {
     Box(modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         when (ui) {
             is TodayUi.Loading -> Column(Modifier.fillMaxSize()) {
+                topBar()
                 Header(null, displayName, tod, nowSec(), null)
                 Skeleton()
             }
             is TodayUi.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.align(Alignment.TopStart)) { topBar() }
                 ErrorState(
                     title = stringResource(if (ui.auth) Res.string.today_error_auth_title else Res.string.today_error_title),
                     message = ui.detail,
@@ -125,7 +131,7 @@ internal fun TodayContent(
                 )
             }
             is TodayUi.Loaded -> PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-                Loaded(ui, done, taskErrorText, displayName, tod, nowSec(), onToggleTask, onOpenConversation)
+                Loaded(ui, done, taskErrorText, displayName, tod, nowSec(), onToggleTask, onOpenConversation, topBar)
             }
         }
     }
@@ -141,6 +147,7 @@ private fun Loaded(
     now: Long,
     onToggleTask: (String) -> Unit,
     onOpenConversation: (String) -> Unit,
+    topBar: @Composable () -> Unit,
 ) {
     val day = ui.day
     val c = BrainTheme.colors
@@ -149,6 +156,7 @@ private fun Loaded(
         contentPadding = PaddingValues(start = Space.margin, end = Space.margin, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(Space.cardGap),
     ) {
+        item { topBar() }
         item { Header(day, displayName, tod, now, ui.refreshError) }
         TodayRules.failedSections(day).takeIf { it.isNotEmpty() }?.let { failed ->
             item {

@@ -12,11 +12,12 @@ import kotlin.native.Platform
  * DEBUG SEAM — development only, ignored in release builds. A pairing without a camera (the simulator has none):
  *
  *   xcrun simctl launch <udid> <bundle id> -eriDevServer https://host -eriDevToken <token>
- *   ... -eriDevFixture YES            the chat tab on the scripted fake server (no network)
+ *   ... -eriDevFixture YES            the chat tab and the sections (Notifiche, Memorie, Agenda, Diario) on scripted fakes (no network)
+ *   ... -eriDevTab <name>             opens a tab or section at start: today, agenda, eri, memories, more, notifications, journal, settings
  *
  * (Today has no fixture: it needs a server. A copy of the one in :app-ios-chat, which stays untouched.)
  */
-internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean) {
+internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean, val tab: String? = null) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
         val url = server ?: return
@@ -44,8 +45,9 @@ internal class DevLaunchConfig(val server: String?, val token: String?, val fixt
                 server = d.stringForKey("eriDevServer")?.takeIf { it.isNotBlank() },
                 token = d.stringForKey("eriDevToken")?.takeIf { it.isNotBlank() },
                 fixture = d.boolForKey("eriDevFixture"),
+                tab = d.stringForKey("eriDevTab")?.takeIf { it.isNotBlank() },
             )
-            return cfg.takeIf { it.server != null || it.fixture }
+            return cfg.takeIf { it.server != null || it.fixture || it.tab != null }
         }
     }
 }

@@ -8,7 +8,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class ShellTab { TODAY, CHAT, SETTINGS }
+/** The five slots of the bar, as on Android: Oggi, Agenda, [ERI orb], Memorie, Altro. */
+enum class ShellTab { TODAY, AGENDA, CHAT, MEMORIES, MORE }
+
+/** What «Altro» opens (each has a back arrow to where it was opened from). Only what the iOS app really has. */
+enum class MoreSection { NOTIFICATIONS, JOURNAL, SETTINGS }
 
 /**
  * Where the shell is and what it was asked to open. The chat requests are one-shot: the chat tab acts on them and
@@ -16,6 +20,10 @@ enum class ShellTab { TODAY, CHAT, SETTINGS }
  */
 data class ShellState(
     val tab: ShellTab = ShellTab.TODAY,
+    /** A section of «Altro» on screen (then [tab] is [ShellTab.MORE]); null = the grid. */
+    val sub: MoreSection? = null,
+    /** The tab a section was opened from: Back returns there. */
+    val from: ShellTab = ShellTab.MORE,
     /** Open this conversation in the chat tab. */
     val openConversation: String? = null,
     /** Open an empty new chat in the chat tab. */
@@ -42,26 +50,36 @@ class ShellRouter {
         val route = BrainRoute.parse(raw) ?: return false
         _state.update { cur ->
             when (route) {
-                is BrainRoute.Today, is BrainRoute.Checkin -> cur.copy(tab = ShellTab.TODAY)
-                is BrainRoute.Eri -> cur.copy(tab = ShellTab.CHAT, openConversation = null, newChat = true)
+                is BrainRoute.Today, is BrainRoute.Checkin -> cur.go(ShellTab.TODAY)
+                is BrainRoute.Eri -> cur.go(ShellTab.CHAT).copy(openConversation = null, newChat = true)
                 is BrainRoute.Chat -> route.conversationId?.takeIf { it.isNotBlank() }
-                    ?.let { cur.copy(tab = ShellTab.CHAT, openConversation = it, newChat = false) }
-                    ?: cur.copy(tab = ShellTab.CHAT)
-                is BrainRoute.Profiles -> cur.copy(tab = ShellTab.SETTINGS)
+                    ?.let { cur.go(ShellTab.CHAT).copy(openConversation = it, newChat = false) }
+                    ?: cur.go(ShellTab.CHAT)
+                is BrainRoute.Memories -> cur.go(ShellTab.MEMORIES)
+                is BrainRoute.Journal -> cur.open(MoreSection.JOURNAL)
+                is BrainRoute.Notifications -> cur.open(MoreSection.NOTIFICATIONS)
+                is BrainRoute.Profiles -> cur.open(MoreSection.SETTINGS)
                 is BrainRoute.AddProfile -> when (val p = route.parse) {
                     is InviteParse.Ok -> cur.copy(invite = p.invite, addingProfile = true, linkProblem = null)
                     is InviteParse.Invalid -> cur.copy(linkProblem = p.reason)
                 }
-                else -> cur.copy(tab = ShellTab.TODAY)   // Memories, Tasks, Contacts… are not in the iOS app yet
+                else -> cur.go(ShellTab.TODAY)   // Tasks (ERI Task), Contacts… are not in the iOS app: same rule as Android for an unknown link
             }
         }
         return true
     }
 
-    fun select(tab: ShellTab) = _state.update { it.copy(tab = tab) }
+    /** A tap on a bar slot: that tab at its root. */
+    fun select(tab: ShellTab) = _state.update { it.go(tab) }
+
+    /** Opens a section of «Altro» from wherever we are (the bell, the avatar, a tile). */
+    fun open(section: MoreSection) = _state.update { it.open(section) }
+
+    /** The arrow of a section: back to the tab it came from. */
+    fun back() = _state.update { if (it.sub != null) it.copy(tab = it.from, sub = null) else it }
 
     /** The brief's «open the conversation»: switches to the chat tab on that conversation. */
-    fun openConversation(id: String) = _state.update { it.copy(tab = ShellTab.CHAT, openConversation = id, newChat = false) }
+    fun openConversation(id: String) = _state.update { it.go(ShellTab.CHAT).copy(openConversation = id, newChat = false) }
 
     fun chatRequestHandled() = _state.update { it.copy(openConversation = null, newChat = false) }
 
@@ -75,3 +93,8 @@ class ShellRouter {
 
     fun linkProblemShown() = _state.update { it.copy(linkProblem = null) }
 }
+
+private fun ShellState.go(tab: ShellTab) = copy(tab = tab, sub = null)
+
+private fun ShellState.open(section: MoreSection) =
+    copy(tab = ShellTab.MORE, sub = section, from = if (sub != null) from else tab)

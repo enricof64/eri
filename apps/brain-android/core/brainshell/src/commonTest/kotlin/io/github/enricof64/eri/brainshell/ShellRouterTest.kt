@@ -37,17 +37,50 @@ class ShellRouterTest {
 
     @Test fun profilesLinkGoesToSettingsAndTodayLinksToToday() {
         val r = ShellRouter()
-        r.onLink("brain://profiles"); assertEquals(ShellTab.SETTINGS, r.state.value.tab)
-        r.onLink("brain://today"); assertEquals(ShellTab.TODAY, r.state.value.tab)
+        r.onLink("brain://profiles")
+        assertEquals(ShellTab.MORE, r.state.value.tab)
+        assertEquals(MoreSection.SETTINGS, r.state.value.sub)
+        r.onLink("brain://today"); assertEquals(ShellTab.TODAY, r.state.value.tab); assertNull(r.state.value.sub)
         r.onLink("brain://checkin/9"); assertEquals(ShellTab.TODAY, r.state.value.tab)
     }
 
-    @Test fun sectionsTheIosAppDoesNotHaveYetLandOnToday() {
+    @Test fun sectionsTheAppHasOpenWhereAndroidOpensThem() {
         val r = ShellRouter()
-        r.select(ShellTab.SETTINGS)
-        r.onLink("brain://memories"); assertEquals(ShellTab.TODAY, r.state.value.tab)
-        r.select(ShellTab.SETTINGS)
+        r.onLink("brain://memories"); assertEquals(ShellState(tab = ShellTab.MEMORIES), r.state.value)
+        r.onLink("brain://notifications/n1")
+        assertEquals(ShellTab.MORE, r.state.value.tab); assertEquals(MoreSection.NOTIFICATIONS, r.state.value.sub)
+        assertEquals(ShellTab.MEMORIES, r.state.value.from)
+        r.onLink("brain://journal"); assertEquals(MoreSection.JOURNAL, r.state.value.sub)
+        assertEquals(ShellTab.MEMORIES, r.state.value.from, "a second section keeps where the first was opened from")
+    }
+
+    @Test fun sectionsTheIosAppDoesNotHaveLandOnToday() {
+        val r = ShellRouter()
+        r.select(ShellTab.MORE)
+        r.onLink("brain://contacts"); assertEquals(ShellState(tab = ShellTab.TODAY), r.state.value)
+        r.select(ShellTab.MEMORIES)
         r.onLink("brain://nothing-we-know"); assertEquals(ShellTab.TODAY, r.state.value.tab)
+    }
+
+    @Test fun backFromASectionReturnsToTheTabItCameFrom() {
+        val r = ShellRouter()
+        r.select(ShellTab.TODAY)
+        r.open(MoreSection.NOTIFICATIONS)          // the bell on Oggi
+        assertEquals(ShellState(tab = ShellTab.MORE, sub = MoreSection.NOTIFICATIONS, from = ShellTab.TODAY), r.state.value)
+        r.back()
+        assertEquals(ShellTab.TODAY, r.state.value.tab); assertNull(r.state.value.sub)
+        r.select(ShellTab.MORE); r.open(MoreSection.SETTINGS)   // a tile of the grid
+        r.back()
+        assertEquals(ShellState(tab = ShellTab.MORE, from = ShellTab.MORE), r.state.value)
+        r.back()   // nothing to go back to: stays
+        assertEquals(ShellTab.MORE, r.state.value.tab)
+    }
+
+    @Test fun aBarTapLeavesTheSectionAndGoesToTheRootOfTheTab() {
+        val r = ShellRouter()
+        r.open(MoreSection.JOURNAL)
+        r.select(ShellTab.AGENDA)
+        assertNull(r.state.value.sub); assertEquals(ShellTab.AGENDA, r.state.value.tab)
     }
 
     @Test fun anInvitationLinkWaitsForTheOnboardingScreen() {

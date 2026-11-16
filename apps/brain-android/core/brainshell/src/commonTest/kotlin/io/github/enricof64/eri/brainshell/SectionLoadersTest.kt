@@ -1,0 +1,95 @@
+package io.github.enricof64.eri.brainshell
+
+import io.github.enricof64.eri.brainshell.sections.Load
+import io.github.enricof64.eri.brainshell.sections.SectionLoaders
+import io.github.enricof64.eri.brainshell.sections.SectionsBackend
+import io.github.enricof64.eri.shared.model.CalendarEvent
+import io.github.enricof64.eri.shared.model.InboxNotification
+import io.github.enricof64.eri.shared.model.InboxPage
+import io.github.enricof64.eri.shared.model.JournalEntry
+import io.github.enricof64.eri.shared.model.MemoryItem
+import io.github.enricof64.eri.shared.net.BrainApiException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SectionLoadersTest {
+    private class Fake : SectionsBackend {
+        var fail: Exception? = null
+        var notes = listOf(InboxNotification("a", title = "Brief", read = false), InboxNotification("b", title = "Alert", read = false), InboxNotification("c", title = "Old", read = true))
+        var unreadCount = 2
+        val read = mutableListOf<String>()
+        var allRead = 0
+        val queries = mutableListOf<String>()
+        var range: Pair<String, String>? = null
+        override suspend fun notifications(before: Double?): InboxPage { fail?.let { throw it }; return InboxPage(notes, unread = unreadCount) }
+        override suspend fun unread(): Int = unreadCount
+        override suspend fun markRead(id: String) { read += id }
+        override suspend fun markAllRead() { allRead++ }
+        override suspend fun memories(query: String): List<MemoryItem> { queries += query; return listOf(MemoryItem("m1", memory = "Likes tea")) }
+        override suspend fun calendar(from: String, to: String): List<CalendarEvent> { range = from to to; return emptyList() }
+        override suspend fun journal(): List<JournalEntry> = emptyList()
+    }
+
+    private fun TestScope.loaders(f: Fake) = SectionLoaders(f, this, todayIso = { "2026-11-16" })
+
+    @Test fun notificationsLoadAndSetTheUnreadCounter() = runTest(StandardTestDispatcher()) {
+        val l = loaders(Fake())
+        l.notifications.refresh(); testScheduler.advanceUntilIdle()
+        assertEquals(3, assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value).value.size)
+        assertEquals(2, l.unread.value)
+    }
+
+    @Test fun markingOneReadGreysTheRowLowersTheCounterAndTellsTheServer() = runTest(StandardTestDispatcher()) {
+        val f = Fake(); val l = loaders(f)
+        l.notifications.refresh(); testScheduler.advanceUntilIdle()
+        l.markRead("a"); l.markRead("a"); l.markRead("c")   // twice, and an already-read one: the counter moves once
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, l.unread.value)
+        val rows = assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value).value
+        assertTrue(rows.first { it.id == "a" }.read)
+        assertTrue(rows.first { it.id == "b" }.read.not())
+        assertEquals(listOf("a", "a", "c"), f.read)
+    }
+
+    @Test fun markAllZeroesTheCounter() = runTest(StandardTestDispatcher()) {
+        val f = Fake(); val l = loaders(f)
+        l.notifications.refresh(); testScheduler.advanceUntilIdle()
+        l.markAllRead(); testScheduler.advanceUntilIdle()
+        assertEquals(0, l.unread.value); assertEquals(1, f.allRead)
+        assertTrue(assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value).value.all { it.read })
+    }
+
+    @Test fun aRejectedTokenIsAnAuthFailureAndARefreshKeepsTheOldRows() = runTest(StandardTestDispatcher()) {
+        val f = Fake(); val l = loaders(f)
+        f.fail = BrainApiException(401, "unauthorized", "token rejected")
+        l.notifications.refresh(); testScheduler.advanceUntilIdle()
+        assertEquals(Load.Failed(auth = true, detail = "token rejected"), l.notifications.state.value)
+        f.fail = null
+        l.notifications.refresh(); testScheduler.advanceUntilIdle()
+        f.fail = BrainApiException(500, "boom", "server error")
+        l.notifications.refresh(); testScheduler.advanceUntilIdle()
+        val s = assertIs<Load.Loaded<List<InboxNotification>>>(l.notifications.state.value)
+        assertEquals(3, s.value.size); assertEquals("server error", s.refreshError); assertEquals(false, s.refreshing)
+    }
+
+    @Test fun theAgendaAsksForTwoWeeksFromToday() = runTest(StandardTestDispatcher()) {
+        val f = Fake(); val l = loaders(f)
+        l.agenda.refresh(); testScheduler.advanceUntilIdle()
+        assertEquals("2026-11-16" to "2026-11-30", f.range)
+    }
+
+    @Test fun aSameSearchDoesNotReloadButANewOneDoes() = runTest(StandardTestDispatcher()) {
+        val f = Fake(); val l = loaders(f)
+        l.memories.refresh(); testScheduler.advanceUntilIdle()      // opening the tab: query ""
+        l.searchMemories(""); testScheduler.advanceUntilIdle()       // the field's first emission: nothing new
+        l.searchMemories("tea"); testScheduler.advanceUntilIdle()
+        assertEquals(listOf("", "tea"), f.queries)
+    }
+}
