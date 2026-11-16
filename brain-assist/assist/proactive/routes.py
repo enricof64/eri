@@ -51,6 +51,9 @@ class PrefsIn(BaseModel):
     doc_deadline_days: Optional[int] = None
     infra_daily_dedup: Optional[bool] = None
     funnel_contacts: Optional[bool] = None
+    promotion: Optional[bool] = None
+    urgent_mail_wakes: Optional[bool] = None
+    sensitive_senders: Optional[Any] = None
     shadow: Optional[Dict[str, bool]] = None
 
 

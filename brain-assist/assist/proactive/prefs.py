@@ -35,14 +35,21 @@ DEFAULTS: Dict[str, Any] = {
     "doc_deadline_days": 30,      # a deadline closer than this is pushed, later ones go to the digest
     "infra_daily_dedup": False,   # a failure that returns every day: «giorno N», one diagnosis, no new call (§226.2)
     "funnel_contacts": False,     # a mail from a contact is never dropped (§226.5)
+    "promotion": False,           # urgent automated/human mail is promoted out of the digest (§226.8)
+    "urgent_mail_wakes": False,   # an urgent mail may push during quiet hours
+    "sensitive_senders": [],      # addresses or @domains of banks, airlines, clinics...: may be promoted to urgent
+    "t_promote": 0.75,            # score for urgent; written only by scripts/funnel-thresholds.py (§226.14)
+    "t_batch": 0.5,               # score for digest -> batch
 }
-BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup", "funnel_contacts")
+BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup", "funnel_contacts", "promotion", "urgent_mail_wakes")
+THRESHOLDS = ("t_promote", "t_batch")
 # Sources that can be run in SHADOW MODE (§226.6): polled and classified, an audit
 # row written, nothing else (no model call, no notification, no proposal).
 SHADOW_SOURCES = ("mail", "documents")
 LIMITS = {"budget_hour": (0, 30), "budget_day": (0, 200), "batch_minutes": (10, 240),
           "doc_deadline_days": (1, 365)}
-LISTS = ("vip_senders", "deny_senders", "important_keywords", "infra_benign", "infra_critical")
+LISTS = ("vip_senders", "deny_senders", "important_keywords", "infra_benign", "infra_critical",
+         "sensitive_senders")
 LIST_MAX, ITEM_MAX = 50, 120
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -83,6 +90,8 @@ def get(user_id: str) -> Dict[str, Any]:
             out[k] = v
         elif k == "infra_agent" and isinstance(v, str):
             out[k] = v[:80]
+        elif k in THRESHOLDS and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1:
+            out[k] = float(v)
     return out
 
 

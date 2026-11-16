@@ -79,7 +79,9 @@ async def poll_mail(uid: str, p: Dict[str, Any], now: Optional[float] = None) ->
                 from ..mail_rules import addr_of
                 from ..tools.mail import _known_sender       # cached 6 h, CRM search by address
                 contact = await _known_sender(uid, addr_of(h.get("from") or ""))
-            engine.ingest_mail(uid, p, acc.name, env.id, h, msg.body, own, now=now, known=contact)
+            ev, _how = engine.ingest_mail(uid, p, acc.name, env.id, h, msg.body, own, now=now, known=contact)
+            if (ev.get("why") or {}).get("storm") == "first" and not ev.get("shadow"):
+                await engine.storm_alert(uid, p, now)
             seen.append(k)
             known.add(k)
             n += 1

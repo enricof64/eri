@@ -301,6 +301,13 @@ def merge_data(eid: str, extra: Dict[str, Any]) -> None:
                                                                   ensure_ascii=False), eid))
 
 
+def count_promoted(user_id: str, source: str, since: float, shadow: bool = False) -> int:
+    """Items promoted to urgent by the lexicon since `since` (the storm guard's count)."""
+    r = _rows("SELECT COUNT(*) AS n FROM events WHERE user_id=? AND source=? AND verdict='urgent' AND shadow=? AND"
+              " created>=? AND rule LIKE 'promossa a urgente%'", (user_id, source, 1 if shadow else 0, since))
+    return int(r[0]["n"]) if r else 0
+
+
 def shadow_rows(user_id: str, since: float, source: Optional[str] = None) -> List[Dict[str, Any]]:
     sql = "SELECT * FROM events WHERE user_id=? AND shadow=1 AND created>=?"
     args: tuple = (user_id, since)

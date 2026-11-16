@@ -421,6 +421,29 @@ _MAIL_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["i
 
 
 SHADOW_TITLE = "(shadow)"
+URGENT_RESERVE = 2          # model calls per day kept for urgent mail when promotion is on
+STORM_WINDOW_S = 3600
+
+
+def _storm_max() -> int:
+    return int(max(1, _num("PROACTIVE_STORM_MAX", 5)))
+
+
+def _storm(uid: str, source: str, c: Dict[str, Any], now: float, shadow: bool = False) -> Dict[str, Any]:
+    """Storm guard (SPEC §226.9): more than `PROACTIVE_STORM_MAX` (5) PROMOTED
+    urgent items per hour and source are collapsed: the extra ones go to the
+    digest, and ONE alert is sent for the whole burst (`why.storm == "first"`)."""
+    if c["verdict"] != "urgent" or c["stage0"] == "vip" or not c.get("promoted_from"):
+        return c
+    if store.count_promoted(uid, source, now - STORM_WINDOW_S, shadow) < _storm_max():
+        return c
+    name = f"storm{'_shadow' if shadow else ''}:{source}"
+    last = store.cursor(uid, name)
+    first = last is None or now - float(last) >= STORM_WINDOW_S
+    if first:
+        store.set_cursor(uid, name, str(now))
+    return {**c, "verdict": "digest", "rule": "protezione tempesta: troppi urgenti in un'ora",
+            "why": {**c["why"], "storm": "first" if first else "more"}}
 
 
 def _shadow_row(uid: str, source: str, key: str, c: Dict[str, Any], now: float) -> Tuple[Dict[str, Any], str]:
@@ -438,31 +461,51 @@ def ingest_mail(uid: str, p: Dict[str, Any], account: str, msg_id: str, headers:
                 body: str, own: Tuple[str, ...] = (), now: Optional[float] = None,
                 known: bool = False) -> Tuple[Dict[str, Any], str]:
     """One new mail through stage 1 into the inbox. In shadow mode the mail is
-    classified with the whole funnel (contacts included) and only an audit row
-    is written. `known`: the sender is one of the person's contacts."""
+    classified with the whole funnel (contacts and promotion included) and only
+    an audit row is written. `known`: the sender is one of the person's contacts."""
     now = time.time() if now is None else now
     key = rules.thread_key(headers, f"{account}:{msg_id}")
     if prefs_mod.shadow_on(p, "mail"):
-        shadow = _shadow_row(uid, "mail", key, funnel.classify_mail(headers, p, own, known=known), now)
+        sc = _storm(uid, "mail", funnel.classify_mail(headers, p, own, known=known, body=body, promotion=True),
+                    now, shadow=True)
+        shadow = _shadow_row(uid, "mail", key, sc, now)
         if not prefs_mod.source_on(p, "mail"):
             return shadow
         # shadow is ADDITIVE: with the live source on, the live path below runs unchanged
-    use_known = known and bool(p.get("funnel_contacts"))
-    c = funnel.classify_mail(headers, p, own, known=use_known)
-    verdict, rule, sev = c["stage0"], c["rule"], c["severity"]
+    promo = bool(p.get("promotion"))
+    c = funnel.classify_mail(headers, p, own, known=known and bool(p.get("funnel_contacts")), body=body,
+                             promotion=promo)
+    if promo:
+        c = _storm(uid, "mail", c, now)
+    rule, sev, fv = c["rule"], c["severity"], c["verdict"]
     from ..mail_rules import addr_of
     frm = addr_of(headers.get("from") or "")
     name = re.sub(r"\s*<[^>]*>", "", headers.get("from") or "").strip().strip('"') or frm
     subj = (headers.get("subject") or "(senza oggetto)")[:200]
-    status = {"drop": "dropped", "digest": "digest"}.get(verdict, "queued")
-    delay = cfg()["vip_delay_s"] if verdict == "vip" else int(p["batch_minutes"]) * 60
+    status = {"drop": "dropped", "digest": "digest"}.get(fv, "queued")
+    vip = c["stage0"] == "vip"
+    urgent = fv == "urgent" and not vip
+    soon = vip or urgent or bool(c.get("fast"))
+    delay = cfg()["vip_delay_s"] if soon else int(p["batch_minutes"]) * 60
     data = {"account": account, "id": msg_id, "from": frm, "from_name": name[:80], "subject": subj,
-            "snippet": " ".join((body or "").split())[:800], "vip": verdict == "vip",
+            "snippet": " ".join((body or "").split())[:800], "vip": vip, "urgent": urgent,
             "message_id": (headers.get("message-id") or "")[:300],
             "references": ((headers.get("references") or "") + " " + (headers.get("message-id") or "")).strip()[:600]}
     return store.ingest(uid, "mail", key, f"{name[:60]} — {subj}", "", status=status, rule=rule,
-                        severity=sev, data=data, due=now + delay, now=now, verdict=c["verdict"], stage=0,
+                        severity=sev, data=data, due=now + delay, now=now, verdict=fv, stage=0,
                         sender_class=c["sender_class"], why=c["why"])
+
+
+async def storm_alert(uid: str, p: Dict[str, Any], now: float) -> None:
+    """The ONE notification of an urgent burst (it does not call the model)."""
+    local = _local(now)
+    if rules.in_quiet(local, p["quiet_start"], p["quiet_end"]) and not p.get("urgent_mail_wakes"):
+        return
+    await notify.notify(uid, {"title": "Molte mail urgenti",
+                              "body": f"Più di {_storm_max()} mail sembrano urgenti nell'ultima ora: le ho "
+                                      "raccolte nel registro (Impostazioni → ERI proattivo) invece di "
+                                      "avvisarti una per una."},
+                        category="message", source="proactive:mail")
 
 
 async def triage_mail(uid: str, p: Dict[str, Any], batch: List[Dict[str, Any]], now: float) -> None:
@@ -484,7 +527,7 @@ async def triage_mail(uid: str, p: Dict[str, Any], batch: List[Dict[str, Any]], 
     for i, ev in enumerate(batch, 1):
         it = by_n.get(i) or {}
         summ = " ".join(str(it.get("summary") or "").split())[:300] or ev["data"].get("subject", "")
-        if it.get("important") or (ev["data"].get("vip") and not it):
+        if it.get("important") or ev["data"].get("urgent") or (ev["data"].get("vip") and not it):
             draft = str(it.get("draft") or "").strip()[:4000] if it.get("reply") else ""
             important.append((ev, {"summary": summ, "draft": draft}))
         else:
@@ -514,7 +557,8 @@ async def triage_mail(uid: str, p: Dict[str, Any], batch: List[Dict[str, Any]], 
 async def vip_without_llm(uid: str, batch: List[Dict[str, Any]], now: float) -> None:
     """Budget gone: a VIP mail still reaches the phone, without a summary."""
     lines = [f"• {e['data'].get('from_name')}: «{e['data'].get('subject')}»" for e in batch[:6]]
-    res = await notify.notify(uid, {"title": "Mail da un mittente importante", "body": "\n".join(lines)},
+    title = "Mail urgente" if any((e.get("data") or {}).get("urgent") for e in batch) else "Mail da un mittente importante"
+    res = await notify.notify(uid, {"title": title, "body": "\n".join(lines)},
                               category="message", source="proactive:mail")
     for e in batch:
         store.finish(e["id"], "done", "avvisato senza riassunto (budget esaurito)", notified=res.delivered, now=now)
@@ -742,34 +786,51 @@ async def stage2(uid: str, p: Dict[str, Any], now: float) -> Dict[str, int]:
         if not store.due(uid, now, src):
             continue
         waiting = store.queued(uid, src)
+        promo_on = bool(p.get("promotion"))
+        promo = src == "mail" and promo_on
+        if promo:                                # only what is due itself; urgent first, and a reserve for it
+            ids_due = {e["id"] for e in store.due(uid, now, src)}
+            waiting = [e for e in waiting if e["id"] in ids_due]
+        urgent_w = [e for e in waiting if promo and ((e.get("data") or {}).get("urgent")
+                                                     or (e.get("data") or {}).get("vip"))]
+        rest = [e for e in waiting if e not in urgent_w]
         if quiet:
-            for ev in waiting:
+            if promo and p.get("urgent_mail_wakes"):
+                rest_all = rest
+            else:
+                rest_all, urgent_w = rest + urgent_w, []
+            for ev in rest_all:
                 store.note(ev["id"], "rinviato: ore di quiete", q_end)
-            out["deferred"] += len(waiting)
-            continue
+            out["deferred"] += len(rest_all)
+            rest = []
+            if not urgent_w:
+                continue
         if busy:
-            out["deferred"] += len(waiting)
+            out["deferred"] += len(urgent_w) + len(rest)
             continue
-        while waiting:
-            if budget(uid, p, now)["left"] <= 0:
-                vips = [e for e in waiting if (e.get("data") or {}).get("vip")]
-                if vips:
-                    await vip_without_llm(uid, vips, now)
-                nxt = now + 3600
-                for ev in waiting:
-                    if not (ev.get("data") or {}).get("vip"):
-                        store.note(ev["id"], "rinviato: budget esaurito", nxt)
-                        out["deferred"] += 1
-                break
-            batch, waiting = waiting[:size], waiting[size:]
-            try:
-                await fn(uid, p, batch, now)
-            except Exception:  # noqa: BLE001 - the batch waits for the next window, not the next tick
-                log.exception("proactive: %s triage failed", src)
-                for ev in batch:
-                    store.note(ev["id"], "analisi non riuscita: si riprova", now + int(p["batch_minutes"]) * 60)
-                break
-            out[src] += len(batch)
+        for group, reserve in ((urgent_w, 0), (rest, URGENT_RESERVE if promo_on else 0)):
+            waiting = group
+            while waiting:
+                if budget(uid, p, now)["left"] - reserve <= 0:
+                    vips = [e for e in waiting if (e.get("data") or {}).get("vip") or (e.get("data") or {}).get("urgent")]
+                    if vips:
+                        await vip_without_llm(uid, vips, now)
+                    nxt = now + 3600
+                    for ev in waiting:
+                        d = ev.get("data") or {}
+                        if not (d.get("vip") or d.get("urgent")):
+                            store.note(ev["id"], "rinviato: budget esaurito", nxt)
+                            out["deferred"] += 1
+                    break
+                batch, waiting = waiting[:size], waiting[size:]
+                try:
+                    await fn(uid, p, batch, now)
+                except Exception:  # noqa: BLE001 - the batch waits for the next window, not the next tick
+                    log.exception("proactive: %s triage failed", src)
+                    for ev in batch:
+                        store.note(ev["id"], "analisi non riuscita: si riprova", now + int(p["batch_minutes"]) * 60)
+                    break
+                out[src] += len(batch)
     return out
 
 
