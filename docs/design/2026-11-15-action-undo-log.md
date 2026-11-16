@@ -359,3 +359,24 @@ Paperless tag undo before a tag-editing tool exists (when it does, give it a bef
 - **Coding agents with checkpoints/rewind** restore **file edits** made through their own edit tools but not side
   effects of shell commands: the same line drawn here between an exact inverse and everything else.
 - **Mail «Undo send»** is a delayed send, not a recall: why `mail_send` stays N.
+
+## 8. P0 status and what to measure (2026-11-16)
+
+P0 is implemented (SPEC §235, `brain-assist/assist/undo_log.py`), **default OFF**: set `UNDO_LOG=1` and restart brain-assist.
+What changed against §3 and §6 of this doc, on purpose: the table lives in `undo_log.REVERSIBILITY` (a central dict, like
+`idempotency.DEVICE`) instead of a field on each tool; the classes are named reversible / compensable / irreversible /
+unknown (E / A / N / unknown); nothing is captured or undone, so there is no before-image and no `pending` row; a row is
+the thin audit row only (tool, person, space, key hash, time, class, status, inverse name and id arguments, 30 days).
+`browser_open/download` are not logged (navigation), MCP tools are `unknown` rather than N. Known gaps: `card_actions`
+bypasses the dispatcher, phone actions are classified but not recorded.
+
+**Read it after a week:** `python -m assist.undo_log 7` in the container, or `GET /v1/app/undo-log/stats?days=7` as the owner.
+What P0 data answers: effectful calls per tool, the share of each class, the `unknown` count (each is a tool to
+classify: it should go to zero), `refused`/`failed` per tool (a high rate means the model calls the tool wrongly,
+not that undo is missing). What it does **not** answer: the **correction rate** (the «annulla/no/rimetti within 2
+minutes» counter of the original P0 is not built; it is what gates P2 in section 6). Bias: phone actions (SMS, calls)
+and `card_actions` writes are not recorded, so the irreversible share is a lower bound and the `task_*` reversible
+share is undercounted. How to decide: apply this doc's own rules, the class x consequence table of section 4 for
+do-then-undo versus preview, and the P2 gate of section 6. A *proposal*, not part of the doc's plan: if reversible +
+compensable are a minority of effectful calls, or the volume stays near the 1.4 calls/day of the 30-day sample, put
+the effort into preview-then-confirm rather than P1.

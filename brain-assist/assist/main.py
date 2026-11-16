@@ -121,6 +121,10 @@ async def _lifespan(_app):
     ticket_files_sweep.start_worker()     # SPEC §64: files of attachments no ticket references
     from . import trash as trash_purge
     trash_purge.start_worker()            # SPEC §74: the 30-day trash, emptied daily
+    from . import undo_log
+    if undo_log.enabled():
+        undo_log.purge()
+    undo_log.start_worker()               # SPEC §235: retention of the undo log (flag UNDO_LOG)
     from .tickets.sync import worker as ticket_sync
     ticket_sync.start_worker()            # SPEC §68: tracker sync, inbound (TICKETS_SYNC_ENABLED)
     from .tickets.sync import hooks as ticket_hooks
@@ -210,6 +214,7 @@ async def _lifespan(_app):
             await ticket_notifier.stop_worker()
             await ticket_files_sweep.stop_worker()
             await trash_purge.stop_worker()
+            await undo_log.stop_worker()
             await ticket_sync.stop_worker()
             await ticket_hooks.stop_listener()
             await calls.stop_worker()
@@ -251,6 +256,8 @@ app.include_router(onboarding_interview_router)   # the interview (SPEC §233)
 app.include_router(onboarding_export_router)      # data-export importers (SPEC §234)
 app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
 app.include_router(app_settings.router)  # app settings edited on the web, apps in parity (SPEC §182)
+from . import undo_log_routes  # noqa: E402
+app.include_router(undo_log_routes.router)  # owner/person counts of the undo log (SPEC §235)
 app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)
 app.include_router(skills_router)       # ERI Skills (SPEC §42)
 app.include_router(hub_router)          # agents and skills hub (SPEC §42.12)
@@ -265,7 +272,7 @@ app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> tras
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
 app.include_router(location.router)     # consenso alla condivisione della posizione
 app.include_router(approval_policy.router)  # SPEC §225: approval policy (owner-only settings, off by default)
-app.include_router(credential_router)   # SPEC §232: blind relay for the credential hand-off (flag, default off)
+app.include_router(credential_router)   # SPEC §233: blind relay for the credential hand-off (flag, default off)
 app.include_router(approvals.router)    # P9 ops: approvazioni dal telefono delle azioni sul server
 app.include_router(approvals.conversation_router)  # SPEC §47.2: pending approval cards of a chat
 app.include_router(browser_router)      # SPEC §157: live view of ERI's browser, saved logins

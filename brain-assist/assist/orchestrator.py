@@ -26,7 +26,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
-from . import agents, attachments, brain, egress, idempotency, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision, warmcache
+from . import agents, attachments, brain, egress, idempotency, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, undo_log, vision, warmcache
 from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
@@ -1586,6 +1586,7 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
             close_report(token)
             broker_mod.SPACE.reset(sp_token)
     raw_out = out
+    plain_refusal = ok and idempotency.refused(raw_out)       # SPEC §235: for the undo log only
     out = _tool_output(tool, name, out, ok)
     ms = round((time.perf_counter() - t0) * 1000)
     # Errore "morbido": lo strumento ha risposto al modello, ma la fonte ha
@@ -1604,6 +1605,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
         err = f"{err}/{rep['err']}"
     if plan.key:
         _settle_idempotency(plan.key, ctx, confirm_before, outcome, err, name)
+    if tool is not None and outcome and undo_log.enabled():
+        # SPEC §235 (undo log P0): one counts-only row per effectful call; a draft is not an effect
+        if not (ctx.confirm is not confirm_before and ctx.confirm is not None
+                and ctx.confirm.get("tool") in ("", None, name)):
+            undo_log.record(ctx, name, args, undo_log.status_for(outcome, plain_refusal and not rep.get("err")),
+                            tool, plan.key)
     entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name,
                          rep.get("source") or (tool.source if tool else "") or name,
                          args, rep.get("results"), ms, ok, err)

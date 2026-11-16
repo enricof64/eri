@@ -153,6 +153,13 @@ Then do the following:
   like `key`, the safe default. MCP/OpenAPI tools are `key` unless the server says
   `readOnlyHint` or `idempotentHint`. A new phone action needs a row in
   `idempotency.DEVICE`. Nothing of the call is stored beyond a key hash and a status.
+- **Declare how reversible it is (SPEC §235).** A new tool needs a row in
+  `undo_log.REVERSIBILITY` (CI fails otherwise): `reversible` (an exact inverse
+  exists), `compensable` (it would need a before-image), `irreversible`, or `NO_EFFECT`
+  if it only reads. A tool that writes is NOT `NO_EFFECT` even if its idempotency is
+  `natural`. Name the inverse and, if its arguments are ids you already receive, list
+  them in `ids=`: never a title, a body or a name. With `UNDO_LOG=1` the dispatcher
+  records a counts-only row per call; nothing is ever undone in phase 0.
 - **Errors.** Raise or return a short sentence. The orchestrator turns
   exceptions into text for the model, and the step timeline shows them. Do not
   log arguments that may hold secrets; `toollog` already filters by key name.
