@@ -854,6 +854,15 @@
           "unsynced": "non sincronizzato",
           "error": "errore"
         },
+        "health": {
+          "key_denied": "La chiave di ERI non può usare questo modello: non è abilitato (403)",
+          "not_registered": "non registrato in LiteLLM",
+          "refused": "rifiutato da LiteLLM all'ultimo tentativo (HTTP {status})",
+          "all_good": "pronto all'uso",
+          "repair": "Controlla l'accesso e ripara",
+          "repaired": "Accesso controllato: {state}",
+          "unreachable": "LiteLLM non raggiungibile, accesso non controllato"
+        },
         "enable": "Attiva",
         "disable": "Disattiva",
         "remove": "Rimuovi",
@@ -885,6 +894,7 @@
         "err": {
           "key_invalid": "Il fornitore ha rifiutato questa chiave API.",
           "litellm": "LiteLLM ha rifiutato il modello: riprova più tardi.",
+          "litellm_admin": "LiteLLM ha rifiutato la chiave di amministrazione di ERI: il modello non è stato registrato. Chiedi a chi gestisce il server di controllare LITELLM_ADMIN_KEY.",
           "cost_required": "Inserisci il prezzo per milione di token in ingresso e in uscita.",
           "web_only": "Chiavi e modelli si modificano solo dall'accesso alla dashboard.",
           "forbidden": "I modelli cloud con chiave propria non sono abilitati su questa installazione.",

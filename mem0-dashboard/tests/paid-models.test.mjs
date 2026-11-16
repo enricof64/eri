@@ -134,3 +134,17 @@ test('person names fall back to the id; sharing errors have translations', () =>
   assert.equal(P.personName([], 'cleo'), 'cleo');
   assert.equal(P.errorKey('models.share_admin_only'), 'tab.sistema.paid.share.err.admin_only');
 });
+
+test('health line: denied key, unregistered, refused at the last try, ready, nothing known', () => {
+  assert.equal(P.healthLine({ id: 'a', enabled: true, registered: true, key_allowed: false }).key, 'tab.sistema.paid.health.key_denied');
+  assert.equal(P.healthLine({ id: 'a', enabled: true, registered: false, key_allowed: false }).key, 'tab.sistema.paid.health.not_registered');
+  const r = P.healthLine({ id: 'a', enabled: true, registered: true, key_allowed: true, last_call_error: { status: 403 } });
+  assert.deepEqual([r.key, r.vars.status], ['tab.sistema.paid.health.refused', 403]);
+  assert.equal(P.healthLine({ id: 'a', enabled: true, registered: true, key_allowed: true }).tone, 'ok');
+  assert.equal(P.healthLine({ id: 'a', enabled: true, registered: true, key_allowed: null }).tone, 'idle');
+  assert.equal(P.healthLine({ id: 'a', enabled: true, registered: null, key_allowed: null }).tone, 'idle');
+  assert.equal(P.healthLine({ id: 'a', enabled: false, registered: true, key_allowed: false }), null);
+  assert.equal(P.healthLine(undefined), null);
+  assert.deepEqual(Object.keys(P.healthById({ models: [{ id: 'x' }, { id: 'y' }] })), ['x', 'y']);
+  assert.equal(P.errorKey('models.litellm_admin'), 'tab.sistema.paid.err.litellm_admin');
+});

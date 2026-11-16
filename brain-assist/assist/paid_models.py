@@ -48,6 +48,7 @@ keeps the key in two encrypted stores and out of every request.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -55,6 +56,7 @@ import re
 import sqlite3
 import time
 import uuid
+import weakref
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Query
@@ -66,6 +68,8 @@ from .config import settings
 from .errors import ApiError
 
 log = logging.getLogger("brain-assist.paid_models")
+# LiteLLM access group every paid deployment joins and the chat key is granted (see «the chat key's access»)
+ACCESS_GROUP = re.sub(r"[^A-Za-z0-9_.-]", "", os.getenv("PAID_ACCESS_GROUP", "eri-paid")) or "eri-paid"
 
 KINDS: Dict[str, Dict[str, str]] = {
     "anthropic": {"label": "Anthropic", "env": "PAID_ANTHROPIC_API", "base": "https://api.anthropic.com",
@@ -458,12 +462,17 @@ async def litellm_add(m: Dict[str, Any], p: Dict[str, Any]) -> str:
                                "max_budget": float(p["monthly_budget"]), "budget_duration": "30d",
                                "input_cost_per_token": float(cost["input_per_mtok"]) / 1e6,
                                "output_cost_per_token": float(cost["output_per_mtok"]) / 1e6},
-            "model_info": {"id": lid, "eri_paid": True, "eri_provider": p["id"]}}
+            # the access group is what lets brain-assist's own key use the model without listing each id
+            "model_info": {"id": lid, "eri_paid": True, "eri_provider": p["id"],
+                           "access_groups": [ACCESS_GROUP]}}
     try:
         r = await http.client().post(f"{url}/model/new", json=body, timeout=20,
                                      headers={"Authorization": f"Bearer {admin}"})
     except Exception as e:  # noqa: BLE001
         raise ApiError(502, "models.litellm", f"LiteLLM unreachable ({type(e).__name__})")
+    if r.status_code in (401, 403):
+        raise ApiError(502, "models.litellm_admin",
+                       "LiteLLM rejected the admin key (LITELLM_ADMIN_KEY): the model was not registered")
     if r.status_code >= 300:
         try:
             msg = str((r.json().get("error") or {}).get("message") or r.json().get("detail") or "")
@@ -484,6 +493,246 @@ async def litellm_delete(lid: Optional[str]) -> bool:
         return r.status_code < 300
     except Exception:  # noqa: BLE001
         return False
+
+
+# ── the chat key's access (a 403 «not available for this API key», 2026-11-16) ─
+#
+# brain-assist calls LiteLLM with ONE virtual key (`LITELLM_KEY`). LiteLLM answers 403 to a model that is
+# not in that key's `models`, and `/model/new` does not touch the key: every paid model added from the
+# dashboard was registered and unusable. Fix with the least privilege that survives restarts and needs no
+# per-model edit: each deployment carries `model_info.access_groups = [ACCESS_GROUP]` (stored in LiteLLM's
+# database), and the key is granted the GROUP once. Nothing here ever replaces the key's list: it only
+# appends the group, never writes an empty list (empty = every model in LiteLLM), never drops an entry.
+# The per-person gate stays ours: `model_registry.may_use` + `ensure_budget` on every path.
+
+_ACCESS_DOC = ("LiteLLM model access groups: model_info.access_groups on /model/new, the group name in a "
+               "key's `models` (docs.litellm.ai/docs/proxy/model_access_groups)")
+_locks: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_state: Dict[str, Any] = {"task": None, "last": 0.0, "result": None}
+_call_errors: Dict[str, Dict[str, Any]] = {}
+
+
+def _lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    if loop not in _locks:
+        _locks[loop] = asyncio.Lock()
+    return _locks[loop]
+
+
+def note_call_error(model: Optional[str], status: int) -> None:
+    """A chat call of `model` was refused by LiteLLM (HTTP `status`): kept in memory for the health view."""
+    if not model:
+        return
+    if len(_call_errors) > 200:
+        _call_errors.pop(next(iter(_call_errors)))
+    _call_errors[model] = {"status": int(status), "ts": time.time()}
+
+
+async def _admin_call(method: str, path: str, **kw: Any):
+    url, admin = litellm_admin()
+    if not admin:
+        raise ApiError(503, "models.litellm", "LITELLM_ADMIN_KEY not configured")
+    try:
+        r = await http.client().request(method, f"{url}{path}", timeout=20,
+                                        headers={"Authorization": f"Bearer {admin}"}, **kw)
+    except Exception as e:  # noqa: BLE001
+        raise ApiError(502, "models.litellm", f"LiteLLM unreachable ({type(e).__name__})")
+    if r.status_code in (401, 403):
+        raise ApiError(502, "models.litellm_admin", "LiteLLM rejected the admin key (LITELLM_ADMIN_KEY)")
+    return r
+
+
+def _group_of(group: Any) -> List[str]:
+    return [str(x) for x in group] if isinstance(group, list) else []
+
+
+async def ensure_key_group() -> str:
+    """The chat key may use the paid access group. `ok` (it already sees the paid models, or has the group),
+    `granted` (added now) or `all_models` (the key has no list: it reaches everything, left alone).
+    Serialized: read-merge-write. The key is read with ITSELF (`/key/info` without `key` answers for the
+    caller): the secret never travels in a URL."""
+    chat_key = settings().litellm_key
+    if not chat_key:
+        raise ApiError(503, "models.litellm", "LITELLM_KEY not configured")
+    async with _lock():
+        wanted = {m["id"] for m in _q("SELECT id FROM paid_models WHERE enabled=1")}
+        sees = await _chat_key_sees()
+        if wanted and sees is not None and wanted <= sees:
+            return "ok"                              # already usable (master key, no list, a team key…)
+        try:
+            r = await http.client().get(f"{litellm_admin()[0]}/key/info", timeout=20,
+                                        headers={"Authorization": f"Bearer {chat_key}"})
+        except Exception as e:  # noqa: BLE001
+            raise ApiError(502, "models.litellm", f"LiteLLM unreachable ({type(e).__name__})")
+        if r.status_code >= 300:
+            raise ApiError(502, "models.litellm", f"LiteLLM refused the key lookup (HTTP {r.status_code})")
+        try:
+            info = r.json().get("info") or {}
+        except ValueError:
+            info = {}
+        have = _group_of(info.get("models"))
+        if ACCESS_GROUP in have:
+            return "ok"
+        if not have:
+            return "all_models"                 # [] on a LiteLLM key means «every model»: never write it
+        u = await _admin_call("POST", "/key/update", json={"key": chat_key, "models": have + [ACCESS_GROUP]})
+        if u.status_code >= 300:
+            raise ApiError(502, "models.litellm", f"LiteLLM refused the key update (HTTP {u.status_code})")
+        return "granted"
+
+
+async def _deployments() -> List[Dict[str, Any]]:
+    r = await _admin_call("GET", "/model/info")
+    if r.status_code >= 300:
+        raise ApiError(502, "models.litellm", f"LiteLLM refused the model list (HTTP {r.status_code})")
+    try:
+        return [x for x in (r.json().get("data") or []) if isinstance(x, dict)]
+    except ValueError:
+        return []
+
+
+_regrouped: set = set()          # deployments re-registered by this process: at most once each
+
+
+async def ensure_deployments_grouped() -> Dict[str, int]:
+    """Deployments registered before the group existed get it. First a PATCH of their model_info (exactly
+    what `litellm_add` sets, so a replacing PATCH loses nothing); if LiteLLM refuses it, a re-registration
+    from our store, NEW FIRST then the old one deleted (a failure loses nothing) and at most once per
+    deployment per process: a new deployment id may reset LiteLLM's per-deployment budget window, and a
+    LiteLLM that does not keep `access_groups` must not make us recreate every deployment every hour.
+    Counts only."""
+    out = {"checked": 0, "fixed": 0, "failed": 0, "not_kept": 0}
+    for d in await _deployments():
+        info = d.get("model_info") or {}
+        if not info.get("eri_paid"):
+            continue
+        out["checked"] += 1
+        groups = _group_of(info.get("access_groups"))
+        if ACCESS_GROUP in groups:
+            continue
+        lid = str(info.get("id") or "")
+        body = {"model_info": {"id": lid, "eri_paid": True, "eri_provider": info.get("eri_provider"),
+                               "access_groups": groups + [ACCESS_GROUP]}}
+        r = await _admin_call("PATCH", f"/model/{lid}/update", json=body)
+        if r.status_code < 300:
+            out["fixed"] += 1
+            continue
+        row = next((x for x in _q("SELECT * FROM paid_models WHERE litellm_id=?", (lid,))), None)
+        prov = provider(row["provider_id"]) if row else None
+        if not row or not prov or lid in _regrouped:
+            out["failed"] += 1
+            continue
+        _regrouped.add(lid)
+        try:
+            new = await litellm_add({**row, "litellm_id": None}, prov)
+        except ApiError as e:
+            _q("UPDATE paid_models SET synced=0, last_error=? WHERE id=?", (f"re-register: {e.message}"[:200], row["id"]))
+            out["failed"] += 1
+            continue
+        _q("UPDATE paid_models SET litellm_id=?, synced=1, last_error=NULL WHERE id=?", (new, row["id"]))
+        _regrouped.add(new)
+        await litellm_delete(lid)
+        kept = next((x for x in await _deployments() if (x.get("model_info") or {}).get("id") == new), None)
+        if kept and ACCESS_GROUP in _group_of((kept.get("model_info") or {}).get("access_groups")):
+            out["fixed"] += 1
+        else:
+            out["not_kept"] += 1                 # this LiteLLM drops access_groups: do not loop on it
+    return out
+
+
+async def reconcile() -> Dict[str, Any]:
+    """Make the registry's paid models usable by the chat key (idempotent; logs counts, never keys). The two
+    steps are independent: the key grant is the one that unblocks people. Failures stay in `_state` and the
+    health view; a model row gets an error only where its own grant was refused (`_register_model`)."""
+    res: Dict[str, Any] = {"ok": True, "key": None, "deployments": None, "error": None}
+    for name, step in (("key", ensure_key_group), ("deployments", ensure_deployments_grouped)):
+        try:
+            res[name] = await step()
+        except ApiError as e:
+            res["ok"], res["error"] = False, e.message
+        except sqlite3.Error:
+            res["ok"], res["error"] = False, "store unreadable"
+            log.exception("paid models store unreadable during reconcile")
+    dep = res["deployments"] or {}
+    if dep.get("failed") or dep.get("not_kept"):
+        res["ok"] = False
+        res["error"] = res["error"] or "LiteLLM did not keep access_groups on some deployments"
+    if res["ok"]:
+        try:
+            _q("UPDATE paid_models SET last_error=NULL WHERE last_error LIKE 'key access:%'")
+        except sqlite3.Error:
+            pass
+    _state["last"], _state["result"] = time.time(), res
+    log.info("paid models access: key=%s deployments=%s%s", res["key"], res["deployments"],
+             f" error={res['error']}" if res["error"] else "")
+    return res
+
+
+def kick() -> None:
+    """Reconcile in the background, at most once a minute (the models page load)."""
+    if not litellm_admin()[1] or time.time() - float(_state["last"]) < 60:
+        return
+    _state["last"] = time.time()
+    try:
+        _state["kick"] = asyncio.get_running_loop().create_task(reconcile())     # kept: not collected mid-run
+    except RuntimeError:
+        pass
+
+
+async def _loop() -> None:
+    await asyncio.sleep(20)                       # LiteLLM may still be starting
+    while True:
+        try:
+            if litellm_admin()[1] and os.path.exists(store_path()):
+                await reconcile()
+        except Exception:  # noqa: BLE001
+            log.exception("paid models reconcile failed")
+        await asyncio.sleep(3600)
+
+
+def start() -> None:
+    if _state.get("task") is None:
+        _state["task"] = asyncio.get_event_loop().create_task(_loop())
+
+
+async def _chat_key_sees() -> Optional[set]:
+    """The model ids LiteLLM lists for the CHAT key (the admin key sees all: it cannot tell a 403)."""
+    url, _admin = litellm_admin()
+    key = settings().litellm_key
+    try:
+        r = await http.client().get(f"{url}/v1/models", headers={"Authorization": f"Bearer {key}"} if key else {},
+                                    timeout=15)
+        if r.status_code != 200:
+            return None
+        return {str(m.get("id")) for m in (r.json().get("data") or [])}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def health(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Per paid model: registered in LiteLLM / the chat key may use it / last error. No keys, no URLs."""
+    out: Dict[str, Any] = {"group": ACCESS_GROUP, "admin": bool(litellm_admin()[1]), "litellm": None,
+                           "last_reconcile": _state["result"] and {k: v for k, v in _state["result"].items()
+                                                                   if k != "deployments"} or None,
+                           "models": []}
+    registered: Optional[set] = None
+    problem = None
+    if out["admin"]:
+        try:
+            registered = {str(d.get("model_name")) for d in await _deployments()}
+        except ApiError as e:
+            problem = e.message
+    sees = await _chat_key_sees()
+    out["litellm"] = {"reachable": sees is not None or registered is not None, "problem": problem}
+    for m in rows:
+        ce = _call_errors.get(m["id"])
+        out["models"].append({
+            "id": m["id"], "label": m.get("label") or m["upstream"], "enabled": bool(m["enabled"]),
+            "registered": None if registered is None else m["id"] in registered,
+            "key_allowed": None if sees is None else m["id"] in sees,
+            "last_error": m.get("last_error"),
+            "last_call_error": ce and {"status": ce["status"], "ts": ce["ts"]}})
+    return out
 
 
 # ── spend ───────────────────────────────────────────────────────────────────
@@ -661,6 +910,8 @@ async def list_paid(p: Principal = Depends(require_principal)):
                 "can_manage": False, "can_share": False, "people": [], "litellm": litellm_status()}
     sp = p.space
     can_share = await _can_share(p)
+    if _can_manage(p):
+        kick()                                          # heals a key that lost the group (reset, restore)
     # owner = the scope: the person in Personal, the work scope in a space
     return {"providers": [public_provider(x) for x in providers(p.user_id)],
             "models": [public_model(x) for x in models(p.user_id)],
@@ -895,6 +1146,11 @@ async def _register_model(prov: Dict[str, Any], owner: str, mid: str, upstream: 
        (mid, prov["id"], owner, upstream, label, json.dumps(uses),
         json.dumps(code_roles if "code" in uses else []), json.dumps(cost), context_window,
         max_tokens, lid, note, time.time()))
+    try:
+        await ensure_key_group()                       # the chat key must be able to use what was just added
+    except ApiError as e:
+        log.warning("paid model %s registered but the chat key could not be granted its group: %s", mid, e.message)
+        _q("UPDATE paid_models SET last_error=? WHERE id=?", (f"key access: {e.message}"[:200], mid))
     return model(mid) or {}
 
 
@@ -970,6 +1226,19 @@ async def delete_model(mid: str, p: Principal = Depends(require_principal)):
     await litellm_delete(m.get("litellm_id"))
     _q("DELETE FROM paid_models WHERE id=?", (mid,))
     return {"deleted": True}
+
+
+@router.get("/health")
+async def paid_health(p: Principal = Depends(require_principal)):
+    """Owner/manager: per model of the scope, registered in LiteLLM / allowed for the chat key / last error."""
+    _web_only(p)
+    return await health(models(p.user_id))
+
+
+@router.post("/reconcile")
+async def paid_reconcile(p: Principal = Depends(require_principal)):
+    _web_only(p)
+    return {k: v for k, v in (await reconcile()).items()}
 
 
 @router.get("/usage")

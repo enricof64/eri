@@ -15,14 +15,14 @@ import { escHtml, toast } from '../ui.js';
 import { t, lang as uiLang } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { costPerMtok } from '../chat/models.js';
-import { KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
+import { healthLine, healthById, KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
   modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx,
   shareMode, sharingBody, personLine, personName } from './paid-models-model.js';
 import { spaces as spaceList, spacesEnabled } from '../space-state.js';
 
 // per-provider «add a model» form state, kept across re-renders; `scope` =
 // '' (Personal) or the id of a work space whose keys are shown
-const ui = { adding: {}, picking: {}, sharing: {}, scope: '', people: [] };
+const ui = { adding: {}, picking: {}, sharing: {}, scope: '', people: [], health: {} };
 
 /** brain-assist in the chosen scope: Personal never sends a space. */
 const call = (path, opts = {}) => assist(path, ui.scope ? { ...opts, spaceId: ui.scope } : { ...opts, space: false });
@@ -66,6 +66,7 @@ export async function renderPaidModels(el) {
       ${data.space ? `<div class="settings-note">${escHtml(t('tab.sistema.paid.space_note', { name: data.space.name || '' }))}</div>` : ''}
       ${lt.problem ? `<div class="settings-note">${escHtml(t('tab.sistema.paid.litellm_problem', { problem: lt.problem }))}</div>` : ''}
       ${manage ? '' : `<div class="settings-note">${escHtml(t('tab.sistema.paid.read_only'))}</div>`}
+      ${manage ? `<div class="settings-note"><button class="btn btn-sm" data-paid="repair" data-paid-repair hidden>${escHtml(t('tab.sistema.paid.health.repair'))}</button></div>` : ''}
       <div data-paid-groups></div>
       <div data-paid-add></div>
       <div data-paid-shared></div>
@@ -76,6 +77,7 @@ export async function renderPaidModels(el) {
     : `<div class="settings-note">${escHtml(t('tab.sistema.paid.none'))}</div>`;
   el.querySelector('[data-paid-add]').innerHTML = manage ? addProviderHtml(kinds) : '';
   el.querySelector('[data-paid-shared]').innerHTML = sharedWithMeHtml(data.shared_with_me || []);
+  if (manage && groups.some(g => g.models.length)) paintHealth(el);
 
   Object.keys(ui.picking).forEach(pid => paintPicker(el, pid));
   el.onclick = e => onAction(el, e);
@@ -87,6 +89,24 @@ export async function renderPaidModels(el) {
     if (onPickChange(el, e)) return;
     onCatalogPick(el, e);
   };
+}
+
+/** «Is each model usable by ERI?»: registered in LiteLLM, allowed for ERI's key, last refusal. */
+async function paintHealth(el) {
+  let h;
+  try { h = healthById(await call('/v1/models/paid/health')); } catch (_) { return; }
+  ui.health = h;
+  el.querySelectorAll('[data-paid-model]').forEach(row => {
+    const line = healthLine(h[row.dataset.paidModel]);
+    const slot = row.querySelector('[data-paid-health]');
+    if (!slot) return;
+    slot.className = `set-chip set-chip--${line ? line.tone : 'idle'}`;
+    slot.textContent = line ? t(line.key, line.vars) : '';
+    slot.hidden = !line;
+  });
+  const bad = Object.values(h).some(m => { const l = healthLine(m); return l && l.tone === 'bad'; });
+  const fix = el.querySelector('[data-paid-repair]');
+  if (fix) fix.hidden = !bad;
 }
 
 function groupHtml(g, manage) {
@@ -122,11 +142,12 @@ function modelHtml(m, manage) {
   const st = modelState(m);
   const c = costPerMtok(m.cost, lang());
   const uses = (m.uses || []).map(u => t(`tab.sistema.paid.use.${u}`, undefined, u)).join(', ');
-  return `<div class="set-form-row paid-model">
+  return `<div class="set-form-row paid-model" data-paid-model="${escHtml(m.id)}">
       <span><b>${escHtml(m.label || m.upstream || m.id)}</b> · <code class="settings-mono">${escHtml(m.id)}</code>
         ${uses ? `· ${escHtml(uses)}` : ''}
         ${c ? `· ${escHtml(t('tab.sistema.paid.cost_mtok', c))}` : ''}</span>
       <span class="set-chip set-chip--${escHtml(st.tone)}">${escHtml(t(st.key))}</span>
+      <span data-paid-health hidden></span>
       ${manage ? `<button class="btn btn-sm" data-paid="toggle-model" data-id="${escHtml(m.id)}" data-enabled="${m.enabled === false ? '0' : '1'}">${escHtml(
         t(m.enabled === false ? 'tab.sistema.paid.enable' : 'tab.sistema.paid.disable'))}</button>
         <button class="btn btn-sm" data-paid="remove-model" data-id="${escHtml(m.id)}"
@@ -396,6 +417,10 @@ async function onAction(el, e) {
       if (out.skipped && out.skipped.length) {
         toast(t('tab.sistema.paid.pick.skipped', { n: out.skipped.length, list: out.skipped.map(s => s.upstream).slice(0, 4).join(', ') }));
       }
+    }
+    else if (act === 'repair') {
+      const r = await call('/v1/models/paid/reconcile', { method: 'POST' });
+      toast(t('tab.sistema.paid.health.repaired', { state: r.ok ? 'OK' : (r.error || '?') }));
     }
     else if (act === 'save-share') {
       const box = el.querySelector(`[data-paid-share="${CSS.escape(id)}"]`);

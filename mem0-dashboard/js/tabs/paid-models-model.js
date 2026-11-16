@@ -17,6 +17,7 @@ const finite = v => v !== null && Number.isFinite(v);
 export const ERROR_KEYS = {
   'models.key_invalid': 'tab.sistema.paid.err.key_invalid',
   'models.litellm': 'tab.sistema.paid.err.litellm',
+  'models.litellm_admin': 'tab.sistema.paid.err.litellm_admin',
   'models.cost_required': 'tab.sistema.paid.err.cost_required',
   'models.web_only': 'tab.sistema.paid.err.web_only',
   'models.forbidden': 'tab.sistema.paid.err.forbidden',
@@ -74,6 +75,28 @@ export function modelState(m) {
   if (m && m.enabled === false) return { key: 'tab.sistema.paid.state.disabled', tone: 'idle' };
   if (m && m.synced === false) return { key: 'tab.sistema.paid.state.unsynced', tone: 'warn' };
   return { key: 'tab.sistema.paid.state.ok', tone: 'ok' };
+}
+
+/**
+ * One model's row of `GET /v1/models/paid/health` as `{key, tone, vars}` (a short, translatable
+ * line), or null when nothing is known (LiteLLM unreachable, or the model is disabled).
+ */
+export function healthLine(h) {
+  if (!h || h.enabled === false) return null;
+  if (h.registered === null && h.key_allowed === null) return { key: 'tab.sistema.paid.health.unreachable', tone: 'idle', vars: {} };
+  if (h.registered === false) return { key: 'tab.sistema.paid.health.not_registered', tone: 'bad', vars: {} };
+  if (h.key_allowed === false) return { key: 'tab.sistema.paid.health.key_denied', tone: 'bad', vars: {} };
+  if (h.key_allowed === null || h.key_allowed === undefined) return { key: 'tab.sistema.paid.health.unreachable', tone: 'idle', vars: {} };
+  const c = h.last_call_error;
+  if (c && c.status) return { key: 'tab.sistema.paid.health.refused', tone: 'warn', vars: { status: c.status } };
+  return { key: 'tab.sistema.paid.health.all_good', tone: 'ok', vars: {} };
+}
+
+/** Index a health payload by model id. */
+export function healthById(data) {
+  const out = {};
+  for (const m of (data && data.models) || []) out[m.id] = m;
+  return out;
 }
 
 /**

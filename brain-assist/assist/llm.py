@@ -116,6 +116,32 @@ def _with_system_line(messages: List[dict], line: str) -> List[dict]:
     return msgs
 
 
+# LiteLLM's wording when the key may not use a model, or the model is unknown (SPEC §73)
+_UNAVAILABLE = re.compile(r"not available for this API key|invalid model name|model_not_found|"
+                          r"key not allowed to access model|not allowed to access model|"
+                          r"model.{0,40}does not exist", re.I)
+_elog = logging.getLogger("assist.llm")
+
+
+def _http_error(status: int, body: str, model: Optional[str]) -> ApiError:
+    """The error of a refused LLM call. The provider's own text (JSON, request echoes) is logged here
+    and NEVER sent to a person; a context overflow keeps its body (the budget calibrates from it)."""
+    from . import user_texts
+    code = _error_code(body)
+    if code == "llm.context":
+        return ApiError(502, code, f"LiteLLM HTTP {status}: {body[:200]}")
+    if status in (401, 403, 404) or (status == 400 and _UNAVAILABLE.search(body)):
+        _elog.warning("LiteLLM refused model %r: HTTP %s %s", model, status, body[:200].replace("\n", " "))
+        try:
+            from . import paid_models
+            paid_models.note_call_error(model, status)
+        except Exception:  # noqa: BLE001 - diagnostics never break a turn
+            pass
+        return ApiError(502, "llm.model_unavailable", user_texts.t("model_unavailable"))
+    _elog.warning("LiteLLM HTTP %s for %r: %s", status, model, body[:200].replace("\n", " "))
+    return ApiError(502, "llm.error", user_texts.t("model_error", status=status))
+
+
 def _error_code(body: str) -> str:
     """`llm.context` when the server says the request does not fit (SPEC §142), else `llm.error`."""
     from .context import is_context_exceeded
@@ -151,7 +177,7 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
         ms = round((time.perf_counter() - t0) * 1000)
         if r.status_code >= 400:
             body = _scrub(r.text)
-            raise ApiError(502, _error_code(body), f"LiteLLM HTTP {r.status_code}: {body[:200]}")
+            raise _http_error(r.status_code, body, model)
         d = r.json()
         choice = (d.get("choices") or [{}])[0] or {}
         msg = choice.get("message") or {}
@@ -201,7 +227,7 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                     timeout=max(s.llm_timeout_s, 120)) as r:
                 if r.status_code >= 400:
                     body = _scrub((await r.aread()).decode(errors="replace"))
-                    raise ApiError(502, _error_code(body), f"LiteLLM HTTP {r.status_code}: {body[:200]}")
+                    raise _http_error(r.status_code, body, model)
                 async for line in r.aiter_lines():
                     if not line.startswith("data:"):
                         continue
@@ -218,7 +244,8 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                         # an empty answer that looks like a model that said nothing
                         err = ev["error"]
                         text = _scrub(str(err.get("message") if isinstance(err, dict) else err))
-                        raise ApiError(502, _error_code(text), f"LiteLLM stream error: {text[:200]}")
+                        code = str(err.get("code") or "") if isinstance(err, dict) else ""
+                        raise _http_error(int(code) if code.isdigit() else 502, text, model)
                     if ev.get("usage"):
                         usage = ev["usage"]
                     for ch in ev.get("choices") or []:

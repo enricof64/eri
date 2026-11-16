@@ -10,6 +10,20 @@ from __future__ import annotations
 import os
 
 TEXTS = {
+    # SPEC §73/§200: the model exists in the registry but LiteLLM refuses it (403/404). Never the provider's JSON.
+    "model_unavailable": {
+        "it": "Questo modello non è abilitato per ERI in questo momento. Riprova o scegline un altro; se "
+              "resta così, chi gestisce ERI può controllare Impostazioni → Modelli.",
+        "en": "This model is not enabled for ERI right now. Try again or pick another one; if it stays "
+              "like this, whoever manages ERI can check Settings → Models.",
+        "fr": "Ce modèle n'est pas activé pour ERI pour le moment. Réessayez ou choisissez-en un autre ; "
+              "si cela persiste, la personne qui gère ERI peut vérifier Réglages → Modèles.",
+    },
+    "model_error": {
+        "it": "Il modello non ha potuto rispondere (errore {status}). Riprova tra poco.",
+        "en": "The model could not answer (error {status}). Try again in a moment.",
+        "fr": "Le modèle n'a pas pu répondre (erreur {status}). Réessayez dans un instant.",
+    },
     # SPEC §23 + §81: the loop guard stopped a tool. Before: «… riformula la
     # richiesta», which told the person nothing about what had gone wrong.
     "loop_head": {

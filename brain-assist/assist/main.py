@@ -173,6 +173,7 @@ async def _lifespan(_app):
     await schedules.start()
     from . import alias_check
     alias_check.start()                   # logs every model alias LiteLLM no longer serves
+    paid_models.start()                   # the chat key may use every paid model (access group), hourly
     from .agents import studio as agent_studio
     agent_studio.startup_reconcile()      # B1/B2: links of the agents/servers made before the Studio
     from . import work_folders

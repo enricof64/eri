@@ -844,6 +844,15 @@
           "unsynced": "not synced",
           "error": "error"
         },
+        "health": {
+          "key_denied": "ERI's key cannot use this model: it is not enabled (403)",
+          "not_registered": "not registered in LiteLLM",
+          "refused": "refused by LiteLLM at the last try (HTTP {status})",
+          "all_good": "ready to use",
+          "repair": "Check access and repair",
+          "repaired": "Access checked: {state}",
+          "unreachable": "LiteLLM cannot be reached, access not checked"
+        },
         "enable": "Enable",
         "disable": "Disable",
         "remove": "Remove",
@@ -875,6 +884,7 @@
         "err": {
           "key_invalid": "The provider refused this API key.",
           "litellm": "LiteLLM refused the model: try again later.",
+          "litellm_admin": "LiteLLM rejected ERI's admin key: the model was not registered. Ask whoever manages the server to check LITELLM_ADMIN_KEY.",
           "cost_required": "Enter the input and output price per million tokens.",
           "web_only": "Keys and models can be changed only from the dashboard login.",
           "forbidden": "Cloud models with your own key are not enabled on this installation.",
