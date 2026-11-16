@@ -66,6 +66,46 @@ def _local_thinking(model: Optional[str], template_kwargs: Optional[Dict[str, An
 SAMPLING: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_sampling", default=None)
 
 
+# Room for the thought of an API model (SPEC §286): thinking tokens are OUTPUT tokens and count against
+# `max_tokens` (Anthropic also needs max_tokens above its thinking budget). Capped by the model's own limit.
+_THINK_FLOOR = {"low": 4096, "medium": 8192, "high": 16384}
+
+
+def think_room(model: Optional[str], effort: Any) -> int:
+    """`max_tokens` an API model needs for `effort` (0 = none): used by the request AND the context reserve."""
+    if effort not in _THINK_FLOOR:
+        return 0
+    try:
+        from . import model_registry
+        cap = int(model_registry.load().models[model].max_tokens or 16384)
+    except Exception:  # noqa: BLE001
+        cap = 16384
+    return min(_THINK_FLOOR[effort], cap)
+
+
+def _cloud_reasoning(model: Optional[str], template_kwargs: Optional[Dict[str, Any]], max_tokens: int,
+                     p: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """An API model (SPEC §286): the level the person chose goes as the top-level `reasoning_effort` (LiteLLM
+    maps it per provider), never inside `chat_template_kwargs`. Temperature/top_p are dropped only when thinking
+    is on (Anthropic wants 1 with thinking; o-series/gpt-5 accept the default only) or the model always thinks:
+    a plain turn keeps the request it always had. Returns the kwargs left for the generic path."""
+    try:
+        from . import model_registry
+        th = model_registry.thinking_of(model)
+    except Exception:  # noqa: BLE001 - an unreadable registry: no reasoning, the plain request
+        th = {}
+    kw = dict(template_kwargs or {})
+    effort = kw.pop("reasoning_effort", None)
+    kw.pop("enable_thinking", None)
+    if th and effort in _THINK_FLOOR:
+        p["reasoning_effort"] = effort
+        p["max_tokens"] = max(max_tokens, think_room(model, effort))
+    if th and ("reasoning_effort" in p or th.get("always_on")):
+        p.pop("temperature", None)
+        p.pop("top_p", None)
+    return {k: v for k, v in kw.items() if k == thinking_presets.SYSTEM_KEY} or None
+
+
 def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=None,
              response_format=None, temperature=None) -> Dict[str, Any]:
     p: Dict[str, Any] = {"model": model, "messages": messages,
@@ -81,11 +121,14 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
         if tools:
             # a step that may call a tool: its JSON repeats quotes, keys and ids on purpose
             p["presence_penalty"] = 0.0
+    cloud = _is_cloud(model)
     if temperature is not None:
         # a structured call that must be reproducible (SPEC §223: the visual pointer), not the chat's sampling
         p["temperature"] = float(temperature)
         for k in ("top_p", "presence_penalty", "top_k", "repetition_penalty"):
             p.pop(k, None)
+    if cloud:
+        template_kwargs = _cloud_reasoning(model, template_kwargs, max_tokens, p)
     if tools:
         p["tools"] = tools
         p["tool_choice"] = "auto"
@@ -198,6 +241,24 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
             _release(priority)
 
 
+def _merge_blocks(acc: List[Dict[str, Any]], chunk: Any) -> None:
+    """Streamed `thinking_blocks` deltas into whole blocks: a thinking block's text arrives in pieces and its
+    signature (needed to send it back) at the end; a redacted block arrives whole."""
+    for b in chunk if isinstance(chunk, list) else []:
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "thinking":
+            cur = acc[-1] if acc and acc[-1].get("type") == "thinking" and not acc[-1].get("signature") else None
+            if cur is None:
+                cur = {"type": "thinking", "thinking": "", "signature": ""}
+                acc.append(cur)
+            cur["thinking"] += str(b.get("thinking") or "")
+            if b.get("signature"):
+                cur["signature"] = str(b["signature"])
+        else:
+            acc.append(dict(b))
+
+
 async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: str,
                       max_tokens: Optional[int] = None,
                       template_kwargs: Optional[Dict[str, Any]] = None) -> AsyncIterator[Dict[str, Any]]:
@@ -219,6 +280,9 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
         # a tool call written as text never streams to the person (toolcall_text)
         markup = toolcall_text.MarkupFilter()
         raw: List[str] = []
+        cloud = _is_cloud(model)
+        blocks: List[Dict[str, Any]] = []          # Anthropic's signed thinking, to echo with a tool call
+        thought: List[str] = []                    # DeepSeek's reasoning_content, same
         try:
             async with http.client().stream(
                     "POST", f"{s.litellm_base}/chat/completions", headers=_h(),
@@ -256,7 +320,11 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                         # the answer; it feeds the step timeline only (SPEC §23).
                         rc = d.get("reasoning_content") or d.get("reasoning")
                         if rc and isinstance(rc, str):
+                            if cloud:
+                                thought.append(rc)
                             yield {"reasoning": rc}
+                        if cloud and d.get("thinking_blocks"):
+                            _merge_blocks(blocks, d["thinking_blocks"])
                         if d.get("content"):
                             raw.append(d["content"])
                             answer, thought = think.feed(d["content"])
@@ -305,6 +373,10 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
         msg: Dict[str, Any] = {"role": "assistant", "content": text or None}
         if calls:
             msg["tool_calls"] = [calls[i] for i in sorted(calls)]
+            if blocks:
+                msg["thinking_blocks"] = blocks
+            if thought:
+                msg["reasoning_content"] = "".join(thought)
         yield {"final": msg, "usage": usage, "first_token_ms": first, "finish_reason": finish,
                "ms": round((time.perf_counter() - t0) * 1000)}
     finally:

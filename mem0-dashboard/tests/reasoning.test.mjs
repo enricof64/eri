@@ -61,3 +61,14 @@ test('model options carry the caps (Automatico from default_model)', () => {
   assert.equal(old[0].capsKnown, false, 'older server: legacy toggle');
   assert.equal(old[1].capsKnown, false);
 });
+
+test('an API model with thinking levels (SPEC §286) gets the same selector as a local one', async () => {
+  const { reasoningCaps } = await import('../js/chat/reasoning.js');
+  const row = { id: 'p1/claude-x', paid: true, supports_thinking: true, thinking_toggle: true,
+    reasoning_levels: ['low', 'medium', 'high'], default_reasoning_level: 'medium',
+    reasoning_options: ['off', 'low', 'medium', 'high'], default_reasoning: 'off' };
+  const c = reasoningCaps(row);
+  assert.deepEqual(c.options, ['off', 'low', 'medium', 'high']);
+  assert.equal(c.start, 'off');                      // a chat starts without thinking: nothing is billed by surprise
+  assert.equal(reasoningCaps({ id: 'p1/plain', paid: true, supports_thinking: false }), null);
+});

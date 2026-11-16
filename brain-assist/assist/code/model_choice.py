@@ -40,7 +40,14 @@ def _reg() -> Optional[mr.Registry]:
 
 
 def _thinking(mid: str, reg: Optional[mr.Registry]) -> Dict[str, Any]:
-    return mr.thinking_of(mid, reg) if reg is not None else {}
+    if reg is None:
+        return {}
+    m = reg.models.get(mid)
+    if m is not None and m.paid:
+        # SPEC §286: an API model's level is a top-level `reasoning_effort` (llm._payload); the Code relay and
+        # egress send `chat_template_kwargs`, which is local-only: no `@level` variants for API models
+        return {}
+    return mr.thinking_of(mid, reg)
 
 
 def options(mid: str, reg: Optional[mr.Registry] = None) -> Dict[str, Any]:

@@ -838,6 +838,12 @@
           "planner": "Code: planner"
         },
         "cost_mtok": "{input} in / {output} out per Mtok",
+        "reasoning": {
+          "label": "Thinking",
+          "hint": "The model can think: the chat offers the Thinking levels (off, low, medium, high). Thinking tokens are billed as output.",
+          "on": "Thinking levels enabled for this model",
+          "off": "Thinking levels disabled for this model"
+        },
         "state": {
           "ok": "active",
           "disabled": "disabled",

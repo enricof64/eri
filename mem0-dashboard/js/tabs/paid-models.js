@@ -83,6 +83,8 @@ export async function renderPaidModels(el) {
   el.onclick = e => onAction(el, e);
   el.oninput = e => { onPickSearch(el, e); onCatalogSearch(el, e); };
   el.onchange = e => {
+    const th = e.target.closest('[data-paid-reasoning]');
+    if (th) { setReasoning(el, th); return; }
     const sel = e.target.closest('[data-paid-scope]');
     if (sel) { ui.scope = sel.value; ui.adding = {}; ui.picking = {}; renderPaidModels(el); return; }
     if (onShareChange(el, e)) return;
@@ -107,6 +109,18 @@ async function paintHealth(el) {
   const bad = Object.values(h).some(m => { const l = healthLine(m); return l && l.tone === 'bad'; });
   const fix = el.querySelector('[data-paid-repair]');
   if (fix) fix.hidden = !bad;
+}
+
+/** The owner says whether a model can think: the chat then offers its Thinking levels (SPEC §286). */
+async function setReasoning(el, box) {
+  box.disabled = true;
+  try {
+    await call(`/v1/models/paid/models/${encodeURIComponent(box.dataset.id)}`, { method: 'PATCH', body: { reasoning: box.checked } });
+    toast(t(box.checked ? 'tab.sistema.paid.reasoning.on' : 'tab.sistema.paid.reasoning.off'));
+  } catch (e) {
+    box.checked = !box.checked;
+    toast(errText(e));
+  } finally { box.disabled = false; }
 }
 
 function groupHtml(g, manage) {
@@ -148,6 +162,8 @@ function modelHtml(m, manage) {
         ${c ? `· ${escHtml(t('tab.sistema.paid.cost_mtok', c))}` : ''}</span>
       <span class="set-chip set-chip--${escHtml(st.tone)}">${escHtml(t(st.key))}</span>
       <span data-paid-health hidden></span>
+      ${manage && (m.uses || []).includes('chat') ? `<label class="settings-note paid-think" title="${escHtml(t('tab.sistema.paid.reasoning.hint'))}">
+        <input type="checkbox" data-paid-reasoning data-id="${escHtml(m.id)}"${m.reasoning ? ' checked' : ''}> ${escHtml(t('tab.sistema.paid.reasoning.label'))}</label>` : ''}
       ${manage ? `<button class="btn btn-sm" data-paid="toggle-model" data-id="${escHtml(m.id)}" data-enabled="${m.enabled === false ? '0' : '1'}">${escHtml(
         t(m.enabled === false ? 'tab.sistema.paid.enable' : 'tab.sistema.paid.disable'))}</button>
         <button class="btn btn-sm" data-paid="remove-model" data-id="${escHtml(m.id)}"

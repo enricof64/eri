@@ -1115,6 +1115,27 @@ def _sync_summary(sess: Session, binding: Optional["history.Binding"]) -> None:
     sess.summary_cid = cid
 
 
+def _thought_echo(model: Optional[str], msg: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC §286: an API model that thought and then called a tool wants its thought back WITH the tool result
+    (Anthropic: the signed `thinking_blocks`, else a 400 on the next step; DeepSeek: `reasoning_content`).
+    Kept on the in-turn assistant message only: never stored in the history (`_compact_turn`), never logged."""
+    if not msg.get("tool_calls"):
+        return {}
+    try:
+        from . import model_registry
+        m = model_registry.load().models.get(model or "")
+    except Exception:  # noqa: BLE001
+        return {}
+    if m is None or not m.paid:
+        return {}
+    out: Dict[str, Any] = {}
+    if m.vendor == "anthropic" and msg.get("thinking_blocks"):
+        out["thinking_blocks"] = msg["thinking_blocks"]
+    elif "deepseek" in (m.upstream or m.id).lower() and msg.get("reasoning_content"):
+        out["reasoning_content"] = msg["reasoning_content"]
+    return out
+
+
 def _thinks(template_kwargs: Optional[Dict[str, Any]]) -> bool:
     """Reasoning switched on by per-request parameters (SPEC §37.3.2): the
     same model as the plain answer, so `model_deep` no longer tells."""
@@ -1134,6 +1155,8 @@ def _max_tokens(model: str, tools: Optional[List[dict]], floor: int = 0,
     `max_tokens`, and 1024 cut answers mid-sentence (2026-10-28, WhatsApp)."""
     s = settings()
     n = 4000 if (model == s.model_deep or _thinks(template_kwargs)) else s.llm_max_tokens
+    # SPEC §286: an API model's thought counts against max_tokens; the reserve and the request agree
+    n = max(n, llm.think_room(model, (template_kwargs or {}).get("reasoning_effort")))
     if tools:
         n = max(n, s.llm_max_tokens_tools)
         if any((t.get("function") or {}).get("name") == artifact_tool.NAME for t in tools):
@@ -1999,7 +2022,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     # the provider re-parses the history's arguments: never
                     # send the broken string back (llama.cpp answers 500)
                     c["function"]["arguments"] = "{}"
-            st.messages.append({"role": "assistant", "content": content, "tool_calls": calls})
+            st.messages.append({"role": "assistant", "content": content, "tool_calls": calls,
+                                **_thought_echo(st.model, msg)})
             await st.steps.text(f"t{st.step}", content)
             # A phone action outside the agent's allowlist goes with the server
             # calls, where it is refused (SPEC §17.3).
@@ -2426,6 +2450,8 @@ def _compact_turn(st: TurnState, final: str) -> List[dict]:
             c = m.get("content") or ""
             # a data block stays closed when shortened (SPEC §39)
             out.append({**m, "content": untrusted.compact(c, HISTORY_TOOL_CHARS)})
+        elif m.get("role") == "assistant" and ("thinking_blocks" in m or "reasoning_content" in m):
+            out.append({k: v for k, v in m.items() if k not in ("thinking_blocks", "reasoning_content")})
         else:
             out.append(m)
     out.append({"role": "assistant", "content": final})

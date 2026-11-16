@@ -159,7 +159,10 @@ _SCHEMA = (
 _COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by", "TEXT"),
             # SPEC §200: sharing a Personal key. `shared_with` NULL = private, else JSON `"all"` or a list
             # of user ids; `per_user_budget` NULL = no per-person cap (the provider's budget still binds)
-            ("paid_providers", "shared_with", "TEXT"), ("paid_providers", "per_user_budget", "REAL"))
+            ("paid_providers", "shared_with", "TEXT"), ("paid_providers", "per_user_budget", "REAL"),
+            # SPEC §286: the model can think (reasoning levels in the chat selector). NULL = not decided: the
+            # name/catalogue guess; 0/1 = the owner's (or the catalogue's definite) answer
+            ("paid_models", "reasoning", "INTEGER"))
 _VERSION = {"n": 0}
 
 
@@ -242,6 +245,67 @@ def registry_rows() -> List[Dict[str, Any]]:
     except sqlite3.Error:
         log.exception("paid models store unreadable")
         return []
+
+
+# ── reasoning (SPEC §286) ───────────────────────────────────────────────────
+#
+# A model that can think shows the chat's level selector (`reasoning_options`: off, low, medium, high). The level
+# goes to LiteLLM as `reasoning_effort`, which LiteLLM maps per provider (docs.litellm.ai, read 2026-11-16):
+#   Anthropic  claude 4.6/4.7: adaptive thinking + output_config.effort; older: budget_tokens 1024/2048/4096;
+#              "none" or no parameter = off.            Gemini: thinking budget 1024/2048/4096, "disable" = 0.
+#   OpenAI     o-series / gpt-5: effort low|medium|high (also none/minimal/xhigh on some models).
+#   DeepSeek   any value except "none" enables thinking (no budget).    xAI: low|medium|high.
+#   OpenRouter reasoning-capable models: effort pass-through (UNVERIFIED on the pinned LiteLLM).
+# «off» sends nothing (the provider's default): a model that thinks by default (Gemini 2.5, gpt-5) keeps doing so,
+# which is not verified to be switchable here. Thinking tokens are billed as OUTPUT tokens and counted in
+# `usage.completion_tokens` (OpenAI shape, `completion_tokens_details.reasoning_tokens` is a subset), so
+# `paid_usage` already includes them; never add the details on top.
+
+REASONING_LEVELS = ("low", "medium", "high")
+# a name that thinks (UNVERIFIED against each provider's current list: the owner can toggle it per model)
+_THINKS = re.compile(
+    r"(^|/)(claude-(3-7|(opus|sonnet|haiku)-[4-9]|[4-9])|o[1-9](-|$)|gpt-5|gpt-oss|gemini-(2\.5|[3-9])|"
+    r"deepseek[-a-z]*(r1|reasoner|v[3-9]\.[1-9]|v[4-9])|qwen3|kimi-k2|grok-[3-9]|glm-4\.[5-9]|magistral)|"
+    r"(thinking|reasoner|-r1)(:|$|-)", re.I)
+
+
+def guess_reasoning(upstream: str, supported: Optional[List[str]] = None) -> bool:
+    """Can this model think? The catalogue's `supported_parameters` when it lists them (OpenRouter), else its name."""
+    if isinstance(supported, list) and supported:
+        return "reasoning" in supported or "include_reasoning" in supported
+    return bool(_THINKS.search(upstream))
+
+
+def _catalog_reasoning(row: Dict[str, Any]) -> Optional[bool]:
+    return row.get("reasoning") if row.get("reasoning_source") == "catalog" else None
+
+
+def reasoning_of(m: Dict[str, Any]) -> bool:
+    v = m.get("reasoning")
+    return guess_reasoning(m.get("upstream") or "") if v is None else bool(v)
+
+
+# models that think whatever the request says (o-series, gpt-oss, R1, «-thinking»): there is no «off» to offer
+_ALWAYS = re.compile(r"(^|/)(o[1-9](-|$)|gpt-oss|deepseek[-a-z]*(r1|reasoner))|-thinking", re.I)
+
+
+def always_reasons(upstream: str) -> bool:
+    return bool(_ALWAYS.search(upstream or ""))
+
+
+def thinking_config(model_id: str, upstream: str = "") -> Dict[str, Any]:
+    """The `thinking` params form of a reasoning model (SPEC §37.3.2): a level sends `reasoning_effort`.
+    A model that always thinks has levels only (no «off»: it would still think and bill the thought)."""
+    cfg: Dict[str, Any] = {"model": model_id, "levels": {n: {"reasoning_effort": n} for n in REASONING_LEVELS},
+                           "default_level": "medium"}
+    if "deepseek" in (upstream or model_id).lower() and not always_reasons(upstream or model_id):
+        # DeepSeek has no budget: any effort but «none» turns thinking on, so the selector is on/off, not levels
+        cfg = {"model": model_id, "on": {"reasoning_effort": "medium"}}
+    if always_reasons(upstream or model_id):
+        cfg["always_on"] = True
+    else:
+        cfg["off"] = {}
+    return cfg
 
 
 # ── sharing (SPEC §200) ─────────────────────────────────────────────────────
@@ -397,6 +461,11 @@ async def catalog(p: Dict[str, Any]) -> List[Dict[str, Any]]:
         sp = m.get("supported_parameters")
         if isinstance(sp, list):
             row["tools"] = "tools" in sp
+        think = guess_reasoning(mid, sp if isinstance(sp, list) else None)
+        if isinstance(sp, list) and sp:
+            row["reasoning"], row["reasoning_source"] = think, "catalog"     # definite: stored with the model
+        elif think:
+            row["reasoning"] = True                   # a name guess: shown, never stored as the model's answer
         cst = row.get("cost") or {}
         if cst and cst.get("input_per_mtok") == 0 and cst.get("output_per_mtok") == 0:
             row["free"] = True
@@ -835,7 +904,8 @@ def public_model(m: Dict[str, Any]) -> Dict[str, Any]:
     out = {k: m.get(k) for k in ("id", "provider_id", "upstream", "label", "context_window", "max_tokens",
                                  "note", "last_error")}
     out.update(uses=json.loads(m["uses"]), code_roles=json.loads(m["code_roles"]), cost=json.loads(m["cost"]),
-               enabled=bool(m["enabled"]), synced=bool(m["synced"]))
+               enabled=bool(m["enabled"]), synced=bool(m["synced"]), reasoning=reasoning_of(m),
+               reasoning_decided=m.get("reasoning") is not None)
     return out
 
 
@@ -1018,7 +1088,7 @@ async def apply_selection(prov: Dict[str, Any], wanted: List[str]) -> Dict[str, 
                     prov, prov["owner"], mid, up, str(r.get("label") or up)[:60],
                     ["chat", "code"] if code else ["chat"], ["executor", "planner"] if code else [],
                     {k: r["cost"][k] for k in ("input_per_mtok", "output_per_mtok")},
-                    int(r.get("context_window") or 128000), 16384)
+                    int(r.get("context_window") or 128000), 16384, reasoning=_catalog_reasoning(r))
                 added.append(public_model(m))
             except ApiError as e:
                 skipped.append({"upstream": up, "reason": e.code})
@@ -1108,6 +1178,7 @@ class ModelIn(BaseModel):
     context_window: int = Field(128000, ge=1024, le=2_000_000)
     max_tokens: int = Field(16384, ge=256, le=200_000)
     note: str = Field("", max_length=300)
+    reasoning: Optional[bool] = None            # SPEC §286: None = the catalogue / name guess
 
 
 @router.post("/models")
@@ -1132,20 +1203,21 @@ async def add_model(req: ModelIn, p: Principal = Depends(require_principal)):
         raise ApiError(409, "models.too_many", f"at most {MAX_MODELS_PER_PROVIDER} models per key")
     return public_model(await _register_model(
         prov, p.user_id, mid, req.upstream, req.label.strip() or req.upstream, req.uses, req.code_roles,
-        req.cost.model_dump(), req.context_window, req.max_tokens, req.note.strip()))
+        req.cost.model_dump(), req.context_window, req.max_tokens, req.note.strip(), req.reasoning))
 
 
 async def _register_model(prov: Dict[str, Any], owner: str, mid: str, upstream: str, label: str,
                           uses: List[str], code_roles: List[str], cost_in: Dict[str, Any],
-                          context_window: int, max_tokens: int, note: str = "") -> Dict[str, Any]:
+                          context_window: int, max_tokens: int, note: str = "",
+                          reasoning: Optional[bool] = None) -> Dict[str, Any]:
     """Register one model in LiteLLM, then store it (nothing is stored when LiteLLM refuses)."""
     cost = {**cost_in, "currency": prov["currency"]}
     lid = await litellm_add({"id": mid, "upstream": upstream, "cost": cost}, prov)   # raises
     _q("INSERT INTO paid_models (id, provider_id, owner, upstream, label, uses, code_roles, cost, context_window,"
-       " max_tokens, enabled, synced, litellm_id, note, created) VALUES (?,?,?,?,?,?,?,?,?,?,1,1,?,?,?)",
+       " max_tokens, enabled, synced, litellm_id, note, created, reasoning) VALUES (?,?,?,?,?,?,?,?,?,?,1,1,?,?,?,?)",
        (mid, prov["id"], owner, upstream, label, json.dumps(uses),
         json.dumps(code_roles if "code" in uses else []), json.dumps(cost), context_window,
-        max_tokens, lid, note, time.time()))
+        max_tokens, lid, note, time.time(), None if reasoning is None else int(bool(reasoning))))
     try:
         await ensure_key_group()                       # the chat key must be able to use what was just added
     except ApiError as e:
@@ -1177,7 +1249,7 @@ async def seed_models(prov: Dict[str, Any]) -> List[Dict[str, Any]]:
                 prov, prov["owner"], mid, up, str(row.get("label") or up)[:60], ["chat", "code"],
                 ["executor", "planner"],
                 {k: row["cost"][k] for k in ("input_per_mtok", "output_per_mtok")},
-                int(row.get("context_window") or 128000), 16384))
+                int(row.get("context_window") or 128000), 16384, reasoning=_catalog_reasoning(row)))
         except ApiError as e:
             log.warning("paid provider %s: seed of %s failed (%s)", prov["id"], up, e.message)
     return out
@@ -1185,13 +1257,14 @@ async def seed_models(prov: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 class ModelPatch(BaseModel):
     enabled: Optional[bool] = None
+    reasoning: Optional[bool] = None            # SPEC §286: the owner says the model can (not) think
     label: Optional[str] = Field(None, max_length=60)
     cost: Optional[CostIn] = None
 
 
 @router.patch("/models/{mid:path}")
 async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_principal)):
-    if req.label is None and req.cost is None and req.enabled is not None and not _is_web(p):
+    if req.label is None and req.cost is None and req.reasoning is None and req.enabled is not None and not _is_web(p):
         # SPEC §188.3: the apps may switch a model on/off (no key, no price, no label)
         _require_paid(p)
         from . import spaces
@@ -1205,6 +1278,8 @@ async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_
         _q("UPDATE paid_models SET label=? WHERE id=?", (req.label.strip() or m["upstream"], mid))
     if req.enabled is not None:
         _q("UPDATE paid_models SET enabled=? WHERE id=?", (1 if req.enabled else 0, mid))
+    if req.reasoning is not None:
+        _q("UPDATE paid_models SET reasoning=? WHERE id=?", (1 if req.reasoning else 0, mid))
     if req.cost is not None:
         cost = {**req.cost.model_dump(), "currency": prov["currency"]}
         # the price is also LiteLLM's: re-register the deployment with it
@@ -1237,8 +1312,12 @@ async def paid_health(p: Principal = Depends(require_principal)):
 
 @router.post("/reconcile")
 async def paid_reconcile(p: Principal = Depends(require_principal)):
+    """Re-check the chat key's access now (at most once a minute: the last answer otherwise)."""
     _web_only(p)
-    return {k: v for k, v in (await reconcile()).items()}
+    if _state["result"] is None or time.time() - float(_state["last"]) >= 60:
+        await reconcile()
+    r = _state["result"] or {}
+    return {k: r.get(k) for k in ("ok", "key", "error")}
 
 
 @router.get("/usage")

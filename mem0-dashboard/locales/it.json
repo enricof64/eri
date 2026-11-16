@@ -848,6 +848,12 @@
           "planner": "Code: pianificatore"
         },
         "cost_mtok": "{input} in / {output} out per Mtok",
+        "reasoning": {
+          "label": "Ragionamento",
+          "hint": "Il modello sa ragionare: la chat offre i livelli di ragionamento (spento, basso, medio, alto). I token di ragionamento sono fatturati come output.",
+          "on": "Livelli di ragionamento attivi per questo modello",
+          "off": "Livelli di ragionamento disattivati per questo modello"
+        },
         "state": {
           "ok": "attivo",
           "disabled": "disattivato",

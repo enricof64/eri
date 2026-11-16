@@ -729,6 +729,8 @@ def _merge_paid(reg: Registry) -> None:
             bool(row["enabled"]), paid_models.cost_note(row, row.get("currency") or "USD"),
             "" if row["synced"] else "not registered in LiteLLM", str(row.get("owner") or ""),
             str(row.get("kind") or ""), vision=vision,
+            thinking=(parse_thinking(paid_models.thinking_config(model_id, str(row.get('upstream') or '')), f"model {model_id}", model_id)
+                      if paid_models.reasoning_of(row) else {}),
             shared=tuple(row.get("shared") or ()) if not row.get("space_id") else ())
 
 

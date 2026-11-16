@@ -132,11 +132,11 @@ def test_reconcile_after_a_key_reset_and_old_deployments(client, stub):
     lid = next(iter(stub.deploy))
     stub.deploy[lid]["model_info"].pop("access_groups")             # a deployment from before the fix
     stub.key_models = list(LOCAL)                                   # the key was reset
-    r = client.post("/v1/models/paid/reconcile", headers=WEB).json()
+    r = asyncio.run(paid_models.reconcile())
     assert r["ok"] is True and r["key"] == "granted" and r["deployments"]["fixed"] == 1
     assert stub.patched["eri_paid"] is True and stub.patched["id"] == lid and stub.patched["eri_provider"] == pid
     assert stub.deploy[lid]["model_info"]["access_groups"] == [GROUP] and GROUP in stub.key_models
-    assert client.post("/v1/models/paid/reconcile", headers=WEB).json()["key"] == "ok"      # idempotent
+    assert asyncio.run(paid_models.reconcile())["key"] == "ok"                              # idempotent
 
 
 def test_patch_refused_falls_back_to_reregistering(client, stub):
@@ -145,7 +145,7 @@ def test_patch_refused_falls_back_to_reregistering(client, stub):
     lid = next(iter(stub.deploy))
     stub.deploy[lid]["model_info"].pop("access_groups")
     stub.patch_ok = False
-    r = client.post("/v1/models/paid/reconcile", headers=WEB).json()
+    r = asyncio.run(paid_models.reconcile())
     assert r["deployments"]["fixed"] == 1
     (new,) = stub.deploy.values()
     assert new["model_info"]["access_groups"] == [GROUP] and new["model_info"]["id"] != lid
