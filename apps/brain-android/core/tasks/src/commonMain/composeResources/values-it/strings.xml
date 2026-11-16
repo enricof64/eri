@@ -7,11 +7,8 @@
     <string name="view_today">Oggi</string>
     <string name="view_upcoming">In arrivo</string>
     <string name="view_inbox">Inbox</string>
-    <string name="view_completed">Fatti</string>
-    <string name="header_overdue">Scaduti</string>
     <string name="header_today">Oggi</string>
     <string name="header_later">Più avanti</string>
-    <string name="late_days">%1$d g di ritardo</string>
 
     <string name="add_hint">Aggiungi… «chiama Anna domani alle 18»</string>
     <string name="add_button">Aggiungi</string>
@@ -82,11 +79,11 @@
     <string name="repeat_monthly">Ogni mese</string>
     <string name="repeat_yearly">Ogni anno</string>
     <string name="reminder_none">Nessuno</string>
-    <string name="reminder_at_due">All\'ora della scadenza</string>
+    <string name="reminder_at_due">All'ora della scadenza</string>
     <string name="reminder_10">10 min prima</string>
     <string name="reminder_60">1 ora prima</string>
     <string name="reminder_1440">1 giorno prima</string>
-    <string name="reminder_needs_time">Scegli prima un\'ora.</string>
+    <string name="reminder_needs_time">Scegli prima un'ora.</string>
     <string name="ok">OK</string>
 
     <string-array name="weekdays_short">
@@ -111,5 +108,70 @@
         <item>ott</item>
         <item>nov</item>
         <item>dic</item>
+    </string-array>
+    <string name="view_completed">Completati</string>
+    <string name="header_overdue">In ritardo</string>
+    <string name="late_days">%1$d gg fa</string>
+    <string name="header_tomorrow">Domani</string>
+    <string name="late_yesterday">ieri</string>
+    <string name="row_new">nuova</string>
+    <string name="subtasks_count">%1$d/%2$d</string>
+    <string name="action_done">Fatto</string>
+    <string name="action_undone">Da fare</string>
+    <string name="action_snooze">Domani</string>
+    <string name="deleted">Task eliminato</string>
+    <string name="undo">Annulla</string>
+    <string name="quick_added">Aggiunto «%1$s»</string>
+    <string name="quick_added_in">Aggiunto «%1$s» in %2$s</string>
+    <string name="no_list">Ancora nessuna lista: sincronizza prima con il server.</string>
+    <string name="sheet_edit">Modifica</string>
+    <string name="split_thinking">Divido la task in passi…</string>
+    <string name="split_steps">Spezza in passi</string>
+    <string name="sheet_yesterday">Ieri</string>
+    <string name="sheet_days_ago">%1$d giorni fa</string>
+    <string name="no_due">Nessuna data</string>
+    <string name="subtask_add">Aggiungi un passo</string>
+    <string name="read_only_list">Questa lista è condivisa in sola lettura.</string>
+    <string name="plan_title">Piano di oggi</string>
+    <string name="plan_thinking_title">Ci penso…</string>
+    <string name="plan_done_title">Ecco il piano</string>
+    <string name="plan_hide">Nascondi fino a domani</string>
+    <string name="plan_idle_text">%1$d in ritardo e %2$d per oggi. %3$s può ordinarle intorno ai tuoi impegni.</string>
+    <string name="plan_thinking_text">Guardo agenda, priorità e scadenze…</string>
+    <string name="plan_offline">Per il piano serve la connessione.</string>
+    <string name="plan_error">Il piano non è riuscito. Riprova.</string>
+    <string name="plan_make">Pianifica la giornata</string>
+    <string name="plan_retry">Riprova</string>
+    <string name="plan_again">Rifai il piano</string>
+    <string name="split_none">Nessun passo nuovo</string>
+    <string name="split_failed_offline">Per spezzare la task in passi serve la connessione.</string>
+    <string name="split_failed">Non sono riuscito a spezzare la task. Riprova.</string>
+    <plurals name="split_added">
+        <item quantity="one">%1$d passo aggiunto</item>
+        <item quantity="many">%1$d passi aggiunti</item>
+        <item quantity="other">%1$d passi aggiunti</item>
+    </plurals>
+    <string name="day_after_tomorrow">Dopodomani</string>
+    <string name="priority_high_long">Priorità alta</string>
+    <string name="chip_priority">Priorità</string>
+    <string name="unsynced">Non ancora sincronizzato</string>
+    <string name="quick_voice">Aggiungi a voce</string>
+    <string name="empty_today_hint">Niente in scadenza oggi. Scrivi o detta un task qui sotto.</string>
+    <string name="assistant_fallback_name">l'assistente</string>
+    <string name="menu">Menu</string>
+    <string name="settings">Impostazioni</string>
+    <string name="lists">Liste</string>
+    <string name="labels">Etichette</string>
+    <string name="view_overdue">Scaduti</string>
+    <string name="view_assigned">Assegnate a me</string>
+    <string name="new_list_drawer">Nuova lista</string>
+    <string name="online_only">Serve il server: sei offline.</string>
+    <string name="show_done">Mostra completati</string>
+    <string name="hide_done">Nascondi completati</string>
+    <string-array name="weekdays_long">
+        <item>Lunedì</item><item>Martedì</item><item>Mercoledì</item><item>Giovedì</item><item>Venerdì</item><item>Sabato</item><item>Domenica</item>
+    </string-array>
+    <string-array name="months_long">
+        <item>gennaio</item><item>febbraio</item><item>marzo</item><item>aprile</item><item>maggio</item><item>giugno</item><item>luglio</item><item>agosto</item><item>settembre</item><item>ottobre</item><item>novembre</item><item>dicembre</item>
     </string-array>
 </resources>

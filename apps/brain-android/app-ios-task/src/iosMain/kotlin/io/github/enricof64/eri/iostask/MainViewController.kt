@@ -23,6 +23,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSLocale
+import platform.Foundation.preferredLanguages
 import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSURL
@@ -49,6 +51,8 @@ fun MainViewController(): UIViewController {
     return ComposeUIViewController { TaskApp(env) }
 }
 
+private fun deviceLanguage(): String = NSLocale.preferredLanguages.firstOrNull()?.toString()?.take(2) ?: "en"
+
 private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 /** The tasks of [profileId]: their SQLite file (one per profile) and their sync. */
@@ -63,16 +67,29 @@ private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpCl
     if (fixture) {
         val ops = TaskOps(store, ::nowMillis, newId)
         return TasksSession(
-            env = TasksEnv(store, ops, null, scope, ::nowMillis, dev = DevLaunchConfig.readState()),
+            env = TasksEnv(
+                store, ops, null, scope, ::nowMillis, dev = DevLaunchConfig.readState(), assistantName = "ERI",
+                planner = { TaskFixture.plan(::nowMillis) }, splitter = { TaskFixture.steps(it) },
+            ),
             close = { scope.cancel(); store.close() },
             prepare = { if (!keep || store.all().isEmpty()) TaskFixture.seed(store, ::nowMillis) },
         )
     }
-    val engine = SyncEngine(store, ApiTasksRemote.of(repository, http, profileId), ::nowMillis, newId)
+    val api = ApiTasksRemote.apiOf(repository, http, profileId)
+    val engine = SyncEngine(store, ApiTasksRemote(api), ::nowMillis, newId)
     val sync = SyncCoordinator(store, engine, ServerReachability(clock = ::nowMillis), scope)
     val ops = TaskOps(store, ::nowMillis, newId, onLocalChange = { sync.requestSoon() })
     return TasksSession(
-        env = TasksEnv(store, ops, sync, scope, ::nowMillis),
+        env = TasksEnv(
+            store, ops, sync, scope, ::nowMillis,
+            // «Plan the day» and «Break into steps»: the server's model (SPEC §44); both throw `network` when offline
+            planner = { api().plan(Clock.System.now().toString(), deviceLanguage()) },
+            splitter = { t ->
+                // a task already on the server is read there (its notes, its existing steps); else its text
+                val onServer = t.remoteId != null && t.remoteListId != null && !t.dirty
+                api().breakdown(if (onServer) t.remoteListId else null, if (onServer) t.remoteId else null, t.fields.title, t.fields.notes, deviceLanguage()).steps
+            },
+        ),
         close = { sync.stop(); scope.cancel(); store.close() },
     )
 }

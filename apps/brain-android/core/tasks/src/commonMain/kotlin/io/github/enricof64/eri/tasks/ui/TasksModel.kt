@@ -85,7 +85,8 @@ class TasksModel(
         // as on Android: every task due today (subtasks included), mine, and how many are done
         val dueToday = tasks.filter { !it.deleted && !TaskBoard.othersJob(it, me) && TaskBoard.due(it, tz)?.date == today }
         val progress = dueToday.count { it.fields.done } to dueToday.size
-        val open = rows.count { it is BoardRow.Item && !it.task.fields.done }
+        // what the header counts: the open tasks of a view; the Done view counts what it lists (they are all done)
+        val open = rows.count { it is BoardRow.Item && (v == BoardView.Completed || !it.task.fields.done) }
         return TasksState(true, v, rows, lists, TaskBoard.counts(tasks, def, now, tz, me), def, addTo, late, children, q, open, progress)
     }
 

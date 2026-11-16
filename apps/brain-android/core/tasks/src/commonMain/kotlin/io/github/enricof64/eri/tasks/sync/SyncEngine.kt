@@ -40,7 +40,10 @@ class ApiTasksRemote(private val api: suspend () -> TasksApi) : TasksRemote {
          * (report-2 #1). A removed profile answers `no_profile` with status 0:
          * the sync stops as if offline and keeps its queue.
          */
-        fun of(repository: BrainRepository, http: io.ktor.client.HttpClient, profileId: String) = ApiTasksRemote {
+        fun of(repository: BrainRepository, http: io.ktor.client.HttpClient, profileId: String) = ApiTasksRemote(apiOf(repository, http, profileId))
+
+        /** The same lookup for the calls that are not sync (the day plan, «Break into steps»). */
+        fun apiOf(repository: BrainRepository, http: io.ktor.client.HttpClient, profileId: String): suspend () -> TasksApi = {
             val p = repository.profiles.state.value.profiles.firstOrNull { it.id == profileId }
                 ?: throw BrainApiException(0, "no_profile", "profile removed")
             val token = repository.profiles.token(p.id) ?: throw BrainApiException(401, "no_token", "no token")

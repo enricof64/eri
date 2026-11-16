@@ -96,8 +96,8 @@ object TaskBoard {
                 val ticked = if (!doneToday) emptyList() else live.filter { it.fields.done && !othersJob(it, me) && due(it, zone)?.date == today }
                 val todays = (open.filter { !isOverdue(it, now, zone) && due(it, zone)?.date == today } + ticked).sortedWith(byDue(zone))
                 buildList {
-                    if (overdue.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.OVERDUE)); overdue.forEach { add(BoardRow.Item(it)) } }
-                    if (todays.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.TODAY, today)); todays.forEach { add(BoardRow.Item(it)) } }
+                    if (overdue.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.OVERDUE)); addAll(nest(overdue, live)) }
+                    if (todays.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.TODAY, today)); addAll(nest(todays, live)) }
                 }
             }
             BoardView.Upcoming -> {
@@ -109,7 +109,7 @@ object TaskBoard {
                     while (d <= horizon) {
                         val day = d
                         val onDay = future.filter { due(it, zone)?.date == day }
-                        if (onDay.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.DAY, day)); onDay.forEach { add(BoardRow.Item(it)) } }
+                        if (onDay.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.DAY, day)); addAll(nest(onDay, live)) }
                         d = d.plus(1, DateTimeUnit.DAY)
                     }
                     val later = future.filter { due(it, zone)!!.date > horizon }
@@ -120,6 +120,25 @@ object TaskBoard {
             BoardView.Inbox -> tree(open.filter { it.listId == defaultListId }, live, zone)
             is BoardView.InList -> tree(live.filter { it.listId == view.listId && (showDone || !it.fields.done) }, live, zone)
         }
+    }
+
+    /**
+     * One group of a dated view in its own order, with a subtask moved under its parent (one level deeper) when the
+     * parent is in the same group; a parent shows «done/total» of all its subtasks. A subtask whose parent is not in
+     * the group stays where it is, at depth 0.
+     */
+    fun nest(group: List<LocalTask>, all: List<LocalTask>): List<BoardRow> {
+        val uids = group.map { it.uid }.toSet()
+        val children = all.filter { !it.deleted && it.fields.parentUid != null }.groupBy { it.fields.parentUid!! }
+        val inGroup = group.filter { it.fields.parentUid != null && it.fields.parentUid in uids }.groupBy { it.fields.parentUid!! }
+        val out = ArrayList<BoardRow>()
+        fun add(t: LocalTask, depth: Int) {
+            val kids = children[t.uid].orEmpty()
+            out += BoardRow.Item(t, depth, kids.size, kids.count { it.fields.done })
+            if (depth < 4) inGroup[t.uid].orEmpty().forEach { add(it, depth + 1) }
+        }
+        group.filter { it.fields.parentUid == null || it.fields.parentUid !in uids }.forEach { add(it, 0) }
+        return out
     }
 
     /** Top-level tasks in manual order, each followed by its subtasks (one level of indent per level, at most four). */

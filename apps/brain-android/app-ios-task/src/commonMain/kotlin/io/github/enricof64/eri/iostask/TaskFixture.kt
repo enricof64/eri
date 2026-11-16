@@ -39,4 +39,25 @@ object TaskFixture {
             labels = listOf("health"), reminders = listOf(Reminder(beforeMin = 30))))
         put("inbox", TaskFields("Order new running shoes", done = true, completedAt = day(-1)))
     }
+
+    /** The invented day plan of the fixture («Plan the day» with no server): the tasks of the fixture, in an order. */
+    suspend fun plan(clock: () -> Long): io.github.enricof64.eri.tasks.data.DayPlan {
+        val today = Instant.fromEpochMilliseconds(clock()).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+        kotlinx.coroutines.delay(900)
+        return io.github.enricof64.eri.tasks.data.DayPlan(
+            date = today, overdue = 1, today = 4, source = "rules",
+            text = "Start with the plumber, then the electricity bill; the trip can wait for the afternoon.",
+            items = listOf(
+                io.github.enricof64.eri.tasks.data.PlanItem(ref = "u1", id = "x1", title = "Call the plumber", at = "09:00", overdueDays = 2, note = "overdue"),
+                io.github.enricof64.eri.tasks.data.PlanItem(ref = "u2", id = "x2", title = "Pay the electricity bill", at = "10:30"),
+                io.github.enricof64.eri.tasks.data.PlanItem(ref = "trip", id = "x4", title = "Plan the weekend trip", at = "17:00"),
+            ),
+        )
+    }
+
+    /** Invented steps for «Break into steps» in the fixture. */
+    suspend fun steps(t: LocalTask): List<String> {
+        kotlinx.coroutines.delay(700)
+        return listOf("Decide what you need", "Do the first part", "Check and finish")
+    }
 }

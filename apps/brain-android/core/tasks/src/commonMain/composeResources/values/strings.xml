@@ -7,11 +7,8 @@
     <string name="view_today">Today</string>
     <string name="view_upcoming">Upcoming</string>
     <string name="view_inbox">Inbox</string>
-    <string name="view_completed">Done</string>
-    <string name="header_overdue">Overdue</string>
     <string name="header_today">Today</string>
     <string name="header_later">Later</string>
-    <string name="late_days">%1$d d late</string>
 
     <string name="add_hint">Add… «call Anna tomorrow at 6pm»</string>
     <string name="add_button">Add</string>
@@ -111,5 +108,69 @@
         <item>Oct</item>
         <item>Nov</item>
         <item>Dec</item>
+    </string-array>
+    <string name="view_completed">Completed</string>
+    <string name="header_overdue">Late</string>
+    <string name="late_days">%1$d d ago</string>
+    <string name="header_tomorrow">Tomorrow</string>
+    <string name="late_yesterday">yesterday</string>
+    <string name="row_new">new</string>
+    <string name="subtasks_count">%1$d/%2$d</string>
+    <string name="action_done">Done</string>
+    <string name="action_undone">Not done</string>
+    <string name="action_snooze">Tomorrow</string>
+    <string name="deleted">Task deleted</string>
+    <string name="undo">Undo</string>
+    <string name="quick_added">Added «%1$s»</string>
+    <string name="quick_added_in">Added «%1$s» to %2$s</string>
+    <string name="no_list">No list yet: sync with the server first.</string>
+    <string name="sheet_edit">Edit</string>
+    <string name="split_thinking">Breaking the task into steps…</string>
+    <string name="split_steps">Break into steps</string>
+    <string name="sheet_yesterday">Yesterday</string>
+    <string name="sheet_days_ago">%1$d days ago</string>
+    <string name="no_due">No date</string>
+    <string name="subtask_add">Add a step</string>
+    <string name="read_only_list">This list is shared read-only.</string>
+    <string name="plan_title">Today's plan</string>
+    <string name="plan_thinking_title">Thinking…</string>
+    <string name="plan_done_title">Here's the plan</string>
+    <string name="plan_hide">Hide until tomorrow</string>
+    <string name="plan_idle_text">%1$d overdue and %2$d for today. %3$s can order them around your appointments.</string>
+    <string name="plan_thinking_text">Looking at your agenda, priorities and due dates…</string>
+    <string name="plan_offline">The plan needs the connection.</string>
+    <string name="plan_error">The plan did not work. Try again.</string>
+    <string name="plan_make">Plan the day</string>
+    <string name="plan_retry">Try again</string>
+    <string name="plan_again">Plan again</string>
+    <string name="split_none">No new steps</string>
+    <string name="split_failed_offline">Breaking a task into steps needs the connection.</string>
+    <string name="split_failed">Could not break the task into steps. Try again.</string>
+    <plurals name="split_added">
+        <item quantity="one">%1$d step added</item>
+        <item quantity="other">%1$d steps added</item>
+    </plurals>
+    <string name="day_after_tomorrow">Day after tomorrow</string>
+    <string name="priority_high_long">High priority</string>
+    <string name="chip_priority">Priority</string>
+    <string name="unsynced">Not synced yet</string>
+    <string name="quick_voice">Add by voice</string>
+    <string name="empty_today_hint">Nothing due today. Type or dictate a task below.</string>
+    <string name="assistant_fallback_name">the assistant</string>
+    <string name="menu">Menu</string>
+    <string name="settings">Settings</string>
+    <string name="lists">Lists</string>
+    <string name="labels">Labels</string>
+    <string name="view_overdue">Overdue</string>
+    <string name="view_assigned">Assigned to me</string>
+    <string name="new_list_drawer">New list</string>
+    <string name="online_only">Needs the server: you are offline.</string>
+    <string name="show_done">Show completed</string>
+    <string name="hide_done">Hide completed</string>
+    <string-array name="weekdays_long">
+        <item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item>
+    </string-array>
+    <string-array name="months_long">
+        <item>January</item><item>February</item><item>March</item><item>April</item><item>May</item><item>June</item><item>July</item><item>August</item><item>September</item><item>October</item><item>November</item><item>December</item>
     </string-array>
 </resources>

@@ -80,4 +80,21 @@ class TaskBoardTest {
             assertEquals(v, BoardView.of(v.key()))
         assertEquals(BoardView.Today, BoardView.of("zzz"))
     }
+
+    @Test fun todayNestsSubtasksUnderTheirParentWhenBothAreDueToday() {
+        val all = listOf(t("p", "2026-10-13"), t("c1", "2026-10-13", parent = "p"), t("c2", "2026-10-13", done = true, parent = "p"), t("solo", "2026-10-13"))
+        val items = rows(BoardView.Today, all).filterIsInstance<BoardRow.Item>()
+        val order = items.map { it.task.localId }
+        assertEquals(order.indexOf("p") + 1, order.indexOf("c1"))
+        assertEquals(1, items.first { it.task.localId == "c1" }.depth)
+        assertEquals(0, items.first { it.task.localId == "solo" }.depth)
+        val p = items.first { it.task.localId == "p" }
+        assertEquals(2, p.childCount); assertEquals(1, p.childDone)
+    }
+
+    @Test fun aSubtaskWhoseParentIsNotInTheGroupStaysFlat() {
+        val all = listOf(t("p", "2026-10-20"), t("c", "2026-10-13", parent = "p"))
+        val c = rows(BoardView.Today, all).filterIsInstance<BoardRow.Item>().single()
+        assertEquals(0, c.depth)
+    }
 }

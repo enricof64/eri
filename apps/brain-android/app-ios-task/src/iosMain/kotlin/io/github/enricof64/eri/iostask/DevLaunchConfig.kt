@@ -36,13 +36,13 @@ internal class DevLaunchConfig(val server: String?, val token: String?, val fixt
     }
 
     companion object {
-        /** `-eriDevView inbox|list:home`, `-eriDevSearch text`, `-eriDevDraft "text"`, `-eriDevOpen "Task title"` (debug builds only). */
+        /** `-eriDevView inbox|list:home`, `-eriDevSearch text`, `-eriDevDraft "text"`, `-eriDevOpen "Task title"` (the sheet; with `-eriDevOpenEditor YES` the full editor). */
         @OptIn(ExperimentalNativeApi::class)
         fun readState(): io.github.enricof64.eri.tasks.ui.TasksDev? {
             if (!Platform.isDebugBinary) return null
             val d = NSUserDefaults.standardUserDefaults
             fun arg(k: String) = d.stringForKey(k)?.takeIf { it.isNotBlank() }
-            return io.github.enricof64.eri.tasks.ui.TasksDev(arg("eriDevView"), arg("eriDevSearch"), arg("eriDevDraft"), arg("eriDevOpen"))
+            return io.github.enricof64.eri.tasks.ui.TasksDev(arg("eriDevView"), arg("eriDevSearch"), arg("eriDevDraft"), arg("eriDevOpen"), arg("eriDevOpenEditor") != null)
         }
 
         @OptIn(ExperimentalNativeApi::class)
