@@ -98,7 +98,7 @@ MAX_PER_USER = int(os.getenv("INSIGHTS_MAX_PER_USER", "5"))
 # motivo per cui non le guardano consolidate.py e full-consolidation.py.
 SKIP_TYPES = {"coding_session", "journal"}
 SKIP_TAGS = {"l2-scenario", "l3-persona", "digest", "journal-digest", "hygiene",
-             "consolidation", "supersession", "archived-memory", "superseded",
+             "consolidation", "supersession", "archived-memory", "superseded", "archived",
              "audio-diary"}
 
 

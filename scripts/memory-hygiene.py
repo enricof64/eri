@@ -6,11 +6,30 @@ itself — the human decides in the dashboard.
 
 Decay-to-archive (Vestige-inspired, reversible forgetting): memories older
 than ARCHIVE_MONTHS that the LLM judges clearly time-bound/obsolete (past
-events, temporary states — NEVER timeless personal facts) are moved out of
-the active store into a dated journal entry tagged 'archived-memory', then
-deleted (skip_trail — the archive entry IS the record). Recoverable from the
-journal; capped at MAX_ARCHIVE per run. DRY_RUN=1 previews without writing."""
-import json, os, subprocess, urllib.request
+events, temporary states — NEVER timeless personal facts) are SOFT-ARCHIVED:
+the memory stays (text, embedding, trail) and only gets the tag `archived`
+plus `archived_at` / `archived_reason` (POST /v1/memories/<id>/archive).
+Search, ask, the lists and «Da rivedere» ignore it exactly like a
+`superseded` one. NOTHING is ever deleted by this job.
+
+Modes (the report only ever carries counts and ids, never memory text):
+  default            REPORT ONLY. Writes a 'hygiene' journal entry with how
+                     many memories it WOULD archive and their ids. Archives
+                     nothing. This is what the monthly cron does until the
+                     owner opts in.
+  HYGIENE_ARCHIVE=1  really archives (at most MAX_ARCHIVE per run, all scopes
+                     together, default 10), and reports what it archived.
+  DRY_RUN=1          prints counts/ids and writes NOTHING (no journal, no
+                     notification); wins over HYGIENE_ARCHIVE.
+
+Undo (an archived memory is never lost):
+  * list:      GET  /v1/memories/archived?user_id=<scope>
+  * unarchive: POST /v1/memories/<id>/unarchive   (mem0-api; removes the tag and
+               stamps `unarchived_at`, which keeps the decay pass from archiving
+               it again)
+  * or: python3 memory-hygiene.py --unarchive <memory-id> [<memory-id> ...]
+"""
+import json, os, subprocess, sys, urllib.request
 from datetime import date, datetime, timezone
 import _secrets
 import _spaces
@@ -58,7 +77,10 @@ def fetch_human_users():
     return users + [u["user_id"] for u in _spaces.work_users()]      # SPEC §60
 DRY_RUN        = os.getenv("DRY_RUN", "") not in ("", "0")
 ARCHIVE_MONTHS = int(os.getenv("ARCHIVE_MONTHS", "6"))
-MAX_ARCHIVE    = int(os.getenv("MAX_ARCHIVE", "10"))
+MAX_ARCHIVE    = int(os.getenv("MAX_ARCHIVE", "10"))      # per run, all scopes together
+HYGIENE_ARCHIVE = os.getenv("HYGIENE_ARCHIVE", "") == "1"  # opt-in: without it, report only
+_RETIRED       = {"archived", "superseded"}               # already out of the active store
+_left          = {"n": MAX_ARCHIVE}                       # archive budget of the current run
 KEEP_TAGS      = {"l2-scenario", "l3-persona"}   # synthesized layers, never archived
 
 def llm(prompt, max_tokens=12000):
@@ -143,8 +165,19 @@ def _age_days(m) -> float:
         return 0.0
 
 
+def _post(path, payload=None):
+    urllib.request.urlopen(urllib.request.Request(
+        f"{MEM0_API}{path}", method="POST", headers={"Content-Type": "application/json"},
+        data=json.dumps(payload or {}).encode()), timeout=30)
+
+
 def archive_pass(user):
-    """Move clearly-obsolete old memories into the journal (reversible)."""
+    """Soft-archive clearly-obsolete old memories (reversible, never deletes).
+
+    Returns (ids, applied): the ids picked within the per-run budget, and
+    whether they were really archived (HYGIENE_ARCHIVE=1 and not DRY_RUN)."""
+    if _left["n"] <= 0:
+        return [], False
     with urllib.request.urlopen(f"{MEM0_API}/v1/memories/?user_id={user}", timeout=30) as r:
         mems = json.load(r).get("results", [])
     cutoff = ARCHIVE_MONTHS * 30
@@ -153,13 +186,16 @@ def archive_pass(user):
         meta = m.get("metadata") or {}
         if meta.get("type") in ("coding_session", "journal"):
             continue
-        if KEEP_TAGS & set(meta.get("tags") or []):
+        tags = set(meta.get("tags") or [])
+        if (KEEP_TAGS | _RETIRED) & tags:
+            continue
+        if meta.get("unarchived_at"):      # restored by a person: never again
             continue
         if _age_days(m) < cutoff:
             continue
         cands[(m.get("id") or "")[:8]] = m
     if not cands:
-        return 0
+        return [], False
     listing = "\n".join(f"[{k}] {m.get('memory','')}" for k, m in cands.items())[:12000]
     verdict = llm(
         f"These {'work' if _spaces.is_work(user) else 'personal'} memories of "
@@ -170,32 +206,40 @@ def archive_pass(user):
         "preferences, recurring dates). When in doubt, keep. If none, reply exactly: NONE\n\n"
         f"{listing}\n\nObsolete ids:").strip()
     if not verdict or verdict.upper().startswith("NONE"):
-        return 0
-    picked = [l.strip().strip("[]") for l in verdict.splitlines() if l.strip().strip("[]") in cands]
-    archived = 0
-    for short_id in picked[:MAX_ARCHIVE]:
-        m = cands[short_id]
-        meta = m.get("metadata") or {}
-        text = (f"Archived memory (decay, was id {m.get('id')}, "
-                f"category {meta.get('category') or '-'}, age {int(_age_days(m))}d): "
-                f"{m.get('memory','')}")
-        if DRY_RUN:
-            print(f"--- DRY archive [{user}] {_spaces.redact(user, text[:140])}")
-            archived += 1
-            continue
-        body = json.dumps({"text": text, "tags": ["archived-memory"],
-                           "user_id": user, "source_ui": "hygiene-cron"}).encode()
-        urllib.request.urlopen(urllib.request.Request(
-            f"{MEM0_API}/v1/journal/", method="POST",
-            headers={"Content-Type": "application/json"}, data=body), timeout=30)
-        urllib.request.urlopen(urllib.request.Request(
-            f"{MEM0_API}/v1/memories/{m.get('id')}?skip_trail=true", method="DELETE"), timeout=30)
-        archived += 1
-    return archived
+        return [], False
+    picked = []
+    for l in verdict.splitlines():
+        k = l.strip().strip("[]")
+        if k in cands and cands[k].get("id") not in picked:
+            picked.append(cands[k].get("id"))
+    picked = picked[:_left["n"]]
+    applied = HYGIENE_ARCHIVE and not DRY_RUN
+    done = []
+    for mid in picked:
+        if applied:
+            try:
+                _post(f"/v1/memories/{mid}/archive", {"reason": f"decay-{ARCHIVE_MONTHS}m"})
+            except Exception as e:             # old mem0-api without the route, etc.
+                print(f"{user}: archive of {mid} failed ({type(e).__name__}): stopping this scope")
+                break
+        done.append(mid)
+        _left["n"] -= 1
+    return done, applied
+
+
+def unarchive(ids):
+    """Restore archived memories by id (see the module docstring)."""
+    for mid in ids:
+        try:
+            _post(f"/v1/memories/{mid}/unarchive")
+            print(f"unarchived {mid}")
+        except Exception as e:
+            print(f"unarchive {mid} failed ({type(e).__name__})")
 
 
 def main():
     today = date.today().isoformat()
+    _left["n"] = MAX_ARCHIVE
     for user in fetch_human_users():
         # SPEC §60: a work scope inside its space; its report stays in its journal
         with _spaces.acting_in(user):
@@ -204,16 +248,32 @@ def main():
 
 def hygiene_one(user, today):
     try:
-        n = archive_pass(user)
-        if n:
-            print(f"{user}: archived {n} obsolete memories to journal")
+        ids, applied = archive_pass(user)
+        if ids:
+            verb = "archived" if applied else "would archive"
+            line = f"{verb} {len(ids)} obsolete memories: " + ", ".join(ids)
+            print(f"{user}: {line}")
+            if not DRY_RUN:
+                note = (line if applied else
+                        line + " (report only: set HYGIENE_ARCHIVE=1 to apply)")
+                _post("/v1/journal/", {"text": f"Memory hygiene decay: {note}", "tags": ["hygiene"],
+                                       "user_id": user, "source_ui": "hygiene-cron"})
+                if not _spaces.is_work(user):      # counts only: never ids or text on the host
+                    subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
+                                    "-s", f"ERI — memory hygiene decay ({user}, {today})",
+                                    "-d", f"{len(ids)} memories " + ("archived" if applied else
+                                          "would be archived (report only, HYGIENE_ARCHIVE=1 to apply)"),
+                                    "-i", "normal"], check=False)
     except Exception as e:
-        print(f"{user}: archive pass failed: {e}")
+        print(f"{user}: archive pass failed: {type(e).__name__}")
     try:
         report = review(user)
     except Exception:
         return
     if not report:
+        return
+    if DRY_RUN:
+        print(f"{user}: review has {len(report.splitlines())} findings (dry-run: nothing written)")
         return
     body = json.dumps({"text": f"Memory hygiene report:\n{report}",
                        "tags": ["hygiene"], "user_id": user, "source_ui": "cron"}).encode()
@@ -244,6 +304,10 @@ def _cron_push(job: str, rc: int, t0: int) -> None:
 if __name__ == "__main__":
     import time as _time; _t0 = int(_time.time()); _rc = 1
     try:
-        main(); _rc = 0
+        if "--unarchive" in sys.argv:
+            unarchive([a for a in sys.argv[1:] if a != "--unarchive"])
+        else:
+            main()
+        _rc = 0
     finally:
         _cron_push("second_brain_hygiene", _rc, _t0)

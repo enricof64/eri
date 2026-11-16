@@ -154,7 +154,7 @@ async def ask_brain(req: AskRequest):
             # no — e questa e' quella che usa `ask_brain`, cioe' l'entry point
             # principale degli assistenti. Alla domanda "quando sono nato"
             # rispondeva con cinque fatti ritirati su sei.
-            if "superseded" in tags:
+            if "superseded" in tags or "archived" in tags:
                 continue
             layer = meta.get("type") if meta.get("type") in ("journal", "coding_session") else "memory"
             # salta journal infra-daily (rumore di monitoraggio)

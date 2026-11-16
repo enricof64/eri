@@ -26,7 +26,7 @@ from .store import get_pg_conn, memory
 
 router = APIRouter()
 
-_SCARTA = {"superseded", "supersession", "full-consolidation"}
+_SCARTA = {"superseded", "archived", "supersession", "full-consolidation"}
 _PAYLOAD_SKIP = {"data", "hash", "text_lemmatized", "created_at", "updated_at", "user_id"}
 
 
@@ -117,7 +117,7 @@ def _row_to_memory(mid: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
 _REVIEW_SQL = (
     "SELECT id, payload FROM mem0_memories "
     "WHERE payload->>'user_id' = %s AND COALESCE(payload->>'type', 'memory') = 'memory' "
-    "AND NOT COALESCE(payload->'tags' ?| array['superseded'], false) "
+    "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false) "
     "AND (jsonb_array_length(COALESCE(payload->'conflicts', '[]'::jsonb)) > 0 "
     "  OR (payload->>'confirmed_at' IS NULL AND ("
     "        payload->'provenance'->>'kind' = 'conversation' "
@@ -256,6 +256,84 @@ def outdated(memory_id: str, act=Depends(any_actor)):
         print(traceback.format_exc())
         raise HTTPException(500, "internal server error")
     return {"status": "outdated", "id": memory_id}
+
+
+class ArchiveRequest(BaseModel):
+    reason: str = Field(default="decay", max_length=120)
+
+
+@router.post("/v1/memories/{memory_id}/archive")
+def archive(memory_id: str, req: Optional[ArchiveRequest] = None, act=Depends(any_actor)):
+    """Soft archive (the monthly hygiene decay pass): the memory leaves search,
+    `ask` and «Da rivedere» exactly like a superseded one, but the row, its text
+    and its embedding stay. Stamps `archived_at` + `archived_reason` (a short
+    code, never memory text). Idempotent. Undo: POST .../unarchive."""
+    _owned(memory_id, act)
+    reason = (req.reason if req else "decay").strip()[:120] or "decay"
+    try:
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE mem0_memories SET payload = payload || %s::jsonb "
+                    "|| jsonb_build_object('tags', COALESCE(payload->'tags','[]'::jsonb) || %s::jsonb) "
+                    "WHERE id = %s AND NOT COALESCE(payload->'tags' ?| array['archived'], false)",
+                    (json.dumps({"archived_at": _now(), "archived_reason": reason}),
+                     json.dumps(["archived"]), memory_id))
+        finally:
+            conn.close()
+    except Exception:
+        print(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    return {"status": "archived", "id": memory_id}
+
+
+@router.post("/v1/memories/{memory_id}/unarchive")
+def unarchive(memory_id: str, act=Depends(any_actor)):
+    """Undo an archive: the `archived` tag and its stamps go, `unarchived_at`
+    stays so the decay pass never re-archives what a person restored."""
+    _owned(memory_id, act)
+    try:
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE mem0_memories SET payload = "
+                    "(payload || %s::jsonb) - 'archived_at' - 'archived_reason' "
+                    "|| jsonb_build_object('tags', COALESCE(("
+                    "     SELECT jsonb_agg(t) FROM jsonb_array_elements(COALESCE(payload->'tags','[]'::jsonb)) t "
+                    "     WHERE t <> '\"archived\"'::jsonb), '[]'::jsonb)) "
+                    "WHERE id = %s",
+                    (json.dumps({"unarchived_at": _now()}), memory_id))
+        finally:
+            conn.close()
+    except Exception:
+        print(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    return {"status": "unarchived", "id": memory_id}
+
+
+@router.get("/v1/memories/archived")
+def archived_list(user_id: str = "", limit: int = 100):
+    """The archived memories of a scope (to find what to unarchive)."""
+    uid = norm_user(user_id, project_filtered=True)
+    try:
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, payload FROM mem0_memories "
+                    "WHERE payload->>'user_id' = %s AND COALESCE(payload->>'type', 'memory') = 'memory' "
+                    "AND COALESCE(payload->'tags' ?| array['archived'], false) "
+                    "ORDER BY payload->>'archived_at' DESC NULLS LAST LIMIT %s",
+                    (uid, max(1, min(int(limit), 500))))
+                rows = cur.fetchall()
+        finally:
+            conn.close()
+    except Exception:
+        print(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    return {"user_id": uid, "results": _project_visible([_row_to_memory(i, p) for i, p in rows])}
 
 
 class UseDocumentRequest(BaseModel):

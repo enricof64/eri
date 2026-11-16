@@ -506,6 +506,9 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `MAIL_AUTOREPLY_<X>` | no | vedi SPEC §9 | Job di risposta automatica (`mail-autoreply`); una variabile non impostata ripiega sul nome storico `MAIL_JARVIS_<X>` |
 | `LLM_MODEL` (script dell'host) | no | `eri-nothink` | Modello degli script del cron dell'host in `scripts/` (consolidamento, digest, igiene…) |
 | `CRON_METRICS_JOB` | no | `cron_eri` | Job del Pushgateway a cui gli script del cron dell'host mandano l'esito |
+| `HYGIENE_ARCHIVE` | no | (empty) | Script host `memory-hygiene.py`: `1` fa archiviare davvero (soft) al passaggio mensile le memorie obsolete (tag `archived`, mai cancellate, annullamento con `POST /v1/memories/<id>/unarchive`); non impostata = solo rapporto. `MAX_ARCHIVE` (10) limita una esecuzione, `ARCHIVE_MONTHS` (6) l'età minima (SPEC §244) |
+| `FULL_MAX_SUPERSEDED` | no | `200` | Script host `full-consolidation.py`: tetto di righe marcate superseded per esecuzione settimanale; raggiunto, si ferma pulito e segnala «cap reached, N pending» (SPEC §244) |
+| `CONSOLIDATE_EMPTY_ALARM_DAYS` / `CONSOLIDATE_STATE_FILE` | no | `7` / `scripts/.consolidate-empty.json` | Script host `consolidate.py`: esce con 1 e notifica se l'input notturno è vuoto da più di tanti giorni consecutivi (SPEC §244) |
 | `GRAPHIFY_IMAGE` | no | `second-brain-eri-coding-mcp:local` | Immagine in cui `update-graphs.sh` fa girare graphify |
 | `SIYUAN_DEFAULT_NOTEBOOK` | no | (vuoto) | Taccuino SiYuan (per nome) per le note scritte senza taccuino; vuoto = HTTP 422 |
 | `BRAIN_INSTALL_DIR` | no | `/srv/second-brain` | Cartella d'installazione mostrata in Sistema → Automazioni |

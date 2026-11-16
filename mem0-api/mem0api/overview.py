@@ -71,8 +71,8 @@ def ingest_overview():
             # rows, so they are counted apart rather than inflating the totals.
             cur.execute("""SELECT payload->>'user_id',
                                   coalesce(payload->>'type','memory'),
-                                  count(*) FILTER (WHERE NOT payload ? 'superseded_by'),
-                                  count(*) FILTER (WHERE payload ? 'superseded_by')
+                                  count(*) FILTER (WHERE NOT (payload ? 'superseded_by' OR payload ? 'archived_at')),
+                                  count(*) FILTER (WHERE payload ? 'superseded_by' OR payload ? 'archived_at')
                              FROM mem0_memories GROUP BY 1,2""")
             memories: Dict[str, Any] = {}
             for uid, typ, live, dead in cur.fetchall():
@@ -253,7 +253,7 @@ async def support_stats(user_id: str = "", act = Depends(require_scope_dep())):
                                       min(payload->>'created_at')
                                  FROM mem0_memories
                                 WHERE payload->>'user_id' = ANY(%s)
-                                  AND NOT payload ? 'superseded_by'
+                                  AND NOT (payload ? 'superseded_by' OR payload ? 'archived_at')
                                 GROUP BY 1""",
                     (datetime.now(timezone.utc).date().isoformat(), scopes))
                 by_type, mem_total, mem_today, sinces = {}, 0, 0, []

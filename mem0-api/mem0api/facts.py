@@ -95,7 +95,7 @@ def supersede_sweep(user_id: Optional[str] = None, dry_run: bool = True,
             q = ("SELECT payload->>'user_id', payload->>'fact_key', count(*) "
                  "FROM mem0_memories "
                  "WHERE payload ? 'fact_key' AND payload->>'fact_key' <> '' "
-                 "AND NOT COALESCE(payload->'tags' ?| array['superseded'], false) ")
+                 "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false) ")
             args: list = []
             if user_id:
                 q += "AND payload->>'user_id' = %s "
@@ -117,7 +117,7 @@ def supersede_sweep(user_id: Optional[str] = None, dry_run: bool = True,
                     "SELECT id, payload->>'data', payload->>'valid_from', payload->>'created_at' "
                     "FROM mem0_memories "
                     "WHERE payload->>'user_id' = %s AND payload->>'fact_key' = %s "
-                    "AND NOT COALESCE(payload->'tags' ?| array['superseded'], false)",
+                    "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)",
                     (uid, fk))
                 righe = cur.fetchall()
                 righe.sort(key=lambda r: ((r[2] or ""), (r[3] or "")))

@@ -8,8 +8,18 @@ contradictions against what's already stored). Writes a #consolidation
 journal entry reporting what was added/updated so it stays auditable.
 
 DRY_RUN=1 prints the extracted facts and writes nothing.
+
+STARVATION ALARM. A run that finds 0 input entries (no journal entry and no
+coding session yesterday, in any human/shared scope) is green and empty: it
+once ran like that for 14 days with nobody noticing. The count of consecutive
+empty days is kept in CONSOLIDATE_STATE_FILE (default `.consolidate-empty.json`
+next to this script; one increment per calendar day, reset by any run with
+input, never touched in DRY_RUN). When it exceeds CONSOLIDATE_EMPTY_ALARM_DAYS
+(default 7) the job notifies and EXITS 1, which the cron's `ntfy-run` wrapper
+(and the pushgateway `cron_exit_code`) turn into the visible alert; it repeats
+daily until input flows again.
 """
-import json, os, subprocess, urllib.request
+import json, os, subprocess, sys, urllib.request
 from datetime import date, datetime, timedelta, timezone
 import _secrets
 import _spaces
@@ -53,6 +63,54 @@ def fetch_users():
     _spaces.load(MEM0_API)
     return rows + _spaces.work_users()
 DRY_RUN  = os.getenv("DRY_RUN", "") not in ("", "0")
+EMPTY_ALARM_DAYS = int(os.getenv("CONSOLIDATE_EMPTY_ALARM_DAYS", "7"))
+STATE_FILE = os.getenv("CONSOLIDATE_STATE_FILE",
+                       os.path.join(os.path.dirname(os.path.abspath(__file__)), ".consolidate-empty.json"))
+_input_entries = {"n": 0}      # journal entries + sessions read this run (human/shared scopes)
+
+
+def _load_state():
+    try:
+        with open(STATE_FILE) as fh:
+            st = json.load(fh)
+        return {"consecutive_empty": max(0, int(st.get("consecutive_empty", 0))),
+                "last_date": str(st.get("last_date", ""))}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {"consecutive_empty": 0, "last_date": ""}     # missing or corrupt: start over
+
+
+def record_run(inputs, today=None):
+    """Update the starvation counter; returns the consecutive empty days.
+    One increment per calendar day (a manual re-run does not count twice)."""
+    today = today or date.today().isoformat()
+    st = _load_state()
+    if inputs > 0:
+        st = {"consecutive_empty": 0, "last_date": today}
+    elif st["last_date"] != today:
+        st = {"consecutive_empty": st["consecutive_empty"] + 1, "last_date": today}
+    tmp = STATE_FILE + ".tmp"
+    try:
+        with open(tmp, "w") as fh:
+            json.dump(st, fh)
+        os.replace(tmp, STATE_FILE)
+    except OSError as e:
+        print(f"starvation state not saved ({type(e).__name__})")
+    return st["consecutive_empty"]
+
+
+def check_starvation():
+    """Returns 1 (and notifies) when the nightly input has been empty for more
+    than EMPTY_ALARM_DAYS consecutive days, else 0."""
+    if DRY_RUN:
+        return 0
+    days = record_run(_input_entries["n"])
+    if days <= EMPTY_ALARM_DAYS:
+        return 0
+    msg = f"consolidation got 0 input entries for {days} consecutive days (alarm after {EMPTY_ALARM_DAYS})"
+    print("ALARM: " + msg)
+    subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
+                    "-s", "ERI — consolidation starved", "-d", msg, "-i", "warning"], check=False)
+    return 1
 
 
 def api_get(path):
@@ -142,6 +200,8 @@ def _consolidate_user(u):
     user, kind = u["user_id"], u.get("kind", "human")
     persona = (u.get("persona_prompt") or "").strip()
     journal, sessions = yesterdays_material(user)
+    if kind in ("human", "shared"):      # agent/work briefings must not mask a personal starvation
+        _input_entries["n"] += len(journal) + len(sessions)
     if not journal and not sessions:
         return None
     j_lines = "\n".join(f"- {e.get('memory','')}" for e in journal)[:6000]
@@ -265,6 +325,12 @@ def digest_journal(user):
 
 
 def main():
+    _input_entries["n"] = 0
+    rc = _run()
+    return check_starvation() or rc
+
+
+def _run():
     users = fetch_users()
     for u in users:
         if u.get("kind") != "human" and u.get("kind") != "shared":
@@ -320,6 +386,7 @@ def _cron_push(job: str, rc: int, t0: int) -> None:
 if __name__ == "__main__":
     import time as _time; _t0 = int(_time.time()); _rc = 1
     try:
-        main(); _rc = 0
+        _rc = main() or 0           # 1 = starvation alarm (see the module docstring)
     finally:
         _cron_push("second_brain_consolidate", _rc, _t0)
+    sys.exit(_rc)

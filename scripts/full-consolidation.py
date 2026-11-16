@@ -29,6 +29,18 @@ SIM_THRESHOLD (default 0.85) cosine-similarity floor for two memories to be
 MAX_CLUSTERS (default 40) safety cap on LLM calls per run.
 SAMPLE       (default 0) if >0, only consider the N most-recent memories per
               scope — handy for a quick dry-run smoke test.
+FULL_MAX_SUPERSEDED (default 200) safety cap on the rows marked superseded per
+              RUN, all scopes together (dry-run counts the same way, so a
+              preview shows what a live run would do). Observed weekly runs:
+              93-123 in steady state, 521 the first time a second user was
+              consolidated (a backlog), one 1492 outlier. 200 leaves ~60%
+              headroom over the steady state and drains a 500-row backlog in
+              three weekly runs instead of in one unreviewed burst. When the cap
+              is hit the run stops cleanly BETWEEN losers, prints/notifies
+              "cap reached, N pending" and exits 0: whatever it did not mark is
+              still unmarked, so the next weekly run simply continues. (The cap
+              only bounds THIS script; rows retired by other paths, e.g. the
+              fact-key sweep, are not counted here.)
 
 Secrets: the LiteLLM key and the brain REST token are read from
 the file named by BRAIN_ENV_FILE (LITELLM_KEY= / BRAIN_REST_TOKEN=) or the matching
@@ -50,11 +62,12 @@ DRY_RUN       = os.getenv("DRY_RUN", "") not in ("", "0")
 SIM_THRESHOLD = float(os.getenv("SIM_THRESHOLD", "0.85"))
 MAX_CLUSTERS  = int(os.getenv("MAX_CLUSTERS", "40"))
 SAMPLE        = int(os.getenv("SAMPLE", "0"))
+FULL_MAX_SUPERSEDED = int(os.getenv("FULL_MAX_SUPERSEDED", "200"))
 
 # System / synthesized memories that must never be touched by dedup: coding
 # sessions, journal entries, the hierarchy layers, and anything already marked.
 SKIP_TAGS = {"l2-scenario", "l3-persona", "digest", "journal-digest", "hygiene",
-             "consolidation", "supersession", "archived-memory", "superseded",
+             "consolidation", "supersession", "archived-memory", "superseded", "archived",
              "audio-diary"}
 SKIP_TYPES = {"coding_session", "journal"}
 
@@ -267,11 +280,14 @@ def journal_trail(user, lines):
 
 
 # ── Per-scope driver ─────────────────────────────────────────────────────────
-def run_full_consolidation(user_id: str):
+def run_full_consolidation(user_id: str, budget=None):
+    """`budget` is the run-wide {"left": n} of rows still allowed to be marked."""
+    if budget is None:
+        budget = {"left": FULL_MAX_SUPERSEDED}
     mems = fetch_memories(user_id)
     if len(mems) < 2:
         print(f"[{user_id}] {len(mems)} eligible memories — nothing to do")
-        return {"user": user_id, "reviewed": len(mems), "clusters": 0, "merged": 0}
+        return {"user": user_id, "reviewed": len(mems), "clusters": 0, "merged": 0, "pending": 0}
 
     pairs = candidate_pairs(user_id, list(mems))
     clusters = build_clusters(pairs)
@@ -280,7 +296,12 @@ def run_full_consolidation(user_id: str):
 
     merged = 0
     trail = []
-    for cl in clusters[:MAX_CLUSTERS]:
+    pending = 0     # work the FULL_MAX_SUPERSEDED cap left for the next run (clusters + rows)
+    capped_at = None
+    for n_cl, cl in enumerate(clusters[:MAX_CLUSTERS]):
+        if budget["left"] <= 0:
+            capped_at = n_cl
+            break
         verdict = adjudicate(user_id, cl, mems)
         if not verdict:
             print(f"  cluster {sorted(i[:8] for i in cl)}: kept distinct (no merge)")
@@ -288,6 +309,9 @@ def run_full_consolidation(user_id: str):
         keep = verdict["keep"]
         keep_txt = mems.get(keep, {}).get("text", "")[:80]
         for loser in verdict["supersede"]:
+            if budget["left"] <= 0:
+                pending += 1                         # decided, not marked: next run redoes it
+                continue
             loser_txt = mems.get(loser, {}).get("text", "")[:80]
             line = f'"{loser_txt}" [{loser[:8]}] -> superseded by [{keep[:8]}] "{keep_txt}"'
             if DRY_RUN:
@@ -298,6 +322,9 @@ def run_full_consolidation(user_id: str):
                 print(f"  merged: {_spaces.redact(user_id, line)}")
                 trail.append(line)
             merged += 1
+            budget["left"] -= 1
+    if capped_at is not None:
+        pending += len(clusters[:MAX_CLUSTERS]) - capped_at
 
     if not DRY_RUN and trail:
         try:
@@ -305,7 +332,8 @@ def run_full_consolidation(user_id: str):
         except Exception as e:
             print(f"[{user_id}] journal trail failed: {e}")
 
-    return {"user": user_id, "reviewed": len(mems), "clusters": len(clusters), "merged": merged}
+    return {"user": user_id, "reviewed": len(mems), "clusters": len(clusters), "merged": merged,
+            "pending": pending}
 
 
 def fetch_scopes():
@@ -327,10 +355,11 @@ def _fallback_scopes():
 
 def main():
     reports = []
+    budget = {"left": FULL_MAX_SUPERSEDED}
     for scope in fetch_scopes():
         try:
             with _spaces.acting_in(scope):            # its journal trail stays in the space
-                reports.append(run_full_consolidation(scope))
+                reports.append(run_full_consolidation(scope, budget))
         except Exception as e:
             import traceback; traceback.print_exc()
             print(f"[{scope}] full consolidation failed: {e}")
@@ -341,16 +370,25 @@ def main():
     for r in reports:
         print(f"  {r['user']:8} reviewed={r['reviewed']:4} clusters={r['clusters']:3} merged={r['merged']}")
     print(f"  TOTAL: {total_reviewed} reviewed, {total_merged} soft-superseded")
+    pending = sum(r.get("pending", 0) for r in reports)
+    cap_hit = budget["left"] <= 0 and pending > 0
+    if cap_hit:
+        print(f"  CAP REACHED (FULL_MAX_SUPERSEDED={FULL_MAX_SUPERSEDED}): {pending} pending "
+              "(clusters/rows left for the next run). Exit 0 by design.")
 
     # SPEC §60: the owner's report and the host notification count personal
     # scopes only; a work space's trail is in its own journal.
     reports = [r for r in reports if not _spaces.is_work(r["user"])]
     total_merged = sum(r["merged"] for r in reports)
-    if DRY_RUN or total_merged == 0:
+    pending = sum(r.get("pending", 0) for r in reports)     # personal scopes only
+    cap_hit = budget["left"] <= 0 and pending > 0
+    if DRY_RUN or (total_merged == 0 and not cap_hit):
         return
     # human-facing report entry + Unraid notify (mirrors memory-hygiene.py)
     lines = [f"{r['user']}: {r['merged']} fuse (su {r['reviewed']} riviste, {r['clusters']} cluster)"
              for r in reports if r["merged"]]
+    if cap_hit:
+        lines.append(f"cap reached ({FULL_MAX_SUPERSEDED} per run): {pending} pending, the next run continues")
     body = json.dumps({"text": "Full consolidation (dedup memorie):\n" + "\n".join(lines),
                        "tags": ["full-consolidation"], "user_id": _secrets.owner(),
                        "source_ui": "cron"}).encode()
@@ -360,10 +398,13 @@ def main():
             headers={"Content-Type": "application/json"}, data=body), timeout=30)
     except Exception as e:
         print(f"report journal failed: {e}")
+    desc = f"{total_merged} memorie duplicate marcate superseded"
+    if cap_hit:
+        desc += f"; cap reached ({FULL_MAX_SUPERSEDED}), {pending} pending: continues next run"
     subprocess.run(["/usr/local/emhttp/webGui/scripts/notify",
                     "-s", "ERI — full consolidation",
-                    "-d", f"{total_merged} memorie duplicate marcate superseded",
-                    "-i", "normal"], check=False)
+                    "-d", desc,
+                    "-i", "warning" if cap_hit else "normal"], check=False)
 
 
 def _cron_push(job: str, rc: int, t0: int) -> None:

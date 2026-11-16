@@ -92,7 +92,7 @@ def _supersede_by_fact_key(user_id: str, fact_key: str) -> List[str]:
                 "SELECT id, payload->>'data', payload->>'valid_from', payload->>'created_at' "
                 "FROM mem0_memories "
                 "WHERE payload->>'user_id' = %s AND payload->>'fact_key' = %s "
-                "AND NOT COALESCE(payload->'tags' ?| array['superseded'], false)",
+                "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)",
                 (user_id, fact_key))
             rows = cur.fetchall()
             if len(rows) < 2:
@@ -220,7 +220,7 @@ def search_memories(req: SearchRequest):
         # somigliano alla domanda piu' della risposta. Misurato il 2026-08-01
         # su "data di nascita": tre dei primi quattro risultati erano tracce,
         # e il fatto vero non entrava nei primi tre.
-        _SCARTA = {"superseded", "supersession", "full-consolidation"}
+        _SCARTA = {"superseded", "archived", "supersession", "full-consolidation"}
         results = [m for m in results
                    if not (_SCARTA & set((m.get("metadata") or {}).get("tags") or []))]
         if has_filters:
@@ -250,7 +250,7 @@ def list_fact_keys(user_id: str = "", limit: int = 300):
         with conn, conn.cursor() as cur:
             q = ("SELECT payload->>'fact_key' AS k, count(*) AS n FROM mem0_memories "
                  "WHERE payload ? 'fact_key' AND payload->>'fact_key' <> '' "
-                 "AND NOT COALESCE(payload->'tags' ?| array['superseded'], false) ")
+                 "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false) ")
             args = []
             # Senza user_id l'elenco copre tutti gli utenti: solo per chi vede
             # già tutto (servizi, scope 'all'). Gli altri vedono i propri.
@@ -276,7 +276,7 @@ def get_all(user_id: str = "", category: Optional[str] = None,
         # mem0's get_all caps at top_k=20 by default — pass it explicitly
         res = memory.get_all(filters={"user_id": norm_user(user_id, project_filtered=True)}, top_k=limit)
         res = {**res, "results": [_prov.attach(m) for m in _project_visible(res.get("results", []))
-                                   if "superseded" not in ((m.get("metadata") or {}).get("tags") or [])]}
+                                   if not ({"superseded", "archived"} & set((m.get("metadata") or {}).get("tags") or []))]}
         if category or project or type:
             results = [m for m in res.get("results", [])
                        if _match_meta(m.get("metadata"), None, category, project, type)]

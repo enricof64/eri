@@ -505,6 +505,9 @@ Total variables: **294** (103 active lines, 191 commented examples).
 | `MAIL_AUTOREPLY_<X>` | no | see SPEC §9 | Auto-reply job (`mail-autoreply`); an unset variable falls back to its historical name `MAIL_JARVIS_<X>` |
 | `LLM_MODEL` (host scripts) | no | `eri-nothink` | Model of the host-cron scripts in `scripts/` (consolidation, digest, hygiene…) |
 | `CRON_METRICS_JOB` | no | `cron_eri` | Pushgateway job the host-cron scripts push their exit code to |
+| `HYGIENE_ARCHIVE` | no | (empty) | Host script `memory-hygiene.py`: `1` lets the monthly decay pass really soft-archive obsolete memories (tag `archived`, never deleted, undo at `POST /v1/memories/<id>/unarchive`); unset = it only reports. `MAX_ARCHIVE` (10) caps a run, `ARCHIVE_MONTHS` (6) is the age floor (SPEC §244) |
+| `FULL_MAX_SUPERSEDED` | no | `200` | Host script `full-consolidation.py`: cap on rows marked superseded per weekly run; when hit it stops cleanly and reports «cap reached, N pending» (SPEC §244) |
+| `CONSOLIDATE_EMPTY_ALARM_DAYS` / `CONSOLIDATE_STATE_FILE` | no | `7` / `scripts/.consolidate-empty.json` | Host script `consolidate.py`: it exits 1 and notifies when the nightly input was empty for more than this many consecutive days (SPEC §244) |
 | `GRAPHIFY_IMAGE` | no | `second-brain-eri-coding-mcp:local` | Image `update-graphs.sh` runs graphify in |
 | `SIYUAN_DEFAULT_NOTEBOOK` | no | (empty) | SiYuan notebook (by name) for notes written without one; empty = HTTP 422 |
 | `BRAIN_INSTALL_DIR` | no | `/srv/second-brain` | Install directory shown in Sistema, Automazioni |

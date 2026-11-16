@@ -56,7 +56,7 @@ def fetch_users():
     _spaces.load(MEM0_API)
     return rows + _spaces.work_users()          # SPEC §60
 HIER_TAGS = {"l2-scenario", "l3-persona"}
-SKIP_TAGS = HIER_TAGS | {"digest", "hygiene", "consolidation", "journal-digest", "health-insight", "supersession", "archived-memory"}
+SKIP_TAGS = HIER_TAGS | {"digest", "hygiene", "consolidation", "journal-digest", "health-insight", "supersession", "archived-memory", "archived", "superseded"}
 MIN_GROUP = 4
 
 

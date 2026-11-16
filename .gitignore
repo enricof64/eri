@@ -85,3 +85,4 @@ apps/brain-android/keystore/*.keystore
 
 # output of scripts/ios-verify-all.sh (Mac)
 /build/
+/scripts/.consolidate-empty.json*
