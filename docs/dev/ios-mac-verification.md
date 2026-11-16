@@ -200,3 +200,9 @@ Corrections to the checklist above:
 Cosmetic things seen, not fixed: in Chat the Markdown table breaks words mid-word in narrow columns («Memor/y», «mediu/m»);
 Task's sync line and Note's card meta use the monospace font. Not verified (needs a real phone or a server): everything under «Task», «Brain» in section 4 that
 involves taps, keyboard, sync, camera, Keychain on a device, App Shortcuts, OIDC.
+
+## 12. ERI Note: the Android look (SPEC 241, `docs/design/2026-11-16-ios-parity-note.md`)
+
+New debug-only launch arguments (with `-eriDevFixture YES`): `-eriDevDrawer YES` (folders drawer open), `-eriDevPreview YES` with `-eriDevOpen "Weekend trip"` (rendered Preview), `-eriDevScreen trash|settings`, `-eriDevOpen "Meeting notes (conflict)"` (conflict banner). The fixture now has six server notes, a local conflict copy and a fake trash.
+Checked on the iPhone 17 Pro simulator (iOS 26.5), en and it: list with period groups and card chips, drawer, editor chrome, conflict banner, Preview, trash, settings; the grey `##` in the editor is the same as on Android (shared `MarkdownLite`).
+On the phone look at: tap-only things the simulator could not exercise from ssh (the ⋮ menu, share sheet, folder dialog, Empty trash, text size and theme switches), the keyboard over the format pill, and dates in your language («2 ore fa», «ott»).

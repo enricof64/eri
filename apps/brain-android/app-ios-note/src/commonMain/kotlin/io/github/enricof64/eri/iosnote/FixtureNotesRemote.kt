@@ -21,6 +21,8 @@ class FixtureNotesRemote(private val clock: () -> Long) : NotesRemote {
         put(RemoteNote(2, content = "Meeting notes\n\nAgenda for **Monday**: budget, hiring and the `release` checklist.\n\n- first point\n- second point\n", title = "Meeting notes", category = "Work", modified = t - 90_000))
         put(RemoteNote(3, content = "Groceries\n- [ ] Bread\n- [ ] Olive oil\n- [x] Coffee\n", title = "Groceries", category = "", modified = t - 400_000))
         put(RemoteNote(4, content = "Ideas\n\n# Garden\nA bed of herbs by the kitchen window.\n", title = "Ideas", category = "Home/Garden", modified = t - 2_000_000))
+        put(RemoteNote(5, content = "Book list\n\n- [x] Dune\n- [x] Piranesi\n- [ ] Middlemarch\n", title = "Book list", category = "Home", favorite = true, modified = t - 3_300_000))
+        put(RemoteNote(6, content = "Budget 2025\n\nRent, groceries and the **summer** trip.\n", title = "Budget 2025", category = "Work", modified = t - 31_000_000))
     }
 
     private fun put(n: RemoteNote) { version++; notes[n.id] = n.copy(etag = "e$version") }
@@ -46,6 +48,16 @@ class FixtureNotesRemote(private val clock: () -> Long) : NotesRemote {
             favorite = note.favorite ?: cur.favorite, modified = note.modified ?: clock()))
         return notes.getValue(id)
     }
+
+    private val trashed = mutableListOf(
+        io.github.enricof64.eri.shared.notes.TrashedNote("t1", "Old shopping list", "", purgeAfter = (clock() + 20 * 86_400).toDouble()),
+        io.github.enricof64.eri.shared.notes.TrashedNote("t2", "Draft: team offsite", "Work", purgeAfter = (clock() + 3 * 86_400).toDouble()),
+    )
+
+    override suspend fun trash() = io.github.enricof64.eri.shared.notes.NotesTrash(available = true, retentionDays = 30, items = trashed.toList())
+    override suspend fun restoreFromTrash(item: String) { trashed.removeAll { it.id == item } }
+    override suspend fun purgeFromTrash(item: String) { trashed.removeAll { it.id == item } }
+    override suspend fun emptyTrash() { trashed.clear() }
 
     override suspend fun delete(id: Long) {
         notes.remove(id) ?: throw BrainApiException(404, "notes.not_found", "not found")

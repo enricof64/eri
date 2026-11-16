@@ -40,7 +40,22 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.ui.text.style.TextDecoration
+import io.github.enricof64.eri.ui.components.MarkdownText
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +63,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -78,6 +94,7 @@ import io.github.enricof64.eri.notes.data.NoteQuery
 import io.github.enricof64.eri.notes.data.NoteStore
 import io.github.enricof64.eri.notes.resources.Res
 import io.github.enricof64.eri.notes.resources.*
+import io.github.enricof64.eri.notes.sync.NotesRemote
 import io.github.enricof64.eri.notes.sync.SyncCoordinator
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainSearchField
@@ -102,12 +119,26 @@ class NotesEnv(
     val devSearch: String? = null,
     /** DEBUG SEAM: start a new note with this text when the UI starts. */
     val devNewText: String? = null,
+    /** The platform's calendar and locale (dates in the list). */
+    val dates: NoteDates = UtcNoteDates,
+    /** DEBUG SEAM: start with the drawer open. */
+    val devDrawer: Boolean = false,
+    /** Hands (title, text) to the system share sheet; null = no share button. */
+    val share: ((String, String) -> Unit)? = null,
+    /** DEBUG SEAM: open the note in the Preview. */
+    val devPreview: Boolean = false,
+    /** The notes server (trash bin); null = no trash screen. */
+    val remote: NotesRemote? = null,
+    val settings: NoteSettings? = null,
+    /** DEBUG SEAM: start on `trash` or `settings`. */
+    val devScreen: String? = null,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
 @Composable
 fun NotesApp(env: NotesEnv) {
     var openId by remember { mutableStateOf<String?>(null) }
+    var screen by remember { mutableStateOf(env.devScreen) }
     val onChange = remember(env) { { env.sync?.requestSoon(); Unit } }
     LaunchedEffect(env) {
         val sync = env.sync ?: return@LaunchedEffect
@@ -127,10 +158,22 @@ fun NotesApp(env: NotesEnv) {
         val text = env.devNewText ?: return@LaunchedEffect
         openId = newNote(env, text, onChange)
     }
+    CompositionLocalProvider(LocalNoteScale provides (env.settings?.textSize?.scale ?: 1f)) {
     Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         val id = openId
-        if (id == null) NotesListScreen(env, onOpen = { openId = it }, onChange = onChange)
-        else NoteEditorScreen(env, id, onChange = onChange, onClose = { openId = null })
+        val settings = env.settings
+        val remote = env.remote
+        when {
+            id != null -> NoteEditorScreen(env, id, onChange = onChange, onClose = { openId = null })
+            screen == "settings" && settings != null -> NoteSettingsScreen(env.sync?.status?.collectAsState()?.value, env.clock(), env.dates, settings,
+                onSyncNow = { env.scope.launch { env.sync?.syncNow(force = true) } }, onBack = { screen = null }, initiallyOpen = if (env.devScreen == "settings") "theme" else null)
+            screen == "trash" && remote != null -> {
+                val vm = rememberScreenViewModel(remote, { NotesTrashViewModel(remote, { env.sync?.syncNow(force = true); Unit }) }, NotesTrashViewModel::class)
+                TrashScreen(vm, env.clock(), onBack = { screen = null })
+            }
+            else -> NotesListScreen(env, onOpen = { openId = it }, onChange = onChange, onScreen = { screen = it })
+        }
+    }
     }
 }
 
@@ -170,8 +213,7 @@ fun NoProfileScreen() {
 }
 
 @Composable
-private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: () -> Unit) {
-    val c = BrainTheme.colors
+private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: () -> Unit, onScreen: (String) -> Unit) {
     val vm = rememberScreenViewModel(env, { NotesListViewModel(env.store, onChange, env.clock, env.newId) }, NotesListViewModel::class)
     val st by vm.state.collectAsState()
     val sync = env.sync?.status?.collectAsState()?.value
@@ -181,114 +223,44 @@ private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: (
     LaunchedEffect(creating) {
         if (creating) { onOpen(vm.newNote()); creating = false }
     }
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
-                Text(stringResource(Res.string.app_title), style = BrainType.screenTitle, color = c.t1)
-                Spacer(Modifier.height(2.dp))
-                SyncLine(sync)
-                Spacer(Modifier.height(12.dp))
-                BrainSearchField(search, { search = it }, stringResource(Res.string.search_hint))
-            }
-            val allLabel = stringResource(Res.string.all_notes)
-            val favLabel = stringResource(Res.string.favorites)
-            val noFolderLabel = stringResource(Res.string.no_folder)
-            LazyRow(
-                Modifier.padding(top = 12.dp), contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val q = st.query
-                item { Chip("$allLabel ${st.totalCount}", q.folder == null && !q.favoritesOnly) { vm.showFolder(null) } }
-                if (st.favoriteCount > 0) item { Chip("$favLabel ${st.favoriteCount}", q.favoritesOnly) { vm.showFavorites() } }
-                if (st.unfiledCount > 0 && st.folders.isNotEmpty()) item { Chip("$noFolderLabel ${st.unfiledCount}", q.folder == "") { vm.showFolder("") } }
-                items(st.folders.filter { !it.path.contains('/') }) { f -> Chip("${f.path} ${f.count}", q.folder == f.path) { vm.showFolder(f.path) } }
-            }
-            if (st.loaded && st.notes.isEmpty()) {
-                Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
-                    Text(stringResource(if (search.isBlank()) Res.string.list_empty else Res.string.search_empty), style = BrainType.body, color = c.t3)
+    var newFolder by remember { mutableStateOf(false) }
+    val drawer = rememberDrawerState(if (env.devDrawer) DrawerValue.Open else DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        scrimColor = Color.Black.copy(alpha = 0.45f),
+        drawerContent = {
+            NotesDrawerContent(st, sync, onPick = { pick ->
+                when (pick) {
+                    DrawerChoice.All -> vm.showFolder(null)
+                    DrawerChoice.Favorites -> vm.showFavorites()
+                    is DrawerChoice.Folder -> vm.showFolder(pick.path)
+                    DrawerChoice.Trash -> onScreen("trash")
+                    DrawerChoice.Settings -> onScreen("settings")
                 }
-            } else {
-                val now = env.clock()
-                LazyColumn(
-                    Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(st.notes, key = { it.localId }) { n -> NoteCard(n, now) { onOpen(n.localId) } }
-                }
-            }
-        }
-        BrainButton(
-            stringResource(Res.string.new_note), onClick = { creating = true }, icon = Icons.Rounded.Add, height = 52.dp,
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 20.dp)
-                .shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.4f)),
+                search = ""
+                scope.launch { drawer.close() }
+            }, onNewFolder = { newFolder = true; scope.launch { drawer.close() } }, trash = env.remote != null, settings = env.settings != null)
+        },
+    ) {
+        NotesListContent(
+            state = st, status = sync, now = env.clock(), dates = env.dates,
+            onSearch = { search = it }, onOpen = onOpen, onNew = { creating = true },
+            onMenu = { scope.launch { drawer.open() } },
         )
     }
-}
-
-
-@Composable
-private fun SyncLine(sync: io.github.enricof64.eri.core.sync.SyncStatus?) {
-    val c = BrainTheme.colors
-    if (sync == null) return
-    val text = when {
-        sync.running -> stringResource(Res.string.syncing)
-        sync.error != null -> stringResource(Res.string.sync_error, sync.error.orEmpty())
-        sync.offline -> stringResource(Res.string.offline_hint)
-        sync.conflicts > 0 -> stringResource(Res.string.sync_conflicts, sync.conflicts)
-        sync.pending > 0 -> stringResource(Res.string.sync_pending, sync.pending)
-        else -> stringResource(Res.string.save_synced)
-    }
-    Text(text, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-}
-
-@Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    Box(
-        Modifier.height(34.dp).clip(CircleShape)
-            .then(if (selected) Modifier.background(c.t1) else Modifier.border(1.dp, c.line2, CircleShape))
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = BrainType.label, color = if (selected) c.bg else c.t1, maxLines = 1)
-    }
-}
-
-@Composable
-private fun NoteCard(n: LocalNote, now: Long, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    val untitled = stringResource(Res.string.untitled)
-    val scale = LocalNoteScale.current
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.s1).border(1.dp, c.line, RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = onClick).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(n.title.ifBlank { untitled }, style = BrainType.cardTitle.copy(fontSize = 16.sp * scale), color = c.t1, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (n.conflict) Text(stringResource(Res.string.badge_conflict), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t2)
-            if (n.favorite) Icon(Icons.Rounded.Star, null, tint = c.t2, modifier = Modifier.size(16.dp))
-        }
-        val snippet = remember(n.content, n.title) { snippetOf(n) }
-        if (snippet.isNotEmpty()) Text(snippet, style = BrainType.bodySmall.copy(fontSize = 14.sp * scale), color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(age(n.modified, now), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
-            if (n.category.isNotEmpty()) Text(n.category, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun age(modified: Long, now: Long): String {
-    val s = (now - modified).coerceAtLeast(0)
-    return when {
-        s < 60 -> stringResource(Res.string.age_now)
-        s < 3600 -> stringResource(Res.string.age_minutes, (s / 60).toInt())
-        s < 86_400 -> stringResource(Res.string.age_hours, (s / 3600).toInt())
-        s < 7 * 86_400 -> stringResource(Res.string.age_days, (s / 86_400).toInt())
-        s < 30 * 86_400 -> stringResource(Res.string.age_weeks, (s / (7 * 86_400)).toInt())
-        else -> stringResource(Res.string.age_months, (s / (30 * 86_400)).toInt())
+    if (newFolder) {
+        NoteFolderDialog(
+            title = stringResource(Res.string.new_folder), initial = "", folders = emptyList(),
+            confirm = stringResource(Res.string.new_folder_create),
+            onDismiss = { newFolder = false },
+            onSave = { name ->
+                newFolder = false
+                val path = cleanFolderPath(name)
+                // a folder on Nextcloud Notes is a note's category: the new folder starts with a note in it
+                if (path.isNotEmpty()) scope.launch { vm.showFolder(path); onOpen(vm.newNote(category = path)) }
+            },
+        )
     }
 }
 
@@ -303,41 +275,67 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
     LaunchedEffect(st.gone) { if (st.gone) onClose() }
     val text = rememberNoteTextState(localId, st.text) { vm.onText(it) }
     LaunchedEffect(st.externalRev) { if (st.note != null) text.external(st.text) }
+    LaunchedEffect(env.devPreview) { if (env.devPreview) vm.togglePreview() }
     var confirmDelete by remember { mutableStateOf(false) }
+    var folderDialog by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var folders by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(folderDialog) { if (folderDialog) folders = env.store.folders().map { it.path } }
     val note = st.note
     val readOnly = note?.readonly == true
+    val untitled = stringResource(Res.string.untitled)
+    val syncing = env.sync?.status?.collectAsState()?.value?.running == true
+    val preview = st.preview || readOnly
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.flush(); onClose() }, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1)
-                }
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TopIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back)) { vm.flush(); onClose() }
                 Spacer(Modifier.weight(1f))
-                Text(saveLabel(note, st.save, env.sync?.status?.collectAsState()?.value?.running == true),
-                    style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
                 if (note != null && !readOnly) {
-                    IconButton(onClick = { vm.toggleFavorite() }, modifier = Modifier.size(44.dp)) {
-                        Icon(if (note.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                            stringResource(if (note.favorite) Res.string.favorite_remove else Res.string.favorite_add), tint = c.t1)
-                    }
-                    IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Rounded.Delete, stringResource(Res.string.delete_note), tint = c.t1)
+                    TopIcon(if (note.favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        stringResource(if (note.favorite) Res.string.favorite_remove else Res.string.favorite_add),
+                        tint = if (note.favorite) c.amber else c.t1) { vm.toggleFavorite() }
+                }
+                if (env.share != null) TopIcon(Icons.Rounded.Share, stringResource(Res.string.share)) {
+                    env.share.invoke(note?.title?.ifBlank { untitled } ?: untitled, text.content)
+                }
+                Box {
+                    TopIcon(Icons.Rounded.MoreVert, stringResource(Res.string.more)) { menu = true }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.s1) {
+                        DropdownMenuItem(text = { Text(stringResource(if (st.preview) Res.string.edit else Res.string.preview)) },
+                            leadingIcon = { Icon(if (st.preview) Icons.Rounded.Edit else Icons.Rounded.Visibility, null) },
+                            onClick = { menu = false; vm.togglePreview() })
+                        if (note != null && !readOnly) {
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.move_folder)) },
+                                leadingIcon = { Icon(Icons.Rounded.DriveFileMove, null) },
+                                onClick = { menu = false; folderDialog = true })
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.delete_note)) },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                                onClick = { menu = false; confirmDelete = true })
+                        }
                     }
                 }
             }
-            if (note?.conflict == true) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(Res.string.conflict_banner), style = BrainType.bodySmall, color = c.t2)
-                    BrainButton(stringResource(Res.string.conflict_resolve), onClick = vm::resolveConflict, filled = false, height = 34.dp)
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 140.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (note?.conflict == true) ConflictBanner(onResolve = vm::resolveConflict)
+                if (note != null) {
+                    MetaRow(note, saveLabel(note, st.save, syncing), env.clock(), env.dates, readOnly) { folderDialog = true }
                 }
-            }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 140.dp)) {
-                NoteTitleField(text, readOnly, stringResource(Res.string.title_hint))
-                Spacer(Modifier.height(10.dp))
-                NoteBodyBlocks(text, readOnly, stringResource(Res.string.editor_hint), image = { _, _ -> })
+                if (preview) {
+                    NoteTitleField(text, readOnly = true, placeholder = stringResource(Res.string.title_hint))
+                    NotePreview(text.parts.body, enabled = !readOnly, onToggle = { i -> text.toggleCheck(i) })
+                } else {
+                    NoteTitleField(text, readOnly = false, placeholder = stringResource(Res.string.title_hint))
+                    NoteBodyBlocks(text, readOnly = false, placeholder = stringResource(Res.string.editor_hint), image = { _, _ -> })
+                }
             }
         }
-        if (!readOnly) {
+        if (!preview) {
             FormatPill(
                 state = text,
                 modifier = Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
@@ -347,11 +345,83 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
+            containerColor = c.s1,
             title = { Text(stringResource(Res.string.delete_note)) },
-            text = { Text(stringResource(Res.string.delete_note_text, note?.title.orEmpty())) },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onClose() }) { Text(stringResource(Res.string.delete)) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.cancel)) } },
+            text = { Text(stringResource(Res.string.delete_note_text, note?.title?.ifBlank { untitled } ?: untitled)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onClose() }) { Text(stringResource(Res.string.delete), color = c.rose) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.cancel), color = c.t2) } },
         )
+    }
+    if (folderDialog) {
+        NoteFolderDialog(
+            title = stringResource(Res.string.move_folder), initial = note?.category.orEmpty(), folders = folders,
+            confirm = stringResource(Res.string.save),
+            onDismiss = { folderDialog = false },
+            onSave = { folderDialog = false; vm.setCategory(it) },
+        )
+    }
+}
+
+@Composable
+private fun TopIcon(icon: ImageVector, label: String, tint: Color = BrainTheme.colors.t1, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) { Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp)) }
+}
+
+/** Folder chip (outline, tap = move) + date (Mono) + the autosave state. */
+@Composable
+private fun MetaRow(n: LocalNote, save: String, now: Long, dates: NoteDates, readOnly: Boolean, onFolder: () -> Unit) {
+    val c = BrainTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.height(26.dp).clip(CircleShape).border(1.dp, c.line2, CircleShape)
+                .clickable(enabled = !readOnly, role = Role.Button, onClick = onFolder).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(Icons.Outlined.Folder, null, tint = c.t2, modifier = Modifier.size(15.dp))
+            Text(n.category.ifEmpty { stringResource(Res.string.no_folder) }, style = BrainType.label.copy(fontSize = 12.sp), color = c.t2,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+        }
+        Text(NotePeriods.cardDate(n.modified, now, dates), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
+        Spacer(Modifier.weight(1f))
+        Text(save, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ConflictBanner(onResolve: () -> Unit) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(16.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(c.roseContainer).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(Res.string.conflict_banner), style = BrainType.bodySmall, color = c.t1)
+        Row(Modifier.align(Alignment.End).clip(CircleShape).clickable(onClick = onResolve).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Icons.Rounded.DoneAll, null, tint = c.t1, modifier = Modifier.size(18.dp))
+            Text(stringResource(Res.string.conflict_resolve), style = BrainType.label, color = c.t1)
+        }
+    }
+}
+
+/** Rendered Markdown (preview / read-only): checklist items are real boxes. */
+@Composable
+private fun NotePreview(body: String, enabled: Boolean, onToggle: (Int) -> Unit) {
+    val c = BrainTheme.colors
+    val scale = LocalNoteScale.current
+    val blocks = remember(body) { NoteDoc.blocks(body) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        blocks.forEachIndexed { i, b ->
+            when (b) {
+                is NoteDoc.Text -> if (b.text.isNotBlank()) MarkdownText(b.text)
+                is NoteDoc.Check -> Row(Modifier.fillMaxWidth().padding(start = (b.depth * 22).dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CheckBox20(b.checked, enabled = enabled, onToggle = { onToggle(i) })
+                    Text(b.text, style = BrainType.body.copy(fontSize = 15.5.sp * scale, lineHeight = 21.7.sp * scale),
+                        textDecoration = if (b.checked) TextDecoration.LineThrough else null,
+                        color = if (b.checked) c.t3 else c.t1)
+                }
+                is NoteDoc.Image -> Unit
+            }
+        }
     }
 }
 

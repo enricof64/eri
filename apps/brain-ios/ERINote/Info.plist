@@ -11,5 +11,11 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- The UI strings are Compose resources, not .lproj: without this iOS resolves the app (dates, share sheet) to English on an Italian phone. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>it</string>
+	</array>
 </dict>
 </plist>

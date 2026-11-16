@@ -9,6 +9,8 @@ import io.github.enricof64.eri.notes.ui.NotesEnv
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.ServerReachability
 import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.notes.data.LocalNote
+import io.github.enricof64.eri.notes.ui.NoteSettings
 import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
@@ -51,6 +53,12 @@ fun MainViewController(): UIViewController {
         devOpen = dev?.open,
         devSearch = dev?.search,
         devNewText = dev?.newText,
+        devDrawer = dev?.drawer == true,
+        dates = IosNoteDates,
+        share = ::shareNoteText,
+        devPreview = dev?.preview == true,
+        settings = NoteSettings(UserDefaultsKeyValueStorage()),
+        devScreen = dev?.screen,
     )
     return ComposeUIViewController { NoteApp(env) }
 }
@@ -65,9 +73,11 @@ private fun openSession(repository: BrainRepository, profileId: String, fixture:
     val file = if (fixture) "$dir/fixture-${nowSeconds()}.db" else "$dir/notes-$profileId.db"
     val store = SqliteNoteStore(openIosSqlDb(file, NotesSchema))
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    if (fixture) seedFixtureLocal(store)
+    val remote = if (fixture) FixtureNotesRemote(::nowSeconds) else ApiNotesRemote(repository, profileId)
     val engine = SyncEngine(
         store = store,
-        remote = if (fixture) FixtureNotesRemote(::nowSeconds) else ApiNotesRemote(repository, profileId),
+        remote = remote,
         clock = ::nowSeconds,
         conflictTitle = { title, at -> "$title (conflict ${conflictDate(at)})" },
         untitled = "Note",
@@ -76,9 +86,18 @@ private fun openSession(repository: BrainRepository, profileId: String, fixture:
     val reachability = ServerReachability(clock = { nowSeconds() * 1000 })
     val sync = SyncCoordinator(store, engine, reachability, scope)
     return NotesSession(
-        env = NotesEnv(store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }),
+        env = NotesEnv(store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote),
         close = { sync.stop(); scope.cancel(); store.close() },
     )
+}
+
+/** DEBUG SEAM: a conflict copy, which only the phone's store can hold (the in-memory server cannot make one). */
+private fun seedFixtureLocal(store: SqliteNoteStore) {
+    val t = nowSeconds()
+    kotlinx.coroutines.runBlocking {
+        store.insert(LocalNote(localId = "fx-conflict", title = "Meeting notes (conflict)", content = "Meeting notes (conflict)\n\nMy version of the agenda.\n",
+            category = "Work", modified = t - 600, conflict = true, rev = 1))
+    }
 }
 
 /** `Application Support/ERINote`: not Caches (the system may purge it, and it holds unsent edits); excluded from iCloud backup (a cache of the server). */

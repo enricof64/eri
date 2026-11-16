@@ -1,0 +1,26 @@
+package io.github.enricof64.eri.notes.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.enricof64.eri.shared.profile.KeyValueStorage
+import io.github.enricof64.eri.ui.theme.ThemeMode
+
+/** «Text size»: the notes' text (list cards and editor), not the rest of the UI. Same scales as Android. */
+enum class NoteTextSize(val scale: Float) { SMALL(0.9f), NORMAL(1f), LARGE(1.15f) }
+
+/** The person's choices on this phone (theme, text size), kept in [storage]; Compose state, so screens follow at once. */
+class NoteSettings(private val storage: KeyValueStorage) {
+    var textSize by mutableStateOf(runCatching { NoteTextSize.valueOf(storage.getString(KEY_SIZE).orEmpty()) }.getOrDefault(NoteTextSize.NORMAL))
+        private set
+    var theme by mutableStateOf(runCatching { ThemeMode.valueOf(storage.getString(KEY_THEME).orEmpty()) }.getOrDefault(ThemeMode.SYSTEM))
+        private set
+
+    fun chooseTextSize(v: NoteTextSize) { textSize = v; storage.putString(KEY_SIZE, v.name) }
+    fun chooseTheme(v: ThemeMode) { theme = v; storage.putString(KEY_THEME, v.name) }
+
+    private companion object {
+        const val KEY_SIZE = "notes_text_size"
+        const val KEY_THEME = "notes_theme"
+    }
+}
