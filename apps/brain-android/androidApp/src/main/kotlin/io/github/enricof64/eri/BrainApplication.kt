@@ -133,7 +133,8 @@ class AppContainer(context: Context) {
     ).answer(question)
 }
 
-class BrainApplication : Application() {
+// open: the Android reference screenshot tests (src/testDebug/.../parity) subclass it to initialise WorkManager before onCreate.
+open class BrainApplication : Application() {
     lateinit var container: AppContainer
         private set
 

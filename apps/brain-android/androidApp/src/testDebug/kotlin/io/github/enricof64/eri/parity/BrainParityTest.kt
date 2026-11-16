@@ -1,0 +1,163 @@
+package io.github.enricof64.eri.parity
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.enricof64.eri.container
+import io.github.enricof64.eri.shared.model.BrainTask
+import io.github.enricof64.eri.shared.model.CalendarEvent
+import io.github.enricof64.eri.shared.model.InboxNotification
+import io.github.enricof64.eri.shared.model.JournalAnalysis
+import io.github.enricof64.eri.shared.model.JournalEntry
+import io.github.enricof64.eri.shared.model.JournalMetadata
+import io.github.enricof64.eri.shared.model.MemoryItem
+import io.github.enricof64.eri.shared.model.Section
+import io.github.enricof64.eri.shared.model.Today
+import io.github.enricof64.eri.shared.model.TodayTasks
+import io.github.enricof64.eri.shared.model.Weather
+import io.github.enricof64.eri.shared.model.WeatherNow
+import io.github.enricof64.eri.shared.profile.Profile
+import io.github.enricof64.eri.ui.AssistViewModel
+import io.github.enricof64.eri.ui.Extra
+import io.github.enricof64.eri.ui.HomeScreen
+import io.github.enricof64.eri.ui.ShellTab
+import io.github.enricof64.eri.ui.TodayExtras
+import io.github.enricof64.eri.ui.TodayUi
+import io.github.enricof64.eri.ui.TodayViewModel
+import io.github.enricof64.eri.ui.sections.AgendaView
+import io.github.enricof64.eri.ui.sections.AppSection
+import io.github.enricof64.eri.ui.sections.CalendarViewModel
+import io.github.enricof64.eri.ui.sections.MemoriesViewModel
+import io.github.enricof64.eri.ui.sections.NotificationsViewModel
+import io.github.enricof64.eri.ui.sections.SectionNav
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.ThemeMode
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+
+/**
+ * ERI Brain, the real Android shell (HomeScreen with its bottom bar and orb, Today, Agenda, Memorie, Altro, Notifiche; Diario has no preview hook, so it is not rendered) on
+ * the same invented data the iOS app shows (`FixtureSectionsBackend` in :core:brainshell for the sections; the fake Today of the
+ * iOS QA for Today). Several labels of the Android shell are Italian-only strings in code, so the English variants still show them.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = ParityBrainApplication::class, qualifiers = "w402dp-h874dp-xxhdpi")
+class BrainParityTest(private val lang: String, private val dark: Boolean) {
+    companion object {
+        @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-dark={1}")
+        fun params() = Parity.variants
+    }
+
+    val rule = createComposeRule()
+    @get:Rule val chain: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(Parity.env(lang, dark)).around(rule)
+
+    @Before fun setUp() {
+        SectionNav.consumeSection()
+    }
+
+    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
+                // a Surface like every MainActivity (it sets the default content colour)
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val app = ctx.container
+                    val todayVm = viewModel { TodayViewModel(app) }
+                    val assistVm = viewModel { AssistViewModel(app, ctx.applicationContext) }
+                    val cal = viewModel { CalendarViewModel(app) }
+                    val mem = viewModel(key = "memories-") { MemoriesViewModel(app, null) }
+                    val notif = viewModel { NotificationsViewModel(app, ctx.applicationContext) }
+                    if (section != null) SectionNav.open(SectionNav.Request(section))
+                    LaunchedEffect(Unit) {
+                        // The screens load on their own (and fail: no profile) at unpredictable moments; keep putting the fixture
+                        // back, in REAL time, until the shot is taken.
+                        repeat(14) {
+                            todayVm.preview(Fx.todayUi(), Fx.extras())
+                            cal.preview(Fx.events(), AgendaView.DAY)
+                            mem.preview(Fx.memories(), io.github.enricof64.eri.shared.model.MemoryFacets())
+                            notif.preview(Fx.notifications())
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.delay(250) }
+                        }
+                    }
+                    HomeScreen(Profile("sample", "Dev"), todayVm, assistVm, onProfileClick = {}, initialTab = tab)
+                }
+            }
+        }
+        Thread.sleep(3200)
+        Parity.shoot(rule, "brain", state, lang, dark)
+    }
+
+    @Test fun today() = shoot("today")
+    @Test fun agenda() = shoot("agenda", ShellTab.AGENDA)
+    @Test fun memories() = shoot("memories", ShellTab.MEMORIE)
+    @Test fun more() = shoot("more", ShellTab.ALTRO)
+    @Test fun notifications() = shoot("notifications", ShellTab.ALTRO, AppSection.NOTIFICHE)
+}
+
+/** The iOS fixtures' data (invented), dates relative to today. */
+private object Fx {
+    private val today = LocalDate.now()
+    private fun d(plus: Long) = today.plusDays(plus).toString()
+    private val nowS = System.currentTimeMillis() / 1000.0
+
+    fun todayUi(): TodayUi = TodayUi.Loaded(
+        Today(
+            date = d(0), userId = "sample",
+            events = Section(listOf(CalendarEvent("e1", summary = "Team sync", start = "${d(0)}T10:00:00", end = "${d(0)}T11:00:00"))),
+            tasks = Section(TodayTasks(
+                overdue = listOf(BrainTask("t2", "Send the invoice", dueDate = d(-1))), dueSoon = emptyList(), openCount = 2,
+                top = listOf(BrainTask("t1", "Water the plants")),
+            )),
+            birthdays = Section(emptyList()), reminders = Section(emptyList()),
+            journal = Section(JournalEntry("j1", memory = "", metadata = JournalMetadata(date = d(0), analysis = JournalAnalysis(summary = "A quiet day.")))),
+        ),
+    )
+
+    fun extras() = TodayExtras(
+        weather = Extra(Weather(place = "", current = WeatherNow(temp = 18.0, feels = 18.0, code = 0, text = "Sunny", wind = 5.0), daily = emptyList()), loading = false),
+        finance = Extra(loading = false, hidden = true), health = Extra(loading = false, hidden = true),
+        location = Extra(loading = false, hidden = true), notifications = Extra(loading = false, hidden = true),
+    )
+
+    fun events() = listOf(
+        CalendarEvent("e1", summary = "Team sync", start = "${d(0)}T10:00:00", end = "${d(0)}T11:00:00"),
+        CalendarEvent("e2", summary = "Dentist", start = "${d(0)}T16:30:00", end = "${d(0)}T17:15:00", location = "Main Street"),
+        CalendarEvent("e3", summary = "Library day", start = d(1), end = d(1), allDay = true),
+        CalendarEvent("e4", summary = "Dinner with friends", start = "${d(3)}T19:30:00", end = "${d(3)}T22:00:00", location = "Corner restaurant"),
+    )
+
+    fun memories() = listOf(
+        MemoryItem("m1", memory = "Prefers tea over coffee in the afternoon", createdAt = d(0)),
+        MemoryItem("m2", memory = "The cottage key is under the blue flowerpot", createdAt = d(-5)),
+        MemoryItem("m3", memory = "Sam's birthday is in March; likes board games", createdAt = d(-30)),
+        MemoryItem("m4", memory = "Library books are due every second Thursday", createdAt = d(-9)),
+    )
+
+    fun notifications() = listOf(
+        InboxNotification("n1", "briefing", "Morning brief", "A quiet day: one meeting, two tasks.", createdAt = nowS - 3600),
+        InboxNotification("n2", "reminder", "Water the plants", "You asked to be reminded this evening.", createdAt = nowS - 7200),
+        InboxNotification("n3", "alert", "Backup finished with a warning", "One folder was skipped.", createdAt = nowS - 90000),
+        InboxNotification("n4", "message", "New message from Sam", "Are we still on for Friday?", createdAt = nowS - 180000, read = true),
+    )
+}
+
+/** The real Application, with WorkManager ready first: Robolectric starts content providers (androidx.startup) after onCreate. */
+class ParityBrainApplication : io.github.enricof64.eri.BrainApplication() {
+    override fun onCreate() {
+        try { androidx.work.WorkManager.initialize(this, androidx.work.Configuration.Builder().build()) } catch (_: IllegalStateException) { }
+        super.onCreate()
+    }
+}

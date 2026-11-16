@@ -65,10 +65,15 @@ android {
         compose = true
     }
 
+    // Robolectric needs the merged resources and manifest (Android reference screenshots, src/testDebug/.../parity).
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/INDEX.LIST", "/META-INF/io.netty.versions.properties")
     }
 }
+
+apply(from = "../gradle/parity.gradle.kts")
 
 dependencies {
     implementation(project(":core:onboarding"))
@@ -98,4 +103,9 @@ dependencies {
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.ktor.client.mock)
+    // Reference screenshots on the JVM (see src/testDebug/.../parity); only run by ./gradlew recordParityShots.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.compose.ui.test.junit4)
 }

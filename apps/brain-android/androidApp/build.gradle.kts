@@ -131,6 +131,11 @@ android {
     }
 }
 
+// Robolectric needs the merged resources and manifest (Android reference screenshots, src/testDebug/.../parity).
+android.testOptions.unitTests.isIncludeAndroidResources = true
+
+apply(from = "../gradle/parity.gradle.kts")
+
 dependencies {
     implementation(project(":core:assist"))
     implementation(project(":core:designsystem"))
@@ -159,6 +164,11 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
+    // Reference screenshots on the JVM (see src/testDebug/.../parity); only run by ./gradlew recordParityShots.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.compose.ui.test.junit4)
 
     // Sezioni dell'app: mappa OpenStreetMap (Mappa + Foto)
     implementation(libs.osmdroid.android)

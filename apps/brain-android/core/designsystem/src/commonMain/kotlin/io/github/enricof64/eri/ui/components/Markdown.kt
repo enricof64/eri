@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.ui.theme.BrainColors
+import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.shared.text.MdBlock
 import io.github.enricof64.eri.shared.text.parseMarkdown
@@ -56,6 +59,8 @@ fun inlineMarkdown(s: String, codeBg: androidx.compose.ui.graphics.Color = Brain
 @Composable
 fun MarkdownText(md: String, modifier: Modifier = Modifier) {
     val blocks = remember(md) { parseMarkdown(md) }
+    // Outside a Surface the default content colour is black: headings and paragraphs vanished in dark mode (Note preview).
+    CompositionLocalProvider(LocalContentColor provides BrainTheme.colors.t1) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         blocks.forEach { b ->
             when (b) {
@@ -89,5 +94,6 @@ fun MarkdownText(md: String, modifier: Modifier = Modifier) {
                 MdBlock.Rule -> androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
+    }
     }
 }

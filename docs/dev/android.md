@@ -278,3 +278,10 @@ which F-Droid requires.
 5. **Be honest about status.** Keep the README's "compiles / tested /
    executed" distinction. "Executed" means it really ran, on an emulator or a
    device, and you say which one.
+
+## Android reference screenshots (visual parity with iOS)
+
+`./gradlew recordParityShots -Pparity.out=/abs/dir` renders the real Compose screens of the four apps on the JVM (Roborazzi + Robolectric
+native graphics, no emulator) at 402x874 dp / 3x, light and dark, English and Italian. The tests sit in `src/testDebug/**/parity/` and are
+excluded from normal `testDebugUnitTest` runs; the `android-parity-shots` workflow (workflow_dispatch) does the same on a runner. See
+`docs/design/2026-11-16-ios-android-visual-parity.md` for how the iOS side is shot and what the pictures show.

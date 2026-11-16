@@ -1,0 +1,104 @@
+package io.github.enricof64.eri.chat.parity
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.chat.conversation.ConversationState
+import io.github.enricof64.eri.chat.conversation.ModelChoiceState
+import io.github.enricof64.eri.chat.conversation.Role
+import io.github.enricof64.eri.chat.conversation.UiMessage
+import io.github.enricof64.eri.chat.history.HistoryState
+import io.github.enricof64.eri.chat.ui.ConversationPane
+import io.github.enricof64.eri.chat.ui.ConversationPaneActions
+import io.github.enricof64.eri.chat.ui.ConversationPaneModel
+import io.github.enricof64.eri.chat.ui.HistoryPane
+import io.github.enricof64.eri.chat.ui.HistoryPaneActions
+import io.github.enricof64.eri.chat.ui.MessageActions
+import io.github.enricof64.eri.chatui.FixtureChatBackend
+import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.HistoryConversation
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.ThemeMode
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * ERI Chat, real Android screens (ConversationPane, HistoryPane) on the data the iOS app's `-eriDevFixture` serves
+ * (`FixtureChatBackend` in :core:chatui, shared: the very same answer text with the table and the code block).
+ * Android's conversation list is the history drawer, so that is what stands in for the iOS list screen.
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w402dp-h874dp-xxhdpi")
+class ChatParityTest(private val lang: String, private val dark: Boolean) {
+    companion object {
+        @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-dark={1}")
+        fun params() = Parity.variants
+    }
+
+    val rule = createComposeRule()
+    @get:Rule val chain: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(Parity.env(lang, dark)).around(rule)
+
+    private fun shoot(state: String, content: @Composable () -> Unit) {
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
+                // a Surface like every MainActivity (it sets the default content colour)
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) { content() }
+            }
+        }
+        Parity.shoot(rule, "chat", state, lang, dark)
+    }
+
+    @Test fun conversation() = shoot("conversation") { ConversationPane(Fx.model(), Fx.actions(), Modifier) }
+    @Test fun newChat() = shoot("new-chat") { ConversationPane(Fx.model(empty = true), Fx.actions(), Modifier) }
+
+    @Test fun list() = shoot("list") {
+        ConversationPane(Fx.model(), Fx.actions(), Modifier)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+        val chats = FixtureChatBackend.FIXTURE_CHATS
+        HistoryPane(HistoryState(items = chats), chats.first().id, "ERI Chat", false, Fx.historyActions, Modifier.width(300.dp).fillMaxHeight())
+    }
+}
+
+private object Fx {
+    private val chat = FixtureChatBackend.FIXTURE_CHATS.first()
+
+    fun model(empty: Boolean = false): ConversationPaneModel {
+        val msgs = if (empty) emptyList() else listOf(
+            UiMessage("u1", Role.USER, "Show me a small Kotlin example, a checklist and a comparison table."),
+            UiMessage("a1", Role.ASSISTANT, FixtureChatBackend.FIXTURE_ANSWER),
+        )
+        val state = ConversationState(conversation = if (empty) null else HistoryConversation(chat.id, title = chat.title), messages = msgs)
+        return ConversationPaneModel(
+            state, emptyList(), null, reasoning = false, reasoningModel = "eri-high", assistantName = "ERI", online = true, project = null,
+            agents = emptyList(), agent = null,
+            modelChoice = ModelChoiceState(models = listOf(CodeModelInfo("eri", "ERI"), CodeModelInfo("eri-high", "ERI reasons"))),
+            voiceChatOffered = true,
+        )
+    }
+
+    fun actions(): ConversationPaneActions = ConversationPaneActions(
+        onMenu = {}, onSend = { true }, onStop = {}, onLoadOlder = {}, onRetry = {}, onAttach = {}, onRemoveAttachment = {},
+        onCancelEdit = {}, onRename = {}, onPin = {}, onArchive = {}, onMove = {}, onExport = {}, onDelete = {}, onPromoteAll = {}, onNotice = {},
+        message = MessageActions(onCopy = {}, onShare = {}, onEdit = {}, onRegenerate = {}, onReadAloud = {}, onSwitchBranch = null, onPromote = null),
+        onAnswerAsk = { _, _ -> }, onCondense = {}, onShowThinking = {},
+    )
+
+    val historyActions = HistoryPaneActions(
+        onNewChat = {}, onOpen = {}, onCategory = {}, onScope = {}, onArchived = {}, onProject = {}, onQuery = {}, onLoadMore = {}, onRetry = {},
+        onEditProject = {}, onDeleteProject = {}, onRename = {}, onPin = { _, _ -> }, onArchive = { _, _ -> }, onMove = {}, onDelete = {},
+        onOpenStudio = {}, onOpenCode = {},
+    )
+}

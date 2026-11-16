@@ -1,0 +1,47 @@
+# Android reference screenshots (docs/design/2026-11-16-ios-android-visual-parity.md).
+# workflow_dispatch ONLY: it is not part of pr.yml / the default test path (the parity tests are excluded from testDebugUnitTest).
+# Renders the real Compose screens of the four Android apps on the JVM (Roborazzi + Robolectric native graphics, no emulator)
+# at 402x874 dp / 3x, light+dark, en+it, and uploads the PNGs as an artifact. Same host lock as every other Android build.
+name: android-parity-shots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: Render Android reference screenshots
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: SDK of the host (when present)
+        run: |
+          if [ -d /opt/android-sdk/platforms/android-36 ]; then
+            echo "ANDROID_HOME=/opt/android-sdk" >> "$GITHUB_ENV"
+            echo "ANDROID_SDK_ROOT=/opt/android-sdk" >> "$GITHUB_ENV"
+          fi
+          if [ -f /apk-drop/emulator.lock ] && [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            echo 'GRADLE_CMD=flock /apk-drop/emulator.lock ./gradlew' >> "$GITHUB_ENV"
+          else
+            echo 'GRADLE_CMD=./gradlew' >> "$GITHUB_ENV"
+          fi
+
+      - name: Render
+        working-directory: apps/brain-android
+        # shellcheck disable=SC2086  # GRADLE_CMD is "flock <lock> ./gradlew": split on purpose
+        run: $GRADLE_CMD recordParityShots --no-daemon --max-workers=4 -Pparity.out="$RUNNER_TEMP/parity"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-parity-shots
+          path: ${{ runner.temp }}/parity
+          retention-days: 14
