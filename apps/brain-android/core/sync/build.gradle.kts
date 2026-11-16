@@ -1,20 +1,26 @@
-// :core:sync — what ERI Note and ERI Task share around their sync engines:
-// the per-profile loop (SyncLoop: debounce, reachability, status), the
-// WorkManager worker base and the two unique jobs (SyncSchedule). The engines
-// themselves (what is pushed and pulled, how conflicts merge) stay in the apps.
+// :core:sync — what ERI Note and ERI Task's sync share. `SyncLoop` (debounce, reachability, status) is
+// common code (Android + iOS, SPEC §228); the WorkManager part (sync with the app closed) is Android only.
 plugins {
-    alias(libs.plugins.brain.android.library)
+    alias(libs.plugins.brain.kmp.library)
+}
+
+kotlin {
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core:network"))
+            implementation(libs.kotlinx.coroutines.core)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        androidMain.dependencies {
+            api(libs.androidx.work.runtime.ktx)
+            implementation(libs.kotlinx.coroutines.android)
+        }
+    }
 }
 
 android {
     namespace = "io.github.enricof64.eri.core.sync"
-}
-
-dependencies {
-    api(project(":core:network"))
-    api(libs.androidx.work.runtime.ktx)
-    implementation(libs.kotlinx.coroutines.android)
-
-    testImplementation(kotlin("test"))
-    testImplementation(libs.kotlinx.coroutines.test)
 }

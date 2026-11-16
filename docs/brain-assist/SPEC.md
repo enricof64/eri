@@ -245,6 +245,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§225](#225-approval-policy-fewer-questions-same-safety-2026-11-15-branch-featapproval-policy) Approval policy: fewer questions, same safety
 - [§226](#226-event-funnel-audit-columns-news-gate-day-n-2026-11-16-branches-featevent-funnel-p0p3) Event funnel: audit columns, news gate, «day N»
 - [§227](#227-dag-planning-benchmark-harness-and-synthetic-tasks-2026-11-16-branch-featdag-benchmark) DAG-planning benchmark: harness and synthetic tasks
+- [§229](#229-coresync-becomes-kotlin-multiplatform-2026-11-16-branch-featcore-sync-kmp) `:core:sync` becomes Kotlin Multiplatform
 - [§230](#230-ios-eri-brain-design-and-first-slice-2026-11-16-branch-featios-brain) iOS: ERI Brain, design and first slice
 
 </details>
@@ -20205,6 +20206,12 @@ Design: `docs/design/2026-11-16-ios-brain-app.md`. This first PR is the design o
 ### 226.7 Tests phase 1
 
 Contact rules (and that `known_sender=False` changes nothing on the 82-item set), sender classes without addresses, hostile subject/body (injection text, a token) never appears in any column and does not change the class or verdict, shadow changes nothing the person receives (no LLM, no push, digest empty, stats zero), polling in shadow with the live source off, poll with contacts (a contact's mail with list headers kept), the golden set's counters equal `stage0_result.json` mapped to funnel verdicts, prefs/endpoint, the flag off keeps the live path unchanged for a known sender.
+
+## 229. `:core:sync` becomes Kotlin Multiplatform (2026-11-16, branch `feat/core-sync-kmp`)
+
+`:core:sync` (what ERI Note and ERI Task's sync share) moves from `brain.android.library` to `brain.kmp.library`: `SyncLoop`, `SyncStatus`, `SyncOutcome` and `SyncCounts` are `commonMain`, `SyncLoopTest` is `commonTest`; the WorkManager part (`BackgroundSync`, `SyncSchedule`, the manifest) is `androidMain`. Nothing else changes: same package, same API, `:app-notes` and `:app-tasks` depend on it as before. It is the first piece of the iOS Note and Task apps (§228, PR #322, not on main yet), extracted so it can merge on its own.
+
+Verified (Linux): `:core:sync:testDebugUnitTest` (SyncLoopTest 4 tests plus `PureCommonMainTest`, which fails if `commonMain` imports `android.*`/`java.*`), `:app-notes:testDebugUnitTest`, `:app-tasks:testDebugUnitTest`. Not verified: the iOS targets of this module (`iosArm64`, `iosSimulatorArm64`) have never been compiled (needs macOS); `commonMain` uses only `kotlinx.coroutines` and `:core:network`, which already build for iOS.
 
 ### 226.8 Promotion path (`promotion`, default OFF)
 

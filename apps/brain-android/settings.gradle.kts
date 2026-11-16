@@ -13,7 +13,7 @@
 //   :core:chatui       ERI Chat conversation: reducer, controller, screens       (KMP + Compose Multiplatform, SPEC §212)
 //   :core:onboarding   add a profile (token/QR)                             (Android + iOS)
 //   :core:push         UnifiedPush registration, push service and «Nega» bases (Android)
-//   :core:sync         sync loop, WorkManager worker/schedule (Note, Task)      (Android)
+//   :core:sync         sync loop (common) + WorkManager worker/schedule (Android) (Note, Task)
 //   :core:store        SQLite of Note/Task/Messaggi: SQL layer, schemas, stores  (KMP)
 //
 // Module graph and rules: README.md, section "Architettura". Server contract:
