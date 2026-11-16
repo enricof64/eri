@@ -32,7 +32,7 @@ from .app_routes_brain import router as app_brain_router
 from .app_routes_services import router as app_services_router
 from .integrations import router as integrations_router
 from .messaging import router as messaging_router
-from . import approvals, auth_exchange, desktop_login, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
+from . import approval_policy, approvals, auth_exchange, desktop_login, auth_providers, bgtasks, calls, inbox, internal, location, memory_end, notify, ops_devices, pairing
 from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
@@ -256,6 +256,7 @@ app.include_router(calls.caller_router)  # P7a: /v1/app/caller (scheda del chiam
 app.include_router(calls.router)         # P7b: /v1/calls (registrazioni -> trascrizione -> Monica)
 app.include_router(messaging_router)    # ERI Messaggi roadmap 5+7: /v1/messaging/* (trascrivi/riassumi, pending-replies)
 app.include_router(location.router)     # consenso alla condivisione della posizione
+app.include_router(approval_policy.router)  # SPEC §225: approval policy (owner-only settings, off by default)
 app.include_router(approvals.router)    # P9 ops: approvazioni dal telefono delle azioni sul server
 app.include_router(approvals.conversation_router)  # SPEC §47.2: pending approval cards of a chat
 app.include_router(browser_router)      # SPEC §157: live view of ERI's browser, saved logins

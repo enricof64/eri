@@ -382,6 +382,8 @@ def public(r: Dict[str, Any], with_nonce: bool = False) -> Dict[str, Any]:
     if r.get("result"):
         # human outcome; the raw `result` stays for «Dettagli tecnici»
         d["summary"] = r.get("summary") or summarize(r.get("result"))
+    if str(r.get("decided_by") or "").startswith("policy:"):
+        d["auto_rule"] = str(r["decided_by"])[7:]      # SPEC §225: approved by the policy, not by a person
     if with_nonce and r["status"] == "pending":
         d["nonce"] = r["nonce"]
     return d
@@ -725,8 +727,9 @@ def window_limit(who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any
     """None when one more request fits the window, else the `too_many` result
     with `limit: "window"`, `max`, `window_s` and `retry_after_s` (when the
     oldest request that counts leaves the window). SPEC §171."""
+    # approved by the policy (SPEC §225) = not a question: never counts
     rows = _rows(f"SELECT created, status, decided_at FROM approvals WHERE {who_w} AND created>? "
-                 "ORDER BY created", (*who_a, now - WINDOW_S))
+                 "AND COALESCE(decided_by,'') NOT LIKE 'policy:%' ORDER BY created", (*who_a, now - WINDOW_S))
     counted = [r for r in rows if not _fast_approved(r)]
     if len(counted) >= MAX_PER_WINDOW:
         oldest = float(counted[len(counted) - MAX_PER_WINDOW]["created"])
@@ -756,6 +759,11 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
     same = [r for r in _rows(f"SELECT * FROM approvals WHERE {who_w} AND verb=? AND arg=? "
                              "AND status='pending' AND kind=?", (*who_a, verb, arg, kind))
             if _fingerprint(r["kind"], r["verb"], r["arg"], r.get("payload")) == fp]
+    if not same and kind == "mcp" and (channel or {}).get("auto_resume"):
+        # SPEC §225: an automatic turn asking for the same TOOL while one such
+        # request is still waiting (other arguments): one question is enough
+        same = _rows(f"SELECT * FROM approvals WHERE {who_w} AND verb=? AND arg=? AND status='pending' "
+                     "AND kind=?", (*who_a, verb, arg, kind))
     if same:
         return {"status": "duplicate", "row": same[0]}
 
@@ -765,7 +773,10 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
                                "AND kind=? AND status IN ('expired', 'denied') AND created>?",
                                (*who_a, verb, arg, kind, now - RECENT_REFUSED_S))
         for row in recent_refused:
-            if _fingerprint(row["kind"], row["verb"], row["arg"], row.get("payload")) == fp:
+            # SPEC §225: an automatic turn does not re-ask the same TOOL after a
+            # denial/expiry (22 of 26 MCP expiries in 30 days were such repeats
+            # with other arguments); ops/code keep the exact-fingerprint match
+            if kind == "mcp" or _fingerprint(row["kind"], row["verb"], row["arg"], row.get("payload")) == fp:
                 log.warning("APPROVAZIONI: richiesta simile negata/scaduta 30 min fa, rifiutata")
                 return {"status": "recently_refused", "row": row}
     n = _rows(f"SELECT COUNT(*) AS n FROM approvals WHERE {who_w} AND status='pending'", who_a)
@@ -833,6 +844,72 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
     return {"status": "created", "row": get(aid), "inline": False, "pushed": True,
             "app": ch.get("app") or res.app or "brain", "app_fallback": bool(ch.get("app_fallback")),
             "in_conversation": bool(conv)}
+
+
+async def record_auto(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
+                      verb: str, arg: str, label: str, payload: Dict[str, Any], rule: str,
+                      params: Optional[Dict[str, Any]] = None) -> Tuple[bool, str, str]:
+    """SPEC §225: an action the policy approved. Same table, so the audit trail,
+    the digest and the card list show it: `decided_by = policy:<rule>`. Runs the
+    kind's executor right away and returns (ok, title, body) to the caller (the
+    tool result), with NO outcome push and no automatic turn: nothing was asked."""
+    fn = EXECUTORS.get(kind)
+    if kind == "ops" or fn is None:
+        raise ValueError(f"no automatic approval for kind {kind!r}")
+    now = time.time()
+    aid = uuid.uuid4().hex
+    requester, ch = _requester(p, channel)
+    channel = channel or {}
+    _write("INSERT INTO approvals (id, owner, token_name, requester, channel, session_id, verb, arg,"
+           " nonce, created, expires, status, decided_at, decided_by, kind, label, payload, app,"
+           " conversation_id, agent, params, title, body, settled)"
+           " VALUES (?,?,?,?,?,?,?,?,?,?,?, 'approved', ?, ?, ?,?,?,?,?,?,?,?,?, 1)",
+           (aid, p.user_id, p.token_name, requester, ch, session_id, verb[:40], arg[:120],
+            secrets.token_hex(16), now, now + 60, now, f"policy:{rule}"[:200], kind, label[:200],
+            json.dumps(payload, ensure_ascii=False, sort_keys=True), origin_app(kind, channel),
+            str(channel.get("conversation_id") or "")[:64] or None,
+            str(channel.get("agent") or "").strip()[:60] or None,
+            json.dumps({"params": redact_params(params or {})}, ensure_ascii=False),
+            f"auto: {label}"[:200], f"policy {rule}"[:1000]))
+    ok, title, body = False, f"Non riuscito: {label}", "executor failed: nothing known"
+    row = get(aid) or {}
+    try:
+        ok, title, body = await fn(row)
+    except Exception as e:  # noqa: BLE001 - the audit row must record the failure
+        log.exception("APPROVAZIONE %s: esecuzione automatica %s fallita", aid, kind)
+        body = f"error ({type(e).__name__})"
+    _write("UPDATE approvals SET status=?, finished=?, rc=?, result=?, summary=? WHERE id=?",
+           ("executed" if ok else "failed", time.time(), 0 if ok else 1, str(body)[:4000],
+            summarize(body), aid))
+    log.info("APPROVAZIONE %s automatica (%s): %s %s ok=%s", aid, rule, kind, arg, ok)
+    return ok, title, str(body)
+
+
+REMIND_AFTER_S = 300.0        # a pending push nobody answered gets ONE reminder (SPEC §225)
+REMIND_MIN_LEFT_S = 120.0
+
+
+async def remind(now: Optional[float] = None) -> int:
+    """One reminder push for a request that is still pending after
+    REMIND_AFTER_S, was pushed (not shown in a chat) and has time left."""
+    now = now if now is not None else time.time()
+    n = 0
+    for r in _rows("SELECT * FROM approvals WHERE status='pending' AND pushed=1 AND inline=0 "
+                   "AND created<=? AND expires>?", (now - REMIND_AFTER_S, now + REMIND_MIN_LEFT_S)):
+        meta = _meta(r)
+        if meta.get("reminded") or (r.get("kind") == "code" and _code_viewers(r)):
+            continue
+        meta["reminded"] = True
+        if _write("UPDATE approvals SET params=? WHERE id=? AND status='pending'",
+                  (json.dumps(meta, ensure_ascii=False), r["id"])) != 1:
+            continue
+        r = {**r, "title": "Ancora in attesa: " + str(r.get("title") or _text(r))}
+        try:
+            res = await _push_request(r, "reminder")
+            n += 1 if res.delivered else 0
+        except Exception:  # noqa: BLE001 - a reminder never breaks the sweeper
+            log.exception("APPROVAZIONE %s: reminder failed", r["id"])
+    return n
 
 
 def _meta(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -1145,6 +1222,10 @@ async def sweep(now: Optional[float] = None) -> int:
     seconds by `start_sweeper`; returns how many were settled."""
     now = now if now is not None else time.time()
     expire_old(now)
+    try:
+        await remind(now)
+    except Exception:  # noqa: BLE001
+        log.exception("APPROVAZIONI: reminder pass failed")
     try:
         _prune_images(now)
     except OSError:

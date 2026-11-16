@@ -783,6 +783,27 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
                    f"approval was asked: run the preview step again with the same arguments, then call "
                    f"{name} with the new token in the same turn.")
 
+    # SPEC §225: the deterministic approval policy (off by default). It sees only
+    # the class and the structure of the arguments, never texts or values.
+    from .. import approval_policy
+    dec = approval_policy.evaluate(
+        ctx.principal, kind="mcp", arg=f"{s['slug']}.{e['name']}", args=args, channel=ctx.channel,
+        confirm_step=_is_confirm_step(s, e), has_token_arg=bool(token_args),
+        destructive=bool((e.get("annotations") or {}).get("destructiveHint")), acting=acting)
+    if dec.auto:
+        origin0 = approvals.origin(ctx)
+        # no conversation_id in the payload: the executor would add a duplicate
+        # note, the model already gets the result below (the row keeps it)
+        auto_payload = {"server_id": s["id"], "tool": e["name"], "args": args}
+        auto_label = f"{s['name']}: {e.get('title') or e['name']}"
+        ok, _title, body = await approvals.record_auto(
+            ctx.principal, {**(ctx.channel or {}), **origin0}, getattr(ctx.session, "id", None), "mcp", "mcp",
+            f"{s['slug']}.{e['name']}", auto_label, auto_payload, dec.rule, params=args)
+        src = f"{clean_text(s['name'], 40)} · {e['name']}"
+        head = f"{e['exposed_name']}: run automatically by the owner's approval policy ({dec.rule}), no question was needed. "
+        return head + (wrap_untrusted(src, body) if ok else
+                       "It failed. " + (wrap_untrusted(src, clean_text(body, 300)) or "(no detail)"))
+
     # One human sentence (action_text): it is the label of the request, so
     # the notification, the card and the outcome all say what happens, not
     # which tool runs. The frozen parameters stay on the card.

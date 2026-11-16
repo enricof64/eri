@@ -238,6 +238,8 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§218](#218-idempotency-keys-a-re-sent-turn-never-repeats-an-effect-2026-11-15-branch-featidempotency-keys) Idempotency keys: a re-sent turn never repeats an effect
 - [§220](#220-cold-start-import-from-another-assistant-first-release-2026-11-15-branch-featonboarding-v1) Cold start: import from another assistant, first release
 - [§221](#221-live-brain-view-the-event-bus-the-owner-only-stream-and-the-graph-layer-2026-11-16-branch-featlive-brain-view) Live Brain View: the event bus, the owner-only stream and the graph layer
+- [§224](#224-voice-turns-measured-timeline-shadow-counters-warm-calendar-shorter-cue-2026-11-15-branch-featvoice-instrumentation) Voice turns: measured timeline, shadow counters, warm calendar, shorter cue
+- [§225](#225-approval-policy-fewer-questions-same-safety-2026-11-15-branch-featapproval-policy) Approval policy: fewer questions, same safety
 
 </details>
 <!-- spec-index:end -->
@@ -20008,3 +20010,17 @@ The cue is the phone's (§41, §161.4: its own earcon pack, on a `status` or aft
 ### 224.6 Tests and not verified
 
 `tests/test_voice_instrumentation.py`: recorder (monotonic, missing fields, no content), shadow counters, warm cache (TTL, write invalidation, person and space isolation, failure fallback, in-flight await, end to end through the socket), cue gating and defaults, `first_audio` with old and new clients. Not verified: the iOS handling of unknown messages; any of it against the real stack or real devices; `client_first_audio_ms` stays empty until the apps send it; the decision rule of the design (§3.8) needs two weeks of `meta.voice.shadow` data.
+
+## 225. Approval policy: fewer questions, same safety (2026-11-15, branch `feat/approval-policy`)
+
+Design and measurements: `docs/design/2026-11-15-approval-policy.md`. 25% of approvals expired unanswered in 30 days (42 of 166), 26 of them MCP media tools, 22 of those repeats of the same tool.
+
+- **Module `assist/approval_policy.py`.** A deterministic table: per class `ask` | `auto` | `auto_after_first` | `never`. The class is `mcp:<server>.<tool>` (kind + registry name); the decision reads only that, the structural fingerprint of the arguments (names and value types) and flags (confirm step, token argument, destructive annotation). Never a label, title, body, tool output or argument value.
+- **Default: OFF and empty.** `enabled` is false and `SHIPPED_RULES` is empty: in 30 days no class had 5 answered requests all approved and read-only. The owner turns it on after reading the doc.
+- **Hard never.** Every kind except `mcp`; MCP names that mean delete/send/pay/publish/share/install/reset/credentials/confirm/import/create/update; confirm steps; token arguments; `destructiveHint`. It wins over any rule and `PUT` refuses to store such a rule. Auto needs `approvals.can_approve` (the owner's approver token or real web login: never `lan:`, another agent's token or a service token), an interactive channel (not WhatsApp, proactive, schedule, MCP callers or an auto-resumed turn: auto is never stronger than `trusted`), personal scope and no `acting_user`; otherwise ask. Cap 30 automatic runs/hour.
+- **Settings API.** `GET/PUT /v1/app/approval-policy` (owner only, 403 for anyone else; `enabled`, `rules`; unknown fields 422). Turning on or widening needs `approvals.can_approve` (the owner's approver token); turning off is open to any token of the person. Changes are logged in the file history and the server log. Rules are config only: no tool or argument reaches them. `enabled` is read on every decision: the kill switch is instant.
+- **Audit.** `approvals.record_auto` inserts a normal row with `decided_by = policy:<action>:<class>`, runs the executor, writes the result; no push, no automatic turn. `public()` has `auto_rule`; `GET /v1/app/approval-policy` has `recent_auto`; `digest_lines()` feeds the morning brief (`jobs._briefing_for` adds `azioni_senza_chiedere`, only when non-empty). Policy rows are excluded from the per-window question limits.
+- **`auto_after_first`** = a person approved the same class in the last 24 h and has not refused it since (a policy row is not a person's yes); derived from the approvals table.
+- **Expiry fixes.** (1) An auto-resumed turn no longer re-asks the same MCP tool while one is pending (`duplicate`) or within 30 min of an expiry/denial (`recently_refused`), whatever the arguments (`_create`). (2) `approvals.remind`, run by the sweeper: one "Ancora in attesa" push for a pushed request still pending after 5 min with at least 2 min left (flag `reminded` in the params JSON). Grouping cards and quiet hours are proposed in the doc, not done.
+- **Tests.** `tests/test_approval_policy.py`: off by default, unknown class = ask, every kind resolves, never wins over auto, kill switch, non-owner/acting/service, confirm/token/destructive, arguments cannot change the decision, `auto_after_first`, cap, API owner-only and logged, end-to-end audit row with no push, window exclusion, reminder once.
+- **Not verified.** No production run; no settings UI (the owner uses `PUT /v1/app/approval-policy`); reminder rendering on the phone; whether the two media check tools are read-only on the media server.

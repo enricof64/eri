@@ -347,6 +347,13 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
                                           _sleep_line(uid) if "sleep" in secs else _nothing())
     facts = _briefing_facts(today, weather, sleep, now, secs)
     facts.update(await agenda_brief.extras(uid, now, secs, pr["phone_calendar"], consume=not dry_run))
+    try:     # SPEC §225: what ran without asking in the last 24 h (only when something did)
+        from . import approval_policy
+        auto = approval_policy.digest_lines(uid, now.timestamp() - 86400)
+        if auto:
+            facts["azioni_senza_chiedere"] = auto[:8]
+    except Exception:  # noqa: BLE001 - the brief never fails for this
+        log.exception("brief: auto-approval digest failed")
     # SPEC §71: work tickets, opt-in, read now as the person; kept OUT of the
     # notification text (it may go to WhatsApp) and of later turns' context
     work_lines = None
