@@ -80,6 +80,8 @@ dependencies {
     // Second-Brain-specific headers are installed unless you pass them in.
     implementation(project(":core:model"))
     implementation(project(":core:network"))
+    // SQLite shared with iOS: SQL layer, schemas, store logic and models (SPEC §210).
+    implementation(project(":core:store"))
     implementation(project(":core:designsystem"))
     // «Collega ERI» (roadmap item 4): the same account-linking flow (OnboardingScreen/
     // OnboardingViewModel/QR scan) already used by app-phone/app-notes/app-tasks, reused wholesale

@@ -86,6 +86,7 @@
       ":core:onboarding:testDebugUnitTest",
       ":core:push:testDebugUnitTest",
       ":core:sync:testDebugUnitTest",
+      ":core:store:testDebugUnitTest",
       ":app-notes:testDebugUnitTest"
     ],
     "lint": [
@@ -96,7 +97,8 @@
       ":core:designsystem:lintDebug",
       ":core:model:lintDebug",
       ":core:network:lintDebug",
-      ":core:assist:lintDebug"
+      ":core:assist:lintDebug",
+      ":core:store:lintDebug"
     ],
     "release": true
   },
@@ -120,6 +122,7 @@
       ":core:onboarding:testDebugUnitTest",
       ":core:push:testDebugUnitTest",
       ":core:sync:testDebugUnitTest",
+      ":core:store:testDebugUnitTest",
       ":app-tasks:testDebugUnitTest"
     ],
     "lint": [
@@ -129,7 +132,8 @@
       ":core:push:lintDebug",
       ":core:designsystem:lintDebug",
       ":core:model:lintDebug",
-      ":core:network:lintDebug"
+      ":core:network:lintDebug",
+      ":core:store:lintDebug"
     ],
     "release": true
   },
@@ -180,6 +184,7 @@
       ":core:model:testDebugUnitTest",
       ":core:network:testDebugUnitTest",
       ":core:onboarding:testDebugUnitTest",
+      ":core:store:testDebugUnitTest",
       ":app-messaggi:testDebugUnitTest"
     ],
     "lint": [
@@ -187,7 +192,8 @@
       ":core:onboarding:lintDebug",
       ":core:designsystem:lintDebug",
       ":core:model:lintDebug",
-      ":core:network:lintDebug"
+      ":core:network:lintDebug",
+      ":core:store:lintDebug"
     ],
     "release": false
   }

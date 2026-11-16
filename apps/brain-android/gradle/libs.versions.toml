@@ -41,7 +41,15 @@ browser = "1.9.0"
 # ERI Telefono: call recording through Shizuku (Apache-2.0), experimental (SPEC §189.8)
 shizuku = "13.1.5"
 
+# ERI Note/Task/Messaggi su iOS: driver SQLite di sistema (Apache-2.0), solo nel source set iosMain di :core:store (SPEC §210).
+androidx-sqlite = "2.7.1"
+
+# Test sul JVM del database di Note/Task/Messaggi con il vero SQLite di Android (solo test di :core:store, nulla negli APK; MIT).
+robolectric = "4.16.1"
+
 [libraries]
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+androidx-sqlite-framework = { module = "androidx.sqlite:sqlite-framework", version.ref = "androidx-sqlite" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

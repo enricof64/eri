@@ -74,6 +74,8 @@ dependencies {
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
+    // SQLite shared with iOS: SQL layer, schemas, store logic and models (SPEC §210).
+    implementation(project(":core:store"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)

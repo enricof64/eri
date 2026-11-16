@@ -14,6 +14,7 @@
 //   :core:onboarding   add a profile (token/QR)                             (Android + iOS)
 //   :core:push         UnifiedPush registration, push service and «Nega» bases (Android)
 //   :core:sync         sync loop, WorkManager worker/schedule (Note, Task)      (Android)
+//   :core:store        SQLite of Note/Task/Messaggi: SQL layer, schemas, stores  (KMP)
 //
 // Module graph and rules: README.md, section "Architettura". Server contract:
 // docs/brain-assist/SPEC.md at the repository root.
@@ -49,6 +50,7 @@ include(":core:chatui")
 include(":core:onboarding")
 include(":core:push")
 include(":core:sync")
+include(":core:store")
 include(":androidApp")
 include(":app-chat")
 include(":app-notes")

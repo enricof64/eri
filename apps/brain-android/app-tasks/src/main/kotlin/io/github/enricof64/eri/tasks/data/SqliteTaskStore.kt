@@ -1,10 +1,10 @@
 package io.github.enricof64.eri.tasks.data
 
-import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import io.github.enricof64.eri.shared.model.BrainJson
+import io.github.enricof64.eri.store.TasksDb
+import io.github.enricof64.eri.store.TasksSchema
+import io.github.enricof64.eri.store.openAndroidSqlDb
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,17 +17,18 @@ import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
 
 /**
- * The tasks of one profile in SQLite (the platform's own, no library: same
- * choice as ERI Note). Rows are JSON blobs keyed by local id, cached in
- * memory after the first read; every write goes to disk before [changes]
- * moves. The file lives in `no_backup/` (a cache of the server + unsent edits).
+ * The tasks of one profile in SQLite (no library: same choice as ERI Note). Rows are
+ * JSON blobs keyed by local id, cached in memory after the first read; every write goes
+ * to disk before [changes] moves. The SQL and the schema are [TasksDb] in `:core:store`
+ * (shared with iOS, SPEC §210); the JSON, the cache and the write lock stay here. The
+ * file lives in `no_backup/` (a cache of the server + unsent edits).
  */
 class SqliteTaskStore(
     context: Context,
     file: File,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : TaskStore {
-    private val helper = Helper(context.applicationContext, file)
+    private val tasks = TasksDb(openAndroidSqlDb(context, file.also { it.parentFile?.mkdirs() }.path, TasksSchema))
     private val lock = Mutex()
     private var cache: LinkedHashMap<String, LocalTask>? = null
     private var listCache: List<LocalList>? = null
@@ -36,23 +37,16 @@ class SqliteTaskStore(
 
     private fun bump() { _changes.value = _changes.value + 1 }
 
-    private fun db(): SQLiteDatabase = helper.writableDatabase
-
     private fun loaded(): LinkedHashMap<String, LocalTask> = cache ?: LinkedHashMap<String, LocalTask>().also { map ->
-        db().rawQuery("SELECT json FROM tasks", null).use { c ->
-            while (c.moveToNext()) {
-                runCatching { BrainJson.decodeFromString(LocalTask.serializer(), c.getString(0)) }.getOrNull()
-                    ?.let { map[it.localId] = it }
-            }
+        for (json in tasks.allJson()) {
+            runCatching { BrainJson.decodeFromString(LocalTask.serializer(), json) }.getOrNull()
+                ?.let { map[it.localId] = it }
         }
         cache = map
     }
 
     private fun write(t: LocalTask) {
-        db().insertWithOnConflict("tasks", null, ContentValues().apply {
-            put("local_id", t.localId)
-            put("json", BrainJson.encodeToString(LocalTask.serializer(), t))
-        }, SQLiteDatabase.CONFLICT_REPLACE)
+        tasks.put(t.localId, BrainJson.encodeToString(LocalTask.serializer(), t))
     }
 
     override suspend fun all(): List<LocalTask> = withContext(io) { lock.withLock { loaded().values.toList() } }
@@ -80,7 +74,7 @@ class SqliteTaskStore(
     }
 
     override suspend fun purge(localId: String) {
-        withContext(io) { lock.withLock { db().delete("tasks", "local_id = ?", arrayOf(localId)); loaded().remove(localId) } }
+        withContext(io) { lock.withLock { tasks.delete(localId); loaded().remove(localId) } }
         bump()
     }
 
@@ -102,13 +96,9 @@ class SqliteTaskStore(
         bump()
     }
 
-    private fun meta0(key: String): String? =
-        db().query("meta", arrayOf("value"), "key = ?", arrayOf(key), null, null, null).use { if (it.moveToFirst()) it.getString(0) else null }
+    private fun meta0(key: String): String? = tasks.meta(key)
 
-    private fun setMeta0(key: String, value: String?) {
-        if (value == null) db().delete("meta", "key = ?", arrayOf(key))
-        else db().insertWithOnConflict("meta", null, ContentValues().apply { put("key", key); put("value", value) }, SQLiteDatabase.CONFLICT_REPLACE)
-    }
+    private fun setMeta0(key: String, value: String?) = tasks.setMeta(key, value)
 
     override suspend fun meta(key: String): String? = withContext(io) { lock.withLock { meta0(key) } }
 
@@ -117,16 +107,7 @@ class SqliteTaskStore(
         bump()
     }
 
-    fun close() = helper.close()
-
-    private class Helper(context: Context, file: File) : SQLiteOpenHelper(context, file.also { it.parentFile?.mkdirs() }.path, null, 1) {
-        override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE tasks (local_id TEXT PRIMARY KEY, json TEXT NOT NULL)")
-            db.execSQL("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
-        }
-
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
-    }
+    fun close() = tasks.close()
 
     companion object {
         private const val LISTS_KEY = "lists"

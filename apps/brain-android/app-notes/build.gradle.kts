@@ -74,6 +74,8 @@ dependencies {
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
+    // SQLite shared with iOS: SQL layer, schemas, store logic and models (SPEC §210).
+    implementation(project(":core:store"))
     // Ticket #44: the shared live-dictation session (mic, VAD, partials) also used by ERI Chat.
     implementation(project(":core:assist"))
 

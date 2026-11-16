@@ -229,6 +229,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§207](#207-ios-the-first-app-on-the-simulator-2026-11-15-branch-featios-app-chat) iOS: the first app on the simulator
 - [§208](#208-eri-desktop-signs-in-through-the-system-browser-2026-11-15-branch-featdesktop-login) ERI Desktop signs in through the system browser
 - [§209](#209-ios-onboarding-is-compose-multiplatform-2026-11-15-branch-featios-onboarding) iOS: onboarding is Compose Multiplatform
+- [§210](#210-ios-the-shared-store--one-sqlite-layer-for-notes-tasks-and-messaggi-2026-11-15-branch-featios-storage) iOS: the shared store — one SQLite layer for Notes, Tasks and Messaggi
 - [§211](#211-ios-voice-2026-11-15-branch-featios-voice) iOS: voice
 - [§212](#212-ios-the-chat-screen-2026-11-15-branch-featios-chat-ui) iOS: the chat screen
 - [§213](#213-ios-geist-fonts-from-the-app-bundle-2026-11-15-branch-featios-fonts) iOS: Geist fonts from the app bundle
@@ -238,6 +239,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§218](#218-idempotency-keys-a-re-sent-turn-never-repeats-an-effect-2026-11-15-branch-featidempotency-keys) Idempotency keys: a re-sent turn never repeats an effect
 - [§220](#220-cold-start-import-from-another-assistant-first-release-2026-11-15-branch-featonboarding-v1) Cold start: import from another assistant, first release
 - [§221](#221-live-brain-view-the-event-bus-the-owner-only-stream-and-the-graph-layer-2026-11-16-branch-featlive-brain-view) Live Brain View: the event bus, the owner-only stream and the graph layer
+- [§223](#223-eris-browser-a-wider-reading-a-click-that-cannot-be-blocked-and-a-visual-fallback-2026-11-16-branch-featvision-action-p01) ERI's browser: a wider reading, a click that cannot be blocked, and a visual fallback
 - [§224](#224-voice-turns-measured-timeline-shadow-counters-warm-calendar-shorter-cue-2026-11-15-branch-featvoice-instrumentation) Voice turns: measured timeline, shadow counters, warm calendar, shorter cue
 - [§225](#225-approval-policy-fewer-questions-same-safety-2026-11-15-branch-featapproval-policy) Approval policy: fewer questions, same safety
 
@@ -19704,6 +19706,75 @@ No brain-assist change: the WebSocket contract of §1.3 is unchanged and the iOS
 - **Not done / not verified**: no real conversation was run on a device; Silero VAD (energy VAD instead), wake word, offline STT, on-device Gemma and CarPlay are out of scope; the speaker's volume under voice
   processing and the barge-in quality on the speaker are to be tried by ear; `playedMs`/level use the player's clock bounded by the completed chunks (unverified through an underrun).
 - Tests: `VoiceAudioMathTest` and `VoiceChatSessionTest` (common: chunking, levels, reserve, mappings, interruption/mute/permission/end with a fake kit); on the iOS simulator `IosPlaybackTest` plays a tone through the real engine and checks `drain()` returns and `stop()` from another thread does not hang (locks are never held while a node is stopped or detached: its completion handlers take them), and `IosVoiceSmokeTest` opens the microphone only if the permission is granted, otherwise skips (the simulator suite does not get the permission, so that path ran skipped).
+
+
+## 210. iOS: the shared store — one SQLite layer for Notes, Tasks and Messaggi (2026-11-15, branch `feat/ios-storage`)
+
+Goal: ERI Note, ERI Task and ERI Messaggi keep their data in SQLite; the iOS apps must open the **same** schema and run the
+same SQL, and the Android apps, which are installed with real data, must keep opening the databases they already have.
+New KMP module `apps/brain-android/core/store` (`:core:store`, `brain.kmp.library`: Android + `iosArm64` + `iosSimulatorArm64`).
+
+- **Decision: keep the SQL, share it, do not rewrite it.** No SQLDelight/Room, no typed-query schema. The SQL strings, the file
+  names, the indexes, the FTS4 table, the triggers and the `user_version` steps are the ones of the released code, moved
+  verbatim into common code. A rewrite would have bought type safety at the price of a migration risk on every installed phone.
+- **The abstraction is two small interfaces** (`SqlDb`: `execute`, `query`, `transaction`, `close`; `SqlRow`: columns by name)
+  and `DbSchema` (`version`, `wal`, `create`, `upgrade`). `NotesSchema` (v2), `TasksSchema` (v1) and `MessaggiSchema` (v5) hold
+  the released statements; changing the schema means a new version plus an `upgrade` step, never an edit of `create` alone.
+- **Android implements `SqlDb` over the framework `SQLiteOpenHelper`** (`openAndroidSqlDb`), the very class that wrote the
+  installed files: same engine (FTS4 included), same `onConfigure` (WAL for notes), same `onCreate`/`onUpgrade` bookkeeping
+  (version 0 → create, lower → upgrade, both in one transaction that stores the version; a *newer* file throws on open and is
+  left alone), same absolute path (`file.absolutePath` for Notes, `file.path` for Tasks, the bare name `messaggi.db` inside
+  `databases/` for Messaggi). The apps call the same constructors as before. Locking is unchanged too: Notes and Messaggi reads bypass the write lock as before; Tasks reads (an in-memory cache) were always under it.
+  Considered and rejected: androidx.sqlite's `AndroidSQLiteDriver` on Android. Its `open()` is a bare `openOrCreateDatabase`
+  (no `onConfigure`, no version bookkeeping, a second implementation of what `SQLiteOpenHelper` already does) and a manual
+  `BEGIN` on the framework's per-thread sessions can route a read to another connection. Keeping the helper makes Android
+  unchanged **by construction**.
+- **iOS implements it over the system SQLite** (`openIosSqlDb`) with androidx.sqlite's `NativeSQLiteDriver`
+  (`androidx.sqlite:sqlite-framework` 2.7.1, Apache-2.0, iosMain only, listed in THIRD_PARTY_NOTICES; nothing new in the Android
+  APKs). It reproduces the helper's logic (WAL, `user_version`, one transaction for create/upgrade, refusal of a newer file),
+  creates the parent folder, and serialises calls with a recursive lock. Considered: a bundled SQLite (extra binary, a second
+  engine to keep in step; parity comes from the tests, not from shipping the same binary: Android stays on the framework one)
+  and our own cinterop (more code for nothing). The iOS binaries need `-lsqlite3`; `core/store/build.gradle.kts` sets it for
+  every native binary of the module, and the iOS app project must do the same when it links the Kotlin framework.
+- **Common vs platform.** Common (`commonMain`): `SqlDb`/`SqlRow`/`DbSchema`, the three schemas, `NotesDb` (every notes query,
+  the FTS search string `ftsQuery`, row mapping, the read-modify-write `update` in a transaction, `NoteRow`), `TasksDb`, and
+  `MessaggiDatabase` (moved as is, strings only). Android only: `openAndroidSqlDb`. iOS only: `openIosSqlDb`.
+  **What did not move:** `LocalNote`, `LocalTask`, `NoteStore`/`TaskStore`, `InMemory*`, `SyncEngine` and `TaskMerge` stay in
+  the app modules, as asked (the sync files are untouched). Moving only the models would not compile: Kotlin forbids a smart
+  cast on a public property of another module, and `SyncEngine`, `TaskActions` and the UI rely on them (about twenty places).
+  So `SqliteNoteStore` / `SqliteTaskStore` keep the `NoteStore`/`TaskStore` contract (suspend, write lock, `changes`) and map
+  `LocalNote`↔`NoteRow`; the tasks JSON stays the app's. **Next step for the iOS Note/Task apps:** move the models, the store
+  interfaces and the sync engine together into one KMP module (smart casts are fine inside a module) and wrap `NotesDb`/`TasksDb`
+  the same way.
+- **Tests.**
+  - *Android migration test* (`core/store/src/androidUnitTest`, Robolectric 4.16.1 added as a **test-only** dependency; 13 JVM tests in the module, 9 of them on the framework SQLite, MIT, in
+    THIRD_PARTY_NOTICES; `@Config(sdk = 34)`): `LegacyHelpers.kt` holds verbatim copies of the released `SQLiteOpenHelper`s
+    (Notes v2, plus a v1 variant = the same `onCreate` before the hash columns; Tasks v1; Messaggi v5 and v4). Rows are written
+    through them, the helpers are closed, the database is opened with the new code, and the test checks every field of every
+    row, the FTS answers, `sent_hashes`, `user_version`, that a new install produces **the same `sqlite_master`** as the legacy
+    code, that the **old helper still reads what the new code wrote** (rollback to an older APK), that a v4 Messaggi cache is
+    wiped as before and a v5 one kept, and that a newer database is refused and left untouched. It also asserts `unicode61` in
+    the legacy `notes_fts` SQL, so a silent fall-back to the plain tokenizer cannot pass.
+  - *iOS tests* (`iosSimulatorArm64Test`, 23 tests): the same cases on the simulator, with fixtures written by a raw connection
+    (frozen SQL, not by our schemas, so the test cannot agree with itself), plus create/insert/query, FTS (whole word, accent
+    and case folding, AND, apostrophe, updates and deletes through the triggers), transaction rollback and nesting, reopening.
+  - CI: `:core:store:testDebugUnitTest` and `:core:store:lintDebug` added to `.github/android-apps.json` for ERI Note, ERI Task
+    and ERI Messaggi. The iOS tests run on the Mac only.
+- **iOS FTS, measured on the simulator** (Xcode 26.6, iPhone simulator, iOS runtime 26.5 build 23F77, `iPhone18,1`):
+  `sqlite_version()` = **3.51.0**; compile options include `ENABLE_FTS3`, `ENABLE_FTS3_PARENTHESIS`, `ENABLE_FTS3_TOKENIZER`,
+  `ENABLE_FTS4`, `ENABLE_FTS5`, `THREADSAFE=2`. `CREATE VIRTUAL TABLE … USING fts4(content="notes", title, body,
+  tokenize=unicode61 "remove_diacritics=1")` succeeds and `sqlite_master` keeps `unicode61` (no fallback): `citta` finds `città`,
+  `CITTÀ` finds `città`, `pasteis` finds `pastéis`. **Not measured:** a physical iPhone's SQLite (the system library of its iOS
+  version); `openIosSqlDb` would still fall back to the plain tokenizer if `unicode61` were missing, as Android does.
+- **Finding, not changed here: the search string never did prefix matching.** `NotesDb.ftsQuery` (moved unchanged from
+  `SqliteNoteStore.ftsQuery`) builds `"lisb"*`. In FTS3/4 the `*` of a prefix query goes **inside** the quotes (`"lisb*"`); outside,
+  the term is matched as a whole word, so typing `lisb` does not find `Lisbona` (checked on SQLite 3.51 with the `sqlite3` CLI, on the iOS
+  simulator and on the 3.32.2 SQLite of Robolectric's Android runtime; a phone's own SQLite was not checked, but the FTS3 parser is the same code). The comment above the function
+  says "AND, prefix match", so this is a latent bug, not a design. It is left byte-identical on purpose (same behaviour on both
+  platforms, `TextRulesTest` unchanged); `ftsPrefixNeedsTheStarInsideTheQuotes` (iOS and Android tests) pins the difference. The fix is one line
+  (`"\"" + word + "*\""`) plus the expectations of `TextRulesTest`, and needs no migration (the index is unchanged).
+- Not verified: the Android path on a real device or emulator (the migration test runs on Robolectric's SQLite, not on a phone's);
+  the iOS path on a physical iPhone; concurrent use of one iOS database from several processes (App Group sharing).
 
 
 ## 209. iOS: onboarding is Compose Multiplatform (2026-11-15, branch `feat/ios-onboarding`)
