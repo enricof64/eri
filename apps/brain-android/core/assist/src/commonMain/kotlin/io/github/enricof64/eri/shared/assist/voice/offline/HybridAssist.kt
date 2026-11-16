@@ -2,6 +2,7 @@ package io.github.enricof64.eri.shared.assist.voice.offline
 
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.ServerMessage
+import io.github.enricof64.eri.shared.model.WsProtocol
 import io.github.enricof64.eri.shared.net.AssistFrame
 import io.github.enricof64.eri.shared.net.AssistTransport
 import kotlinx.coroutines.CancellationException
@@ -179,6 +180,17 @@ class FailoverTransport(
         }
         if (m is ServerMessage.Done && m.turnId == turnId) {
             turnId = null
+            replay.clear()
+        }
+        // SPEC §217: the server is restarting. Its close that follows is not the server
+        // failing a turn: nothing is replayed on the phone (the session offers «Riprova»
+        // and reconnects), and the network is not marked bad for the next opening.
+        if (m is ServerMessage.Error && WsProtocol.isRestart(m.code) &&
+            (m.turnId.isNullOrBlank() || m.turnId == turnId)
+        ) {
+            turnId = null
+            awaiting = null
+            watchdog?.cancel()
             replay.clear()
         }
     }

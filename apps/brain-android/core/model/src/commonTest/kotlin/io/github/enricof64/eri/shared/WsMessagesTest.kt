@@ -8,6 +8,7 @@ import io.github.enricof64.eri.shared.model.GeoPoint
 import io.github.enricof64.eri.shared.model.Risk
 import io.github.enricof64.eri.shared.model.ServerMessage
 import io.github.enricof64.eri.shared.model.WsCodec
+import io.github.enricof64.eri.shared.model.WsProtocol
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -241,5 +242,42 @@ class WsMessagesTest {
         assertEquals(listOf("audio_pause", "played"), ready.features)
         // an older server: no features at all
         assertTrue(assertIs<ServerMessage.Ready>(WsCodec.decodeServer("""{"type":"ready","session_id":"s"}""")).features.isEmpty())
+    }
+
+    // ── SPEC §224 / §217: voice instrumentation and restart ─────────────────
+
+    @Test fun firstAudioMessage() {
+        val o = enc(ClientMessage.FirstAudio("t1", 1750))
+        assertEquals("first_audio", o.str("type"))
+        assertEquals("t1", o.str("turn_id"))
+        assertEquals("1750", o.str("speech_end_to_first_sample_ms"))
+        assertEquals(ClientMessage.FirstAudio("t1", 1750), WsCodec.decodeClient(WsCodec.encode(ClientMessage.FirstAudio("t1", 1750))))
+    }
+
+    @Test fun ackHintDecodes() {
+        val m = WsCodec.decodeServer("""{"type":"ack_hint","turn_id":"t1","after_ms":1200,"tool":"web_search"}""")
+        assertEquals(ServerMessage.AckHint("t1", 1200, "web_search"), m)
+        // tolerant of a missing tool or of fields a newer server adds
+        assertEquals(ServerMessage.AckHint("t1", 800, null), WsCodec.decodeServer("""{"type":"ack_hint","turn_id":"t1","after_ms":800,"x":1}"""))
+    }
+
+    @Test fun newerServerTypesStayUnknown() {
+        // a type this app does not know, with the fields of the family: ignored, never a crash
+        for (raw in listOf(
+            """{"type":"ack_hint_v2","turn_id":"t1","after_ms":10}""",
+            """{"type":"server_hint","what":"restart_soon"}""",
+            """{"type":"first_audio_ack","turn_id":"t1"}""",
+        )) assertIs<ServerMessage.Unknown>(WsCodec.decodeServer(raw))
+        val unk = assertIs<ServerMessage.Unknown>(WsCodec.decodeServer("""{"type":"server_hint","what":"restart_soon"}"""))
+        assertEquals("server_hint", unk.originalType)
+    }
+
+    @Test fun restartCodes() {
+        assertTrue(WsProtocol.isRestart("server.restarting"))
+        assertTrue(WsProtocol.isRestart("interrupted"))
+        assertFalse(WsProtocol.isRestart("internal"))
+        assertFalse(WsProtocol.isRestart(null))
+        assertEquals(1012.toShort(), WsProtocol.CLOSE_SERVICE_RESTART)
+        assertEquals("server.restarting", WsProtocol.restartingMessage().code)
     }
 }

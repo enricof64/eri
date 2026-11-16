@@ -10,6 +10,7 @@
     <string name="qr_invalid">Not a profile QR: %1$s</string>
     <string name="connection_lost">Connection lost.</string>
     <string name="reconnect_failed">Connection lost: the answer may already be ready.</string>
+    <string name="restart_interrupted">The server restarted before it answered. Retry to send it again.</string>
     <string name="message_not_delivered">Your message did not reach the server: it is back in the box, send it again.</string>
     <string name="still_answering">Reconnecting… %1$s is still answering</string>
     <string name="unsupported_device_action">This app does not run phone actions.</string>

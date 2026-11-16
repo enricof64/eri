@@ -190,4 +190,81 @@ class EarconPolicyTest {
         }
         assertTrue(!EarconDnd.active(EarconDnd.FILTER_ALL))
     }
+
+    // ── SPEC §224.5: ack_hint ───────────────────────────────────────────────
+
+    @Test fun aHintLowersThisTurnsWaitAndOnlyThisTurns() {
+        val t1 = state(VoicePhase.THINKING, "t1", active = true)
+        assertNull(feed(t1))
+        policy.onEvent(VoiceEvent.AckHint("t1", 600, "web_search"))
+        now = 500
+        assertNull(feed(t1))                               // not yet
+        now = 650
+        assertEquals(Earcon.ACK, feed(t1))                 // 650 ms instead of 1500
+        // the next turn is back to the default wait
+        now = 1_000
+        val t2 = state(VoicePhase.THINKING, "t2", active = true)
+        assertNull(feed(t2))
+        now = 1_700
+        assertNull(feed(t2))
+        now = 2_600
+        assertEquals(Earcon.ACK, feed(t2))
+    }
+
+    @Test fun withoutAHintNothingChanges() {
+        val t1 = state(VoicePhase.THINKING, "t1", active = true)
+        assertNull(feed(t1))
+        assertNull(policy.hintDueInMs(t1))
+        now = 1_400
+        assertNull(feed(t1))
+        now = 1_500
+        assertEquals(Earcon.ACK, feed(t1))
+    }
+
+    @Test fun aHintNeverRaisesTheWaitAndIsTakenOnce() {
+        val t1 = state(VoicePhase.THINKING, "t1", active = true)
+        assertNull(feed(t1))
+        policy.onEvent(VoiceEvent.AckHint("t1", 9_000, "camera_look"))
+        now = 1_500
+        assertEquals(Earcon.ACK, feed(t1))                 // the default is the ceiling
+        // a second hint, or one after the cue, changes nothing and never repeats the cue
+        policy.onEvent(VoiceEvent.AckHint("t1", 100, "camera_look"))
+        now = 1_700
+        assertNull(feed(t1))
+        // two hints before the cue: the first one counts
+        val t2 = state(VoicePhase.THINKING, "t2", active = true)
+        now = 2_000
+        assertNull(feed(t2))
+        policy.onEvent(VoiceEvent.AckHint("t2", 800, null))
+        policy.onEvent(VoiceEvent.AckHint("t2", 100, null))
+        now = 2_300
+        assertNull(feed(t2))
+        now = 2_800
+        assertEquals(Earcon.ACK, feed(t2))
+    }
+
+    @Test fun aHintNeverPlaysTheCueOverRealAudioOrTheAnswer() {
+        val t1 = state(VoicePhase.THINKING, "t1", active = true)
+        assertNull(feed(t1))
+        policy.onEvent(VoiceEvent.AckHint("t1", 400, "web_search"))
+        now = 500
+        // the first real audio started: the orb is SPEAKING, no cue
+        assertNull(feed(state(VoicePhase.SPEAKING, "t1", active = true, answer = "Allora")))
+        // the words arrived first (text mode / silent answer): no cue either
+        val t2 = state(VoicePhase.THINKING, "t2", active = true, answer = "Ecco")
+        assertNull(feed(t2))
+        assertNull(policy.hintDueInMs(t2))
+    }
+
+    @Test fun hintDueTellsThePlatformWhenToLookAgain() {
+        val t1 = state(VoicePhase.THINKING, "t1", active = true)
+        assertNull(feed(t1))
+        policy.onEvent(VoiceEvent.AckHint("t1", 600, "set_timer"))
+        now = 100
+        assertEquals(500L, policy.hintDueInMs(t1))
+        now = 700
+        assertEquals(0L, policy.hintDueInMs(t1))
+        assertEquals(Earcon.ACK, feed(t1))
+        assertNull(policy.hintDueInMs(t1))                 // cued: nothing left to wait for
+    }
 }

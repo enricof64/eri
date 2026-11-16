@@ -7,6 +7,7 @@
     <string name="profile_share_deny">Non ora</string>
     <string name="profile_share_no_profile">ERI Brain non ha ancora un profilo da condividere.</string>
     <string name="continue_in_chat">Continua in %1$s</string>
+    <string name="assist_retry_interrupted">Riprova la richiesta interrotta dal riavvio</string>
     <string name="continue_in_chat_unlock">Sblocca per continuare in %1$s</string>
     <string name="continue_in_chat_missing_title">%1$s non è installata</string>
     <string name="continue_in_chat_missing_body">Installa %1$s per continuare lì questa conversazione. La trovi (anche per Obtainium) qui:</string>

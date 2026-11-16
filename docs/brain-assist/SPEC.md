@@ -245,6 +245,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§225](#225-approval-policy-fewer-questions-same-safety-2026-11-15-branch-featapproval-policy) Approval policy: fewer questions, same safety
 - [§226](#226-event-funnel-audit-columns-news-gate-day-n-2026-11-16-branches-featevent-funnel-p0p3) Event funnel: audit columns, news gate, «day N»
 - [§227](#227-dag-planning-benchmark-harness-and-synthetic-tasks-2026-11-16-branch-featdag-benchmark) DAG-planning benchmark: harness and synthetic tasks
+- [§228](#228-android-client-first_audio-ack_hint-and-graceful-restart-2026-11-16-branch-featandroid-voice-protocol) Android client: first_audio, ack_hint and graceful restart
 - [§229](#229-coresync-becomes-kotlin-multiplatform-2026-11-16-branch-featcore-sync-kmp) `:core:sync` becomes Kotlin Multiplatform
 - [§230](#230-ios-eri-brain-design-and-first-slice-2026-11-16-branch-featios-brain) iOS: ERI Brain, design and first slice
 
@@ -20224,6 +20225,36 @@ The extra model reads promotion costs on non-urgent items (raised from the diges
 ### 226.11 Tests phase 2
 
 Lexicon per class in IT/EN/FR, no bare «urgent», hidden characters and full-width letters; flag off = today's behaviour; trust (owner-listed urgent, look-alike with its own DKIM never urgent, fast batch); injection in subject/body changes neither verdict nor lexicon reading; promotion never lowers or touches a drop; urgent in 10 minutes while ordinary mail waits; budget exhausted = plain push and zero calls; reserve only for urgent; quiet hours with and without `urgent_mail_wakes`; storm (6th collapsed, one alert through the poll, none in shadow); shadow row holds class ids and score, no text; settings round-trip and thresholds not API-settable.
+
+## 228. Android client: first_audio, ack_hint and graceful restart (2026-11-16, branch `feat/android-voice-protocol`)
+
+The client half of §224.2, §224.5, §217, §218 and §219, in the Android voice session (`AssistVoiceSession`), the pill's cue driver and ERI Chat. The code is under `apps/brain-android/` (`core:model` `Ws.kt`, `core:network` `RestartResilience.kt` and `AssistSocket.kt`, `core:assist`, `app-chat`); iOS can copy the rules below.
+
+### 228.1 Rules the client follows
+
+| Item | Rule |
+|---|---|
+| `first_audio` | Sent only when `ready.features` lists `first_audio`, the server (not the phone's own transport) is answering, and the turn is a spoken one that has an `audio_end`. One per turn, after the first PCM write of the answer: `speech_end_to_first_sample_ms = now - audioEndAt` (`audioEndAt` is the instant the local VAD closed the speech, the same one `audio_end` is sent at). A typed turn, a turn re-sent as text, a cancelled turn and an old server get nothing. |
+| `ack_hint {turn_id, after_ms, tool}` | Taken once, only for the turn on screen. That turn's «one moment» cue waits `min(after_ms, 1500 ms)` instead of 1500 ms; the orb stays in THINKING; the cue plays only if neither an answer text nor real audio has started, stops at the first real audio or the user's voice (barge-in), and is never repeated in a turn. A second hint of the turn, a hint after the cue and a hint for another turn are ignored. With the pack's cues off there is no driver and nothing happens. Without a hint the old rule holds (a `status` line or 1500 ms). |
+| Restart signals | `error server.restarting` (a `text`/`audio_*` that raced in) and a WebSocket close with code **1012**. `AssistConnection` turns a 1012 close into the same synthetic `error server.restarting`, so a client has one path; every consumer treats that error as «not a failure» (the shared `ConversationReducer` and `ChatController` too: the turn stays running as «reconnecting», the text is not handed back). **`interrupted` is not a stream error**: it is `turn_state.error` of a turn the restart cut (`attach`, `GET …/turn`: the status row is persisted, `turn_id` is the cut turn's), next to the stored restart note. A clean close of any other code is unchanged. |
+| Calm state | No error line, no error cue, the conversation is kept. The turn the restart cut ends as cancelled (never as an error) and becomes `VoiceState.interrupted {turn_id, text}`; the pill's line is «Il server si riavvia, mi ricollego…» and the microphone keeps listening. `FailoverTransport` does not replay a restart-cut turn on the phone and does not mark the network bad. |
+| Reconnect | Jittered exponential back-off: the n-th pause is a random value between half and the whole of `min(30 s, 1 s · 2^n)`, for up to 90 s (a normal drop keeps its fixed pauses and 20 s). The hello carries the same `session_id` and, after a restart, the conversation id learned from `done` (a conversation that already exists on the server: never a local one). ERI Chat: 8 attach attempts with the same back-off instead of 3. |
+| «Riprova» | The same `turn_id` with exactly the same text (typed, or the final transcript of a spoken turn) via `retryInterrupted()`; the idempotency scope of a key is `<turn_id>:<texthash>` (§218.2), so a changed text would be another message. A spoken turn that never got a transcript has nothing to send (`canRetry` false). The pill shows a refresh button while `interrupted.canRetry` and the session is not reconnecting (a tap during the outage would wait in the outbox and, after the 4 s of `reconnectTurnWaitMs`, take the phone's path). ERI Chat: when `attach` answers `error: interrupted` for a turn its outbox still holds, the bubble shows the cut with «Retry», which sends that turn again (same `turn_id`, same text, same conversation). |
+| `action_result` after a reconnect | ERI Chat only (the server never stores a voice turn, §219). The answer to a `device_action` is kept by the action's `id` until the turn ends (an answer computed after its socket died goes to the connection that is current, and counts as a resend), and after a reconnect is sent again in this order: hello (naming the conversation), the result(s), `attach`. The server looks the call up by that `id` (`suspended.claim(principal, msg.id, conversation_id)`), never by `turn_id`. A result it already handled is ignored (`run.acted`, B9); one it has no turn for is answered `error action.unexpected`, which the client swallows right after a resend (it carries no turn id and would otherwise fail the running turn). |
+| Unknown types | Any `type` the app does not know decodes to `ServerMessage.Unknown` and is ignored by the voice session, the chat and the failover transport. |
+
+### 228.2 Compatibility (server → client behaviour; iOS can copy it)
+
+| Server | Client |
+|---|---|
+| no `first_audio` in `ready.features` (before §224) | never sends `first_audio`; `ack_hint` never arrives; cue as before (status line or 1500 ms) |
+| `first_audio` listed, `VOICE_ACK_HINT` off (§224 defaults) | sends one `first_audio` per spoken turn; no hint, so the cue is unchanged and off unless the pack has it |
+| `VOICE_ACK_HINT=1` | one hint per slow turn lowers that turn's cue wait (≤ 1500 ms); any other `type` is `Unknown`, ignored |
+| §217 (1012 / `server.restarting`), any `ASSIST_SUSPENDED_TURNS` | calm state, back-off reconnect, «Riprova»; with the flag on the result sent again resumes the chat turn (§219), off the swallowed `action.unexpected` leaves `attach` to say how the turn ended |
+
+### 228.3 Tests and not verified
+
+JVM unit tests (no Robolectric, fake sockets): `core:model` codec (`first_audio`, `ack_hint`, unknown types, restart codes); `core:network` back-off (bounds, jitter, cap), 1012 mapping, pending results; `core:assist` `VoiceSessionTest` (`first_audio` once, measured from the VAD close, not for old servers, typed or cancelled turns; hint once per turn; unknown messages ignored), `EarconPolicyTest` (hint cases), `RestartSessionTest` (calm restart mid turn, window longer than 20 s, same session and conversation in the hello, «Riprova» with the same `turn_id`, repeated notice does not cut a new turn, no transcript, ordinary errors unchanged); `app-chat` `RestartChatTest` (hello, result with the original action `id`, attach, in that order; `action.unexpected` swallowed; nothing re-sent after the turn ended; longer reattach; `interrupted` offered as Retry with the same turn id; the reducer keeps the turn running on a restart error). Not verified: any of it on a real phone or against the real server; a real 1012 close frame through Ktor (the mapping is a pure function, the `closeReason` read is not exercised); the pill's refresh button and ERI Chat's Retry bubble were never seen on a screen (no emulator run); the iOS `ChatController` got the same reducer guard but its app was not touched; the cue stops at the first audio without a fade; the Retry of a chat turn whose `turn_state` is never fetched (the app was killed meanwhile) falls back to the existing outbox re-send (§16.8.1), which drops a message the server stored with its note.
 
 ### 226.12 The visible «why»
 

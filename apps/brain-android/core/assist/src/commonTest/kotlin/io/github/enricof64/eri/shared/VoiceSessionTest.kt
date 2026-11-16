@@ -1099,4 +1099,106 @@ class VoiceSessionTest {
         assertEquals(first, r.transport.all<ClientMessage.Cancel>().single().turnId)
         assertEquals(2, r.transport.all<ClientMessage.AudioStart>().size)
     }
+
+    // ── SPEC §224.2: first_audio ────────────────────────────────────────────
+
+    private fun firstAudios(r: Rig) = r.transport.all<ClientMessage.FirstAudio>()
+
+    @Test fun firstAudioIsSentOncePerTurnMeasuredFromTheVadClose() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        features(r, "audio_pause", "played", "first_audio")
+        advanceTimeBy(2_400)
+        val id = r.transport.all<ClientMessage.AudioEnd>().single().turnId
+        val endAt = testScheduler.currentTime
+        // the server answers 1,3 s after the turn closed
+        advanceTimeBy(1_300)
+        r.transport.server(ServerMessage.AudioStart(id, 24_000))
+        r.transport.audio(4_800)
+        runCurrent()
+        val sent = firstAudios(r).single()
+        assertEquals(id, sent.turnId)
+        // from audio_end (the VAD close) to the first sample: the 1,3 s, never the server's own clock
+        assertTrue(sent.speechEndToFirstSampleMs in 1_300..1_900, "ms: ${sent.speechEndToFirstSampleMs} (closed before $endAt)")
+        // more audio of the same turn: still one
+        r.transport.audio(4_800)
+        r.transport.audio(4_800)
+        advanceTimeBy(200)
+        assertEquals(1, firstAudios(r).size)
+        assertEquals(14_400, r.playback.written)
+    }
+
+    @Test fun firstAudioIsNeverSentToAServerThatDoesNotListIt() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        features(r, "audio_pause", "played")            // an older server
+        advanceTimeBy(2_400)
+        val id = r.transport.all<ClientMessage.AudioEnd>().single().turnId
+        r.transport.server(ServerMessage.AudioStart(id, 24_000))
+        r.transport.audio(4_800)
+        advanceTimeBy(500)
+        assertTrue(firstAudios(r).isEmpty())
+        assertEquals(4_800, r.playback.written)
+    }
+
+    @Test fun firstAudioIsNotSentForATypedTurnOrForAudioThatNeverPlayed() = runTest {
+        val r = Rig(this, { false })
+        r.session.start(listenNow = false)
+        features(r, "first_audio")
+        runCurrent()
+        r.session.sendText("Che ore sono?")
+        runCurrent()
+        val id = r.transport.all<ClientMessage.Text>().single().turnId
+        r.transport.server(ServerMessage.AudioStart(id, 24_000))
+        r.transport.audio(4_800)
+        advanceTimeBy(500)
+        // no VAD close to measure from
+        assertTrue(firstAudios(r).isEmpty())
+        // a voice turn the user cancelled: its late audio is dropped and never reported
+        val v = Rig(this, ::oneUtterance)
+        v.session.start()
+        features(v, "first_audio")
+        advanceTimeBy(2_400)
+        val vid = v.transport.all<ClientMessage.AudioEnd>().single().turnId
+        v.session.interrupt()
+        runCurrent()
+        v.transport.server(ServerMessage.AudioStart(vid, 24_000))
+        v.transport.audio(4_800)
+        advanceTimeBy(500)
+        assertTrue(firstAudios(v).isEmpty())
+    }
+
+    // ── SPEC §224.5: ack_hint and unknown messages ──────────────────────────
+
+    @Test fun ackHintReachesThePlatformOncePerTurnAndOnlyForTheTurnOnScreen() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        features(r)
+        advanceTimeBy(2_400)
+        val id = r.transport.all<ClientMessage.AudioEnd>().single().turnId
+        r.transport.server(ServerMessage.AckHint("other", 900, "web_search"))
+        r.transport.server(ServerMessage.AckHint(id, 900, "web_search"))
+        r.transport.server(ServerMessage.AckHint(id, 300, "web_search"))
+        runCurrent()
+        assertEquals(listOf(VoiceEvent.AckHint(id, 900, "web_search")), r.events.filterIsInstance<VoiceEvent.AckHint>())
+        // the orb stays in THINKING: a hint changes nothing the user sees
+        assertEquals(VoicePhase.THINKING, r.phase)
+    }
+
+    @Test fun unknownServerMessagesAreIgnoredAndTheTurnGoesOn() = runTest {
+        val r = Rig(this, ::oneUtterance)
+        r.session.start()
+        features(r)
+        advanceTimeBy(2_400)
+        val id = r.transport.all<ClientMessage.AudioEnd>().single().turnId
+        val before = r.session.state.value
+        r.transport.toClient.trySend(AssistFrame.Message(WsCodec.decodeServer("""{"type":"from_the_future","turn_id":"$id","x":1}""")))
+        r.transport.toClient.trySend(AssistFrame.Message(WsCodec.decodeServer("not json at all")))
+        runCurrent()
+        assertEquals(before, r.session.state.value)
+        r.transport.server(ServerMessage.TextDone(id, "Fatto."))
+        r.transport.server(ServerMessage.Done(id))
+        runCurrent()
+        assertEquals("Fatto.", r.events.filterIsInstance<VoiceEvent.TurnCompleted>().single().answer)
+    }
 }

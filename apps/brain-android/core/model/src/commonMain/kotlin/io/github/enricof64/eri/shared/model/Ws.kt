@@ -149,6 +149,18 @@ sealed class ClientMessage {
         @SerialName("played_ms") val playedMs: Long,
     ) : ClientMessage()
 
+    /**
+     * SPEC §224.2: measured on the phone, from the end of the user's speech (the
+     * instant the local VAD closed it, the same one `audio_end` is sent at) to the
+     * first sample of this turn's answer written to the audio output. Once per
+     * turn, only when `ready.features` lists `first_audio`.
+     */
+    @Serializable @SerialName("first_audio")
+    data class FirstAudio(
+        @SerialName("turn_id") val turnId: String,
+        @SerialName("speech_end_to_first_sample_ms") val speechEndToFirstSampleMs: Long,
+    ) : ClientMessage()
+
     @Serializable @SerialName("text")
     data class Text(
         @SerialName("turn_id") val turnId: String,
@@ -305,6 +317,18 @@ sealed class ServerMessage {
 
     @Serializable @SerialName("audio_end")
     data class AudioEnd(@SerialName("turn_id") val turnId: String) : ServerMessage()
+
+    /**
+     * SPEC §224.5: the server expects a slow tool for this turn and suggests how
+     * long the phone waits before its «one moment» cue ([afterMs]). At most one
+     * per turn; only when the server runs with the cue hint on.
+     */
+    @Serializable @SerialName("ack_hint")
+    data class AckHint(
+        @SerialName("turn_id") val turnId: String? = null,
+        @SerialName("after_ms") val afterMs: Long = 0,
+        val tool: String? = null,
+    ) : ServerMessage()
 
     @Serializable @SerialName("device_action")
     data class DeviceActionRequest(
@@ -499,4 +523,30 @@ object WsCodec {
 
     fun decodeClient(text: String): ClientMessage =
         BrainJson.decodeFromString(ClientMessage.serializer(), text)
+}
+
+/**
+ * Protocol facts about a server restart (SPEC §217/§219), shared by every client.
+ *
+ * What the wire really carries: a restarting server closes the socket with
+ * [CLOSE_SERVICE_RESTART] (1012), and one that a new turn races in on first sends
+ * `error server.restarting`. `interrupted` is NOT a stream error: it is
+ * `turn_state.error` of a turn the restart cut (attach, `GET …/turn`).
+ */
+object WsProtocol {
+    /** `ready.features`: the client may send [ClientMessage.FirstAudio]. */
+    const val FEATURE_FIRST_AUDIO = "first_audio"
+    const val ERROR_RESTARTING = "server.restarting"
+    const val ERROR_INTERRUPTED = "interrupted"
+    /** The WebSocket close code of «service restart» (RFC 6455 registry). */
+    const val CLOSE_SERVICE_RESTART: Short = 1012
+    /** `error action.unexpected`: an `action_result` the server has no turn for. */
+    const val ERROR_ACTION_UNEXPECTED = "action.unexpected"
+
+    /** A server (or the close) saying «I am restarting»: not a failure of the turn. */
+    fun isRestart(code: String?): Boolean = code == ERROR_RESTARTING || code == ERROR_INTERRUPTED
+
+    /** The synthetic message a client sees when the socket closes with 1012. */
+    fun restartingMessage(): ServerMessage.Error =
+        ServerMessage.Error(turnId = null, code = ERROR_RESTARTING, message = "")
 }

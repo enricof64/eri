@@ -10,6 +10,7 @@
     <string name="profile_share_no_profile">ERI Brain has no profile to share yet.</string>
     <!-- "Continue in the chat app" (Assist pill, notifications); %1$s = chat app name (chat_app_name, from Gradle). -->
     <string name="continue_in_chat">Continue in %1$s</string>
+    <string name="assist_retry_interrupted">Retry the request the restart cut</string>
     <string name="continue_in_chat_unlock">Unlock to continue in %1$s</string>
     <string name="continue_in_chat_missing_title">%1$s is not installed</string>
     <string name="continue_in_chat_missing_body">Install %1$s to continue this conversation there. You can get it (also with Obtainium) from:</string>

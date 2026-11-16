@@ -5,6 +5,7 @@ import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.ServerMessage
+import io.github.enricof64.eri.shared.model.WsProtocol
 import io.github.enricof64.eri.shared.net.AssistFrame
 import io.github.enricof64.eri.shared.net.AssistTransport
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -237,7 +238,7 @@ class ChatController(
         }
         val before = _state.value.conversation
         _state.update { it.copy(conversation = ConversationReducer.onServer(it.conversation, m)) }
-        if (m is ServerMessage.Error && before.busy && (m.turnId == null || m.turnId == before.turnId)) {
+        if (m is ServerMessage.Error && !WsProtocol.isRestart(m.code) && before.busy && (m.turnId == null || m.turnId == before.turnId)) {
             sentText?.let { t -> _state.update { it.copy(handBack = t) } }
         }
         if (m is ServerMessage.Done && m.turnId == before.turnId) {

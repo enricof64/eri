@@ -38,8 +38,11 @@ import io.github.enricof64.eri.shared.device.DeviceToolResult
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.TurnShare
 import io.github.enricof64.eri.shared.model.ServerMessage
+import io.github.enricof64.eri.shared.model.WsProtocol
 import io.github.enricof64.eri.shared.net.AssistFrame
 import io.github.enricof64.eri.shared.net.AssistTransport
+import io.github.enricof64.eri.shared.net.Backoff
+import io.github.enricof64.eri.shared.net.PendingActionResults
 import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -150,6 +153,8 @@ class ConversationViewModel(
         val errorText: (code: String) -> String? = { null },
         /** A running answer could not be reconnected to (shown with «Retry»). */
         val reconnectFailed: String = connectionLost,
+        /** SPEC §217: a server restart cut the turn (shown with «Retry», which sends it again with the same turn id). */
+        val interrupted: String = reconnectFailed,
         /** A cited Brain document could not be opened (SPEC §37.1); blank = the error itself. */
         val sourceUnavailable: String = "",
         /** A message the server never got is back in the composer (SPEC §16.8.1); blank = no notice. */
@@ -234,6 +239,23 @@ class ConversationViewModel(
     private var reattachJob: Job? = null
     private var localJob: Job? = null
     private var regenJob: Job? = null
+    /**
+     * SPEC §217/§219: the phone's answers to the server's `device_action`s that may not have
+     * reached it (the socket died with the answer in it, or the server restarted first). They
+     * are sent again on the next connection, BEFORE `attach`, keyed by the action's `id`
+     * (what the server's `suspended.claim` looks up, not the `turn_id`); the turn's end forgets them.
+     */
+    private val pendingResults = PendingActionResults()
+    /** Results were sent again on this connection: an `action.unexpected` that follows is the answer to that, not a failed turn. */
+    private var resentResults = false
+    /** The server said it restarts (`error server.restarting` / close 1012): reattach longer, with jitter. */
+    private var restartNoticed = false
+    private val restartBackoff = Backoff()
+    /**
+     * SPEC §217: the turn a restart cut, found by `turn_state` (`error: interrupted`) among the messages the
+     * outbox still holds. «Retry» sends it again with the SAME turn id and exactly the same text (§218.2).
+     */
+    private var interruptedEntry: OutboxEntry? = null
     /**
      * The app is on screen ([onForeground] / [onBackground]). In the background
      * a detached turn is left alone: the server notifies its answer only when
@@ -946,6 +968,7 @@ class ConversationViewModel(
 
     private fun resend(entry: OutboxEntry) {
         if (_state.value.busy) return                       // another turn runs: next reload
+        pendingResults.clear()                              // the turn runs again from scratch: new action ids
         outboxPut(entry.copy(attempts = entry.attempts + 1))
         _state.update { ConversationReducer.resending(it, entry.turnId, entry.text) }
         viewModelScope.launch {
@@ -1552,6 +1575,11 @@ class ConversationViewModel(
     fun retryConnection() {
         val s = _state.value
         if (s.lostTurnId == null || s.conversation == null) return
+        interruptedEntry?.takeIf { it.turnId == s.lostTurnId }?.let { entry ->
+            interruptedEntry = null
+            resend(entry)
+            return
+        }
         _state.update { ConversationReducer.retrying(it) }
         scheduleReattach()
     }
@@ -1615,14 +1643,20 @@ class ConversationViewModel(
     private fun scheduleReattach() {
         val cid = _state.value.conversation?.id ?: return
         reattachJob?.cancel()
+        // a restart takes 15-20 s: more tries, a jittered exponential pause capped at 30 s (SPEC §217)
+        val tries = if (restartNoticed) RESTART_REATTACH_TRIES else REATTACH_TRIES
         reattachJob = viewModelScope.launch {
-            repeat(REATTACH_TRIES) { attempt ->
-                if (attempt > 0) delay(REATTACH_BACKOFF_MS * (1L shl (attempt - 1)))
+            repeat(tries) { attempt ->
+                if (attempt > 0) delay(if (restartNoticed) restartBackoff.next() else REATTACH_BACKOFF_MS * (1L shl (attempt - 1)))
                 val s = _state.value
                 if (!s.reattaching || s.conversation?.id != cid) return@launch
                 if (!canReconnectNow) return@launch          // resumed by onForeground / onConnectivity
                 val ok = try {
-                    connected().send(ClientMessage.Attach(cid))
+                    val conn = connected()
+                    resendPendingResults(conn)
+                    conn.send(ClientMessage.Attach(cid))
+                    restartNoticed = false
+                    restartBackoff.reset()
                     true
                 } catch (e: CancellationException) {
                     throw e
@@ -1640,12 +1674,42 @@ class ConversationViewModel(
                     null
                 }
                 if (st != null && !st.streaming) {
-                    refreshAfterTurn(cid)
+                    if (!offerRetryOfInterrupted(st)) refreshAfterTurn(cid)
                     return@launch
                 }
             }
             if (!canReconnectNow) return@launch
             _state.update { s -> if (s.reattaching && s.conversation?.id == cid) ConversationReducer.connectionLost(s, texts.reconnectFailed) else s }
+        }
+    }
+
+    /** Answers a `device_action`: kept until the turn ends, so a socket that died with it does not lose it. */
+    private suspend fun answerAction(conn: AssistTransport, result: ClientMessage.ActionResult) {
+        pendingResults.remember(result)
+        // the phone's read can outlive its socket (a location fix, a permission dialog): the answer goes to the
+        // connection that is current NOW; with none, resendPendingResults sends it on the next one
+        val target = if (connection === conn) conn else connection ?: return
+        if (target !== conn) resentResults = true       // a server with no turn for it answers action.unexpected
+        try {
+            target.send(result)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // the socket is gone too: resendPendingResults sends it on the next one
+        }
+    }
+
+    /**
+     * After a reconnect, hello first, then the phone's unconfirmed answers (same action `id`s),
+     * then `attach`: with the server's suspended turns on (§219) the result resumes the turn on this
+     * socket and `attach` finds it running; an answer the server already handled is ignored there
+     * (B9). Order matters: after `attach` the app would settle the turn as ended before the
+     * resumed stream arrives.
+     */
+    private suspend fun resendPendingResults(conn: AssistTransport) {
+        for (r in pendingResults.all()) {
+            conn.send(r)
+            resentResults = true
         }
     }
 
@@ -1840,7 +1904,12 @@ class ConversationViewModel(
         connection?.let { return it }
         // client = "chat" on EVERY connection: otherwise the server files the
         // turns under the daily "assistant" conversation (SPEC §16.5).
-        val conn = connect(hello(sessionId).copy(client = CHAT_CLIENT,
+        val base = hello(sessionId)
+        // resuming a turn the server may hold (§219): the hello names the conversation, which already exists
+        // there (never a local, not yet synced one), so the answer to the server's call is matched to it
+        val resumeCid = _state.value.conversation?.id
+            ?.takeIf { (restartNoticed || !pendingResults.isEmpty) && !it.startsWith(PendingTurn.LOCAL_PREFIX) }
+        val conn = connect(base.copy(client = CHAT_CLIENT, conversationId = base.conversationId ?: resumeCid,
             deviceTools = listOfNotNull(if (phoneTimer != null) PhoneTimer.SPEC else null, phoneLocation?.spec())))
         connection = conn
         reader = viewModelScope.launch {
@@ -1876,6 +1945,22 @@ class ConversationViewModel(
             onTurnState(m.toStatus())
             return
         }
+        if (m is ServerMessage.Error) {
+            // SPEC §217: the server restarts. Not a failure: the turn stays on screen as «reconnecting»,
+            // its text stays in the outbox, and the close that follows reattaches with a longer back-off.
+            if (WsProtocol.isRestart(m.code)) {
+                restartNoticed = true
+                _state.update { ConversationReducer.detached(it) }
+                return
+            }
+            // the answer to the results we just sent again, from a server with no turn for them
+            // (the flag of §219 is off, or it restarted without a row): the turn's fate comes from `attach`
+            if (m.code == WsProtocol.ERROR_ACTION_UNEXPECTED && resentResults) {
+                resentResults = false
+                pendingResults.clear()
+                return
+            }
+        }
         when (m) {
             is ServerMessage.Ready -> sessionId = m.sessionId
             // Only `set_timer` (SPEC §33) and `current_location` (SPEC §40) are
@@ -1886,7 +1971,7 @@ class ConversationViewModel(
                     // off the socket reader: the read can take ~5 s (or a permission dialog)
                     viewModelScope.launch {
                         val res = locationResult(loc, m.id, m.args)
-                        runCatching { conn.send(res) }       // socket gone: the server times the turn out
+                        answerAction(conn, res)              // socket gone: sent again after the reconnect
                     }
                 } else {
                     val call = phoneTimer
@@ -1897,7 +1982,7 @@ class ConversationViewModel(
                         args == null -> ClientMessage.ActionResult(m.id, ok = false, error = "invalid arguments")
                         else -> setTimerAction(m.id, m.args, args.first, args.second, call)
                     }
-                    conn.send(result)
+                    answerAction(conn, result)
                 }
             }
             is ServerMessage.ArtifactStored -> {
@@ -1921,6 +2006,8 @@ class ConversationViewModel(
         }
         val before = _state.value
         _state.update { ConversationReducer.onServer(it, m) }
+        // the turn is over for the server: its results will never be asked for again
+        if (m is ServerMessage.Done || m is ServerMessage.Error) { pendingResults.clear(); resentResults = false }
         if (m is ServerMessage.Done) outboxRemove(m.turnId)
         if (m is ServerMessage.Error && before.busy && (m.turnId == null || m.turnId == before.turnId)) {
             // the server refused or failed the turn: it stores nothing, the text goes back
@@ -1957,10 +2044,39 @@ class ConversationViewModel(
         if (_state.value.conversation?.id != cid) return
         if (st.streaming) {
             _state.update { ConversationReducer.attached(it, st) }
-        } else {
+        } else if (!offerRetryOfInterrupted(st)) {
             _state.update { it.copy(reattaching = false) }
             refreshAfterTurn(cid)
         }
+    }
+
+    /**
+     * SPEC §217: `turn_state` says a restart cut the turn this app sent (`error: interrupted`, with its
+     * `turn_id`). The server stored the message and a «restarted» note, so the reload would call the message
+     * delivered and drop it from the outbox; instead the bubble shows the cut with «Retry», which sends the same
+     * turn id and text again ([retryConnection]). Returns false when it is not that case.
+     */
+    private suspend fun offerRetryOfInterrupted(st: TurnStatus): Boolean {
+        if (st.error != WsProtocol.ERROR_INTERRUPTED) return false
+        val turn = st.turnId ?: return false
+        val entry = outboxStore.load().firstOrNull { it.turnId == turn } ?: return false
+        val s = _state.value
+        if (s.turnId != turn || !s.busy) return false          // only the turn on screen as running
+        // only when the server STORED the message (with its restart note): one it never got is sent again
+        // by the outbox as before (§16.8.1), without asking
+        val cid = s.conversation?.id ?: return false
+        val page = try {
+            source.conversation(cid, limit = HistorySource.PAGE_SIZE)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return false
+        }
+        if (!Outbox.stored(entry, ConversationReducer.loaded(s, page).messages)) return false
+        interruptedEntry = entry
+        pendingResults.clear()
+        _state.update { ConversationReducer.connectionLost(it.copy(reattaching = false), texts.interrupted) }
+        return true
     }
 
     /** After a turn: the stored branch (real ids, siblings, title) replaces the local bubbles. */
@@ -2034,6 +2150,9 @@ class ConversationViewModel(
         /** Re-attach attempts after the socket closed mid-turn: immediately, then 1 and 2 s. */
         const val REATTACH_TRIES = 3
         private const val REATTACH_BACKOFF_MS = 1_000L
+
+        /** SPEC §217: the server announced a restart: about a minute and a half of jittered back-off (cap 30 s). */
+        const val RESTART_REATTACH_TRIES = 8
 
     }
 }

@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
@@ -408,6 +409,9 @@ private fun OverlayContent(
                 onContinueInChat = onContinueInChat?.let { go ->
                     state.conversationId?.takeIf { state.canContinueInChat }?.let { cid -> { go(cid) } }
                 },
+                // SPEC §217: a server restart cut the last request: offered once the server is back
+                onRetry = state.interrupted?.takeIf { it.canRetry && !state.reconnecting && !state.turnActive }
+                    ?.let { { controller.session.retryInterrupted() } },
             )
           }
         }
@@ -445,6 +449,8 @@ private fun Pill(
     onVideo: () -> Unit = {},
     /** Shown only after an exchange stored on the server and outside a turn (VoiceState.canContinueInChat). */
     onContinueInChat: (() -> Unit)? = null,
+    /** SPEC §217: «retry» of the request a server restart cut (VoiceState.interrupted); null = no button. */
+    onRetry: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(if (expanded) 28.dp else 34.dp)
     // Il dettaglio non deve mai spingere la pillola fuori dallo schermo: con la
@@ -492,6 +498,7 @@ private fun Pill(
             }
             vision?.let { VisionStrip(it) }
             BarRow(state, visuals, testWav, onToggleKeyboard, onMic) {
+                onRetry?.let { RetryInterruptedButton(it) }
                 onContinueInChat?.let { ContinueInChatButton(it) }
                 vision?.let { v ->
                     LookButton(v.lookArmed, v::toggleLook)
@@ -599,6 +606,14 @@ private fun BarRow(
                 },
             )
         }
+    }
+}
+
+/** Compact «retry» button of the pill bar: sends again the request a server restart cut. */
+@Composable
+private fun RetryInterruptedButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp).testTag("assist_retry_interrupted")) {
+        Icon(Icons.Rounded.Refresh, stringResource(R.string.assist_retry_interrupted))
     }
 }
 

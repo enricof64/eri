@@ -13,7 +13,10 @@ import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Ciò che arriva dal WebSocket dell'Assist: un messaggio JSON o un frame audio. */
 sealed class AssistFrame {
@@ -59,12 +62,20 @@ interface AssistTransport {
 class AssistConnection internal constructor(private val session: DefaultClientWebSocketSession) : AssistTransport {
 
     /** Flusso dei frame in arrivo; termina quando il socket si chiude. */
-    override val incoming: Flow<AssistFrame> = session.incoming.consumeAsFlow().mapNotNull { frame ->
-        when (frame) {
-            is Frame.Text -> AssistFrame.Message(WsCodec.decodeServer(frame.readText()))
-            is Frame.Binary -> AssistFrame.Audio(frame.readBytes())
-            else -> null
-        }
+    override val incoming: Flow<AssistFrame> = flow {
+        emitAll(
+            session.incoming.consumeAsFlow().mapNotNull { frame ->
+                when (frame) {
+                    is Frame.Text -> AssistFrame.Message(WsCodec.decodeServer(frame.readText()))
+                    is Frame.Binary -> AssistFrame.Audio(frame.readBytes())
+                    else -> null
+                }
+            },
+        )
+        // SPEC §217: a restarting server closes with 1012. The clients treat that like
+        // `error server.restarting` (a calm «reconnecting», not a failure): same message.
+        val code = withTimeoutOrNull(CLOSE_REASON_WAIT_MS) { runCatching { session.closeReason.await()?.code }.getOrNull() }
+        CloseCodes.toMessage(code)?.let { emit(AssistFrame.Message(it)) }
     }
 
     override suspend fun send(message: ClientMessage) = session.send(Frame.Text(WsCodec.encode(message)))
@@ -73,4 +84,9 @@ class AssistConnection internal constructor(private val session: DefaultClientWe
     override suspend fun sendAudio(pcm: ByteArray) = session.send(Frame.Binary(true, pcm))
 
     override suspend fun close() = session.close()
+
+    private companion object {
+        /** The close frame is already in when the incoming channel ends: this is only a safety net. */
+        const val CLOSE_REASON_WAIT_MS = 500L
+    }
 }

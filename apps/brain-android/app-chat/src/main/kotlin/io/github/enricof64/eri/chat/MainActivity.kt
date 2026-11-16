@@ -289,6 +289,7 @@ private fun ChatApp(
     val texts = ConversationViewModel.Texts(
         connectionLost = stringResource(R.string.connection_lost),
         reconnectFailed = stringResource(R.string.reconnect_failed),
+        interrupted = stringResource(R.string.restart_interrupted),
         unsupportedDeviceAction = stringResource(R.string.unsupported_device_action),
         offlineCopy = stringResource(R.string.offline_banner),
         sourceUnavailable = stringResource(R.string.source_unavailable),

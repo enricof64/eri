@@ -8,7 +8,9 @@ import io.github.enricof64.eri.shared.assist.voice.Earcon
 import io.github.enricof64.eri.shared.assist.voice.EarconDnd
 import io.github.enricof64.eri.shared.assist.voice.EarconPicker
 import io.github.enricof64.eri.shared.assist.voice.EarconPolicy
+import io.github.enricof64.eri.shared.assist.voice.VoiceEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalTime
@@ -52,7 +54,24 @@ class EarconDriver private constructor(
             session.events.collect { e ->
                 policy.onEvent(e)
                 playNext()
+                if (e is VoiceEvent.AckHint) rearmForHint()
             }
+        }
+    }
+
+    /**
+     * SPEC §224.5: an `ack_hint` lowered this turn's wait. A quiet THINKING phase gives the
+     * policy no state change to notice it, so look again when the lowered wait is over
+     * (the policy decides: only if the answer still has not started, and once per turn).
+     * The cue then stops on its own at the first real audio or the user's voice
+     * (the state collector above).
+     */
+    private fun rearmForHint() {
+        val due = policy.hintDueInMs(session.state.value) ?: return
+        scope?.launch {
+            delay(due + 1)
+            policy.onState(session.state.value)
+            playNext()
         }
     }
 

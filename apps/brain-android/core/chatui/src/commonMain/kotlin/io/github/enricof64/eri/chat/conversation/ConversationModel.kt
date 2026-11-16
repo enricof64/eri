@@ -26,6 +26,7 @@ import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.PaidTurn
 import io.github.enricof64.eri.shared.model.ServerMessage
 import io.github.enricof64.eri.shared.model.ToolTiming
+import io.github.enricof64.eri.shared.model.WsProtocol
 
 /** This device's clock, in ms (the shared code has no `System`). */
 internal fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
@@ -366,7 +367,11 @@ object ConversationReducer {
         ) {
             attached(state, TurnStatus(message.conversationId, TurnStatus.STREAMING, message.turnId))
         } else state
-        is ServerMessage.Error -> if (message.turnId == null || message.turnId == state.turnId) {
+        // SPEC §217: a restarting server (or the 1012 close the transport turns into the same message)
+        // is not a failure of the turn: it stays on screen as «reconnecting» and the client reattaches
+        is ServerMessage.Error -> if (WsProtocol.isRestart(message.code)) {
+            detached(state)
+        } else if (message.turnId == null || message.turnId == state.turnId) {
             fail(state, message.turnId, message.message.ifBlank { message.code })
         } else state
         else -> state

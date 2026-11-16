@@ -32,6 +32,9 @@ enum class Earcon(val key: String) {
  *   reports work in progress (a `status` line: a tool is running) or nothing
  *   arrived for [ackAfterMs]. A quick answer is its own acknowledgement — a
  *   cue then would only land on top of ERI's first words;
+ *   With a server `ack_hint` (SPEC §224.5, [VoiceEvent.AckHint]) the wait of THAT
+ *   turn is the hint's `after_ms`, never more than [ackAfterMs], taken once per
+ *   turn; without a hint everything is exactly as above;
  * - [Earcon.DONE] after a device action succeeded, or after an answer that was
  *   not spoken (text mode): a spoken answer is its own "done";
  * - [Earcon.ERROR] for a turn ending with an error or the session entering
@@ -58,6 +61,9 @@ class EarconPolicy(
     private var lastActions = 0
     private var thinkingTurn: String? = null
     private var thinkingSince = 0L
+    /** SPEC §224.5: the turn a hint was taken for, and its wait (≤ [ackAfterMs]). */
+    private var hintTurn: String? = null
+    private var hintMs = ackAfterMs
 
     fun onOpen() {
         pending = Pending(Earcon.GREET, clock(), null)
@@ -74,7 +80,7 @@ class EarconPolicy(
                 thinkingTurn = tid
                 thinkingSince = clock()
             }
-            if (s.status != null || clock() - thinkingSince >= ackAfterMs) {
+            if (s.status != null || clock() - thinkingSince >= waitFor(tid)) {
                 ackedTurn = tid
                 queue(Earcon.ACK, tid)
             }
@@ -87,7 +93,36 @@ class EarconPolicy(
         lastPhase = s.phase
     }
 
+    /** How long [turnId] thinks before the cue: the server's hint (once taken) or the default. */
+    private fun waitFor(turnId: String): Long = if (turnId == hintTurn) hintMs else ackAfterMs
+
+    /**
+     * SPEC §224.5: the hint lowers THIS turn's wait to `after_ms`, once (a second
+     * hint of the turn is ignored), never above the default, and only while the
+     * turn is still waiting for its first words.
+     */
+    private fun onAckHint(e: VoiceEvent.AckHint) {
+        if (e.turnId == hintTurn || e.turnId == ackedTurn) return
+        hintTurn = e.turnId
+        hintMs = e.afterMs.coerceIn(0L, ackAfterMs)
+    }
+
+    /**
+     * Milliseconds until the cue of the turn on screen is due, when a hint lowered
+     * it: the platform re-evaluates ([onState] then [next]) after that long, because
+     * a quiet THINKING phase produces no state change to do it. Null = no hint, or
+     * nothing to wait for (already cued, the answer started, not thinking).
+     */
+    fun hintDueInMs(s: VoiceState): Long? {
+        val tid = s.turnId ?: return null
+        if (tid != hintTurn || tid == ackedTurn) return null
+        if (s.phase != VoicePhase.THINKING || !s.turnActive || s.answer.isNotBlank()) return null
+        val since = if (thinkingTurn == tid) thinkingSince else clock()
+        return (hintMs - (clock() - since)).coerceAtLeast(0)
+    }
+
     fun onEvent(e: VoiceEvent) {
+        if (e is VoiceEvent.AckHint) { onAckHint(e); return }
         if (e !is VoiceEvent.TurnCompleted) return
         if (e.cancelled) {
             if (pending?.turnId == e.turnId) pending = null

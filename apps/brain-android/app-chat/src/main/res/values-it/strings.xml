@@ -7,6 +7,7 @@
     <string name="qr_invalid">Non è un QR di profilo: %1$s</string>
     <string name="connection_lost">Connessione persa.</string>
     <string name="reconnect_failed">Connessione persa: la risposta potrebbe essere già pronta.</string>
+    <string name="restart_interrupted">Il server si è riavviato prima di rispondere. Riprova per inviarla di nuovo.</string>
     <string name="message_not_delivered">Il messaggio non è arrivato al server: è di nuovo nella casella, rimandalo.</string>
     <string name="still_answering">Riconnessione… %1$s sta ancora rispondendo</string>
     <string name="unsupported_device_action">Questa app non esegue azioni sul telefono.</string>

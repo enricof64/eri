@@ -19,6 +19,8 @@ import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.model.DeviceAction
 import io.github.enricof64.eri.shared.model.ServerMessage
 import io.github.enricof64.eri.shared.model.Timings
+import io.github.enricof64.eri.shared.model.WsProtocol
+import io.github.enricof64.eri.shared.net.Backoff
 import io.github.enricof64.eri.shared.net.AssistFrame
 import io.github.enricof64.eri.shared.net.AssistTransport
 import kotlinx.coroutines.CancellationException
@@ -145,6 +147,15 @@ data class VoiceConfig(
     val reconnectDelaysMs: List<Long> = listOf(250, 500, 1_000, 1_500, 2_000, 3_000),
     /** The most audio a request made while reconnecting keeps for the server (16 kHz PCM16). */
     val reconnectMaxAudioBytes: Int = 60 * 32_000,
+    /**
+     * SPEC §217: the server said it is restarting (`error server.restarting`, close 1012):
+     * the session keeps trying the SERVER this long (a restart takes 15-20 s, a slow
+     * host more) with a jittered exponential back-off between [restartBackoffBaseMs] and
+     * [restartBackoffCapMs], instead of [reconnectWindowMs] with its fixed pauses.
+     */
+    val restartWindowMs: Long = 90_000,
+    val restartBackoffBaseMs: Long = 1_000,
+    val restartBackoffCapMs: Long = 30_000,
 )
 
 /**
@@ -238,10 +249,31 @@ data class VoiceState(
      * discreet cue for it.
      */
     val onDevice: Boolean = false,
+    /**
+     * SPEC §217: the server is restarting (it said so, or closed with 1012) and the
+     * session is getting it back by itself, with [reconnecting] and a calm
+     * [RESTARTING_STATUS] line: not an error, the conversation is kept.
+     */
+    val restarting: Boolean = false,
+    /**
+     * The turn the restart cut, offered as «Riprova» ([AssistVoiceSession.retryInterrupted]):
+     * the same `turn_id` is sent again with the same text (SPEC §218: the key of a
+     * server effect is `<turn_id>:<texthash>`, so a repeated request cannot repeat an effect).
+     */
+    val interrupted: InterruptedTurn? = null,
 ) {
     /** "Continue in the chat app": at least one exchange is stored and nothing is in flight. */
     val canContinueInChat: Boolean
         get() = conversationId != null && !turnActive && pendingAction == null
+}
+
+/**
+ * A turn the server restart cut (SPEC §217). [text] is what the person asked
+ * (typed, or the final transcript of a spoken turn); null = the words never
+ * reached a transcript, so there is nothing to send again: only «parla di nuovo».
+ */
+data class InterruptedTurn(val turnId: String, val text: String?) {
+    val canRetry: Boolean get() = !text.isNullOrBlank()
 }
 
 /** One finished exchange of the session (a voice or typed question and ERI's answer). */
@@ -288,6 +320,13 @@ sealed class VoiceEvent {
      * pill) when [io.github.enricof64.eri.shared.model.ApprovalCard.actionable].
      */
     data class ApprovalRequested(val approval: io.github.enricof64.eri.shared.model.ApprovalCard) : VoiceEvent()
+
+    /**
+     * SPEC §224.5: the server expects [tool] to make turn [turnId] slow and suggests
+     * waiting [afterMs] before the «one moment» cue. Once per turn; the platform's
+     * [EarconPolicy] decides whether a cue plays at all.
+     */
+    data class AckHint(val turnId: String, val afterMs: Long, val tool: String?) : VoiceEvent()
 }
 
 /**
@@ -399,6 +438,10 @@ class AssistVoiceSession(
         var voiceMs = 0
         /** SPEC §161: `done` arrived and its voice is still playing (drain). */
         var draining = false
+        /** SPEC §224.2: `first_audio` was sent for this turn (once). */
+        var firstAudioSent = false
+        /** SPEC §224.5: an `ack_hint` was taken for this turn (once). */
+        var hinted = false
     }
 
     private var transport: AssistTransport? = null
@@ -467,8 +510,13 @@ class AssistVoiceSession(
          * accepts and closes at once is never hammered in a loop.
          */
         var attempts = 0
+        /** SPEC §217: the server announced a restart: longer window, back-off with jitter. */
+        var restart = false
     }
     private var outage: Outage? = null
+    /** The server said «restarting» (error or close 1012) and has not been reached again yet. */
+    private var restartSeen = false
+    private val restartBackoff = Backoff(config.restartBackoffBaseMs, config.restartBackoffCapMs)
     private var reconnectJob: Job? = null
     /** What a request made while reconnecting sends, in order (ClientMessage or ByteArray audio): one turn at most. */
     private val outbox = mutableListOf<Any>()
@@ -641,7 +689,7 @@ class AssistVoiceSession(
         if (outage != null) return true
         _state.update { it.copy(phase = VoicePhase.CONNECTING, error = null) }
         val t = try {
-            connect(hello.copy(sessionId = sessionId))
+            connect(reconnectHello())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -699,14 +747,25 @@ class AssistVoiceSession(
         clearOutbox()
         stopMic(VoicePhase.ERROR)
         _state.update {
-            it.copy(connected = false, reconnecting = false, phase = VoicePhase.ERROR, error = message, status = null)
+            it.copy(connected = false, reconnecting = false, restarting = false, phase = VoicePhase.ERROR, error = message, status = null)
         }
+    }
+
+    /**
+     * The hello of a new connection after a drop: the same session and, after a
+     * restart, the same conversation (known from `done`) so the server keeps filing
+     * the turns where they were. A conversation the hello names itself wins.
+     */
+    private fun reconnectHello(): ClientMessage.Hello {
+        val cid = hello.conversationId ?: _state.value.conversationId?.takeIf { restartSeen && it.isNotBlank() }
+        return hello.copy(sessionId = sessionId, conversationId = cid)
     }
 
     private fun startReconnect() {
         if (closed) return
         if (outage == null) outage = Outage(clock())
-        _state.update { it.copy(connected = false, reconnecting = true) }
+        if (restartSeen) outage?.restart = true
+        _state.update { it.copy(connected = false, reconnecting = true, status = if (restartSeen) RESTARTING_STATUS else it.status) }
         if (reconnectJob?.isActive == true) return
         log("connessione persa senza turni aperti: riconnessione")
         reconnectJob = scope.launch { reconnectLoop() }
@@ -722,22 +781,25 @@ class AssistVoiceSession(
     private suspend fun reconnectLoop() {
         while (!closed) {
             val o = outage ?: return
+            if (restartSeen) o.restart = true
+            val window = if (o.restart) config.restartWindowMs else config.reconnectWindowMs
             if (o.attempts > 0) {
-                val pause = config.reconnectDelaysMs.getOrElse(o.attempts - 1) { config.reconnectDelaysMs.lastOrNull() ?: 1_000 }
+                val pause = if (o.restart) restartBackoff.next()
+                else config.reconnectDelaysMs.getOrElse(o.attempts - 1) { config.reconnectDelaysMs.lastOrNull() ?: 1_000 }
                 // never sleep past the moment a waiting request must go the phone's way
                 val untilTurn = waitingSince?.let { config.reconnectTurnWaitMs - (clock() - it) } ?: Long.MAX_VALUE
-                val untilWindow = config.reconnectWindowMs - (clock() - o.since)
+                val untilWindow = window - (clock() - o.since)
                 delay(minOf(pause, untilTurn, untilWindow).coerceAtLeast(0))
                 if (closed || outage !== o) return
             }
             o.attempts++
             val now = clock()
             val waited = waitingSince?.let { now - it } ?: 0L
-            val last = now - o.since >= config.reconnectWindowMs || waited >= config.reconnectTurnWaitMs
+            val last = now - o.since >= window || waited >= config.reconnectTurnWaitMs
             val via = if (last) connect else (reconnect ?: connect)
             if (last) o.finalTried = true
             val t = try {
-                via(hello.copy(sessionId = sessionId))
+                via(reconnectHello())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -748,7 +810,14 @@ class AssistVoiceSession(
             if (t != null) {
                 log("riconnesso dopo ${clock() - o.since} ms (${o.attempts} tentativi)")
                 reconnectJob = null
-                _state.update { it.copy(reconnecting = false, status = if (it.status == RECONNECTING_STATUS) null else it.status) }
+                restartSeen = false
+                restartBackoff.reset()
+                _state.update {
+                    it.copy(
+                        reconnecting = false, restarting = false,
+                        status = if (it.status == RECONNECTING_STATUS || it.status == RESTARTING_STATUS) null else it.status,
+                    )
+                }
                 attach(t)
                 return
             }
@@ -768,7 +837,7 @@ class AssistVoiceSession(
             log("riconnessione abbandonata a riposo")
             outage = null
             clearOutbox()
-            _state.update { it.copy(connected = false, reconnecting = false, status = null) }
+            _state.update { it.copy(connected = false, reconnecting = false, restarting = false, status = null) }
             return
         }
         log("riconnessione fallita con una richiesta in attesa")
@@ -1289,10 +1358,15 @@ class AssistVoiceSession(
     }
 
     /** A new turn; its id, [transcript] and an empty answer go in ONE state update (see [VoiceState.turnId]). */
-    private fun newTurn(voice: Boolean, transcript: String = ""): Turn {
+    private fun newTurn(voice: Boolean, transcript: String = "", id: String? = null): Turn {
         turnSeq++
-        val t = Turn("t$turnSeq-${clock() % 100_000}", voice)
-        _state.update { it.copy(turnActive = true, turnId = t.id, transcript = transcript, partialTranscript = "", answer = "", onDevice = transportLocal()) }
+        val t = Turn(id ?: "t$turnSeq-${clock() % 100_000}", voice)
+        _state.update {
+            it.copy(
+                turnActive = true, turnId = t.id, transcript = transcript, partialTranscript = "", answer = "",
+                onDevice = transportLocal(), interrupted = null,
+            )
+        }
         return t.also { turn = it }
     }
 
@@ -1349,6 +1423,23 @@ class AssistVoiceSession(
             _state.update { it.copy(phase = if (it.phase == VoicePhase.THINKING) VoicePhase.SPEAKING else it.phase, latency = latencyOf(t, null)) }
         }
         playback.write(pcm)
+        reportFirstAudio(t)
+    }
+
+    /**
+     * SPEC §224.2: the first sample of this turn's answer went to the audio output; tell the
+     * server how long after the end of the user's speech (the instant the VAD closed it, the
+     * one `audio_end` is sent at). Once per turn, only for a spoken turn, only when the server
+     * listed `first_audio` and is the one answering: an older server (feature absent), the
+     * phone's own transport (features of a server no longer in use) and a typed turn (no VAD
+     * close to measure from) get nothing.
+     */
+    private fun reportFirstAudio(t: Turn) {
+        if (t.firstAudioSent || !t.voice || WsProtocol.FEATURE_FIRST_AUDIO !in serverFeatures || transportLocal()) return
+        val end = t.audioEndAt ?: return
+        t.firstAudioSent = true
+        val ms = (clock() - end).coerceAtLeast(0)
+        scope.launch { runCatching { out(ClientMessage.FirstAudio(t.id, ms)) } }
     }
 
     private suspend fun onMessage(m: ServerMessage) {
@@ -1393,7 +1484,13 @@ class AssistVoiceSession(
             is ServerMessage.DeviceActionRequest -> current(m.turnId)?.let { t -> scope.launch { runAction(t, m.toDeviceAction()) } }
             is ServerMessage.Done -> current(m.turnId)?.let { t -> onDone(t, m) }
             is ServerMessage.Endpoint -> onEndpoint(m)
+            is ServerMessage.AckHint -> current(m.turnId)?.takeIf { !it.hinted }?.let { t ->
+                t.hinted = true
+                _events.tryEmit(VoiceEvent.AckHint(t.id, m.afterMs, m.tool))
+            }
             is ServerMessage.Error -> {
+                // SPEC §217: a restart is not a failure: calm state, reconnect, «riprova»
+                if (WsProtocol.isRestart(m.code)) { onRestarting(m.turnId); return }
                 val t = current(m.turnId)
                 log("errore dal server: ${m.code} ${m.message}")
                 if (t != null) {
@@ -1415,6 +1512,50 @@ class AssistVoiceSession(
             // the step timeline (SPEC §23) and its reasoning (SPEC §37.2) are shown by the chat app only
             is ServerMessage.Step, is ServerMessage.ReasoningDelta -> Unit
         }
+    }
+
+    /**
+     * SPEC §217: `error server.restarting` (or the close with 1012, which the transport
+     * turns into the same message). The conversation stays: no error line, no error
+     * cue, the turn it cut becomes [VoiceState.interrupted] («Riprova» sends the same
+     * `turn_id` and text again) and the microphone goes on listening while the session
+     * reconnects (the close that follows takes the no-turn-open path of [onDisconnected]).
+     */
+    private fun onRestarting(turnId: String?) {
+        // the error and the 1012 close both say it, back to back: the second, with no turn id,
+        // must not cut a turn the person started in between
+        val first = !restartSeen
+        restartSeen = true
+        log("server in riavvio")
+        val t = turn?.takeIf { !it.finished && (it.id == turnId || (turnId.isNullOrBlank() && first)) }
+        if (t != null) {
+            playback.stop()
+            t.audioOpen = false
+            val text = t.userText.takeIf { it.isNotBlank() }
+            _state.update { it.copy(interrupted = InterruptedTurn(t.id, text)) }
+            // cancelled: no error cue, no error in the pill
+            finishTurn(t, null, cancelled = true)
+            afterTurn(expectFollowup = false, wasVoice = t.voice)
+        }
+        _state.update { it.copy(restarting = true, error = null, status = RESTARTING_STATUS) }
+    }
+
+    /**
+     * «Riprova» after a restart cut a turn: the same `turn_id` and the same words are sent
+     * again (typed, or the final transcript of the spoken turn). While the session is still
+     * reconnecting the request waits in the outbox like any other. Nothing to send for a
+     * spoken turn that never got a transcript.
+     */
+    fun retryInterrupted() = post {
+        val i = _state.value.interrupted ?: return@post
+        val text = i.text?.takeIf { it.isNotBlank() } ?: return@post
+        if (!ensureConnected()) return@post
+        interruptCurrent()
+        val retry = newTurn(voice = false, transcript = text, id = i.turnId).also { it.userText = text }
+        _state.update { it.copy(transcript = text, answer = "", phase = VoicePhase.THINKING, followup = false, error = null) }
+        listen = if (micJob != null) watchOrPause() else Listen.OFF
+        sendTurnContext()
+        out(textMessage(retry.id, text))
     }
 
     private fun humanError(code: String, message: String): String = when {
@@ -1683,6 +1824,9 @@ private const val MAX_UNCLEAR_CONFIRM = 2
 
 /** The pill's line while a request waits for the connection to come back. */
 const val RECONNECTING_STATUS = "Mi ricollego a ERI…"
+
+/** SPEC §217: the pill's line while the server restarts: calm, the conversation is kept. */
+const val RESTARTING_STATUS = "Il server si riavvia, mi ricollego…"
 
 /** P4: riga di stato quando il server non c'è. */
 const val OFFLINE_STATUS = "Sei offline: scrivi la richiesta, rispondo dal telefono"
