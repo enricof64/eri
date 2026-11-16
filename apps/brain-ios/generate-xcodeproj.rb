@@ -16,7 +16,7 @@ shortcuts = ENV['ERI_SHORTCUTS'] != '0'
 # extra: Swift files besides <name>App.swift (ERIBrain: AppShortcuts.swift unless ERI_SHORTCUTS=0).
 APPS = [
   { name: 'ERIChat', display: 'ERI Chat', bundle: 'io.github.enricof64.eri.chat.ios', module: 'app-ios-chat',
-    framework: 'ERIChatShared', mic: 'ERI listens when you talk to it.', camera: nil, ldflags: '', extra: [] },
+    framework: 'ERIChatShared', mic: 'ERI listens when you talk to it.', camera: 'ERI Chat scans the QR code of an invitation to pair with your server.', ldflags: '', extra: [] },
   { name: 'ERINote', display: 'ERI Note', bundle: 'io.github.enricof64.eri.notes.ios', module: 'app-ios-note',
     framework: 'ERINoteShared', mic: nil, camera: nil, ldflags: ' -lsqlite3', extra: [] },
   { name: 'ERITask', display: 'ERI Task', bundle: 'io.github.enricof64.eri.tasks.ios', module: 'app-ios-task',

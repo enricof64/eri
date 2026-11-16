@@ -33,4 +33,8 @@
 Connect a profile to start.</string>
     <string name="chat_no_profile_title">Not signed in</string>
     <string name="chat_no_profile_body">Add your server and access token to start chatting.</string>
+    <string name="chat_search_hint">Search chats</string>
+    <string name="chat_search_empty">No chat matches.</string>
+    <string name="chat_search_clear">Clear search</string>
+    <string name="chat_copy_answer">Copy answer</string>
 </resources>

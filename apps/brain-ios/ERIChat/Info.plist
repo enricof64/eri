@@ -11,5 +11,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- The QR scanner of the onboarding (without this key iOS kills the app when it asks for the camera). -->
+	<key>NSCameraUsageDescription</key>
+	<string>ERI Chat scans the QR code of an invitation to pair with your server.</string>
 </dict>
 </plist>

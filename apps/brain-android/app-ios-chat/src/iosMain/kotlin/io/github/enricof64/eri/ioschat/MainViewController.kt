@@ -31,6 +31,8 @@ fun MainViewController(): UIViewController {
         devOpenChat = dev?.openChat,
         devAutoSend = dev?.autoSend,
         devNewChat = dev?.newChat == true,
+        devSearch = dev?.search,
+        devConnect = dev?.connect,
     )
     return ComposeUIViewController { ChatApp(env) }
 }

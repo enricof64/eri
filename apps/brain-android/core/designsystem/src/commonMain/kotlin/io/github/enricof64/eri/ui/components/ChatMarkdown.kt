@@ -1,5 +1,10 @@
 package io.github.enricof64.eri.ui.components
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -210,7 +215,8 @@ private fun CodeBlock(code: String, lang: String?, labels: ChatMarkdownLabels) {
             }
         }
         SelectionContainer {
-            Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(Space.md)) {
+            val codeScroll = rememberScrollState()
+            Box(Modifier.fillMaxWidth().endFade(codeScroll, MaterialTheme.colorScheme.surfaceContainerHigh).horizontalScroll(codeScroll).padding(Space.md)) {
                 Text(code, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
             }
         }
@@ -220,9 +226,11 @@ private fun CodeBlock(code: String, lang: String?, labels: ChatMarkdownLabels) {
 @Composable
 private fun MdTable(t: MdBlock.Table, codeBg: Color, link: Color, cite: CitationChipStyle?) {
     val outline = MaterialTheme.colorScheme.outlineVariant
+    val scroll = rememberScrollState()
     Box(
         Modifier.clip(MaterialTheme.shapes.small).border(1.dp, outline, MaterialTheme.shapes.small)
-            .horizontalScroll(rememberScrollState()),
+            .endFade(scroll, BrainTheme.colors.bg)
+            .horizontalScroll(scroll),
     ) {
         // Same width for every cell of a column, from its MEASURED widest cell on one line (not a
         // chars-times-constant guess: the real font is wider than the guess, which broke words in
@@ -271,5 +279,17 @@ private fun TableRow(cells: List<String>, widths: List<androidx.compose.ui.unit.
                 modifier = Modifier.width(widths.getOrElse(i) { 120.dp }).padding(horizontal = Space.md, vertical = Space.sm),
             )
         }
+    }
+}
+
+/** A soft fade on the right edge while there is more to scroll to: the hint that a wide table or code block moves sideways. */
+private fun Modifier.endFade(scroll: ScrollState, color: Color): Modifier = drawWithContent {
+    drawContent()
+    if (scroll.canScrollForward) {
+        val w = 28.dp.toPx()
+        drawRect(
+            brush = Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color.copy(alpha = 0.92f)), startX = size.width - w, endX = size.width),
+            topLeft = Offset(size.width - w, 0f), size = Size(w, size.height),
+        )
     }
 }

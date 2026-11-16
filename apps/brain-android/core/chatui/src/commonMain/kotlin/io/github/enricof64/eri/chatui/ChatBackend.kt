@@ -17,6 +17,10 @@ interface ChatBackend {
     /** The person's chats, newest first. */
     suspend fun conversations(): List<HistoryConversation>
 
+    /** The chats matching [query] (server-side search on the real backend; a plain title filter by default). */
+    suspend fun search(query: String): List<HistoryConversation> =
+        conversations().filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
+
     /** The newest page of a conversation's active branch. */
     suspend fun page(id: String): ConversationPage
 
@@ -31,6 +35,9 @@ interface ChatBackend {
 class RepositoryChatBackend(private val repository: BrainRepository) : ChatBackend {
     override suspend fun conversations(): List<HistoryConversation> =
         repository.history().conversations(ConversationQuery(categories = setOf(ChatCategory.CHAT), limit = 50)).results
+
+    override suspend fun search(query: String): List<HistoryConversation> =
+        repository.history().conversations(ConversationQuery(categories = setOf(ChatCategory.CHAT), q = query, limit = 50)).results
 
     override suspend fun page(id: String): ConversationPage = repository.history().conversation(id)
 

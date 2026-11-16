@@ -1,5 +1,18 @@
 package io.github.enricof64.eri.chatui
 
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import io.github.enricof64.eri.chatui.resources.chat_copy_answer
+import kotlinx.coroutines.delay
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.input.ImeAction
+import io.github.enricof64.eri.chatui.resources.chat_search_clear
+import io.github.enricof64.eri.chatui.resources.chat_search_empty
+import io.github.enricof64.eri.chatui.resources.chat_search_hint
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -135,7 +148,11 @@ fun ChatListScreen(controller: ChatController, list: ChatListState) {
             Text(stringResource(Res.string.chat_title), style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
             BrainOutlineIconButton(Icons.Rounded.Add, stringResource(Res.string.chat_new), onClick = controller::newChat)
         }
+        if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
         when {
+            list.loaded && list.items.isEmpty() && list.query.isNotBlank() && !list.searching -> Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) {
+                Text(stringResource(Res.string.chat_search_empty), style = BrainType.bodySmall, color = c.t3)
+            }
             list.error != null && list.items.isEmpty() -> ErrorState(
                 title = stringResource(if (list.offline) Res.string.chat_offline_title else Res.string.chat_error_title),
                 message = if (list.offline) stringResource(Res.string.chat_offline_body) else list.error,
@@ -149,6 +166,34 @@ fun ChatListScreen(controller: ChatController, list: ChatListState) {
             list.items.isEmpty() -> EmptyList(controller)
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list.items, key = { it.id }) { cv -> ConversationRow(cv) { controller.open(cv.id) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit) {
+    val c = BrainTheme.colors
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)
+            .clip(RoundedCornerShape(14.dp)).background(c.s2).padding(horizontal = Space.md, vertical = Space.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, Modifier.size(18.dp), tint = c.t3)
+        Spacer(Modifier.size(Space.sm))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text(stringResource(Res.string.chat_search_hint), style = BrainType.body, color = c.t3)
+            BasicTextField(
+                value = query, onValueChange = onQuery, singleLine = true,
+                textStyle = BrainType.body.copy(color = c.t1),
+                cursorBrush = SolidColor(c.t1),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onQuery("") }, Modifier.size(24.dp)) {
+                Icon(Icons.Rounded.Close, stringResource(Res.string.chat_search_clear), Modifier.size(16.dp), tint = c.t3)
             }
         }
     }
@@ -173,6 +218,8 @@ private fun ConversationRow(cv: HistoryConversation, onClick: () -> Unit) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Space.gutter, vertical = Space.md)) {
         Text(cv.title.ifBlank { stringResource(Res.string.chat_untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val age = relativeAge(cv.updatedAt)
+        if (age != null) Text(age, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 2.dp))
         val sub = cv.preview.ifBlank { cv.summary }
         if (sub.isNotBlank()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
@@ -267,8 +314,24 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
                 else -> ChatMarkdown(m.text, labels)
             }
             if (m.streaming && s.reattaching) Text(stringResource(Res.string.chat_reattaching), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
+            if (!m.streaming && !m.isError && m.text.isNotBlank()) CopyAnswer(m.text)
             if (m.connectionLost) TextButton(onClick = onRetry) { Text(stringResource(Res.string.chat_retry), color = c.t1) }
         }
+    }
+}
+
+/** «Copy» under a finished answer (Android's message action row, first action). */
+@Composable
+private fun CopyAnswer(text: String) {
+    val c = BrainTheme.colors
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
+    Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = { clipboard.setText(AnnotatedString(text)); copied = true }, Modifier.size(32.dp)) {
+            Icon(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, stringResource(Res.string.chat_copy_answer), Modifier.size(18.dp), tint = c.t3)
+        }
+        if (copied) Text(stringResource(Res.string.chat_copied), style = BrainType.meta, color = c.t3)
     }
 }
 

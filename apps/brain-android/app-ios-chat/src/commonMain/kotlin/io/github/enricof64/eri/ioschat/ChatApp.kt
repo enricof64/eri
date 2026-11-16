@@ -55,6 +55,10 @@ class ChatAppEnv(
     val devAutoSend: String? = null,
     /** DEBUG SEAM: open an empty new chat when the UI starts. */
     val devNewChat: Boolean = false,
+    /** DEBUG SEAM: type this in the list's search field when the UI starts. */
+    val devSearch: String? = null,
+    /** DEBUG SEAM: on the onboarding screen, try to connect to this server with a made-up token (shows the error path). */
+    val devConnect: String? = null,
 )
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
@@ -74,7 +78,7 @@ fun ChatApp(env: ChatAppEnv) {
             }
         }
         if (backend == null) {
-            Pairing(env.repository)
+            Pairing(env.repository, env.devConnect)
             return@BrainTheme
         }
         val controller = rememberChatController(backend, env.hello, env.voice)
@@ -83,6 +87,7 @@ fun ChatApp(env: ChatAppEnv) {
                 env.devAutoSend != null -> { controller.newChat(); controller.send(env.devAutoSend) }
                 env.devOpenChat != null -> controller.open(env.devOpenChat)
                 env.devNewChat -> controller.newChat()
+                env.devSearch != null -> controller.search(env.devSearch)
             }
         }
         ChatRoot(controller)
@@ -91,8 +96,9 @@ fun ChatApp(env: ChatAppEnv) {
 
 /** No profile yet: the same onboarding as ERI Chat on Android (QR, token, server sign-in). */
 @Composable
-private fun Pairing(repository: BrainRepository) {
+private fun Pairing(repository: BrainRepository, devConnect: String?) {
     val vm = remember(repository) { OnboardingViewModel(repository) }
+    LaunchedEffect(devConnect) { if (devConnect != null) vm.connect("Dev", devConnect, "sbmcp_dev") }
     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
     val toast = rememberToaster()
     val cameraDenied = stringResource(OnbRes.string.account_qr_camera_denied)

@@ -51,6 +51,26 @@ class ChatControllerTest {
         assertNull(list.error)
     }
 
+    @Test fun searchNarrowsTheListAndABlankQueryRestoresIt() = runTest {
+        val c = controller(FixtureChatBackend(pieceDelayMs = 0))
+        c.refreshList()
+        advanceUntilIdle()
+        val all = c.state.value.list.items.size
+        val word = FixtureChatBackend.FIXTURE_CHATS.first().title.split(" ").first()
+        c.search(word)
+        assertTrue(c.state.value.list.searching)
+        advanceUntilIdle()
+        val found = c.state.value.list
+        assertFalse(found.searching)
+        assertTrue(found.items.isNotEmpty() && found.items.size <= all, "found=${found.items.size} all=$all")
+        c.search("")
+        advanceUntilIdle()
+        assertEquals(all, c.state.value.list.items.size)
+        c.search("zzzz-no-such-chat")
+        advanceUntilIdle()
+        assertTrue(c.state.value.list.items.isEmpty())
+    }
+
     @Test fun anUnreachableServerIsOfflineNotJustAnError() = runTest {
         val c = controller(object : FixtureLike() {
             override suspend fun conversations(): List<HistoryConversation> = throw BrainApiException(0, "network", "no route")

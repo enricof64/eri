@@ -33,4 +33,8 @@
 Collega un profilo per iniziare.</string>
     <string name="chat_no_profile_title">Accesso non effettuato</string>
     <string name="chat_no_profile_body">Aggiungi il tuo server e il token di accesso per iniziare a chattare.</string>
+    <string name="chat_search_hint">Cerca nelle chat</string>
+    <string name="chat_search_empty">Nessuna chat corrisponde.</string>
+    <string name="chat_search_clear">Cancella la ricerca</string>
+    <string name="chat_copy_answer">Copia la risposta</string>
 </resources>

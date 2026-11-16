@@ -86,10 +86,12 @@ class FixtureChatBackend(
         private const val PIECE = 14
 
         val FIXTURE_CHATS = listOf(
-            HistoryConversation(id = FIXTURE_LONG_CHAT, title = "Kotlin example and checklist", preview = "A small Kotlin example, a checklist and a comparison table."),
-            HistoryConversation(id = "fx-trip", title = "Weekend in the mountains", preview = "Pack layers, check the trail report and leave early."),
-            HistoryConversation(id = "fx-bills", title = "Utilities this month", preview = "Electricity is slightly up, water is flat."),
+            HistoryConversation(id = FIXTURE_LONG_CHAT, title = "Kotlin example and checklist", preview = "A small Kotlin example, a checklist and a comparison table.", updatedAt = ago(600)),
+            HistoryConversation(id = "fx-trip", title = "Weekend in the mountains", preview = "Pack layers, check the trail report and leave early.", updatedAt = ago(7200)),
+            HistoryConversation(id = "fx-bills", title = "Utilities this month", preview = "Electricity is slightly up, water is flat.", updatedAt = ago(100_000)),
         )
+
+        private fun ago(seconds: Long): Double = (kotlin.time.Clock.System.now().epochSeconds - seconds).toDouble()
 
         val FIXTURE_ANSWER = """
 Here is a small example, then a checklist and a comparison.

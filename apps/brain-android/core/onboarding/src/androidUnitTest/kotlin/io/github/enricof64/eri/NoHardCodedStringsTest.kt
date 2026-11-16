@@ -17,7 +17,6 @@ class NoHardCodedStringsTest {
     private fun uiFiles(): List<File> =
         listOf("commonMain", "iosMain", "androidMain").map { File(root, "$it/kotlin") }
             .filter { it.exists() }.flatMap { it.walkTopDown().filter { f -> f.extension == "kt" }.toList() }
-            .filter { it.path.contains("/ui/") || it.name == "OnboardingViewModel.kt" }
 
     @Test fun noSentenceLiteralInTheUiCode() {
         val files = uiFiles()

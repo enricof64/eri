@@ -201,6 +201,13 @@ Cosmetic things seen, not fixed: in Chat the Markdown table breaks words mid-wor
 Task's sync line and Note's card meta use the monospace font. Not verified (needs a real phone or a server): everything under «Task», «Brain» in section 4 that
 involves taps, keyboard, sync, camera, Keychain on a device, App Shortcuts, OIDC.
 
+## ERI Chat parity (2026-11-16)
+
+What changed: onboarding screen when there is no profile (en/it), tables that no longer break words, search in the chat list, copy under an answer.
+New launch argument: `-eriDevSearch <text>` (with `-eriDevFixture YES`). Fixture chats: `fx-long` (two tables), `fx-trip`, `fx-bills`.
+On the phone look at: the first launch (onboarding, QR scan asks for the camera, token ends in the Keychain), the list's search field and the keyboard,
+a long answer with a table (sideways scroll), the copy button. Not there yet: see `docs/design/2026-11-16-ios-parity-chat.md`.
+
 ## 13. ERI Brain parity step 2 (2026-11-16)
 
 The shell now has Android's five-slot bar (Oggi, Agenda, orb ERI, Memorie, Altro with the unread badge), the «Altro» grid, Oggi's top bar (orb, bell, avatar) and the screens Notifiche, Memorie, Agenda, Diario (SPEC 243).

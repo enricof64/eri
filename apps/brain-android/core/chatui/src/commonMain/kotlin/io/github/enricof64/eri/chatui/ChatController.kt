@@ -23,6 +23,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
+private const val SEARCH_DEBOUNCE_MS = 300L
+
 /** The chat list: loading, loaded, or why not (and whether the server was simply unreachable). */
 data class ChatListState(
     val items: List<HistoryConversation> = emptyList(),
@@ -32,6 +34,10 @@ data class ChatListState(
     val error: String? = null,
     /** [error] is a network failure: the screen says «offline», not just «error». */
     val offline: Boolean = false,
+    /** What the search field holds; blank = the whole list. */
+    val query: String = "",
+    /** A search is on the way (the list below is still the previous one). */
+    val searching: Boolean = false,
 )
 
 /** Everything the chat screens draw. */
@@ -79,13 +85,36 @@ class ChatController(
 
     // ── list ────────────────────────────────────────────────────────────────
 
+    /** The search field: a blank query shows the whole list again; typing waits a moment so every key is not a request. */
+    fun search(query: String) {
+        listJob?.cancel()
+        if (query.isBlank()) {
+            _state.update { it.copy(list = it.list.copy(query = "", searching = false)) }
+            refreshList()
+            return
+        }
+        _state.update { it.copy(list = it.list.copy(query = query, searching = true, error = null, offline = false)) }
+        listJob = scope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            try {
+                val items = backend.search(query.trim())
+                _state.update { it.copy(list = it.list.copy(items = items, loaded = true, searching = false)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(list = it.list.copy(searching = false, error = describe(e), offline = isNetwork(e))) }
+            }
+        }
+    }
+
     fun refreshList() {
         listJob?.cancel()
+        val q = _state.value.list.query
         _state.update { it.copy(list = it.list.copy(loading = true, error = null, offline = false)) }
         listJob = scope.launch {
             try {
-                val items = backend.conversations()
-                _state.update { it.copy(list = ChatListState(items = items, loaded = true)) }
+                val items = if (q.isBlank()) backend.conversations() else backend.search(q.trim())
+                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
