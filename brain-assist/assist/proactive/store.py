@@ -301,6 +301,45 @@ def merge_data(eid: str, extra: Dict[str, Any]) -> None:
                                                                   ensure_ascii=False), eid))
 
 
+def set_feedback(eid: str, value: str, now: float) -> bool:
+    return _write("UPDATE events SET feedback=?, feedback_at=? WHERE id=?",
+                  (value, now if value else None, eid)) == 1
+
+
+def feedback_rows(user_id: str, since: float) -> List[Dict[str, Any]]:
+    return [decode(r) for r in _rows("SELECT * FROM events WHERE user_id=? AND feedback!='' AND feedback_at>=?"
+                                     " ORDER BY feedback_at", (user_id, since))]
+
+
+def sample(user_id: str, since: float, sources: tuple = ("mail", "documents")) -> List[Dict[str, Any]]:
+    q = ",".join("?" * len(sources))
+    return [decode(r) for r in _rows(f"SELECT * FROM events WHERE user_id=? AND created>=?  AND source IN ({q})"
+                                     " ORDER BY created", (user_id, since, *sources))]
+
+
+# ── the golden set: what the owner confirmed, as features (never text) ──────
+
+def add_golden(user_id: str, eid: str, label: str, features: Dict[str, Any], pinned: bool, now: float) -> None:
+    _write("INSERT INTO golden (id, user_id, label, features, pinned, created) VALUES (?,?,?,?,?,?)"
+           " ON CONFLICT(id) DO UPDATE SET label=excluded.label, features=excluded.features, pinned=excluded.pinned",
+           (eid, user_id, label, json.dumps(features), 1 if pinned else 0, now))
+
+
+def remove_golden(user_id: str, eid: str) -> None:
+    _write("DELETE FROM golden WHERE id=? AND user_id=?", (eid, user_id))
+
+
+def golden_rows(user_id: str) -> List[Dict[str, Any]]:
+    out = []
+    for r in _rows("SELECT * FROM golden WHERE user_id=? ORDER BY created", (user_id,)):
+        try:
+            r["features"] = json.loads(r["features"])
+        except ValueError:
+            r["features"] = {}
+        out.append(r)
+    return out
+
+
 def count_promoted(user_id: str, source: str, since: float, shadow: bool = False) -> int:
     """Items promoted to urgent by the lexicon since `since` (the storm guard's count)."""
     r = _rows("SELECT COUNT(*) AS n FROM events WHERE user_id=? AND source=? AND verdict='urgent' AND shadow=? AND"
@@ -357,4 +396,5 @@ def purge(now: Optional[float] = None) -> int:
     now = time.time() if now is None else now
     n = _write("DELETE FROM events WHERE updated<?", (now - RETENTION_S,))
     _write("DELETE FROM llm_calls WHERE ts<?", (now - RETENTION_S,))
+    _write("DELETE FROM golden WHERE pinned=0 AND created<?", (now - 180 * 86400,))   # `was_urgent` rows are pinned: never
     return n

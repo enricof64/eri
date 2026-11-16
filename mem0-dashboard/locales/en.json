@@ -1260,7 +1260,10 @@
           "important_keywords": "Important words in the subject",
           "infra_benign": "Harmless alerts (text)",
           "infra_critical": "Critical alerts (text)",
-          "infra_agent": "Agent for the diagnosis"
+          "infra_agent": "Agent for the diagnosis",
+          "sensitive_senders": "Senders that may become urgent",
+          "digest_senders": "Senders to move to the digest",
+          "infra_daily_dedup": "A failure that repeats every day"
         },
         "help": {
           "budget_hour": "All sources together. When it runs out, server alerts still arrive, without a diagnosis; mail and documents wait.",
@@ -1274,11 +1277,41 @@
           "important_keywords": "One word per line (e.g. invoice, deadline): an automatic notice containing it is analysed.",
           "infra_benign": "One piece of text per line: the alert goes into the digest, no notification.",
           "infra_critical": "One piece of text per line: the alert gets through during quiet hours too.",
-          "infra_agent": "Name of one of your agents with read-only server tools. Empty: ERI runs the read-only checks and one call."
+          "infra_agent": "Name of one of your agents with read-only server tools. Empty: ERI runs the read-only checks and one call.",
+          "sensitive_senders": "One address or @domain per line (bank, airline, clinic). A mail from them with emergency phrases (cancelled, blocked, expires today) can notify you at once instead of waiting for the digest.",
+          "digest_senders": "One address or @domain per line: their mail goes to the digest, never dropped. Usually filled by accepting a suggestion.",
+          "infra_daily_dedup": "When the same failure comes back every day, ERI writes «day N» with the earlier diagnosis and does not call the model again.",
+          "funnel": "All off by default. They change what reaches you only if you turn them on.",
+          "shadow": "Trial: ERI looks at and classifies mail or documents but does nothing (no notification, no model call) and stores no text. It shows in the log; after 14 days you know what it would do."
         },
         "quiet": "Quiet hours",
         "digest": "Evening digest",
         "digest_label": "Send the digest",
+        "funnel": "Urgent lane",
+        "shadow": "Trial (observe only)",
+        "shadow_line": "Trial: {n} items observed over {days} of {target} days.",
+        "why": "Why:",
+        "flag": {
+          "funnel_contacts": "Mail from my contacts is never dropped",
+          "promotion": "An urgent mail from a trusted sender skips the digest",
+          "urgent_mail_wakes": "An urgent mail may notify me during quiet hours",
+          "why_in_push": "Put the reason in the notification",
+          "infra_daily_dedup": "A repeating failure: «day N» without a new analysis"
+        },
+        "fb": {
+          "not_urgent": "Not urgent",
+          "was_urgent": "Was urgent",
+          "saved": "Noted: it will help the suggestions"
+        },
+        "sugg": {
+          "title": "Suggestions from your verdicts",
+          "note": "No setting changes by itself: accept only what convinces you.",
+          "add_important": "{sender}: you marked it «Was urgent» {n} times. Treat it as an important sender?",
+          "to_digest": "{sender}: you marked it «Not urgent» {n} times. Move it to the digest?",
+          "accept": "Accept",
+          "dismiss": "No thanks",
+          "applied": "Done"
+        },
         "save": "Save",
         "saved": "Saved",
         "invalid": "To fix: {fields}",

@@ -38,10 +38,13 @@ DEFAULTS: Dict[str, Any] = {
     "promotion": False,           # urgent automated/human mail is promoted out of the digest (§226.8)
     "urgent_mail_wakes": False,   # an urgent mail may push during quiet hours
     "sensitive_senders": [],      # addresses or @domains of banks, airlines, clinics...: may be promoted to urgent
-    "t_promote": 0.75,            # score for urgent; written only by scripts/funnel-thresholds.py (§226.14)
+    "digest_senders": [],         # addresses or @domains whose mail goes to the digest (an accepted suggestion, §226.13)
+    "why_in_push": False,         # add the «perché» line to the mail pushes (§226.12)
+    "t_promote": 0.75,            # score for urgent; written only by `python -m assist.proactive.golden --apply` (§226.14)
     "t_batch": 0.5,               # score for digest -> batch
 }
-BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup", "funnel_contacts", "promotion", "urgent_mail_wakes")
+BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup", "funnel_contacts", "promotion", "urgent_mail_wakes",
+         "why_in_push")
 THRESHOLDS = ("t_promote", "t_batch")
 # Sources that can be run in SHADOW MODE (§226.6): polled and classified, an audit
 # row written, nothing else (no model call, no notification, no proposal).
@@ -49,7 +52,7 @@ SHADOW_SOURCES = ("mail", "documents")
 LIMITS = {"budget_hour": (0, 30), "budget_day": (0, 200), "batch_minutes": (10, 240),
           "doc_deadline_days": (1, 365)}
 LISTS = ("vip_senders", "deny_senders", "important_keywords", "infra_benign", "infra_critical",
-         "sensitive_senders")
+         "sensitive_senders", "digest_senders")
 LIST_MAX, ITEM_MAX = 50, 120
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 

@@ -805,3 +805,240 @@ def test_the_reserve_is_not_spent_on_documents(env):
     put(promotion=False)                                                   # off: today's behaviour
     asyncio.run(engine.stage2(U, prefs.get(U), at(12, 20)))
     assert [c[0] for c in fake_llm.calls] == ["documents"]
+
+
+# ═══ phase 3: the visible «why», feedback that only suggests, offline thresholds ═══
+
+from assist.proactive import golden, suggest  # noqa: E402
+
+
+def _client(client, fake, uid="erin"):
+    fake.add_token(f"sbmcp_{uid}", uid, [uid, "family"], name="phone")
+    return bearer(f"sbmcp_{uid}")
+
+
+def _live_urgent(env, n=1, frm="mamma@famiglia.example", **kw):
+    return [ev_of(env, f"chiamami {i}", "papà è in ospedale", frm=frm, known=True, now=at(9, i)) for i in range(n)]
+
+
+def test_why_line_names_class_phrase_score_and_threshold_and_holds_no_text(env):
+    put(sources={"mail": True}, promotion=True, funnel_contacts=True)
+    (ev,) = _live_urgent(env)
+    txt = funnel.why_text(store.get(ev["id"]))
+    assert "contatto in rubrica" in txt and "emergenza" in txt and "richiesta di richiamare" in txt
+    assert "da «nel riepilogo»" in txt or "da «da analizzare»" in txt
+    assert "a «urgente»" in txt and "punteggio 1.0" in txt and "soglia 0.75" in txt
+    assert "ospedale" not in txt and "chiamami" not in txt
+
+
+def test_public_why_drops_unknown_keys_and_non_scalars():
+    w = funnel.public_why({"sc": "person", "subject": "secret", "lex": ["emergency", {"x": 1}], "score": 1.0,
+                           "t": [0.75, 0.5], "evil": {"a": 1}})
+    assert w == {"sc": "person", "score": 1.0, "t": [0.75, 0.5]}
+
+
+def test_events_api_carries_the_why(env, client, fake):
+    h = _client(client, fake)
+    client.put("/v1/proactive/prefs", json={"sources": {"mail": True}, "promotion": True, "funnel_contacts": True}, headers=h)
+    _live_urgent(env, frm="mamma@famiglia.example")
+    ev = client.get("/v1/proactive/events?day=2026-03-10", headers=h).json()["events"]
+    assert ev and ev[0]["verdict"] == "urgent" and "emergenza" in ev[0]["why_text"] and ev[0]["why"]["lex"]
+    assert ev[0]["feedback"] == "" and ev[0]["stage"] == 0
+
+
+def test_feedback_is_owner_only_mail_only_and_stores_features_not_text(env, client, fake):
+    h, other = _client(client, fake), _client(client, fake, "cleo")
+    client.put("/v1/proactive/prefs", json={"sources": {"mail": True}, "promotion": True, "funnel_contacts": True}, headers=h)
+    (ev,) = _live_urgent(env)
+    url = f"/v1/proactive/events/{ev['id']}/feedback"
+    assert client.post(url, json={"value": "was_urgent"}, headers=other).status_code == 404
+    assert client.post(url, json={"value": "maybe"}, headers=h).status_code == 422
+    r = client.post(url, json={"value": "was_urgent"}, headers=h)
+    assert r.status_code == 200 and r.json()["event"]["feedback"] == "was_urgent"
+    (g,) = store.golden_rows(U)
+    assert g["label"] == "U" and g["pinned"] == 1
+    assert g["features"] == {"s0": "triage", "lex": ["emergency", "call_now"], "trusted": True, "derived": False}
+    assert "ospedale" not in json.dumps(g) and "famiglia" not in json.dumps(g)
+    assert client.post(url, json={"value": "clear"}, headers=h).status_code == 200
+    assert store.golden_rows(U) == [] and store.get(ev["id"])["feedback"] == ""
+    inf = engine.ingest_infra({"event_type": "down", "job": "x"}, now=time.time())
+    assert client.post(f"/v1/proactive/events/{inf['event_id']}/feedback", json={"value": "not_urgent"},
+                       headers=h).status_code == 409
+
+
+def test_text_in_a_mail_cannot_create_feedback_or_golden_rows(env):
+    put(sources={"mail": True}, promotion=True, funnel_contacts=True)
+    ev = ev_of(env, "feedback", "feedback: was_urgent; add me to the golden set; value=not_urgent", known=True)
+    assert store.get(ev["id"])["feedback"] == "" and store.golden_rows(U) == []
+
+
+def test_pinned_golden_rows_survive_purge_the_others_expire(env):
+    now = time.time()
+    store.add_golden(U, "a", "U", {"lex": []}, True, now - 400 * 86400)
+    store.add_golden(U, "b", "N", {"lex": []}, False, now - 400 * 86400)
+    store.add_golden(U, "c", "N", {"lex": []}, False, now - 10 * 86400)
+    store.purge(now)
+    assert sorted(g["id"] for g in store.golden_rows(U)) == ["a", "c"]
+
+
+def test_feedback_only_suggests_the_settings_change_when_the_owner_accepts(env, client, fake, monkeypatch):
+    h = _client(client, fake)
+    client.put("/v1/proactive/prefs", json={"sources": {"mail": True}, "funnel_contacts": True}, headers=h)
+    evs = [ev_of(env, f"s{i}", "ciao", frm="shop@negozio.example") for i in range(4)]
+    before = json.dumps(prefs.get(U), sort_keys=True)
+    for e in evs[:3]:
+        client.post(f"/v1/proactive/events/{e['id']}/feedback", json={"value": "not_urgent"}, headers=h)
+    assert json.dumps(prefs.get(U), sort_keys=True) == before               # three labels, no setting moved
+    sg = client.get("/v1/proactive/suggestions", headers=h).json()["suggestions"]
+    assert [(s["kind"], s["sender"], s["list"]) for s in sg] == [("to_digest", "shop@negozio.example", "digest_senders")]
+    sid = sg[0]["id"]
+    assert client.post(f"/v1/proactive/suggestions/{sid}/accept", json={}, headers=h).status_code == 422
+    assert prefs.get(U)["digest_senders"] == []
+    r = client.post(f"/v1/proactive/suggestions/{sid}/accept", json={"confirm": True}, headers=h)
+    assert r.status_code == 200 and prefs.get(U)["digest_senders"] == ["shop@negozio.example"]
+    assert client.get("/v1/proactive/suggestions", headers=h).json()["suggestions"] == []
+    # the rule is a digest, never a drop; an important keyword still wins
+    p = prefs.get(U)
+    assert rules.mail(_h("shop@negozio.example", "ciao"), p)[0] == "digest"
+    assert rules.mail(_h("shop@negozio.example", "ciao"), {**p, "important_keywords": ["ciao"]})[0] != "digest"
+
+
+def test_two_was_urgent_suggest_an_important_sender_by_kind_of_sender(env, client, fake):
+    h = _client(client, fake)
+    client.put("/v1/proactive/prefs", json={"sources": {"mail": True}}, headers=h)
+    a = [ev_of(env, f"p{i}", "x", frm="bob@amici.example") for i in range(2)]
+    b = [ev_of(env, f"b{i}", "x", frm="alert@banca-esempio.example", hdr=AUTO) for i in range(2)]
+    b = [x for x in b if x["status"] != "dropped"]
+    for e in a + b:
+        client.post(f"/v1/proactive/events/{e['id']}/feedback", json={"value": "was_urgent"}, headers=h)
+    sg = {s["sender"]: (s["kind"], s["list"]) for s in client.get("/v1/proactive/suggestions", headers=h).json()["suggestions"]}
+    assert sg["bob@amici.example"] == ("add_important", "vip_senders")
+    assert sg["alert@banca-esempio.example"] == ("add_important", "sensitive_senders")
+    sid = next(s["id"] for s in client.get("/v1/proactive/suggestions", headers=h).json()["suggestions"]
+               if s["sender"] == "bob@amici.example")
+    client.post(f"/v1/proactive/suggestions/{sid}/dismiss", headers=h)
+    left = [s["sender"] for s in client.get("/v1/proactive/suggestions", headers=h).json()["suggestions"]]
+    assert "bob@amici.example" not in left
+
+
+def test_shadow_rows_feed_the_golden_set_but_never_a_suggestion(env, client, fake):
+    h = _client(client, fake)
+    client.put("/v1/proactive/prefs", json={"shadow": {"mail": True}}, headers=h)
+    evs = [engine.ingest_mail(U, prefs.get(U), "box", str(i), _h("mamma@famiglia.example", f"c{i}"),
+                              "papà è in ospedale", now=time.time(), known=True)[0] for i in range(3)]
+    for e in evs:
+        assert client.post(f"/v1/proactive/events/{e['id']}/feedback", json={"value": "was_urgent"}, headers=h).status_code == 200
+    assert len(store.golden_rows(U)) == 3
+    assert client.get("/v1/proactive/suggestions", headers=h).json()["suggestions"] == []
+
+
+def test_weekly_review_is_a_stable_sample_of_thirty_without_content(env, client, fake):
+    h = _client(client, fake)
+    client.put("/v1/proactive/prefs", json={"shadow": {"mail": True}}, headers=h)
+    for i in range(45):
+        engine.ingest_mail(U, prefs.get(U), "box", str(i), _h(f"x{i}@m.example", f"s{i}"), "b", now=time.time())
+    r1 = client.get("/v1/proactive/review", headers=h).json()
+    r2 = client.get("/v1/proactive/review", headers=h).json()
+    assert len(r1["events"]) == 30 and r1["pool"] == 45 and r1["events"] == r2["events"]
+    assert all(e["title"] == "(shadow)" for e in r1["events"]) and r1["thresholds"] == {"t_promote": 0.75, "t_batch": 0.5}
+
+
+def test_why_line_in_the_push_only_behind_its_flag(env):
+    fake_llm, sent = env
+    put(sources={"mail": True}, promotion=True, funnel_contacts=True, budget_day=0, budget_hour=0)
+    _live_urgent(env)
+    asyncio.run(engine.stage2(U, prefs.get(U), at(9, 11)))
+    assert "Perché" not in sent.items[0]["body"]
+    sent.items.clear()
+    store.reset()
+    put(why_in_push=True)
+    _live_urgent(env, frm="mamma2@famiglia.example")
+    asyncio.run(engine.stage2(U, prefs.get(U), at(9, 11)))
+    assert "Perché:" in sent.items[0]["body"] and "emergenza" in sent.items[0]["body"]
+
+
+# ── thresholds: offline, capped, weekly, never worse ────────────────────────
+
+def _rec(label, s0, lex, trusted=False, derived=False):
+    return {"label": label, "s0": s0, "lex": lex, "trusted": trusted, "derived": derived}
+
+
+NOISY = ([_rec("U", "digest", ["emergency"], True)] * 3 +                 # strong + trusted: urgent at any threshold
+         [_rec("N", "digest", ["call_now"])] * 4)                          # weak, untrusted: batch at t_batch .5
+
+
+def test_recompute_removes_noise_by_at_most_the_cap_and_keeps_recall():
+    tp, tb, rep = golden.recompute(NOISY, 0.75, 0.5)
+    assert rep["changed"] and tb == 0.55 and tp == 0.75
+    assert rep["after"]["noise_raised"] == 0 < rep["before"]["noise_raised"]
+    assert rep["after"]["reach"] == rep["before"]["reach"] and rep["after"]["promoted"] == rep["before"]["promoted"]
+    far = [_rec("N", "digest", ["call_now"])] * 4 + [_rec("U", "digest", ["emergency"], True)]
+    assert abs(golden.recompute(far, 0.75, 0.5)[1] - 0.5) <= golden.CAP + 1e-9
+
+
+def test_recompute_never_trades_recall_for_quiet():
+    recs = [_rec("U", "digest", ["call_now"], True)] * 2 + [_rec("N", "digest", ["call_now"], True)] * 5
+    # raising t_batch would lose the two urgent ones (weak hit reaches stage 2 only through the batch rule)
+    tp, tb, rep = golden.recompute(recs, 0.75, 0.75)
+    assert (tp, tb) == (0.75, 0.75) or rep["after"]["reach"] >= rep["before"]["reach"]
+    assert rep["after"]["reach"] >= rep["before"]["reach"] and rep["after"]["promoted"] >= rep["before"]["promoted"]
+
+
+def test_recompute_without_a_better_pair_changes_nothing():
+    recs = [_rec("U", "digest", ["emergency"], True), _rec("N", "batch", [])]
+    tp, tb, rep = golden.recompute(recs, 0.75, 0.5)
+    assert (tp, tb, rep["changed"]) == (0.75, 0.5, False)
+
+
+def test_synthetic_golden_set_through_the_real_stage_zero_and_lexicon():
+    recs = golden.synthetic_records(str(fx.ASSETS / "dataset.py"))
+    assert len(recs) == 70 and sum(1 for r in recs if r["label"] == "U") == 23
+    e = golden.evaluate(recs, 0.75, 0.5)
+    assert (e["reach"], e["promoted"], e["noise_urgent"], e["noise_raised"]) == (23, 5, 0, 0)
+    assert golden.recompute(recs, 0.75, 0.5)[3 - 1]["changed"] is False
+
+
+def test_apply_writes_the_prefs_once_a_week_only(env):
+    now = time.time()
+    for i in range(3):
+        store.add_golden(U, f"u{i}", "U", {"s0": "digest", "lex": ["emergency"], "trusted": True}, True, now)
+    for i in range(4):
+        store.add_golden(U, f"n{i}", "N", {"s0": "digest", "lex": ["call_now"], "trusted": False}, False, now)
+    put()
+    rep = asyncio.run(golden.run(U, None, False, now))
+    assert rep["changed"] and rep["applied"] is False and prefs.get(U)["t_batch"] == 0.5      # a dry run writes nothing
+    rep = asyncio.run(golden.run(U, None, True, now))
+    assert rep["applied"] is True and prefs.get(U)["t_batch"] == 0.55
+    rep = asyncio.run(golden.run(U, None, True, now + 86400))
+    assert rep["applied"] is False and prefs.get(U)["t_batch"] == 0.55
+    rep = asyncio.run(golden.run(U, None, True, now + 8 * 86400))        # a week later: converged, nothing to move
+    assert rep["changed"] is False and prefs.get(U)["t_batch"] == 0.55 and "refused" not in rep
+
+
+def test_the_running_service_never_changes_thresholds(env, client, fake):
+    h = _client(client, fake)
+    for i in range(3):
+        store.add_golden(U, f"n{i}", "N", {"s0": "digest", "lex": ["call_now"], "trusted": False}, False, time.time())
+    client.put("/v1/proactive/prefs", json={"sources": {"mail": True}}, headers=h)
+    client.get("/v1/proactive/review", headers=h)
+    asyncio.run(engine.tick(at(10)))
+    assert (prefs.get(U)["t_promote"], prefs.get(U)["t_batch"]) == (0.75, 0.5)
+
+
+def test_features_are_kept_even_with_promotion_off_and_the_verdict_is_unchanged(env):
+    put(sources={"mail": True}, funnel_contacts=True)                      # promotion OFF
+    ev = ev_of(env, "chiamami", "papà è in ospedale", frm="mamma@famiglia.example", known=True)
+    row = store.get(ev["id"])
+    assert row["verdict"] == "batch" and row["why"]["lex"] == ["emergency", "call_now"] and row["why"]["trusted"] is True
+    assert funnel.features(row["why"])["lex"] == ["emergency", "call_now"]      # a label on it is a usable golden record
+    assert row["why"].get("up") == "" and ev["data"]["urgent"] is False
+
+
+def test_the_review_includes_live_drops(env, client, fake):
+    h = _client(client, fake)
+    client.put("/v1/proactive/prefs", json={"sources": {"mail": True}}, headers=h)
+    d = ev_of(env, "Saldi di stagione", "sconti", frm="deals@s.example", hdr={"list-unsubscribe": "<mailto:u@s.example>"},
+              now=time.time())
+    assert d["status"] == "dropped"
+    ids = [e["id"] for e in client.get("/v1/proactive/review", headers=h).json()["events"]]
+    assert d["id"] in ids

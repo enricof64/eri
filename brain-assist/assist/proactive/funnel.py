@@ -146,6 +146,24 @@ def score_of(hits: Sequence[str], bonus: int) -> float:
     return round(min(1.0, (sum(LEXICON[h][0] for h in hits) + bonus) / 4.0), 2)
 
 
+def promote(cur: str, hits: Sequence[str], trusted: bool, derived: bool, t_promote: float,
+            t_batch: float) -> Tuple[str, float, bool]:
+    """The whole promotion decision, pure: `(verdict, score, fast)` from the
+    current verdict, the lexicon classes found and two facts about the sender.
+    Shared by the live path and the offline threshold evaluation (§226.14), so
+    the two can never disagree."""
+    score = score_of(hits, 1 if trusted else 0)
+    strong = sum(LEXICON[h][0] for h in hits) >= STRONG        # the trust bonus never makes a weak hit urgent
+    new = cur
+    if hits and cur in ("digest", "batch"):
+        if trusted and strong and score >= t_promote:
+            new = "urgent"
+        elif cur == "digest" and score >= t_batch:
+            new = "batch"
+    fast = bool(new == "batch" and hits and derived and not trusted and strong and score >= t_promote)
+    return new, score, fast
+
+
 def classify_mail(headers: Dict[str, str], prefs: Dict[str, Any], own: Sequence[str] = (),
                   folder: str = "INBOX", known: bool = False, body: str = "",
                   promotion: bool = False) -> Dict[str, Any]:
@@ -164,24 +182,18 @@ def classify_mail(headers: Dict[str, str], prefs: Dict[str, Any], own: Sequence[
     out = {"verdict": VERDICT[v0], "stage0": v0, "rule": rule, "severity": sev, "sender_class": sc,
            "lex": [], "score": 0.0, "promoted_from": "",
            "why": {"s0": v0, "rule": rule[:80], "sc": sc, "known": bool(known)}}
-    if not promotion or v0 == "drop":
-        return out
-    hits = lexicon_hits(headers.get("subject") or "", body)
+    hits = lexicon_hits(headers.get("subject") or "", body) if v0 != "drop" else []
     dom = domain_class(frm)
     listed = bool(frm) and rules._matches(frm, prefs.get("sensitive_senders") or [])
     trusted = sc in ("vip", "person") or listed
     derived = dom is not None and auth_pass(headers)       # words in the address + a DKIM/DMARC pass
-    score = score_of(hits, 1 if trusted else 0)
-    strong = sum(LEXICON[h][0] for h in hits) >= STRONG        # the trust bonus never makes a weak hit urgent
+    tp = float(prefs.get("t_promote", DEFAULT_T_PROMOTE))
+    tb = float(prefs.get("t_batch", DEFAULT_T_BATCH))
     cur = out["verdict"]
-    new = cur
-    if hits and cur in ("digest", "batch"):
-        if trusted and strong and score >= float(prefs.get("t_promote", DEFAULT_T_PROMOTE)):
-            new = "urgent"
-        elif cur == "digest" and score >= float(prefs.get("t_batch", DEFAULT_T_BATCH)):
-            new = "batch"
-    out["fast"] = bool(new == "batch" and hits and derived and not trusted and strong
-                       and score >= float(prefs.get("t_promote", DEFAULT_T_PROMOTE)))
+    # the features are always computed (an owner's label on any event then makes a usable golden record);
+    # the verdict changes only with `promotion`
+    new, score, fast = promote(cur, hits, trusted, derived, tp, tb) if promotion and v0 != "drop" else (cur, score_of(hits, 1 if trusted else 0), False)
+    out["fast"] = fast
     if RANK[new] > RANK[cur]:
         out["promoted_from"] = cur
         out["verdict"] = new
@@ -189,7 +201,8 @@ def classify_mail(headers: Dict[str, str], prefs: Dict[str, Any], own: Sequence[
             f" ({', '.join(hits)}; punteggio {score})"
     out["lex"], out["score"] = hits, score
     out["why"].update({"lex": hits, "score": score, "dom": dom, "trusted": trusted,
-                       "derived": bool(derived), "fast": out["fast"], "up": out["promoted_from"]})
+                       "derived": bool(derived), "fast": out["fast"], "up": out["promoted_from"],
+                       "t": [tp, tb]})
     return out
 
 
@@ -198,3 +211,57 @@ def verdict_of_document(doc: Dict[str, Any]) -> Dict[str, Any]:
     return {"verdict": "drop" if v == "drop" else "batch", "stage0": v, "rule": rule, "severity": sev,
             "sender_class": "document", "why": {"s0": v, "rule": rule[:80], "sc": "document"}}
 
+
+# ── the audit line (SPEC §226.12) ───────────────────────────────────────────
+
+_SC_IT = {"vip": "mittente importante (VIP)", "person": "contatto in rubrica", "list": "lista o newsletter",
+          "automated-security": "mittente automatico (sicurezza)", "automated-financial": "mittente automatico (banca o pagamenti)",
+          "automated-health": "mittente automatico (salute)", "automated-travel": "mittente automatico (viaggi)",
+          "automated-delivery": "mittente automatico (consegne)", "automated-other": "mittente automatico",
+          "unknown": "mittente sconosciuto", "document": "documento"}
+_LEX_IT = {"emergency": "emergenza", "fraud": "operazione sospetta", "blocked": "bloccato o sospeso",
+           "cancelled": "annullato", "deadline": "scadenza ravvicinata", "expires_today": "scade a breve",
+           "call_now": "richiesta di richiamare", "needed_now": "richiesta immediata"}
+_V_IT = {"drop": "scartata", "digest": "nel riepilogo", "batch": "da analizzare", "urgent": "urgente"}
+WHY_KEYS = ("s0", "sc", "known", "lex", "score", "dom", "trusted", "derived", "fast", "up", "t", "storm")
+
+
+def public_why(why: Any) -> Dict[str, Any]:
+    """Only the audit keys, only class ids and numbers (the row never holds more)."""
+    if not isinstance(why, dict):
+        return {}
+    out: Dict[str, Any] = {}
+    for k in WHY_KEYS:
+        v = why.get(k)
+        if isinstance(v, (str, int, float, bool)) or (isinstance(v, list) and all(isinstance(x, (str, int, float)) for x in v)):
+            out[k] = v
+    return out
+
+
+def why_text(ev: Dict[str, Any]) -> str:
+    """«Perché?» in one Italian line from the stored audit fields, e.g.
+    «mittente automatico (viaggi); frasi: annullato; promossa da riepilogo a urgente (punteggio 1.0, soglia 0.75)»."""
+    w = public_why(ev.get("why"))
+    if not w:
+        return str(ev.get("rule") or "")
+    parts = [_SC_IT.get(w.get("sc") or ev.get("sender_class") or "", "")]
+    if w.get("lex"):
+        parts.append("frasi: " + ", ".join(_LEX_IT.get(x, str(x)) for x in w["lex"]))
+    if w.get("up"):
+        t = w.get("t") or [None, None]
+        thr = t[0] if ev.get("verdict") == "urgent" else t[1]
+        parts.append(f"promossa da «{_V_IT.get(w['up'], w['up'])}» a «{_V_IT.get(ev.get('verdict') or '', '')}»"
+                     f" (punteggio {w.get('score')}" + (f", soglia {thr}" if thr is not None else "") + ")"
+                     + (", analisi rapida" if w.get("fast") else ""))
+    else:
+        parts.append(str(ev.get("rule") or ""))
+    if w.get("storm"):
+        parts.append("troppi urgenti in un'ora: raccolta nel riepilogo")
+    return "; ".join(x for x in parts if x)
+
+
+def features(why: Any) -> Dict[str, Any]:
+    """What a golden-set record keeps of an event: class ids and flags, never text."""
+    w = public_why(why)
+    return {"s0": w.get("s0") or "triage", "lex": list(w.get("lex") or []), "trusted": bool(w.get("trusted")),
+            "derived": bool(w.get("derived"))}

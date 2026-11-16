@@ -12,7 +12,8 @@ import { assist } from '../chat/client.js';
 import { errMessage } from '../api.js';
 import { escHtml, toast, spinner } from '../ui.js';
 import { t } from '../i18n.js';
-import { formFromPrefs, prefsFromForm, groupEvents, dropCounts, actionKind, hhmm,
+import { formFromPrefs, prefsFromForm, groupEvents, dropCounts, actionKind, hhmm, canFeedback, shadowSummary,
+  FLAGS, SHADOW,
   SOURCES, NUMBERS, LISTS, OWNER_LISTS, contextForm, contextFromForm, PLACE_KINDS,
   LEAVE_MODES } from './proattivo-model.js';
 
@@ -51,7 +52,13 @@ function settingsHtml(prefs) {
   h += row(t('tab.sistema.proactive.digest'), box('digest_enabled', f.digest_enabled, t('tab.sistema.proactive.digest_label')) + ' '
     + input('digest_time', f.digest_time, 'time'), t('tab.sistema.proactive.help.digest'));
   for (const k of LISTS) h += row(t(`tab.sistema.proactive.field.${k}`), area(k, f[k]), t(`tab.sistema.proactive.help.${k}`));
+  h += row(t('tab.sistema.proactive.funnel'), FLAGS.map(k => box(k, f[k], t(`tab.sistema.proactive.flag.${k}`))).join('<br>'),
+    t('tab.sistema.proactive.help.funnel'));
+  h += row(t('tab.sistema.proactive.shadow'), SHADOW.map(k => box('shadow:' + k, f.shadow[k], t(`tab.sistema.proactive.source.${k}`))).join('<br>'),
+    t('tab.sistema.proactive.help.shadow'));
   if (owner) {
+    h += row(t('tab.sistema.proactive.field.infra_daily_dedup'), box('infra_daily_dedup', f.infra_daily_dedup,
+      t('tab.sistema.proactive.flag.infra_daily_dedup')), t('tab.sistema.proactive.help.infra_daily_dedup'));
     for (const k of OWNER_LISTS) h += row(t(`tab.sistema.proactive.field.${k}`), area(k, f[k]), t(`tab.sistema.proactive.help.${k}`));
     h += row(t('tab.sistema.proactive.field.infra_agent'), input('infra_agent', f.infra_agent), t('tab.sistema.proactive.help.infra_agent'));
   }
@@ -165,6 +172,7 @@ function readForm(el) {
     const k = x.dataset.pro;
     const v = x.type === 'checkbox' ? x.checked : x.value;
     if (k.startsWith('src:')) f.sources[k.slice(4)] = v;
+    else if (k.startsWith('shadow:')) (f.shadow ||= {})[k.slice(7)] = v;
     else f[k] = v;
   });
   return f;
@@ -190,11 +198,26 @@ function eventHtml(ev) {
   } else if (a.state && a.kind !== 'fix') {
     extra += '<div class="settings-note">' + escHtml(t(`tab.sistema.proactive.state.${a.state}`)) + '</div>';
   }
+  if (ev.why_text) extra += '<div class="settings-note" data-pro-why>' + escHtml(t('tab.sistema.proactive.why') + ' ' + ev.why_text) + '</div>';
+  if (canFeedback(ev)) {
+    extra += ['not_urgent', 'was_urgent'].map(v => '<button class="sb-btn' + (ev.feedback === v ? ' primary' : '')
+      + '" type="button" data-pro-fb="' + escHtml(ev.id) + ':' + v + '">' + escHtml(t(`tab.sistema.proactive.fb.${v}`)) + '</button>').join(' ');
+  }
   const meta = [hhmm(ev.created), t(`tab.sistema.proactive.src.${ev.source}`), ev.rule, ev.count > 1 ? '×' + ev.count : '']
     .filter(Boolean).join(' · ');
   return '<div class="settings-row"><span class="settings-val"><strong>' + escHtml(ev.title) + '</strong>'
     + '<div class="settings-note">' + escHtml(meta) + '</div>'
     + (ev.outcome ? '<div>' + escHtml(ev.outcome) + '</div>' : '') + extra + '</span></div>';
+}
+
+function suggestionsHtml(list) {
+  if (!list || !list.length) return '';
+  return card(t('tab.sistema.proactive.sugg.title'), '<div class="settings-note">' + escHtml(t('tab.sistema.proactive.sugg.note')) + '</div>'
+    + list.map(s => '<div class="settings-row"><span class="settings-val">'
+      + escHtml(t(`tab.sistema.proactive.sugg.${s.kind}`, { sender: s.sender, n: s.count })) + ' '
+      + '<button class="sb-btn primary" type="button" data-pro-sugg-accept="' + escHtml(s.id) + '">' + escHtml(t('tab.sistema.proactive.sugg.accept')) + '</button> '
+      + '<button class="sb-btn" type="button" data-pro-sugg-dismiss="' + escHtml(s.id) + '">' + escHtml(t('tab.sistema.proactive.sugg.dismiss')) + '</button>'
+      + '</span></div>').join(''));
 }
 
 function logHtml(data) {
@@ -210,13 +233,15 @@ function logHtml(data) {
     h += '<div class="settings-note">' + escHtml(t('tab.sistema.proactive.dropped_line') + ' '
       + drops.slice(0, 8).map(d => d.count + ' ' + d.rule).join(', ')) + '</div>';
   }
+  const sh = shadowSummary(data.shadow);
+  if (sh) h += '<div class="settings-note">' + escHtml(t('tab.sistema.proactive.shadow_line', { n: sh.total, days: sh.days, target: sh.target })) + '</div>';
   const groups = groupEvents(data.events).filter(g => g.group !== 'dropped');
   if (!groups.length) h += '<div class="empty">' + escHtml(t('tab.sistema.proactive.empty')) + '</div>';
   for (const g of groups) {
     h += '<div class="settings-title">' + escHtml(t(`tab.sistema.proactive.group.${g.group}`)) + ' (' + escHtml(String(g.events.length))
       + ')</div>' + g.events.map(eventHtml).join('');
   }
-  return card(t('tab.sistema.proactive.log_title'), h);
+  return suggestionsHtml(data.suggestions) + card(t('tab.sistema.proactive.log_title'), h);
 }
 
 async function renderLog(el) {
@@ -224,6 +249,8 @@ async function renderLog(el) {
   let data;
   try {
     data = await assist('/v1/proactive/events?shadow=true' + (day ? '&day=' + encodeURIComponent(day) : ''), { space: false });
+    data.shadow = await assist('/v1/proactive/shadow', { space: false }).catch(() => null);
+    data.suggestions = (await assist('/v1/proactive/suggestions', { space: false }).catch(() => ({}))).suggestions || [];
   } catch (e) {
     el.innerHTML = '<div class="empty settings-err">' + escHtml(t('tab.sistema.proactive.error', { message: errMessage(e) })) + '</div>';
     return;
@@ -238,6 +265,29 @@ async function renderLog(el) {
       const r = await assist('/v1/proactive/events/' + encodeURIComponent(id) + '/accept', { space: false,
         body: { confirm: true, ...(draft ? { draft: draft.value } : {}) } });
       toast(r.detail || t('tab.sistema.proactive.done'));
+    } catch (e) { toast(errMessage(e)); }
+    renderLog(el);
+  }));
+  el.querySelectorAll('[data-pro-fb]').forEach(btn => btn.addEventListener('click', async () => {
+    const [id, value] = btn.dataset.proFb.split(':');
+    const ev = (data.events || []).find(e => e.id === id);
+    try {
+      await assist('/v1/proactive/events/' + encodeURIComponent(id) + '/feedback', { space: false,
+        body: { value: ev && ev.feedback === value ? 'clear' : value } });
+      toast(t('tab.sistema.proactive.fb.saved'));
+    } catch (e) { toast(errMessage(e)); }
+    renderLog(el);
+  }));
+  el.querySelectorAll('[data-pro-sugg-accept]').forEach(btn => btn.addEventListener('click', async () => {
+    try {
+      await assist('/v1/proactive/suggestions/' + encodeURIComponent(btn.dataset.proSuggAccept) + '/accept', { space: false, body: { confirm: true } });
+      toast(t('tab.sistema.proactive.sugg.applied'));
+    } catch (e) { toast(errMessage(e)); }
+    renderLog(el);
+  }));
+  el.querySelectorAll('[data-pro-sugg-dismiss]').forEach(btn => btn.addEventListener('click', async () => {
+    try {
+      await assist('/v1/proactive/suggestions/' + encodeURIComponent(btn.dataset.proSuggDismiss) + '/dismiss', { space: false, body: {} });
     } catch (e) { toast(errMessage(e)); }
     renderLog(el);
   }));

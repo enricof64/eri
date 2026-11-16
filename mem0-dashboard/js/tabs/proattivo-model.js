@@ -7,7 +7,10 @@
 export const SOURCES = ['infra', 'mail', 'documents', 'calendar'];
 export const NUMBERS = ['budget_hour', 'budget_day', 'batch_minutes', 'doc_deadline_days'];
 export const TIMES = ['quiet_start', 'quiet_end', 'digest_time'];
-export const LISTS = ['vip_senders', 'deny_senders', 'important_keywords'];
+export const LISTS = ['vip_senders', 'deny_senders', 'important_keywords', 'sensitive_senders', 'digest_senders'];
+// event funnel (SPEC §226): switches that change what the person receives start OFF
+export const FLAGS = ['funnel_contacts', 'promotion', 'urgent_mail_wakes', 'why_in_push'];
+export const SHADOW = ['mail', 'documents'];
 export const OWNER_LISTS = ['infra_benign', 'infra_critical'];
 
 const lines = v => (Array.isArray(v) ? v : []).join('\n');
@@ -17,7 +20,9 @@ const split = s => String(s || '').split(/[\n,;]/).map(x => x.trim()).filter(Boo
 export function formFromPrefs(prefs) {
   const p = prefs || {};
   const f = { enabled: p.enabled !== false, digest_enabled: p.digest_enabled !== false,
-    sources: {}, infra_agent: p.infra_agent || '' };
+    sources: {}, infra_agent: p.infra_agent || '', infra_daily_dedup: !!p.infra_daily_dedup, shadow: {} };
+  for (const k of FLAGS) f[k] = !!p[k];
+  for (const k of SHADOW) f.shadow[k] = !!(p.shadow || {})[k];
   for (const s of SOURCES) f.sources[s] = !!(p.sources || {})[s];
   for (const k of NUMBERS) f[k] = Number.isInteger(p[k]) ? p[k] : (p.defaults || {})[k];
   for (const k of TIMES) f[k] = typeof p[k] === 'string' ? p[k] : '';
@@ -33,7 +38,9 @@ export function formFromPrefs(prefs) {
  */
 export function prefsFromForm(form, { owner = false, limits = {} } = {}) {
   const f = form || {};
-  const body = { enabled: !!f.enabled, digest_enabled: !!f.digest_enabled, sources: {} };
+  const body = { enabled: !!f.enabled, digest_enabled: !!f.digest_enabled, sources: {}, shadow: {} };
+  for (const k of FLAGS) body[k] = !!f[k];
+  for (const k of SHADOW) body.shadow[k] = !!(f.shadow || {})[k];
   const errors = [];
   for (const s of SOURCES) {
     if (s === 'infra' && !owner) continue;
@@ -57,6 +64,7 @@ export function prefsFromForm(form, { owner = false, limits = {} } = {}) {
   if (owner) {
     for (const k of OWNER_LISTS) body[k] = split(f[k]);
     body.infra_agent = String(f.infra_agent || '').trim();
+    body.infra_daily_dedup = !!f.infra_daily_dedup;
   }
   return { body, errors };
 }
@@ -165,4 +173,21 @@ export function contextFromForm(form, { limits = {}, original = [] } = {}) {
   });
   if (body.places.length > (limits.places || 20)) errors.push('places');
   return { body, errors };
+}
+
+
+/** The log row can take «Non urgente» / «Era urgente» (mail and documents only). */
+export const canFeedback = ev => !!ev && (ev.source === 'mail' || ev.source === 'documents') && ev.status !== 'dropped';
+
+/** Shadow counters (GET /v1/proactive/shadow) → one line's numbers, or null when no source is in trial. */
+export function shadowSummary(rep) {
+  const src = (rep && rep.sources) || {};
+  const names = Object.keys(src);
+  if (!names.length) return null;
+  return {
+    total: names.reduce((n, k) => n + (src[k].total || 0), 0),
+    days: Math.max(...names.map(k => src[k].days_running || 0)),
+    target: rep.target_days || 14,
+    done: names.every(k => src[k].done),
+  };
 }

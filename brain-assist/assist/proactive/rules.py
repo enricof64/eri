@@ -70,6 +70,8 @@ def mail(headers: Dict[str, str], prefs: Dict[str, Any], own: Sequence[str] = ()
         return "drop", "mittente bloccato", "info"
     if _matches(frm, prefs.get("vip_senders") or []):
         return "vip", "mittente importante (VIP)", "warning"
+    if _matches(frm, prefs.get("digest_senders") or []) and not _has_word(subj, prefs.get("important_keywords") or []):
+        return "digest", "mittente spostato nel riepilogo (un tuo consiglio accettato)", "info"
     if known_sender:
         cat, why = mail_rules.heuristic_category(headers, known_sender=True, folder=folder)
         if cat == "spam":

@@ -1275,7 +1275,10 @@
           "important_keywords": "Parole importanti nell'oggetto",
           "infra_benign": "Avvisi innocui (testo)",
           "infra_critical": "Avvisi critici (testo)",
-          "infra_agent": "Agente per la diagnosi"
+          "infra_agent": "Agente per la diagnosi",
+          "sensitive_senders": "Mittenti che possono diventare urgenti",
+          "digest_senders": "Mittenti da spostare nel riepilogo",
+          "infra_daily_dedup": "Guasto che si ripete ogni giorno"
         },
         "help": {
           "budget_hour": "Tutte le fonti insieme. Finito il budget gli avvisi del server arrivano lo stesso, senza diagnosi; posta e documenti aspettano.",
@@ -1289,11 +1292,41 @@
           "important_keywords": "Una parola per riga (es. fattura, scadenza): una notifica automatica che la contiene viene analizzata.",
           "infra_benign": "Un pezzo di testo per riga: l'avviso finisce nel riepilogo, senza notifica.",
           "infra_critical": "Un pezzo di testo per riga: l'avviso passa anche nelle ore di quiete.",
-          "infra_agent": "Nome di un tuo agente con gli strumenti del server in sola lettura. Vuoto: ERI fa i controlli in sola lettura e una sola chiamata."
+          "infra_agent": "Nome di un tuo agente con gli strumenti del server in sola lettura. Vuoto: ERI fa i controlli in sola lettura e una sola chiamata.",
+          "sensitive_senders": "Un indirizzo o @dominio per riga (banca, compagnia aerea, studio medico). Una loro mail con frasi da emergenza (annullato, bloccato, scade oggi) può avvisarti subito invece di aspettare il riepilogo.",
+          "digest_senders": "Un indirizzo o @dominio per riga: le loro mail vanno nel riepilogo, mai scartate. Di solito si riempie accettando un consiglio.",
+          "infra_daily_dedup": "Se lo stesso guasto torna ogni giorno, ERI scrive «giorno N» con la diagnosi di prima, senza richiamare il modello.",
+          "funnel": "Tutto spento di base. Cambiano cosa ti arriva solo se li accendi.",
+          "shadow": "In prova: ERI guarda e classifica la posta o i documenti ma non fa nulla (nessuna notifica, nessuna chiamata al modello) e non salva testo. Si vede nel registro; dopo 14 giorni sai cosa farebbe."
         },
         "quiet": "Ore di quiete",
         "digest": "Riepilogo serale",
         "digest_label": "Manda il riepilogo",
+        "funnel": "Corsia degli urgenti",
+        "shadow": "In prova (solo osservare)",
+        "shadow_line": "In prova: {n} elementi osservati in {days} giorni su {target}.",
+        "why": "Perché:",
+        "flag": {
+          "funnel_contacts": "Le mail dei miei contatti non vengono mai scartate",
+          "promotion": "Una mail urgente di un mittente fidato salta il riepilogo",
+          "urgent_mail_wakes": "Una mail urgente può avvisarmi anche nelle ore di quiete",
+          "why_in_push": "Scrivi il perché nella notifica",
+          "infra_daily_dedup": "Un guasto che si ripete: «giorno N» senza nuova analisi"
+        },
+        "fb": {
+          "not_urgent": "Non urgente",
+          "was_urgent": "Era urgente",
+          "saved": "Segnato: servirà a migliorare i consigli"
+        },
+        "sugg": {
+          "title": "Consigli dai tuoi giudizi",
+          "note": "Nessuna impostazione cambia da sola: accetta solo quello che ti convince.",
+          "add_important": "{sender}: l’hai segnato «Era urgente» {n} volte. Lo tratto come mittente importante?",
+          "to_digest": "{sender}: l’hai segnato «Non urgente» {n} volte. Lo metto nel riepilogo?",
+          "accept": "Accetta",
+          "dismiss": "No grazie",
+          "applied": "Fatto"
+        },
         "save": "Salva",
         "saved": "Salvato",
         "invalid": "Da correggere: {fields}",

@@ -90,3 +90,44 @@ test('luoghi e tempi: a changed address is geocoded again, empty rows ignored, b
   assert.equal(body.places.length, 2);
   assert.deepEqual(errors, ['leave_margin_min', 'place:4', 'place:5']);
 });
+
+// ── event funnel (SPEC §226) ────────────────────────────────────────────────
+import { canFeedback, shadowSummary, FLAGS, SHADOW } from '../js/tabs/proattivo-model.js';
+
+test('funnel switches start off and round-trip', () => {
+  const f = formFromPrefs(PREFS);
+  for (const k of FLAGS) assert.equal(f[k], false);
+  for (const k of SHADOW) assert.equal(f.shadow[k], false);
+  const on = { ...PREFS, promotion: true, shadow: { mail: true, documents: false }, sensitive_senders: ['@bank.example'],
+    digest_senders: ['shop@x.example'], infra_daily_dedup: true };
+  const { body, errors } = prefsFromForm(formFromPrefs(on), { owner: true, limits: PREFS.limits });
+  assert.deepEqual(errors, []);
+  assert.equal(body.promotion, true);
+  assert.equal(body.funnel_contacts, false);
+  assert.deepEqual(body.shadow, { mail: true, documents: false });
+  assert.deepEqual(body.sensitive_senders, ['@bank.example']);
+  assert.deepEqual(body.digest_senders, ['shop@x.example']);
+  assert.equal(body.infra_daily_dedup, true);
+});
+
+test('not the owner: the infra «day N» switch is not sent', () => {
+  const { body } = prefsFromForm(formFromPrefs({ ...PREFS, infra_daily_dedup: true }), { owner: false, limits: PREFS.limits });
+  assert.equal('infra_daily_dedup' in body, false);
+});
+
+test('feedback buttons only on mail and documents that were not dropped', () => {
+  assert.equal(canFeedback({ source: 'mail', status: 'done' }), true);
+  assert.equal(canFeedback({ source: 'mail', status: 'shadow' }), true);
+  assert.equal(canFeedback({ source: 'documents', status: 'digest' }), true);
+  assert.equal(canFeedback({ source: 'infra', status: 'done' }), false);
+  assert.equal(canFeedback({ source: 'mail', status: 'dropped' }), false);
+  assert.equal(canFeedback(null), false);
+});
+
+test('the log has a group for trial rows and a summary of the counters', () => {
+  assert.deepEqual(groupEvents([{ id: '1', status: 'shadow' }, { id: '2', status: 'done' }]).map(g => g.group), ['done', 'shadow']);
+  assert.equal(shadowSummary({ sources: {} }), null);
+  const s = shadowSummary({ target_days: 14, sources: { mail: { total: 40, days_running: 3.5, done: false },
+    documents: { total: 2, days_running: 1, done: false } } });
+  assert.deepEqual(s, { total: 42, days: 3.5, target: 14, done: false });
+});

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import context, engine, prefs, store
+from . import context, engine, funnel, prefs, store, suggest
 
 router = APIRouter(prefix="/v1/proactive")
 
@@ -54,6 +54,8 @@ class PrefsIn(BaseModel):
     promotion: Optional[bool] = None
     urgent_mail_wakes: Optional[bool] = None
     sensitive_senders: Optional[Any] = None
+    digest_senders: Optional[Any] = None
+    why_in_push: Optional[bool] = None
     shadow: Optional[Dict[str, bool]] = None
 
 
@@ -86,7 +88,9 @@ def public(e: Dict[str, Any]) -> Dict[str, Any]:
             "rule": e.get("rule") or "", "severity": e.get("severity"), "count": e.get("count", 1),
             "created": e["created"], "updated": e["updated"], "outcome": e.get("outcome") or "",
             "notified": bool(e.get("notified")), "action": act, "shadow": bool(e.get("shadow")),
-            "verdict": e.get("verdict") or "", "sender_class": e.get("sender_class") or ""}
+            "verdict": e.get("verdict") or "", "sender_class": e.get("sender_class") or "",
+            "stage": e.get("stage") or 0, "why": funnel.public_why(e.get("why")), "why_text": funnel.why_text(e),
+            "feedback": e.get("feedback") or ""}
 
 
 @router.get("/events")
@@ -188,6 +192,84 @@ async def geofence_event(req: FenceEventIn, p: Principal = Depends(require_princ
 async def get_shadow(p: Principal = Depends(require_principal)):
     """Counters of the sources in shadow mode (SPEC §226.6): classes and counts, no content."""
     return engine.shadow_report(_person(p))
+
+
+# ── feedback, suggestions, weekly review (SPEC §226.12-§226.14) ──────────────
+
+class FeedbackIn(BaseModel):
+    value: str = Field(..., pattern=r"^(not_urgent|was_urgent|clear)$")
+
+
+def _owned(eid: str, uid: str) -> Dict[str, Any]:
+    e = store.get(eid)
+    if e is None or e["user_id"] != uid:
+        raise ApiError(404, "proactive.not_found", "event not found")
+    return e
+
+
+@router.post("/events/{eid}/feedback")
+async def feedback(eid: str, req: FeedbackIn, p: Principal = Depends(require_principal)):
+    """The owner's «Non urgente» / «Era urgente» on a mail or document. It records the label and
+    adds the event's FEATURES (class ids, never text) to the golden set; it changes no setting.
+    Only this authenticated route creates feedback: message content cannot."""
+    uid = _person(p)
+    e = _owned(eid, uid)
+    if e["source"] not in ("mail", "documents"):
+        raise ApiError(409, "proactive.no_feedback", "feedback is for mail and documents")
+    now = time.time()
+    store.set_feedback(eid, "" if req.value == "clear" else req.value, now)
+    if req.value == "clear":
+        store.remove_golden(uid, eid)
+    else:
+        store.add_golden(uid, eid, "U" if req.value == "was_urgent" else "N", funnel.features(e.get("why")),
+                         req.value == "was_urgent", now)
+    return {"event": public(store.get(eid) or e), "suggestions": suggest.compute(uid, prefs.get(uid), now)}
+
+
+@router.get("/suggestions")
+async def get_suggestions(p: Principal = Depends(require_principal)):
+    uid = _person(p)
+    return {"suggestions": suggest.compute(uid, prefs.get(uid), time.time())}
+
+
+class SuggestionIn(BaseModel):
+    confirm: bool = False
+
+
+@router.post("/suggestions/{sid}/accept")
+async def accept_suggestion(sid: str, req: SuggestionIn, p: Principal = Depends(require_principal)):
+    uid = _person(p)
+    if not req.confirm:
+        raise ApiError(422, "proactive.confirm", "confirm must be true")
+    s = await suggest.apply(uid, sid, time.time())
+    if s is None:
+        raise ApiError(404, "proactive.no_suggestion", "suggestion not found")
+    return {"applied": s, "prefs": _view(uid)}
+
+
+@router.post("/suggestions/{sid}/dismiss")
+async def dismiss_suggestion(sid: str, p: Principal = Depends(require_principal)):
+    uid = _person(p)
+    suggest.dismiss(uid, sid, time.time())
+    return {"suggestions": suggest.compute(uid, prefs.get(uid), time.time())}
+
+
+REVIEW_N = 30
+
+
+@router.get("/review")
+async def review(p: Principal = Depends(require_principal)):
+    """The weekly 30-item review: a stable pseudo-random sample of the last 7 days of mail and
+    documents (live and shadow), with what the funnel decided and why. The labels the owner gives
+    stay on the server (golden set); no mail text is returned beyond what the log page shows."""
+    import hashlib
+    uid = _person(p)
+    now = time.time()
+    week = int(now // (7 * 86400))
+    rows = store.sample(uid, now - 7 * 86400)
+    rows.sort(key=lambda e: hashlib.sha1(f"{week}|{e['id']}".encode()).hexdigest())
+    return {"events": [public(e) for e in rows[:REVIEW_N]], "pool": len(rows),
+            "golden": len(store.golden_rows(uid)), "thresholds": {k: prefs.get(uid)[k] for k in prefs.THRESHOLDS}}
 
 
 @router.get("/stats")

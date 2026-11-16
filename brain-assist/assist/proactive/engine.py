@@ -538,7 +538,8 @@ async def triage_mail(uid: str, p: Dict[str, Any], batch: List[Dict[str, Any]], 
     for ev, r in important[:6]:
         d = ev["data"]
         body.append(f"• {d.get('from_name')}: «{d.get('subject')}» — {r['summary']}"
-                    + (" (bozza di risposta pronta)" if r["draft"] else ""))
+                    + (" (bozza di risposta pronta)" if r["draft"] else "")
+                    + (f"\n  Perché: {funnel.why_text(ev)}" if p.get("why_in_push") else ""))
     title = "Mail importante" if len(important) == 1 else f"{len(important)} mail importanti"
     res = await notify.notify(uid, {"title": title, "body": "\n".join(body)
                                     + "\nBozze e dettagli: Impostazioni → ERI proattivo."},
@@ -554,9 +555,10 @@ async def triage_mail(uid: str, p: Dict[str, Any], batch: List[Dict[str, Any]], 
                      rule="analizzata: importante", now=now)
 
 
-async def vip_without_llm(uid: str, batch: List[Dict[str, Any]], now: float) -> None:
+async def vip_without_llm(uid: str, batch: List[Dict[str, Any]], now: float, why: bool = False) -> None:
     """Budget gone: a VIP mail still reaches the phone, without a summary."""
-    lines = [f"• {e['data'].get('from_name')}: «{e['data'].get('subject')}»" for e in batch[:6]]
+    lines = [f"• {e['data'].get('from_name')}: «{e['data'].get('subject')}»"
+             + (f"\n  Perché: {funnel.why_text(e)}" if why else "") for e in batch[:6]]
     title = "Mail urgente" if any((e.get("data") or {}).get("urgent") for e in batch) else "Mail da un mittente importante"
     res = await notify.notify(uid, {"title": title, "body": "\n".join(lines)},
                               category="message", source="proactive:mail")
@@ -814,7 +816,7 @@ async def stage2(uid: str, p: Dict[str, Any], now: float) -> Dict[str, int]:
                 if budget(uid, p, now)["left"] - reserve <= 0:
                     vips = [e for e in waiting if (e.get("data") or {}).get("vip") or (e.get("data") or {}).get("urgent")]
                     if vips:
-                        await vip_without_llm(uid, vips, now)
+                        await vip_without_llm(uid, vips, now, bool(p.get("why_in_push")))
                     nxt = now + 3600
                     for ev in waiting:
                         d = ev.get("data") or {}
