@@ -244,6 +244,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§224](#224-voice-turns-measured-timeline-shadow-counters-warm-calendar-shorter-cue-2026-11-15-branch-featvoice-instrumentation) Voice turns: measured timeline, shadow counters, warm calendar, shorter cue
 - [§225](#225-approval-policy-fewer-questions-same-safety-2026-11-15-branch-featapproval-policy) Approval policy: fewer questions, same safety
 - [§226](#226-event-funnel-audit-columns-news-gate-day-n-2026-11-16-branches-featevent-funnel-p0p3) Event funnel: audit columns, news gate, «day N»
+- [§227](#227-dag-planning-benchmark-harness-and-synthetic-tasks-2026-11-16-branch-featdag-benchmark) DAG-planning benchmark: harness and synthetic tasks
 
 </details>
 <!-- spec-index:end -->
@@ -20144,6 +20145,16 @@ Design and measurements: `docs/design/2026-11-15-approval-policy.md`. 25% of app
 - **Tests.** `tests/test_approval_policy.py`: off by default, unknown class = ask, every kind resolves, never wins over auto, kill switch, non-owner/acting/service, confirm/token/destructive, arguments cannot change the decision, `auto_after_first`, cap, API owner-only and logged, end-to-end audit row with no push, window exclusion, reminder once.
 - **Not verified.** No production run; no settings UI (the owner uses `PUT /v1/app/approval-policy`); reminder rendering on the phone; whether the two media check tools are read-only on the media server.
 
+## 227. DAG-planning benchmark: harness and synthetic tasks (2026-11-16, branch `feat/dag-benchmark`)
+
+Design and decision rule: `docs/design/2026-11-15-local-dag-planning.md` (section 4). Nothing in the product changes: this adds a measuring harness under `brain-assist/tests/bench_dag/` and its unit tests (`tests/test_bench_dag.py`).
+
+- **Tasks (`tasks.py`).** Fourteen synthetic multi-step tasks (6 to 22 expected tool calls) in nine families (fan-out, chain, conditional, noisy tool output with a flaky tool, constraints stated once, write-ordering traps, multi-file repo edits, data wrangling, research-and-compile). Every name, number and file is invented; the world is built from a seed.
+- **Fake world (`world.py`).** Fifteen `bx_*` tools over an in-memory `World` (inventory, quotes, orders, log, a virtual repo, notes, mail drafts and sends, calendar). No service, no disk, no real data. The oracle reads the FINAL STATE (notes, drafts, sends, events, files, the call log), never the prose: no LLM judge.
+- **Arms (`arms.py`).** A: one `orchestrator.start_turn` with the production step budget. B: `longjob.run` unchanged (flat plan, one detached chat turn per subtask in a conversation, 1 500-char results, synthesis, ledger). C: a harness-only prototype of the clean variant (a plan with `needs`/`expects`, a fresh session per node, only the verbatim request and the typed, 600-char-capped outputs of its direct predecessors). All three use the same closed tool profile and model.
+- **Runner (`run.py`).** Sequential, resumable (a recorded task/arm/repetition is skipped), the arm order rotates with the repetition, JSONL out (success per check, steps, prompt/completion/cached tokens, wall time without the waiting, loop-guard stops, duplicate calls). It yields to people: before every model call it waits until the backend reports no slot processing, and it gives up after 3 h of busy instead of taking the model. Every store the code defaults to under the data directory is redirected to a temp directory, and the run aborts if the real data directory was written during the first run.
+- **Tests.** Each task has a scripted reference solution its oracle accepts and an untouched world it rejects (3 seeds), the traps (a second send, a touched decoy constant, a file written in a read-only report) are caught, `validate_dag` (order, cycle, unknown need, duplicate id, size), `parse_json_obj`, `cap_output`.
+- **Not verified here.** The results and the decision are in the design doc (section "Results"); the harness measures one model on 14 small synthetic tasks, with a 2.7 k-token prompt where production starts at about 14 k.
 ## 226. Event funnel: audit columns, news gate, «day N» (2026-11-16, branches `feat/event-funnel-p0`..`p3`)
 
 Design and measurements: `docs/design/2026-11-15-event-funnel-triage.md` (no ML classifier now: rules, shadow mode first). Phase 0 changes nothing the person receives by default.
