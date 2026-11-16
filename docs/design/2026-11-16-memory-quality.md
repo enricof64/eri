@@ -208,7 +208,7 @@ script): supersessions per day per path, chains count, trail share of the journa
 5. The verification card and its limits (§5), and whether `confirmed_at` should lift facts older than a year back into review.
 6. Alarm threshold (`SUPERSESSION_DAILY_ALARM`, default 400) and the cron slot.
 
-## 10. Findings: `fact_key` supersession across documents (2026-11-16, counts only, SPEC §266)
+## 10. Findings: `fact_key` supersession across documents (2026-11-16, counts only, SPEC §280)
 
 Read-only aggregates over the whole history (person A = the one with most rows, B = the second; never mixed). Key classes are shown
 only when they are in the ingest prompt vocabulary; any other key is invented by the model and can embed personal data (some do), so it is aggregated.
@@ -234,7 +234,7 @@ By day (all cross-document except the handful above): 2026-09-13 A 2,463 rows (1
 
 **Verdict.** Too aggressive for classes with unbounded cardinality, correct for single-valued identity/contact classes. Where exactly: the missing class distinction in `_supersede_by_fact_key` (no document or entity check) combined with a prompt that asks for singular keys and mandatory reuse. Restatements are a minority of the 5,038 (228 same text, 169 same digits).
 
-**Fix.** SPEC §266: `FACT_KEY_SUPERSEDE_MODE=lineage` (default `legacy`, current behaviour), global-class list, `fact_key_related` links, and `POST /v1/memories/fact-key-restore` (dry-run, soft, compare-and-set).
+**Fix.** SPEC §280: `FACT_KEY_SUPERSEDE_MODE=lineage` (default `legacy`, current behaviour), global-class list, `fact_key_related` links, and `POST /v1/memories/fact-key-restore` (dry-run, soft, compare-and-set).
 
 **Dry-run on production with the default global list (counts).** Computed by an SQL emulation of the planner (same buckets; not the endpoint itself), years and dates stripped before the digit comparison, rows already marked outdated-by-person excluded. A: 1,450 `restore_candidate`, 915 undecidable (no digits), 866 global class (kept retired), 107 same digits, 99 same text, 73 retired by another path (survivor with a different or no `fact_key`: consolidation, review), 5 same document. B: 440 candidates, 445 undecidable, 427 global, 118 same text, 66 same digits, 17 other path, 5 same document. Candidates by day: A 2026-09-13 1,019, 2026-09-20 360, 2026-07-27 26; B 2026-10-25 428. 717 of the 1,891 candidates have a survivor that is itself superseded. Candidates include `bank_iban` (84, A), the two salary keys (76, A) and model-invented classes (A 1,031, B 336).
 

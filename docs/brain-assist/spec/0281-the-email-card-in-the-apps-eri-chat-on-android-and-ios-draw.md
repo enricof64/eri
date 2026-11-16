@@ -1,13 +1,13 @@
-## 266. The email card in the apps: ERI Chat on Android and iOS draw it (2026-11-16, branch `feat/ios-wave2-chat-1`)
+## 281. The email card in the apps: ERI Chat on Android and iOS draw it (2026-11-16, branch `feat/ios-wave2-chat-1`)
 
 Follows §263 (the server side and the web card). The phone apps no longer get «ask again in the web chat» when they draw the card: ERI Chat (Android `app-chat`, and the shared `:core:chatui` screens that ERI Chat iOS uses) declares it, reads it and sends from the person's click. The component is `:core:chatui` `mailcard` (state machine `MailCardState`/`MailCardController`, Compose `MailCardPanel`); this section is the wiring.
 
-### 266.1 Contract
+### 281.1 Contract
 - **Declaring.** `ClientMessage.Hello.cards = ["mail"]` (field absent when null: the voice pill, the car call and the voice chat do not declare it, so the server tells the person to use the chat instead of making a card nobody can see). Declared by the ERI Chat Android conversation hello and by the shared `ChatController` (iOS).
 - **Reading.** `ServerMessage.Done.mail_card` (live) and `HistoryMessage.mail_card` (archive) carry `{id, nonce}`; `UiMessage.mailCard` keeps it only when it is well formed (`mc_<32 hex>`, hex nonce). The state of the card is NOT in the message: the first `GET /v1/mail/cards/{id}` decides (loading, ready, failed with Retry).
 - **Calling.** `MailCardsHttp` (`:core:network`): `get`, `send`, `undo`, `rewrite`, `check` on `/v1/mail/cards/{id}…` with the profile's device token; the nonce goes in a body, never in a URL or an error. `SpaceRules.sendsHeader` is false for `/v1/mail`: the work-space header is never sent (the server answers 403 to a work-space principal). `check` runs after a recipient is added or the From mailbox changes (the new/outside-domain warning); a failure keeps the last warnings quietly.
 - **Lifetime.** One `MailCardController` per card id for the profile and space (`MailCardRegistry`, held by a ViewModel on Android and by `ChatController` on iOS): edits, undo history and the window's polling survive scrolling, rotation and the reload after `done`. Never created inside a list item.
 - **Failures.** A send or undo whose reply was lost asks the server for the card's state before showing an error (the window may have started). Errors are short, localised (en/it) and chosen by status and code (`mail.person_only`, `mail.rate`, offline, gone), never the server's text. There is no automatic retry of a send.
 
-### 266.2 Tests and what is verified
+### 281.2 Tests and what is verified
 Wire models (hello without `cards` has no key, `done`/archive carry the ref), reducer (live and archive, malformed ref dropped), the five HTTP calls with a mock engine (paths, bodies, 403 code, nonce not in a URL), `/v1/mail` never carries the space header, controller (double tap sends once, send then undo, lost reply resolved from the server, quiet `check`), and localised errors. Screenshots of the card states on both platforms: see `docs/design/2026-11-16-ios-parity-chat.md`. Not verified here: a real send against a live mailbox (the owner's release test).
