@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.shared.mail.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -56,7 +57,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MailCardView(
+fun MailCardPanel(
     controller: MailCardController,
     strings: MailCardStrings,
     nowMs: () -> Long,
@@ -77,6 +78,7 @@ fun MailCardView(
     var copied by remember { mutableStateOf(false) }
     fun bump() { rev++ }
     fun act(block: suspend () -> Unit) { scope.launch { block(); bump() } }
+    fun recheck() { scope.launch { controller.recheck(); bump() } }
 
     // the window: tick the countdown, poll the server until it decides
     LaunchedEffect(state.polling) {
@@ -103,7 +105,7 @@ fun MailCardView(
                     DropdownMenu(fromMenu, { fromMenu = false }) {
                         state.fromOptions.forEach { o ->
                             DropdownMenuItem(text = { Text(o.email.ifEmpty { o.name }) },
-                                onClick = { state.setAccount(o.name); fromMenu = false; bump() })
+                                onClick = { if (state.setAccount(o.name)) recheck(); fromMenu = false; bump() })
                         }
                     }
                 }
@@ -112,13 +114,13 @@ fun MailCardView(
             RecipientRow(strings.to, state.to, state, "to", addTo, { addTo = it }, strings, editable) { field, text ->
                 val r = state.addRecipients(field, text)
                 state.error = when { r.bad.isNotEmpty() -> strings.invalidAddress; r.over -> strings.tooManyRecipients; else -> "" }
-                addTo = r.bad.joinToString(" "); bump()
+                addTo = r.bad.joinToString(" "); bump(); if (r.added.isNotEmpty()) recheck()
             }
             if (ccOpen || state.cc.isNotEmpty()) {
                 RecipientRow(strings.cc, state.cc, state, "cc", addCc, { addCc = it }, strings, editable) { field, text ->
                     val r = state.addRecipients(field, text)
                     state.error = when { r.bad.isNotEmpty() -> strings.invalidAddress; r.over -> strings.tooManyRecipients; else -> "" }
-                    addCc = r.bad.joinToString(" "); bump()
+                    addCc = r.bad.joinToString(" "); bump(); if (r.added.isNotEmpty()) recheck()
                 }
             } else if (editable) TextButton({ ccOpen = true }) { Text(strings.addCc) }
 

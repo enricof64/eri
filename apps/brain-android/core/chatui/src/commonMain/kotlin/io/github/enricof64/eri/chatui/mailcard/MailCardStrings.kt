@@ -18,8 +18,26 @@ data class MailCardStrings(
     val stateLabel: (MailCardPhase) -> String,
     val problem: (MailProblem) -> String,
     val invalidAddress: String, val tooManyRecipients: String,
+    /** The errors of the card's calls, short and in the person's language (the server's text is never shown). */
+    val errPerson: String, val errRate: String, val errOffline: String, val errGone: String, val errGeneric: String,
+    val loading: String, val retry: String,
 ) {
+    /** A short message for a failed call: by status/code, never the raw text of the server or the exception. */
+    fun errorOf(e: Throwable): String {
+        val api = e as? io.github.enricof64.eri.shared.net.BrainApiException ?: return errGeneric
+        return when {
+            api.isNetwork -> errOffline
+            api.code == "mail.person_only" || api.status == 403 || api.status == 401 -> errPerson
+            api.code == "mail.rate" || api.status == 429 -> errRate
+            api.status == 404 || api.status == 410 -> errGone
+            else -> errGeneric
+        }
+    }
+
     companion object {
+        /** The language of the UI: Italian for `it`, English otherwise. */
+        fun forLanguage(lang: String): MailCardStrings = if (lang.lowercase().startsWith("it")) italian() else english()
+
         fun english() = MailCardStrings(
             title = "Email draft", from = "From", to = "To", cc = "Cc", addCc = "Add Cc", addAddress = "Add an address…",
             remove = { "Remove $it" }, subject = "Subject", body = "Message",
@@ -48,6 +66,12 @@ data class MailCardStrings(
                 }
             },
             invalidAddress = "That is not a valid address.", tooManyRecipients = "Too many recipients.",
+            errPerson = "Only you, signed in on this device, can send from your mailbox.",
+            errRate = "Too many emails in a short time. Try again in a minute.",
+            errOffline = "No connection. Check this draft before sending it again.",
+            errGone = "This draft is no longer available. Ask ERI to prepare it again.",
+            errGeneric = "Something went wrong. Check this draft before sending it again.",
+            loading = "Loading the draft…", retry = "Retry",
         )
 
         fun italian() = MailCardStrings(
@@ -78,6 +102,12 @@ data class MailCardStrings(
                 }
             },
             invalidAddress = "Indirizzo non valido.", tooManyRecipients = "Troppi destinatari.",
+            errPerson = "Solo tu, con l'accesso su questo dispositivo, puoi inviare dalla tua casella.",
+            errRate = "Troppe email in poco tempo. Riprova tra un minuto.",
+            errOffline = "Nessuna connessione. Controlla questa bozza prima di inviarla di nuovo.",
+            errGone = "Questa bozza non è più disponibile. Chiedi a ERI di prepararla di nuovo.",
+            errGeneric = "Qualcosa è andato storto. Controlla questa bozza prima di inviarla di nuovo.",
+            loading = "Carico la bozza…", retry = "Riprova",
         )
     }
 }

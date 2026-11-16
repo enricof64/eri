@@ -359,6 +359,13 @@ private fun ChatApp(
     val history = viewModel(key = "history-$vmKey" + if (everywhere) "-all" else "") {
         HistoryViewModel(app.history, cache, bus, describe, seenStore = PrefsSeenStore(context, active.id), everywhere = everywhere)
     }
+    // SPEC §263: one email-card controller per card id for this profile+space, surviving rotation and scrolling
+    val mailCards = viewModel(key = "mailcards-$vmKey") {
+        io.github.enricof64.eri.chat.conversation.MailCardsViewModel(
+            api = { app.repository.mailCards() },
+            strings = io.github.enricof64.eri.chatui.mailcard.MailCardStrings.forLanguage(Locale.getDefault().language),
+        )
+    }
     val agents = viewModel(key = "agents-$vmKey") { AgentsViewModel(app.agents, describe) }
     // The recent agents become launcher / Direct Share shortcuts and the buttons of the «ERI rapido» widget.
     val agentList = agents.state.collectAsStateWithLifecycle().value.agents
@@ -380,6 +387,8 @@ private fun ChatApp(
                     tts = false,
                     sessionId = sessionId,
                     client = ConversationViewModel.CHAT_CLIENT,
+                    // SPEC §263: this screen draws the email composer card (ConversationPane / MessageItem)
+                    cards = listOf("mail"),
                 )
             },
             readAttachment = { a -> readAttachment(context.contentResolver, a) },
@@ -479,6 +488,7 @@ private fun ChatApp(
     // SPEC §40: the chat on screen = a position may be read; the permission dialog lives here
     io.github.enricof64.eri.chat.ui.LocationPermissionHost()
     WithTokenBanner(account) {
+    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides mailCards.registry) {
     ChatHome(
         history = history,
         conversation = conversation,
@@ -549,6 +559,7 @@ private fun ChatApp(
             )
         },
     )
+    }
     }
 }
 

@@ -1,7 +1,6 @@
 package io.github.enricof64.eri.chatui.mailcard
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
+import io.github.enricof64.eri.shared.mail.*
 
 /*
  * The email composer card, shared by Android and iOS (SPEC §263) — the pure part (no Compose):
@@ -28,73 +27,6 @@ enum class MailCardPhase { DRAFT, SENDING, SENT, UNDONE, FAILED, UNKNOWN;
             else -> DRAFT
         }
     }
-}
-
-/** `{id, nonce}` of a message's card (the stored message and `done.mail_card`). */
-@Serializable
-data class MailCardRef(val id: String, val nonce: String = "") {
-    val valid: Boolean get() = ID.matches(id) && NONCE.matches(nonce)
-
-    companion object {
-        private val ID = Regex("^mc_[0-9a-f]{32}$")
-        private val NONCE = Regex("^[0-9a-f]{8,64}$")
-    }
-}
-
-@Serializable
-data class MailFromOption(val name: String, val email: String = "", val default: Boolean = false)
-
-@Serializable
-data class MailWarning(val address: String, val new: Boolean = false, val external: Boolean = false)
-
-@Serializable
-data class MailCardLimits(val recipients: Int = 20, val subject: Int = 200, val body: Int = 8000)
-
-/** The server's view of a card (`GET /v1/mail/cards/{id}`, and what send/undo return). */
-@Serializable
-data class MailCardView(
-    val id: String,
-    val state: String = "draft",
-    val account: String = "",
-    val to: List<String> = emptyList(),
-    val cc: List<String> = emptyList(),
-    val subject: String = "",
-    val body: String = "",
-    val reply: Boolean = false,
-    val attempt: Int = 0,
-    val result: String = "",
-    @SerialName("window_s") val windowS: Double = 10.0,
-    @SerialName("undo_left_s") val undoLeftS: Double = 0.0,
-    @SerialName("undo_refused") val undoRefused: String = "",
-    val limits: MailCardLimits = MailCardLimits(),
-    @SerialName("from_options") val fromOptions: List<MailFromOption> = emptyList(),
-    val warnings: List<MailWarning> = emptyList(),
-)
-
-@Serializable
-data class MailCardEnvelope(val card: MailCardView)
-
-@Serializable
-data class MailFields(val to: List<String>, val cc: List<String>, val subject: String, val body: String)
-
-@Serializable
-data class MailSendBody(val nonce: String, val mode: String, val account: String, val fields: MailFields)
-
-@Serializable
-data class MailUndoBody(val nonce: String)
-
-@Serializable
-data class MailRewriteBody(val instruction: String, val fields: MailFields)
-
-@Serializable
-data class MailRewriteResult(val subject: String = "", val body: String = "")
-
-/** The four calls of the card. The real one is in the app (the HTTP client); tests use a fake. */
-interface MailCardApi {
-    suspend fun get(id: String): MailCardView
-    suspend fun send(id: String, body: MailSendBody): MailCardView
-    suspend fun undo(id: String, body: MailUndoBody): MailCardView
-    suspend fun rewrite(id: String, body: MailRewriteBody): MailRewriteResult
 }
 
 /** The rewrite presets: [key] is translated by the UI, [instruction] is what ERI is asked. */
@@ -319,6 +251,11 @@ class MailCardState(view: MailCardView, val nonce: String) {
         append("Subject: ").append(subject).append("\n\n").append(body)
     }
 
+    /** The server's warnings for the recipients as they are now (`…/check`). */
+    fun setWarnings(w: List<MailWarning>) { warnings = w }
+
+    fun checkBody() = MailCheckBody(to, cc, account)
+
     fun begin(kind: String) { busy = kind; error = "" }
     fun end() { busy = "" }
 
@@ -341,7 +278,14 @@ class MailCardController(
     private suspend fun run(kind: String, block: suspend () -> Unit) {
         if (state.busy.isNotEmpty()) return
         state.begin(kind)
-        try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { state.error = errorOf(e) } finally { state.end() }
+        try { block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) {
+            state.error = errorOf(e)
+            // a reply that never arrived may still have started the send: ask the server what really happened
+            if (kind == "sending" || kind == "undoing") {
+                try { state.fold(api.get(state.id), now()); if (state.phase != MailCardPhase.DRAFT) state.error = "" }
+                catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { /* keep the error */ }
+            }
+        } finally { state.end() }
     }
 
     /** Send now (`mode = "now"`) or save to drafts (`"draft"`): the person's click. */
@@ -358,6 +302,16 @@ class MailCardController(
         val ins = instruction.trim()
         if (ins.isEmpty() || !state.editable) return
         run("rewriting") { state.applyRewrite(api.rewrite(state.id, state.rewriteBody(ins))) }
+    }
+
+    /**
+     * New / outside-domain warnings for the recipients as they are now. Quiet: a failure keeps the last
+     * warnings (the Send click is still guarded by the server), it never shows an error.
+     */
+    suspend fun recheck() {
+        if (!state.phase.editable || state.to.isEmpty()) return
+        try { state.setWarnings(api.check(state.id, state.checkBody())) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { /* keep the last warnings */ }
     }
 
     /** One poll while the server may still change the state (the window). */

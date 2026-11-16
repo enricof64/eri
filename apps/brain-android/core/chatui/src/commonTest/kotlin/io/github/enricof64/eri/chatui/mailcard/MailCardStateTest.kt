@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.chatui.mailcard
 
+import io.github.enricof64.eri.shared.mail.*
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -149,6 +151,8 @@ class MailCardStateTest {
         override suspend fun send(id: String, body: MailSendBody): MailCardView { calls += "send:${body.mode}"; fail?.let { throw it }; return next!! }
         override suspend fun undo(id: String, body: MailUndoBody): MailCardView { calls += "undo"; return next!! }
         override suspend fun rewrite(id: String, body: MailRewriteBody): MailRewriteResult { calls += "rewrite"; return MailRewriteResult("", "Più corta.") }
+        var warn: List<MailWarning> = emptyList()
+        override suspend fun check(id: String, body: MailCheckBody): List<MailWarning> { calls += "check"; fail?.let { throw it }; return warn }
     }
 
     @Test fun sendThenUndoThroughTheController() = runTest {
@@ -184,5 +188,43 @@ class MailCardStateTest {
         val ctl = MailCardController(card(), api, { 0L }, { "err" })
         ctl.send("draft")
         assertEquals(listOf("send:draft"), api.calls); assertEquals(MailCardPhase.DRAFT, ctl.state.phase)
+    }
+
+    @Test fun aDoubleTapOnSendSendsOnce() = runTest {
+        val api = FakeApi().also { it.next = view("sending", 1, undoLeft = 10.0) }
+        val ctl = MailCardController(card(), api, { 0L }, { "err" })
+        val a = launch { ctl.send() }; val b = launch { ctl.send() }
+        a.join(); b.join()
+        assertEquals(1, api.calls.count { it.startsWith("send") })
+    }
+
+    @Test fun recheckShowsTheServersWarningsAndIsQuietOnFailure() = runTest {
+        val api = FakeApi().also { it.warn = listOf(MailWarning("mario@example.com", new = true, external = true)) }
+        val ctl = MailCardController(card(), api, { 0L }, { "err" })
+        ctl.recheck()
+        assertTrue(ctl.state.hasWarnings); assertEquals("", ctl.state.error)
+        api.fail = IllegalStateException("x"); api.warn = emptyList()
+        ctl.recheck()
+        assertTrue(ctl.state.hasWarnings); assertEquals("", ctl.state.error)     // kept, no error shown
+    }
+
+    @Test fun aSendWhoseReplyWasLostIsResolvedByAskingTheServer() = runTest {
+        val api = FakeApi().also { it.fail = IllegalStateException("timeout") }
+        val ctl = MailCardController(card(), api, { 0L }, { "E" })
+        api.next = view("sending", 1, undoLeft = 9.0)           // the server did start the window
+        ctl.send()
+        assertEquals(MailCardPhase.SENDING, ctl.state.phase); assertEquals("", ctl.state.error)
+    }
+
+    @Test fun errorsAreShortAndLocalisedNeverTheServersText() {
+        val en = MailCardStrings.english(); val it = MailCardStrings.italian()
+        fun api(status: Int, code: String) = io.github.enricof64.eri.shared.net.BrainApiException(status, code, "raw server text with details")
+        assertEquals(en.errPerson, en.errorOf(api(403, "mail.person_only")))
+        assertEquals(it.errRate, it.errorOf(api(429, "mail.rate")))
+        assertEquals(en.errOffline, en.errorOf(api(0, "network")))
+        assertEquals(en.errGone, en.errorOf(api(404, "x")))
+        assertEquals(en.errGeneric, en.errorOf(IllegalStateException("raw")))
+        assertFalse(en.errorOf(api(500, "boom")).contains("raw"))
+        assertEquals("it", MailCardStrings.forLanguage("it").let { "it" }); assertEquals(it.send, MailCardStrings.forLanguage("it-IT").send)
     }
 }

@@ -85,6 +85,15 @@ class BrainRepository(
         return HistoryApi(p.serverUrl, token, http)
     }
 
+    /** The email composer card calls (SPEC §263) of the active profile; never in a work space (no space header). */
+    suspend fun mailCards(): io.github.enricof64.eri.shared.net.MailCardsHttp {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return io.github.enricof64.eri.shared.net.MailCardsHttp(p.serverUrl, token, http)
+    }
+
     /** Project folders (SPEC §21) of the active profile. */
     suspend fun projectFolders(): ProjectFoldersApi {
         val p = profiles.state.value.active

@@ -82,6 +82,12 @@ sealed class ClientMessage {
          * spoken. Null = not sent (older servers, car mode): finals only.
          */
         val partials: Boolean? = null,
+        /**
+         * SPEC §263: the cards this client can DRAW (`["mail"]`: the email composer card). Without it the
+         * server never makes a card for the connection (it tells the person to use a screen that can). Only a
+         * screen that really draws the card declares it; null = not sent.
+         */
+        val cards: List<String>? = null,
     ) : ClientMessage()
 
     @Serializable @SerialName("context")
@@ -366,6 +372,8 @@ sealed class ServerMessage {
         val context: io.github.enricof64.eri.shared.history.ChatContext? = null,
         /** Numbered sources the answer cites with `[n]` (SPEC §37.1); absent when none. */
         val sources: List<io.github.enricof64.eri.shared.history.ChatSource> = emptyList(),
+        /** SPEC §263: the email card ERI prepared in this turn (id + nonce); the person's click sends it. */
+        @SerialName("mail_card") val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
     ) : ServerMessage()
 
     /**

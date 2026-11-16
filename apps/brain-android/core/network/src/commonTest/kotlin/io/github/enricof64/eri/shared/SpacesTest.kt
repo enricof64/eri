@@ -75,6 +75,7 @@ class SpacesTest {
     }
 
     @Test fun managementAndPreferencesNeverCarryTheHeader() {
+        assertFalse(SpaceRules.sendsHeader("/v1/mail/cards/mc_x/send"))   // SPEC §263: a personal mailbox is never reached through a space
         assertTrue(SpaceRules.sendsHeader("/v1/history/conversations"))
         assertTrue(SpaceRules.sendsHeader("/v1/code/sessions/abc"))
         assertTrue(SpaceRules.sendsHeader("/v1/code/connections"))

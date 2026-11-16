@@ -83,6 +83,8 @@ object SpaceRules {
         "/v1/me",
         // SPEC §78: the lists of every space are the person's own view, never one space's
         "/v1/history/spaces",
+        // SPEC §263: a personal mailbox is never reached through a work space (the server answers 403)
+        "/v1/mail",
     )
 
     /** The `space` of a deep link (`brain://chat/<id>?space=ws_…`, SPEC §54.6); null = none or malformed. */

@@ -87,6 +87,8 @@ data class UiMessage(
     val eventTitle: String? = null,
     /** SPEC §153.2: the turn's own length (`timings.total`, ms), for «N passaggi · 2m 10s». */
     val totalMs: Double? = null,
+    /** SPEC §263: the email composer card of this answer; null = none (or a malformed ref, dropped). */
+    val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
 ) {
     val local: Boolean get() = id.startsWith(LOCAL_PREFIX)
 
@@ -220,6 +222,7 @@ object ConversationReducer {
         seq = m.seq,
         eventTitle = (m.event?.get("title") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
         totalMs = (m.timings?.get("total") as? JsonPrimitive)?.doubleOrNull,
+        mailCard = m.mailCard?.takeIf { it.valid },
     )
 
     /** The newest seq shown (SPEC §153.1): `GET …/turn`'s `last_seq` above it = something new to show. */
@@ -354,6 +357,7 @@ object ConversationReducer {
                 paid = message.timings?.paid ?: m.paid,
                 timers = ChatTimers.merge(m.timers, message.timers),
                 sources = message.sources.ifEmpty { m.sources },
+                mailCard = message.mailCard?.takeIf { it.valid } ?: m.mailCard,
             )
         }.let { s -> s.withoutStaleCopy(message.messageId, message.turnId) }
             .let { if (message.turnId == state.turnId) it.copy(busy = false, turnId = null, status = null, reattaching = false) else it }
