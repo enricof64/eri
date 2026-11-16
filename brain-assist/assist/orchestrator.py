@@ -26,7 +26,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
-from . import agents, attachments, brain, egress, idempotency, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
+from . import agents, attachments, brain, egress, idempotency, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision, warmcache
 from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
@@ -840,8 +840,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             if not specific:
                 brain_task = asyncio.create_task(
                     asyncio.wait_for(fast_lane(ctx, text, per_user=4), timeout=0.8))
-        pre_tasks = [asyncio.create_task(_exec_tool(ctx, {"id": f"pre{i}", "function": {
-            "name": n, "arguments": json.dumps(a)}})) for i, (n, a) in enumerate(r.prefetch)
+        pre_tasks = [asyncio.create_task(warmcache.exec_cached(ctx, {"id": f"pre{i}", "function": {
+            "name": n, "arguments": json.dumps(a)}}, _exec_tool)) for i, (n, a) in enumerate(r.prefetch)
             if n in REGISTRY] if s.prefetch else []
         blocks: List[str] = []
         if brain_task is not None:

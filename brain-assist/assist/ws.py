@@ -23,8 +23,7 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 from fastapi import WebSocket, WebSocketDisconnect
 
 from . import (__version__, attachments, config, earcons, lifecycle, live_stt, livebus, llm, longjob, memory_end,
-               orchestrator, spaces,
-               turns, vision, voice_rt)
+               orchestrator, spaces, turns, vision, voice_cue, voice_metrics, voice_rt, warmcache)
 from . import share as share_mod
 from . import pill_profiles
 from .history import service as history
@@ -44,7 +43,8 @@ _SOFT = re.compile(r"[:;](?=\s)")
 MIN_SOFT = 25
 _STRIP = re.compile(r"\[\d{1,3}\]|[*_#`>|~]+|https?://\S+")   # [n]: citations (§37.1)
 # SPEC §161: announced in `ready.features`; a phone sends these only when listed
-FEATURES = ("audio_pause", "played")
+# SPEC §224: `first_audio` is the phone telling when the answer's first sample played
+FEATURES = ("audio_pause", "played", "first_audio")
 
 
 def pcm_to_wav(pcm: bytes, rate: int = IN_RATE) -> bytes:
@@ -122,6 +122,8 @@ class Speaker:
         self.buf = ""
         self.started = False
         self.first_audio_ms: Optional[int] = None
+        # SPEC §224: ms from t0 when the model's first text arrived (numbers only)
+        self.first_delta_ms: Optional[int] = None
         self.sentences = 0
         # SPEC §161: (text, audio ms) of each piece sent, in order — what the
         # user heard when they talk over the end of the answer (`played`)
@@ -133,6 +135,8 @@ class Speaker:
         self.task = asyncio.create_task(self._worker()) if enabled else None
 
     def feed(self, delta: str) -> None:
+        if self.first_delta_ms is None and delta:
+            self.first_delta_ms = round((time.perf_counter() - self.t0) * 1000)
         if not self.enabled:
             return
         self.buf += delta
@@ -278,6 +282,13 @@ class Conn:
         self.files: list = []                       # [(turn_id, Attachment)]
         self.upload: Optional[attachments.Upload] = None
         self.prewarm: Optional[asyncio.Task] = None
+        # SPEC §224: shadow counters of the partials of the voice turn being
+        # spoken; `first_audio` of the phone that came before `done`; the
+        # stored answer of the last voice turn, to patch a later `first_audio`
+        self.shadow: Optional[voice_metrics.Shadow] = None
+        self.first_audio: Dict[str, int] = {}
+        self.last_voice: Optional[tuple] = None          # (turn_id, message_id)
+        self.endpoint_hint: Optional[tuple] = None       # (turn_id, complete?) sent by start_early
         # Conversation history (SPEC §16): conversation explicitly continued
         # (hello or a `text`/`audio_end` with `conversation_id`).
         self.conversation_id: Optional[str] = None
@@ -347,6 +358,8 @@ class Conn:
 
         async def emit(text: str) -> None:
             if self.audio_turn == turn_id and self.audio is not None:
+                if self.shadow is not None:
+                    self.shadow.observe(text)
                 await self.send({"type": "transcript", "turn_id": turn_id, "text": text, "final": False})
 
         async def stt(pcm: bytes) -> str:
@@ -391,6 +404,7 @@ class Conn:
                 if self.partials and text:
                     await self.send({"type": "transcript", "turn_id": turn_id, "text": text, "final": False})
                 hint = voice_rt.utterance_complete(text)
+                self.endpoint_hint = (turn_id, hint)
                 if hint is not None:
                     await self.send({"type": "endpoint", "turn_id": turn_id, "complete": hint, "stt_ms": ms})
             return text
@@ -586,6 +600,28 @@ class Conn:
         if res.context:             # SPEC §34: context usage for the ring
             done["context"] = res.context
         await run.emit(done)
+        self.record_voice(run, res, sp, t)
+
+    def record_voice(self, run: "turns.TurnRun", res, sp: Speaker, t: dict) -> None:
+        """SPEC §224: the timeline of a voice turn, numbers only, on the stored
+        answer (`meta.voice`). Best effort: never touches the turn."""
+        try:
+            extra = getattr(run, "voice", None) or {}
+            shadow = extra.pop("shadow_obj", None)      # once: a resumed turn comes back here
+            if shadow is not None:
+                extra["shadow"] = shadow.finish(run.user_text, extra.get("t0")) or None
+            if "stt" not in t or not res.message_id or not voice_metrics.enabled():
+                return
+            voice = voice_metrics.record(
+                t, first_delta_ms=sp.first_delta_ms, first_piece_ms=sp.first_piece_ms,
+                first_audio_ms=sp.first_audio_ms, vad_tail_ms=extra.get("vad_tail_ms"),
+                stt_end_ms=extra.get("stt_end_ms"), endpoint_hint=extra.get("endpoint_hint"),
+                client_first_audio_ms=self.first_audio.pop(run.turn_id, None),
+                shadow=extra.get("shadow"))
+            self.last_voice = (run.turn_id, res.message_id)
+            voice_metrics.persist(res.message_id, voice)
+        except Exception:  # noqa: BLE001
+            log.exception("voice metrics not recorded")
 
     async def resume_with(self, run: "turns.TurnRun", msg: dict) -> None:
         sess = run.sess or self.sess
@@ -615,6 +651,59 @@ def _stt_timings(run: "turns.TurnRun", stt_ms: Optional[int]) -> Optional[dict]:
     if run.early_stt_ms is not None:
         out["stt_early"] = run.early_stt_ms     # SPEC §161: head start of the transcript
     return out
+
+
+async def _voice_extras(conn: Conn, run: "turns.TurnRun", text: str, audio: bytes,
+                        shadow: Optional[voice_metrics.Shadow], t0: float) -> None:
+    """SPEC §224, before the model starts: how long the phone's VAD waited
+    (the silence at the end of the audio), the shadow counters of the partials
+    against this final transcript, and the optional `ack_hint` for a turn the
+    router knows will call a slow tool. Each part is best effort."""
+    try:
+        if voice_metrics.enabled():
+            ex: Dict[str, Any] = {"vad_tail_ms": voice_metrics.trailing_silence_ms(audio),
+                                  "stt_end_ms": round((time.perf_counter() - t0) * 1000)}
+            eh = conn.endpoint_hint
+            if eh is not None and eh[0] == run.turn_id:
+                ex["endpoint_hint"] = eh[1]
+            if shadow is not None:      # compared with the final AFTER `done`, off the critical path
+                ex["shadow_obj"], ex["t0"] = shadow, t0
+            run.voice = ex
+    except Exception:  # noqa: BLE001
+        log.exception("voice metrics: pre-turn part failed")
+    try:
+        if voice_cue.enabled() and text.strip() and conn.sess is not None:
+            prof = pill_profiles.of(conn.context or None)
+            tool = voice_cue.predicted_slow_tool(
+                text, list(conn.sess.device_tools),
+                prof.server_tools if prof else None, prof.device_tools if prof else None)
+            if tool:
+                surface = voice_cue.surface_of(run.client, str((conn.context or {}).get("mode") or ""))
+                await run.emit({"type": "ack_hint", "turn_id": run.turn_id,
+                                "after_ms": voice_cue.after_ms(surface), "tool": tool})
+    except Exception:  # noqa: BLE001
+        log.exception("ack hint not sent")
+
+
+async def _first_audio(conn: Conn, turn_id: str, msg: dict) -> None:
+    """SPEC §224: `first_audio {turn_id, speech_end_to_first_sample_ms}` — the
+    phone measured, with its own clock, from the end of the user's speech to the
+    first sample of this turn's answer. Optional: nothing is sent back, an
+    unknown turn or a bad number is ignored. It may arrive before `done`
+    (kept for `record_voice`) or after (the stored answer is patched)."""
+    try:
+        n = int(round(float(msg.get("speech_end_to_first_sample_ms"))))
+    except (TypeError, ValueError):
+        return
+    if not (0 <= n <= voice_metrics.MAX_MS) or not turn_id or not voice_metrics.enabled():
+        return
+    lv = conn.last_voice
+    if lv is not None and lv[0] == turn_id:
+        voice_metrics.persist(lv[1], {"client_first_audio_ms": n})
+    elif conn.run is not None and conn.run.turn_id == turn_id:
+        if len(conn.first_audio) > 8:
+            conn.first_audio.clear()
+        conn.first_audio[turn_id] = n
 
 
 async def _played(conn: Conn, turn_id: str, msg: dict) -> None:
@@ -703,6 +792,8 @@ async def assist_ws(websocket: WebSocket):
         # Prefisso in cache mentre l'utente parla (in background, best effort).
         conn.prewarm = asyncio.create_task(orchestrator.prewarm(
             conn.p, conn.sess, car=conn.context.get("mode") == "car"))
+        if conn.tts or conn.partials:       # a voice surface (SPEC §224): warm the calendar reads
+            warmcache.warm(conn.p, conn.sess, lambda: orchestrator._exec_tool)
         await conn.send({"type": "ready", "session_id": conn.sess.id,
                          "conversation_id": conn.conversation_id or conn.sess.conversation_id,
                          "profile": {"user_id": conn.p.user_id,
@@ -806,6 +897,10 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         conn.cancel_turn()          # parlare sopra ERI = barge-in implicito
         conn.drop_early()
         conn.audio, conn.audio_turn = bytearray(), turn_id
+        conn.shadow = (voice_metrics.Shadow(list(conn.sess.device_tools) if conn.sess else ())
+                       if voice_metrics.shadow_enabled() else None)
+        if conn.p is not None and conn.sess is not None:
+            warmcache.warm(conn.p, conn.sess, lambda: orchestrator._exec_tool)   # SPEC §224: refresh if expired
         conn.start_partials(turn_id)
     elif t == "audio_pause":
         # SPEC §161: the user paused; transcribe now (and hint the endpoint)
@@ -816,6 +911,8 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             conn.start_partials(turn_id)
     elif t == "played":
         await _played(conn, turn_id, msg)
+    elif t == "first_audio":
+        await _first_audio(conn, turn_id, msg)
     elif t == "audio_end":
         audio, conn.audio = conn.audio, None
         stopping = conn.stop_partials()
@@ -833,6 +930,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         model = _turn_model(msg)
         agent = _turn_agent(msg)
         thinking, reasoning_level = _turn_thinking(msg)
+        shadow, conn.shadow = conn.shadow, None
 
         async def _voice(run: turns.TurnRun):
             if stopping is not None:
@@ -862,6 +960,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
             stt_ms = round((time.perf_counter() - ts) * 1000)
             run.user_text = text
             await run.emit({"type": "transcript", "turn_id": turn_id, "text": text, "final": True})
+            await _voice_extras(conn, run, text, bytes(audio), shadow, t0)
             if not text.strip() and img is None and not files:
                 await run.emit({"type": "done", "turn_id": turn_id, "expect_followup": False,
                                 "timings": {"stt": stt_ms, "total": stt_ms}, "empty": True})

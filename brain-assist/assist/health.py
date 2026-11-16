@@ -99,10 +99,13 @@ async def deep() -> tuple:
     if not results["llm"]["ok"]:
         (failing if _flag("HEALTH_LLM_CRITICAL") else degraded).append("llm")
     status = "fail" if failing else ("degraded" if degraded else "ok")
-    from . import __version__
+    from . import __version__, voice_metrics, warmcache
     body: Dict[str, Any] = {"status": status, "version": __version__, "failing": failing,
                             "degraded": degraded, "checks": results, "workers": ws,
-                            "lifecycle": lifecycle.snapshot()}
+                            "lifecycle": lifecycle.snapshot(),
+                            # SPEC §224: counters only, they never change `status`
+                            "voice": {"shadow_partials": voice_metrics.COUNTERS.snapshot(),
+                                      "warm_calendar": dict(warmcache.STATS)}}
     return (503 if failing else 200), body
 
 

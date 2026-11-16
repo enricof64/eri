@@ -95,6 +95,8 @@ class TurnRun:
         # SPEC §161: the transcript was taken at the user's pause, this many ms
         # before `audio_end` (None = transcribed after `audio_end` as usual)
         self.early_stt_ms: Optional[int] = None
+        # SPEC §224: numbers recorded before the model runs (VAD tail, shadow counters)
+        self.voice: Dict[str, Any] = {}
 
     # ── messages ────────────────────────────────────────────────────────────
     async def emit(self, obj: dict) -> None:

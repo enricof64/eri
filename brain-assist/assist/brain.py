@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 import httpx
 
-from . import http, spaces
+from . import http, spaces, warmcache
 from .config import settings
 from .errors import ApiError
 
@@ -194,13 +194,21 @@ async def calendar_events(user_id: str, start: Optional[str] = None,
 
 async def calendar_create(user_id: str, fields: Dict[str, Any]) -> dict:
     """New event in `user_id`'s writable calendar (mem0-api picks it)."""
-    return await _req("POST", _m("/v1/calendar/events"), json={**fields, "user_id": user_id},
-                      timeout=20)
+    warmcache.invalidate()          # SPEC §224: a write forgets the warm calendar reads
+    try:
+        return await _req("POST", _m("/v1/calendar/events"), json={**fields, "user_id": user_id},
+                          timeout=20)
+    finally:
+        warmcache.invalidate()
 
 
 async def calendar_update(user_id: str, uid: str, fields: Dict[str, Any]) -> dict:
-    return await _req("PATCH", _m(f"/v1/calendar/events/{quote(uid, safe='')}"),
-                      json={**fields, "user_id": user_id}, timeout=20)
+    warmcache.invalidate()
+    try:
+        return await _req("PATCH", _m(f"/v1/calendar/events/{quote(uid, safe='')}"),
+                          json={**fields, "user_id": user_id}, timeout=20)
+    finally:
+        warmcache.invalidate()
 
 
 async def calendar_linked(user_id: str) -> Optional[bool]:
@@ -216,8 +224,12 @@ async def calendar_linked(user_id: str) -> Optional[bool]:
 
 async def calendar_delete(user_id: str, uid: str) -> dict:
     """Delete one event of `user_id`'s own calendar (mem0-api checks the owner)."""
-    return await _req("DELETE", _m(f"/v1/calendar/events/{quote(uid, safe='')}"),
-                      params={"user_id": user_id}, timeout=20)
+    warmcache.invalidate()
+    try:
+        return await _req("DELETE", _m(f"/v1/calendar/events/{quote(uid, safe='')}"),
+                          params={"user_id": user_id}, timeout=20)
+    finally:
+        warmcache.invalidate()
 
 
 async def contacts(user_id: str, query: str = "", limit: int = 20) -> dict:

@@ -27,6 +27,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
 from ..dates import tz as home_tz
+from .. import warmcache
 from ..errors import ApiError
 from ..internal import require_internal
 from . import resolve, service
@@ -153,6 +154,7 @@ async def update(ref: str, request: Request, user_id: str = Query(...)):
         t.list_id = target
         made = await ctx.backend.create(target, t)
         await ctx.backend.delete(cur.list_id, cur.id)
+        warmcache.invalidate()
         t = made
     ls = {tl.id: tl for tl in await ctx.backend.lists()}
     return slim(t, ls)
@@ -164,4 +166,5 @@ async def delete(ref: str, user_id: str = Query(...)):
     ctx = await service.for_user(uid)
     cur = await _find(ctx, ref)
     await ctx.backend.delete(cur.list_id, cur.id)
+    warmcache.invalidate()
     return Response(status_code=204)

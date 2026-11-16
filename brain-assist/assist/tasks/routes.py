@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import JSONResponse, Response
 
-from .. import brain
+from .. import brain, warmcache
 from ..auth import Principal, require_principal
 from ..dates import tz as home_tz
 from ..errors import ApiError, body
@@ -231,6 +231,7 @@ async def move_task(list_id: str, task_id: str, request: Request,
     cur.list_id = target
     made = await ctx.backend.create(target, cur)
     await ctx.backend.delete(list_id, task_id)
+    warmcache.invalidate()
     return _task_response(made, 201)
 
 
@@ -246,6 +247,7 @@ async def delete_task(list_id: str, task_id: str, if_match: Optional[str] = Head
             before = None
     try:
         await ctx.backend.delete(list_id, task_id, if_match)
+        warmcache.invalidate()
     except ConflictError as e:
         return _conflict(e)
     await shared.after_delete(ctx, list_id, before)

@@ -159,6 +159,11 @@ def _capture(timings: Dict[str, Any], turn_messages: List[dict], turn_id: str) -
         out["limits"] = limits
     if timings.get("total") is not None:
         out["total_ms"] = timings["total"]
+    # SPEC §224: the phases a voice turn already measured (numbers only)
+    phases = {k: v for k in ("stt", "stt_early", "route", "prefetch", "llm_first_token")
+              if isinstance(v := timings.get(k), (int, float)) and not isinstance(v, bool)}
+    if phases:
+        out["phases"] = phases
     return out
 
 

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..auth import Principal
 from ..dates import tz as home_tz
+from .. import warmcache
 from ..errors import ApiError
 from . import recur, resolve, shared
 from .backend import TaskBackend
@@ -137,6 +138,7 @@ async def create(ctx: Ctx, list_id: Optional[str], raw: Dict[str, Any]) -> Task:
         if _attributes(ctx):
             t.completed_by = ctx.user_id
     made = await ctx.backend.create(list_id, t)
+    warmcache.invalidate()          # SPEC §224
     if _attributes(ctx):
         await shared.after_write(ctx, list_id, None, made)
     return made
@@ -181,6 +183,7 @@ async def update(ctx: Ctx, list_id: str, task_id: str, raw: Dict[str, Any],
     if attrib and "done" in ch:
         ch["completed_by"] = ctx.user_id if ch["done"] else None
     out = await ctx.backend.update(list_id, task_id, ch, if_match)
+    warmcache.invalidate()
     if attrib and cur is not None:
         await shared.after_write(ctx, list_id, cur, out, completed=completed)
     return out
