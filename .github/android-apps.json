@@ -12,6 +12,7 @@
       ":(exclude)apps/brain-android/app-tasks",
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/app-messaggi",
+      ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks"
     ],
     "tests": [
@@ -50,6 +51,7 @@
       ":(exclude)apps/brain-android/app-tasks",
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/app-messaggi",
+      ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks"
     ],
     "tests": [
@@ -94,6 +96,7 @@
       ":core:push:testDebugUnitTest",
       ":core:sync:testDebugUnitTest",
       ":core:store:testDebugUnitTest",
+      ":core:notes:testDebugUnitTest",
       ":app-notes:testDebugUnitTest"
     ],
     "lint": [
@@ -121,7 +124,8 @@
       ":(exclude)apps/brain-android/app-chat",
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-phone",
-      ":(exclude)apps/brain-android/app-messaggi"
+      ":(exclude)apps/brain-android/app-messaggi",
+      ":(exclude)apps/brain-android/core/notes"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -159,6 +163,7 @@
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-tasks",
       ":(exclude)apps/brain-android/app-messaggi",
+      ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks"
     ],
     "tests": [
@@ -189,6 +194,7 @@
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-tasks",
       ":(exclude)apps/brain-android/app-phone",
+      ":(exclude)apps/brain-android/core/notes",
       ":(exclude)apps/brain-android/core/tasks"
     ],
     "tests": [

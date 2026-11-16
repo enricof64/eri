@@ -1,29 +1,44 @@
 #!/usr/bin/env ruby
-# Generates the Xcode projects of the iOS apps (needs the `xcodeproj` gem, which ships with CocoaPods):
-#   ruby apps/brain-ios/generate-xcodeproj.rb
-# One project per app (ERIChat.xcodeproj, ERITask.xcodeproj), each built on the Kotlin framework of its Gradle module.
-# The projects are committed too, so a build does not need Ruby; regenerate them when files or settings change.
+# Generates the Xcode projects of the four iOS apps (needs the `xcodeproj` gem, which ships with CocoaPods):
+#   ruby apps/brain-ios/generate-xcodeproj.rb            # every app
+#   ruby apps/brain-ios/generate-xcodeproj.rb ERITask    # only the named ones
+# One project per app (ERIChat, ERINote, ERITask, ERIBrain .xcodeproj), each built on the Kotlin framework of its Gradle module.
+# Only ERIChat.xcodeproj is committed; the others are generated on the Mac (docs/dev/ios-mac-verification.md).
+# ERI_SHORTCUTS=0 leaves ERIBrain's AppShortcuts.swift (App Intents, never compiled before the first Mac run) out of the target.
 require 'xcodeproj'
 require 'fileutils'
 
 root = File.expand_path(__dir__)
+shortcuts = ENV['ERI_SHORTCUTS'] != '0'
 
+# name/display/bundle/module/framework: one row per app. mic/camera: Info.plist usage texts (nil = the app never asks).
+# ldflags: SQLite, because the static Kotlin framework does not carry the store's `-lsqlite3` into the app's link.
+# extra: Swift files besides <name>App.swift (ERIBrain: AppShortcuts.swift unless ERI_SHORTCUTS=0).
 APPS = [
   { name: 'ERIChat', display: 'ERI Chat', bundle: 'io.github.enricof64.eri.chat.ios', module: 'app-ios-chat',
-    framework: 'ERIChatShared', mic: 'ERI listens when you talk to it.', ldflags: '' },
-  # SQLite: the static Kotlin framework does not carry the store's `-lsqlite3` into the app's link.
+    framework: 'ERIChatShared', mic: 'ERI listens when you talk to it.', camera: nil, ldflags: '', extra: [] },
+  { name: 'ERINote', display: 'ERI Note', bundle: 'io.github.enricof64.eri.notes.ios', module: 'app-ios-note',
+    framework: 'ERINoteShared', mic: nil, camera: nil, ldflags: ' -lsqlite3', extra: [] },
   { name: 'ERITask', display: 'ERI Task', bundle: 'io.github.enricof64.eri.tasks.ios', module: 'app-ios-task',
-    framework: 'ERITaskShared', mic: nil, ldflags: ' -lsqlite3' },
+    framework: 'ERITaskShared', mic: nil, camera: nil, ldflags: ' -lsqlite3', extra: [] },
+  { name: 'ERIBrain', display: 'ERI Brain', bundle: 'io.github.enricof64.eri.brain.ios', module: 'app-ios-brain',
+    framework: 'ERIBrainShared', mic: 'ERI listens when you talk to it.',
+    camera: 'ERI Brain scans the QR code of an invitation to pair with your server.',
+    ldflags: ' -lsqlite3', extra: shortcuts ? ['AppShortcuts.swift'] : [] },
 ].freeze
 
-APPS.each do |app|
+wanted = ARGV.empty? ? APPS.map { |a| a[:name] } : ARGV
+unknown = wanted - APPS.map { |a| a[:name] }
+abort "unknown app(s): #{unknown.join(', ')}" unless unknown.empty?
+
+APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
   proj_path = File.join(root, "#{app[:name]}.xcodeproj")
   FileUtils.rm_rf(proj_path)
   project = Xcodeproj::Project.new(proj_path)
   target = project.new_target(:application, app[:name], :ios, '16.0')
 
   group = project.main_group.new_group(app[:name], app[:name])
-  target.add_file_references([group.new_file("#{app[:name]}App.swift")])
+  target.add_file_references(["#{app[:name]}App.swift", *app[:extra]].map { |f| group.new_file(f) })
   group.new_file('Info.plist')   # referenced for the editor only: it is not a bundle resource
 
   # Geist fonts: the same TTFs Android bundles (single source), copied into the app bundle
@@ -52,6 +67,7 @@ APPS.each do |app|
     s['INFOPLIST_KEY_UIApplicationSceneManifest_Generation'] = 'YES'
     s['INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone'] = 'UIInterfaceOrientationPortrait'
     s['INFOPLIST_KEY_NSMicrophoneUsageDescription'] = app[:mic] if app[:mic]
+    s['INFOPLIST_KEY_NSCameraUsageDescription'] = app[:camera] if app[:camera]
     s['MARKETING_VERSION'] = '0.1.0'
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'

@@ -76,6 +76,8 @@ dependencies {
     implementation(project(":core:network"))
     // SQLite shared with iOS: SQL layer, schemas, store logic and models (SPEC §210).
     implementation(project(":core:store"))
+    // The notes engine shared with iOS: store, sync engine, formatting model, block editor (SPEC §228).
+    implementation(project(":core:notes"))
     // Ticket #44: the shared live-dictation session (mic, VAD, partials) also used by ERI Chat.
     implementation(project(":core:assist"))
 

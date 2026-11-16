@@ -474,7 +474,7 @@ internal fun NoteListScreen(
     val title = when {
         q.favoritesOnly -> stringResource(R.string.favorites)
         q.folder == "" -> stringResource(R.string.no_folder)
-        q.folder != null -> q.folder.substringAfterLast('/')
+        q.folder != null -> q.folder!!.substringAfterLast('/')
         else -> stringResource(R.string.all_notes)
     }
     val zone = remember { ZoneId.systemDefault() }
@@ -649,14 +649,6 @@ internal fun cardDate(modified: Long, nowSeconds: Long): String {
     val sameYear = then.year == java.time.Instant.ofEpochSecond(nowSeconds).atZone(zone).year
     val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, if (sameYear) "dMMM" else "dMMMy")
     return java.time.format.DateTimeFormatter.ofPattern(pattern, locale).format(then).replace(".", "")
-}
-
-/** The text under the title: the note without its first line, Markdown marks dropped. */
-internal fun snippetOf(n: LocalNote): String {
-    val lines = n.content.lines().map { it.trim() }.filter { it.isNotEmpty() }
-    val rest = if (lines.isNotEmpty() && io.github.enricof64.eri.notes.sync.NoteTitles.fromContent(lines.first()) == n.title) lines.drop(1) else lines
-    return rest.filterNot { it.startsWith("![") }.take(4)
-        .joinToString(" · ") { it.replace(Regex("""^(#{1,6}\s+|[-*+]\s+\[[ xX]]\s+|[-*+]\s+|>\s*)"""), "").replace(Regex("""[*_`]+"""), "") }
 }
 
 @Composable

@@ -2,14 +2,12 @@ package io.github.enricof64.eri.notes
 
 import io.github.enricof64.eri.notes.data.LocalNote
 import io.github.enricof64.eri.notes.data.SqliteNoteStore
-import io.github.enricof64.eri.notes.eri.AskEri
 import io.github.enricof64.eri.notes.sync.NoteTitles
 import io.github.enricof64.eri.notes.ui.Checklists
 import io.github.enricof64.eri.notes.ui.snippetOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class TextRulesTest {
     @Test fun titlesComeFromTheFirstLine() {
@@ -39,14 +37,6 @@ class TextRulesTest {
         assertEquals("\"lalbero*\"", SqliteNoteStore.ftsQuery("\"l'albero\"")!!.replace(" ", ""))
         assertNull(SqliteNoteStore.ftsQuery("  \"* ( ) "))
         assertEquals("\"città*\"", SqliteNoteStore.ftsQuery("città"))
-    }
-
-    @Test fun askEriDraftCarriesTheNoteAndIsCapped() {
-        val d = AskEri.draft("Plan", "Plan\nsteps", "About my note «%1\$s»:", "[cut]")
-        assertTrue(d.startsWith("About my note «Plan»:\n\nPlan\nsteps"))
-        val long = AskEri.draft("L", "x".repeat(AskEri.MAX_CHARS + 50), "%1\$s", "[cut]")
-        assertTrue(long.contains("[cut]"))
-        assertTrue(long.length < AskEri.MAX_CHARS + 50)
     }
 
     @Test fun snippetSkipsTheTitleLine() {

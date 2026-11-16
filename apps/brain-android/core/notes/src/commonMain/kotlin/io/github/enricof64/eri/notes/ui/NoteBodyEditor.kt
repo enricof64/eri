@@ -455,7 +455,7 @@ class MarkdownLite(private val c: BrainPalette) : VisualTransformation {
         val chars = raw.toCharArray()
         for (m in bulletRe.findAll(raw)) chars[m.range.first + m.groupValues[1].length] = '•'
         return buildAnnotatedString {
-            append(String(chars))
+            append(chars.concatToString())
             for (m in headRe.findAll(raw)) {
                 addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, fontSize = (1.25f - 0.05f * m.groupValues[1].length).em), m.range.first, m.range.last + 1)
                 addStyle(SpanStyle(color = c.t3), m.range.first, m.range.first + m.groupValues[1].length)

@@ -6,7 +6,7 @@ import ERIBrainShared
 // They live in the app target (no extension, no shared storage) and only open the app on a screen: the Kotlin router
 // turns `brain://eri` into «the chat tab, a new chat» and `brain://today` into «Today».
 // Siri phrases must contain the app name (`\(.applicationName)`).
-// Not in the Xcode project unless it is generated with ERI_SHORTCUTS=1 (so that a mistake here cannot stop the first build).
+// In the Xcode project by default (generate-xcodeproj.rb); ERI_SHORTCUTS=0 leaves it out if a mistake here stops the first build.
 
 @available(iOS 16.0, *)
 struct TalkToERIIntent: AppIntent {

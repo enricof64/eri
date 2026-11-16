@@ -1,0 +1,99 @@
+package io.github.enricof64.eri.iosnote
+
+import androidx.compose.ui.window.ComposeUIViewController
+import io.github.enricof64.eri.notes.data.SqliteNoteStore
+import io.github.enricof64.eri.notes.sync.ApiNotesRemote
+import io.github.enricof64.eri.notes.sync.SyncCoordinator
+import io.github.enricof64.eri.notes.sync.SyncEngine
+import io.github.enricof64.eri.notes.ui.NotesEnv
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.net.ServerReachability
+import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
+import io.github.enricof64.eri.shared.profile.PersistentProfileStore
+import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
+import io.github.enricof64.eri.store.NotesSchema
+import io.github.enricof64.eri.store.openIosSqlDb
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSDate
+import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSLocale
+import platform.Foundation.NSNumber
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSURL
+import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.NSURLIsExcludedFromBackupKey
+import platform.Foundation.NSUUID
+import platform.Foundation.NSUserDomainMask
+import platform.Foundation.currentLocale
+import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.UIKit.UIViewController
+
+/** The Compose UI as a view controller, hosted by the SwiftUI app (apps/brain-ios). */
+fun MainViewController(): UIViewController {
+    val dev = DevLaunchConfig.read()
+    val keychain = KeychainSecretStorage()
+    // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
+    val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
+    val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
+    val repository = BrainRepository(profiles, brainHttpClient())
+    val env = NoteAppEnv(
+        repository = repository,
+        openSession = { profileId -> openSession(repository, profileId, fixture = dev?.fixture == true) },
+        devPrepare = { dev?.seed(profiles) },
+        devOpen = dev?.open,
+        devSearch = dev?.search,
+        devNewText = dev?.newText,
+    )
+    return ComposeUIViewController { NoteApp(env) }
+}
+
+private fun nowSeconds(): Long = NSDate().timeIntervalSince1970.toLong()
+
+/** The notes of [profileId]: their SQLite file (one per profile) and their sync. */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private fun openSession(repository: BrainRepository, profileId: String, fixture: Boolean): NotesSession {
+    val dir = notesDirectory()
+    // A fixture run never touches the real profile's file.
+    val file = if (fixture) "$dir/fixture-${nowSeconds()}.db" else "$dir/notes-$profileId.db"
+    val store = SqliteNoteStore(openIosSqlDb(file, NotesSchema))
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val engine = SyncEngine(
+        store = store,
+        remote = if (fixture) FixtureNotesRemote(::nowSeconds) else ApiNotesRemote(repository, profileId),
+        clock = ::nowSeconds,
+        conflictTitle = { title, at -> "$title (conflict ${conflictDate(at)})" },
+        untitled = "Note",
+        newId = { NSUUID().UUIDString },
+    )
+    val reachability = ServerReachability(clock = { nowSeconds() * 1000 })
+    val sync = SyncCoordinator(store, engine, reachability, scope)
+    return NotesSession(
+        env = NotesEnv(store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }),
+        close = { sync.stop(); scope.cancel(); store.close() },
+    )
+}
+
+/** `Application Support/ERINote`: not Caches (the system may purge it, and it holds unsent edits); excluded from iCloud backup (a cache of the server). */
+@OptIn(ExperimentalForeignApi::class)
+private fun notesDirectory(): String {
+    val base = (NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).firstOrNull() as? String) ?: "/tmp"
+    val dir = "$base/ERINote"
+    NSFileManager.defaultManager.createDirectoryAtPath(dir, true, null, null)
+    NSURL.fileURLWithPath(dir).setResourceValue(NSNumber(bool = true), NSURLIsExcludedFromBackupKey, null)
+    return dir
+}
+
+private fun conflictDate(epochSeconds: Long): String {
+    val f = NSDateFormatter()
+    f.locale = NSLocale.currentLocale
+    f.dateFormat = NSDateFormatter.dateFormatFromTemplate("dMMMHHmm", 0u, NSLocale.currentLocale) ?: "d MMM HH:mm"
+    return f.stringFromDate(NSDate.dateWithTimeIntervalSince1970(epochSeconds.toDouble()))
+}

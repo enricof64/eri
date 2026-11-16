@@ -29,7 +29,7 @@ writes the klib on Linux; it found a missing `timeIntervalSince1970` import in t
 |-----|---------------------------|-----------|------|
 | ERI Chat  | `:app-ios-chat` / `ERIChatShared`   | `io.github.enricof64.eri.chat.ios`  | 207, 212 |
 | ERI Task  | `:app-ios-task` / `ERITaskShared`   | `io.github.enricof64.eri.tasks.ios` | 231 |
-| ERI Note  | `:app-ios-note` / `ERINoteShared`   | `io.github.enricof64.eri.notes.ios` | 232 (PR #322) |
+| ERI Note  | `:app-ios-note` / `ERINoteShared`   | `io.github.enricof64.eri.notes.ios` | 236 (PR #322) |
 | ERI Brain | `:app-ios-brain` / `ERIBrainShared` | `io.github.enricof64.eri.brain.ios` | 230 |
 
 ## 1. Prerequisites
@@ -93,7 +93,7 @@ Android app); edit the title on one device and the due date on the other, both s
 `Application Support/ERITask`, each with the backup-exclusion attribute (`xattr -l`, `com.apple.MobileBackup`).
 Without launch arguments the app shows the "no server" screen: there is no onboarding in Task on iOS.
 
-**Note** (SPEC 232): the list with search (type a prefix: `gro` finds "Groceries"), folder and favourite chips, cards with
+**Note** (SPEC 236): the list with search (type a prefix: `gro` finds "Groceries"), folder and favourite chips, cards with
 preview and age; the editor with title, block body and the format pill (bold, headings, code, bullets, checklist; the
 pill must stay above the keyboard); favourite, delete with confirmation; the conflict banner; the save state and the sync
 line; the fixture runs the real sync engine against an in-memory server. Also: Dynamic Type, VoiceOver on the list, a
@@ -153,3 +153,16 @@ hardware keyboard, VoiceOver and Dynamic Type, keyboard avoidance of Note's form
 the Brain `/v1/agenda/widget` to `/v1/app/tasks/<id>` id match; the QR scanner and OIDC (`ASWebAuthenticationSession`); push
 (pull-first design only); no onboarding screen in Chat/Task/Note (they need the launch arguments or an existing profile);
 whether the App Intents/Shortcuts work with a free account; Android is untouched by all of this and stays covered by CI.
+
+## 10. Generator self-check without a Mac (works on any Docker host)
+
+Syntax check and a real run of `generate-xcodeproj.rb` in a throwaway container (what was done on the server; it proves the
+Ruby and the `xcodeproj` calls, not that Xcode accepts the result), then clean up:
+
+```bash
+docker run --rm -v "$PWD:/w" -w /w ruby:3.3 sh -c \
+  'ruby -c apps/brain-ios/generate-xcodeproj.rb && gem install xcodeproj -N >/dev/null && ruby apps/brain-ios/generate-xcodeproj.rb'
+git checkout -- apps/brain-ios/ERIChat.xcodeproj && rm -rf apps/brain-ios/ERI{Note,Task,Brain}.xcodeproj   # discard the output
+```
+
+It should print `wrote .../ERIChat.xcodeproj`, `ERINote`, `ERITask`, `ERIBrain`. `ruby apps/brain-ios/generate-xcodeproj.rb bogus` must exit with `unknown app(s): bogus`.

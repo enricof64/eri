@@ -1,10 +1,8 @@
 package io.github.enricof64.eri.notes.data
 
-import android.content.Context
 import io.github.enricof64.eri.store.NoteRow
 import io.github.enricof64.eri.store.NotesDb
-import io.github.enricof64.eri.store.NotesSchema
-import io.github.enricof64.eri.store.openAndroidSqlDb
+import io.github.enricof64.eri.store.SqlDb
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +11,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * The notes of one profile in SQLite, with an FTS4 index for search. The SQL, the schema, the
@@ -28,11 +25,10 @@ import java.io.File
  * [NoteStore], tested on the JVM with [InMemoryNoteStore].
  */
 class SqliteNoteStore(
-    context: Context,
-    file: File,
-    private val io: CoroutineDispatcher = Dispatchers.IO,
+    db: SqlDb,
+    private val io: CoroutineDispatcher = Dispatchers.Default,
 ) : NoteStore {
-    private val notes = NotesDb(openAndroidSqlDb(context, file.also { it.parentFile?.mkdirs() }.absolutePath, NotesSchema))
+    private val notes = NotesDb(db)
     private val lock = Mutex()
     private val _changes = MutableStateFlow(0L)
     override val changes: StateFlow<Long> = _changes.asStateFlow()
