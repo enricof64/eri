@@ -245,6 +245,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§225](#225-approval-policy-fewer-questions-same-safety-2026-11-15-branch-featapproval-policy) Approval policy: fewer questions, same safety
 - [§226](#226-event-funnel-audit-columns-news-gate-day-n-2026-11-16-branches-featevent-funnel-p0p3) Event funnel: audit columns, news gate, «day N»
 - [§227](#227-dag-planning-benchmark-harness-and-synthetic-tasks-2026-11-16-branch-featdag-benchmark) DAG-planning benchmark: harness and synthetic tasks
+- [§230](#230-ios-eri-brain-design-and-first-slice-2026-11-16-branch-featios-brain) iOS: ERI Brain, design and first slice
 
 </details>
 <!-- spec-index:end -->
@@ -20174,6 +20175,24 @@ Pref of the infra owner (`PUT /v1/proactive/prefs`, ignored for anyone else). Wh
 ### 226.4 Tests and not verified
 
 `tests/test_event_funnel.py`, `tests/funnel_fixtures.py`: the design's 82-item synthetic set loaded from `docs/design/assets/event-funnel/`; today's rules reproduce `stage0_result.json` verdict for verdict (25 of 27 URGENT reach stage 2 with the keyword list, 22 without); old-schema migration; news gate (waits, gives up at the budget, off switch); three days of the same failure: 3 pushes, 1 call with the pref, 3 calls without. Not verified: a production run.
+
+## 230. iOS: ERI Brain, design and first slice (2026-11-16, branch `feat/ios-brain`)
+
+Design: `docs/design/2026-11-16-ios-brain-app.md`. This first PR is the design only (no code). **The Mac is off until 2026-11-17: the iOS part of the build PR cannot be compiled or run.** What is verified is stated in 230.3.
+
+### 230.1 Design decisions
+
+- **Assist on iOS** has no side-key equivalent outside Japan (an entitlement-gated option, reported Nov 2025; EU not included, later status unverified). The equivalents, in order: App Intents/App Shortcuts (Siri, Spotlight, Shortcuts, Action button; free account, no extension), a Control in a widget extension (lock screen/Control Center/Action button, iOS 18, can only open the app), a Live Activity with `AudioRecordingIntent` (iOS 18: background recording requires a running Live Activity) for the voice session, then a data widget and ActivityKit push on the paid account. Apple facts read from Apple's documentation JSON on 2026-11-16; what could not be read is marked unverified in the design doc.
+- **Today** reads `GET /v1/agenda/widget` (§177.2), not `/v1/app/today`: server-formatted times (no time-zone code in common code), the morning brief with its conversation id, `errors[]`. The five Android «extras» are left out. **Android's Today is not refactored** (it uses `Toast`, `java.time`, `Inbox`, `AppContainer`); `:core:today` is built for iOS first.
+- **Pairing/profiles**: `core:onboarding` (QR, typed token, pairing code, OIDC through `ASWebAuthenticationSession`, `oidcApp = "brain"`) and the account screens; the `brain://` deep link needs `CFBundleURLTypes` + `.onOpenURL`. No profile sharing between ERI iOS apps (needs a Keychain access group, paid account). Push: pull-first (refresh on foreground), per `2026-11-15-ios-push-and-background-sync.md`.
+
+### 230.2 Build: `:core:today`, `:core:brainshell`, `:app-ios-brain`
+
+(Planned for the build PR, `feat/ios-brain-app`; not written yet.)
+
+### 230.3 Not verified / Mac checklist
+
+(Written by the build PR.) Free account: 3 apps per device (Chat, Note, Task, Brain make four) and Personal Team capabilities are unverified until Xcode is opened.
 
 ### 226.5 Contacts are never dropped (`funnel_contacts`, default OFF)
 
