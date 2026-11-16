@@ -33,7 +33,9 @@ DEFAULTS: Dict[str, Any] = {
     "infra_critical": [],         # text of an alert that pierces quiet hours
     "infra_agent": "",            # specialist agent to consult (empty = read-only checks + one call)
     "doc_deadline_days": 30,      # a deadline closer than this is pushed, later ones go to the digest
+    "infra_daily_dedup": False,   # a failure that returns every day: «giorno N», one diagnosis, no new call (§226.2)
 }
+BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup")
 LIMITS = {"budget_hour": (0, 30), "budget_day": (0, 200), "batch_minutes": (10, 240),
           "doc_deadline_days": (1, 365)}
 LISTS = ("vip_senders", "deny_senders", "important_keywords", "infra_benign", "infra_critical")
@@ -72,7 +74,7 @@ def get(user_id: str) -> Dict[str, Any]:
             out[k] = [str(x) for x in v][:LIST_MAX]
         elif k in ("quiet_start", "quiet_end", "digest_time") and isinstance(v, str) and _HHMM.match(v):
             out[k] = v
-        elif k in ("enabled", "digest_enabled") and isinstance(v, bool):
+        elif k in BOOLS and isinstance(v, bool):
             out[k] = v
         elif k == "infra_agent" and isinstance(v, str):
             out[k] = v[:80]
@@ -103,7 +105,7 @@ async def put(user_id: str, fields: Dict[str, Any]) -> Dict[str, Any]:
             if not isinstance(v, str) or not _HHMM.match(v):
                 raise ApiError(422, f"proactive.{k}", f"{k} must be HH:MM")
             block[k] = v
-        elif k in ("enabled", "digest_enabled"):
+        elif k in BOOLS:
             if not isinstance(v, bool):
                 raise ApiError(422, f"proactive.{k}", f"{k} must be true or false")
             block[k] = v

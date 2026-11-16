@@ -44,7 +44,14 @@ CREATE TABLE IF NOT EXISTS events (
     outcome TEXT NOT NULL DEFAULT '',
     action TEXT,
     notified INTEGER NOT NULL DEFAULT 0,
-    digested REAL
+    digested REAL,
+    verdict TEXT NOT NULL DEFAULT '',
+    stage INTEGER NOT NULL DEFAULT 0,
+    sender_class TEXT NOT NULL DEFAULT '',
+    why TEXT NOT NULL DEFAULT '{}',
+    shadow INTEGER NOT NULL DEFAULT 0,
+    feedback TEXT NOT NULL DEFAULT '',
+    feedback_at REAL
 );
 CREATE INDEX IF NOT EXISTS ix_pev_user ON events(user_id, created DESC);
 CREATE INDEX IF NOT EXISTS ix_pev_key ON events(user_id, source, key, status);
@@ -60,6 +67,14 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     ok INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_pllm ON llm_calls(user_id, ts);
+CREATE TABLE IF NOT EXISTS golden (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    features TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    created REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cursors (
     user_id TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -67,7 +82,13 @@ CREATE TABLE IF NOT EXISTS cursors (
     PRIMARY KEY (user_id, name)
 );
 """
-STATUSES = ("queued", "done", "digest", "dropped", "resolved", "failed")
+STATUSES = ("queued", "done", "digest", "dropped", "resolved", "failed", "shadow")
+# Columns added after the first release: `CREATE TABLE IF NOT EXISTS` does not
+# touch an existing production file, so `_db` adds the missing ones once.
+_ADDED = (("verdict", "TEXT NOT NULL DEFAULT ''"), ("stage", "INTEGER NOT NULL DEFAULT 0"),
+          ("sender_class", "TEXT NOT NULL DEFAULT ''"), ("why", "TEXT NOT NULL DEFAULT '{}'"),
+          ("shadow", "INTEGER NOT NULL DEFAULT 0"), ("feedback", "TEXT NOT NULL DEFAULT ''"),
+          ("feedback_at", "REAL"))
 SEVERITIES = ("info", "warning", "critical")
 RETENTION_S = 30 * 86400
 _LOCK = threading.Lock()
@@ -84,6 +105,12 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(p, timeout=10)
     c.row_factory = sqlite3.Row
     if p not in _READY:
+        have = {r["name"] for r in c.execute("PRAGMA table_info(events)").fetchall()}
+        if have:                                  # an older file: add what is missing first
+            for col, ddl in _ADDED:
+                if col not in have:
+                    c.execute(f"ALTER TABLE events ADD COLUMN {col} {ddl}")
+            c.commit()
         c.executescript(_SCHEMA)
         _READY.add(p)
     return c
@@ -114,7 +141,7 @@ def reset() -> None:
     with _LOCK:
         c = _db()
         try:
-            c.executescript("DELETE FROM events; DELETE FROM llm_calls; DELETE FROM cursors;")
+            c.executescript("DELETE FROM events; DELETE FROM llm_calls; DELETE FROM cursors; DELETE FROM golden;")
             c.commit()
         finally:
             c.close()
@@ -122,7 +149,7 @@ def reset() -> None:
 
 def decode(r: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(r)
-    for k, empty in (("data", {}), ("action", None)):
+    for k, empty in (("data", {}), ("action", None), ("why", {})):
         try:
             out[k] = json.loads(r.get(k) or "null") or empty
         except ValueError:
@@ -138,7 +165,8 @@ def get(eid: str) -> Optional[Dict[str, Any]]:
 def ingest(user_id: str, source: str, key: str, title: str, body: str, *, status: str,
            rule: str = "", severity: str = "info", data: Optional[Dict[str, Any]] = None,
            due: Optional[float] = None, cooldown_s: float = 0.0,
-           now: Optional[float] = None) -> Tuple[Dict[str, Any], str]:
+           now: Optional[float] = None, verdict: str = "", stage: int = 0, sender_class: str = "",
+           why: Optional[Dict[str, Any]] = None, shadow: bool = False) -> Tuple[Dict[str, Any], str]:
     """Record one occurrence. Returns `(event, how)`, `how` = `new` | `coalesced`
     (merged into the same key still `queued`) | `handled` (counted on the
     same key handled less than `cooldown_s` ago)."""
@@ -175,10 +203,12 @@ def ingest(user_id: str, source: str, key: str, title: str, body: str, *, status
                 return {}, "ignored"          # an «up» with nothing waiting: nothing to record
             eid = uuid.uuid4().hex
             c.execute("INSERT INTO events (id, user_id, source, key, title, body, data, severity, status,"
-                      " rule, created, updated, due) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                      " rule, created, updated, due, verdict, stage, sender_class, why, shadow)"
+                      " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                       (eid, user_id, source, key, title[:200], body[:4000],
                        json.dumps(data or {}, ensure_ascii=False), sev, status, rule[:80], now, now,
-                       now if due is None else due))
+                       now if due is None else due, verdict[:12], int(stage), sender_class[:40],
+                       json.dumps(why or {}, ensure_ascii=False), 1 if shadow else 0))
             c.commit()
             r = c.execute("SELECT * FROM events WHERE id=?", (eid,)).fetchone()
             return decode(dict(r)), "new"
@@ -247,10 +277,37 @@ def mark_digested(ids: List[str], now: float) -> None:
         _write("UPDATE events SET digested=? WHERE id=?", (now, i))
 
 
-def day_events(user_id: str, start: float, end: float, limit: int = 500) -> List[Dict[str, Any]]:
+def day_events(user_id: str, start: float, end: float, limit: int = 500,
+               shadow: bool = False) -> List[Dict[str, Any]]:
+    """The day's events. Shadow rows (SPEC §226: classified, never acted on)
+    are left out unless asked for: they are not part of the digest or the stats."""
     return [decode(r) for r in _rows(
         "SELECT * FROM events WHERE user_id=? AND ((created>=? AND created<?) OR (updated>=? AND updated<?))"
-        " ORDER BY created DESC LIMIT ?", (user_id, start, end, start, end, limit))]
+        + ("" if shadow else " AND shadow=0") + " ORDER BY created DESC LIMIT ?",
+        (user_id, start, end, start, end, limit))]
+
+
+def previous_done(user_id: str, source: str, key: str, since: float, before: float) -> Optional[Dict[str, Any]]:
+    """The latest handled event of the same key in `[since, before)` (a standing failure)."""
+    r = _rows("SELECT * FROM events WHERE user_id=? AND source=? AND key=? AND status='done' AND shadow=0"
+              " AND created>=? AND created<? ORDER BY created DESC LIMIT 1", (user_id, source, key, since, before))
+    return decode(r[0]) if r else None
+
+
+def merge_data(eid: str, extra: Dict[str, Any]) -> None:
+    r = get(eid)
+    if r is not None:
+        _write("UPDATE events SET data=? WHERE id=?", (json.dumps({**(r.get("data") or {}), **extra},
+                                                                  ensure_ascii=False), eid))
+
+
+def shadow_rows(user_id: str, since: float, source: Optional[str] = None) -> List[Dict[str, Any]]:
+    sql = "SELECT * FROM events WHERE user_id=? AND shadow=1 AND created>=?"
+    args: tuple = (user_id, since)
+    if source:
+        sql += " AND source=?"
+        args += (source,)
+    return [decode(r) for r in _rows(sql + " ORDER BY created", args)]
 
 
 # ── LLM accounting (the budget and the noise measure) ──────────────────────

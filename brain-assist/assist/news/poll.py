@@ -19,13 +19,14 @@ A FreshRSS failure is recorded on the cursor (`last_error`, shown by
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
 import time
 from typing import Any, Dict, List, Optional
 
-from .. import brain
+from .. import brain, llm
 from ..errors import ApiError
 from . import fever, prefs, rank, store
 
@@ -107,6 +108,21 @@ def max_items() -> int:
     return max(1, _env_i("NEWS_POLL_MAX_ITEMS", _env_i("NEWS_CLASSIFY_MAX", 120)))
 
 
+async def _yield_to_person(deadline: float) -> bool:
+    """Wait (inside the run's time budget) while a person's turn is in flight
+    or queued: the classifier is background work and must not start a batch
+    on the GPUs then (SPEC §226.1, the same courtesy as proactive ERI's stage 2).
+    False = the budget ran out while still busy: leave the rest for the next run.
+    `NEWS_YIELD_TO_INTERACTIVE=0` turns the wait off."""
+    if _env_i("NEWS_YIELD_TO_INTERACTIVE", 1) <= 0:
+        return True
+    while llm.interactive_busy():
+        if time.monotonic() >= deadline:
+            return False
+        await asyncio.sleep(2)
+    return True
+
+
 async def classify_pending(uid: str, p: Dict[str, Any]) -> int:
     """Classify up to `max_items()` items, one batch at a time, and stop
     starting batches once `NEWS_POLL_BUDGET_S` has passed."""
@@ -120,6 +136,9 @@ async def classify_pending(uid: str, p: Dict[str, Any]) -> int:
     for k in range(0, len(todo), size):
         if k and time.monotonic() >= deadline:
             log.info("news: time budget spent for %s, %d items left for the next run", uid, len(todo) - k)
+            break
+        if not await _yield_to_person(deadline):
+            log.info("news: a person is being answered, %d items left for the next run", len(todo) - k)
             break
         chunk = todo[k:k + size]
         got = await rank.classify(chunk, name=ctx["name"], sections=p["sections"], rules=prefs.model_rules(p),

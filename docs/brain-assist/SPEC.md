@@ -237,11 +237,13 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§216](#216-dashboard-the-note-editor-gets-eri-notes-formatting-toolbar-2026-11-15-branch-featdashboard-notes-toolbar) Dashboard: the Note editor gets ERI Note's formatting toolbar
 - [§217](#217-a-deploy-that-does-not-kill-live-work-2026-11-15-branch-featresilience-phase0) A deploy that does not kill live work
 - [§218](#218-idempotency-keys-a-re-sent-turn-never-repeats-an-effect-2026-11-15-branch-featidempotency-keys) Idempotency keys: a re-sent turn never repeats an effect
+- [§219](#219-suspended-chat-turns-survive-a-restart-2026-11-16-branch-featsuspended-turns) Suspended chat turns survive a restart
 - [§220](#220-cold-start-import-from-another-assistant-first-release-2026-11-15-branch-featonboarding-v1) Cold start: import from another assistant, first release
 - [§221](#221-live-brain-view-the-event-bus-the-owner-only-stream-and-the-graph-layer-2026-11-16-branch-featlive-brain-view) Live Brain View: the event bus, the owner-only stream and the graph layer
 - [§223](#223-eris-browser-a-wider-reading-a-click-that-cannot-be-blocked-and-a-visual-fallback-2026-11-16-branch-featvision-action-p01) ERI's browser: a wider reading, a click that cannot be blocked, and a visual fallback
 - [§224](#224-voice-turns-measured-timeline-shadow-counters-warm-calendar-shorter-cue-2026-11-15-branch-featvoice-instrumentation) Voice turns: measured timeline, shadow counters, warm calendar, shorter cue
 - [§225](#225-approval-policy-fewer-questions-same-safety-2026-11-15-branch-featapproval-policy) Approval policy: fewer questions, same safety
+- [§226](#226-event-funnel-audit-columns-news-gate-day-n-2026-11-16-branches-featevent-funnel-p0p3) Event funnel: audit columns, news gate, «day N»
 
 </details>
 <!-- spec-index:end -->
@@ -20141,3 +20143,23 @@ Design and measurements: `docs/design/2026-11-15-approval-policy.md`. 25% of app
 - **Expiry fixes.** (1) An auto-resumed turn no longer re-asks the same MCP tool while one is pending (`duplicate`) or within 30 min of an expiry/denial (`recently_refused`), whatever the arguments (`_create`). (2) `approvals.remind`, run by the sweeper: one "Ancora in attesa" push for a pushed request still pending after 5 min with at least 2 min left (flag `reminded` in the params JSON). Grouping cards and quiet hours are proposed in the doc, not done.
 - **Tests.** `tests/test_approval_policy.py`: off by default, unknown class = ask, every kind resolves, never wins over auto, kill switch, non-owner/acting/service, confirm/token/destructive, arguments cannot change the decision, `auto_after_first`, cap, API owner-only and logged, end-to-end audit row with no push, window exclusion, reminder once.
 - **Not verified.** No production run; no settings UI (the owner uses `PUT /v1/app/approval-policy`); reminder rendering on the phone; whether the two media check tools are read-only on the media server.
+
+## 226. Event funnel: audit columns, news gate, «day N» (2026-11-16, branches `feat/event-funnel-p0`..`p3`)
+
+Design and measurements: `docs/design/2026-11-15-event-funnel-triage.md` (no ML classifier now: rules, shadow mode first). Phase 0 changes nothing the person receives by default.
+
+### 226.1 News classifier yields to a person
+
+`news/poll.classify_pending` waits (inside `NEWS_POLL_BUDGET_S`, polling `llm.interactive_busy()` every 2 s) before each batch while a person's turn is in flight or queued; if the budget ends still busy the rest stays for the next hourly run. `NEWS_YIELD_TO_INTERACTIVE=0` turns the wait off. Same courtesy proactive stage 2 already had; before this only the background lane protected the person.
+
+### 226.2 A standing failure says «giorno N» (`infra_daily_dedup`, default OFF)
+
+Pref of the infra owner (`PUT /v1/proactive/prefs`, ignored for anyone else). When on, an infra event of the same key whose text (numbers normalised) equals that of a diagnosed event less than 36 h old (daily crons drift) is marked `data.standing = {day, diag}`; stage 2 then sends «<title> (giorno N)» with the earlier diagnosis and makes **no model call** (no budget, no fix proposal). N is the number of **calendar days** since the chain started (a job failing every 8 h is still «giorno 2» on day 2); with the pref on the per-key cooldown is at least 18 h, so same-day repeats are counted on the handled event and the push is one per day. A changed text, a gap over 36 h, an earlier event without a diagnosis, or 14 days start over with a fresh diagnosis. Off, behaviour is unchanged (one diagnosis per day).
+
+### 226.3 Store
+
+`events` gains `verdict`, `stage`, `sender_class`, `why` (JSON), `shadow`, `feedback`, `feedback_at`; `_db()` adds missing columns to an existing file once (`ALTER TABLE`, the `CREATE IF NOT EXISTS` of a production file would not). New status `shadow` (rows classified and never acted on: not in `due()`/`queued()`, not in the digest or the stats) and a `golden` table that `purge()` never touches. Stale docstring fixed (`batch_minutes` default is 120, not 60).
+
+### 226.4 Tests and not verified
+
+`tests/test_event_funnel.py`, `tests/funnel_fixtures.py`: the design's 82-item synthetic set loaded from `docs/design/assets/event-funnel/`; today's rules reproduce `stage0_result.json` verdict for verdict (25 of 27 URGENT reach stage 2 with the keyword list, 22 without); old-schema migration; news gate (waits, gives up at the budget, off switch); three days of the same failure: 3 pushes, 1 call with the pref, 3 calls without. Not verified: a production run.

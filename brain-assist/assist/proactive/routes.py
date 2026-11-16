@@ -49,6 +49,7 @@ class PrefsIn(BaseModel):
     infra_critical: Optional[Any] = None
     infra_agent: Optional[str] = Field(None, max_length=80)
     doc_deadline_days: Optional[int] = None
+    infra_daily_dedup: Optional[bool] = None
 
 
 @router.get("/prefs")
@@ -61,7 +62,7 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
     uid = _person(p)
     fields = req.model_dump(exclude_none=True)
     if uid != engine.infra_user():
-        for k in ("infra_benign", "infra_critical", "infra_agent"):
+        for k in ("infra_benign", "infra_critical", "infra_agent", "infra_daily_dedup"):
             fields.pop(k, None)
         if "sources" in fields:
             fields["sources"].pop("infra", None)

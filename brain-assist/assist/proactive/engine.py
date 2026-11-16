@@ -6,7 +6,7 @@ The cost model, in order of what runs:
 2. a source poll at its own interval (mail 15 min, documents 1 h, calendar
    6 h): IMAP/HTTP reads, the stage-1 rules, no LLM;
 3. stage 2, only for events that survived the rules and only when their batch
-   is due (`batch_minutes`, default 60; a VIP mail 10 min; an infra alert
+   is due (`batch_minutes`, default 120; a VIP mail 10 min; an infra alert
    3 min, so a flap that resolves itself costs nothing): ONE LLM call per batch
    (up to 15 mails, 8 documents; one per infra alert), under the hourly and
    daily budget, outside quiet hours (night: only critical infra), on the
@@ -188,9 +188,40 @@ def ingest_infra(payload: Dict[str, Any], now: Optional[float] = None) -> Dict[s
     status = {"digest": "digest", "triage": "queued"}.get(d["verdict"], "dropped")
     ev, how = store.ingest(uid, "infra", d["key"], d["title"], d["body"], status=status, rule=d["rule"],
                            severity=d["severity"], data={"payload_keys": sorted(payload)[:20]},
-                           due=now + c["infra_delay_s"], cooldown_s=c["infra_cooldown_s"], now=now)
+                           due=now + c["infra_delay_s"], now=now, stage=0,
+                           cooldown_s=max(c["infra_cooldown_s"], STANDING_COOLDOWN_S if p.get("infra_daily_dedup") else 0),
+                           verdict=("urgent" if d["severity"] == "critical" else "batch") if status == "queued" else "digest")
+    if how == "new" and status == "queued" and p.get("infra_daily_dedup"):
+        _mark_standing(uid, ev, now)
     return {"status": {"new": "queued" if status == "queued" else status}.get(how, how),
             "event_id": ev.get("id"), "rule": d["rule"]}
+
+
+STANDING_WINDOW_S = 36 * 3600     # a daily cron fires about 24 h apart, with jitter
+STANDING_COOLDOWN_S = 18 * 3600   # with the pref on: repeats within 18 h are counted, not pushed again
+STANDING_MAX_DAYS = 14            # after this many days the failure is looked at again
+
+
+def _mark_standing(uid: str, ev: Dict[str, Any], now: float) -> None:
+    """A failure that comes back day after day (SPEC §226.2): the same key, the same
+    text, a diagnosis already made within the last ~36 h. It is marked with its
+    «day N» and the earlier diagnosis, so stage 2 sends it again WITHOUT a new
+    model call. A changed text or `STANDING_MAX_DAYS` days start over."""
+    prev = store.previous_done(uid, "infra", ev["key"], now - STANDING_WINDOW_S, ev["created"])
+    if prev is None:
+        return
+    pd = prev.get("data") or {}
+    diag = (pd.get("standing") or {}).get("diag") or ""
+    if not diag and not str(prev.get("outcome") or "").startswith("Cosa è successo"):
+        return                                     # no diagnosis to repeat: the model looks at it
+    diag = diag or prev["outcome"]
+    if rules._norm(prev.get("body") or "") != rules._norm(ev.get("body") or ""):
+        return
+    start = float((pd.get("standing") or {}).get("start") or prev["created"])     # the chain's first day
+    day = (_local(now).date() - _local(start).date()).days + 1                    # calendar days, not hops
+    if day < 2 or day > STANDING_MAX_DAYS:
+        return
+    store.merge_data(ev["id"], {"standing": {"day": day, "start": start, "diag": diag[:1000]}})
 
 
 _DIAG_SYSTEM = (
@@ -335,8 +366,15 @@ async def act_infra(uid: str, ev: Dict[str, Any], p: Dict[str, Any], now: float,
     """ONE notification: the diagnosis (with the approve button when a fix is
     possible), or the plain alert when no diagnosis could be made."""
     from .. import approvals
-    d = await diagnose(uid, ev, p, now) if with_llm else None
     prio = "critical" if ev["severity"] == "critical" else "warning"
+    st = (ev.get("data") or {}).get("standing")
+    if st and p.get("infra_daily_dedup"):          # the same failure again: no model call, no budget
+        res = await notify.notify(uid, {"title": f"{ev['title']} (giorno {st['day']})",
+                                        "body": f"Stesso guasto da {st['day']} giorni, nessuna nuova analisi.\n{st['diag']}",
+                                        "priority_hint": prio}, category="job", source="proactive:infra")
+        store.finish(ev["id"], "done", st["diag"], notified=res.delivered, now=now)
+        return
+    d = await diagnose(uid, ev, p, now) if with_llm else None
     if d is None:
         res = await notify.notify(uid, {"title": ev["title"], "body": ev["body"] + (
             f"\n(arrivato {ev['count']} volte)" if ev.get("count", 1) > 1 else ""), "priority_hint": prio},
