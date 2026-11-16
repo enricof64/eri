@@ -157,6 +157,19 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
 4. Crea un task ("ricordami domani alle 9 di chiamare il dentista"). Serve
    un archivio di task collegato (Nextcloud o un altro server CalDAV, oppure
    Vikunja): il profilo minimo non ne ha.
+5. Riempi un Brain vuoto: **Impostazioni → Importa da un altro assistente**
+   ti dà un prompt per ChatGPT, Claude o Gemini e ti lascia controllare ogni
+   fatto che torna prima che sia salvato. Nessun modello legge ciò che incolli.
+
+> [!WARNING]
+> **Su un'installazione nuova le chat normali non lasciano memorie.** A fine
+> conversazione ERI estrae i fatti durevoli, ma `MEMORY_END_SESSION_MODE` è
+> `dry_run` di default: scrive solo nel log cosa *salverebbe*. Le memorie
+> salvate con lo strumento `remember`, i fatti importati e quelli aggiunti a
+> mano si salvano comunque. Per far salvare i fatti alle chat, imposta
+> `MEMORY_END_SESSION_MODE=live` nell'ambiente di brain-assist e riavvialo. La
+> scheda di primo avvio della dashboard e la pagina di import avvisano quando
+> la modalità è `dry_run`.
 
 ## Note per macOS
 

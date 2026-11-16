@@ -17,6 +17,8 @@ import { api, errMessage } from './api.js';
 import { escHtml, toast, icon } from './ui.js';
 import { t } from './i18n.js';
 import { welcomeState, shouldShow } from './welcome-model.js';
+import { showFirstRun, warningKey } from './tabs/import-ai-model.js';
+import { assist } from './chat/client.js';
 
 const CORE_ICON = { ok: 'check_circle', down: 'warning', unknown: 'help' };
 const PROVIDED_ICON = { linked: 'check_circle', missing: 'radio_button_unchecked', unknown: 'help' };
@@ -30,19 +32,32 @@ export async function mountWelcome(slot, { user, health, go }) {
   if (!slot) return;
   let pref = null;
   try { pref = await api('/v1/me/welcome', { space: false }); } catch { pref = null; }
-  if (!shouldShow(pref)) { slot.innerHTML = ''; return; }
+  // SPEC §220: an empty brain gets the import card, even after the welcome was dismissed
+  const onb = await api('/v1/me/onboarding', { space: false }).catch(() => null);
+  const first = showFirstRun(onb);
+  const ostat = first ? await assist('/v1/onboarding/status', { space: false }).catch(() => null) : null;
+  const firstHtml = first ? firstRunHtml(ostat) : '';
+  if (!shouldShow(pref)) { slot.innerHTML = firstHtml; bind(slot, go); return; }
 
   const [h, services] = await Promise.all([
     Promise.resolve().then(health).catch(() => null),
     user ? api(`/v1/users/${encodeURIComponent(user)}/services`, { space: false }).catch(() => null)
          : Promise.resolve(null),
   ]);
-  slot.innerHTML = cardHtml(welcomeState({ health: h, services }));
+  slot.innerHTML = firstHtml + cardHtml(welcomeState({ health: h, services }));
+  bind(slot, go);
+}
 
+function bind(slot, go) {
   slot.onclick = async e => {
     const el = e.target.closest('[data-welcome]');
     if (!el) return;
     if (el.dataset.welcome === 'settings') return go(el.dataset.section);
+    if (el.dataset.welcome === 'later') {
+      try { await api('/v1/me/onboarding', { method: 'PUT', body: { status: 'dismissed' }, space: false }); } catch { /* shown again next time */ }
+      slot.querySelector('.firstrun')?.remove();
+      return;
+    }
     if (el.dataset.welcome === 'dismiss') {
       const html = slot.innerHTML;
       slot.innerHTML = '';
@@ -54,6 +69,24 @@ export async function mountWelcome(slot, { user, health, go }) {
       }
     }
   };
+}
+
+/** SPEC §220: the brain is empty. Says so, offers the import, and warns when chats save nothing. */
+function firstRunHtml(status) {
+  const wkey = warningKey(status);
+  const warnHtml = wkey ? `<p class="welcome-note" role="alert">${escHtml(t(wkey))}</p>` : '';
+  return `
+    <section class="card oggi-card welcome firstrun" aria-labelledby="firstrun-title">
+      <div class="oggi-kicker">${escHtml(t('tab.oggi.welcome.firstrun.kicker'))}</div>
+      <h2 id="firstrun-title" class="welcome-t">${escHtml(t('tab.oggi.welcome.firstrun.title'))}</h2>
+      <p class="welcome-what">${escHtml(t('tab.oggi.welcome.firstrun.text'))}</p>
+      ${warnHtml}
+      <footer class="welcome-f">
+        <button type="button" class="btn btn--primary btn-sm" data-welcome="settings"
+                data-section="importai">${escHtml(t('tab.oggi.welcome.firstrun.import'))}</button>
+        <button type="button" class="btn btn-sm" data-welcome="later">${escHtml(t('tab.oggi.welcome.firstrun.later'))}</button>
+      </footer>
+    </section>`;
 }
 
 function cardHtml(st) {

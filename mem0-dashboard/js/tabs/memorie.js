@@ -652,6 +652,8 @@ function rowHtml(m) {
   const cf = MR.conflictInfo(m);
   const cfHtml = cf ? `<p class="mm-cf-line">${escHtml(t(cf.page ? 'tab.memorie.conflict_line_page' : 'tab.memorie.conflict_line',
     { title: cf.title, page: cf.page, mine: cf.mine, theirs: cf.theirs }))}</p>` : '';
+  const collText = MR.collisionText(m);
+  const collHtml = collText ? `<p class="mm-cf-line">${escHtml(t('tab.memorie.collides_line', { text: collText }))}</p>` : '';
   const acts = MR.actions(m);
   const act = (a, ic, label, extra = '') => `<button type="button" class="mm-act${escHtml(extra)}" data-action="${escHtml(a)}" data-id="${escHtml(m.id)}"
           title="${escHtml(label)}" aria-label="${escHtml(label)}">${icon(ic, { size: 17 })}</button>`;
@@ -659,12 +661,13 @@ function rowHtml(m) {
       <span class="tdot" data-tone="${escHtml(catTone(cat))}" aria-hidden="true"></span>
       <div class="mm-row-main">
         <p class="mm-text">${escHtml(text)}</p>
-        <div class="mm-row-prov">` + chipHtml + badgeHtml + confHtml + `</div>` + cfHtml + `
+        <div class="mm-row-prov">` + chipHtml + badgeHtml + confHtml + `</div>` + cfHtml + collHtml + `
         <div class="mm-row-meta"><span>${escHtml(metaText)}</span>${tagsHtml}</div>
       </div>
       <span class="mm-acts">`
     + (acts.useDocument ? act('usedoc', 'swap_horiz', t('tab.memorie.use_document')) : '')
     + (acts.confirm ? act('confirm', 'check', t('tab.memorie.confirm')) : '')
+    + (acts.outdated ? act('outdated', 'history', t('tab.memorie.outdated')) : '')
     + act('edit', 'edit', t('tab.memorie.correct'))
     + act('del', 'delete', t('tab.memorie.delete'), ' mm-act--del') + `
       </span>
@@ -744,6 +747,7 @@ function handleClick(e) {
   if (btn.dataset.action === 'rv-retry') { loadReview(); return; }
   if (btn.dataset.action === 'src') { openProvenance(btn.dataset.id); return; }
   if (btn.dataset.action === 'confirm') { doConfirm(btn.dataset.id); return; }
+  if (btn.dataset.action === 'outdated') { doOutdated(btn.dataset.id); return; }
   if (btn.dataset.action === 'usedoc') { openUseDocModal(btn.dataset.id); return; }
   if (btn.dataset.action === 'edit') { const m = findMem(btn.dataset.id); openEditModal(btn.dataset.id, m ? (m.memory || m.text || '') : ''); return; }
   if (btn.dataset.action === 'del') { doDelete(btn.dataset.id); return; }
@@ -902,6 +906,15 @@ async function doConfirm(id) {
     const res = await api(`/v1/memories/${encodeURIComponent(id)}/confirm`, { method: 'POST', archive: state.user });
     toast(t('tab.memorie.confirmed'));
     if (m) replaceMem(id, res && res.provenance ? { ...m, provenance: res.provenance } : MR.afterConfirm(m));
+  } catch (e) { toast(t('tab.memorie.error', { message: errMessage(e) })); }
+}
+
+// «Vecchio» (SPEC §220): retired, not deleted; it leaves the lists and «Da rivedere»
+async function doOutdated(id) {
+  try {
+    await api(`/v1/memories/${encodeURIComponent(id)}/outdated`, { method: 'POST', archive: state.user });
+    toast(t('tab.memorie.outdated_done'));
+    await load();
   } catch (e) { toast(t('tab.memorie.error', { message: errMessage(e) })); }
 }
 

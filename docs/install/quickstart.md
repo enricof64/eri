@@ -153,6 +153,18 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
 4. Create a task ("remind me tomorrow at 9 to call the dentist"). This needs
    a linked task store (Nextcloud or another CalDAV server, or Vikunja): the
    minimal profile has none.
+5. Fill an empty brain: **Settings → Import from another assistant** gives you
+   a prompt for ChatGPT, Claude or Gemini and lets you check every fact it
+   returns before anything is saved. No model reads what you paste.
+
+> [!WARNING]
+> **Normal chats leave no memory on a fresh install.** At the end of a
+> conversation ERI extracts durable facts, but `MEMORY_END_SESSION_MODE`
+> defaults to `dry_run`: it only logs what it *would* save. Memories saved by
+> the `remember` tool, imported facts and the ones you add by hand are stored
+> either way. To let chats save facts, set `MEMORY_END_SESSION_MODE=live` in
+> the brain-assist environment and restart it. The dashboard's first-run card
+> and the import page tell you when the mode is `dry_run`.
 
 ## Notes for macOS
 

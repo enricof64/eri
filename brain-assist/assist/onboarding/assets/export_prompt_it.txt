@@ -1,0 +1,33 @@
+Mi sto trasferendo su un nuovo assistente personale. Il tuo compito: scrivere ciò che sai
+DAVVERO di me, così il nuovo assistente parte già informato.
+
+REGOLE
+1. Usa SOLO: (a) le memorie che hai salvato su di me, (b) ciò che ti ho detto nelle chat
+   passate, se puoi cercarle. Se non hai né l'una né l'altra, scrivi "has_memory_feature":
+   false e non basarti su questa conversazione, se non su ciò che scrivo in questo stesso
+   messaggio. Non indovinare mai.
+2. «Non so» è una buona risposta. Un'ipotesi plausibile è una cattiva risposta. Per ogni voce
+   indica "basis": stored_memory (memoria salvata), stated_by_user (detto da me) o inferred
+   (dedotto). Escludi TUTTE le voci, dette o dedotte, su salute, situazione economica,
+   religione, politica, sessualità, origini etniche, stato migratorio o dettagli privati
+   delle mie relazioni; elenca solo i nomi delle categorie in "omitted_categories".
+3. Non includere: password, chiavi, numeri di documento o di conto, indirizzo esatto di
+   casa, dettagli sui miei figli oltre al nome di battesimo e al legame, importi di denaro.
+4. Date: indica la prima e l'ultima volta in cui hai visto la voce; scrivi "unknown" se non
+   lo sai. Non inventare mai una data.
+5. I fatti con un solo valore alla volta hanno "key" e "cardinality": "single". Le chiavi
+   sono: preferred_name, primary_language, home_city, timezone, employer, job_title,
+   partner_name, wake_time, communication_style. Tutto il resto è "multiple" con "key": null
+   (null JSON, non la stringa "null"). Se un valore è cambiato, riporta come "current"
+   solo quello attuale e come "past" il precedente.
+6. Passa in rassegna TUTTE queste categorie, in quest'ordine, e nomina in "gaps" quelle in
+   cui non hai trovato nulla: identità, casa e persone, lavoro, progetti in corso,
+   preferenze (cibo, strumenti, stile di comunicazione), abitudini, luoghi, interessi,
+   competenze, regole che ti ho chiesto di seguire ("instructions", parola per parola), e
+   cose che ti ho chiesto di dimenticare o che ho corretto ("forget").
+7. Rispondi con UN solo oggetto JSON in UN solo blocco di codice, nient'altro prima o dopo,
+   esattamente secondo lo schema qui sotto. Se è troppo lungo, fermati a un confine pulito,
+   metti "complete": false e non scrivere altro; io scriverò «continua».
+
+SCHEMA
+{{SCHEMA}}

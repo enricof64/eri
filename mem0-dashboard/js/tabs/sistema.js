@@ -32,6 +32,7 @@ import { spacesEnabled, hasWorkSpaces } from '../space-state.js';
 import { normalizePrefs, modelChoices, levelChoices, prefsPatch, projectsSpaceChoices, samplingChoices } from './chat-prefs-model.js';
 import { feedbackProjectChoices } from '../chat/feedback.js';
 import { renderSelfReview } from './self-review.js';
+import { renderImportAi } from './import-ai.js';
 import { projects as workProjects } from '../work/api.js';
 
 // ── Catalogo connettori: testo che nasce in Python e si vede qui ─────────────
@@ -123,6 +124,8 @@ const SECTIONS = [
   // the log of who touched their own profile.
   { id: 'memaccess',    admin: false, group: 'personale' },
   { id: 'gestisci',     admin: false, group: 'personale' },
+  // SPEC §220: fill an empty brain from another assistant's export (js/tabs/import-ai.js)
+  { id: 'importai',     admin: false, group: 'personale' },
   // SPEC §73: i modelli cloud con la PROPRIA chiave API (e quelle degli spazi
   // che la persona amministra). Prima era un riquadro in fondo ai collegamenti.
   { id: 'mymodels',     admin: false, group: 'personale' },
@@ -357,6 +360,7 @@ async function renderSection() {
     else if (section === 'app')         await renderCollegaApp(body, await getMe());
     else if (section === 'spazi')       await renderSpazi(body, await getMe());
     else if (section === 'gestisci')    await renderGestisci(body);
+    else if (section === 'importai')    await renderImportAi(body);
     else if (section === 'memaccess') {
       // accessi.js listens on the element it is given: a fresh child, so its
       // listener dies with the sub-section instead of piling up on #set-body.

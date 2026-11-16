@@ -1,0 +1,1 @@
+Review the categories listed in `gaps` and any category with fewer than 3 items. Look again in your memories and past chats. Return a new JSON object with the same schema containing ONLY items not already returned, with the same rules. If there is nothing new, return the object with empty lists.

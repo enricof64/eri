@@ -121,8 +121,16 @@ def needs_review(p: Dict[str, Any]) -> bool:
     (or an unknown speaker in a chat) produced that nobody confirmed."""
     if p.get("conflicts"):
         return True
+    if not p.get("confirmed_at") and is_pasted_import(p):
+        return True
     return (p.get("kind") == "conversation" and not p.get("confirmed_at")
             and p.get("said_by") != "person")
+
+
+def is_pasted_import(p: Dict[str, Any]) -> bool:
+    """A fact imported from another assistant's pasted export (SPEC §220): text
+    ERI did not write and nobody here has said, so it waits for «giusto»."""
+    return p.get("kind") == "imported" and p.get("via") == "export-prompt"
 
 
 def weight(p: Dict[str, Any]) -> float:
@@ -136,6 +144,8 @@ def weight(p: Dict[str, Any]) -> float:
         return 0.8 if p.get("said_by") == "assistant" else (1.0 if p.get("said_by") == "person" else 0.9)
     if p.get("kind") == "stated":
         return 1.05
+    if is_pasted_import(p):
+        return 0.9      # unconfirmed (a confirmed one returned above)
     return 1.0
 
 

@@ -57,6 +57,7 @@ export function badge(m) {
   if (p.status === 'conflict') return 'conflict';
   if (p.status === 'confirmed') return 'confirmed';
   if (p.kind === 'conversation' && p.said_by !== 'person') return 'unconfirmed';
+  if (isPastedImport(p)) return 'unconfirmed';
   return '';
 }
 
@@ -64,6 +65,12 @@ export function badge(m) {
 export function confidencePct(m) {
   const c = provOf(m).confidence;
   return typeof c === 'number' && c > 0 && c <= 1 ? Math.round(c * 100) : '';
+}
+
+/** What a pasted import collided with (SPEC §220): the live value it did not replace, or ''. */
+export function collisionText(m) {
+  const c = provOf(m).collides_with;
+  return c && typeof c === 'object' ? String(c.text || '') : '';
 }
 
 /** The first open conflict as i18n params for «in conflitto con … p.N: dice …». */
@@ -75,10 +82,17 @@ export function conflictInfo(m) {
     theirs: String(c.document_value || ''), docId: String(c.doc_id || ''), snippet: String(c.snippet || '') };
 }
 
+/** A fact imported from another assistant's pasted export (SPEC §220). */
+export function isPastedImport(p) {
+  return !!p && p.kind === 'imported' && p.via === 'export-prompt';
+}
+
 /** Which review actions a row offers (Elimina and Correggi always). */
 export function actions(m) {
   const p = provOf(m);
-  return { confirm: p.status !== 'confirmed', useDocument: p.conflicts.length > 0 };
+  return { confirm: p.status !== 'confirmed', useDocument: p.conflicts.length > 0,
+    // «Vecchio» (SPEC §220): it was true once. Only for imported facts; the memory is retired, not deleted.
+    outdated: isPastedImport(p) };
 }
 
 /** «Da rivedere» order: conflicts first, then the newest. */

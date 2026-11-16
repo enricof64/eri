@@ -1,0 +1,1 @@
+Riguarda le categorie elencate in `gaps` e quelle con meno di 3 voci. Cerca di nuovo nelle memorie e nelle chat passate. Restituisci un nuovo oggetto JSON con lo stesso schema contenente SOLO voci non ancora restituite, con le stesse regole. Se non c'è nulla di nuovo, restituisci l'oggetto con liste vuote.

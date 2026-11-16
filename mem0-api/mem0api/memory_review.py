@@ -122,6 +122,7 @@ _REVIEW_SQL = (
     "  OR (payload->>'confirmed_at' IS NULL AND ("
     "        payload->'provenance'->>'kind' = 'conversation' "
     "     OR COALESCE(payload->'tags' ?| array['fine-conversazione', 'assist-chat', 'hermes-chat'], false) "
+    "     OR payload->'provenance'->>'via' = 'export-prompt' "
     "     OR payload->>'source_ui' = ANY(%s)))) "
     "ORDER BY payload->>'updated_at' DESC NULLS LAST LIMIT %s")
 
@@ -230,6 +231,31 @@ def confirm(memory_id: str, act=Depends(any_actor)):
         raise HTTPException(500, "internal server error")
     meta.update(patch)
     return {"status": "confirmed", "id": memory_id, "provenance": prov.of({**m, "metadata": meta})}
+
+
+@router.post("/v1/memories/{memory_id}/outdated")
+def outdated(memory_id: str, act=Depends(any_actor)):
+    """«Vecchio» (SPEC §220): it was true once. The memory is retired, never
+    deleted: it leaves search and «Da rivedere», and stays in the database with
+    the date (same soft-retire as a superseded value)."""
+    _owned(memory_id, act)
+    try:
+        # the tag is APPENDED in SQL (the way a supersession does): the tags the
+        # memory already has (`onboarding`, `imported`…) stay, whatever `memory.get` returns
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE mem0_memories SET payload = payload || %s::jsonb "
+                    "|| jsonb_build_object('tags', COALESCE(payload->'tags','[]'::jsonb) || %s::jsonb) "
+                    "WHERE id = %s AND NOT COALESCE(payload->'tags' ?| array['superseded'], false)",
+                    (json.dumps({"outdated_at": _now(), "conflicts": []}), json.dumps(["superseded"]), memory_id))
+        finally:
+            conn.close()
+    except Exception:
+        print(traceback.format_exc())
+        raise HTTPException(500, "internal server error")
+    return {"status": "outdated", "id": memory_id}
 
 
 class UseDocumentRequest(BaseModel):

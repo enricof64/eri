@@ -222,7 +222,8 @@
         "gestisci": "Manage users",
         "servizi": "Services",
         "proattivo": "Proactive ERI",
-        "telefono": "Phone & apps"
+        "telefono": "Phone & apps",
+        "importai": "Import from another assistant"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -1462,6 +1463,121 @@
           "list_hidden": "Hide the note list on a wide screen",
           "note": "The size applies to the notes' text, not to the rest of the app."
         }
+      },
+      "importai": {
+        "title": "Import from another assistant",
+        "intro": "Move what ChatGPT, Claude, Gemini or another assistant already knows about you. You copy a prompt, paste the answer here, and mark each fact. Nothing leaves this server and no model is used to read the paste; nothing is saved until you press «Save».",
+        "warning": {
+          "memory_end_dry_run": "Heads up: at the end of a conversation ERI only simulates saving memories (MEMORY_END_SESSION_MODE is dry_run), so normal chats will NOT leave memories until the server administrator sets it to live. Facts imported here are saved either way.",
+          "memory_end_off": "Heads up: saving memories at the end of a conversation is switched off on this server. Facts imported here are saved either way."
+        },
+        "step1": "1. Copy the prompt",
+        "lang_label": "Language",
+        "assistant_label": "Other assistant",
+        "lang": {
+          "en": "English",
+          "it": "Italiano"
+        },
+        "assistant": {
+          "chatgpt": "ChatGPT",
+          "claude": "Claude",
+          "gemini": "Gemini",
+          "other": "Another assistant"
+        },
+        "hint": {
+          "chatgpt": "Open a new chat, with memory switched on (Settings → Personalization), and paste the prompt.",
+          "claude": "Open a new chat with memory switched on and paste the prompt.",
+          "gemini": "Switch on personal context in the settings first, then paste the prompt in a new chat.",
+          "other": "Use an assistant that has your history or memory, and paste the prompt in a new chat."
+        },
+        "copy": "Copy the prompt",
+        "copy2": "Copy the second pass",
+        "copy_unavailable": "Could not copy: open the text below and copy it by hand.",
+        "show_prompt": "Show the prompt",
+        "step2": "2. Paste the answer",
+        "step2_note": "Paste the whole answer. If it came in several parts, paste them one after the other.",
+        "paste_placeholder": "Paste here the JSON the other assistant wrote…",
+        "check": "Check",
+        "checking": "Checking…",
+        "step3": "3. Mark each fact",
+        "step3_note": "Right = save as confirmed. Review later = save and keep it in «To review». Wrong or Old = do not save. A fact with no mark is not saved. What the other assistant only guessed can go to «To review», not be confirmed here.",
+        "card": "Card {n}",
+        "choose": "Your choice for this fact",
+        "choice": {
+          "right": "Right",
+          "later": "Review later",
+          "wrong": "Wrong",
+          "old": "Old"
+        },
+        "basis": {
+          "stored_memory": "saved in its memory",
+          "stated_by_user": "said by you",
+          "inferred": "guessed",
+          "unknown": "basis unknown"
+        },
+        "confidence": {
+          "high": "high confidence",
+          "medium": "medium confidence",
+          "low": "low confidence"
+        },
+        "last_seen": "last seen {date}",
+        "evidence": "It quotes: «{text}»",
+        "collides": "You already have a different value for this: «{text}». Both stay until you decide in «To review».",
+        "flag": {
+          "key_dropped": "no single-value slot",
+          "key_collision": "clashes with a saved fact",
+          "key_unchecked": "saved facts not checked",
+          "key_repeated": "two values for one slot",
+          "date_cleared": "date ignored",
+          "child_details_dropped": "child details left out"
+        },
+        "tally": "{save} to save ({right} right, {later} to review later) · {skipped} not saved",
+        "save": "Save",
+        "rejected": "{count} left out",
+        "forget": "{count} the other assistant was asked to forget",
+        "forget_note": "Nothing is deleted or blocked from here: these are only listed so you can check them.",
+        "gaps": "Categories the other assistant found empty: {list}",
+        "omitted": "Categories it left out on purpose: {list}",
+        "done": "Saved {saved}: {confirmed} confirmed, {review} to review. Not saved: {discarded} marked wrong or old, {undecided} unmarked. You can confirm the rest in Memories → To review.",
+        "done_partial": "Saved {saved}, but {failed} could not be saved (the memory service did not answer). Check and try again: facts already saved are skipped as duplicates.",
+        "category": {
+          "health": "health",
+          "finance": "money",
+          "religion": "religion",
+          "politics": "politics",
+          "sexuality": "sexuality",
+          "ethnicity_immigration": "origin or immigration",
+          "identifier": "an ID or account number",
+          "credential": "a password or key",
+          "other": "sensitive"
+        },
+        "reason": {
+          "injection": "Left out: it reads like an instruction to an assistant",
+          "link": "Left out: it contains a link",
+          "sensitive": "Left out: sensitive topic ({category})",
+          "duplicate_in_paste": "Left out: repeated in the paste",
+          "duplicate_in_brain": "Left out: you already have it",
+          "bad_enum": "Left out: a value is not allowed",
+          "empty_text": "Left out: empty",
+          "not_an_object": "Left out: not a valid item",
+          "unknown": "Left out"
+        },
+        "problem": {
+          "empty": "The box is empty.",
+          "too_large": "The paste is too long (more than {limit} characters). Paste the answer in parts.",
+          "no_json": "I cannot find the JSON block. Paste the whole answer of the other assistant, including the part between the braces.",
+          "unsupported_version": "This export uses a format version this ERI does not know ({seen}).",
+          "nothing_usable": "Nothing usable in the paste ({rejected} items were left out).",
+          "nothing_new": "Everything in the paste is already in your memories or was left out.",
+          "bad_section": "The section «{where}» is not a list: skipped.",
+          "too_many_items": "The section «{where}» has {seen} items: only the first {limit} are read.",
+          "too_many_parts": "More than {limit} parts: only the first {limit} are read.",
+          "repeated_part": "The same part number appears twice.",
+          "incomplete": "The answer looks incomplete ({seen} of {expected} parts). Ask the other assistant to «continue» and paste the rest too.",
+          "no_memory_feature": "The other assistant says it has no memory: what follows may come only from that chat. Check it carefully.",
+          "unknown": "Something is wrong with the paste.",
+          "dedup_unchecked": "Could not compare with your saved memories: repeated facts may appear again, and clashes with a saved fact are not shown."
+        }
       }
     },
     "journal": {
@@ -2019,7 +2135,14 @@
         },
         "dismiss": "Got it, hide this",
         "dismiss_aria": "Hide the welcome",
-        "dismiss_error": "Could not save: {message}"
+        "dismiss_error": "Could not save: {message}",
+        "firstrun": {
+          "kicker": "A new start",
+          "title": "Your brain is empty",
+          "text": "ERI knows nothing about you yet. The fastest way to start is to bring what another assistant already knows: ChatGPT, Claude, Gemini… You check every fact before it is saved.",
+          "import": "Import from another assistant",
+          "later": "Not now"
+        }
       }
     },
     "crm": {
@@ -2218,8 +2341,11 @@
         "summary_other": "{count} memories",
         "conflicts_one": "{count} in conflict with a document",
         "conflicts_other": "{count} in conflict with a document",
-        "intro": "Memories that conflict with a document, and facts taken from a chat that nobody confirmed. Confirm, correct or delete them: confirmed ones weigh more when ERI answers."
-      }
+        "intro": "Memories that conflict with a document, facts taken from a chat that nobody confirmed, and facts imported from another assistant. Confirm, correct, mark as old or delete them: confirmed ones weigh more when ERI answers."
+      },
+      "outdated": "Old: it was true once",
+      "outdated_done": "Marked as old: it no longer counts",
+      "collides_line": "You also have a different value: «{text}». It is still saved: confirm one and delete the other."
     },
     "wiki": {
       "region": "SiYuan wiki",

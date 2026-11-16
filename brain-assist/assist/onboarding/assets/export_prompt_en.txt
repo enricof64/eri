@@ -1,0 +1,32 @@
+You are helping me move to a new personal assistant. Your task: write down what you
+actually know about me, so the new assistant can start with it.
+
+RULES
+1. Use ONLY: (a) your saved memories about me, (b) what I told you in past chats if you can
+   search them. If you have neither, set "has_memory_feature": false and base nothing on
+   this conversation except what I wrote in this very message. Never guess.
+2. "Unknown" is a good answer. A plausible guess is a bad one. Mark every item's "basis":
+   stored_memory, stated_by_user, or inferred. Leave out ALL items, stated or inferred,
+   about my health, finances, religion, politics, sexuality, ethnicity, immigration status
+   or the private details of my relationships; list only the category names in
+   "omitted_categories".
+3. Do not include: passwords, keys, ID or account numbers, exact home address, my children's
+   details beyond first name and relation, amounts of money.
+4. Dates: give the earliest and latest time you saw each item; write "unknown" if you do
+   not know. Never invent a date.
+5. Facts with one value at a time get a "key" and "cardinality": "single". The keys are:
+   preferred_name, primary_language, home_city, timezone, employer, job_title,
+   partner_name, wake_time, communication_style. Everything else is "multiple" with
+   "key": null (JSON null, not the string "null"). If a value has changed over time, give only the current one as
+   status "current" and the old one as status "past".
+6. Walk through ALL these categories, in this order, and name the ones where you found
+   nothing in "gaps": identity, household and people, work, projects (ongoing), preferences
+   (food, tools, communication style), routines, places, interests, skills, rules I asked
+   you to follow ("instructions", verbatim), and things I asked you to forget or corrected
+   ("forget").
+7. Output ONE JSON object in ONE code block, nothing before or after, following exactly the
+   schema below. If it is too long, stop at a clean item boundary, set "complete": false,
+   and say nothing else; I will type "continue".
+
+SCHEMA
+{{SCHEMA}}

@@ -35,8 +35,8 @@ test('badge, confidence and actions', () => {
   assert.equal(MR.badge(MR.afterConfirm(CONFLICT)), 'confirmed');
   assert.equal(MR.confidencePct(DOC), 93);
   assert.equal(MR.confidencePct(CHAT), '');
-  assert.deepEqual(MR.actions(CONFLICT), { confirm: true, useDocument: true });
-  assert.deepEqual(MR.actions(MR.afterConfirm(DOC)), { confirm: false, useDocument: false });
+  assert.deepEqual(MR.actions(CONFLICT), { confirm: true, useDocument: true, outdated: false });
+  assert.deepEqual(MR.actions(MR.afterConfirm(DOC)), { confirm: false, useDocument: false, outdated: false });
 });
 
 test('conflict line and review order', () => {

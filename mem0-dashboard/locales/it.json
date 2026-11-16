@@ -224,7 +224,8 @@
         "gestisci": "Gestisci utenti",
         "servizi": "Servizi",
         "proattivo": "ERI proattivo",
-        "telefono": "Telefono e app"
+        "telefono": "Telefono e app",
+        "importai": "Importa da un altro assistente"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -1477,6 +1478,121 @@
           "list_hidden": "Nascondi l'elenco delle note su schermo largo",
           "note": "La dimensione vale per il testo delle note, non per il resto dell'app."
         }
+      },
+      "importai": {
+        "title": "Importa da un altro assistente",
+        "intro": "Porta qui ciò che ChatGPT, Claude, Gemini o un altro assistente sa già di te. Copi un prompt, incolli la risposta e segni ogni fatto. Niente esce da questo server e nessun modello legge l'incolla; non viene salvato nulla finché non premi «Salva».",
+        "warning": {
+          "memory_end_dry_run": "Attenzione: a fine conversazione ERI simula soltanto il salvataggio delle memorie (MEMORY_END_SESSION_MODE è dry_run), quindi le chat normali NON lasceranno memorie finché l'amministratore del server non lo imposta su live. I fatti importati qui si salvano comunque.",
+          "memory_end_off": "Attenzione: il salvataggio delle memorie a fine conversazione è spento su questo server. I fatti importati qui si salvano comunque."
+        },
+        "step1": "1. Copia il prompt",
+        "lang_label": "Lingua",
+        "assistant_label": "Altro assistente",
+        "lang": {
+          "en": "English",
+          "it": "Italiano"
+        },
+        "assistant": {
+          "chatgpt": "ChatGPT",
+          "claude": "Claude",
+          "gemini": "Gemini",
+          "other": "Un altro assistente"
+        },
+        "hint": {
+          "chatgpt": "Apri una nuova chat, con la memoria attiva (Impostazioni → Personalizzazione), e incolla il prompt.",
+          "claude": "Apri una nuova chat con la memoria attiva e incolla il prompt.",
+          "gemini": "Attiva prima il contesto personale nelle impostazioni, poi incolla il prompt in una nuova chat.",
+          "other": "Usa un assistente che ha la tua cronologia o la tua memoria e incolla il prompt in una nuova chat."
+        },
+        "copy": "Copia il prompt",
+        "copy2": "Copia il secondo passaggio",
+        "copy_unavailable": "Copia non riuscita: apri il testo qui sotto e copialo a mano.",
+        "show_prompt": "Mostra il prompt",
+        "step2": "2. Incolla la risposta",
+        "step2_note": "Incolla tutta la risposta. Se è arrivata in più parti, incollale una dopo l'altra.",
+        "paste_placeholder": "Incolla qui il JSON scritto dall'altro assistente…",
+        "check": "Controlla",
+        "checking": "Controllo…",
+        "step3": "3. Segna ogni fatto",
+        "step3_note": "Giusto = si salva come confermato. Rivedi dopo = si salva e resta in «Da rivedere». Sbagliato o Vecchio = non si salva. Un fatto senza segno non si salva. Ciò che l'altro assistente ha solo ipotizzato può andare in «Da rivedere», non essere confermato qui.",
+        "card": "Scheda {n}",
+        "choose": "La tua scelta per questo fatto",
+        "choice": {
+          "right": "Giusto",
+          "later": "Rivedi dopo",
+          "wrong": "Sbagliato",
+          "old": "Vecchio"
+        },
+        "basis": {
+          "stored_memory": "nella sua memoria",
+          "stated_by_user": "detto da te",
+          "inferred": "ipotizzato",
+          "unknown": "origine ignota"
+        },
+        "confidence": {
+          "high": "fiducia alta",
+          "medium": "fiducia media",
+          "low": "fiducia bassa"
+        },
+        "last_seen": "visto l'ultima volta {date}",
+        "evidence": "Cita: «{text}»",
+        "collides": "Hai già un valore diverso: «{text}». Restano entrambi finché non decidi in «Da rivedere».",
+        "flag": {
+          "key_dropped": "senza campo a valore unico",
+          "key_collision": "in conflitto con un fatto salvato",
+          "key_unchecked": "fatti salvati non controllati",
+          "key_repeated": "due valori per lo stesso campo",
+          "date_cleared": "data ignorata",
+          "child_details_dropped": "dettagli sul figlio tolti"
+        },
+        "tally": "{save} da salvare ({right} giusti, {later} da rivedere dopo) · {skipped} non salvati",
+        "save": "Salva",
+        "rejected": "{count} lasciati fuori",
+        "forget": "{count} da dimenticare secondo l'altro assistente",
+        "forget_note": "Da qui non si cancella né si blocca nulla: sono solo elencati perché tu possa controllarli.",
+        "gaps": "Categorie che l'altro assistente ha trovato vuote: {list}",
+        "omitted": "Categorie che ha lasciato fuori di proposito: {list}",
+        "done": "Salvati {saved}: {confirmed} confermati, {review} da rivedere. Non salvati: {discarded} segnati sbagliati o vecchi, {undecided} senza segno. Il resto lo confermi in Memorie → Da rivedere.",
+        "done_partial": "Salvati {saved}, ma {failed} non si sono potuti salvare (il servizio memorie non ha risposto). Controlla e riprova: i fatti già salvati vengono saltati come doppioni.",
+        "category": {
+          "health": "salute",
+          "finance": "denaro",
+          "religion": "religione",
+          "politics": "politica",
+          "sexuality": "sessualità",
+          "ethnicity_immigration": "origine o immigrazione",
+          "identifier": "un documento o numero di conto",
+          "credential": "una password o una chiave",
+          "other": "sensibile"
+        },
+        "reason": {
+          "injection": "Lasciato fuori: sembra un'istruzione a un assistente",
+          "link": "Lasciato fuori: contiene un link",
+          "sensitive": "Lasciato fuori: tema sensibile ({category})",
+          "duplicate_in_paste": "Lasciato fuori: ripetuto nell'incolla",
+          "duplicate_in_brain": "Lasciato fuori: ce l'hai già",
+          "bad_enum": "Lasciato fuori: un valore non è ammesso",
+          "empty_text": "Lasciato fuori: vuoto",
+          "not_an_object": "Lasciato fuori: voce non valida",
+          "unknown": "Lasciato fuori"
+        },
+        "problem": {
+          "empty": "Il riquadro è vuoto.",
+          "too_large": "L'incolla è troppo lunga (oltre {limit} caratteri). Incolla la risposta a parti.",
+          "no_json": "Non trovo il blocco JSON. Incolla tutta la risposta dell'altro assistente, compresa la parte fra le graffe.",
+          "unsupported_version": "Questo export usa una versione del formato che questo ERI non conosce ({seen}).",
+          "nothing_usable": "Nell'incolla non c'è nulla di utilizzabile ({rejected} voci lasciate fuori).",
+          "nothing_new": "Tutto ciò che hai incollato è già nelle tue memorie o è stato lasciato fuori.",
+          "bad_section": "La sezione «{where}» non è una lista: saltata.",
+          "too_many_items": "La sezione «{where}» ha {seen} voci: si leggono solo le prime {limit}.",
+          "too_many_parts": "Più di {limit} parti: si leggono solo le prime {limit}.",
+          "repeated_part": "Lo stesso numero di parte compare due volte.",
+          "incomplete": "La risposta sembra incompleta ({seen} parti su {expected}). Chiedi all'altro assistente di «continuare» e incolla anche il resto.",
+          "no_memory_feature": "L'altro assistente dice di non avere memoria: quanto segue può venire solo da quella chat. Controllalo con cura.",
+          "unknown": "C'è qualcosa che non va nell'incolla.",
+          "dedup_unchecked": "Non ho potuto confrontare con le memorie salvate: i fatti ripetuti possono ricomparire e i conflitti con un fatto salvato non si vedono."
+        }
       }
     },
     "journal": {
@@ -2058,7 +2174,14 @@
         },
         "dismiss": "Ho capito, nascondi",
         "dismiss_aria": "Nascondi il benvenuto",
-        "dismiss_error": "Non salvato: {message}"
+        "dismiss_error": "Non salvato: {message}",
+        "firstrun": {
+          "kicker": "Un nuovo inizio",
+          "title": "Il tuo Brain è vuoto",
+          "text": "ERI non sa ancora nulla di te. Il modo più rapido per partire è portare ciò che un altro assistente sa già: ChatGPT, Claude, Gemini… Ogni fatto lo controlli tu prima che sia salvato.",
+          "import": "Importa da un altro assistente",
+          "later": "Non ora"
+        }
       }
     },
     "crm": {
@@ -2269,8 +2392,11 @@
         "conflicts_one": "{count} in conflitto con un documento",
         "conflicts_many": "{count} di memorie in conflitto con un documento",
         "conflicts_other": "{count} in conflitto con un documento",
-        "intro": "Qui ci sono le memorie in conflitto con un documento e i fatti presi da una chat che nessuno ha confermato. Confermale, correggile o eliminale: quelle confermate pesano di più quando ERI risponde."
-      }
+        "intro": "Qui ci sono le memorie in conflitto con un documento, i fatti presi da una chat che nessuno ha confermato e i fatti importati da un altro assistente. Confermale, correggile, segnale come vecchie o eliminale: quelle confermate pesano di più quando ERI risponde."
+      },
+      "outdated": "Vecchio: era vero un tempo",
+      "outdated_done": "Segnato come vecchio: non conta più",
+      "collides_line": "Hai anche un valore diverso: «{text}». È ancora salvato: conferma uno dei due ed elimina l'altro."
     },
     "wiki": {
       "region": "Wiki SiYuan",

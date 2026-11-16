@@ -60,6 +60,11 @@ _instance_router.startup_seed("mem0-api")
 import welcome as _welcome  # noqa: E402
 router.include_router(_welcome.make_router(get_pg_conn=get_pg_conn, any_actor=any_actor))
 
+# ── Avvio a freddo della persona: stato dell'onboarding (SPEC §220) ──────────
+# `onboarding:<user_id>` in brain_settings, stesso schema del benvenuto.
+import onboarding as _onboarding  # noqa: E402
+router.include_router(_onboarding.make_router(get_pg_conn=get_pg_conn, any_actor=any_actor))
+
 # ── Spazi: spazi di lavoro, membri, membri dei progetti (SPEC §49) ───────────
 # Regole pure in brain_core.scopes.spaces; qui solo il montaggio. Lo schema è
 # la migrazione 0006 eseguita tale e quale (spaces.ensure_spaces_tables), solo
