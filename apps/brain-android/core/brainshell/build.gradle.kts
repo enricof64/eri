@@ -17,6 +17,7 @@ kotlin {
             api(project(":core:chatui"))
             api(project(":core:onboarding"))
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)

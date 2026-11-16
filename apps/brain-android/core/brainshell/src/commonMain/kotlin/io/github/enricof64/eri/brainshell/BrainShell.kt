@@ -58,7 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import io.github.enricof64.eri.brainshell.sections.AgendaSection
+import io.github.enricof64.eri.brainshell.sections.AgendaScreen
 import io.github.enricof64.eri.brainshell.sections.JournalSection
 import io.github.enricof64.eri.brainshell.sections.MemoriesSection
 import io.github.enricof64.eri.brainshell.sections.MoreScreen
@@ -239,7 +239,9 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, i
                             when (sub) {
                                 MoreSection.NOTIFICATIONS -> NotificationsSection(
                                     sections.notifications, unread = unread,
-                                    onOpen = { n -> sections.markRead(n.id); n.deepLink?.let { router.onLink(it) } },
+                                    onOpen = { n -> n.deepLink?.let { router.onLink(it) } },
+                                    onRead = sections::markRead,
+                                    today = SectionDates.epochDay(sections.todayIso()) ?: 0L,
                                     onMarkAll = sections::markAllRead,
                                 )
                                 MoreSection.JOURNAL -> JournalSection(sections.journal)
@@ -252,7 +254,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, i
                             TodayTopBar(visuals, tod, unread, initials, onBell = { router.open(MoreSection.NOTIFICATIONS) }, onAvatar = { router.open(MoreSection.SETTINGS) })
                         })
                     }
-                    state.tab == ShellTab.AGENDA -> Box(top) { AgendaSection(sections.agenda, sections.todayIso()) }
+                    state.tab == ShellTab.AGENDA -> Box(top) { AgendaScreen(sections.agenda) }
                     state.tab == ShellTab.CHAT -> ChatRoot(chat)
                     state.tab == ShellTab.MEMORIES -> Box(top) { MemoriesSection(sections.memories, sections::searchMemories) }
                     else -> Box(top) { MoreScreen(unread) { router.open(it) } }

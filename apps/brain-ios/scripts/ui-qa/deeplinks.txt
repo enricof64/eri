@@ -1,0 +1,27 @@
+args -eriDevFixture YES -AppleLanguages (en) -AppleLocale en_US
+launch
+sleep 6
+shot dl-0-start
+openurl brain://notifications
+sleep 3
+expect Notifications
+shot dl-1-notifications
+openurl brain://journal
+sleep 3
+expect Journal
+shot dl-2-journal
+openurl brain://memories
+sleep 3
+expect Memories
+shot dl-3-memories
+openurl brain://profiles
+sleep 3
+expect Settings
+shot dl-4-profiles
+openurl brain://eri
+sleep 3
+shot dl-5-eri
+openurl brain://today
+sleep 3
+expect Good
+shot dl-6-today

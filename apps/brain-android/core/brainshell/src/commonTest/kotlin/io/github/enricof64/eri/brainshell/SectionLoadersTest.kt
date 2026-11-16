@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.brainshell
 
+import io.github.enricof64.eri.brainshell.sections.AgendaView
 import io.github.enricof64.eri.brainshell.sections.Load
 import io.github.enricof64.eri.brainshell.sections.SectionLoaders
 import io.github.enricof64.eri.brainshell.sections.SectionsBackend
@@ -80,10 +81,17 @@ class SectionLoadersTest {
         assertEquals(3, s.value.size); assertEquals(ErrorKind.SERVER, s.refreshError); assertEquals(false, s.refreshing)
     }
 
-    @Test fun theAgendaAsksForTwoWeeksFromToday() = runTest(StandardTestDispatcher()) {
+    @Test fun theAgendaAsksForTheWeekOfTodayAndCachesIt() = runTest(StandardTestDispatcher()) {
         val f = Fake(); val l = loaders(f)
-        l.agenda.refresh(); testScheduler.advanceUntilIdle()
-        assertEquals("2026-11-16" to "2026-11-30", f.range)
+        l.agenda.start(); testScheduler.advanceUntilIdle()
+        assertEquals("2026-11-16" to "2026-11-23", f.range)
+        l.agenda.setView(AgendaView.MONTH); testScheduler.advanceUntilIdle()
+        assertEquals("2026-10-26" to "2026-12-07", f.range)
+        f.range = null
+        l.agenda.setView(AgendaView.WEEK); testScheduler.advanceUntilIdle()
+        assertEquals(null, f.range, "the week was cached: no new request")
+        l.agenda.shift(1); testScheduler.advanceUntilIdle()
+        assertEquals("2026-11-23" to "2026-11-30", f.range)
     }
 
     @Test fun aSameSearchDoesNotReloadButANewOneDoes() = runTest(StandardTestDispatcher()) {

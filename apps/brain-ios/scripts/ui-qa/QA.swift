@@ -6,6 +6,11 @@ final class QA: XCTestCase {
     let png = XCUIScreen.main.screenshot().pngRepresentation
     try? png.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
   }
+  func log(_ line: String) {
+    let f = "\(dir)/result.txt"
+    let old = (try? String(contentsOfFile: f, encoding: .utf8)) ?? ""
+    try? (old + line + "\n").write(toFile: f, atomically: true, encoding: .utf8)
+  }
   func testScript() throws {
     let cfg = try String(contentsOfFile: "\(dir)/script.txt", encoding: .utf8)
     let lines = cfg.split(separator: "\n").map(String.init)
@@ -22,6 +27,17 @@ final class QA: XCTestCase {
       case "typeslow": for ch in p[1] { app.typeText(String(ch)); Thread.sleep(forTimeInterval: 0.05) }
       case "shot": shot(p[1])
       case "swipeup": app.swipeUp()
+      case "openurl":
+        // a custom-scheme link opened from outside the app: iOS asks «Open in <app>?» (SpringBoard), and the test accepts it
+        XCUIDevice.shared.system.open(URL(string: p[1])!)
+        let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let ok = sb.buttons.matching(NSPredicate(format: "label IN {'Open','Apri'}")).firstMatch
+        if ok.waitForExistence(timeout: 6) { ok.tap() } else { log("openurl: no dialog for \(p[1])") }
+      case "expect":
+        // the text is somewhere on screen (accessibility label contains it); the result goes to $QA_DIR/result.txt
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", p[1])).firstMatch.waitForExistence(timeout: 8)
+        log((hit ? "PASS " : "FAIL ") + p[1])
+        XCTAssertTrue(hit, "text not on screen: \(p[1])")
       default: break
       }
     }

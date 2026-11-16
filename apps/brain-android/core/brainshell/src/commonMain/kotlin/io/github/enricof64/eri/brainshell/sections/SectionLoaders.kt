@@ -25,10 +25,7 @@ class SectionLoaders(
 
     val notifications = Loader(scope) { backend.notifications().also { _unread.value = it.unread }.results }
     val journal = Loader(scope) { backend.journal() }
-    val agenda = Loader(scope) {
-        val from = todayIso()
-        backend.calendar(from, SectionDates.plusDays(from, AGENDA_DAYS) ?: from)
-    }
+    val agenda = AgendaController(backend, scope, todayIso)
 
     private var memoryQuery = ""
     val memories = Loader(scope) { backend.memories(memoryQuery) }
@@ -57,6 +54,4 @@ class SectionLoaders(
         _unread.value = 0
         scope.launch { runCatching { backend.markAllRead() }.onFailure { refreshUnread() } }
     }
-
-    private companion object { const val AGENDA_DAYS = 14 }
 }

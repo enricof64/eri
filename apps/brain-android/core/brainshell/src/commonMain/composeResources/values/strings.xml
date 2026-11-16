@@ -47,4 +47,43 @@
     <string name="sec_short_date">%1$s %2$d %3$s</string>
     <string-array name="sec_weekdays_short"><item>Mon</item><item>Tue</item><item>Wed</item><item>Thu</item><item>Fri</item><item>Sat</item><item>Sun</item></string-array>
     <string-array name="sec_months_short"><item>Jan</item><item>Feb</item><item>Mar</item><item>Apr</item><item>May</item><item>Jun</item><item>Jul</item><item>Aug</item><item>Sep</item><item>Oct</item><item>Nov</item><item>Dec</item></string-array>
+    <!-- Agenda -->
+    <string name="ag_today">Today</string>
+    <string name="ag_prev">Back</string>
+    <string name="ag_next">Forward</string>
+    <string name="ag_search">Search</string>
+    <string name="ag_search_close">Close search</string>
+    <string name="ag_filter_hint">Filter events…</string>
+    <string name="ag_free_day">Nothing planned.</string>
+    <string name="ag_no_match">No event matches «%1$s»</string>
+    <string name="ag_all_day_short">all</string>
+    <string name="ag_event">Event</string>
+    <string name="ag_open_maps">Open in Maps</string>
+    <string name="ag_back">Back to the agenda</string>
+    <string-array name="ag_views"><item>Day</item><item>Week</item><item>Month</item></string-array>
+    <string-array name="ag_weekdays_long"><item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item></string-array>
+    <string-array name="ag_weekdays_narrow"><item>M</item><item>T</item><item>W</item><item>T</item><item>F</item><item>S</item><item>S</item></string-array>
+    <string-array name="ag_months_long"><item>January</item><item>February</item><item>March</item><item>April</item><item>May</item><item>June</item><item>July</item><item>August</item><item>September</item><item>October</item><item>November</item><item>December</item></string-array>
+    <!-- 1: weekday, 2: day of the month, 3: month -->
+    <string name="ag_day_long">%1$s, %3$s %2$d</string>
+    <!-- 1: first day, 2: first month, 3: last day, 4: last month -->
+    <string name="ag_week_range">%2$s %1$d – %4$s %3$d</string>
+    <string name="ag_month_year">%1$s %2$d</string>
+    <!-- Notifications -->
+    <string name="nt_filter_all">All</string>
+    <string name="nt_filter_unread">Unread</string>
+    <string name="nt_cat_briefing">Brief</string>
+    <string name="nt_cat_reminder">Reminders</string>
+    <string name="nt_cat_alert">Alarms</string>
+    <string name="nt_cat_message">Messages</string>
+    <string name="nt_cat_job">System</string>
+    <string name="nt_cat_approval">Approvals</string>
+    <string name="nt_all_read">All read</string>
+    <string name="nt_one_unread">1 to read</string>
+    <string name="nt_n_unread">%1$d to read</string>
+    <string name="nt_yesterday">Yesterday</string>
+    <string name="nt_empty_filter">Nothing here with this filter</string>
+    <string name="nt_undelivered">Not delivered</string>
+    <string name="nt_more">Show all</string>
+    <string name="nt_less">Collapse</string>
 </resources>
