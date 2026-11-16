@@ -1389,3 +1389,4 @@ button.chat-title:hover { color: var(--accent); }
 .mail-card button:focus-visible, .mail-card select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .mail-card * { transition: none !important; animation: none !important; } }
 @media (max-width: 560px) { .mail-card { padding: var(--s-3); } .mail-card-lab { flex-basis: 48px; } }
+.chat-tag--work { opacity: .8; }

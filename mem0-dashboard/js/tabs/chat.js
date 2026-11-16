@@ -38,7 +38,7 @@ import { t, lang, d as fmtDate } from '../i18n.js';
 import { escHtml, toast, modal, icon, orb } from '../ui.js';
 import { assist as rawAssist, ChatSocket, AssistError, BASE } from '../chat/client.js';
 import { api } from '../api.js';
-import { personalSpace, spaces as allSpaces, spacesEnabled, spaceById, workSpaces, workMode, setPageSpace, hasWorkSpaces } from '../space-state.js';
+import { personalSpace, spaces as allSpaces, spacesEnabled, spaceById, setPageSpace, hasWorkSpaces } from '../space-state.js';
 import * as PM from '../project-move.js';
 import { openMoveDialog } from '../project-move-ui.js';
 import * as SC from '../chat/space-chat.js';
@@ -206,8 +206,8 @@ const assist = (path, o = {}) => rawAssist(path, o.space === false || o.spaceId 
 function wantedSpace(w) {
   if (w && 'space' in w) return spaceById(w.space);
   if (w) return null;
-  if (!workMode()) return null;
-  return spaceById(viewSpaceId()) || workSpaces()[0] || null;
+  // «Modalità Lavoro» is a lens of the dashboard only: it never picks the chat's space (SPEC §290).
+  return spaceById(viewSpaceId());
 }
 let art = null;                    // artifacts panel bound to the current DOM
 let dictationRec = null;           // DictationRecorder bound to the composer's mic button
@@ -323,6 +323,7 @@ function consumePending() {
     if (w.project) codeUi.startNewOn(w.project, w.base);
   }
   else if (w.conversation) openConversation(w.conversation);
+  else if (w.projectView) showView('project', w.projectView);
   else if (w.newChat && w.brainProject) startInProject(w.brainProject);
   else if (w.newChat) newChat();
 }
@@ -543,7 +544,7 @@ async function openBrainProject(pid) {
  */
 function projectMoveSource(p) {
   if (!p || p.system || !p.brain_project_id || !spacesEnabled()) return null;
-  const src = viewSpace() || personalSpace();
+  const src = spaceById(SC.projectSpaceId(p)) || viewSpace() || personalSpace();
   return src && PM.canMove(allSpaces(), src.id) ? src : null;
 }
 
@@ -656,7 +657,8 @@ async function loadCounts() {
 
 async function loadProjects() {
   try {
-    const d = await assist(`/v1/history/projects?scope=${encodeURIComponent(S.scope)}&archived=false`);
+    // ONE list (SPEC §290), as the phone: with a work space, the folders of every space (no space header).
+    const d = await assist(SC.projectsListPath(hasWorkSpaces(), S.scope), { space: false });
     S.projects = d.results || [];
   } catch { S.projects = []; }
   if (S.projectId && !projectById(S.projectId)) S.projectId = null;
@@ -1503,7 +1505,7 @@ function projectForm(p) {
 
 /** A personal folder of mine can be linked to one of my projects (spaces on). */
 function linkableToProject(p) {
-  return !!p && !p.system && !viewSpace() && spacesEnabled() && !!personalSpace()
+  return !!p && !p.system && !viewSpace() && !SC.projectSpaceId(p) && spacesEnabled() && !!personalSpace()
     && p.owner === S.me?.user_id;
 }
 
@@ -1874,7 +1876,13 @@ function showView(view, projectId = null) {
   renderSideChrome(); renderList(); renderPage();
 }
 
-function openProject(id) { showView('project', id); }
+function openProject(id) {
+  // a project of another space opens in its own space, silently (the phone's way)
+  const p = projectById(id);
+  const sid = SC.projectSpaceId(p);
+  if (p && hasWorkSpaces() && sid !== viewSpaceId()) { pending = { space: sid, projectView: id }; init(root); return; }
+  showView('project', id);
+}
 
 async function loadProjectConvs(pid) {
   S.projectConvs = null;
@@ -1951,7 +1959,7 @@ function renderPage() {
         const ag = findAgent(S.agents, p.default_agent_id);
         return `<button type="button" class="chat-card" data-open-project="${escHtml(p.id)}">
           <span class="chat-card-top">` + projectDot(p) + `<strong>${escHtml(p.name)}</strong>
-            ${p.shared ? `<span class="chat-tag">⚭ ${escHtml(p.owner)}</span>` : ''}</span>
+            ${p.shared ? `<span class="chat-tag">⚭ ${escHtml(p.owner)}</span>` : ''}${SC.projectSpaceId(p) ? `<span class="chat-tag chat-tag--work" title="${escHtml((p.space && p.space.name) || '')}">${escHtml(t('tab.chat.project.work_marker'))}</span>` : ''}</span>
           <span class="chat-card-sub">${escHtml(p.description || '')}</span>
           <span class="chat-card-meta"><span>${escHtml(t('tab.chat.project.count', { n: String(p.conversation_count ?? 0) }))}</span>
             ${ag ? '<span class="chat-agent-badge">' + agentAvatar(ag, 'chat-agent-av--s') + `<span>${escHtml(ag.name)}</span></span>` : ''}</span>
@@ -3219,7 +3227,11 @@ async function copyText(text) {
 
 function findMessage(id) { return S.current?.messages.find(m => m.id === id) || null; }
 
+// init() runs again on the same element (a view in another space): bind its listeners once.
+const boundRoots = new WeakSet();
 function bind() {
+  if (boundRoots.has(root)) return;
+  boundRoots.add(root);
   root.addEventListener('click', async e => {
     const x = e.target;
     // popovers close on any click outside them

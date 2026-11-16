@@ -94,3 +94,18 @@ export function spaceLabel(spaceName, projectName, showSpace = true) {
   if (!showSpace) return projectName || '';
   return [spaceName, projectName].filter(Boolean).join(' · ');
 }
+
+/**
+ * The chat's Projects list is ONE list (SPEC §290), as on the phone: with a work space the folders of every
+ * space come from `/v1/history/spaces/projects` (no space header, whatever the lens or the open view);
+ * otherwise the personal list. «Modalità Lavoro» never changes it.
+ */
+export function projectsListPath(hasWork, scope = 'all') {
+  return hasWork ? '/v1/history/spaces/projects?archived=false'
+    : `/v1/history/projects?scope=${encodeURIComponent(scope)}&archived=false`;
+}
+
+/** The work space a project row belongs to ('' = personal): drives the quiet «Work» marker. */
+export function projectSpaceId(p) {
+  return (p && ((p.space && p.space.id) || p.space_id)) || '';
+}

@@ -3101,6 +3101,7 @@
         "default_agent": "Agente predefinito",
         "default_agent_hint": "Le nuove chat del progetto partono con questo agente.",
         "count": "{n} conversazioni",
+        "work_marker": "Lavoro",
         "no_description": "Nessuna descrizione",
         "has_instructions": "Ha istruzioni",
         "managed_note": "Nome, colore e cartelle seguono il progetto nello spazio di lavoro: si cambiano lì.",

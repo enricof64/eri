@@ -3035,6 +3035,7 @@
         "default_agent": "Default agent",
         "default_agent_hint": "New chats in this project start with this agent.",
         "count": "{n} conversations",
+        "work_marker": "Work",
         "no_description": "No description",
         "has_instructions": "Has instructions",
         "managed_note": "Name, colour and folders follow the project in the work space: change them there.",

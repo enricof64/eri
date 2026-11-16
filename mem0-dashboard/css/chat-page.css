@@ -24,3 +24,7 @@ html[data-page="chat"] .toast { bottom: calc(24px + env(safe-area-inset-bottom))
 .code-cli-ev--user { border-left: 3px solid var(--accent, #F4B860); }
 .code-cli-ev--tool, .code-cli-ev--result { font-family: ui-monospace, monospace; font-size: .85em; }
 .code-cli-ev--bad { border-color: var(--err, #c0392b); }
+
+/* SPEC §290: «Modalità Lavoro» is a lens of the dashboard only; the chat has no work/personal switch
+   (hidden, not removed: spaces.js still renders it for the dashboard shell). */
+#space-switch, #space-badge { display: none !important; }
