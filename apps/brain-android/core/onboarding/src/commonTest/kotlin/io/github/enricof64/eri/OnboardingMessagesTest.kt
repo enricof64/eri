@@ -1,20 +1,34 @@
 package io.github.enricof64.eri
 
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_err_decode
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_err_network
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_err_oidc_cancelled
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_err_oidc_other
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_err_server
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_err_token_rejected
 import io.github.enricof64.eri.shared.net.BrainApiException
-import io.github.enricof64.eri.ui.humanMessage
+import io.github.enricof64.eri.ui.humanMessageRes
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.assertNull
 
+// The mapping is asserted on resource ids, not on translated text: the words live in the
+// en/it resource files and change without touching this test.
 class OnboardingMessagesTest {
-    @Test fun oidcCodesAreReadable() {
-        assertEquals("Accesso annullato.", BrainApiException(0, "oidc.cancelled", "").humanMessage())
-        assertTrue(BrainApiException(0, "oidc.other", "boom").humanMessage().endsWith("boom"))
+    @Test fun oidcCodesAreMapped() {
+        assertEquals(Res.string.onboarding_err_oidc_cancelled to emptyList(), BrainApiException(0, "oidc.cancelled", "").humanMessageRes())
+        assertEquals(Res.string.onboarding_err_oidc_other to listOf("boom"), BrainApiException(0, "oidc.other", "boom").humanMessageRes())
     }
 
-    @Test fun networkAndAuthErrorsAreTold() {
-        assertTrue(BrainApiException(0, "network", "timeout").humanMessage().startsWith("Server non raggiungibile"))
-        assertTrue(BrainApiException(401, "auth", "no").humanMessage().startsWith("Il server ha rifiutato il token"))
-        assertTrue(BrainApiException(503, "x", "down").humanMessage().contains("(503)"))
+    @Test fun networkAndAuthErrorsAreMapped() {
+        assertEquals(Res.string.onboarding_err_network to listOf("timeout"), BrainApiException(0, "network", "timeout").humanMessageRes())
+        assertEquals(Res.string.onboarding_err_token_rejected to emptyList(), BrainApiException(401, "auth", "no").humanMessageRes())
+        assertEquals(Res.string.onboarding_err_server to listOf(503, "down"), BrainApiException(503, "x", "down").humanMessageRes())
+        assertEquals(Res.string.onboarding_err_decode to emptyList(), BrainApiException(200, "decode", "").humanMessageRes())
+    }
+
+    @Test fun anUnknownErrorKeepsTheServersOwnWords() {
+        assertNull(BrainApiException(418, "teapot", "short and stout").humanMessageRes())
     }
 }

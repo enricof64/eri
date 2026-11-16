@@ -19,6 +19,7 @@ kotlin {
             implementation(project(":core:chatui"))
             implementation(project(":core:designsystem"))
             implementation(project(":core:network"))
+            implementation(project(":core:onboarding"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(compose.runtime)
             implementation(compose.foundation)

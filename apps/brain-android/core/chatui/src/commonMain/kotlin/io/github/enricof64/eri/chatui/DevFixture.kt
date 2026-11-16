@@ -123,6 +123,12 @@ It trims the input and falls back to a default when it is empty.
 | Sequence | lazy | lowest |
 | Flow | async | medium |
 
+| Level | Effort | Notes |
+|-------|--------|-------|
+| low | 1 | Quick answers, no planning needed |
+| medium | 2 | Reasons a little before it answers, `fits` most chats |
+| high | 3 | Works through a long problem step by step and double-checks the result before replying |
+
 > A short quote to check the block style, with **bold**, *italic* and `inline code`.
 
 That is all: ask me if you want the same in Swift.

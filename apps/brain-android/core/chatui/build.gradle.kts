@@ -33,6 +33,7 @@ kotlin {
 
 compose.resources {
     packageOfResClass = "io.github.enricof64.eri.chatui.resources"
+    publicResClass = true
     generateResClass = always
 }
 

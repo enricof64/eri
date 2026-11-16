@@ -28,6 +28,9 @@
     <string name="chat_copy_code">Copy</string>
     <string name="chat_copied">Copied</string>
     <string name="chat_code">Code</string>
+    <string name="chat_app_name">ERI Chat</string>
+    <string name="chat_onboarding_subtitle">Your conversations with the assistant, by project.
+Connect a profile to start.</string>
     <string name="chat_no_profile_title">Not signed in</string>
     <string name="chat_no_profile_body">Add your server and access token to start chatting.</string>
 </resources>

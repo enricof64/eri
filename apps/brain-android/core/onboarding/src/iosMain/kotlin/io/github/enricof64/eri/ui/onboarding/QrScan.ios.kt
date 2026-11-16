@@ -2,6 +2,9 @@
 
 package io.github.enricof64.eri.ui.onboarding
 
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_cancel
+import io.github.enricof64.eri.ui.resolveString
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -95,7 +98,7 @@ private class QrScannerViewController(private val deliver: (QrScanResult) -> Uni
             view.layer.addSublayer(it)
         }
         val cancel = UIButton.buttonWithType(UIButtonTypeSystem)
-        cancel.setTitle("Annulla", forState = UIControlStateNormal)
+        cancel.setTitle(resolveString(Res.string.onboarding_cancel), forState = UIControlStateNormal)
         cancel.setTitleColor(UIColor.whiteColor, forState = UIControlStateNormal)
         cancel.addAction(UIAction.actionWithHandler { finish(QrScanResult.Cancelled) }, forControlEvents = UIControlEventTouchUpInside)
         view.addSubview(cancel)

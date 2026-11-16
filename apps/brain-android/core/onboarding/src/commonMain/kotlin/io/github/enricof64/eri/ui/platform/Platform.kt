@@ -2,6 +2,7 @@ package io.github.enricof64.eri.ui.platform
 
 import androidx.compose.runtime.Composable
 import kotlin.time.Clock
+import org.jetbrains.compose.resources.StringResource
 
 // What the shared screens need from the platform, and nothing else. Android: androidMain; iOS: iosMain.
 
@@ -17,6 +18,6 @@ expect fun rememberClipboardReader(): suspend () -> String?
 expect fun relativeTimeText(thenMillis: Long, nowMillis: Long): String
 
 /** The one-line note under the sign-in form: where the token is kept on THIS platform. */
-expect val tokenStorageNote: String
+expect val tokenStorageNoteRes: StringResource
 
 fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()

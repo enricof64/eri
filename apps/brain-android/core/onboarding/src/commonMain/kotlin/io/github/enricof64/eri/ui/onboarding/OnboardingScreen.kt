@@ -55,11 +55,26 @@ import androidx.compose.ui.Modifier
 import io.github.enricof64.eri.core.onboarding.generated.resources.Res
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_or_token
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_sign_in_with
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_back
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_connect
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_legacy_qr
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_new_profile
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_new_profile_hint
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_paste
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_profile_name
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_profile_name_example
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_save_anyway
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_scan_qr
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_server
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_server_hint
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_show_hide
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_token
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_verifying
 import io.github.enricof64.eri.ui.oidc.OidcRedirects
 import io.github.enricof64.eri.ui.oidc.rememberOidcPlatform
 import io.github.enricof64.eri.ui.platform.nowMillis
 import io.github.enricof64.eri.ui.platform.rememberClipboardReader
-import io.github.enricof64.eri.ui.platform.tokenStorageNote
+import io.github.enricof64.eri.ui.platform.tokenStorageNoteRes
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberCoroutineScope
@@ -115,7 +130,7 @@ fun OnboardingScreen(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(ui.done) { if (ui.done) { vm.consumeDone(); onDone() } }
-    var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    var legacyNotice by rememberSaveable { mutableStateOf(false) }
 
     // New QR: one-time code → token (the token never was in the QR). Old QR: token inside, still accepted.
     fun accept(i: ProfileInvite) {
@@ -123,11 +138,11 @@ fun OnboardingScreen(
         server = i.server
         val code = i.pairingCode
         if (code != null) {
-            notice = null; token = ""
+            legacyNotice = false; token = ""
             vm.pair(name, server, code) { token = it }
         } else {
             token = i.token
-            notice = if (i.legacyQr) LEGACY_QR_NOTICE else null
+            legacyNotice = i.legacyQr
             vm.connect(name, server, token)
         }
     }
@@ -150,7 +165,7 @@ fun OnboardingScreen(
     LaunchedEffect(redirect) {
         val r = redirect ?: return@LaunchedEffect
         OidcRedirects.consume(r)
-        notice = null
+        legacyNotice = false
         vm.finishSignIn(r, oidc.pendingStore, oidc.deviceName, ::nowMillis,
             onServer = { server = it }, onToken = { token = it })
     }
@@ -165,7 +180,7 @@ fun OnboardingScreen(
                 if (p.invite.pairingCode != null) { accept(p.invite); return }
                 token = p.invite.token; server = p.invite.server
                 if (name.isBlank()) name = p.invite.name.orEmpty()
-                notice = if (p.invite.legacyQr) LEGACY_QR_NOTICE else null
+                legacyNotice = p.invite.legacyQr
                 return
             }
         }
@@ -175,7 +190,7 @@ fun OnboardingScreen(
     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.padding(Space.sm)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Indietro")
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.onboarding_back))
             }
         }
         Column(
@@ -191,13 +206,13 @@ fun OnboardingScreen(
             EriOrb(size = 112.dp, active = ui.verifying)
             Spacer(Modifier.height(Space.xl))
             Text(
-                if (isFirstProfile) firstProfileTitle else "Nuovo profilo",
+                if (isFirstProfile) firstProfileTitle else stringResource(Res.string.onboarding_new_profile),
                 style = MaterialTheme.typography.displaySmall,
             )
             Spacer(Modifier.height(Space.sm))
             Text(
                 if (isFirstProfile) firstProfileSubtitle
-                else "Un profilo è un token di ERI Brain con il suo scope.",
+                else stringResource(Res.string.onboarding_new_profile_hint),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -211,7 +226,7 @@ fun OnboardingScreen(
             )
             OutlinedTextField(
                 value = name, onValueChange = { name = it },
-                label = { Text("Nome del profilo") }, placeholder = { Text("es. Anna") },
+                label = { Text(stringResource(Res.string.onboarding_profile_name)) }, placeholder = { Text(stringResource(Res.string.onboarding_profile_name_example)) },
                 leadingIcon = { Icon(Icons.Rounded.Person, null) },
                 singleLine = true, shape = MaterialTheme.shapes.medium, colors = fieldColors,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -220,9 +235,9 @@ fun OnboardingScreen(
             Spacer(Modifier.height(Space.md))
             OutlinedTextField(
                 value = server, onValueChange = { server = it },
-                label = { Text("Server") },
+                label = { Text(stringResource(Res.string.onboarding_server)) },
                 leadingIcon = { Icon(Icons.Rounded.Dns, null) },
-                supportingText = { Text("Solo LAN o Tailscale") },
+                supportingText = { Text(stringResource(Res.string.onboarding_server_hint)) },
                 singleLine = true, shape = MaterialTheme.shapes.medium, colors = fieldColors,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
@@ -254,7 +269,7 @@ fun OnboardingScreen(
             Spacer(Modifier.height(Space.xs))
             OutlinedTextField(
                 value = token, onValueChange = { acceptTokenField(it) },
-                label = { Text("Token") }, placeholder = { Text("sbmcp_…") },
+                label = { Text(stringResource(Res.string.onboarding_token)) }, placeholder = { Text(TOKEN_PLACEHOLDER) },
                 leadingIcon = { Icon(Icons.Rounded.Key, null) },
                 trailingIcon = {
                     Row {
@@ -262,11 +277,11 @@ fun OnboardingScreen(
                             IconButton(onClick = {
                                 scope.launch { readClipboard()?.let { acceptTokenField(it) } }
                             }) {
-                                Icon(Icons.Rounded.ContentPaste, "Incolla")
+                                Icon(Icons.Rounded.ContentPaste, stringResource(Res.string.onboarding_paste))
                             }
                         } else {
                             IconButton(onClick = { showToken = !showToken }) {
-                                Icon(if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, "Mostra/nascondi")
+                                Icon(if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, stringResource(Res.string.onboarding_show_hide))
                             }
                         }
                     }
@@ -277,9 +292,9 @@ fun OnboardingScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            notice?.let {
+            if (legacyNotice) {
                 Text(
-                    it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(Res.string.onboarding_legacy_qr), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(top = Space.md),
                 )
             }
@@ -301,7 +316,7 @@ fun OnboardingScreen(
                         }
                         if (ui.canSaveAnyway) {
                             TextButton(onClick = { vm.saveAnyway(name, server, token) }, modifier = Modifier.align(Alignment.End)) {
-                                Text("Salva comunque")
+                                Text(stringResource(Res.string.onboarding_save_anyway))
                             }
                         }
                     }
@@ -318,8 +333,8 @@ fun OnboardingScreen(
                 if (ui.verifying) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     Spacer(Modifier.size(Space.md))
-                    Text("Verifico…")
-                } else Text("Collega", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(Res.string.onboarding_verifying))
+                } else Text(stringResource(Res.string.onboarding_connect), style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.height(Space.md))
             OutlinedButton(
@@ -329,7 +344,7 @@ fun OnboardingScreen(
             ) {
                 Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(20.dp))
                 Spacer(Modifier.size(Space.sm))
-                Text("Scansiona un QR")
+                Text(stringResource(Res.string.onboarding_scan_qr))
             }
             if (extraAction != null) {
                 Spacer(Modifier.height(Space.md))
@@ -338,7 +353,7 @@ fun OnboardingScreen(
             Spacer(Modifier.height(Space.lg))
             Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    tokenStorageNote,
+                    stringResource(tokenStorageNoteRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -348,7 +363,5 @@ fun OnboardingScreen(
     }
 }
 
-/** An old «Collega l'app» QR (raw token inside): it still works during the transition. */
-private const val LEGACY_QR_NOTICE =
-    "QR nel formato vecchio (contiene il token, valido un anno): funziona ancora, ma è deprecato. " +
-        "Rigeneralo dalla dashboard: i QR nuovi valgono 5 minuti e una volta sola."
+/** The token placeholder is a format, not a sentence: it is not translated. */
+private const val TOKEN_PLACEHOLDER = "sbmcp_…"

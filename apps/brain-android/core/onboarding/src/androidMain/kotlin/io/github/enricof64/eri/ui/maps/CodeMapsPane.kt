@@ -154,7 +154,7 @@ fun CodeMapsPane(
                     item("model-note") {
                         Muted(when {
                             !v.choices.cloudAvailable && v.choices.cloudReason == "policy" -> stringResource(Res.string.maps_cloud_policy)
-                            p.model == "cloud" -> stringResource(Res.string.maps_next_cloud, v.choices.cloudLabel.ifBlank { "Claude Haiku" })
+                            p.model == "cloud" -> stringResource(Res.string.maps_next_cloud, v.choices.cloudLabel.ifBlank { "Claude Haiku" }) // i18n-ok: product name
                             v.hasMap -> stringResource(Res.string.maps_next_refresh)
                             else -> stringResource(Res.string.maps_next_local)
                         })
@@ -268,7 +268,7 @@ fun CodeMapsPane(
                             v.choices.cloudAvailable) { dpick = p.copy(model = "cloud") }
                     }
                     item("d-model-note") {
-                        Muted(if (p.model == "cloud") stringResource(Res.string.maps_diagram_next_cloud, v.choices.cloudLabel.ifBlank { "Claude Haiku" })
+                        Muted(if (p.model == "cloud") stringResource(Res.string.maps_diagram_next_cloud, v.choices.cloudLabel.ifBlank { "Claude Haiku" }) // i18n-ok: product name
                             else stringResource(Res.string.maps_diagram_next_local))
                     }
                     item("d-lang") {

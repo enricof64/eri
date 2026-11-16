@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.ui.onboarding
 
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_qr_prompt
+import io.github.enricof64.eri.ui.resolveString
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -27,7 +30,7 @@ actual fun rememberQrScanner(onResult: (QrScanResult) -> Unit): () -> Unit {
     val options = remember {
         ScanOptions()
             .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("Inquadra il QR di «Collega l'app» (dashboard → Impostazioni)")
+            .setPrompt(resolveString(Res.string.onboarding_qr_prompt))
             .setBeepEnabled(false)
             .setOrientationLocked(false)
     }

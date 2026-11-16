@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -222,11 +224,26 @@ private fun MdTable(t: MdBlock.Table, codeBg: Color, link: Color, cite: Citation
         Modifier.clip(MaterialTheme.shapes.small).border(1.dp, outline, MaterialTheme.shapes.small)
             .horizontalScroll(rememberScrollState()),
     ) {
-        // Same width for every cell of a column, from its longest text: columns line up.
-        val widths = remember(t) {
+        // Same width for every cell of a column, from its MEASURED widest cell on one line (not a
+        // chars-times-constant guess: the real font is wider than the guess, which broke words in
+        // the middle). A column wider than the cap wraps between words.
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val headStyle = MaterialTheme.typography.labelLarge
+        val bodyStyle = MaterialTheme.typography.bodyMedium
+        val pad = Space.md * 2 + 1.dp
+        val widths = remember(t, density, headStyle, bodyStyle) {
+            val rows = listOf(t.header) + t.rows
             t.header.indices.map { col ->
-                val chars = (listOf(t.header) + t.rows).maxOf { it.getOrNull(col)?.length ?: 0 }
-                (chars * 8 + 24).coerceIn(72, 260).dp
+                val px = rows.mapIndexed { r, cells ->
+                    val text = cells.getOrNull(col).orEmpty()
+                    measurer.measure(
+                        chatInlineMarkdown(text, codeBg, link, cite),
+                        style = if (r == 0) headStyle else bodyStyle,
+                        softWrap = false, maxLines = 1,
+                    ).size.width
+                }.maxOrNull() ?: 0
+                (with(density) { px.toDp() } + pad).coerceIn(72.dp, 280.dp)
             }
         }
         Column(Modifier.width(IntrinsicSize.Max)) {

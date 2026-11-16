@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.ui.platform
 
+import org.jetbrains.compose.resources.StringResource
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_token_storage_android
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.compose.runtime.Composable
@@ -26,4 +29,4 @@ actual fun rememberClipboardReader(): suspend () -> String? {
 actual fun relativeTimeText(thenMillis: Long, nowMillis: Long): String =
     DateUtils.getRelativeTimeSpanString(thenMillis, nowMillis, DateUtils.MINUTE_IN_MILLIS).toString()
 
-actual val tokenStorageNote: String = "Il token resta sul telefono, cifrato con l'Android Keystore."
+actual val tokenStorageNoteRes: StringResource = Res.string.onboarding_token_storage_android

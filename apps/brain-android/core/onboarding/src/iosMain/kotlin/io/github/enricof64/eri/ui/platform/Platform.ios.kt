@@ -2,6 +2,9 @@
 
 package io.github.enricof64.eri.ui.platform
 
+import org.jetbrains.compose.resources.StringResource
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res
+import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_token_storage_ios
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import platform.Foundation.NSDate
@@ -56,4 +59,4 @@ actual fun relativeTimeText(thenMillis: Long, nowMillis: Long): String {
     )
 }
 
-actual val tokenStorageNote: String = "Il token resta sul telefono, nel Portachiavi di iOS."
+actual val tokenStorageNoteRes: StringResource = Res.string.onboarding_token_storage_ios

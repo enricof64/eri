@@ -11,12 +11,32 @@ import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.chatui.ChatVoiceHook
 import io.github.enricof64.eri.chatui.FixtureChatBackend
-import io.github.enricof64.eri.chatui.NoProfileScreen
 import io.github.enricof64.eri.chatui.RepositoryChatBackend
 import io.github.enricof64.eri.chatui.rememberChatController
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Modifier
+import io.github.enricof64.eri.chatui.resources.chat_app_name
+import io.github.enricof64.eri.chatui.resources.chat_onboarding_subtitle
+import io.github.enricof64.eri.core.onboarding.generated.resources.account_qr_camera_denied
+import io.github.enricof64.eri.core.onboarding.generated.resources.account_qr_invalid
+import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.shared.profile.ProfileInvite
+import io.github.enricof64.eri.ui.OnboardingViewModel
+import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
+import io.github.enricof64.eri.ui.onboarding.QrScanResult
+import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
+import io.github.enricof64.eri.ui.platform.rememberToaster
+import io.github.enricof64.eri.ui.resolveString
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.Res as ChatRes
+import io.github.enricof64.eri.core.onboarding.generated.resources.Res as OnbRes
 import io.github.enricof64.eri.ui.theme.ThemeMode
 
 /** What the platform side gives the shared screen. */
@@ -54,7 +74,7 @@ fun ChatApp(env: ChatAppEnv) {
             }
         }
         if (backend == null) {
-            NoProfileScreen()
+            Pairing(env.repository)
             return@BrainTheme
         }
         val controller = rememberChatController(backend, env.hello, env.voice)
@@ -66,5 +86,38 @@ fun ChatApp(env: ChatAppEnv) {
             }
         }
         ChatRoot(controller)
+    }
+}
+
+/** No profile yet: the same onboarding as ERI Chat on Android (QR, token, server sign-in). */
+@Composable
+private fun Pairing(repository: BrainRepository) {
+    val vm = remember(repository) { OnboardingViewModel(repository) }
+    var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+    val toast = rememberToaster()
+    val cameraDenied = stringResource(OnbRes.string.account_qr_camera_denied)
+    val scan = rememberQrScanner { r ->
+        when (r) {
+            is QrScanResult.Read -> when (val p = r.parse) {
+                is InviteParse.Ok -> invite = p.invite
+                is InviteParse.Invalid -> toast(resolveString(OnbRes.string.account_qr_invalid, p.reason))
+            }
+            QrScanResult.CameraDenied -> toast(cameraDenied)
+            QrScanResult.Cancelled -> Unit
+        }
+    }
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        OnboardingScreen(
+            vm = vm,
+            isFirstProfile = true,
+            onDone = { invite = null },
+            onBack = null,
+            onScanQr = scan,
+            invite = invite,
+            firstProfileTitle = stringResource(ChatRes.string.chat_app_name),
+            firstProfileSubtitle = stringResource(ChatRes.string.chat_onboarding_subtitle),
+            defaultServerUrl = "",
+            oidcApp = "chat",
+        )
     }
 }

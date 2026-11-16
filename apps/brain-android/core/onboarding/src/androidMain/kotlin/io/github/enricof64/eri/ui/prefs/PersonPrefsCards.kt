@@ -171,7 +171,7 @@ fun NotifyPrefsCard(profiles: ProfileStore, http: HttpClient, modifier: Modifier
                 TimeRow(stringResource(Res.string.pp_notify_briefing_time), v.briefingTime, enabled = v.briefingEnabled) { t ->
                     scope.launch { doc.change(PrefsPatch.field("briefing_time", t)) }
                 }
-                val apps = listOf("brain" to "ERI Brain", "chat" to "ERI Chat", "notes" to "ERI Note", "tasks" to "ERI Task")
+                val apps = listOf("brain" to "ERI Brain", "chat" to "ERI Chat", "notes" to "ERI Note", "tasks" to "ERI Task") // i18n-ok: product names
                     .mapNotNull { (k, n) -> v.pushApps[k]?.takeIf { it > 0 }?.let { "$n $it" } }
                 Muted(if (apps.isEmpty()) stringResource(Res.string.pp_notify_no_devices)
                     else stringResource(Res.string.pp_notify_devices, apps.joinToString(" · ")))

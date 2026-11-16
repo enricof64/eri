@@ -8,41 +8,70 @@ import io.github.enricof64.eri.shared.auth.OidcFlow
 import io.github.enricof64.eri.shared.auth.OidcPendingStore
 import io.github.enricof64.eri.shared.model.Me
 import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.shared.net.ServerUrlPolicy
+import io.github.enricof64.eri.shared.net.normalizeServerUrl
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import io.github.enricof64.eri.core.onboarding.generated.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 // State and logic for adding a profile, shared by every app. Depends only on
 // BrainRepository: each app passes its own.
 
-/** Messaggio leggibile per un errore del gateway, senza gergo HTTP quando possibile. */
-fun BrainApiException.humanMessage(): String = when {
-    code == "no_profile" -> "Nessun profilo configurato."
+/**
+ * The resource (and its arguments) that tells a gateway error without HTTP jargon, or null when
+ * the server's own message is the best text. Pure: no resource is read here (tests assert on it).
+ */
+internal fun BrainApiException.humanMessageRes(): Pair<StringResource, List<Any>>? = when {
+    code == "no_profile" -> Res.string.onboarding_err_no_profile to emptyList()
     // «Accedi con <provider>» (SPEC §94): before isAuth/isNetwork, their status says little.
-    code == "auth.identity_unknown" -> "Questo account non è collegato a nessun utente ERI. Chiedi all'amministratore del server di collegarlo."
-    code == "auth.group_denied" -> "Questo account non è autorizzato a usare ERI su questo server."
-    code == "auth.idp_token_invalid" -> "Accesso non valido o scaduto: riprova."
-    code == "auth.provider_unknown" -> "Il server non offre più questo accesso: aggiorna e riprova."
-    code == "auth.rate_limited" -> "Troppi tentativi: aspetta un minuto e riprova."
-    code == "auth.unavailable" -> "Il server non riesce a verificare l'accesso adesso: riprova fra poco."
-    code == "oidc.cancelled" -> "Accesso annullato."
-    code == "oidc.expired" -> "Accesso scaduto: riprova."
-    code == "oidc.state" -> "Risposta di accesso non riconosciuta: riprova dall'app."
-    code == "oidc.insecure" -> "Il provider di accesso non usa https: accesso rifiutato."
-    code == "oidc.no_browser" -> "Nessun browser per aprire la pagina di accesso."
-    code.startsWith("oidc.") -> "Accesso non riuscito: $message"
-    isAuth -> "Il server ha rifiutato il token. Controlla che sia valido e non revocato."
-    isNetwork -> "Server non raggiungibile. Sei in LAN o su Tailscale? ($message)"
-    code == "pairing.invalid" -> "Codice di collegamento scaduto o già usato: genera un QR nuovo dalla dashboard (vale 5 minuti, una volta sola)."
-    code == "pairing.rate_limited" -> "Troppi tentativi: aspetta un minuto e riprova."
-    status == 404 -> "Il server non conosce questo indirizzo (404): forse non è ancora aggiornato."
-    status >= 500 -> "Il server ha avuto un problema ($status). $message"
-    code == "decode" -> "Risposta del server in un formato inatteso."
-    else -> message
+    code == "auth.identity_unknown" -> Res.string.onboarding_err_identity_unknown to emptyList()
+    code == "auth.group_denied" -> Res.string.onboarding_err_group_denied to emptyList()
+    code == "auth.idp_token_invalid" -> Res.string.onboarding_err_idp_invalid to emptyList()
+    code == "auth.provider_unknown" -> Res.string.onboarding_err_provider_unknown to emptyList()
+    code == "auth.rate_limited" -> Res.string.onboarding_err_rate_limited to emptyList()
+    code == "auth.unavailable" -> Res.string.onboarding_err_auth_unavailable to emptyList()
+    code == "oidc.cancelled" -> Res.string.onboarding_err_oidc_cancelled to emptyList()
+    code == "oidc.expired" -> Res.string.onboarding_err_oidc_expired to emptyList()
+    code == "oidc.state" -> Res.string.onboarding_err_oidc_state to emptyList()
+    code == "oidc.insecure" -> Res.string.onboarding_err_oidc_insecure to emptyList()
+    code == "oidc.no_browser" -> Res.string.onboarding_err_oidc_no_browser to emptyList()
+    code.startsWith("oidc.") -> Res.string.onboarding_err_oidc_other to listOf(message)
+    isAuth -> Res.string.onboarding_err_token_rejected to emptyList()
+    isNetwork -> Res.string.onboarding_err_network to listOf(message)
+    code == "pairing.invalid" -> Res.string.onboarding_err_pairing_invalid to emptyList()
+    code == "pairing.rate_limited" -> Res.string.onboarding_err_rate_limited to emptyList()
+    status == 404 -> Res.string.onboarding_err_not_found to emptyList()
+    status >= 500 -> Res.string.onboarding_err_server to listOf(status, message)
+    code == "decode" -> Res.string.onboarding_err_decode to emptyList()
+    else -> null
 }
+
+/** Reads a string resource outside a composable (error messages, native dialogs), in the device language. */
+fun resolveString(res: StringResource, vararg args: Any): String = runBlocking { getString(res, *args) }
+
+/** Messaggio leggibile per un errore del gateway, senza gergo HTTP quando possibile. */
+fun BrainApiException.humanMessage(): String =
+    humanMessageRes()?.let { (r, a) -> resolveString(r, *a.toTypedArray()) } ?: message
+
+/**
+ * Why [server] was refused, in the device language. The policy's own message is Italian text in
+ * :core:network (not ours to change), so the reason is re-derived here: plain http outside a LAN or
+ * Tailscale, or just not an address.
+ */
+internal fun badUrlRes(server: String): StringResource {
+    val u = runCatching { normalizeServerUrl(server).trim().lowercase() }.getOrDefault("")
+    return if (u.startsWith("http://") && ServerUrlPolicy.problem(u) != null) Res.string.onboarding_err_http_lan
+    else Res.string.onboarding_err_bad_url
+}
+
+private fun badUrl(server: String): String = resolveString(badUrlRes(server))
 
 // ── Onboarding ──────────────────────────────────────────────────────────────
 
@@ -62,7 +91,7 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
     val state: StateFlow<OnboardingUi> = _state.asStateFlow()
 
     fun connect(name: String, server: String, token: String) {
-        if (token.isBlank()) { _state.update { it.copy(error = "Incolla il token del profilo (sbmcp_…).") }; return }
+        if (token.isBlank()) { _state.update { it.copy(error = resolveString(Res.string.onboarding_err_paste_token)) }; return }
         _state.value = OnboardingUi(verifying = true)
         viewModelScope.launch {
             try {
@@ -72,7 +101,7 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
             } catch (e: BrainApiException) {
                 _state.value = OnboardingUi(error = e.humanMessage(), canSaveAnyway = !e.isAuth)
             } catch (e: IllegalArgumentException) {
-                _state.value = OnboardingUi(error = e.message ?: "URL non valido")
+                _state.value = OnboardingUi(error = badUrl(server))
             }
         }
     }
@@ -97,7 +126,7 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
             } catch (e: BrainApiException) {
                 _state.value = OnboardingUi(error = e.humanMessage(), canSaveAnyway = token != null && !e.isAuth)
             } catch (e: IllegalArgumentException) {
-                _state.value = OnboardingUi(error = e.message ?: "URL non valido")
+                _state.value = OnboardingUi(error = badUrl(server))
             }
         }
     }
@@ -144,7 +173,7 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
             } catch (e: BrainApiException) {
                 _state.value = OnboardingUi(error = e.humanMessage())
             } catch (e: IllegalArgumentException) {
-                _state.value = OnboardingUi(error = e.message ?: "URL non valido")
+                _state.value = OnboardingUi(error = badUrl(server))
             }
         }
     }
@@ -184,7 +213,7 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
             } catch (e: BrainApiException) {
                 _state.value = OnboardingUi(error = e.humanMessage(), canSaveAnyway = token != null && !e.isAuth)
             } catch (e: IllegalArgumentException) {
-                _state.value = OnboardingUi(error = e.message ?: "URL non valido")
+                _state.value = OnboardingUi(error = badUrl(""))
             }
         }
     }
@@ -195,7 +224,7 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
                 repository.addProfile(name, server, token, null)
                 _state.value = OnboardingUi(done = true)
             } catch (e: IllegalArgumentException) {
-                _state.value = OnboardingUi(error = e.message ?: "URL non valido")
+                _state.value = OnboardingUi(error = badUrl(server))
             }
         }
     }
