@@ -21,7 +21,8 @@ db/
 │   ├── 0003…0005                     grant, insight, proprietari degli agenti
 │   └── 0006_spaces.sql               spazi (design spaces-and-work §2.3)
 ├── rollback/
-│   └── 0006_spaces.sql               annulla la 0006, solo a mano
+│   ├── NNNN_nome.sql                 il «down» della migrazione NNNN, solo a mano
+│   └── IRREVERSIBLE                  le migrazioni vecchie dichiarate irreversibili
 └── README.md
 ```
 
@@ -56,6 +57,8 @@ ambiguo e il runner si rifiuta di partire.
    ```
 3. Scrivi SQL puro. **Niente `BEGIN` / `COMMIT`**: il runner avvolge già ogni
    file in una singola transazione.
+   **Ogni migrazione nuova ha il suo down oppure dichiara di non averlo**
+   (vedi «Reversibili o irreversibili» sotto): senza uno dei due la CI è rossa.
 4. Prova a vuoto:
    ```sh
    python3 migrate.py --dry-run
@@ -183,11 +186,53 @@ rigirare" una migrazione. Il modo giusto è sotto.
 
 ---
 
-## Rollback: si va sempre in avanti
+## Reversibili o irreversibili (dal 2026-11-16)
 
-Non ci sono i `down`. Sono una comodità che mente: un `down` non riporta
-indietro i dati che il `up` ha buttato, e in produzione non lo si lancia mai
-davvero. Qui si corregge **in avanti**, con una migrazione nuova.
+Ogni migrazione ha **uno** di questi due:
+
+* `rollback/NNNN_nome.sql`: il suo down. Annulla esattamente ciò che l'up ha
+  aggiunto e, **per ultima istruzione**, fa
+  `DELETE FROM schema_migrations WHERE version = 'NNNN_nome';` (altrimenti al
+  riavvio l'up risulterebbe già applicato e verrebbe saltato). L'intestazione
+  dice che cosa si perde (le righe delle tabelle tolte). Un down non inventa
+  niente di distruttivo: se per tornare indietro bisognerebbe buttare dati che
+  non si possono rigenerare, la migrazione è irreversibile.
+* una riga di commento `-- irreversible: <motivo, almeno 10 caratteri>` dentro
+  la migrazione stessa (la strada indietro è il ripristino del backup).
+
+Le migrazioni uscite prima della convenzione (fino alla 0005) non si toccano
+(cambierebbe il checksum): le irreversibili stanno elencate in
+`rollback/IRREVERSIBLE`, `versione: motivo`. Sono `0001_baseline` e
+`0003_scope_grants`; la tabella aggiornata è in `docs/operate/upgrade.md` §5 e si
+rigenera con `python3 scripts/migrations_gate.py --table`.
+
+Due prove, entrambe in CI:
+
+* **cancello** (`scripts/migrations_gate.py`, nel job Gates di `checks.yml`):
+  fallisce se una migrazione non ha né il down né il marcatore, se ne ha tutti e
+  due, se il down non cancella la propria riga di `schema_migrations` o non ha la
+  migrazione corrispondente. Con `--base origin/main` indica quali migrazioni
+  aggiunge il ramo. Test: `tests/test_migrations_gate.py`.
+* **andata e ritorno su un Postgres vero** (`scripts/migrations_roundtrip.py`,
+  workflow `migrations.yml`): applica tutte le migrazioni (e la seconda volta
+  ciascuna, per l'idempotenza), poi i down dal più recente fermandosi alla
+  prima irreversibile, confrontando a ogni passo lo schema (`pg_dump
+  --schema-only`) con quello di prima di quella migrazione, e infine riapplica
+  gli up. Si lancia anche a mano: serve solo Docker.
+
+Per tornare indietro su un'installazione: `scripts/migrate-down.sh` (vedi
+`docs/operate/upgrade.md` §5): pretende un backup fresco, ferma mem0-api e
+applica i down uno per transazione.
+
+*Prima della convenzione* qui c'era scritto «non ci sono i `down`, si corregge in
+avanti». Resta vero per i dati: un down non riporta indietro ciò che l'up ha
+buttato. Ma una migrazione che aggiunge soltanto si può togliere, e saperlo con
+una prova vale più di una frase.
+
+## Correggere in avanti
+
+Quando il down non basta (o la migrazione è irreversibile) si corregge **in
+avanti**, con una migrazione nuova.
 
 Se la `0005` ha aggiunto una colonna sbagliata:
 

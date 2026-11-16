@@ -77,16 +77,46 @@ Three mechanisms apply schema changes, all in the code:
   (`mem0-api/mem0api/insights.py`, a comment in the startup code). If a release adds a file to
   that folder, run `--dry-run` before and after the upgrade.
 
-Migrations are **forward-only** in the repo's design:
-`packages/brain_core/db/README.md` says rollback goes forward, with a new
-migration. The `rollback/` folder has hand-written SQL for 0006-0011 only; it
-is not run by `migrate.py`. There is none for 0001-0005. Read each file's
-header before running it: the default of `rollback/0011_trash.sql` deletes
-the trashed tickets and comments, and the header explains the alternative.
+Every migration of `packages/brain_core/db` is **reversible or says it is
+not** (the convention and the CI gate are in that folder's README): it has a
+`rollback/NNNN_name.sql`, or a `-- irreversible: <reason>` line, and a CI job
+applies all of them up, undoes the reversible ones newest-first comparing the
+schema at every step, and applies them again. `migrate.py` never runs a down;
+you do, with `scripts/migrate-down.sh` (§5). Read each file's header before
+running it: the default of `rollback/0011_trash.sql` deletes the trashed tickets
+and comments, and the header explains the alternative. Not covered: the SQLite
+stores of brain-assist (history, agents, skills) have their own runner and no
+down.
 
 ## 5. Rollback
 
-Rolling back the **images** is simple; the **schema** is not rolled back automatically.
+Rolling back the **images** is simple; the **schema** is not rolled back
+automatically, and a newer mem0-api **re-applies** migrations 0006 and later when
+it starts. So the order matters: stop mem0-api, undo the schema, set the old
+`SB_TAG`, then `up`.
+
+Before any upgrade: take the backup of §2 and keep it until the new version has
+run for a while. The table of migrations that cannot be undone (their way back is
+the backup, not a script):
+
+| Migration | Undo | Why not |
+|---|---|---|
+| `0001_baseline` | none | the schema everything else stands on; undoing it drops the whole database |
+| `0003_scope_grants` | none | grants given or taken away after it live only in `brain_scope_grants`; dropping the table silently changes who can read whose memories |
+
+Every other migration (0004-0014) has a `rollback/` file, proven by CI to restore
+the exact previous schema. `python3 scripts/migrations_gate.py --table` prints the
+current table; a new irreversible migration adds its row here.
+
+The command, for the last N migrations (it asks for the backup first):
+
+```bash
+bash scripts/migrate-down.sh -n 2 --dry-run          # the plan, and the exact backup command
+docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" | gzip > "backup-$(date +%Y%m%d-%H%M).sql.gz"
+bash scripts/migrate-down.sh -n 2 --backup-file backup-20261116-1200.sql.gz
+# then: SB_TAG=<the old tag> in .env, and
+docker compose up -d
+```
 
 1. See what ran. If the table exists, this lists the migrations and their dates:
 
@@ -96,8 +126,8 @@ Rolling back the **images** is simple; the **schema** is not rolled back automat
 
 2. Put the previous `SB_TAG` back in `.env`, then `docker compose up -d`.
 3. If the new release applied a migration the old images cannot use, either
-   run the matching `rollback/NNNN_*.sql` with
-   `psql -v ON_ERROR_STOP=1 --single-transaction -f …` (as its header says), or
+   run `scripts/migrate-down.sh` (above), or the matching `rollback/NNNN_*.sql` by
+   hand with `psql -v ON_ERROR_STOP=1 --single-transaction -f …` (as its header says), or
    restore the dump from step 2 ([backup-restore.md §5.2](../deploy/backup-restore.md#52-restore-the-databases)).
    A restore loses everything written after the dump.
 4. If you turned on connector encryption (`CONNECTOR_KEY_FILE`) in the newer
@@ -105,7 +135,8 @@ Rolling back the **images** is simple; the **schema** is not rolled back automat
    [backup-restore.md §6.4](../deploy/backup-restore.md#64-rollback). An older
    image would send ciphertext as a password.
 
-The repo does not test whether an older image runs on a newer schema. Treat
+The repo tests that each down restores the schema, not that an older image runs
+on a newer one. Treat
 that as unverified: keep the dump until the new version has run for a while.
 
 ## 6. Pin the services you bring

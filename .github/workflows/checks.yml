@@ -222,6 +222,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/pin-check.py --list
 
+      # ── Migrazioni reversibili o dichiarate irreversibili ─────────────────
+      # Ogni migrazione di packages/brain_core/db ha il suo rollback/NNNN_*.sql
+      # (che cancella anche la propria riga di schema_migrations) oppure una
+      # riga `-- irreversible: <motivo>`. Una migrazione nuova senza nessuna
+      # delle due fa fallire il cancello. Libreria standard, secondi. La prova
+      # su un Postgres vero (su, giù, su) è migrations.yml.
+      - name: migrations-gate
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then python3 scripts/migrations_gate.py --base "origin/$BASE_REF"
+          else python3 scripts/migrations_gate.py; fi
+
       # ── Numeri di sezione della SPEC ──────────────────────────────────────
       # docs/brain-assist/SPEC.md is referenced as «§NN» from code and docs: a
       # number used twice (two «## 10.» once happened) makes those references

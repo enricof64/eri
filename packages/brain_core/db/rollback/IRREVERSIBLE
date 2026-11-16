@@ -1,0 +1,8 @@
+# Migrations released BEFORE the up/down convention that are declared irreversible.
+# Format: <version>: <reason>. Only legacy versions (<= 0005) may be listed here:
+# a NEW migration puts `-- irreversible: <reason>` in its own file instead
+# (editing a released migration would change its checksum).
+# Checked by scripts/migrations_gate.py; the table in docs/operate/upgrade.md §5
+# is generated from this and from the markers (scripts/migrations_gate.py --table).
+0001_baseline: it is the schema everything else stands on; undoing it drops the whole database. The only way back is a restore from backup.
+0003_scope_grants: grants given or taken away after the migration live only in brain_scope_grants; dropping the table silently changes who can read whose memories. Restore from backup instead.

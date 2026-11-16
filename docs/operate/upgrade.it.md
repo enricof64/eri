@@ -77,17 +77,45 @@ Le modifiche allo schema avvengono in tre modi, tutti nel codice:
   (`mem0-api/mem0api/insights.py`, un commento nel codice di avvio). Se una release aggiunge
   un file a quella cartella, lancia `--dry-run` prima e dopo l'aggiornamento.
 
-Nel disegno del repo le migrazioni vanno **solo in avanti**:
-`packages/brain_core/db/README.md` dice che il rollback si fa con una nuova
-migrazione. La cartella `rollback/` contiene SQL scritto a mano solo per 0006-0011;
-non lo esegue `migrate.py`. Per 0001-0005 non c'è nulla. Leggi l'intestazione di
-ogni file prima di eseguirlo: il default di `rollback/0011_trash.sql` cancella i
-ticket e i commenti nel cestino, e l'intestazione spiega l'alternativa.
+Ogni migrazione di `packages/brain_core/db` è **reversibile o dichiara di non
+esserlo** (convenzione e cancello CI nel README di quella cartella): ha un
+`rollback/NNNN_nome.sql` oppure una riga `-- irreversible: <motivo>`, e un job CI
+le applica tutte, annulla le reversibili dalla più recente confrontando lo schema a
+ogni passo e le riapplica. `migrate.py` non esegue mai un down; lo esegui tu, con
+`scripts/migrate-down.sh` (§5). Leggi l'intestazione di ogni file prima di
+eseguirlo: il default di `rollback/0011_trash.sql` cancella i ticket e i commenti
+nel cestino. Non coperti: gli store SQLite di brain-assist (storia, agenti, skill)
+hanno un runner proprio e nessun down.
 
 ## 5. Rollback
 
 Il rollback delle **immagini** è semplice; lo **schema** non viene annullato
-automaticamente.
+automaticamente, e un mem0-api più nuovo **riapplica** le migrazioni dalla 0006 in
+poi quando parte. L'ordine conta: ferma mem0-api, annulla lo schema, rimetti il
+vecchio `SB_TAG`, poi `up`.
+
+Prima di ogni aggiornamento: il backup del §2, da tenere finché la versione nuova
+non ha girato per un po'. Le migrazioni che non si annullano (si torna indietro
+con il backup, non con uno script):
+
+| Migrazione | Down | Perché no |
+|---|---|---|
+| `0001_baseline` | nessuno | lo schema su cui sta tutto il resto; annullarla butta l'intero database |
+| `0003_scope_grants` | nessuno | i permessi dati o tolti dopo vivono solo in `brain_scope_grants`; buttare la tabella cambia in silenzio chi legge le memorie di chi |
+
+Tutte le altre (0004-0014) hanno un file in `rollback/`, che la CI prova a
+riportare esattamente lo schema precedente. `python3 scripts/migrations_gate.py
+--table` stampa la tabella aggiornata.
+
+Il comando, per le ultime N migrazioni (chiede prima il backup):
+
+```bash
+bash scripts/migrate-down.sh -n 2 --dry-run          # il piano e il comando di backup esatto
+docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" | gzip > "backup-$(date +%Y%m%d-%H%M).sql.gz"
+bash scripts/migrate-down.sh -n 2 --backup-file backup-20261116-1200.sql.gz
+# poi: il vecchio SB_TAG nel .env, e
+docker compose up -d
+```
 
 1. Vedi cosa è stato applicato. Se la tabella esiste, elenca le migrazioni e le date:
 
@@ -97,7 +125,8 @@ automaticamente.
 
 2. Rimetti il `SB_TAG` precedente nel `.env`, poi `docker compose up -d`.
 3. Se la release nuova ha applicato una migrazione che le vecchie immagini non
-   reggono, esegui il `rollback/NNNN_*.sql` corrispondente con
+   reggono, esegui `scripts/migrate-down.sh` (sopra), oppure il
+   `rollback/NNNN_*.sql` a mano con
    `psql -v ON_ERROR_STOP=1 --single-transaction -f …` (come dice la sua
    intestazione), oppure ripristina il dump del passo 2
    ([backup-restore.md §5.2](../deploy/backup-restore.md#52-restore-the-databases)).
@@ -107,7 +136,7 @@ automaticamente.
    [backup-restore.md §6.4](../deploy/backup-restore.md#64-rollback). Un'immagine
    vecchia manderebbe il testo cifrato come password.
 
-Il repo non verifica se un'immagine vecchia regge uno schema nuovo. Considerala
+Il repo prova che ogni down ripristina lo schema, non che un'immagine vecchia regga uno schema nuovo. Considerala
 una cosa non verificata: tieni il dump finché la versione nuova non ha girato per un
 po'.
 

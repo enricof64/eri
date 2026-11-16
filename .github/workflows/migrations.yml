@@ -1,0 +1,47 @@
+# Migrazioni su un Postgres vero: tutte su (due volte, per l'idempotenza), poi
+# ogni rollback dal più recente, con lo schema confrontato a ogni passo, poi su
+# di nuovo. Il cancello veloce (ogni migrazione ha un down o dichiara perché
+# no) è nel job Gates di checks.yml; questo è il collaudo lento.
+#
+# Il Docker dei runner è remoto (dind): nessun bind mount, lo SQL entra con
+# `docker exec -i psql` da stdin. Il contenitore è usa e getta (memoria
+# limitata, nessuna porta, rimosso a fine prova); l'immagine è quella del
+# compose, con lo stesso digest. Non tocca nessun database vero.
+#
+# Quando: PR che toccano le migrazioni o questo collaudo, e a mano. Non è nel
+# cancello «Checks result» di pr.yml (come install-smoke.yml).
+name: Migrations roundtrip
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - packages/brain_core/db/**
+      - scripts/migrations_gate.py
+      - scripts/migrations_roundtrip.py
+      - scripts/migrate-down.sh
+      - docker-compose.yml
+      - .github/workflows/migrations.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrations-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  roundtrip:
+    name: up, down, up (scratch Postgres)
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - name: Cancello
+        run: python3 scripts/migrations_gate.py
+      - name: Su, giù, su
+        run: python3 scripts/migrations_roundtrip.py
