@@ -160,4 +160,25 @@ class NotesViewModelsTest {
         assertTrue(n.dirty)
         assertEquals(1, changes)
     }
+
+    @Test fun typingIntoTheSearchBoxIsNeverOverwrittenByAStaleQuery() = runTest(dispatcher) {
+        synced("b", "Groceries\nbread, milk")
+        val list = NotesListViewModel(store, { changes++ }, { 7L }) { "new-${++ids}" }
+        advanceUntilIdle()
+        for (typed in listOf("g", "gr", "gro")) {
+            list.search(typed)
+            advanceTimeBy(100)
+            assertEquals(typed, list.state.value.query.text, "right after the key")
+        }
+        advanceUntilIdle()
+        assertEquals("gro", list.state.value.query.text)
+        // a store change (a sync, an autosave) re-runs the debounced query, which is now older than the field
+        list.search("groc")
+        synced("c", "Gro-something")
+        advanceTimeBy(50)
+        assertEquals("groc", list.state.value.query.text, "a store change must not put the old text back")
+        advanceUntilIdle()
+        assertEquals("groc", list.state.value.query.text)
+        assertEquals(listOf("b"), list.state.value.notes.map { it.localId })
+    }
 }

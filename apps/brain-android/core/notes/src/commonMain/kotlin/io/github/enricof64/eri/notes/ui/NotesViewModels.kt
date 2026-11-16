@@ -52,8 +52,12 @@ class NotesListViewModel(
                 val notes = store.list(q)
                 val folders = store.folders()
                 val all = if (q == NoteQuery()) notes else store.list(NoteQuery())
-                _state.value = ListState(notes, folders, q, loaded = true, totalCount = all.size,
-                    favoriteCount = all.count { it.favorite }, unfiledCount = all.count { it.category.isEmpty() })
+                // `q` is the debounced query, up to 150 ms behind the keys: the text the person typed since is NOT overwritten
+                // (writing it back reset the field to a stale value and a fast typist lost or reordered characters).
+                _state.update { cur ->
+                    ListState(notes, folders, q.copy(text = cur.query.text), loaded = true, totalCount = all.size,
+                        favoriteCount = all.count { it.favorite }, unfiledCount = all.count { it.category.isEmpty() })
+                }
             }
         }
     }
