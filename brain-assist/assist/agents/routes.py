@@ -14,11 +14,12 @@ from pydantic import BaseModel, Field
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
-from . import backup
+from . import autonomy, backup
 from . import service as svc
 from . import studio
 
 router = APIRouter(prefix="/v1/agents")
+AGENCY_KEYS = ("autonomy", "alias", "callable", "can_consult", "budget")
 
 
 class AgentIn(BaseModel):
@@ -40,6 +41,12 @@ class AgentIn(BaseModel):
     starters: Optional[List[str]] = None
     visibility: Optional[str] = Field(None, max_length=16)
     archived: Optional[bool] = None
+    # SPEC §264: autonomy level (off|read|propose|act), @alias, callable / can_consult opt-ins, monthly budget
+    autonomy: Optional[str] = Field(None, max_length=16)
+    alias: Optional[str] = Field(None, max_length=40)
+    callable: Optional[bool] = None
+    can_consult: Optional[bool] = None
+    budget: Optional[Dict[str, Any]] = None
     # the caller (default) or a shared account it belongs to (create only)
     owner: Optional[str] = Field(None, max_length=64)
 
@@ -68,7 +75,11 @@ async def list_agents(archived: Optional[bool] = False,
 async def tools(p: Principal = Depends(require_principal)):
     """What the agent editor offers: the caller's tools (checklist) and the
     models an agent may pin."""
-    return {"tools": svc.catalogue(p, for_picker=True), "models": svc.models(p)}
+    acc = await history.access(p)
+    return {"tools": svc.catalogue(p, for_picker=True), "models": svc.models(p),
+            # SPEC §264: the levels the selector may offer this caller (`act` only when the server allows them)
+            "autonomy": {"levels": [lv for lv in autonomy.LEVELS if lv != "act" or (
+                autonomy.act_enabled() and bool(getattr(acc, "admin", False)))]}}
 
 
 # ── Agent Studio (SPEC §17.7): templates, presets, import, writer ──────────
@@ -216,11 +227,15 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     data.pop("owner", None)
     summary = data.pop("summary", None)
     keywords = data.pop("keywords", None)
+    agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
     fields = svc.validate(data, p)
     if summary:
         fields["meta"] = svc.with_summary(fields.get("meta"), summary)
     if keywords:
         fields["meta"] = svc.with_keywords(fields.get("meta"), keywords)
+    if agency:
+        fields["meta"] = autonomy.with_agency(fields.get("meta"), agency, acc=acc, store=svc.store(), owner=owner,
+                                              space_id=acc.space_id)
     a = svc.store().create(owner, fields, **svc.space_fields(p))
     studio.record_version(a, p.user_id, "create")
     return svc.public(a, acc)
@@ -345,6 +360,78 @@ async def run_backup(p: Principal = Depends(require_principal)):
     return {**_backup_view(svc.store().backup_prefs(p.user_id), True), "agents": out["agents"]}
 
 
+# ── proposals of unattended runs (SPEC §264) ───────────────────────────────
+
+def _decider(p: Principal) -> bool:
+    """Who may decide a proposal: the strong approvers of the approvals flow (the owner's app token or real web
+    login, SPEC §26) acting as themselves. A schedule's token, a service token and a stray API key never."""
+    from .. import approvals
+    pp = approvals._as_person(p)
+    return approvals.is_approver_token(pp) or approvals.web_approver(pp)
+
+
+@router.get("/proposals")
+async def my_proposals(status: str = Query("pending", pattern="^(pending|approved|rejected|executed|failed|all)$"),
+                       p: Principal = Depends(require_principal)):
+    acc = await history.access(p)
+    rows = svc.store().proposals(status=None if status == "all" else status, limit=300, owners=list(acc.owners))
+    out = []
+    for r in rows:
+        a = svc.store().get(r["agent_id"])
+        if a is not None and svc.can_edit(a, acc):
+            out.append({**autonomy.proposal_public(r), "agent_name": a["name"]})
+    return {"results": out}
+
+
+@router.get("/{aid}/proposals")
+async def agent_proposals(aid: str, status: str = Query("pending", pattern="^(pending|approved|rejected|executed|failed|all)$"),
+                          p: Principal = Depends(require_principal)):
+    acc = await history.access(p)
+    svc.usable(aid, acc)
+    rows = svc.store().proposals(agent_id=aid, status=None if status == "all" else status)
+    return {"results": [autonomy.proposal_public(r) for r in rows]}
+
+
+async def _decide(pid: str, p: Principal, approve: bool) -> Dict[str, Any]:
+    acc = await history.access(p)
+    st = svc.store()
+    r = st.proposal(pid)
+    a = st.get(r["agent_id"]) if r else None
+    if r is None or a is None or not svc.can_edit(a, acc):
+        raise ApiError(404, "agents.proposal_not_found", "proposal not found")
+    from .. import spaces
+    if str(spaces.person(p) or p.user_id) != str(r.get("person") or r["owner"]):
+        # executed with THEIR connectors: only the member the run acted for decides (like an approval card)
+        raise ApiError(403, "agents.proposal_forbidden", "only the person this run acted for can decide it")
+    if not _decider(p):
+        raise ApiError(403, "agents.proposal_forbidden", "only the owner's app or web login can decide a proposal")
+    if not st.claim_proposal(pid, "approved" if approve else "rejected", p.token_name):
+        raise ApiError(409, "agents.proposal_decided", "this proposal was already decided")
+    if approve:
+        import json
+        from ..mcp_client import registry as mcp
+        row = {"id": pid, "owner": r["owner"], "space_id": r.get("space_id"), "requested_by": r.get("person"),
+               "token_name": "agent-proposal", "label": r.get("label") or r["tool"], "arg": r["tool"],
+               "payload": json.dumps({"server_id": r["server_id"], "tool": r["tool"], "args": json.loads(r["args"] or "{}"),
+                                      "acting_user": r.get("person") or r["owner"]})}
+        try:
+            ok, _title, text = await mcp.execute_approved(row)
+        except Exception as e:  # noqa: BLE001 - a failed execution is reported, never lost
+            ok, text = False, type(e).__name__
+        st.finish_proposal(pid, "executed" if ok else "failed", text or "")
+    return autonomy.proposal_public(st.proposal(pid))  # type: ignore[arg-type]
+
+
+@router.post("/proposals/{pid}/approve")
+async def approve_proposal(pid: str, p: Principal = Depends(require_principal)):
+    return await _decide(pid, p, True)
+
+
+@router.post("/proposals/{pid}/reject")
+async def reject_proposal(pid: str, p: Principal = Depends(require_principal)):
+    return await _decide(pid, p, False)
+
+
 @router.get("/{aid}")
 async def get_agent(aid: str, p: Principal = Depends(require_principal)):
     acc = await history.access(p)
@@ -362,11 +449,16 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
     data.pop("owner", None)
     has_summary, summary = "summary" in data, data.pop("summary", None)
     has_kw, keywords = "keywords" in data, data.pop("keywords", None)
+    agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
     fields: Dict[str, Any] = svc.validate(data, p, partial=True)
     if has_summary:
         fields["meta"] = svc.with_summary(before.get("meta"), summary)
     if has_kw:
         fields["meta"] = svc.with_keywords(fields.get("meta", before.get("meta")), keywords)
+    if agency:
+        fields["meta"] = autonomy.with_agency(fields.get("meta", before.get("meta")), agency, acc=acc,
+                                              store=svc.store(), owner=before["owner"],
+                                              space_id=before.get("space_id"), aid=aid)
     studio.ensure_baseline(before)
     svc.store().update(aid, fields)
     a = svc.store().get(aid)

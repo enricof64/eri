@@ -31,7 +31,7 @@ import { escHtml, toast, modal } from '../ui.js';
 import { menuHtml } from './model-menu.js';
 import { modelLocation } from './models.js';
 import { assist as rawAssist, ChatSocket } from './client.js';
-import { agentForm, agentBody, agentGlyph, cssColor, TOOLS_ALL, TOOLS_NONE, TOOLS_CUSTOM } from './agents.js';
+import { agentForm, agentBody, agentGlyph, cssColor, autonomyOptions, TOOLS_ALL, TOOLS_NONE, TOOLS_CUSTOM } from './agents.js';
 import { TurnState, newTurnId } from './stream.js';
 import { renderMarkdown } from './markdown.js';
 import { TRANSPORTS, serverBody, toolReasonKey, sortTools } from './automation.js';
@@ -140,7 +140,9 @@ export async function openBuilder(a, { draft = null } = {}) {
     prevInstr: null, busy: false, unmapped: (a && a.unmapped_tools) || [] };
   if (root) render();
   try { await loadCatalogue(); } catch (e) { fail(e); }
-  if (root && ST.page === 'builder') renderPicker();
+  // SPEC §264: the autonomy selector offers `act` only once the server said so
+  if (root && ST.page === 'builder' && ((ST.catalogue && ST.catalogue.autonomy && ST.catalogue.autonomy.levels) || []).includes('act')) render();
+  else if (root && ST.page === 'builder') renderPicker();
 }
 
 function alive() { return !!(root && root.isConnected); }
@@ -908,6 +910,7 @@ function builderHtml() {
         </select>
         <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.vis_hint'))}</small>
       </fieldset>
+      ` + autonomyBlock(f, editable, a) + `
       <div class="chat-form-actions st-actions">`
         + (a && a.deletable ? `<button type="button" class="btn btn--danger" data-st="delete">${escHtml(t('tab.chat.delete'))}</button>` : '')
         + (a && editable ? `<button type="button" class="btn" data-st="versions">${escHtml(t('tab.chat.studio.b.versions'))}</button>` : '')
@@ -920,6 +923,46 @@ function builderHtml() {
     </form>
     <aside class="st-test" aria-label="${escHtml(t('tab.chat.studio.test.title'))}">` + testHtml() + `</aside>
     </div>`;
+}
+
+/** SPEC §264: the autonomy selector (off | read | propose | act), the @alias and consult opt-ins, the monthly budget. */
+function autonomyBlock(f, editable, a) {
+  const offered = ((ST.catalogue && ST.catalogue.autonomy && ST.catalogue.autonomy.levels) || ['off', 'read', 'propose']);
+  const levels = autonomyOptions(offered.includes('act'), f.autonomy);
+  const opt = lv => `<label class="st-auto-opt${f.autonomy === lv ? ' is-on' : ''}">
+      <input type="radio" name="autonomy" value="${escHtml(lv)}"${f.autonomy === lv ? ' checked' : ''}${lv === 'act' && !offered.includes('act') ? ' disabled' : ''}>
+      <span class="st-auto-name">${escHtml(t(`tab.chat.studio.auto.${lv}`))}</span>
+      <small>${escHtml(t(`tab.chat.studio.auto.${lv}_what`))}</small></label>`;
+  return `<fieldset class="st-card st-auto"${editable ? '' : ' disabled'}><legend>${escHtml(t('tab.chat.studio.auto.title'))}</legend>
+      <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.auto.intro'))}</p>
+      <div class="st-auto-opts" role="radiogroup" aria-label="${escHtml(t('tab.chat.studio.auto.title'))}">` + levels.map(opt).join('') + `</div>
+      <p class="chat-auto-note" data-st-auto-note${f.autonomy === 'off' ? ' hidden' : ''}>${escHtml(t('tab.chat.studio.auto.how'))}</p>
+      <div class="st-row st-row--wrap">
+        <label class="chat-field"><span>${escHtml(t('tab.chat.studio.auto.alias'))}</span>
+          <input name="alias" maxlength="24" placeholder="finance" value="${escHtml(f.alias)}">
+          <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.auto.alias_hint'))}</small></label>
+        <label class="chat-field"><span>${escHtml(t('tab.chat.studio.auto.budget'))}</span>
+          <input name="budget" inputmode="decimal" maxlength="9" value="${escHtml(f.budget)}">
+          <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.auto.budget_hint'))}</small></label>
+      </div>
+      <label class="chat-check"><input type="checkbox" name="callable"${f.callable ? ' checked' : ''}> ${escHtml(t('tab.chat.studio.auto.callable'))}</label>
+      <label class="chat-check"><input type="checkbox" name="canConsult"${f.canConsult ? ' checked' : ''}> ${escHtml(t('tab.chat.studio.auto.can_consult'))}</label>
+      <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.auto.consult_hint'))}</small>
+      ` + (a ? `<div class="st-proposals" data-st-proposals data-id="${escHtml(a.id)}"></div>` : '') + `
+    </fieldset>`;
+}
+
+/** SPEC §264: pending proposals of an agent, with Approve / Reject (the server checks who may decide). */
+async function loadProposals() {
+  const box = root && root.querySelector('[data-st-proposals]');
+  if (!box) return;
+  let rows = [];
+  try { rows = (await assist(`/v1/agents/${enc(box.dataset.id)}/proposals`)).results || []; } catch (_) { return; }
+  if (!rows.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<h4>${escHtml(t('tab.chat.studio.auto.proposals'))}</h4>` + rows.map(r => `<div class="st-prop">
+      <div><strong>${escHtml(r.label)}</strong><code>${escHtml(JSON.stringify(r.params))}</code></div>
+      <div class="st-row"><button type="button" class="btn btn--primary" data-st="prop-approve" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.studio.auto.approve'))}</button>
+        <button type="button" class="btn" data-st="prop-reject" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.studio.auto.reject'))}</button></div></div>`).join('');
 }
 
 /** SPEC §245: the work space an agent belongs to, or the copy-to-space control of a personal one. */
@@ -941,7 +984,7 @@ function agentScopeLine(a) {
   return t('tab.chat.studio.b.owned_by', { who });
 }
 
-function afterBuilderRender() { renderPicker(); }
+function afterBuilderRender() { renderPicker(); loadProposals(); }
 
 /** The tool picker, grouped by source, re-rendered alone (the form keeps its values). */
 function renderPicker() {
@@ -1022,6 +1065,9 @@ function currentBody() {
     model: fd.get('model') ?? b.base.model, toolsMode: b.mode, tools: b.selected,
     starters: fd.get('starters') ?? b.base.starters, knowledge: fd.get('knowledge') ?? b.base.knowledge,
     visibility: fd.get('visibility') ?? b.base.visibility,
+    autonomy: fd.get('autonomy') ?? b.base.autonomy, alias: fd.get('alias') ?? b.base.alias,
+    budget: fd.get('budget') ?? b.base.budget, callable: fd.get('callable') !== null ? true : false,
+    canConsult: fd.get('canConsult') !== null,
   });
 }
 
@@ -1510,6 +1556,16 @@ async function onClick(e) {
       } catch (err) { fail(err); }
       break;
     }
+    case 'prop-approve':
+    case 'prop-reject': {
+      try {
+        if (b.dataset.st === 'prop-approve') await assist(`/v1/agents/proposals/${enc(b.dataset.id)}/approve`, { method: 'POST' });
+        else await assist(`/v1/agents/proposals/${enc(b.dataset.id)}/reject`, { method: 'POST' });
+        toast(t(b.dataset.st === 'prop-approve' ? 'tab.chat.studio.auto.approved' : 'tab.chat.studio.auto.rejected'));
+      } catch (err) { fail(err); }
+      loadProposals();
+      break;
+    }
     case 'group-mode': {
       const g = groupByKey(b.dataset.key);
       if (g) {
@@ -1540,6 +1596,12 @@ async function onChange(e) {
     ST.builder.mode = x.value;
     const box = root.querySelector('.st-picker');
     if (box) box.hidden = x.value !== TOOLS_CUSTOM;
+    return;
+  }
+  if (x.name === 'autonomy') {
+    root.querySelectorAll('.st-auto-opt').forEach(l => l.classList.toggle('is-on', l.contains(x)));
+    const note = root.querySelector('[data-st-auto-note]');
+    if (note) note.hidden = x.value === 'off';
     return;
   }
   const c = x.dataset && x.dataset.stC;

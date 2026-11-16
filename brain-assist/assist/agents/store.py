@@ -117,6 +117,29 @@ CREATE TABLE agent_backup_prefs (
   last_path TEXT
 );
 """),
+    # Autonomy (SPEC §264): writes an unattended agent run wants to do. Never executed by the run: a person
+    # approves or rejects each one (status pending -> approved|rejected -> executed|failed).
+    (7, "agent_proposals", """
+CREATE TABLE agent_proposals (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  space_id TEXT,
+  person TEXT NOT NULL DEFAULT '',     -- the member the run acts for
+  server_id TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  args TEXT NOT NULL DEFAULT '{}',     -- frozen JSON: approving cannot change it
+  label TEXT NOT NULL DEFAULT '',
+  run_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created REAL NOT NULL,
+  decided_at REAL,
+  decided_by TEXT,
+  result TEXT
+);
+CREATE INDEX ix_agent_proposals_agent ON agent_proposals(agent_id, status, created);
+CREATE INDEX ix_agent_proposals_owner ON agent_proposals(owner, status, created);
+"""),
 ]
 
 MAX_VERSIONS = 30
@@ -242,6 +265,51 @@ class AgentStore:
         self._rows("DELETE FROM agent_prefs WHERE agent_id=?", (aid,))
         self._rows("DELETE FROM agent_versions WHERE agent_id=?", (aid,))
         self._rows("DELETE FROM agent_trash WHERE id=?", (aid,))
+        self._rows("DELETE FROM agent_proposals WHERE agent_id=?", (aid,))
+
+    # ── proposals (SPEC §264) ───────────────────────────────────────────────
+
+    def add_proposal(self, f: Dict[str, Any]) -> Dict[str, Any]:
+        pid = uuid.uuid4().hex
+        self._rows("INSERT INTO agent_proposals (id, agent_id, owner, space_id, person, server_id, tool, args, "
+                   "label, run_id, status, created) VALUES (?,?,?,?,?,?,?,?,?,?,'pending',?)",
+                   (pid, f["agent_id"], f["owner"], f.get("space_id"), f.get("person") or "", f["server_id"],
+                    f["tool"], f["args"], f.get("label") or "", f.get("run_id"), f["created"]))
+        return self.proposal(pid)  # type: ignore[return-value]
+
+    def proposal(self, pid: str) -> Optional[Dict[str, Any]]:
+        rows = self._rows("SELECT * FROM agent_proposals WHERE id=?", (pid,))
+        return rows[0] if rows else None
+
+    def proposals(self, agent_id: Optional[str] = None, owner: Optional[str] = None,
+                  status: Optional[str] = None, limit: int = 100,
+                  owners: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
+        cond, args = [], []
+        if owners is not None:
+            if not owners:
+                return []
+            cond.append(f"owner IN ({','.join('?' * len(owners))})")
+            args += list(owners)
+        for col, v in (("agent_id", agent_id), ("owner", owner), ("status", status)):
+            if v is not None:
+                cond.append(f"{col}=?")
+                args.append(v)
+        where = (" WHERE " + " AND ".join(cond)) if cond else ""
+        return self._rows(f"SELECT * FROM agent_proposals{where} ORDER BY created DESC LIMIT ?", (*args, limit))
+
+    def claim_proposal(self, pid: str, to: str, by: str) -> bool:
+        """pending -> `to` ('approved' | 'rejected'), exactly once: the loser of a double click gets False."""
+        c = self._connect()
+        try:
+            with c:
+                n = c.execute("UPDATE agent_proposals SET status=?, decided_at=?, decided_by=? "
+                              "WHERE id=? AND status='pending'", (to, time.time(), by, pid)).rowcount
+            return n == 1
+        finally:
+            c.close()
+
+    def finish_proposal(self, pid: str, status: str, result: str) -> None:
+        self._rows("UPDATE agent_proposals SET status=?, result=? WHERE id=?", (status, result[:2000], pid))
 
     # ── trash (SPEC §186) ───────────────────────────────────────────────────
 

@@ -1,5 +1,6 @@
 // Unit tests of the chat's agent helpers: `node --test mem0-dashboard/tests/`
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {
   toolsMode, agentForm, agentBody, parseKnowledge, parseKeywords, knowledgeText, agentGlyph, pickerAgents,
@@ -74,4 +75,40 @@ test('glyph, colour, picker order, lookup, checklist', () => {
   assert.equal(findAgent(list, ''), null);
   const cat = [{ name: 'web_search', kind: 'server' }];
   assert.deepEqual(checklist(cat, ['web_search', 'mcp_*']).map(t => t.name), ['web_search', 'mcp_*']);
+});
+
+// SPEC §264: autonomy, alias, consult opt-ins and budget in the form and the API body
+import { autonomyBody, autonomyOptions, AUTONOMY_LEVELS } from '../js/chat/agents.js';
+
+test('autonomy defaults to off and round-trips through the form', () => {
+  assert.equal(agentForm(null).autonomy, 'off');
+  const f = agentForm({ autonomy: 'propose', alias: 'fin', callable: true, can_consult: true, budget: { monthly: 5 } });
+  assert.deepEqual([f.autonomy, f.alias, f.callable, f.canConsult, f.budget], ['propose', 'fin', true, true, '5']);
+  const b = agentBody({ ...f, name: 'x' });
+  assert.equal(b.autonomy, 'propose'); assert.equal(b.alias, 'fin');
+  assert.deepEqual(b.budget, { monthly: 5 }); assert.equal(b.callable, true); assert.equal(b.can_consult, true);
+});
+
+test('autonomyBody never sends an unknown level and cleans alias and budget', () => {
+  assert.equal(autonomyBody({ autonomy: 'root' }).autonomy, 'off');
+  assert.equal(autonomyBody({}).autonomy, 'off');
+  assert.equal(autonomyBody({ alias: ' @Fin ' }).alias, 'fin');
+  assert.equal(autonomyBody({ alias: '  ' }).alias, null);
+  assert.equal(autonomyBody({ budget: '-3' }).budget, null);
+  assert.equal(autonomyBody({ budget: 'abc' }).budget, null);
+  assert.deepEqual(autonomyBody({ budget: '2,5' }).budget, { monthly: 2.5 });
+});
+
+test('the selector offers act only when the server allows it (or it is already set)', () => {
+  assert.deepEqual(autonomyOptions(false, 'off'), ['off', 'read', 'propose']);
+  assert.deepEqual(autonomyOptions(true, 'off'), AUTONOMY_LEVELS);
+  assert.deepEqual(autonomyOptions(false, 'act'), AUTONOMY_LEVELS);
+});
+
+test('nginx lets the proposals and per-agent routes of SPEC §264 through', () => {
+  const conf = readFileSync(new URL('../nginx.conf', import.meta.url), 'utf8');
+  const loc = conf.match(/location ~ "\^\/assist\/v1\/\((.*)\)\$" \{/);
+  const re = new RegExp('^/assist/v1/(' + loc[1] + ')$');
+  for (const ok of ['/assist/v1/agents/proposals', '/assist/v1/agents/proposals/0123abcd/approve',
+    '/assist/v1/agents/proposals/0123abcd/reject', '/assist/v1/agents/abc123/proposals']) assert.ok(re.test(ok), ok);
 });

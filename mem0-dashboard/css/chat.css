@@ -1147,6 +1147,20 @@ button.chat-title:hover { color: var(--accent); }
   display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; margin: 0; }
 .st-card legend { padding: 0 4px; font-weight: 600; color: var(--text-strong); }
 .st-card textarea { width: 100%; }
+.st-auto-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--s-2); }
+.st-auto-opt { position: relative; display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border); border-radius: var(--radius-s); cursor: pointer; background: var(--bg);
+  transition: border-color .15s, box-shadow .15s; }
+.st-auto-opt input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.st-auto-opt.is-on, .st-auto-opt:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.st-auto-opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.st-auto-opt input:disabled ~ * { opacity: .55; }
+.st-auto-name { font-weight: 600; color: var(--text-strong); }
+.st-auto-opt small { color: var(--text-muted); font-size: var(--f-xs); }
+.st-prop { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--border);
+  border-radius: var(--radius-s); margin-top: var(--s-2); }
+.st-prop code { display: block; font-size: var(--f-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .st-auto-opt { transition: none; } }
 .st-row { display: flex; gap: var(--s-3); align-items: flex-end; flex-wrap: wrap; }
 .st-row--wrap .chat-field { min-width: 200px; }
 .st-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

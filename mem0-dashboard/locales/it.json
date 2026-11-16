@@ -4737,6 +4737,31 @@
             "both": "cambiato da entrambi: unito",
             "conflict": "conflitto: resta la tua versione"
           }
+        },
+        "auto": {
+          "title": "Autonomia",
+          "intro": "Cosa può fare questo agente quando parte da solo (una pianificazione), senza nessuno a guardare. Di base è spenta: una chat normale non cambia mai.",
+          "off": "Spenta",
+          "off_what": "Solo chat. Non parte mai da solo.",
+          "read": "Lettura",
+          "read_what": "Parte su pianificazione con soli strumenti di lettura e riferisce nella sua chat. Non può cambiare nulla.",
+          "propose": "Propone",
+          "propose_what": "Legge quanto gli è permesso; tutto ciò che cambierebbe dei dati diventa una proposta che approvi o rifiuti tu. Niente parte senza di te.",
+          "act": "Agisce",
+          "act_what": "Azioni reversibili a basso rischio con finestra di annullamento (solo amministratori; non ancora disponibile: funziona come Propone).",
+          "how": "Crea una pianificazione per questo agente dalla pagina Pianificazioni; resoconti e proposte compaiono nella chat dell'agente e nel riepilogo del mattino.",
+          "alias": "Alias per le @menzioni",
+          "alias_hint": "Scrivi @alias all'inizio di un messaggio per mandare quel solo turno a questo agente. Univoco per te.",
+          "budget": "Budget mensile",
+          "budget_hint": "Facoltativo, solo per un modello a pagamento. L'agente si ferma e lo dice quando è esaurito.",
+          "callable": "Altri agenti possono interpellare questo agente",
+          "can_consult": "Questo agente può interpellare altri agenti",
+          "consult_hint": "Servono entrambi i consensi. Un agente interpellato così non può interpellarne un altro.",
+          "proposals": "In attesa di te",
+          "approve": "Approva",
+          "reject": "Rifiuta",
+          "approved": "Approvata",
+          "rejected": "Rifiutata"
         }
       },
       "hub": {

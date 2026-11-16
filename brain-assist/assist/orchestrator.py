@@ -585,7 +585,12 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             from .agents import studio as agent_studio
             agent = agent_studio.draft_turn(agent_draft, p)
         else:
-            agent = agents.for_turn(binding, agent_id, acc)
+            mentioned = (None if (consult or agent_id is not None or allowed_tools is not None)
+                         else agents.service.mention_route(text, history.channel_of(sess, channel), acc, binding))
+            if mentioned is not None:
+                agent, text = mentioned           # «@alias question»: this turn only (SPEC §264)
+            else:
+                agent = agents.for_turn(binding, agent_id, acc)
         if p.space is not None and agent is not None and ((not agent.draft and agent.owner != p.user_id)
                                                           or p.space.selected):
             # SPEC §53: in a work space only the space's own agents (a Studio test draft is the
@@ -2158,8 +2163,9 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
     if rec and turn_timers:
         timers.link(turn_timers, rec.assistant_message_id)
         turn_timers = timers.refresh(turn_timers)
-    if not (st.agent is not None and st.agent.draft):
-        # the Studio's test chat never feeds the memory (SPEC §17.7)
+    if not (st.agent is not None and st.agent.draft) and agents.feeds_memory(st.agent, st.ctx.principal):
+        # the Studio's test chat never feeds the memory (SPEC §17.7); an agent outside a work space feeds
+        # the person's memory only when it is allowed `remember` (SPEC §264)
         memory_end.note_turn(st.ctx.principal, sess, rec, st.ctx.channel)
     sess.last_timings = st.timings
     return TurnResult(sess.id, text, [], st.timings, confirm=st.ctx.confirm,

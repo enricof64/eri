@@ -19,7 +19,7 @@ into it. Rules are configuration (`approval_policy.json`, changed only by the
 owner's approver token through `PUT /v1/app/approval-policy`, every change
 logged); a tool argument cannot create or widen one.
 
-Only MCP tools can ever be `auto`. Server actions (`ops`), ERI Code, browser
+Only MCP tools that declare `readOnlyHint: true` can ever be `auto` (the name lists are a backstop). Server actions (`ops`), ERI Code, browser
 steps and every other kind are `never`: they send, delete, publish, write on
 the host or leave it. A tool whose name says it removes, sends, pays,
 publishes, shares, installs, resets or touches credentials is `never` even if
@@ -68,6 +68,18 @@ NEVER_NAME_RX = re.compile(
     r"install|deploy|restart|reboot|shutdown|reset|format|migrate|push|commit|merge|"
     r"conferm|confirm|import|sync|upload|download|exec|run|shell|command|write|"
     r"crea|create|update|aggiorna|modific|set_|add_|rename|move)", re.I)
+
+# F1 (2026-11-16 review): action verbs with no «dangerous» word in them. Anchored at the start of the tool
+# name (`reply_to`, `replyTo`) so that read tools such as `get_link` still pass.
+NEVER_VERB_RX = re.compile(
+    r"(?:^|\.)(?:repl[yi]|forward|inoltr|messag|notif|sav[ei]|salva|append|edit|patch|submit|book|prenot|"
+    r"comment|archiv|assign|assegn|clos[ei]|chiud|approv|start|avvi|stop|ferm|kill|terminat|enable|disable|"
+    r"attiv|disattiv|insert|store|unlock|lock|blocc|sblocc|turn|toggle|dial|call|chiam|eval|invoke|trigger|emit|"
+    r"put|apply|schedule|pianific|remind|ricord|respond|rispond|accept|accett|reject|rifiut|cancel|flag|label|"
+    r"tag|mark|segn|clear|empty|svuot|restore|ripristin|rollback|revert|overwrite|open|apri|press|click|type|"
+    r"fill|enter|navigat|play|pause|speak|say|dispatch|enqueue|queue|spawn|launch|fire|activate|power|mute|"
+    r"unmute|subscribe|follow|unfollow|join|leave|connect|disconnect|mount|unmount|link|unlink|bind|attach|"
+    r"detach|ban|block|unblock|promote|demote|escalate)", re.I)
 
 
 @dataclass(frozen=True)
@@ -144,7 +156,7 @@ def never(cls: str) -> Optional[str]:
         return "credential hand-off: only the person's own unlock"
     if not cls.startswith("mcp:"):
         return "kind is not an external read tool"
-    if NEVER_NAME_RX.search(cls[4:]):
+    if NEVER_NAME_RX.search(cls[4:]) or NEVER_VERB_RX.search(cls[4:]):
         return "name implies a change that is hard to undo"
     return None
 
@@ -181,8 +193,10 @@ INTERACTIVE_CHANNELS = ("app", "chat", "web", "voice", "")
 
 def evaluate(p: Principal, *, kind: str, arg: str, args: Any, channel: Optional[Dict[str, Any]] = None,
              confirm_step: bool = False, has_token_arg: bool = False, destructive: bool = False,
-             acting: str = "", now: Optional[float] = None) -> Decision:
-    """The decision. Inputs are structural only (see the module docstring)."""
+             acting: str = "", now: Optional[float] = None, read_only: bool = False) -> Decision:
+    """The decision. Inputs are structural only (see the module docstring).
+    `read_only` is the server's own `readOnlyHint is True`: without it nothing is ever `auto`
+    (F1: the name list is a backstop, not the gate)."""
     now = now if now is not None else time.time()
     if kind in NEVER_KINDS:
         return Decision(ASK, reason="never: credential hand-off")
@@ -192,6 +206,8 @@ def evaluate(p: Principal, *, kind: str, arg: str, args: Any, channel: Optional[
     why = never(cls)
     if why:
         return Decision(ASK, reason=f"never: {why}")
+    if not read_only:
+        return Decision(ASK, reason="never: the tool does not declare readOnlyHint")
     if confirm_step or has_token_arg or destructive:
         return Decision(ASK, reason="never: confirm step, token argument or destructive tool")
     # Only where the requester could have approved with one tap: the owner's

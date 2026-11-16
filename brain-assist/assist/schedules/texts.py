@@ -19,6 +19,8 @@ TEXTS = {
                 "fr": "délai dépassé ({s} s)"},
     "empty": {"it": "il modello non ha prodotto un resoconto", "en": "the model produced no report",
               "fr": "le modèle n'a produit aucun compte rendu"},
+    "stopped": {"it": "Fermata, non è partita: {reason}.", "en": "Stopped, it did not start: {reason}.",
+                "fr": "Arrêtée, elle n'a pas démarré : {reason}."},
 }
 
 

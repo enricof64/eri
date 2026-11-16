@@ -11,7 +11,7 @@
 
 | # | Title | Status | Severity | Live now? |
 |---|---|---|---|---|
-| F1 | Approval-policy NEVER list has gaps that contradict its own promise | CONFIRMED | Low | No (flag off, needs an owner rule) |
+| F1 | Approval-policy NEVER list has gaps that contradict its own promise | CLOSED (PR #375: auto needs readOnlyHint + verbs added) | Low | No (flag off, needs an owner rule) |
 | F2 | `first_audio` with a non-finite number raises out of the voice socket handler | CONFIRMED (robustness bug) | informational (self-impact only) | Yes, self-inflicted only |
 | F3 | `/health` and `/health/deep` expose live activity counters without auth | NEEDS-VALIDATION (code confirmed, edge exposure unknown) | none; Low if the edge publishes `/health*` | Unknown |
 | F4 | `INTERACTIVE_CHANNELS` treats a context with no channel as interactive | PLAUSIBLE | none | No |

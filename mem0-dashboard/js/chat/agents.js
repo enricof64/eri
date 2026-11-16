@@ -59,6 +59,9 @@ export function agentForm(a) {
     toolsMode: toolsMode(tools), tools: Array.isArray(tools) ? tools.slice() : [],
     starters: (a?.starters || []).join('\n'), knowledge: knowledgeText(a?.knowledge),
     visibility: a?.visibility || 'private',
+    // SPEC §264: autonomy level, @alias, consult opt-ins, monthly budget (text in the form)
+    autonomy: a?.autonomy || 'off', alias: a?.alias || '', callable: !!a?.callable, canConsult: !!a?.can_consult,
+    budget: a?.budget?.monthly ? String(a.budget.monthly) : '',
   };
 }
 
@@ -80,7 +83,24 @@ export function agentBody(f) {
     starters: parseLines(f.starters, MAX_STARTERS),
     knowledge: parseKnowledge(f.knowledge),
     visibility: f.visibility === 'everyone' ? 'everyone' : 'private',
+    ...autonomyBody(f),
   };
+}
+
+export const AUTONOMY_LEVELS = ['off', 'read', 'propose', 'act'];
+
+/** SPEC §264: the autonomy part of the API body. An unknown level is `off`; the budget is a positive number or null. */
+export function autonomyBody(f) {
+  const lv = AUTONOMY_LEVELS.includes(f.autonomy) ? f.autonomy : 'off';
+  const m = Number(String(f.budget ?? '').replace(',', '.'));
+  const alias = String(f.alias || '').trim().replace(/^@/, '').toLowerCase();
+  return { autonomy: lv, alias: alias || null, callable: !!f.callable, can_consult: !!f.canConsult,
+           budget: Number.isFinite(m) && m > 0 ? { monthly: m } : null };
+}
+
+/** The levels the selector offers: `act` only when the server says this person may set it. */
+export function autonomyOptions(actAvailable, current) {
+  return AUTONOMY_LEVELS.filter(l => l !== 'act' || actAvailable || current === 'act');
 }
 
 /** The avatar's glyph: the emoji, else the first letter of the name. */

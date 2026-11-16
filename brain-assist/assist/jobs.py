@@ -354,6 +354,14 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
             facts["azioni_senza_chiedere"] = auto[:8]
     except Exception:  # noqa: BLE001 - the brief never fails for this
         log.exception("brief: auto-approval digest failed")
+    try:     # SPEC §264: writes an unattended agent proposed and nobody decided yet (personal space only)
+        from .agents import autonomy as agent_autonomy
+        from .agents import service as agent_service
+        pend = agent_autonomy.digest_lines(agent_service.store(), uid)
+        if pend:
+            facts["proposte_di_agenti_in_attesa"] = pend
+    except Exception:  # noqa: BLE001 - the brief never fails for this
+        log.exception("brief: agent proposals failed")
     # SPEC §71: work tickets, opt-in, read now as the person; kept OUT of the
     # notification text (it may go to WhatsApp) and of later turns' context
     work_lines = None

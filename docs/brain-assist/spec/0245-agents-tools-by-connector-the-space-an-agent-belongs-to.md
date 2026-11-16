@@ -34,8 +34,3 @@ token auth is not verified; Plausible has no official endpoint (design doc secti
 Each connector group in the tools picker has an All / Some / None control (the flat list underneath is unchanged); the group of tools that belong to no
 connector is labelled so; the edit screen shows the space of the agent and, for a personal agent, «Copy to a work space».
 
-
-### 240.2 Onboarding (step 3, branch `feat/ios-parity-task-3`)
-ERI Task on iOS shows the shared `:core:onboarding` screen when there is no profile (token, QR scan, sign-in with `oidcApp = "tasks"`)
-instead of the «No server yet» text; the Task target gets the camera usage text. Rebase on the Chat agent's changes to the module when they land.
-

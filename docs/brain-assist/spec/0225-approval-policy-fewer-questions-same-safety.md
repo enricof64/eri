@@ -12,3 +12,5 @@ Design and measurements: `docs/design/2026-11-15-approval-policy.md`. 25% of app
 - **Tests.** `tests/test_approval_policy.py`: off by default, unknown class = ask, every kind resolves, never wins over auto, kill switch, non-owner/acting/service, confirm/token/destructive, arguments cannot change the decision, `auto_after_first`, cap, API owner-only and logged, end-to-end audit row with no push, window exclusion, reminder once.
 - **Not verified.** No production run; no settings UI (the owner uses `PUT /v1/app/approval-policy`); reminder rendering on the phone; whether the two media check tools are read-only on the media server.
 
+**F1 (2026-11-16, closed).** `auto` needs the server's own `readOnlyHint: true` on top of a rule (`evaluate(read_only=...)`, set by the MCP registry); the name denylist gained the missing action verbs (`reply`, `forward`, `message`, `notify`, `save`, `edit`, `unlock`, `kill`, `call`, `start`, ...), anchored at the start of the tool name. Residual: a name such as `thread_reply` is not caught by the verb list, only the readOnlyHint gate stops it.
+

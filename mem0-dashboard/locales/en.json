@@ -4659,6 +4659,31 @@
             "both": "changed by both: merged",
             "conflict": "conflict: your version stays"
           }
+        },
+        "auto": {
+          "title": "Autonomy",
+          "intro": "What this agent may do when it runs on its own (a schedule), with nobody watching. It is off by default: a normal chat is never affected.",
+          "off": "Off",
+          "off_what": "Chat only. It never runs by itself.",
+          "read": "Read",
+          "read_what": "Runs on a schedule with read-only tools and reports in its own chat. It cannot change anything.",
+          "propose": "Propose",
+          "propose_what": "Also reads everything it may; anything that would change data becomes a proposal you approve or reject. Nothing runs without you.",
+          "act": "Act",
+          "act_what": "Reversible low-risk actions with an undo window (administrators only; not available yet: it works like Propose).",
+          "how": "Create a schedule for this agent from the Schedules page; its reports and proposals appear in this agent's own chat and in the morning digest.",
+          "alias": "Alias for @mentions",
+          "alias_hint": "Type @alias at the start of a message to send that one turn to this agent. Unique for you.",
+          "budget": "Monthly budget",
+          "budget_hint": "Optional, for a paid model only. The agent stops and says so when it is used up.",
+          "callable": "Other agents may ask this agent",
+          "can_consult": "This agent may ask other agents",
+          "consult_hint": "Both sides must opt in. An agent asked this way cannot ask another one.",
+          "proposals": "Waiting for you",
+          "approve": "Approve",
+          "reject": "Reject",
+          "approved": "Approved",
+          "rejected": "Rejected"
         }
       },
       "hub": {

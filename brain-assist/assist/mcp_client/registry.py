@@ -768,6 +768,15 @@ async def invoke(ctx: ToolContext, server_id: str, tool: str, args: Dict[str, An
     forced, err = await _user_headers(s, user, tool)
     if forced is None:
         return f"{tool}: {err}"
+    # SPEC §264: an unattended agent run (`channel.autonomy`, set by the schedule runner from the STORED
+    # agent, never from text): `read` can only call tools the server itself declares read-only, `propose`
+    # turns every other call into a proposal a person decides. Keyed on the server's `readOnlyHint` and
+    # the owner's `read` risk, never on the agent's allowlist; checked here as well as in the tool set.
+    lvl = (ctx.channel or {}).get("autonomy")
+    if lvl in ("read", "propose", "act"):
+        ann = e.get("annotations") or {}
+        if not (ann.get("readOnlyHint") is True and e.get("risk") == "read" and not e.get("preview")):
+            return await _autonomous_write(ctx, s, e, args or {}, user, lvl)
     # The automatic continuation after an approval (SPEC §26.5) is driven by
     # server output, not by the person: there even a `trusted` write asks.
     if e["needs_approval"] or (e.get("risk") != "read" and (ctx.channel or {}).get("auto_resume")):
@@ -787,6 +796,35 @@ async def invoke(ctx: ToolContext, server_id: str, tool: str, args: Dict[str, An
             out += "\n" + preview_next_step(s, e, text, bool((ctx.channel or {}).get("auto_resume")))
         return out
     return f"{tool}: " + (wrap_untrusted(src, text) if text else "error")
+
+
+# ── unattended agent runs (SPEC §264) ───────────────────────────────────────
+
+async def _autonomous_write(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any], args: Dict[str, Any],
+                            user: str, level: str) -> str:
+    """A call to a tool that is not declared read-only, inside an autonomous run. Never executes."""
+    name = e["exposed_name"]
+    if level == "read" or e.get("preview"):
+        report(err="mcp.autonomy_read_only")
+        return (f"{name}: this agent runs unattended with READ-ONLY access, so this tool "
+                "(it changes data or is a two-step tool) was not run. Nothing was executed. Mention in your "
+                "report what you would have done; do not retry.")
+    from .. import spaces
+    from ..agents import autonomy as auto_mod
+    from ..agents import service as agents_svc
+    ch = ctx.channel or {}
+    agent_id = str(ch.get("agent_id") or "")
+    label = f"{s['name']}: {e.get('title') or e['name']}"
+    row = auto_mod.add_proposal(agents_svc.store(), agent_id, ctx.principal.user_id, spaces.space_id(ctx.principal),
+                                user or ctx.principal.user_id, s["id"], e["name"], args, label,
+                                str(ch.get("agent_run") or "")) if agent_id else None
+    if row is None:
+        report(err="mcp.proposal_refused")
+        return (f"{name}: the proposal was not recorded (the queue is full, the same one is already waiting, "
+                "or it is too large). Nothing was executed; say so in your report.")
+    report(source="proposal")
+    return (f"{name}: recorded as a PROPOSAL for the person to approve; NOTHING has been executed and it "
+            "will not run unless they approve it. Mention it in your report in one line.")
 
 
 # ── write tools: phone approval (kind `mcp`) ────────────────────────────────
@@ -830,7 +868,8 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
     dec = approval_policy.evaluate(
         ctx.principal, kind="mcp", arg=f"{s['slug']}.{e['name']}", args=args, channel=ctx.channel,
         confirm_step=_is_confirm_step(s, e), has_token_arg=bool(token_args),
-        destructive=bool((e.get("annotations") or {}).get("destructiveHint")), acting=acting)
+        destructive=bool((e.get("annotations") or {}).get("destructiveHint")), acting=acting,
+        read_only=(e.get("annotations") or {}).get("readOnlyHint") is True)
     if dec.auto:
         origin0 = approvals.origin(ctx)
         # no conversation_id in the payload: the executor would add a duplicate

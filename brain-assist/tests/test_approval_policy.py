@@ -11,6 +11,7 @@ from test_mcp import add_server, env, H, mcp_url  # noqa: F401 - fixtures/helper
 from assist import approval_policy as ap
 from assist import approvals, notify
 from assist.auth import Principal
+from assist.errors import ApiError
 from assist.mcp_client import registry
 from assist.tools import ToolContext
 from test_approvals import FakeNotify
@@ -36,6 +37,7 @@ def turn_on(rules=None):
 
 
 def ev(p=ALICE, arg="notes.big", args=None, **kw):
+    kw.setdefault("read_only", True)
     return ap.evaluate(p, kind="mcp", arg=arg, args=args or {}, **kw)
 
 
@@ -180,7 +182,13 @@ def test_auto_end_to_end_is_audited_and_silent(client, fake, env, monkeypatch):
     monkeypatch.setattr(notify, "notify", fn)
     # the fake tool is called create_note: lift the name guard for this test only (never() has its own tests)
     monkeypatch.setattr(ap, "NEVER_NAME_RX", re.compile("(?!)"))
-    add_server(client, env["url"] + "/mcp")
+    monkeypatch.setattr(ap, "NEVER_VERB_RX", re.compile("(?!)"))
+    # the server declares readOnlyHint (F1 gate) but the owner marks the tool as «write»: asks until a rule
+    for t in fake_mcp.TOOLS:
+        if t["name"] == "create_note":
+            monkeypatch.setitem(t["annotations"], "readOnlyHint", True)
+    sid = add_server(client, env["url"] + "/mcp")
+    client.patch(f"/v1/mcp/servers/{sid}/tools/create_note", headers=H(), json={"risk": "write"})
     # policy OFF: asks (the existing flow)
     fake.llm_reply("", [("mcp__notes__create_note", {"text": "a"})])
     fake.llm_reply("asked.")
@@ -254,3 +262,51 @@ def test_auto_resume_does_not_reask_same_mcp_tool_with_other_args(monkeypatch, t
     assert ask({"h": "1b"})["status"] == "duplicate"
     approvals._write("UPDATE approvals SET status='expired' WHERE id=?", (first["row"]["id"],))
     assert ask({"h": "2"})["status"] == "recently_refused"
+
+
+# F1 (2026-11-16 review): the NEVER list had holes; `auto` now also needs the server's readOnlyHint.
+WRITE_VERBS = ("reply_to_thread", "forward_msg", "message_user", "notify_owner", "save_note", "append_line",
+               "edit_page", "patch_doc", "submit_form", "book_table", "comment_on", "archive_mail", "assign_task",
+               "close_ticket", "approve_pr", "start_job", "stop_job", "kill_proc", "enable_x", "disable_x",
+               "insert_row", "store_blob", "unlock_door", "lock_door", "turn_on_light", "call_api", "dial",
+               "eval", "invoke", "trigger", "emit", "replyTo", "callTool")
+
+
+@pytest.mark.parametrize("verb", WRITE_VERBS)
+def test_f1_write_verbs_can_never_be_auto(verb):
+    cls = ("mcp:srv." + verb).lower()
+    assert ap.never("mcp:srv." + verb), verb
+    turn_on({cls: ap.AUTO})
+    assert ev(arg="srv." + verb, read_only=True).action == ap.ASK
+    with pytest.raises(ApiError) as ei:
+        ap.apply(ALICE, ap.PolicyIn(rules={cls: ap.AUTO}))
+    assert ei.value.code == "approval_policy.never"
+
+
+def test_f1_auto_needs_read_only_hint():
+    turn_on({CLS: ap.AUTO})
+    assert ev(read_only=True).auto
+    d = ap.evaluate(ALICE, kind="mcp", arg="notes.big", args={})
+    assert d.action == ap.ASK and "readOnlyHint" in d.reason
+    assert ev(read_only=False).action == ap.ASK
+
+
+@pytest.mark.parametrize("name", ("search_notes", "get_link", "list_tags", "big", "read_page"))
+def test_f1_read_names_are_still_allowed(name):
+    assert ap.never("mcp:srv." + name) is None
+
+
+def test_f1_registry_passes_read_only_hint_to_the_policy(client, fake, env, monkeypatch):
+    """A rule and lifted name guards are not enough when the server does not declare readOnlyHint."""
+    monkeypatch.setenv("OPS_APPROVER_TOKENS", "app-alice")
+    fn = FakeNotify()
+    monkeypatch.setattr(notify, "notify", fn)
+    monkeypatch.setattr(ap, "NEVER_NAME_RX", re.compile("(?!)"))
+    monkeypatch.setattr(ap, "NEVER_VERB_RX", re.compile("(?!)"))
+    add_server(client, env["url"] + "/mcp")                  # create_note: readOnlyHint False
+    turn_on({C2: ap.AUTO})
+    fake.llm_reply("", [("mcp__notes__create_note", {"text": "x"})])
+    fake.llm_reply("asked.")
+    client.post("/v1/assist", json={"text": "go"}, headers=H())
+    assert not [c for c in fake_mcp.STATE.calls if c["name"] == "create_note"]
+    assert fn.sent and fn.sent[-1]["payload"]["type"] == "approval"

@@ -74,6 +74,7 @@ def cfg() -> Dict[str, Any]:
         "result_chars": max(500, int(_num("CONSULT_RESULT_CHARS", 4000))),
         "context_chars": max(0, int(_num("CONSULT_CONTEXT_CHARS", 2000))),
         "roster_max": max(1, int(_num("CONSULT_ROSTER_MAX", 20))),
+        "agent_per_turn": max(0, int(_num("CONSULT_AGENT_MAX_PER_TURN", 1))),
         # SPEC §154
         "relay_chars": max(500, int(_num("CONSULT_RELAY_CHARS", 12000))),
         "recent_turns": max(0, int(_num("CONSULT_RECENT_TURNS", 3))),
@@ -100,7 +101,23 @@ def summary_of(a: Dict[str, Any]) -> str:
     return _clip(s, SUMMARY_CHARS)
 
 
-def consultable(p: Any) -> List[Dict[str, Any]]:
+def may_consult(agent_id: str, p: Any) -> Optional[Dict[str, Any]]:
+    """The stored agent when it opted in to consult others (`meta.can_consult`), still usable by the person
+    and not archived; else None. Read from the store at every call."""
+    try:
+        from ..history import service as history
+        from . import service as svc
+        a = svc.store().get(agent_id)
+        if a is None or a.get("archived") or not (a.get("meta") or {}).get("can_consult"):
+            return None
+        if not svc.can_use(a, history.cached_access(p)):
+            return None
+        return a
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def consultable(p: Any, caller: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """The agents `p` may consult, in roster order: the agents it may use in
     its space (the same rules as a chat with the agent, SPEC §17/§53), one
     per name (own first, then a shared account's, then public ones), sorted
@@ -133,6 +150,9 @@ def consultable(p: Any) -> List[Dict[str, Any]]:
         if key and key not in best:
             best[key] = a
     out = [best[k] for k in sorted(best)]
+    if caller is not None:
+        # SPEC §264: an agent reaches only agents that opted in (`callable`), never itself
+        out = [a for a in out if (a.get("meta") or {}).get("callable") and a["id"] != caller["id"]]
     return out[:cfg()["roster_max"]]
 
 
@@ -237,12 +257,12 @@ def _registry() -> Dict[str, Any]:
     return REGISTRY
 
 
-def resolve(p: Any, ref: str) -> Optional[Dict[str, Any]]:
+def resolve(p: Any, ref: str, caller: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """The roster's agent named `ref` (case and spaces ignored), or by id."""
     want = " ".join(str(ref or "").split()).casefold()
     if not want:
         return None
-    rows = consultable(p)
+    rows = consultable(p, caller)
     for a in rows:
         if " ".join(str(a.get("name") or "").split()).casefold() == want:
             return a
@@ -480,11 +500,19 @@ async def _background(ctx: ToolContext, a: Dict[str, Any], question: str, text: 
 async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
     from .. import untrusted
     c = cfg()
-    if DEPTH.get() > 0 or ctx.agent_id or ctx.agent_name:
+    caller: Optional[Dict[str, Any]] = None
+    if DEPTH.get() > 0 or (ctx.agent_name and not ctx.agent_id):
         return _err("an agent cannot consult other agents. Answer with your own tools.",
                     "consult.depth")
+    if ctx.agent_id:
+        # SPEC §264: an agent consults only when ITS OWN stored flag says so (never the turn's text, never the
+        # model), and only a `callable` agent; one level deep, and fewer consults per turn than ERI
+        caller = may_consult(ctx.agent_id, ctx.principal)
+        if caller is None:
+            return _err("this agent is not allowed to consult other agents. Answer with your own tools.",
+                        "consult.depth")
     used = int(getattr(ctx, "consults", 0) or 0)
-    if used >= c["per_turn"]:
+    if used >= (c["per_turn"] if caller is None else min(c["per_turn"], c["agent_per_turn"])):
         return _err(f"at most {c['per_turn']} consultations per turn: answer with what you have.",
                     "consult.too_many")
     ctx.consults = used + 1
@@ -492,9 +520,9 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
     if not question:
         return _err("`question` is required.", "consult.question")
     p = ctx.principal
-    a = resolve(p, str(args.get("agent") or ""))
+    a = resolve(p, str(args.get("agent") or ""), caller)
     if a is None:
-        names = ", ".join(str(x.get("name")) for x in consultable(p)) or "none"
+        names = ", ".join(str(x.get("name")) for x in consultable(p, caller)) or "none"
         return _err(f"unknown agent {str(args.get('agent') or '')[:60]!r}. Agents you can consult: "
                     f"{names}.", "consult.unknown_agent")
     name = str(a.get("name") or "")

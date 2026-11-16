@@ -644,12 +644,17 @@ def test_copy_to_space_is_a_copy_without_personal_data(client, fake, world):
     src = _ok(client.post("/v1/agents", headers=H("alice", False), json={
         "name": "Mio", "instructions": "Be brief.", "visibility": "everyone",
         "tools": ["web_search", "task_list", "device:call", "device:set_timer", "oapi__mine__*"],
-        "knowledge": [{"type": "document", "id": "private-doc"}]}))
+        "knowledge": [{"type": "document", "id": "private-doc"}],
+        "autonomy": "propose", "alias": "mine", "callable": True, "can_consult": True,
+        "budget": {"monthly": 3}}))
+    assert src["autonomy"] == "propose"
     r = client.post(f"/v1/agents/{src['id']}/copy-to-space", headers=H("alice", False), json={"space_id": WS})
     cp = _ok(r)
     assert cp["id"] != src["id"] and cp["space_id"] == WS and cp["owner"] == SC
     assert cp["knowledge"] == [] and cp["visibility"] == "private" and cp["instructions"] == "Be brief."
     assert cp["tools"] == ["web_search", "device:set_timer"]
+    # SPEC §264: autonomy, alias, consult flags and budget never travel into a space (an admin sets them there)
+    assert (cp["autonomy"], cp["alias"], cp["callable"], cp["can_consult"], cp["budget"]) == ("off", None, False, False, None)
     assert set(cp["unmapped_tools"]) == {"task_list", "device:call", "oapi__mine__*"}
     # the source is untouched and still invisible in the space; the copy is invisible outside it
     assert _ok(client.get(f"/v1/agents/{src['id']}", headers=H("alice", False)))["knowledge"]

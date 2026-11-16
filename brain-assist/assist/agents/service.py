@@ -321,6 +321,8 @@ def public(a: Dict[str, Any], acc: Any = None,
         out["hidden"] = bool(mine.get("hidden"))
         out["last_used_at"] = mine.get("last_used_at")
         out["last_conversation_id"] = mine.get("last_conversation_id")
+    from . import autonomy as _auto
+    out.update(_auto.public_fields(meta))          # SPEC §264: autonomy, alias, callable, can_consult, budget
     if meta.get("summary"):
         out["summary"] = meta["summary"]        # SPEC §117: its line in ERI's roster
     if meta.get("keywords"):
@@ -693,8 +695,16 @@ class AgentTurn:
     # SPEC §117: a sub-turn run for ERI's `consult_agent`, not a chat with the
     # person: the tools that talk to the person are refused.
     consult: bool = False
+    # SPEC §264: the agent's own opt-in to consult other (callable) agents; read from the store at turn start
+    can_consult: bool = False
+    # SPEC §264: whether its chats may feed the person's memory (it is allowed `remember`)
+    meta: Dict[str, Any] = field(default_factory=dict)
 
     def allows(self, name: str, device: bool = False) -> bool:
+        if name == CONSULT_TOOL and self.can_consult and not self.consult and not device:
+            # opt-in per agent (SPEC §264): depth stays 1 (a consulted sub-turn has `consult` set), the
+            # callee must be `callable` (checked in consult.run against the store, not from here)
+            return True
         if name == CONSULT_TOOL or (self.consult and (device or name in CONSULT_BLOCKED)):
             # depth 1: an agent never consults agents; a consulted agent talks
             # to ERI, not to the person or the phone (SPEC §117)
@@ -708,9 +718,49 @@ class AgentTurn:
         return any(fnmatchcase(k, pat) for k in keys for pat in self.tools)
 
 
+def feeds_memory(agent: Optional[AgentTurn], p: Any) -> bool:
+    """SPEC §264: may the end-of-conversation memory read this turn? Plain ERI and a work space's agents:
+    yes (as before). A person's own agent outside a space: only when its allowlist gives it `remember`
+    (a null list = every tool of the role). `AGENT_MEMORY_FEED_LEGACY=1` restores the old behaviour
+    (every agent feeds the person's memory)."""
+    if agent is None or os.getenv("AGENT_MEMORY_FEED_LEGACY", "").strip().lower() in ("1", "true", "yes", "on"):
+        return True
+    if getattr(p, "space", None) is not None:
+        return True
+    return agent.allows("remember")
+
+
 def _turn_of(a: Dict[str, Any]) -> AgentTurn:
+    meta = a.get("meta") if isinstance(a.get("meta"), dict) else {}
     return AgentTurn(a["id"], a["name"], a.get("instructions") or "", a.get("model"),
-                     a.get("tools"), list(a.get("knowledge") or []), owner=a.get("owner") or "")
+                     a.get("tools"), list(a.get("knowledge") or []), owner=a.get("owner") or "",
+                     can_consult=bool(meta.get("can_consult")), meta=meta)
+
+
+MENTION_CHANNELS = ("app", "chat", "web")
+
+
+def mention_route(text: str, channel: str, acc: Any, binding: Any = None) -> Optional[tuple]:
+    """«@alias question» (SPEC §264): (AgentTurn, the question) when the PERSON'S OWN message starts with the
+    alias of an agent they may use, in a chat client; else None. Only for that turn: the conversation is not
+    bound to the agent. The alias is looked up among agents `can_use` allows (own, shared accounts', a work
+    space's, public), the person's own first; a stranger's private agent is never found. Never called for
+    autonomous runs, WhatsApp, voice or consulted sub-turns."""
+    from . import autonomy
+    if channel not in MENTION_CHANNELS:
+        return None
+    m = autonomy.mention(text)
+    if m is None or not m[1]:
+        return None
+    alias, rest = m
+    # never a PUBLIC agent of a stranger: it could squat an alias the person types (`@bank`)
+    rows = store().list(list(acc.owners), include_public=False, archived=False, space_id=acc.space_id)
+    hits = [a for a in rows if (a.get("meta") or {}).get("alias") == alias and can_use(a, acc)]
+    if not hits:
+        return None
+    hits.sort(key=lambda a: (0 if a["owner"] == acc.user_id else 1 if acc.can_read(a["owner"]) else 2, a["id"]))
+    note_use(getattr(acc, "viewer", acc.user_id), hits[0]["id"], binding)
+    return _turn_of(hits[0]), rest
 
 
 def for_turn(binding: Any, agent_id: Optional[str], acc: Any) -> Optional[AgentTurn]:

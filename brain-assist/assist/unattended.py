@@ -21,16 +21,21 @@ NOT_OFFERED = "__not_offered__"
 
 async def run(ctx: Any, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]],
               offered: Iterable[str], model: str, max_steps: int,
-              max_tokens: int, usage: Optional[Dict[str, Any]] = None) -> Tuple[str, int, List[str]]:
+              max_tokens: int, usage: Optional[Dict[str, Any]] = None,
+              token_cap: int = 0) -> Tuple[str, int, List[str]]:
     """Run the loop to its final answer. Returns (text, steps, names of the
     tools the model called). `messages` is extended in place.
-    If `usage` dict is provided, accumulates prompt_tokens, completion_tokens, and ms."""
+    If `usage` dict is provided, accumulates prompt_tokens, completion_tokens, and ms.
+    `token_cap` (SPEC §264, needs `usage`): once the run's tokens reach it the next step goes without tools,
+    so the model must write its report with what it has."""
     from .orchestrator import _exec_tool          # late import: no cycles
     allowed = set(offered)
     steps, used = 0, []
     try:
         while True:
-            last = steps >= max_steps - 1
+            capped = bool(token_cap and usage is not None
+                          and usage.get("prompt_tokens", 0) + usage.get("completion_tokens", 0) >= token_cap)
+            last = steps >= max_steps - 1 or capped
             steps += 1
             r = await llm.chat(messages, None if (last or not tools) else tools, model, max_tokens)
             if usage is not None:

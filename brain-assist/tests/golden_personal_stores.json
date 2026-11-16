@@ -3,7 +3,13 @@
   "body": {
    "results": [
     {
+     "alias": null,
      "archived": false,
+     "autonomy": "off",
+     "autonomy_effective": "off",
+     "budget": null,
+     "callable": false,
+     "can_consult": false,
      "color": null,
      "created_at": "<ts>",
      "deletable": true,
@@ -31,7 +37,13 @@
      "visibility": "everyone"
     },
     {
+     "alias": null,
      "archived": false,
+     "autonomy": "off",
+     "autonomy_effective": "off",
+     "budget": null,
+     "callable": false,
+     "can_consult": false,
      "color": null,
      "created_at": "<ts>",
      "deletable": true,
@@ -59,7 +71,13 @@
      "visibility": "everyone"
     },
     {
+     "alias": null,
      "archived": false,
+     "autonomy": "off",
+     "autonomy_effective": "off",
+     "budget": null,
+     "callable": false,
+     "can_consult": false,
      "color": null,
      "created_at": "<ts>",
      "deletable": true,
@@ -94,7 +112,13 @@
   "body": {
    "results": [
     {
+     "alias": null,
      "archived": false,
+     "autonomy": "off",
+     "autonomy_effective": "off",
+     "budget": null,
+     "callable": false,
+     "can_consult": false,
      "color": null,
      "created_at": "<ts>",
      "deletable": false,
@@ -122,7 +146,13 @@
      "visibility": "everyone"
     },
     {
+     "alias": null,
      "archived": false,
+     "autonomy": "off",
+     "autonomy_effective": "off",
+     "budget": null,
+     "callable": false,
+     "can_consult": false,
      "color": null,
      "created_at": "<ts>",
      "deletable": true,

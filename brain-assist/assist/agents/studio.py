@@ -63,6 +63,14 @@ def to_preset(a: Dict[str, Any]) -> Dict[str, Any]:
         out["summary"] = meta["summary"]          # SPEC §117: the roster line
     if meta.get("keywords"):
         out["keywords"] = list(meta["keywords"])  # SPEC §154: the routing hint
+    # SPEC §264: informational on export (a version diff, a bundle keeps it); an IMPORT never applies it:
+    # an agent that arrives from a file, a hub or a preset starts at autonomy off, not callable, no alias
+    from . import autonomy as _auto
+    if _auto.level_of(meta) != "off":
+        out["autonomy"] = _auto.level_of(meta)
+    for k in ("callable", "can_consult"):
+        if meta.get(k):
+            out[k] = True
     lang = norm_lang(meta.get("lang"))
     if lang:
         out["lang"] = lang
