@@ -4,3 +4,6 @@ __pycache__/
 appdata/
 node_modules/
 fixture.json
+package.json
+package-lock.json
+k.pem

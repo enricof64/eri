@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Independent oracle: the OFFICIAL bw CLI creates the items (so the ciphertext is not ours) against the
-# throwaway server through a self-signed TLS shim (bw refuses http://). Needs: npm i @bitwarden/cli@2026.10.1
-# and `node tlsproxy.js` (18443 -> 18222). Run python3 -c "import vwclient as v; v.register(...)" first.
+# throwaway server through a self-signed TLS shim (bw refuses http://; the shim is tlsproxy.js, 18443 -> 18222).
+# Needs: npm i --no-save --prefix "$PWD" @bitwarden/cli@2026.10.1, and the account registered first (see README).
 set -euo pipefail
+[ -f c.pem ] || openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 1 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" 2>/dev/null
+node tlsproxy.js & SHIM=$!; trap 'kill $SHIM 2>/dev/null' EXIT; sleep 1
 export NODE_EXTRA_CA_CERTS=$PWD/c.pem BITWARDENCLI_APPDATA_DIR=$PWD/appdata BW_PASSWORD='correct horse battery staple (synthetic)'
 bw=./node_modules/.bin/bw
 $bw config server https://127.0.0.1:18443

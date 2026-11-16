@@ -18,7 +18,7 @@ items are synthetic, `fixture.json` (synthetic ciphertext, password and expected
 | `rust-decrypt/` | Rust prototype of the decrypt path, `cargo test` against the fixture; cross-compiles to Android, iOS, WASM |
 | `pin-model/pin_model.py` | Protocol model of the single-use-key PIN chain (logic only, no hardware) |
 | `webauthn-prf/prf_probe.py` | Headless Chromium virtual-authenticator PRF check |
-| `build_throwaway.sh`, `bw_oracle.sh` | Start the throwaway server; create items with the official CLI |
+| `build_throwaway.sh`, `bw_oracle.sh`, `tlsproxy.js` | Start the throwaway server; create items with the official CLI |
 
 ## Run
 
@@ -26,7 +26,7 @@ items are synthetic, `fixture.json` (synthetic ciphertext, password and expected
 ./build_throwaway.sh                       # isolated network, tmpfs data, loopback port
 pip install cryptography argon2-cffi idna
 python3 -c "import vwclient as v; B='http://127.0.0.1:18222'; v.register(B,'spike@example.invalid','correct horse battery staple (synthetic)'); v.register(B,'argon@example.invalid','argon pw synthetic',1,3,64,4)"
-# optional oracle: npm i @bitwarden/cli@2026.10.1 ; self-signed TLS shim 18443 -> 18222 ; ./bw_oracle.sh
+npm i --no-save --prefix "$PWD" @bitwarden/cli@2026.10.1 && ./bw_oracle.sh      # official CLI writes the items (starts the TLS shim itself)
 python3 test_vectors.py && python3 pin-model/pin_model.py
 python3 run_spike.py http://127.0.0.1:18222 existing
 python3 swap_probe.py http://127.0.0.1:18222; python3 apikey_probe.py http://127.0.0.1:18222; python3 twofactor_probe.py http://127.0.0.1:18222
