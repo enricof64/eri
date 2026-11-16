@@ -341,7 +341,7 @@ private fun NoteCardV2(n: LocalNote, showFolder: Boolean, now: Long, dates: Note
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(NotePeriods.cardDate(n.modified, now, dates), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
+            Text(NotePeriods.cardDate(n.modified, now, dates, stringResource(Res.string.age_now)), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
             if (showFolder && n.category.isNotEmpty()) MiniChip(n.category.substringAfterLast('/'), Icons.Rounded.Folder, mono = false)
             progress?.let { (d, t) -> MiniChip("$d/$t", Icons.Rounded.CheckBox, mono = true) }
             Spacer(Modifier.weight(1f))

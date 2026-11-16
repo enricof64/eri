@@ -96,8 +96,12 @@ internal object NotePeriods {
         return (if (p.year == currentYear) name else "$name ${p.year}").uppercase()
     }
 
-    /** The card's date: relative for the last week, else «6 Oct» (+ year when not this year). */
-    fun cardDate(modified: Long, now: Long, dates: NoteDates): String {
+    /**
+     * The card's date: [justNow] («now») for the first minute (also a modified time slightly in the future: clocks differ,
+     * and the platform formatter would say «in 0 seconds»), relative for the last week, else «6 Oct» (+ year when not this year).
+     */
+    fun cardDate(modified: Long, now: Long, dates: NoteDates, justNow: String): String {
+        if (now - modified < 60) return justNow
         val days = dates.daysAgo(modified, now)
         if (days in 0..6) return dates.relative(modified, now)
         return dates.shortDate(modified, withYear = dates.year(modified) != dates.year(now))

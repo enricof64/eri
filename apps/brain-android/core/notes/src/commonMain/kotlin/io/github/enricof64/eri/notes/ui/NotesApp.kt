@@ -59,6 +59,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -382,7 +383,7 @@ private fun MetaRow(n: LocalNote, save: String, now: Long, dates: NoteDates, rea
             Text(n.category.ifEmpty { stringResource(Res.string.no_folder) }, style = BrainType.label.copy(fontSize = 12.sp), color = c.t2,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
         }
-        Text(NotePeriods.cardDate(n.modified, now, dates), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
+        Text(NotePeriods.cardDate(n.modified, now, dates, stringResource(Res.string.age_now)), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
         Spacer(Modifier.weight(1f))
         Text(save, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1)
     }
@@ -408,6 +409,8 @@ private fun NotePreview(body: String, enabled: Boolean, onToggle: (Int) -> Unit)
     val c = BrainTheme.colors
     val scale = LocalNoteScale.current
     val blocks = remember(body) { NoteDoc.blocks(body) }
+    // MarkdownText sets no colour of its own and there is no Surface here: without this the paragraphs are black on the dark background
+    CompositionLocalProvider(LocalContentColor provides c.t1) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         blocks.forEachIndexed { i, b ->
             when (b) {
@@ -422,6 +425,7 @@ private fun NotePreview(body: String, enabled: Boolean, onToggle: (Int) -> Unit)
                 is NoteDoc.Image -> Unit
             }
         }
+    }
     }
 }
 

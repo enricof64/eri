@@ -25,7 +25,14 @@ class NotePeriodsTest {
     }
 
     @Test fun cardDate() {
-        assertEquals("2 h ago", NotePeriods.cardDate(now - 7_200, now, UtcNoteDates))
-        assertEquals("1 Jan", NotePeriods.cardDate(1_767_225_600L, now, UtcNoteDates))
+        assertEquals("2 h ago", NotePeriods.cardDate(now - 7_200, now, UtcNoteDates, "now"))
+        assertEquals("1 Jan", NotePeriods.cardDate(1_767_225_600L, now, UtcNoteDates, "now"))
+    }
+
+    @Test fun anEditJustNowReadsNowEvenWithAClockSkew() {
+        assertEquals("now", NotePeriods.cardDate(now, now, UtcNoteDates, "now"))
+        assertEquals("now", NotePeriods.cardDate(now - 59, now, UtcNoteDates, "now"))
+        assertEquals("now", NotePeriods.cardDate(now + 5, now, UtcNoteDates, "now"))   // modified a few seconds «in the future»
+        assertEquals("1 min ago", NotePeriods.cardDate(now - 60, now, UtcNoteDates, "now"))
     }
 }
