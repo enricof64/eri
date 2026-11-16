@@ -35,7 +35,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -198,9 +204,24 @@ fun BrainSearchField(
     ) {
         Icon(Icons.Rounded.Search, null, tint = c.t3, modifier = Modifier.size(20.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text(placeholder, style = BrainType.bodySmall.copy(fontSize = BrainType.body.fontSize), color = c.t3, maxLines = 1)
+            // the placeholder follows the field's own text (the hoisted value can be a frame behind)
+            // The field keeps its own TextFieldValue (text AND caret). A String-valued BasicTextField whose value comes back
+            // from a ViewModel one frame late lost the caret on iOS: typing «gro» gave «rog». The hoisted [value] only wins
+            // when it is a real outside change (the clear button), not an echo of what was just typed.
+            var field by remember { mutableStateOf(TextFieldValue(value)) }
+            // what the field sent up and the hoisted value has not echoed back yet: each echo is consumed when it arrives
+            var pending by remember { mutableStateOf(emptyList<String>()) }
+            LaunchedEffect(value) {
+                val i = pending.indexOf(value)
+                if (i >= 0) pending = pending.drop(i + 1)
+                else if (value != field.text) { field = TextFieldValue(value, TextRange(value.length)); pending = emptyList() }
+            }
             BasicTextField(
-                value, onValueChange, singleLine = true,
+                field, { new ->
+                    val changed = new.text != field.text
+                    field = new
+                    if (changed) { pending = (pending + new.text).takeLast(16); onValueChange(new.text) }
+                }, singleLine = true,
                 textStyle = BrainType.body.copy(color = c.t1),
                 cursorBrush = SolidColor(c.t1),
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
