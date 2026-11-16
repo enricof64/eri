@@ -38,12 +38,27 @@ your files, your scanned documents, your photos, your calendar, your notes, your
 contacts — turns it into something you can ask questions of in plain language,
 and exposes it two ways: to any AI client that speaks
 [MCP](https://modelcontextprotocol.io/), and to its own assistant runtime, with
-a web chat, Android apps, voice and a WhatsApp channel on top. Everything stays
+a web chat, Android apps, desktop apps for macOS and Windows, an iOS app in
+progress, voice and a WhatsApp channel on top. Everything stays
 on your own machine: your documents, your database, your choice of model.
 
 It is meant for people who already self-host a few things and would like their
 assistant to actually know who they are — and, for a household, for each person
 to have their own assistant that only ever touches *their* accounts.
+
+---
+
+## See it
+
+<p align="center">
+  <img src="docs/assets/live-brain.gif" width="720" alt="The Live Brain View: memories lighting up on the graph while the assistant answers (synthetic demo data)">
+  <br><sub><b>Live Brain View</b> — the graph lights up with the memories the assistant recalls, the tools it calls and the sub-agents it consults. Synthetic demo data; opt-in, owner-only, no text ever leaves the server.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/vision-action.gif" width="720" alt="The browser agent looks at a page, points at a control the page structure hides, and the point is resolved to a real element before the click (synthetic page)">
+  <br><sub><b>Look, point, resolve</b> — when a page's structure hides a control, the browser agent can look at a screenshot and point; the point is resolved to a real element and goes through the usual policy and approvals. Synthetic page; the page reading, the coordinate conversion, the hit test and the click are the real code, the pointing step is illustrated (the point is computed from the target, not a model's answer in this demo). Opt-in.</sub>
+</p>
 
 ---
 
@@ -307,9 +322,20 @@ host, one token. What it does today, all verifiable in
   builds them (templates, «help me write it», tools grouped by source, a test
   chat on the unsaved agent, versions, export/import in the packaged-preset
   JSON) and manages their tool sources; Open WebUI agents can be imported (§17).
-- **Tool routing** — every turn sees all the tools, in a stable order, to keep
-  the prompt cache warm; a fast rule-based router prefetches predictable
-  read-only answers and escalates hard questions (§1.4).
+- **Tool routing** — a fast rule-based router prefetches predictable read-only
+  answers and escalates hard questions (§1.4). By default every turn sees all
+  the tools, in a stable order, to keep the prompt cache warm.
+- **Lazy-loaded tool packs, for smaller prompts on local models** — with
+  `TOOL_PACKS=on` the chat and the voice pill keep a small fixed core of tools
+  and load the rest on demand: the router preloads the pack a request obviously
+  needs, otherwise the model calls `load_tools(pack)` and then `use_tool(name,
+  args)`. On a local model this matters because every tool schema is prompt:
+  the plain chat offers 52 tools, about 12,000 tokens of schemas, and a cold
+  prefix costs seconds of prefill on a consumer GPU; a small core is
+  about half of that and each extra pack costs one index line (~15 tokens). The
+  load never breaks the cached prefix and never grants a permission (a pack only
+  makes visible a tool the person already has). Off by default and measured, not
+  assumed: the A/B accuracy eval is still pending (§180).
 - **Tool servers** — each person can connect remote MCP servers and OpenAPI
   tool servers; their tools become available to the assistant and to the agents
   that allow them, behind an SSRF guard and with secrets encrypted (§19).
@@ -343,6 +369,31 @@ host, one token. What it does today, all verifiable in
   `/audio/transcriptions` and `/audio/speech` endpoint, streamed sentence by
   sentence, with barge-in on the phone.
 - **Notifications** — UnifiedPush, no Firebase (§4.A).
+- **Models you choose** — each person can add their own API key (Anthropic,
+  OpenRouter and other OpenAI-compatible providers), keep it private or share it
+  with the household with a monthly budget per person (§200); sampling profiles
+  (precise / balanced / creative) tuned for local Qwen models in thinking and
+  non-thinking mode (§199); when the local model is busy for more than 30 seconds
+  the assistant offers, with a card, to answer on an API model instead — nothing
+  leaves the server without a click.
+- **Safe restarts and retries** — effectful tools carry idempotency keys, so a
+  re-sent turn never repeats an email or a purchase (§218); a restart drains the
+  turns in flight instead of cutting them (§217); suspended turns can survive a
+  restart behind a flag (§219).
+- **Fewer questions** — a deterministic approval policy (off by default, no
+  model in the loop, destructive classes never auto-approved), an expiry reminder
+  and de-duplication of repeated approval requests (§225).
+- **Getting to know you** — import the facts another assistant already knows
+  about you with an export prompt, check them one by one (right / wrong / old)
+  before anything is saved, with every inference going to a review queue (§220).
+- **Watch the memory think** *(opt-in)* — the **Live Brain View** lights up, on the
+  dashboard's graph, the memories being recalled while the assistant answers:
+  owner-only, ids and labels only, no text (§221).
+- **A browser that can look** *(opt-in)* — the browser agent reads pages more
+  completely (icon-only buttons, shadow DOM, covered elements) and, only after the
+  page's structure fails, can look at a screenshot and point; the point is always
+  resolved to a real element and goes through the same policy and approvals as
+  any click; never for logins or payments (§223).
 
 The assistant's display name defaults to *ERI* and is set with `ASSISTANT_NAME`.
 
@@ -394,8 +445,9 @@ The contract is SPEC §32.
 
 ## Apps
 
-One Gradle build, Kotlin Multiplatform with only the Android target on, several
-apps on a shared core — [`apps/brain-android/`](apps/brain-android/README.md):
+One Gradle build, Kotlin Multiplatform with an Android target and, for the
+shared core and the first app, an iOS target, several apps on a shared core —
+[`apps/brain-android/`](apps/brain-android/README.md):
 
 | App | What it is |
 |---|---|
@@ -403,9 +455,11 @@ apps on a shared core — [`apps/brain-android/`](apps/brain-android/README.md):
 | **ERI Chat** | Chat by projects over the server history: agents gallery, streaming, branches, attachments, voice, Deep Search, artifacts, citations, ERI Code sessions, offline queue, and **Android Auto** (a voice call with ERI; the only ERI app in the car) |
 | **ERI Note** | Offline-first notes on each person's Nextcloud Notes |
 | **ERI Task** | Tasks on CalDAV through the server's task API |
+| **ERI Messaggi** | Messaging on your own Matrix server |
+| **ERI Telefono** *(prototype)* | A secondary dialer with a call plan, a Brain card for the contact and experimental call recording |
 
 CI builds each app on every change that touches it and produces a versioned,
-consistently signed **debug APK**. Each version tag `v*` also builds the four
+consistently signed **debug APK**. Each version tag `v*` also builds the
 apps in **release** (R8, signed with the project's release key) and attaches
 them to a [GitHub Release](https://github.com/enricof64/eri/releases). Many
 parts have been run on an emulator only — the app README has an honest
@@ -418,13 +472,46 @@ Releases with [Obtainium](https://github.com/ImranR98/Obtainium):
 
 1. In Obtainium, *Add app* → URL `https://github.com/enricof64/eri`.
 2. Set *Filter APKs by regular expression* to the app you want:
-   `^eri-brain-` (ERI Brain), `^eri-chat-`, `^eri-note-` or `^eri-task-`.
+   `^eri-brain-` (ERI Brain), `^eri-chat-`, `^eri-note-`, `^eri-task-`,
+   `^eri-messaggi-` or `^eri-phone-`.
 3. Repeat for each app. Obtainium then installs every new release.
 
-Every Release lists the APKs' SHA-256 in `SHA256SUMS`; all four apps carry the
+Every Release lists the APKs' SHA-256 in `SHA256SUMS`; all the apps carry the
 same release certificate. The apps need your own ERI server: the first launch
 asks for its address (or a QR code from the dashboard).
 **F-Droid:** coming.
+
+### Desktop: macOS and Windows
+
+**ERI Desktop** is a native shell (Tauri, Rust) around two web clients your own
+server already serves — [`apps/eri-desktop/`](apps/eri-desktop/README.md):
+
+- **Chat** (ERI Chat and ERI Code, without the control panel) and the **full
+  dashboard**, each in its own window;
+- a **quick chat** window, always on top, opened from anywhere with a global
+  shortcut (`Cmd/Ctrl+Shift+Space`), and a tray icon;
+- **sign-in through the system browser**, so passkeys work (they do not inside an
+  embedded web view); the app receives the session through a one-shot local
+  hand-off.
+
+There is no chat code in the app: it loads the pages the server serves, so a
+server update is an app update, and the server address is asked at first run.
+Installers (`.dmg`, `.msi`) are attached to the `desktop-v*`
+[Releases](https://github.com/enricof64/eri/releases); the builds are **not
+signed yet** (macOS: System Settings → Privacy & Security → Open Anyway; Windows:
+SmartScreen → Run anyway). The passkey sign-in has been exercised on the server
+side but not yet end-to-end on every platform.
+
+### iOS *(in progress, simulator only)*
+
+An iOS app family on the same Kotlin Multiplatform core and Compose
+Multiplatform UI as Android, to share as much code as possible: **ERI Chat** runs
+on the simulator today, with the shared voice orb, the onboarding, the chat
+screen and the voice path (`AVAudioEngine`); a shared SQLite store for Notes,
+Tasks and Messaggi is merged, and **ERI Note**, **ERI Task** and **ERI Brain** are
+next. Not yet run on a physical iPhone, no store build, no push notifications
+(the plan, pull-first and then direct APNs, is in
+[`docs/design/2026-11-15-ios-push-and-background-sync.md`](docs/design/2026-11-15-ios-push-and-background-sync.md)).
 
 <details>
 <summary>Installa le app (italiano)</summary>
@@ -434,7 +521,8 @@ Releases con [Obtainium](https://github.com/ImranR98/Obtainium):
 
 1. In Obtainium, *Aggiungi app* → URL `https://github.com/enricof64/eri`.
 2. In *Filtra APK con espressione regolare* scrivi l'app che vuoi:
-   `^eri-brain-` (ERI Brain), `^eri-chat-`, `^eri-note-` o `^eri-task-`.
+   `^eri-brain-` (ERI Brain), `^eri-chat-`, `^eri-note-`, `^eri-task-`,
+   `^eri-messaggi-` o `^eri-phone-`.
 3. Ripeti per ogni app. Da lì Obtainium installa ogni nuova release.
 
 Ogni Release elenca gli SHA-256 degli APK in `SHA256SUMS`; le quattro app hanno
@@ -802,7 +890,8 @@ corpus, now being extracted into something anyone can install. The memory
 layer (APIs, ingest, MCP servers, dashboard) is the most mature part. The
 assistant runtime and the packaged agents are in daily use but move fast; the
 Android apps are built and tested by CI but much of them has only been run on
-an emulator; **ERI Code**, the **Finance**, **Health** and **Chef** agents,
+an emulator; the desktop apps are unsigned pre-releases and the iOS app runs on
+the simulator only; **ERI Code**, the **Finance**, **Health** and **Chef** agents,
 the offline phone mode and the media agent integration are experimental (see
 [Stable and experimental](#stable-and-experimental)). Expect rough edges, Italian-language comments and
 SPEC sections, and a few modules under active migration — `packages/brain_core`
