@@ -35,10 +35,10 @@ class TextRulesTest {
     }
 
     @Test fun ftsQueryIsPrefixAndSafe() {
-        assertEquals("\"lisb\"* \"may\"*", SqliteNoteStore.ftsQuery("lisb  may"))
-        assertEquals("\"lalbero\"*", SqliteNoteStore.ftsQuery("\"l'albero\"")!!.replace(" ", ""))
+        assertEquals("\"lisb*\" \"may*\"", SqliteNoteStore.ftsQuery("lisb  may"))
+        assertEquals("\"lalbero*\"", SqliteNoteStore.ftsQuery("\"l'albero\"")!!.replace(" ", ""))
         assertNull(SqliteNoteStore.ftsQuery("  \"* ( ) "))
-        assertEquals("\"città\"*", SqliteNoteStore.ftsQuery("città"))
+        assertEquals("\"città*\"", SqliteNoteStore.ftsQuery("città"))
     }
 
     @Test fun askEriDraftCarriesTheNoteAndIsCapped() {

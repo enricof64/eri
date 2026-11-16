@@ -189,13 +189,13 @@ class SqliteNoteStore(
         private const val TAG = "NotesStore"
         const val VERSION = 2
 
-        /** `"word"*` for every word (AND, prefix match), or null for no text search. */
+        /** `"word*"` for every word (the star INSIDE the quotes: FTS4 ignores `"word"*`) (AND, prefix match), or null for no text search. */
         fun ftsQuery(text: String): String? {
             val words = text.split(Regex("\\s+"))
                 .map { w -> w.filter { it.isLetterOrDigit() || it == '_' || it == '-' || it == '\'' }.replace("'", " ").trim() }
                 .filter { it.isNotEmpty() }
             if (words.isEmpty()) return null
-            return words.joinToString(" ") { "\"" + it.replace("\"", "") + "\"*" }
+            return words.joinToString(" ") { "\"" + it.replace("\"", "") + "*\"" }
         }
 
         private fun likePrefix(s: String) = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
