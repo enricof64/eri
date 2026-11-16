@@ -1479,7 +1479,7 @@ button.mm-src:hover { color: var(--t1); background: var(--s2); }
  * (`.kdoc-link` comes from ui.js mdToHtml) live here too. */
 .wiki { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; width: 100%; max-width: 1240px; margin: 0 auto; }
 
-.wiki-side { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; min-width: 0; }
+.wiki-side { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; min-width: 0; max-height: calc(100vh - 96px); }
 .wiki-tools { display: flex; align-items: center; gap: 8px; }
 .wiki-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px;
   background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r-pill); }
@@ -1489,7 +1489,7 @@ button.mm-src:hover { color: var(--t1); background: var(--s2); }
 .wiki-input:focus-visible { outline: none; }   /* the pill is the focus ring */
 .wiki-new { flex: none; width: 40px; height: 40px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--t1); color: var(--bg); }
 .wiki-tree-label, .wiki-tree-sub { margin: 4px 2px 0; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.wiki-tree { display: flex; flex-direction: column; gap: 1px; max-height: calc(100vh - 200px); overflow-y: auto;
+.wiki-tree { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-height: 120px; overflow-y: auto;
   background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card); padding: 6px; }
 .wiki-book-notes { list-style: none; margin: 0; padding: 0; }
 .wiki-book-notes.collapsed { display: none; }
@@ -1510,6 +1510,12 @@ span.wiki-node { gap: 2px; padding-right: 4px; }
 .wiki-open:focus-visible, .wiki-twist:focus-visible, .wiki-node--book:focus-visible { outline: 2px solid var(--t2); outline-offset: -2px; border-radius: var(--r-btn); }
 .wiki-state { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 10px; font-size: 13.5px; color: var(--t2); }
 .wiki-state--note { padding: 48px 16px; align-items: center; text-align: center; background: var(--s1); border: 1px dashed var(--line2); border-radius: var(--r-card); }
+.wiki-kbd { flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--t3); border: 1px solid var(--line2); border-radius: 5px; padding: 0 5px; line-height: 18px; }
+.wiki-field:focus-within .wiki-kbd { display: none; }
+.wiki-quick:empty { display: none; }
+.wiki-quick { display: flex; flex-direction: column; gap: 4px; max-height: 28vh; overflow-y: auto; }
+.wiki-action[aria-pressed="true"] { background: var(--s2); color: var(--t1); }
+.wiki-hit:focus-visible { outline: 2px solid var(--t2); outline-offset: -2px; }
 .wiki-hint { margin: 2px 6px 6px; font-size: 12px; color: var(--t3); }
 .wiki-crumb--link { font: inherit; color: var(--t3); padding: 0; }
 .wiki-crumb--link:hover { color: var(--t1); text-decoration: underline; }
@@ -1597,7 +1603,8 @@ span.wiki-node { gap: 2px; padding-right: 4px; }
 
 @media (max-width: 899.98px) {
   .wiki { grid-template-columns: 1fr; gap: 12px; }
-  .wiki-side { position: static; }
+  .wiki-side { position: static; max-height: none; }
+  .wiki-kbd { display: none; }
   .wiki-tree { max-height: none; overflow: visible; }
   .wiki:not(.has-note) .wiki-note { display: none; }
   .wiki.has-note .wiki-side { display: none; }

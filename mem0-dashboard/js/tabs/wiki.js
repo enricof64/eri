@@ -54,6 +54,7 @@ import { escHtml, toast, modal, empty, mdToHtml, icon, orb } from '../ui.js';
 import { t, n } from '../i18n.js';
 import {
   buildTree, flatDocs, breadcrumb, expandTo, visibleRows, parseRoute, buildRoute, isWikiHash,
+  trail, rankTitles, splitMatch, clipMarked, touchRecent, togglePin, pruneIds, shortcutAction,
 } from './wiki-model.js';
 
 const TREE_KEY = 'sb-wiki-tree';   // open folders and closed notebooks, per device
@@ -106,14 +107,16 @@ export async function init(el) {
           <div class="wiki-field">
             <span class="wiki-glyph" aria-hidden="true">${icon('search', { size: 19 })}</span>
             <input id="wiki-q" class="wiki-input" type="search" autocomplete="off"
-                   spellcheck="false"
+                   spellcheck="false" aria-keyshortcuts="/"
                    placeholder="${escHtml(t('tab.wiki.placeholder'))}"
                    aria-label="${escHtml(t('tab.wiki.input_label'))}">
+            <kbd class="wiki-kbd" aria-hidden="true">/</kbd>
           </div>
           <button type="button" class="wiki-new" data-action="new"
                   title="${escHtml(t('tab.wiki.new'))}"
                   aria-label="${escHtml(t('tab.wiki.new'))}">${icon('add', { size: 20 })}</button>
         </div>
+        <div id="wiki-quick" class="wiki-quick"></div>
         <h2 class="wiki-tree-label" id="wiki-tree-label">${escHtml(t('tab.wiki.tree_label'))}</h2>
         <div id="wiki-tree" class="wiki-tree" aria-labelledby="wiki-tree-label"></div>
       </div>
@@ -124,24 +127,22 @@ export async function init(el) {
   inputEl = el.querySelector('#wiki-q');
 
   root.addEventListener('click', onClick);
-  // Invio cerca subito; digitare cerca dopo una pausa breve. La ricerca
-  // full-text di SiYuan costa 20-35 ms misurati: non ha bisogno del debounce
-  // lungo che serve invece ai documenti, dove ogni battuta paga un
-  // cross-encoder su CPU.
-  inputEl.addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    clearTimeout(searchTimer);
-    search(inputEl.value.trim());
-  });
+  // Digitare cerca dopo una pausa breve (i titoli sono già a schermo); Invio
+  // apre il primo titolo, o cerca nel testo se non ce ne sono. La ricerca
+  // full-text di SiYuan costa 20-35 ms misurati: niente debounce lungo.
+  inputEl.addEventListener('keydown', onSearchKey);
+  treeEl.addEventListener('keydown', onListKey);
   inputEl.addEventListener('input', () => {
     clearTimeout(searchTimer);
     const q = inputEl.value.trim();
-    searchTimer = setTimeout(() => q ? search(q) : renderTree(), 300);
+    if (!q) { clearSearch(); return; }
+    renderResults(q, null);   // the titles at once, the text when SiYuan answers
+    searchTimer = setTimeout(() => search(q), 250);
   });
 
   noteEl.innerHTML = placeholder(t('tab.wiki.pick'));
-  loadTreeState();
+  loadTreeState(); loadNav();
+  if (!keyBound) { keyBound = true; window.addEventListener('keydown', onGlobalKey); }
   if (!hashBound) { hashBound = true; window.addEventListener('hashchange', onHash); }
   await loadTree();
   // A deep link (`#wiki/<id>`) opens its note; the tree opens up to it.
@@ -255,7 +256,15 @@ function renderTree() {
   treeEl.innerHTML = (treeMode === 'flat'
     ? '<p class="wiki-hint">' + escHtml(t('tab.wiki.tree_fallback')) + '</p>' : '') + rows.map(rowHtml).join('');
   // The open note is in view: a long tree must not hide where you are.
-  treeEl.querySelector('.wiki-node.active')?.scrollIntoView({ block: 'nearest' });
+  renderQuick();
+  // Scroll the tree's own box, never the page: scrollIntoView would also move
+  // the whole page under the person's eyes.
+  const act = treeEl.querySelector('.wiki-node.active');
+  if (act) {
+    const tr = treeEl.getBoundingClientRect(), ar = act.getBoundingClientRect();
+    if (ar.top < tr.top) treeEl.scrollTop -= tr.top - ar.top;
+    else if (ar.bottom > tr.bottom) treeEl.scrollTop += ar.bottom - tr.bottom;
+  }
 }
 
 /* One sidebar row. Built by concatenation with every value through escHtml, in
@@ -300,23 +309,68 @@ function crumbsHtml(crumbs, shownTitle) {
   }).join('') + '<span class="wiki-crumb-current" aria-current="page">' + escHtml(shownTitle) + '</span>';
 }
 
-// ── ricerca ──────────────────────────────────────────────────────────────────
+// ── ricerca e apertura rapida ────────────────────────────────────────────────
+// Digitando compaiono SUBITO i titoli che combaciano (calcolati sull'albero già
+// in memoria, nessuna chiamata), e poco dopo il testo trovato da SiYuan. «/»
+// porta il cursore qui da qualunque punto della pagina; Ctrl/Cmd+K non si tocca,
+// è la palette globale «Chiedi al brain».
+
+let searchSeq = 0;
+
+/** `[{text, hit}]` as escaped HTML: the matches wrapped in <mark>. One place, one escape. */
+function segsHtml(segs) {
+  return segs.map(g => g.hit ? '<mark>' + escHtml(g.text) + '</mark>' : escHtml(g.text)).join('');
+}
+
+function hitHtml(id, path, textHtml) {
+  return '<li><button type="button" class="wiki-hit" data-action="open" data-id="' + escHtml(id) + '">'
+    + '<span class="wiki-hit-path">' + path + '</span>'
+    + (textHtml ? '<span class="wiki-hit-text">' + textHtml + '</span>' : '') + '</button></li>';
+}
+
+/** `text` is null while SiYuan has not answered, an array when it has, an Error if it failed. */
+function renderResults(q, text) {
+  treeEl.removeAttribute('role');
+  const titles = rankTitles(tree, q, 10);
+  let html = '';
+  if (titles.length) {
+    html += '<h3 class="wiki-tree-sub">' + escHtml(t('tab.wiki.results_titles')) + '</h3><ul class="wiki-hits">'
+      + titles.map(h => hitHtml(h.id, escHtml(h.where || tree.byId.get(h.id)?.hpath || ''), segsHtml(splitMatch(h.title, q)))).join('') + '</ul>';
+  }
+  html += '<h3 class="wiki-tree-sub">' + escHtml(t('tab.wiki.results_text')) + '</h3>';
+  if (text === null) {
+    html += waiting(t('tab.wiki.searching'));
+  } else if (text instanceof Error) {
+    html += empty(t('tab.wiki.error', { message: text.message }));
+  } else if (!text.length) {
+    html += empty(t('tab.wiki.no_results', { query: q }));
+  } else {
+    html += '<ul class="wiki-hits">' + text.map(b => {
+      // `rootID` è il documento che contiene il blocco: aprire il blocco
+      // significa aprire la sua nota, ed è ciò che rende navigabile un
+      // risultato che punta a un titolo o a un paragrafo in mezzo al testo.
+      const path = String(b.hPath || '').replace(/^\//, '') || t('tab.wiki.untitled');
+      return hitHtml(b.rootID || b.id, escHtml(path), segsHtml(clipMarked(b.content)));
+    }).join('') + '</ul>';
+  }
+  treeEl.innerHTML = html;
+  const quick = root.querySelector('#wiki-quick');
+  if (quick) quick.innerHTML = '';
+}
 
 /**
  * `fullTextSearchBlock` di SiYuan restituisce il testo del blocco con
  * l'evidenziazione **già dentro**: `content` contiene letteralmente
- * `<mark>caddy</mark>.md` (verificato contro la produzione). Passato da
- * `escHtml` si vedeva `&lt;mark&gt;`, ed è il motivo per cui il codice
- * precedente li cancellava con una `replace` — cioè buttava via l'unica cosa
- * che dice *perché* quel risultato è un risultato.
- *
- * Qui si tengono, con un passaggio unico su tutto l'HTML già assemblato e già
- * scappato: vedi `unmark()`.
+ * `<mark>caddy</mark>.md` (verificato contro la produzione). `clipMarked`
+ * (wiki-model.js) lo spezza in pezzi di testo semplice con il flag «evidenziato»
+ * e `segsHtml` scappa ogni pezzo: nessun HTML di SiYuan arriva mai alla pagina,
+ * e il risultato resta una finestra attorno al primo termine trovato invece
+ * dei primi 180 caratteri, dove il termine spesso non c'è.
  */
 async function search(q) {
-  if (!q) { renderTree(); return; }
-  treeEl.removeAttribute('role');
-  treeEl.innerHTML = waiting(t('tab.wiki.searching'));
+  if (!q) { clearSearch(); return; }
+  const seq = ++searchSeq;
+  renderResults(q, null);
   try {
     const r = await fetch('/api/v1/knowledge/search', {
       method: 'POST',
@@ -325,49 +379,79 @@ async function search(q) {
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const blocks = ((await r.json()).data || {}).blocks || [];
-    if (!blocks.length) {
-      treeEl.innerHTML = `<h3 class="wiki-tree-sub">${escHtml(t('tab.wiki.results_label'))}</h3>` +
-        empty(t('tab.wiki.no_results', { query: q }));
-      return;
-    }
-    const html = `<h3 class="wiki-tree-sub">${escHtml(t('tab.wiki.results_count', { count: blocks.length }))}</h3>
-      <ul class="wiki-hits">` + blocks.map(b => {
-        // `rootID` è il documento che contiene il blocco: aprire il blocco
-        // significa aprire la sua nota, ed è ciò che rende navigabile un
-        // risultato che punta a un titolo o a un paragrafo in mezzo al testo.
-        const id = b.rootID || b.id;
-        const path = String(b.hPath || '').replace(/^\//, '');
-        return `<li>
-          <button type="button" class="wiki-hit" data-action="open" data-id="${escHtml(id)}">
-            <span class="wiki-hit-path">${escHtml(path || t('tab.wiki.untitled'))}</span>
-            <span class="wiki-hit-text">${escHtml(String(b.content || '').slice(0, 180))}</span>
-          </button></li>`;
-      }).join('') + `</ul>`;
-    treeEl.innerHTML = unmark(html);   // un solo passaggio, sulla stringa finita
+    if (seq === searchSeq) renderResults(q, blocks);
   } catch (e) {
-    treeEl.innerHTML = empty(t('tab.wiki.error', { message: e.message }));
+    if (seq === searchSeq) renderResults(q, e);
   }
 }
 
-/**
- * Ripristina i SOLI `<mark>` con cui SiYuan circonda i termini trovati, su una
- * stringa in cui ogni `<`, `>`, `"`, `'` e `&` è già entità.
- *
- * PERCHÉ è sicuro: si de-scappano esattamente due sequenze fisse, senza
- * attributi. `&lt;mark onload=…&gt;` resta testo — non combacia con nessuna
- * delle due — e così ogni altro tag, `<script>` compreso. L'unico effetto
- * collaterale possibile è che una nota contenente alla lettera «<mark>» venga
- * vista come evidenziazione: un tag senza attributi né contenuto eseguibile,
- * prezzo giusto per la leggibilità.
- *
- * PERCHÉ non è dentro l'interpolazione: ui-lint conta come non scappato ogni
- * `${…}` che non inizi per `escHtml(`/`t(`, e avrebbe ragione — sarebbe l'unico
- * punto da cui l'HTML potrebbe rientrare senza che si veda. Un passaggio unico
- * sull'HTML finito si verifica leggendo una riga; cinquanta interpolazioni
- * «quasi sicure» no. Stessa tecnica, e stesso motivo, di `js/tabs/cerca.js`.
- */
-function unmark(html) {
-  return html.replace(/&lt;mark&gt;/g, '<mark>').replace(/&lt;\/mark&gt;/g, '</mark>');
+function clearSearch() {
+  searchSeq++;
+  renderTree();
+}
+
+function onSearchKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); inputEl.value = ''; clearTimeout(searchTimer); clearSearch(); return; }
+  if (e.key === 'ArrowDown') { e.preventDefault(); (treeEl.querySelector('.wiki-hit') || treeEl.querySelector('.wiki-open'))?.focus(); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  clearTimeout(searchTimer);
+  const q = inputEl.value.trim();
+  // Enter opens the best title straight away; the text search is for «find where I wrote it».
+  const best = q && treeEl.querySelector('.wiki-hit');
+  if (best) { navigate(best.dataset.id); inputEl.blur(); } else search(q);
+}
+
+/** Arrow keys move between results (and between tree rows) once focus is in the list. */
+function onListKey(e) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const items = [...treeEl.querySelectorAll('.wiki-hit, .wiki-open, .wiki-twist, .wiki-node--book')];
+  const i = items.indexOf(document.activeElement);
+  if (i === -1) return;
+  e.preventDefault();
+  if (e.key === 'ArrowUp' && i === 0) { inputEl.focus(); return; }
+  items[Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+}
+
+let keyBound = false;
+function onGlobalKey(e) {
+  if (!root || !root.isConnected) return;
+  if (shortcutAction(e) !== 'search') return;
+  e.preventDefault();
+  inputEl.focus(); inputEl.select();
+}
+
+// ── recenti e fissate ────────────────────────────────────────────────────────
+
+let pins = [];
+let recent = [];
+const NAV_KEY = 'sb-wiki-nav';
+
+function loadNav() {
+  try {
+    const j = JSON.parse(localStorage.getItem(NAV_KEY) || '{}');
+    pins = Array.isArray(j.pins) ? j.pins.filter(x => typeof x === 'string') : [];
+    recent = Array.isArray(j.recent) ? j.recent.filter(x => typeof x === 'string') : [];
+  } catch { pins = []; recent = []; }
+}
+function saveNav() {
+  try { localStorage.setItem(NAV_KEY, JSON.stringify({ pins, recent })); } catch { /* private window: not remembered */ }
+}
+
+/** Pinned and recent notes above the tree, only when there is something to show. */
+function renderQuick() {
+  const el = root.querySelector('#wiki-quick');
+  if (!el) return;
+  const pinned = pruneIds(pins, tree);
+  const rec = pruneIds(recent, tree).filter(id => !pinned.includes(id)).slice(0, 5);
+  const list = (ids, label) => ids.length
+    ? '<h3 class="wiki-tree-sub">' + escHtml(label) + '</h3><ul class="wiki-hits wiki-quick-list">'
+      + ids.map(id => {
+        const node = tree.byId.get(id);
+        const where = trail(tree, id).slice(0, -1).map(x => x.title).join(' › ');
+        return hitHtml(id, escHtml(where), '<strong>' + escHtml(node.title || t('tab.wiki.untitled')) + '</strong>');
+      }).join('') + '</ul>' : '';
+  el.innerHTML = list(pinned, t('tab.wiki.quick_pinned')) + list(rec, t('tab.wiki.quick_recent'));
 }
 
 // ── nota ─────────────────────────────────────────────────────────────────────
@@ -421,6 +505,8 @@ async function openNote(id) {
     // trappola che teneva vuoto questo pannello. `r.ok` non basta.
     if (j && j.code) { const e = new Error(j.msg || `SiYuan code ${j.code}`); e.notFound = true; throw e; }
     rawMd = j.markdown || (j.data && (j.data.kramdown || j.data.content)) || '';
+    recent = touchRecent(recent, id); saveNav();
+    if (!inputEl.value) renderQuick();
     renderNote();
   } catch (e) {
     if (seq !== loadSeq) return;
@@ -461,6 +547,7 @@ function renderNote() {
     <header class="wiki-head">
       <h1 class="wiki-title">${escHtml(shownTitle)}</h1>
       <div class="wiki-actions">
+        <button type="button" class="wiki-action" id="wiki-pin" data-action="pin" aria-pressed="false"></button>
         <button type="button" class="wiki-action" data-action="edit">${icon('edit', { size: 16 })}${escHtml(t('tab.wiki.edit'))}</button>
         <button type="button" class="wiki-action" data-action="append">${icon('add', { size: 16 })}${escHtml(t('tab.wiki.append'))}</button>
         <a class="wiki-action" href="${escHtml(siyuanUrl)}" target="_blank" rel="noopener">${icon('open_in_new', { size: 16 })}${escHtml(t('tab.wiki.open_siyuan'))}</a>
@@ -478,10 +565,19 @@ function renderNote() {
     <footer class="wiki-foot" id="wiki-foot"></footer>`;
   noteEl.querySelector('.wiki-crumbs').innerHTML = crumbsHtml(crumbs, shownTitle);
   renderFoot();
+  syncPin();
 }
 
 /** The foot facts: filled in when the note renders and again when the RAG list
  * (loaded in the background) arrives. */
+function syncPin() {
+  const b = noteEl.querySelector('#wiki-pin');
+  if (!b || !current) return;
+  const on = pins.includes(current.id);
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.innerHTML = icon('keep', { size: 16, fill: on }) + escHtml(t(on ? 'tab.wiki.unpin' : 'tab.wiki.pin'));
+}
+
 function renderFoot() {
   const foot = noteEl.querySelector('#wiki-foot');
   if (!foot || !current) return;
@@ -660,7 +756,13 @@ function onClick(e) {
   }
   if (act === 'retry') { loadTree(); return; }
   if (act === 'reload-note') { if (current) openNote(current.id); return; }
-  if (act === 'open') { navigate(el.dataset.id); return; }
+  if (act === 'open') {
+    // A pick from the results ends the search: the tree is back, on that note.
+    if (el.closest('.wiki-hits') && inputEl.value) { inputEl.value = ''; clearTimeout(searchTimer); searchSeq++; }
+    navigate(el.dataset.id);
+    return;
+  }
+  if (act === 'pin') { if (current) { pins = togglePin(pins, current.id); saveNav(); syncPin(); if (!inputEl.value) renderQuick(); } return; }
   if (act === 'toggle') {
     const id = el.dataset.id;
     if (!expanded.delete(id)) expanded.add(id);

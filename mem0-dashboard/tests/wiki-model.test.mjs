@@ -139,3 +139,71 @@ test('isWikiHash', () => {
   assert.ok(isWikiHash('#wiki')); assert.ok(isWikiHash('#wiki/abc123'));
   assert.ok(!isWikiHash('#wikipedia')); assert.ok(!isWikiHash(''));
 });
+
+// ── quick open ───────────────────────────────────────────────────────────────
+import { scoreTitle, rankTitles, splitMatch, clipMarked, touchRecent, togglePin, pruneIds, shortcutAction } from '../js/tabs/wiki-model.js';
+
+test('scoreTitle: exact > prefix > word start > substring > letters in order, accents ignored', () => {
+  assert.equal(scoreTitle('Réseau', 'reseau'), 100);
+  assert.equal(scoreTitle('Network setup', 'net'), 80);
+  assert.equal(scoreTitle('Home network', 'net'), 60);
+  assert.equal(scoreTitle('Subnetting', 'net'), 40);
+  assert.equal(scoreTitle('Troubleshooting', 'tbs'), 10);
+  assert.equal(scoreTitle('Troubleshooting', 'zzz'), 0);
+  assert.equal(scoreTitle('x', ''), 0);
+  assert.equal(scoreTitle('Troubleshooting', 'tb'), 0, 'two letters in order are not a match');
+});
+
+test('rankTitles: best first, the folder path tells equal titles apart', () => {
+  const t = buildTree(DOCS, NB);
+  const r = rankTitles(t, 'notes');
+  assert.equal(r.length, 2);
+  assert.ok(r.every(x => x.title === 'Notes' && x.where === 'Infra › Network'));
+  assert.equal(rankTitles(t, 'net')[0].title, 'Network');
+  // a match on the folder path only ranks below any title match
+  const viaPath = rankTitles(t, 'infra');
+  assert.equal(viaPath[0].title, 'Infra');
+  assert.ok(viaPath.slice(1).every(x => x.score <= 20));
+  assert.deepEqual(rankTitles(t, 'qqqqq'), []);
+  assert.equal(rankTitles(t, 'o', 2).length, 2);
+});
+
+test('splitMatch marks every query word, keeps the original text and accents', () => {
+  const segs = splitMatch('Réseau domestique', 'rese dom');
+  assert.equal(segs.map(s => s.text).join(''), 'Réseau domestique');
+  assert.deepEqual(segs.filter(s => s.hit).map(s => s.text), ['Rése', 'dom']);
+  assert.deepEqual(splitMatch('abc', ''), [{ text: 'abc', hit: false }]);
+  assert.deepEqual(splitMatch('abc', 'zzz'), [{ text: 'abc', hit: false }]);
+});
+
+test('clipMarked: short text is kept whole with its marks; long text is windowed on the first hit', () => {
+  const short = clipMarked('a <mark>caddy</mark>.md');
+  assert.deepEqual(short, [{ text: 'a ', hit: false }, { text: 'caddy', hit: true }, { text: '.md', hit: false }]);
+  const long = clipMarked('x'.repeat(300) + '<mark>needle</mark>' + 'y'.repeat(300), 100);
+  const text = long.map(s => s.text).join('');
+  assert.ok(text.includes('needle') && text.startsWith('…') && text.endsWith('…'));
+  assert.ok(text.length <= 102);
+  assert.deepEqual(long.filter(s => s.hit).map(s => s.text), ['needle']);
+  assert.ok(!text.includes('<mark>'));
+});
+
+test('recent and pinned lists are pure, bounded and pruned', () => {
+  let r = [];
+  for (let i = 0; i < 12; i++) r = touchRecent(r, `id${i}`);
+  assert.equal(r.length, 8); assert.equal(r[0], 'id11');
+  assert.deepEqual(touchRecent(['a', 'b', 'c'], 'b'), ['b', 'a', 'c']);
+  assert.deepEqual(togglePin(['a'], 'b'), ['b', 'a']);
+  assert.deepEqual(togglePin(['b', 'a'], 'b'), ['a']);
+  const t = buildTree(DOCS, NB);
+  assert.deepEqual(pruneIds(['aaa111', 'gone', 'bbb111'], t), ['aaa111', 'bbb111']);
+});
+
+test('shortcutAction: «/» searches, except while typing or with a modifier; Ctrl+K is not ours', () => {
+  assert.equal(shortcutAction({ key: '/', target: { tagName: 'DIV' } }), 'search');
+  assert.equal(shortcutAction({ key: '/', target: { tagName: 'TEXTAREA' } }), null);
+  assert.equal(shortcutAction({ key: '/', target: { tagName: 'input' } }), null);
+  assert.equal(shortcutAction({ key: '/', target: { tagName: 'DIV', isContentEditable: true } }), null);
+  assert.equal(shortcutAction({ key: '/', ctrlKey: true, target: {} }), null);
+  assert.equal(shortcutAction({ key: 'k', ctrlKey: true, target: {} }), null);
+  assert.equal(shortcutAction({ key: 'a', target: {} }), null);
+});

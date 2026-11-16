@@ -2567,6 +2567,12 @@
     },
     "wiki": {
       "region": "Wiki SiYuan",
+      "results_titles": "Titoli",
+      "results_text": "Nel testo",
+      "quick_pinned": "Fissate",
+      "quick_recent": "Recenti",
+      "pin": "Fissa",
+      "unpin": "Non fissare",
       "not_found": "Questa nota non esiste (più).",
       "retry": "Riprova",
       "back_to_wiki": "Torna alla wiki",

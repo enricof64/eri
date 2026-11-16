@@ -2516,6 +2516,12 @@
     },
     "wiki": {
       "region": "SiYuan wiki",
+      "results_titles": "Titles",
+      "results_text": "In the text",
+      "quick_pinned": "Pinned",
+      "quick_recent": "Recent",
+      "pin": "Pin",
+      "unpin": "Unpin",
       "not_found": "This note does not exist (any more).",
       "retry": "Try again",
       "back_to_wiki": "Back to the wiki",
