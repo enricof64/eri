@@ -1,4 +1,4 @@
-"""What the `lineage` fact_key rule would have left alive, and a soft way to put it back (SPEC: fact-key lineage guard).
+"""What the fact_key POLICY rules would have left alive, and a soft way to put it back (SPEC §280, §287).
 
   POST /v1/memories/fact-key-restore?user_id=&dry_run=true   counts per bucket / class / day (never text)
 
@@ -15,10 +15,13 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from brain_core.auth.deps import require_scope as require_scope_dep
+from brain_core.facts import classes as C
 from brain_core.facts import lineage as L
+from brain_core.facts import policy as P
 from fastapi import APIRouter, Depends, HTTPException
 
 from .identity import norm_user, require_writable_user
+from .memories import _person_ids
 from .store import get_pg_conn
 
 router = APIRouter()
@@ -29,21 +32,26 @@ def _tags(p: Dict[str, Any]) -> set:
     return {t for t in (p.get("tags") or []) if isinstance(t, str)}
 
 
-def plan(losers: List[tuple], survivors: Dict[str, tuple], uid: str, classes=None) -> List[Dict[str, Any]]:
-    """Pure. losers: (id, payload); survivors: id -> (user_id, payload)."""
+def plan(losers: List[tuple], survivors: Dict[str, tuple], uid: str, live: List[tuple] = ()) -> List[Dict[str, Any]]:
+    """Pure. losers: (id, payload); survivors: id -> (user_id, payload); live: (id, payload) of the person's live rows."""
+    person = _person_ids(list(live) + [(i, s[1]) for i, s in survivors.items()])
     out = []
     for rid, p in losers:
         fk = (p.get("fact_key") or "").strip().lower()
         s = survivors.get(str(p.get("superseded_by")))
         sp = s[1] if s else None
-        b = L.restore_bucket(p.get("data") or "", (sp.get("data") or "") if sp else None,
-                             L.lineage_of(p.get("source"), p.get("source_doc_id")),
-                             L.lineage_of(sp.get("source"), sp.get("source_doc_id")) if sp else None,
-                             fk, same_person=bool(s) and s[0] == uid, classes=classes,
-                             surv_fact_key=(sp.get("fact_key") or "") if sp else None)
-        out.append({"id": rid, "bucket": b, "class": L.class_label(fk), "day": str(p.get("superseded_at") or "")[:10],
+        b, pol = P.classify_restore((rid, p), sp, bool(s) and s[0] == uid, live, person, [(i, q) for i, q in losers if i != rid])
+        out.append({"id": rid, "bucket": b, "policy": pol, "class": C.class_label(fk), "day": str(p.get("superseded_at") or "")[:10],
                     "chained": bool(sp and "superseded" in _tags(sp)), "pointer": p.get("superseded_by")})
     return out
+
+
+def _by_policy(items: List[Dict[str, Any]]) -> Dict[str, Dict[str, int]]:
+    out: Dict[str, Dict[str, int]] = {}
+    for it in items:
+        d = out.setdefault(it["policy"], {})
+        d[it["bucket"]] = d.get(it["bucket"], 0) + 1
+    return {k: dict(sorted(v.items())) for k, v in sorted(out.items())}
 
 
 @router.post("/v1/memories/fact-key-restore")
@@ -52,9 +60,9 @@ def fact_key_restore(user_id: str = "", dry_run: bool = True, max_apply: int = 2
     if not (user_id or "").strip():
         raise HTTPException(422, "user_id is required: one person per call", headers={"X-Error-Code": "history.user_required"})
     uid = norm_user(user_id) if dry_run else require_writable_user(user_id)
-    if not dry_run and L.mode() != L.MODE_LINEAGE:
+    if not dry_run and L.mode() != L.MODE_POLICY:
         # restored rows would be retired again by the next write or sweep with the same key
-        raise HTTPException(409, "set FACT_KEY_SUPERSEDE_MODE=lineage on the server before applying a restore",
+        raise HTTPException(409, "set FACT_KEY_SUPERSEDE_MODE=policy on the server before applying a restore",
                             headers={"X-Error-Code": "fact_key.restore_needs_lineage_mode"})
     try:
         conn = get_pg_conn()
@@ -67,6 +75,13 @@ def fact_key_restore(user_id: str = "", dry_run: bool = True, max_apply: int = 2
                       and (not until or str(p.get("superseded_at") or "") <= until)]
             ptrs = sorted({str(p.get("superseded_by")) for _, p in losers if p.get("superseded_by")})
             surv: Dict[str, tuple] = {}
+            keys = sorted({k for _, p in losers for k in P.variants(p.get("fact_key") or "")})
+            live: List[tuple] = []
+            if keys:
+                cur.execute("SELECT id::text, payload FROM mem0_memories WHERE payload->>'user_id' = %s "
+                            "AND payload->>'fact_key' = ANY(%s) "
+                            "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)", (uid, keys))
+                live = [(i, p if isinstance(p, dict) else {}) for i, p in cur.fetchall()]
             if ptrs:
                 cur.execute("SELECT id::text, payload->>'user_id', payload FROM mem0_memories WHERE id::text = ANY(%s)", (ptrs,))
                 surv = {i: (u, p) for i, u, p in cur.fetchall()}
@@ -74,7 +89,7 @@ def fact_key_restore(user_id: str = "", dry_run: bool = True, max_apply: int = 2
     except Exception:
         print(traceback.format_exc())
         raise HTTPException(500, "internal server error")
-    items = plan(losers, surv, uid)
+    items = plan(losers, surv, uid, live)
     by_bucket: Dict[str, int] = {}
     by_day: Dict[str, Dict[str, int]] = {}
     for it in items:
@@ -85,7 +100,8 @@ def fact_key_restore(user_id: str = "", dry_run: bool = True, max_apply: int = 2
     cands = [it for it in items if it["bucket"] == "restore_candidate"]
     out: Dict[str, Any] = {
         "dry_run": dry_run, "user_id": uid, "mode": L.mode(), "superseded_with_key": len(items),
-        "by_bucket": dict(sorted(by_bucket.items())), "by_bucket_and_class": L.summarize(items),
+        "by_bucket": dict(sorted(by_bucket.items())), "by_bucket_and_class": P.summarize(items),
+        "by_policy_and_bucket": _by_policy(items),
         "restore_candidates_by_day": {d: v["n"] for d, v in sorted(by_day.items())},
         "restore_candidates_chained": sum(1 for c in cands if c["chained"]),
         "sample_ids": [c["id"] for c in cands[:SAMPLE]],

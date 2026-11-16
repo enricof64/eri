@@ -2970,3 +2970,49 @@ class TestLivenessERecupero(_IngestCase):
         self.patch("_ultimo_avviso_notturno", [None])
         self._ciclo(datetime(2026, 10, 21, 1, 18))
         self.assertFalse(ING._avvisa_se_notturno_vecchio(datetime(2026, 10, 21, 20, 0)))
+
+
+class TestFactClassPrompt(unittest.TestCase):
+    """SPEC §287: the distillation prompt is GENERATED from the registry the server reads, so the vocabulary cannot drift
+    from the rules, and no identifier ever stays in a key."""
+
+    @staticmethod
+    def _iban(bban="370400440532013000", cc="DE"):
+        n = int("".join(str(int(ch, 36)) for ch in bban + cc + "00"))
+        return f"{cc}{98 - n % 97:02d}{bban}"
+
+    def _prompt(self, known="home_address, bank_account"):
+        return ING.DISTILL_WEEKLY_PROMPT.format(
+            user="Alice", source="paperless", title="t", known_keys=known, source_date="2026-01-01", text="body",
+            key_policy_rules=ING.fact_classes.render_prompt_rules(), key_vocabulary=ING.fact_classes.render_prompt_vocabulary())
+
+    def test_every_registry_class_is_in_the_prompt_and_every_key_shape_resolves(self):
+        prompt = self._prompt()
+        for c in ING.fact_classes.CLASSES:
+            self.assertIn(c.name, prompt, c.name)
+        for shape in set(re.findall(r"`([a-z_]+):<", prompt)):
+            self.assertIsNotNone(ING.fact_classes.lookup(shape), shape)
+        for p in ING.fact_classes.POLICIES:
+            self.assertIn(p, prompt)
+
+    def test_the_old_hardcoded_claim_is_gone(self):
+        self.assertNotIn("IBAN are single-valued", ING.DISTILL_WEEKLY_PROMPT)
+        self.assertNotIn("bank, contracted power, insurer", ING.DISTILL_WEEKLY_PROMPT)
+
+    def test_known_keys_are_class_names_only(self):
+        self.assertEqual(ING.fact_classes.class_names_only(["bank_account:h1234567890", "bank_account:habcdef0123", "payslip_net:2026-09"]),
+                         ["bank_account", "payslip_net"])
+
+    def test_the_key_never_carries_the_identifier(self):
+        iban = self._iban()
+        k = ING._distill_fact_key(f"bank_account:{iban}", f"Conto corrente {iban}", "2026-01-01", True)
+        self.assertRegex(k, r"^bank_account:h[0-9a-f]{10}$")
+        self.assertNotIn(iban.lower(), k)
+        self.assertEqual(ING._distill_fact_key("bank_account", f"Conto corrente {iban}", "2026-01-01", True), k)   # bare key + proof in the text
+        self.assertEqual(ING._distill_fact_key(f"bank_account:{iban}", "Conto presso Example Bank", "2026-01-01", True), "bank_account")
+
+    def test_plain_keys_and_periods(self):
+        self.assertEqual(ING._distill_fact_key("Home Address", "x", "", True), "home_address")
+        self.assertEqual(ING._distill_fact_key("payslip_net:2026-09", "Netto 2000", "2026-09-28", True), "payslip_net:2026-09")
+        self.assertEqual(ING._distill_fact_key("payslip_net:sept", "Netto 2000", "2026-09-28", True), "payslip_net")
+        self.assertEqual(ING._distill_fact_key(None, "x", "", True), "")

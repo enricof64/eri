@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What the fact_key `lineage` rule would have left alive, and a soft restore: DRY-RUN unless --apply.
+"""What the fact_key POLICY rules (SPEC §287) would have left alive, and a soft restore: DRY-RUN unless --apply.
 
 Through `POST /v1/memories/fact-key-restore` (the logic and the safety live there). Counts only, per person, per bucket,
 per class and per day: no memory text is returned or printed, and keys outside the ingest prompt vocabulary show as
@@ -51,6 +51,9 @@ def main(argv=None) -> int:
     print(f"  superseded rows carrying a fact_key: {r['superseded_with_key']}")
     for b, n in r["by_bucket"].items():
         print(f"    {b:26s} {n}")
+    print("  by policy and bucket (what the registry says each row is):")
+    for pol, per in r.get("by_policy_and_bucket", {}).items():
+        print(f"    {pol}: " + ", ".join(f"{b}={n}" for b, n in per.items()))
     print("  by bucket and class:")
     for b, per in r["by_bucket_and_class"].items():
         print(f"    {b}: " + ", ".join(f"{c}={n}" for c, n in sorted(per.items(), key=lambda x: -x[1])[:25]))

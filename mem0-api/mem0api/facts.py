@@ -3,13 +3,14 @@
 import re
 from brain_core.auth.deps import require_scope as require_scope_dep
 from brain_core.facts import lineage as _lineage
+from brain_core.facts import policy as _policy
 from brain_core.facts import vincitore as _vincitore
 from fastapi import APIRouter, Depends, HTTPException
 from typing import Optional
 from .store import get_pg_conn
 from .identity import require_known_user, require_writable_user
 from .models import RiassegnaRequest
-from .memories import _log_supersession, _supersede_by_fact_key
+from .memories import _log_supersession, _person_ids, _supersede_by_fact_key
 
 router = APIRouter()
 
@@ -37,10 +38,10 @@ def riassegna_fact_key(req: RiassegnaRequest, user_id: str,
     # Ma soprattutto vincola l'UPDATE al proprietario: senza quel vincolo
     # bastava un id per riassegnare la memoria di chiunque altro.
     utente = require_writable_user(user_id)
-    slug = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+    slug = re.compile(r"[a-z0-9][a-z0-9._:-]{0,63}")
     for a in req.assegnazioni:
         if not slug.fullmatch(a.fact_key):
-            raise HTTPException(422, f"fact_key '{a.fact_key}': lowercase slug (letters/digits/._-)",
+            raise HTTPException(422, f"fact_key '{a.fact_key}': lowercase slug (letters/digits/._:-)",
                                 headers={"X-Error-Code": "fact_key.invalid"})
     fatte = []
     conn = get_pg_conn()
@@ -110,8 +111,23 @@ def supersede_sweep(user_id: Optional[str] = None, dry_run: bool = True,
 
             esito = []
             for uid, fk, n in gruppi:
-                # modalita' lineage: la passata non ha un documento «nuovo», quindi collassa solo le classi globali
-                if _lineage.mode() == _lineage.MODE_LINEAGE and not _lineage.is_global(fk):
+                if _lineage.mode() == _lineage.MODE_POLICY:
+                    # modalita' policy: si ritira solo dentro lo stesso bucket di una classe che compete (SPEC §287)
+                    cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = %s "
+                                "AND payload->>'fact_key' = ANY(%s) "
+                                "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)",
+                                (uid, _policy.variants(fk)))
+                    its = [(str(i), pl if isinstance(pl, dict) else {}) for i, pl in cur.fetchall()]
+                    pl_ = _policy.plan(its, _person_ids(its))
+                    if not pl_.retire:
+                        continue
+                    pay = dict(its)
+                    esito.append({
+                        "user_id": uid, "fact_key": fk, "vivi": n, "policy": sorted({r[2] for r in pl_.retire}),
+                        "regola": sorted({r[3] for r in pl_.retire}),
+                        "ritirerebbe": [{"id": r[0], "testo": (pay[r[0]].get("data") or "")[:300],
+                                         "valid_from": pay[r[0]].get("valid_from"), "sopravvive": r[1]} for r in pl_.retire],
+                    })
                     continue
                 # L'id serve a chi vuole SEPARARE invece di collassare: e' quello
                 # che si passa a /v1/memories/fact-key. Senza, l'interfaccia
@@ -143,7 +159,7 @@ def supersede_sweep(user_id: Optional[str] = None, dry_run: bool = True,
 
     applicati = []
     for g in esito:
-        righe = _supersede_by_fact_key(g["user_id"], g["fact_key"])
+        righe = _supersede_by_fact_key(g["user_id"], g["fact_key"], sweep=True)
         if righe:
             _log_supersession(g["user_id"], righe)
             applicati.append({"user_id": g["user_id"], "fact_key": g["fact_key"],

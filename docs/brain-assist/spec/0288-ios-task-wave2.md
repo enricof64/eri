@@ -1,9 +1,9 @@
-## 267. ERI Task on iOS, wave 2: looking like the Android app (2026-11-16, branch `feat/ios-wave2-task-1`)
+## 288. ERI Task on iOS, wave 2: looking like the Android app (2026-11-16, branch `feat/ios-wave2-task-1`)
 
 Goal: the iOS ERI Task (`:core:tasks` screens) looks and behaves like the Android app. This section is the running list of
 what changed in wave 2; later PRs of the wave add their lines here.
 
-### 267.1 PR 1: cards, plan, sheet
+### 288.1 PR 1: cards, plan, sheet
 
 - Done view: the header counted open tasks, so «Completed» said «0 tasks» while listing two. It now counts what it lists.
 - Rows are grouped cards (as `TaskRowItem` on Android): list dot, due (time, or the day in lists/Inbox/search), «yesterday» /
@@ -17,7 +17,7 @@ what changed in wave 2; later PRs of the wave add their lines here.
 - Strings follow Android (en/it): «Completed», «Late», «N d ago». The Android apostrophe escape `\'` is not understood by
   Compose resources (it printed the backslash): the shared strings no longer use it.
 
-### 267.2 Tests and what is verified
+### 288.2 Tests and what is verified
 
 `TaskBoardTest` (nesting), `ListAccentsTest` (pinned dot colours, same hash on JVM and Native). Simulator screenshots of Today,
 Completed and the sheet match the Android reference images. Not done on purpose: voice dictation (the orb only focuses the

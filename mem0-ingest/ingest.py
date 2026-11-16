@@ -11,6 +11,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 # nuovo albero montato.
 import sys
 sys.path.insert(0, "/app/packages")
+from brain_core.facts import classes as fact_classes, policy as fact_policy
 from brain_core.connectors import registry as conn_catalog
 from brain_core.connectors.caldav import (collection_url, collections_home,
                                           creds_for as caldav_creds_for,
@@ -165,7 +166,7 @@ RAG_PART_MAX_CHARS = int(os.getenv("RAG_PART_MAX_CHARS", "400000"))
 # Weekly memory distillation never truncates a document: a candidate larger than
 # this safety ceiling is deferred/skipped rather than inventing facts from a prefix.
 DISTILL_FULL_DOC_MAX_CHARS = int(os.getenv("DISTILL_FULL_DOC_MAX_CHARS", "350000"))
-DISTILL_VERSION = os.getenv("DISTILL_VERSION", "v4-factkey-reuse")
+DISTILL_VERSION = os.getenv("DISTILL_VERSION", "v5-fact-classes")
 # Distillazione: modello e tetto ai documenti per esecuzione.
 # DISTILL_MODEL esiste perché l'estrazione fatti a documento intero rende molto
 # di più su gemma-4-26B-A4B (MoE, ~4B attivi): misurato 3.6s contro 10.9s a
@@ -1267,28 +1268,21 @@ Never extract generic knowledge, course/book/manual content, instructions, profe
 
 NEVER extract a one-off amount. A single month's electricity bill, one quarter's condo charges, one invoice total, one payment already made: these are already searchable in the document archive and do not belong in memory. Extract the durable thing behind them instead — the subscription, the contract, the recurring obligation, the rate — or nothing at all. If the only thing you can say is "X cost N euros on date D", return nothing.
 
-`fact_key`: some facts are SINGLE-VALUED — the person has exactly one of them at a time, and a new value replaces the old rather than coexisting with it. Salary, home address, employer, phone number, bank, contracted power, insurer, IBAN are single-valued. For those, return a stable snake_case identifier that will be IDENTICAL across documents describing the same fact: `salary_gross_monthly`, `salary_net_monthly`, `home_address`, `employer`, `electricity_power_kva`, `health_insurer`. Reuse the same key for the same fact even when the value differs — that is the whole point.
+`fact_key`: a stable snake_case identifier that says WHICH fact a memory is, so that a newer value of the SAME fact replaces the old one and nothing else does. Return the exact same key for the same fact in every document, even when the value differs.
+
+{key_policy_rules}
 
 A fact_key names ONE ATOMIC VALUE — a number, an amount, a date, an address, a single name — never a topic, a category, or a bundle of clauses. Test it like this: two facts may share a key ONLY if they are different VALUES of the same measurable thing, such that stating both at once would be a contradiction. "Salary is 2800" and "salary is 2900" contradict: same key. "The probation period is 4 months" and "the contract forbids competing employment" do NOT contradict — they are separate clauses that coexist, so they get NO key, even though both concern the employment contract. Never invent umbrella keys like `employment_contract_terms`, `insurance_details`, `account_info`: collapsing those destroys real facts. When in doubt, return null — a duplicate is a nuisance, a deleted fact is a loss.
 
 REUSE AN EXISTING KEY WHENEVER ONE FITS. Below is the list of keys already in use in this brain. If the fact you are extracting is the same measurable thing as one of them, you MUST return that exact key, character for character. Inventing `favorite_protein_brand` when `favorite_nutrition_brand` already exists defeats the entire mechanism: the two never collapse and both stay live, contradicting each other.
 
-KEYS ALREADY IN USE (reuse these first):
+CLASSES ALREADY IN USE (reuse the class name; add the `:<period/identifier>` part yourself when its policy needs it):
 {known_keys}
 
-If none fits, build a new key from this vocabulary, in this shape: <area>_<attribute>[_<qualifier>]. Areas and typical attributes:
-- identity: date_of_birth, place_of_birth, nationality, social_security_number, tax_id, id_card_number, passport_number, driving_licence_number
-- contact: home_address, billing_address, work_address, phone_mobile, phone_landline, email_primary
-- work: employer, job_title, contract_type, salary_gross_monthly, salary_net_monthly, salary_gross_annual, workplace_address, collective_agreement, annual_leave_days
-- finance: bank_primary, bank_iban, payment_day_of_month, credit_card_issuer, mortgage_lender, mortgage_monthly_payment, rent_monthly
-- housing: residence_type, landlord, property_manager, apartment_number, surface_sqm, move_in_date
-- utilities: electricity_provider, electricity_power_kva, electricity_pdl_number, gas_provider, internet_provider, water_provider
-- health: health_insurer, health_insurance_number, blood_type, general_practitioner, known_allergy
-- vehicle: vehicle_model, vehicle_plate, vehicle_insurer, vehicle_insurance_policy
-- education: school_current, study_programme, student_number, degree_obtained
-- preference: favorite_<thing>, preferred_<thing>
+If none fits, pick a class from this vocabulary (the shape of the key is in brackets; a class that is not listed here never replaces anything):
+{key_vocabulary}
 
-Singular and stable: `phone_mobile` not `phone_numbers`. Distinguish gross from net, monthly from annual, home from work — they are different facts, not different values of one.
+Singular and stable: `phone_mobile` not `phone_numbers`. Distinguish gross from net, monthly from annual, home from work — they are different facts, not different values of one. A payslip is `payslip_net:<YYYY-MM>`, never `salary_net_monthly`: that one is only for the GENERAL monthly salary.
 
 For facts that legitimately accumulate (separate commitments, distinct assets, distinct relationships, distinct contractual clauses), return null.
 
@@ -1318,6 +1312,17 @@ async def enqueue_weekly_distill(source: str, title: str, doc_id: str, content_h
     except Exception as e:
         # RAG remains correct; a later content change retries candidate registration.
         log.warning(f"Distill candidate enqueue failed '{title}': {e}")
+
+def _distill_fact_key(raw, fact: str, date: str, has_doc: bool) -> str:
+    """The `fact_key` to send for a distilled fact. Plain keys are cleaned as ever; a key with a discriminator, or of a class
+    that needs one, goes through the registry: an IBAN/plate/mandate id is replaced by a salted hash verified against the
+    fact text BEFORE the key is logged or sent (SPEC §287), a period is validated, anything unverifiable is dropped."""
+    k = str(raw or "").strip().lower().replace(" ", "_")
+    base = k.split(":", 1)[0]
+    cls = fact_classes.lookup(base)
+    if ":" in k or (cls is not None and cls.disc):
+        return fact_policy.canonicalize(k, fact, date, has_doc, rewrite_aliases=cls is not None and base == cls.name)
+    return re.sub(r"[^a-z0-9_]", "", k)[:60]
 
 def _parse_facts(out: str) -> list:
     """Estrae la lista di fatti dalla risposta del modello, tollerando le tre
@@ -1389,7 +1394,8 @@ async def run_weekly_distill():
             r.raise_for_status()
             keys = [k["key"] for k in r.json().get("fact_keys", []) if k.get("key")]
             if keys:
-                known_keys_block = ", ".join(keys)
+                # solo i nomi di classe: una chiave con discriminatore nell'elenco verrebbe copiata su un altro conto o mese
+                known_keys_block = ", ".join(fact_classes.class_names_only(keys))
                 log.info(f"Distill: {len(keys)} fact_key gia' in uso passate al modello")
     except Exception as e:
         log.warning(f"Distill: impossibile leggere le fact_key esistenti ({e}), uso solo il vocabolario canonico")
@@ -1419,6 +1425,8 @@ async def run_weekly_distill():
                         user="the household" if candidate["user_id"] == SHARED_SCOPE else candidate["user_id"].title(),
                         source=candidate["source"], title=candidate["title"],
                         known_keys=known_keys_block,
+                        key_policy_rules=fact_classes.render_prompt_rules(),
+                        key_vocabulary=fact_classes.render_prompt_vocabulary(),
                         source_date=candidate.get("source_date") or "unknown", text=text)
                     async with httpx.AsyncClient(timeout=900) as c:
                         r = await c.post(f"{LLM_BASE_URL}/chat/completions", headers={"Authorization": f"Bearer {LLM_API_KEY}"}, json={
@@ -1446,7 +1454,9 @@ async def run_weekly_distill():
                     # of the backfill instead of the months their payslips covered.
                     if not date:
                         date = _doc_date(candidate.get("source_date"))
-                    fact_key=re.sub(r"[^a-z0-9_]","",(str(item.get("fact_key") or "")).strip().lower().replace(" ","_"))[:60]
+                    # un identificatore (IBAN, targa, mandato) non resta mai nella chiave: canonicalize() lo sostituisce con
+                    # un hash salato verificato sul testo, PRIMA di qualunque log. La parte di classe e' normalizzata come prima.
+                    fact_key=_distill_fact_key(item.get("fact_key"), fact, date, bool(candidate.get("doc_id")))
                     # Rete contro le chiavi ombrello. Il prompt le vieta, ma il
                     # modello ci ricasca: in un pilota ha prodotto
                     # `education_contract_details` su un contratto d'iscrizione.
@@ -1454,7 +1464,7 @@ async def run_weekly_distill():
                     # tasse, foro competente) e la supersessione ne archivierebbe
                     # tutte tranne una. Un doppione è una seccatura, un fatto
                     # cancellato è una perdita: nel dubbio nessuna chiave.
-                    if fact_key and UMBRELLA_KEY.search(fact_key):
+                    if fact_key and UMBRELLA_KEY.search(fact_key.split(":", 1)[0]):
                         log.info(f"Distill: scartata chiave ombrello '{fact_key}'")
                         fact_key=""
                     meta={"source":candidate["source"],"source_doc_id":candidate["doc_id"],"title":candidate["title"],

@@ -21,6 +21,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from brain_core.auth.deps import require_actor as any_actor
 from brain_core.auth.deps import require_scope as require_scope_dep
+from brain_core.facts import classes as _cls
+from brain_core.facts import policy as _pol
 from fastapi import APIRouter, Depends, HTTPException
 
 from . import provenance as _prov
@@ -101,8 +103,19 @@ def build_entries(rows: List[Tuple[str, Dict[str, Any]]], by_value: bool = False
     out = [_entry(i, p) for i, p in payloads.items()]
     out.sort(key=lambda e: (e["valid_from"] or "", e["recorded_at"] or "", e["id"]))
     by_id = {e["id"]: e for e in out}
+    for e in out:
+        e["policy"] = _pol.resolve_payload(payloads[e["id"]]).policy
+        e["class"] = _cls.class_label(e["fact_key"]) if e["fact_key"] else None
     ordered_live = [e for e in out if e["state"] != "archived"]
-    nxt_by_date = {a["id"]: b for a, b in zip(ordered_live, ordered_live[1:])}
+    # a value ends when the next value OF THE SAME BUCKET starts (SPEC §287): a single class has one value at a time, so its
+    # intervals do not overlap; an account, a period or an entity of a per_period/per_entity class has its own timeline.
+    groups: Dict[Any, List[Dict[str, Any]]] = {}
+    for e in ordered_live:
+        r = _pol.resolve_payload(payloads[e["id"]])
+        groups.setdefault(r.bucket if r.bucket is not None else ("",), []).append(e)
+    nxt_by_date = {}
+    for g in groups.values():
+        nxt_by_date.update({a["id"]: b for a, b in zip(g, g[1:])})
     for e in out:
         p = payloads[e["id"]]
         succ = nxt_by_date.get(e["id"]) if by_value else by_id.get(e["superseded_by"] or "")

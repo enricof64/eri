@@ -530,7 +530,9 @@ async def _fact_keys(user_id: str, conversation: str = "", limit: int = 60) -> L
                              params={"user_id": user_id, "limit": 1000})
     except ApiError:
         return []
-    keys = [k["key"] for k in d.get("fact_keys") or [] if k.get("key")]
+    # class names only (SPEC §287): a key with a discriminator (`bank_account:h...`, `payslip_net:2026-09`) in this list
+    # would be copied onto another account or month
+    keys = list(dict.fromkeys(k["key"].split(":", 1)[0] for k in d.get("fact_keys") or [] if k.get("key")))
     words = {w for w in re.findall(r"[a-z]{4,}", conversation.lower())}
     canon = [k for k in CANONICAL_KEYS if k in keys]
     related = [k for k in keys if any(p in words for p in re.split(r"[_\-]", k) if len(p) >= 4)]

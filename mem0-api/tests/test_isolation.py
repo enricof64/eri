@@ -77,6 +77,9 @@ DATA_ROUTES = [
     ("memories.flatten_chains_apply", "POST", "/v1/memories/flatten-chains?user_id={u}&dry_run=false", None),
     ("memories.fact_key_restore", "POST", "/v1/memories/fact-key-restore?user_id={u}", None),
     ("memories.fact_key_restore_apply", "POST", "/v1/memories/fact-key-restore?user_id={u}&dry_run=false", None),
+    ("memories.fact_key_policies", "GET", "/v1/memories/fact-key-policies?user_id={u}", None),
+    ("memories.fact_key_retire", "POST", "/v1/memories/fact-key-retire?user_id={u}", {"fact_key": "employer"}),
+    ("memories.fact_key_retire_apply", "POST", "/v1/memories/fact-key-retire?user_id={u}", {"fact_key": "employer", "dry_run": False}),
     # tasks: the person's own store via brain-assist (SPEC §36.11)
     ("tasks.lists", "GET", "/v1/tasks/lists?user_id={u}", None),
     ("tasks.list", "GET", "/v1/tasks/?user_id={u}", None),

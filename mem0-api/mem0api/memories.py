@@ -4,6 +4,8 @@ import json
 import traceback
 from brain_core.auth.deps import require_actor as any_actor, require_scope as require_scope_dep
 from brain_core.facts import lineage as _lineage
+from brain_core.facts import classes as _classes
+from brain_core.facts import policy as _policy
 from brain_core.facts import vincitore as _vincitore
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
@@ -66,7 +68,71 @@ def _reset_valid_from(memory_id: str):
     except Exception:
         print(traceback.format_exc())
 
-def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None) -> List[str]:
+def _person_ids(items) -> set:
+    """Rows the PERSON stated or confirmed (SPEC §166): they beat the consensus rule of fact-dated classes."""
+    out = set()
+    for i, p in items:
+        try:
+            kind = _prov.of({"metadata": p, "created_at": p.get("created_at")}).get("kind")
+        except Exception:
+            kind = None
+        if kind == "stated" or p.get("confirmed_at"):
+            out.add(str(i))
+    return out
+
+
+def _supersede_policy(user_id: str, fact_key: str, sweep: bool) -> List[str]:
+    """`FACT_KEY_SUPERSEDE_MODE=policy`: retire only inside ONE bucket of a competing policy (brain_core.facts.policy).
+
+    A write touches only the bucket of the row it just wrote (the newest candidate); the sweep touches all of them.
+    Rows that coexist under the key without a bucket (unknown key, entity not identifiable) are never retired; the newest
+    of them records `fact_key_related`."""
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, payload FROM mem0_memories "
+                "WHERE payload->>'user_id' = %s AND payload->>'fact_key' = ANY(%s) "
+                "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)",
+                (user_id, _policy.variants(fact_key)))
+            items = [(str(i), p if isinstance(p, dict) else {}) for i, p in cur.fetchall()]
+            if len(items) < 2:
+                return []
+            pl = _policy.plan(items, _person_ids(items), None if sweep else _policy.newest_buckets(items))
+            pay = dict(items)
+            if pl.unlinked:
+                newest = max(pl.unlinked, key=lambda i: ((pay[i].get("created_at") or ""), i))
+                others = [i for i, _ in sorted(items, key=lambda x: (x[1].get("created_at") or ""), reverse=True)
+                          if i != newest][:_lineage.RELATED_CAP]
+                rel = json.dumps(others)
+                cur.execute("UPDATE mem0_memories SET payload = payload || jsonb_build_object('fact_key_related', %s::jsonb) "
+                            "WHERE id = %s AND payload->'fact_key_related' IS DISTINCT FROM %s::jsonb", (rel, newest, rel))
+            lines = []
+            for lo, win, pol, rule in pl.retire:
+                stamp = json.dumps({"superseded_by": win, "superseded_rule": "fact_key", "superseded_policy": pol,
+                                    "superseded_at": datetime.now(timezone.utc).date().isoformat()})
+                cur.execute(
+                    "UPDATE mem0_memories SET payload = payload || %s::jsonb "
+                    "|| jsonb_build_object('tags', COALESCE(payload->'tags','[]'::jsonb) || %s::jsonb) "
+                    "WHERE id = %s "
+                    "AND NOT COALESCE(payload->'tags' ?| array['superseded'], false)",
+                    (stamp, json.dumps(["superseded"]), lo))
+                a, b = pay[lo], pay[win]
+                ca = _policy.resolve_payload(a).cls
+                kc = _classes.lookup(ca) if ca else None
+                secret = kc is not None and kc.disc in ("iban", "id")
+                # a class whose entity is an identifier (IBAN, plate...) never has its text in the trail: ids only
+                ta, tb = ((f"id {lo}", f"id {win}") if secret
+                          else (f'"{(a.get("data") or "")[:70]}"', f'"{(b.get("data") or "")[:70]}"'))
+                lines.append(f'fact_key={_policy.canonicalize(fact_key)}: {ta} [{a.get("valid_from") or "no date"}]'
+                             f' → superseded by {tb} [{b.get("valid_from") or "no date"}]'
+                             f' (policy: {pol}, regola: {rule})')
+        return lines
+    finally:
+        conn.close()
+
+
+def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None, sweep: bool = False) -> List[str]:
     """Single-valued facts keep exactly one live value.
 
     Before this, every monthly payslip distilled from Paperless produced its own
@@ -82,14 +148,19 @@ def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None) -> Lis
     never deleted — the same convention full-consolidation.py uses, and search
     already filters that tag out.
 
-    FACT_KEY_SUPERSEDE_MODE=lineage (default: legacy) narrows that: values of a class that is not declared single-valued
-    globally retire each other only inside ONE source document (`new_lineage` = (source, source_doc_id) of the row just
-    written); across documents they stay live and the new row records `fact_key_related`. See brain_core.facts.lineage.
+    That is the `legacy` mode (default). FACT_KEY_SUPERSEDE_MODE=policy replaces it with the per-class rules of
+    brain_core.facts.classes / policy (SPEC §287): `_supersede_policy`. `sweep=True` processes every bucket of the key.
 
     Returns the human-readable supersession lines for the journal trail.
     """
     if not fact_key:
         return []
+    if _lineage.mode() == _lineage.MODE_POLICY:
+        try:
+            return _supersede_policy(user_id, fact_key, sweep)
+        except Exception:
+            print(traceback.format_exc())
+            return []
     try:
         conn = get_pg_conn()
         with conn, conn.cursor() as cur:
@@ -101,18 +172,6 @@ def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None) -> Lis
                 "AND NOT COALESCE(payload->'tags' ?| array['superseded','archived'], false)",
                 (user_id, fact_key))
             rows = cur.fetchall()
-            if len(rows) < 2:
-                return []
-            all_rows = rows
-            rows, related = _lineage.select_for_supersession(all_rows, new_lineage, fact_key)
-            if related:
-                # kept alive on purpose: link, don't retire. The rows of THIS document remember who they coexist with.
-                rel = json.dumps(related)
-                for r in all_rows:
-                    if _lineage.same_lineage(new_lineage, _lineage.lineage_of(r[4], r[5])):
-                        cur.execute("UPDATE mem0_memories SET payload = payload || jsonb_build_object('fact_key_related', %s::jsonb) "
-                                    "WHERE id = %s AND payload->'fact_key_related' IS DISTINCT FROM %s::jsonb",
-                                    (rel, r[0], rel))
             if len(rows) < 2:
                 return []
             # sort key: valid_from first (empty sorts oldest), created_at breaks ties
@@ -140,6 +199,23 @@ def _supersede_by_fact_key(user_id: str, fact_key: str, new_lineage=None) -> Lis
     except Exception:
         print(traceback.format_exc())
         return []
+
+def _canonical_key(req: AddRequest) -> None:
+    """Identifiers never stay in a key: the discriminator of a secret entity becomes a salted hash, verified against the text.
+    Legacy mode only touches keys that already carry a discriminator (`:`), so its behaviour is unchanged."""
+    md = req.metadata or {}
+    raw = md.get("fact_key")
+    if not isinstance(raw, str) or not raw.strip():
+        return
+    policy_mode = _lineage.mode() == _lineage.MODE_POLICY
+    if not policy_mode and ":" not in raw:
+        return
+    text = " ".join((m.get("content") or "") for m in req.messages if isinstance(m, dict))
+    new = _policy.canonicalize(raw, text, str(md.get("valid_from") or ""),
+                               bool(md.get("source") and md.get("source_doc_id")), rewrite_aliases=policy_mode)
+    if new and new != raw:
+        req.metadata = {**md, "fact_key": new}
+
 
 def _log_supersession(user: str, lines: List[str]):
     if not lines:
@@ -171,6 +247,7 @@ def add_memory(req: AddRequest):
         # infer=True lets mem0 UPDATE/DELETE existing memories — snapshot first
         # so the superseded text can be preserved (mem0 events omit the old text)
         snap = _snapshot_memories(req.user_id) if req.infer else {}
+        _canonical_key(req)
         _extract_reset()
         res = memory.add(req.messages,
                          user_id=require_known_user(req.user_id, project_filtered=True),
