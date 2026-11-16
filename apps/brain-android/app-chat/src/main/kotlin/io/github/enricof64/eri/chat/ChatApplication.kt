@@ -160,6 +160,10 @@ class ChatApplication : Application() {
         // Before anything reads the profiles: this deployment's default server (build setting).
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = ChatContainer(this)
+        // debuggable builds only: `adb logcat -s EriOpen` shows the state sequence and timings of a conversation switch
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            io.github.enricof64.eri.chat.conversation.OpenTrace.sink = { android.util.Log.d("EriOpen", it) }
+        }
         io.github.enricof64.eri.ui.theme.ThemeSettings.onUserChange = { container.appSettings.changed(io.github.enricof64.eri.shared.appsettings.AppSettingsFields.THEME) }
         io.github.enricof64.eri.chat.settings.ChatUiPrefs.onUserChange = { field -> container.appSettings.changed(field) }
         // channels exist before the first notification (visible in Android settings)

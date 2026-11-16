@@ -601,7 +601,7 @@ fun ChatHome(
         onNewChat = { pid -> newChatIn(pid) },
         onOpen = { c ->
             val sp = spaces
-            if (sp != null && acrossSpaces && sp.differs(c.spaceId)) sp.openIn(c.spaceId, c.id) else conversation.open(c.id)
+            if (sp != null && acrossSpaces && sp.differs(c.spaceId)) sp.openIn(c.spaceId, c.id) else conversation.open(c.id, hint = c)
             settings = null; scope.launch { drawer.close() }
         },
         onCategory = history::setCategory,

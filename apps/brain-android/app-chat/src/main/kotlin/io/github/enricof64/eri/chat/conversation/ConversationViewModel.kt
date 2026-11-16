@@ -164,6 +164,24 @@ class ConversationViewModel(
     private val _state = MutableStateFlow(ConversationState())
     val state: StateFlow<ConversationState> = _state.asStateFlow()
 
+    /** The conversation the person tapped last: any answer for another id is dropped. */
+    private var target: String? = null
+
+    /** The last conversations shown (newest 8), as they were on screen: reopening one has its messages in the first frame. */
+    private val snapshots = object : LinkedHashMap<String, ConversationState>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ConversationState>) = size > 8
+    }
+
+    /** Remembers [s] for a quick reopen, unless it is mid-turn, offline or half-loaded. */
+    private fun remember(s: ConversationState) {
+        val c = s.conversation ?: return
+        if (s.busy || s.offlineCopy || s.loading || s.error != null || s.messages.isEmpty() || s.messages.any { it.local }) return
+        snapshots[c.id] = s
+    }
+
+    /** The phase of the conversation tapped last (see [OpenPhase]). */
+    fun openPhase(state: ConversationState = _state.value): OpenPhase? = OpenPhase.of(target, state)
+
     private val _attachments = MutableStateFlow<List<PendingAttachment>>(emptyList())
     val attachments: StateFlow<List<PendingAttachment>> = _attachments.asStateFlow()
 
@@ -304,7 +322,12 @@ class ConversationViewModel(
      * request comes from outside (deep link, notification, another app that
      * just added turns), so the conversation already on screen is reloaded too.
      */
-    fun open(id: String, refresh: Boolean = false) {
+    /**
+     * Opens [id]. [hint] is the row that was tapped (the history list has it): it seeds
+     * the header (title, agent, flags) so the first frame already has the final metrics.
+     * What was open before is dropped synchronously; late answers for any other id are ignored.
+     */
+    fun open(id: String, refresh: Boolean = false, hint: HistoryConversation? = null) {
         inNewChat = false
         pendingShare = null
         val cur = _state.value
@@ -313,6 +336,8 @@ class ConversationViewModel(
             if (cur.reattaching || cur.lostTurnId != null || staleTurn(cur) || (refresh && !cur.busy && !cur.loading)) reload()
             return
         }
+        target = id
+        remember(cur)                       // what is on screen now comes back instantly
         reattachJob?.cancel()
         _editing.value = null
         _attachments.value = emptyList()
@@ -321,8 +346,14 @@ class ConversationViewModel(
             _approvals.value = InlineApprovalsUi.cleared()
             sendView(id, visible = true)
         }
-        _state.value = ConversationState(loading = true, conversation = _state.value.conversation?.takeIf { it.id == id },
-            offlineRoute = _state.value.offlineRoute, phonePick = _modelChoice.value.phoneSelected)
+        val seeded = hint?.takeIf { it.id == id } ?: cur.conversation?.takeIf { it.id == id }
+        val base = ConversationState(loading = true, conversation = seeded,
+            offlineRoute = cur.offlineRoute, phonePick = _modelChoice.value.phoneSelected)
+        val mem = snapshots[id]
+        // opened before in this session: its messages are there in the very first frame
+        _state.value = if (mem != null) base.copy(conversation = seeded ?: mem.conversation, messages = mem.messages, hasMore = mem.hasMore,
+            nextBeforeSeq = mem.nextBeforeSeq, context = mem.context, condensedAfterId = mem.condensedAfterId) else base
+        OpenTrace.start("open $id seeded=${seeded != null} memory=${mem?.messages?.size ?: "-"}")
         if (cur.conversation?.id != id) {
             _reasoning.value = false
             _reasoningLevel.value = null
@@ -331,13 +362,32 @@ class ConversationViewModel(
             refreshPaidTotal(id)
             // changed on another device meanwhile? (SPEC §37.3)
             loadChatPrefs()
+            // the composer's reasoning row is right from the first frame, not after the page
+            seeded?.let { restoreReasoning(it) }
         }
-        loadJob = viewModelScope.launch { load(id, restoreReasoning = true) }
+        loadJob = viewModelScope.launch {
+            // the disk copy shows while the network answers (never over a page that is already there)
+            val disk = if (mem == null) launch { showDiskCopy(id) } else null
+            try {
+                load(id, restoreReasoning = true)
+            } finally {
+                disk?.cancel()
+            }
+        }
+    }
+
+    private suspend fun showDiskCopy(id: String) {
+        val page = runCatching { cache.loadPage(id) }.getOrNull() ?: return
+        _state.update { s ->
+            if (target == id && s.conversation?.id == id && s.loading && s.messages.isEmpty()) ConversationReducer.loaded(s, page).copy(loading = true) else s
+        }
+        OpenTrace.mark("disk copy ${page.messages.size} msgs")
     }
 
     /** Loads [id] again (retry after an error, back online). */
     fun reload() {
         val id = _state.value.conversation?.id ?: return
+        target = id
         _state.update { it.copy(loading = true, error = null) }
         loadJob?.cancel()
         loadJob = viewModelScope.launch { load(id) }
@@ -351,7 +401,10 @@ class ConversationViewModel(
         }
         try {
             val page = source.conversation(id, limit = HistorySource.PAGE_SIZE)
+            if (target != id) return            // another conversation was tapped meanwhile
             _state.update { ConversationReducer.loaded(it, page) }
+            remember(_state.value)
+            OpenTrace.mark("network ${page.messages.size} msgs")
             if (restoreReasoning) restoreReasoning(page.conversation)
             runCatching { cache.savePage(page) }
             checkRunningTurn(id)
@@ -363,6 +416,7 @@ class ConversationViewModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (target != id) return
             val cached = if (e.isNetwork()) runCatching { cache.loadPage(id) }.getOrNull() else null
             if (cached != null) {
                 _state.update { ConversationReducer.loaded(it, cached, offline = true) }
@@ -422,6 +476,7 @@ class ConversationViewModel(
     fun newChat(projectId: String? = null, projectAgentId: String? = null) {
         pendingShare = null
         loadJob?.cancel()
+        target = null
         reattachJob?.cancel()
         _editing.value = null
         _attachments.value = emptyList()
@@ -862,6 +917,8 @@ class ConversationViewModel(
         val files = if (withFiles) _attachments.value else emptyList()
         val s = _state.value
         if ((clean.isEmpty() && files.isEmpty()) || s.busy || !s.canSend) return false
+        // its page is still coming (the messages shown may be a copy): the turn would answer the wrong parent
+        if (s.loading && s.conversation != null) return false
         // picked in the selector: the phone answers even with the server reachable (stored there right after)
         if (s.phonePick) return sendLocal(clean, files.isNotEmpty())
         when (s.offlineRoute) {

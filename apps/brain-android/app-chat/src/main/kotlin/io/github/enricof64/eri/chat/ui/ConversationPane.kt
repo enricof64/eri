@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Archive
@@ -315,7 +317,13 @@ fun ConversationPane(
 ) {
     val s = model.state
     model.modelChoice.confirm?.let { c -> PaidConfirmDialog(c, onConfirm = actions.onConfirmPaid, onDismiss = actions.onDismissPaid) }
-    val list = rememberLazyListState()
+    // One scroll state per conversation, born already at the end of its messages: no post-composition jump.
+    // (Code's banner comes before the messages: its end is the list's last item, found by the effect below.)
+    val convId = s.conversation?.id
+    val startAtEnd = s.messages.isNotEmpty() && model.extras == null
+    val list = rememberSaveable(convId, startAtEnd, saver = LazyListState.Saver) {
+        LazyListState(firstVisibleItemIndex = if (startAtEnd) s.messages.size else 0)
+    }
     val scope = rememberCoroutineScope()
     val labels = ChatMarkdownLabels(
         copyCode = stringResource(R.string.copy_code),
@@ -327,7 +335,7 @@ fun ConversationPane(
     var composerHeight by remember { mutableIntStateOf(0) }
 
     // Newest at the bottom: follow the stream while the user is at the bottom.
-    val atBottom by remember {
+    val atBottom by remember(list) {
         derivedStateOf {
             val info = list.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf true
@@ -348,8 +356,17 @@ fun ConversationPane(
     LaunchedEffect(s.messages.size, lastText, s.busy) {
         if (s.messages.isNotEmpty() && follow) list.scrollToItem(endIndex)
     }
+    // Code (banner first): the end is only known after the first measure
     LaunchedEffect(s.conversation?.id) {
-        if (s.messages.isNotEmpty()) list.scrollToItem(endIndex)
+        if (s.messages.isNotEmpty() && model.extras != null) list.scrollToItem(endIndex)
+    }
+    // debug trace: the first frame that shows this conversation's messages
+    LaunchedEffect(convId, s.messages.isNotEmpty()) {
+        if (convId != null && s.messages.isNotEmpty()) {
+            io.github.enricof64.eri.chat.conversation.OpenTrace.mark("first frame with ${s.messages.size} msgs")
+            androidx.compose.runtime.withFrameNanos { }
+            io.github.enricof64.eri.chat.conversation.OpenTrace.mark("next frame")
+        }
     }
     // Older pages when the user scrolls up to the top (not on the first layout).
     LaunchedEffect(list, s.hasMore) {
@@ -394,17 +411,21 @@ fun ConversationPane(
         Row(Modifier.fillMaxSize()) {
         if (panel != null) panel(Modifier.weight(1f).fillMaxHeight()) else Box(Modifier.weight(1f).fillMaxHeight()) {
             when {
-                s.loading && s.messages.isEmpty() && extras == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = c.t2)
+                s.loading && s.messages.isEmpty() && extras == null -> OpeningSkeleton(Modifier.fillMaxSize())
                 s.error != null && s.messages.isEmpty() && extras == null -> ErrorBox(s.error.orEmpty(), actions.onRetry, Modifier.align(Alignment.Center))
                 s.messages.isEmpty() && extras == null -> EmptyChat(model, actions, Modifier.align(Alignment.Center))
             }
             // Only with messages: an empty list on top would swallow the taps of the
             // agent picker and the starters below it. Code always has its banner.
+            // short fade-in whenever another conversation's content comes (not with animations off: scale 0 = instant)
+            val hasRows = s.messages.isNotEmpty()
+            val fade = remember(convId, hasRows) { androidx.compose.animation.core.Animatable(0.35f) }
+            LaunchedEffect(convId, hasRows) { fade.animateTo(1f, androidx.compose.animation.core.tween(150)) }
             if (s.messages.isNotEmpty() || s.loadingOlder || extras != null) LazyColumn(
                 state = list,
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = fade.value },
             ) {
                 if (s.loadingOlder) item(key = "older") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = c.t2) }
@@ -807,5 +828,21 @@ fun ErrorBox(error: String, onRetry: () -> Unit, modifier: Modifier = Modifier) 
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.md)) {
         Text(error, style = BrainType.bodySmall, color = c.t1, textAlign = TextAlign.Center)
         BrainButton(stringResource(R.string.retry), onClick = onRetry)
+    }
+}
+
+
+/**
+ * What the pane shows between the tap and the first page: grey bars with the list's own
+ * padding (18 dp sides, 8 dp top, 22 dp between rows), so nothing moves when the messages
+ * arrive. No spinner: it flashed for a handful of frames.
+ */
+@Composable
+private fun OpeningSkeleton(modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    Column(modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        listOf(0.55f to 38.dp, 0.95f to 86.dp, 0.4f to 38.dp, 0.9f to 110.dp).forEach { (w, h) ->
+            Box(Modifier.fillMaxWidth(w).height(h).clip(RoundedCornerShape(14.dp)).background(c.s1))
+        }
     }
 }
