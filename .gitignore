@@ -85,4 +85,7 @@ apps/brain-android/keystore/*.keystore
 
 # output of scripts/ios-verify-all.sh (Mac)
 /build/
+
+# SPEC: the index is generated on demand (scripts/spec-sections.py --index), never committed
+docs/brain-assist/spec/INDEX.md
 /scripts/.consolidate-empty.json*

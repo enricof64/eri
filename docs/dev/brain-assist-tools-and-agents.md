@@ -90,7 +90,8 @@ Then do the following:
 
    Never use one installation-wide token for everybody.
 6. **SPEC.** Document the tool (name, parameters, behaviour) in
-   `docs/brain-assist/SPEC.md` under a new or existing section.
+   `docs/brain-assist/spec/` under a new section (`python3 scripts/spec-new.py "slug"`)
+   or an existing one (the file `spec/NNNN-*.md`; `scripts/spec-sections.py --find N`).
 
 ### Rules for handlers
 

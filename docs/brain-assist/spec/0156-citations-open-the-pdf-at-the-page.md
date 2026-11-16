@@ -1,0 +1,34 @@
+## 156. Citations open the PDF at the page (2026-11-05, branch `feat/rag-page-numbers`)
+
+**Symptom.** §153.3 opens a cited document at its chunk with the quote marked, but «open the PDF at page N» was impossible: no ingestion stored a page per chunk (`jarvis_rag` payload: `chunk_index`, `part_index`/`part_total`).
+
+### 156.1 Pages at ingestion
+
+- **Payload.** A chunk of a PDF carries `page_start`/`page_end` (1-based; `page_end > page_start` when the chunk spans pages). Other file types have neither. Text, embedding and `content_hash` are unchanged, so no document is re-embedded for it.
+- **Where pages come from.** `extract_pdf` records `PDF_PAGES` = `[(page, text), …]` in the order it joined them: every page for a text-layer PDF, only the non-empty OCR pages with their real numbers for a scan (a blank page 2 never shifts page 3). Any non-PDF extraction clears it (an archive's member PDF does not lend its pages). Paperless indexes its own `content`: `paperless_pages` uses page 1 for a one-page document (no download), otherwise reads the PDF Paperless serves (the archived one, `PDF_PAGE_NUMBERS=0` turns it off, `PAPERLESS_PDF_MAX_MB`, default 60). Best effort: no pages, never a missing document.
+- **Matching** (`mem0-ingest/pages.py`). Pages are placed in the indexed text by their words: letters and digits only, case-folded (line breaks, hyphen spaces and punctuation differ between extractors), anchors of 32 normalised chars tried at a few offsets of the page, searching forward only (a header repeated on every page matches the page being looked for). A page that cannot be placed is skipped: its text counts for the page before it, a page is never invented.
+- **Transport.** `rag_ingest(..., pages=)` sends each part's `page_starts` (`[[offset in the part, page], …]`, the page already running at the part's start at offset 0). `eri-rag-api` validates them (`normalize_page_starts`), cuts the chunks with their spans (`chunk_spans`, same chunks as `chunk_text`) and stores `chunk_pages(start, end)`. `page_starts` is not part of the job key nor of the content.
+
+### 156.2 Backfill without re-embedding
+
+- **Route.** `PATCH /v1/documents/pages` (service only): `{items: [{user_id, source, doc_id, content_hash, chunks: [{chunk_index, page_start, page_end}]}]}`, at most 20 documents per call, one UPDATE per document merging the two keys into the payload, only on rows of that `content_hash` (a document re-indexed meanwhile is untouched) and only where the value differs.
+- **Script.** `mem0-ingest/backfill_pages.py`: Nextcloud `.pdf` with a text layer (downloaded once) and Paperless PDFs. For each document whose chunks lack pages: re-extract the pages with the ingestion extractor, find every existing chunk in them (`pages.locate_chunks`, forward only because chunks overlap), fill a chunk not found between two found ones when they are on the same or adjacent pages, and at the two ends of the document; under `--min-coverage` (0.6) nothing is written. Nextcloud PDFs indexed through OCR are skipped unless `--ocr`. One document at a time, `nice 19` and the idle I/O class, `--sleep` (1 s) between documents, `--max-mb` (60), `--limit`, `--doc-id`, `--dry-run`. Resumable: a document whose chunks all have pages is skipped; the ones that could not be matched are remembered with their `content_hash` in `--state` (default `/tmp/backfill-pages.json`).
+- **Cost.** Every chunk update rewrites its row (the payload is indexed, so no HOT update: the HNSW and full-text indexes take the new version too), measured ~35 ms a chunk; reading and matching a PDF ~0.1–0.9 s.
+
+### 156.3 Retrieval to answer
+
+- `eri-rag-api`: search hits return `page_start`/`page_end` and `page` (= `page_start`, the key of §153.3); `GET /v1/document` chunks carry `page_start`/`page_end`, and the document its `file_type` and `content_hash`.
+- `mem0-api /v1/ask`: a document hit's `meta` carries `page`, `page_start`, `page_end`.
+- `brain-assist`: `ask_brain` shows the model «p. 12» (or «p. 12-13») in the hit's head and cites with `page`/`page_end` (`sources._position`: `page_end` only when above `page`). The extraction job (§151 G) gives each «Fonti» entry the page of the chunk holding its first quote (`extract.chunk_page`) and the evidence line «(p. N)».
+- **The original PDF.** `GET /v1/app/document/file?doc_id=&user_id=` streams it inline (`application/pdf`, `Cache-Control: private`): the document must first be readable by the caller in `eri-rag-api` (404 otherwise, the store is never asked); then Paperless (`/api/documents/{id}/download/`, the server's token) or Nextcloud (the connector account whose user is in the WebDAV path). Not a PDF (`%PDF` missing) → 415; over 50 MB → 413. `/v1/app/document` returns `file_url` (that path) when the document is a Paperless document with pages or a Nextcloud `.pdf`.
+
+### 156.4 Clients
+
+- **Chip.** A Brain source with a page shows «p. 12» on its chip (web `chat-src-page`, app `source_chip_page`).
+- **Web.** The dialog keeps the chunks with the quote marked; its line says «pag. N» with the source's page, else the page of the chunk shown. «Apri il PDF a p. N» (or «Apri il PDF») opens `/assist` + `file_url` + `#page=N&search=<first words of the quote>&phrase=true` in a new tab: the browser's own viewer opens at the page (Chrome, Firefox); pdf.js (Firefox) also marks the quote's first words, Chrome ignores `search`.
+- **Android (ERI Chat).** The same button downloads the PDF with the app's token (≤ 50 MB) and shows it in the app (`PdfViewerDialog` in `PdfPageViewer.kt`, Android's `PdfRenderer`) at the page, with previous/next and «p. N / total»; «Apri con…» hands the file to another app (FileProvider, extra `page`, which most viewers ignore). The page image has no highlight: the quote stays marked in the text dialog.
+
+**Limits.** OCR'd Nextcloud PDFs: only their first 10 pages were ever indexed (`PDF_VISION_MAX_PAGES`), and the backfill needs `--ocr` for them. A Paperless page is a match between Paperless' `content` and the PDF's text layer: a chunk not found gets its neighbours' pages or none. External viewers on the phone open at page 1.
+
+**Tests.** `mem0-ingest/test_pages.py` (matcher: exact join, whitespace/case/punctuation, repeated headers, skipped pages, part slices, chunks across pages; generated multi-page PDFs through `extract_text`; OCR pages with a blank one; `rag_ingest` per part; Paperless one page), `mem0-ingest/test_backfill_pages.py` (mapping, gaps, dry-run, only the pages route, already done); `eri-rag-api/test_pages.py` (spans, chunk pages, validation, ingest stores pages, job key, hits and chunks, the PATCH route); `mem0-api/tests/test_ask_pages.py`; `brain-assist/tests/test_pdf_pages.py` (`file_url`, streaming from Paperless and Nextcloud, access check first, not a PDF, `page_end`, the model's «p. N», extraction page); `mem0-dashboard/tests/pdf-pages.test.mjs`; `app-chat` `PdfPagesTest`.
+

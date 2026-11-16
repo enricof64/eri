@@ -118,6 +118,39 @@ risks) is in [`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md).
 Running a modified ERI for others over a network has its own duty under the
 AGPL: see the same note.
 
+## The SPEC: one file per section
+
+The contract between brain-assist and its clients lives in
+[`docs/brain-assist/spec/`](docs/brain-assist/spec/), one file per numbered
+section (`NNNN-slug.md`). To add a section:
+
+```bash
+python3 scripts/spec-new.py "short-slug"      # next free number, from a template
+$EDITOR docs/brain-assist/spec/NNNN-short-slug.md
+python3 scripts/spec-sections.py              # the CI check
+```
+
+Do not edit `docs/brain-assist/SPEC.md` (a short entry point) and do not
+commit an index (`--index` generates a git-ignored one). If CI says
+**DUPLICATE NUMBER**, another PR took the same number: run
+`python3 scripts/spec-renumber.py N`, review `git diff`, push. (A duplicate that
+already reached `main` because two green PRs merged in a row: the later PR's
+author, or the lead, runs `spec-renumber.py N --base <commit before that merge>`.)
+
+**A branch that started before the split** and appended to the old monolithic
+`SPEC.md` conflicts on that file. Recovery, in three steps:
+
+1. `git fetch origin && git merge origin/main`, then keep main's entry point
+   (`git checkout origin/main -- docs/brain-assist/SPEC.md`) and commit the merge;
+2. `python3 scripts/spec-rescue.py` (`--dry-run` first if you like): it takes
+   the sections your branch added or edited out of the old file in your history
+   and writes them in the folder, with the next free number if yours is taken
+   (and fixes your references);
+3. `python3 scripts/spec-sections.py`, `git add docs/brain-assist`, commit, push.
+
+Conflict markers left by step 2 in a section file (you and main both edited
+it) must be resolved by hand; CI stays red until they are.
+
 ## Pull requests
 
 Small and focused beats large and complete. Explain what you changed and why in

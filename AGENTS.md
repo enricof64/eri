@@ -110,10 +110,12 @@ Details, including the containerised build: [`docs/dev/android.md`](docs/dev/and
   - `js/i18n.js` must not import anything.
   - `js/app.js` has no top-level `await`.
   - Every new UI string is a key in `locales/en.json`.
-- **SPEC.** Anything that changes the contract between brain-assist and its clients (endpoints, WS messages, tools, env vars) updates `docs/brain-assist/SPEC.md` **in the same PR**.
-  - Add a new top-level section with the **next free number** (currently §38) and the heading format `## N. Title (YYYY-MM-DD, branch \`feat/…\`)`.
-  - Extend an existing feature with `### N.M` subsections.
-  - Grep the headings before you pick a number. Two PRs in flight have already collided (there are two `## 10.`, and one PR announced "§36" but landed as §37).
+- **SPEC.** Anything that changes the contract between brain-assist and its clients (endpoints, WS messages, tools, env vars) updates the SPEC **in the same PR**. The SPEC is one file per numbered section in `docs/brain-assist/spec/` (`NNNN-slug.md`); `docs/brain-assist/SPEC.md` is only a short entry point. **Never edit `SPEC.md` or an index to add a section.**
+  - New top-level section: `python3 scripts/spec-new.py "short-slug"` (next free number, file from a template, heading `## N. Title (YYYY-MM-DD, branch \`feat/…\`)`). Extend an existing feature with `### N.M` sub-sections inside that section's file. `python3 scripts/spec-sections.py --find N` prints the file of `§N`.
+  - Numbers (§) are stable and never reused; cite them as `SPEC §N` (no need to name the file).
+  - Two PRs can pick the same number: CI reports a **DUPLICATE NUMBER**. The later one runs `python3 scripts/spec-renumber.py N` (renames the file, fixes the heading and the references your branch added), checks `git diff`, pushes.
+  - A branch started before the split that appended to the old monolithic `SPEC.md`: do not take the old file back. `git merge origin/main`, keep main's `SPEC.md`, then `python3 scripts/spec-rescue.py` (details in CONTRIBUTING.md).
+  - The index is generated, never committed: `python3 scripts/spec-sections.py --index` writes the git-ignored `spec/INDEX.md`.
   - Big trade-offs also get an ADR in `docs/adr/NNNN-title.md`.
 - **Dependencies.** Standard library plus what is already used (`fastapi`, `httpx`, `cryptography`). A new dependency needs a reason in the PR.
 - **Pinned versions.** Nothing installed by an image or a workflow may float ([`docs/dev/pinning.md`](docs/dev/pinning.md)). `requirements.txt` holds the intent (ranges); images install only the hashed `requirements.lock`, so after editing a `requirements.txt` run `scripts/lock-requirements.sh <service>` and commit both. Base images are `repo:x.y.z@sha256:…`, npm packages `name@x.y.z` (or `npm ci` with a lockfile), actions `@<commit sha> # vX.Y.Z`. `pin-check.py` enforces it; exceptions go in `.github/pin-allowlist.txt` with a reason.
@@ -183,7 +185,7 @@ This repository is public. **No real personal data, ever** — not as an "exampl
 - [ ] No hard-coded person, host, domain, IP or secret. New config is an env var in `.env.example` (and in `docker-compose.yml` if a service needs it).
 - [ ] Write paths go through approval; fetched URLs go through the SSRF guard.
 - [ ] Model-facing text (tool descriptions, summaries) is clear. UI strings are in `en.json` and `it.json`.
-- [ ] `SPEC.md` is updated with a non-colliding §, if the contract changed. `.github/images.json`, the `image-smoke.sh` case and `tests.yml` are updated, if you added a service or a test suite.
+- [ ] A SPEC section file (`scripts/spec-new.py`) is added or updated, if the contract changed; `SPEC.md` itself is not touched. `.github/images.json`, the `image-smoke.sh` case and `tests.yml` are updated, if you added a service or a test suite.
 - [ ] The PR description says what changed, why, and what the old behaviour was. "Compiles", "tested" and "run for real" are kept distinct.
 
 ## Guides

@@ -380,4 +380,4 @@ Run the tests: `cd pantry-agent && python -m pytest tests -q`.
 - [ ] Writes are non-GET, are untrusted by default in `register.py`, and have a server-side preview/confirm gate when they matter.
 - [ ] The Dockerfile, the compose service (own profile), `.env.example`, the `CATALOGO` entry and the `checks.yml` step are in place.
 - [ ] Offline tests cover identity, isolation between two people, the declaration and writes.
-- [ ] SPEC: a new numbered section for the agent, if it adds anything to the contract (see AGENTS.md on numbering).
+- [ ] SPEC: a new numbered section for the agent, if it adds anything to the contract (`python3 scripts/spec-new.py "slug"`, see AGENTS.md).

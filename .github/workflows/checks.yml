@@ -237,10 +237,13 @@ jobs:
           else python3 scripts/migrations_gate.py; fi
 
       # ── Numeri di sezione della SPEC ──────────────────────────────────────
-      # docs/brain-assist/SPEC.md is referenced as «§NN» from code and docs: a
-      # number used twice (two «## 10.» once happened) makes those references
-      # ambiguous. Fails on duplicates only; a stale section index is a warning
-      # (parallel PRs append sections at the end). Standard library, seconds.
+      # The SPEC is one file per section in docs/brain-assist/spec/ and is
+      # referenced as «§NN» from code and docs: a number used twice makes those
+      # references ambiguous (DUPLICATE NUMBER; fix: scripts/spec-renumber.py).
+      # Also: file name = heading number, one `## ` per file, no conflict
+      # markers, valid relative links, SPEC.md stays a short entry point (an old
+      # branch must use scripts/spec-rescue.py). No committed index to go stale.
+      # Standard library, seconds.
       - name: spec-sections
         if: ${{ !cancelled() }}
         run: python3 scripts/spec-sections.py

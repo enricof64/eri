@@ -22,7 +22,7 @@ pages assume you have read it.
 
 The sources of truth these guides point to:
 
-- [`docs/brain-assist/SPEC.md`](../brain-assist/SPEC.md): the contract between brain-assist and its clients, in numbered sections (§).
+- [`docs/brain-assist/SPEC.md`](../brain-assist/SPEC.md): the contract between brain-assist and its clients, in numbered sections (§), one file each in `docs/brain-assist/spec/`.
 - [`docs/adr/`](../adr/): architecture decision records.
 - [`packages/brain_core/connectors/CONTRIBUTING.md`](../../packages/brain_core/connectors/CONTRIBUTING.md): the connector template.
 - [`docs/i18n.md`](../i18n.md): dashboard translations.
