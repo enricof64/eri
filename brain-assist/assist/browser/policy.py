@@ -83,7 +83,9 @@ DELETE = _rx(
     r"rimuov(i|ere)", r"svuota", r"disiscriviti", r"annulla (l')?iscrizione", r"chiudi (il )?(conto|account)",
     r"disattiva (l')?account", r"delete( (account|forever|permanently))?", r"remove", r"erase", r"wipe",
     r"unsubscribe", r"deactivate", r"close (my |the )?account", r"supprimer", r"effacer", r"loschen",
-    r"entfernen", r"eliminar", r"borrar")
+    r"entfernen", r"eliminar", r"borrar",
+    # an icon-only control named from its class («trash icon», snapshot.py iconHint)
+    r"trash( can)? icon", r"bin icon", r"cestino", r"waste ?basket")
 SEND = _rx(
     r"invi(a|are)( (il )?(messaggio|modulo|richiesta|email|e-mail|mail|candidatura|commento|recensione))?",
     r"manda", r"spedisci", r"pubblica", r"posta", r"condividi", r"rispondi", r"prenota( ora)?",

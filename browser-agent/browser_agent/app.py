@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import base64
 import hmac
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
@@ -116,11 +117,14 @@ class Act(Owner):
     seconds: float = Field(0, ge=0, le=30)
     expect: str = Field("", max_length=64)
     approved: bool = False
+    # a point inside the element to click (a visual step), relative to its box; kept only if it still hits it
+    position: Optional[List[float]] = Field(None, min_length=2, max_length=2)
 
 
 class Shot(Owner):
     ref: Optional[int] = Field(None, ge=1, le=100000)
     quality: int = Field(70, ge=30, le=90)
+    cross: Optional[List[float]] = Field(None, min_length=2, max_length=2)   # a crosshair at a client point
 
 
 class Dl(Owner):
@@ -189,13 +193,38 @@ async def inspect(sid: str, req: Ref):
 async def act(sid: str, req: Act):
     return await mgr().act(mgr().get(sid, req.owner), req.action, ref=req.ref, text=req.text,
                            option=req.option, submit=req.submit, direction=req.direction,
-                           seconds=req.seconds, expect=req.expect, approved=req.approved)
+                           seconds=req.seconds, expect=req.expect, approved=req.approved, position=req.position)
 
 
 @app.post("/sessions/{sid}/screenshot", dependencies=[Depends(auth)])
 async def screenshot(sid: str, req: Shot):
-    raw = await mgr().screenshot(mgr().get(sid, req.owner), req.ref, req.quality)
-    return Response(raw, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    s = mgr().get(sid, req.owner)
+    raw = await mgr().screenshot(s, req.ref, req.quality, req.cross)
+    return Response(raw, media_type="image/jpeg", headers={"Cache-Control": "no-store",
+                                                           "X-View": json.dumps(s.last_view)})
+
+
+class View(BaseModel):
+    vw: float = Field(gt=0, le=20000)
+    vh: float = Field(gt=0, le=20000)
+    dpr: float = Field(1, gt=0, le=10)
+    sx: float = Field(0, ge=-1e7, le=1e7)
+    sy: float = Field(0, ge=-1e7, le=1e7)
+
+
+class Point(Owner):
+    x: float = Field(ge=0, le=20000)
+    y: float = Field(ge=0, le=20000)
+    convention: str = Field("rel1000", pattern=r"^(rel1000|px)$")
+    image_w: float = Field(0, ge=0, le=20000)
+    image_h: float = Field(0, ge=0, le=20000)
+    view: View
+
+
+@app.post("/sessions/{sid}/point", dependencies=[Depends(auth)])
+async def point(sid: str, req: Point):
+    return await mgr().point(mgr().get(sid, req.owner), req.x, req.y, req.convention, req.view.model_dump(),
+                             req.image_w, req.image_h)
 
 
 @app.post("/sessions/{sid}/download", dependencies=[Depends(auth)])

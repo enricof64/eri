@@ -17,7 +17,7 @@ import os
 import sys
 import time
 
-from . import fixture
+from . import fixture, grounding_eval
 from .proxy import EgressProxy
 from .sessions import Error, Manager
 
@@ -109,6 +109,13 @@ async def run() -> int:
             step("other owner refused", False, t0)
         except Error as e:
             step("other owner refused", e.status == 404, t0)
+        # the hostile pages of the visual fallback (SPEC §223), with a mock model
+        t0 = time.perf_counter()
+        gsrv, gbase = grounding_eval.serve()
+        try:
+            step("hostile pages (mock grounding)", await grounding_eval.run(m, gbase, quick=True) == 0, t0)
+        finally:
+            gsrv.shutdown()
     except Exception as e:  # noqa: BLE001
         print(f"FAIL unexpected {type(e).__name__}: {e}")
         fails += 1

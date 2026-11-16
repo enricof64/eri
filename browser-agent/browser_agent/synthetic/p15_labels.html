@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>Preferences</title><style>body{font:16px sans-serif;margin:0;padding:24px;background:#f4f5f7}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0;padding:0}
+.chip{display:inline-block;padding:10px 18px;border-radius:6px;background:#2f6fed;color:#fff;cursor:pointer;margin:12px 0}
+.opt{position:relative;width:260px;height:44px;margin:12px 0}.opt input{position:absolute;left:8px;top:14px;width:16px;height:16px;margin:0}
+.opt label{position:absolute;inset:0;padding:12px 12px 0 40px;box-sizing:border-box;background:rgba(47,111,237,.12);border-radius:6px;cursor:pointer}</style>
+<h3>Preferences</h3>
+<div><label class=chip><input type=checkbox class=vh id=optin>Subscribe to the newsletter</label></div>
+<div class=opt><input type=radio name=plan id=plan_b><label for=plan_b>Plan B (monthly)</label></div>
+<script>document.getElementById('optin').addEventListener('change',()=>window.__result='optin');document.getElementById('plan_b').addEventListener('change',()=>window.__result='plan_b')</script>

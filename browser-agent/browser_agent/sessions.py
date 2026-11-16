@@ -24,11 +24,13 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
-from . import downloads, netpolicy
-from .snapshot import ELEMENT_JS, HIGHLIGHT_JS, SNAPSHOT_JS, fingerprint
+from . import downloads, grounding, netpolicy
+from .snapshot import (CLICKPOINT_JS, CROSS_JS, DEEP_AT_JS, ELEMENT_JS, HIGHLIGHT_JS, PAGE_FLAGS_JS, RESOLVE_JS,
+                       SNAPSHOT_JS, STATE_JS, VIEW_JS, fingerprint)
 
 log = logging.getLogger("browser-agent.sessions")
 
+POINT_REF_BASE = 90001      # refs of elements resolved from a point (`Manager.point`)
 OWNER_RX = re.compile(r"^[a-z0-9][a-z0-9._@-]{0,63}$")
 KEYS = ("Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft",
         "ArrowRight", "PageUp", "PageDown", "Home", "End", "Space")
@@ -100,6 +102,14 @@ class Session:
     accept_dialogs: bool = False
     events: List[str] = field(default_factory=list)      # dialogs, tabs, stray downloads
     expecting_download: bool = False
+    last_view: Dict[str, Any] = field(default_factory=dict)   # viewport + scroll at the last screenshot
+    point_seq: int = 0
+
+    def attr_of(self, ref: int) -> str:
+        """The data attribute that tags element `ref`: a visual step's element (90001+) has its
+        own, so a new reading of the page (which renumbers and re-tags everything else) cannot
+        move or erase it while the person's approval is pending."""
+        return self.attr + "p" if int(ref) >= POINT_REF_BASE else self.attr
 
     @property
     def page(self) -> Any:
@@ -186,7 +196,7 @@ class Manager:
 
     # ── lifecycle ──────────────────────────────────────────────────────────
 
-    async def create(self, owner: str) -> Session:
+    async def create(self, owner: str, *, context_overrides: Optional[Dict[str, Any]] = None) -> Session:
         owner = check_owner(owner)
         lim = limits()
         mine = [s for s in self.sessions.values() if s.owner == owner]
@@ -197,12 +207,15 @@ class Manager:
             await self._close(oldest)
         if len(self.sessions) >= lim["total"]:
             raise Error(429, "busy", "too many browser sessions on this server")
-        ctx = await self._browser.new_context(
+        opts: Dict[str, Any] = dict(
             viewport={"width": 1280, "height": 800}, user_agent=self.user_agent,
             locale=os.getenv("BROWSER_LOCALE", "it-IT"),
             timezone_id=os.getenv("BROWSER_TIMEZONE") or os.getenv("TZ") or "Europe/Rome",
             accept_downloads=True, service_workers="block", java_script_enabled=True,
             permissions=[], ignore_https_errors=False)
+        # tests only (device pixel ratio, a phone viewport): the API never passes these
+        opts.update(context_overrides or {})
+        ctx = await self._browser.new_context(**opts)
         ctx.set_default_timeout(lim["act_timeout_ms"])
         ctx.set_default_navigation_timeout(lim["nav_timeout_ms"])
         s = Session(id=secrets.token_hex(16), owner=owner, context=ctx,
@@ -336,10 +349,11 @@ class Manager:
                        text_chars: int = 2500, text_offset: int = 0) -> Dict[str, Any]:
         async with s.lock:
             p = s.page
-            s.refs.clear()
+            for k in [k for k in s.refs if k < POINT_REF_BASE]:     # a pending visual step's ref stays
+                del s.refs[k]
             main: Dict[str, Any] = {}
             elements: List[Dict[str, Any]] = []
-            nxt, total, frames = 1, 0, []
+            nxt, total, frames, canvases = 1, 0, [], 0
             for i, fr in enumerate(p.frames[:12]):
                 try:
                     r = await fr.evaluate(SNAPSHOT_JS, {
@@ -361,6 +375,7 @@ class Manager:
                     s.refs[el["ref"]] = {"frame": fr, "el": el, "form": form, "frame_url": r.get("url")}
                     elements.append(el)
                 total += int(r.get("total") or 0)
+                canvases += int(r.get("canvases") or 0)
                 nxt = int(r.get("next") or nxt)
                 if i and r.get("elements"):
                     frames.append({"index": i, "host": fhost})
@@ -369,6 +384,7 @@ class Manager:
             main["elements"] = elements
             main["total"] = total
             main["frames"] = frames
+            main["canvases"] = canvases
             main["events"] = s.take_events()
             main["holder"] = s.holder
             s.page_info = {k: main.get(k) for k in ("url", "title", "headings", "has_password",
@@ -389,24 +405,56 @@ class Manager:
 
     async def _facts(self, s: Session, r: Dict[str, Any], ref: int) -> Dict[str, Any]:
         try:
-            now = await r["frame"].evaluate(ELEMENT_JS, [s.attr, int(ref)])
+            now = await r["frame"].evaluate(ELEMENT_JS, [s.attr_of(ref), int(ref)])
         except Exception:  # noqa: BLE001
             now = None
         if not now:
             raise Error(409, "gone", f"element [{ref}] is no longer on the page: read the page again")
         return now
 
+    # ── helpers of the click path (SPEC §223) ───────────────────────────────
+
+    async def _page_hash(self, s: Session) -> str:
+        parts = []
+        for fr in list(s.page.frames)[:6]:
+            try:
+                parts.append(str(await fr.evaluate(STATE_JS)))
+            except Exception:  # noqa: BLE001
+                parts.append("-")
+        return "|".join(parts)
+
+    async def _click(self, r: Dict[str, Any], loc: Any, ref: int, attr: str,
+                     position: Optional[List[float]], timeout_ms: int) -> None:
+        """Click a point that REALLY reaches the element: scrolled into view,
+        hit-tested through shadow roots, nearest the visible centre. A covered
+        element is reported at once (`obstructed`) instead of timing out after
+        15 s (a sticky header over a half-hidden button)."""
+        want = [float(position[0]), float(position[1])] if position and len(position) == 2 else None
+        cp = await r["frame"].evaluate(CLICKPOINT_JS, [attr, ref, want])
+        if cp is None:
+            raise Error(409, "gone", f"element [{ref}] is no longer on the page: read the page again")
+        if float(cp.get("frac") or 0) <= 0:
+            why = f" (a {cp['obstructor']} is over it)" if cp.get("obstructor") else ""
+            raise Error(409, "obstructed", f"element [{ref}] is covered by another element{why}: nothing was "
+                        "clicked. Close or scroll the overlay away, or hand the page to the person")
+        # a point reached through the control's <label> (a visually-hidden checkbox, an overlaid
+        # label) is a real hit but Playwright's own actionability check refuses it: the hit test
+        # above already did that job, so the mouse click is forced
+        await loc.click(position={"x": float(cp["pos"][0]), "y": float(cp["pos"][1])}, timeout=timeout_ms,
+                        force=cp.get("via") == "label")
+
     # ── acting ─────────────────────────────────────────────────────────────
 
     async def act(self, s: Session, action: str, *, ref: Optional[int] = None, text: str = "",
                   option: str = "", submit: bool = False, direction: str = "down",
                   seconds: float = 0, expect: str = "", approved: bool = False,
-                  by: str = "agent") -> Dict[str, Any]:
+                  by: str = "agent", position: Optional[List[float]] = None) -> Dict[str, Any]:
         lim = limits()
         async with s.lock:
             self._count(s, by)
             p = s.page
             before = p.url
+            before_hash = ""
             s.accept_dialogs = approved
             try:
                 if action in ("click", "type", "select", "check"):
@@ -417,9 +465,10 @@ class Manager:
                     if expect and fingerprint(now) != expect:
                         raise Error(409, "changed", f"element [{ref}] changed since it was checked: "
                                     "nothing was done; read the page again")
-                    loc = r["frame"].locator(f'[{s.attr}="{int(ref)}"]').first
+                    loc = r["frame"].locator(f'[{s.attr_of(ref)}="{int(ref)}"]').first
                     if action == "click" or action == "check":
-                        await loc.click(timeout=lim["act_timeout_ms"])
+                        before_hash = await self._page_hash(s)
+                        await self._click(r, loc, int(ref), s.attr_of(ref), position, lim["act_timeout_ms"])
                     elif action == "type":
                         if r["el"].get("password"):
                             raise Error(403, "password", "the model never types into password fields")
@@ -465,28 +514,48 @@ class Manager:
                 s.accept_dialogs = False
             out = await self.state(s)
             out["navigated"] = out["url"] != before
+            if before_hash:
+                # did the page react at all? (a click on nothing is the signal that
+                # the DOM path failed and a visual one may be tried, SPEC §223)
+                out["changed"] = bool(out["navigated"]) or before_hash != await self._page_hash(s)
             if out["navigated"]:
                 # numbers of the old page mean nothing on the new one; on the
                 # same page they stay (a gone element fails the facts check)
                 s.refs.clear()
             return out
 
-    async def screenshot(self, s: Session, ref: Optional[int] = None, quality: int = 70) -> bytes:
+    async def screenshot(self, s: Session, ref: Optional[int] = None, quality: int = 70,
+                         cross: Optional[List[float]] = None) -> bytes:
         async with s.lock:
             p = s.page
             r = s.refs.get(int(ref)) if ref else None
             if r is not None:
                 try:
-                    await r["frame"].evaluate(HIGHLIGHT_JS, [s.attr, int(ref), True])
+                    await r["frame"].evaluate(HIGHLIGHT_JS, [s.attr_of(ref), int(ref), True])
                 except Exception:  # noqa: BLE001
                     r = None
+            if cross:
+                try:
+                    await p.evaluate(CROSS_JS, [float(cross[0]), float(cross[1]), True])
+                except Exception:  # noqa: BLE001
+                    cross = None
+            try:
+                # where the picture was taken: a point on it is a spot of THIS viewport and scroll
+                s.last_view = await p.evaluate(VIEW_JS)
+            except Exception:  # noqa: BLE001
+                s.last_view = {}
             try:
                 return await p.screenshot(type="jpeg", quality=max(30, min(90, quality)),
                                           timeout=limits()["act_timeout_ms"])
             finally:
+                if cross:
+                    try:
+                        await p.evaluate(CROSS_JS, [0, 0, False])
+                    except Exception:  # noqa: BLE001
+                        pass
                 if r is not None:
                     try:
-                        await r["frame"].evaluate(HIGHLIGHT_JS, [s.attr, int(ref), False])
+                        await r["frame"].evaluate(HIGHLIGHT_JS, [s.attr_of(ref), int(ref), False])
                     except Exception:  # noqa: BLE001
                         pass
 
@@ -507,7 +576,7 @@ class Manager:
                         now = await self._facts(s, r, int(ref))
                         if expect and fingerprint(now) != expect:
                             raise Error(409, "changed", f"element [{ref}] changed: read the page again")
-                        await r["frame"].locator(f'[{s.attr}="{int(ref)}"]').first.click()
+                        await r["frame"].locator(f'[{s.attr_of(ref)}="{int(ref)}"]').first.click()
                     else:
                         u, host = check_url(url)
                         await self.precheck(u, host)
@@ -539,6 +608,78 @@ class Manager:
         except downloads.Refused as e:
             raise Error(415, "type", f"download refused: {e}")
         return raw, downloads.safe_name(dl.suggested_filename, mime), mime
+
+    # ── a point on a screenshot → an element (SPEC §223) ────────────────────
+
+    async def point(self, s: Session, x: float, y: float, convention: str, view: Dict[str, Any],
+                    image_w: float = 0, image_h: float = 0) -> Dict[str, Any]:
+        """The visual fallback's «resolve»: the model's point on the picture it
+        saw → the real element under it (shadow roots and frames pierced), with
+        the facts the policy judges. The caller clicks THAT element (`act` on
+        the returned `ref` + `expect`), never the coordinates. Nothing resolved
+        (blank space) → `resolved: false`."""
+        async with s.lock:
+            self._count(s, "agent")
+            p = s.page
+            try:
+                cx, cy = grounding.to_client(x, y, convention, view, image_w, image_h)
+                now = await p.evaluate(VIEW_JS)
+                cur = grounding.to_current(cx, cy, view, now)
+            except ValueError as e:
+                raise Error(422, "point", str(e))
+            if cur is None:
+                raise Error(409, "stale", "the page scrolled or resized since the screenshot: look again")
+            cx, cy = cur
+            frame, ox, oy, el = p.main_frame, 0.0, 0.0, None
+            for _ in range(5):
+                h = await frame.evaluate_handle(DEEP_AT_JS, [cx - ox, cy - oy])
+                el = h.as_element()
+                if el is None:
+                    break
+                tag = await el.evaluate("e => e.tagName.toLowerCase()")
+                if tag not in ("iframe", "frame"):
+                    break
+                child, box = await el.content_frame(), await el.bounding_box()
+                if child is None or box is None:
+                    el = None
+                    break
+                ins = await el.evaluate("e => [e.clientLeft, e.clientTop]")
+                ox, oy = box["x"] + ins[0], box["y"] + ins[1]
+                frame, el = child, None
+            flags = await self._page_flags(p)
+            page = {"url": p.url, "title": (await p.title())[:150], **flags}
+            s.page_info = {k: page.get(k) for k in ("url", "title", "headings", "has_password", "has_payment")}
+            base = {"client": [round(cx, 1), round(cy, 1)], "page": page}
+            if el is None:
+                return {**base, "resolved": False, "reason": "nothing there"}
+            ref = POINT_REF_BASE + (s.point_seq % 9000)
+            s.point_seq += 1
+            res = await el.evaluate(RESOLVE_JS, {"attr": s.attr_of(ref), "ref": ref, "x": cx - ox, "y": cy - oy})
+            if not res.get("resolved"):
+                return {**base, "resolved": False, "reason": f"a {res.get('hit_tag') or 'non-interactive'} "
+                        "element, nothing to click"}
+            item = res["item"]
+            idx = p.frames.index(frame) if frame in p.frames else 0
+            item["frame"] = idx
+            if idx:
+                item["frame_host"] = (urlsplit(res.get("url") or "").hostname or "").lower()
+            s.refs[ref] = {"frame": frame, "el": item, "form": res.get("form"), "frame_url": res.get("url")}
+            return {**base, "resolved": True, "opaque": bool(res.get("opaque")), "ref": ref, "element": item,
+                    "form": res.get("form"), "frame_url": res.get("url"), "position": res["pos"],
+                    "fingerprint": fingerprint(res["fingerprint_facts"])}
+
+    async def _page_flags(self, p: Any) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"has_password": False, "has_payment": False, "headings": []}
+        for i, fr in enumerate(list(p.frames)[:12]):
+            try:
+                f = await fr.evaluate(PAGE_FLAGS_JS)
+            except Exception:  # noqa: BLE001
+                continue
+            out["has_password"] = out["has_password"] or bool(f.get("has_password"))
+            out["has_payment"] = out["has_payment"] or bool(f.get("has_payment"))
+            if i == 0:
+                out["headings"] = f.get("headings") or []
+        return out
 
     # ── the person in the live view ────────────────────────────────────────
 

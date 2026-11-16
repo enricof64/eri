@@ -67,7 +67,7 @@ SAMPLING: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("llm_sa
 
 
 def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=None,
-             response_format=None) -> Dict[str, Any]:
+             response_format=None, temperature=None) -> Dict[str, Any]:
     p: Dict[str, Any] = {"model": model, "messages": messages,
                          "max_tokens": max_tokens, "temperature": 0.4}
     if _local_thinking(model, template_kwargs):
@@ -81,6 +81,11 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
         if tools:
             # a step that may call a tool: its JSON repeats quotes, keys and ids on purpose
             p["presence_penalty"] = 0.0
+    if temperature is not None:
+        # a structured call that must be reproducible (SPEC §223: the visual pointer), not the chat's sampling
+        p["temperature"] = float(temperature)
+        for k in ("top_p", "presence_penalty", "top_k", "repetition_penalty"):
+            p.pop(k, None)
     if tools:
         p["tools"] = tools
         p["tool_choice"] = "auto"
@@ -120,7 +125,8 @@ def _error_code(body: str) -> str:
 async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
                max_tokens: Optional[int] = None, timeout: Optional[float] = None,
                template_kwargs: Optional[Dict[str, Any]] = None,
-               response_format: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+               response_format: Optional[Dict[str, Any]] = None,
+               temperature: Optional[float] = None) -> Dict[str, Any]:
     """Una chiamata non in streaming. Ritorna {message, usage, ms, finish_reason, timings}.
     `timeout` (s) sostituisce quello di default (es. la condensazione, SPEC §34).
     `response_format` (SPEC §120): forwarded to the request body only when given
@@ -134,7 +140,8 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
             r = await http.client().post(
                 f"{s.litellm_base}/chat/completions", headers=_h(),
                 json=_payload(messages, tools, model, max_tokens or s.llm_max_tokens,
-                             template_kwargs=template_kwargs, response_format=response_format),
+                             template_kwargs=template_kwargs, response_format=response_format,
+                             temperature=temperature),
                 timeout=timeout or (s.llm_timeout_s if model == s.model_default
                                     else max(s.llm_timeout_s, 120)))
         except httpx.TimeoutException:

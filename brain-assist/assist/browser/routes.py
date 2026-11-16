@@ -92,6 +92,7 @@ async def control(sid: str, req: ControlIn, p: Principal = Depends(require_princ
 def _note_back(tab: state.Tab) -> None:
     """The model's next turn knows the person used the browser (not WHAT
     they typed): its numbered elements are stale, it must read again."""
+    tab.reset_visual()          # the person looked at it: a fresh visual budget (SPEC §223)
     if not tab.conversation_id:
         return
     from .. import orchestrator

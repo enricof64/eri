@@ -150,6 +150,10 @@ class Model:
     thinking: Dict[str, Any] = field(default_factory=dict)
     # SPEC §200: who else may use a PERSONAL bring-your-own-key model: ("*",) = every person, else user ids
     shared: Tuple[str, ...] = ()
+    # SPEC §223: how the model answers «where is X on this picture?»: `rel1000` (0..1000 over the picture,
+    # the Qwen-VL family), `px` (pixels of the picture) or `none` (it cannot be trusted to point). Off by
+    # default; on only for a LOCAL vision model whose eval passed.
+    grounding: str = "none"
 
 
 @dataclass(frozen=True)
@@ -161,6 +165,9 @@ class Registry:
 
 def _csv(name: str) -> Tuple[str, ...]:
     return tuple(x.strip().lower() for x in os.getenv(name, "").split(",") if x.strip())
+
+
+GROUNDING = ("none", "rel1000", "px")
 
 
 KWARG_KEY_RX = re.compile(r"^[a-z_][a-z0-9_]{0,39}$")
@@ -557,7 +564,7 @@ def env_chat_models() -> List[Dict[str, Any]]:
     out = []
     for r in rows:
         if isinstance(r, dict) and r.get("id"):
-            out.append({k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens")
+            out.append({k: r[k] for k in ("id", "vision", "thinking", "context_window", "max_tokens", "grounding")
                         if k in r} | {"label": display_name(str(r.get("label") or r["id"]), False),
                                       "provider": "litellm", "uses": ["chat"]})
     return out
@@ -647,12 +654,18 @@ def parse(doc: Dict[str, Any]) -> Tuple[Registry, List[str]]:
         upstream = str(raw.get("upstream") or mid)
         vision = bool(raw.get("vision")) or (mid.lower() in vision_ids or upstream.lower() in vision_ids)
         thinking = parse_thinking(raw.get("thinking"), f"model {mid}", mid)
+        grounding = str(raw.get("grounding") or "none")
+        if grounding not in GROUNDING:
+            raise RegistryError(f"model {mid}: grounding must be one of {', '.join(GROUNDING)}")
+        if grounding != "none" and (paid or not vision):
+            raise RegistryError(f"model {mid}: grounding needs a local vision model (no paid model until the "
+                                "API-model hop is built, SPEC §223)")
         models[mid] = Model(mid, prov.id, upstream,
                             str(raw.get("label") or mid)[:60], uses, roles,
                             int(raw.get("context_window") or default_context_window()),
                             int(raw.get("max_tokens") or 16384),
                             paid, dict(cost), bool(raw.get("enabled", True)), str(raw.get("note") or "")[:300],
-                            vision=vision, thinking=thinking)
+                            vision=vision, thinking=thinking, grounding=grounding)
     defaults = {k: str(v) for k, v in (doc.get("defaults") or {}).items()}
     for k, v in defaults.items():
         if v not in models:
@@ -793,6 +806,26 @@ def chat_model_ok(user_id: str, model_id: Optional[str], scope: Optional[str] = 
     if not may_use(m, user_id, scope):
         return False
     return available(m, reg, "chat")[0]
+
+
+def grounding(model_id: Optional[str]) -> str:
+    """The pointing convention of a model (`rel1000` | `px`), `none` when it was not
+    cleared for it. Registry flag first, else `MODEL_GROUNDING_IDS` (`id` = rel1000, or
+    `id=px`). Never for a paid model."""
+    mid = (model_id or "").strip()
+    if not mid or is_paid(mid):
+        return "none"
+    try:
+        m = load().models.get(mid)
+    except RegistryError:
+        m = None
+    if m is not None and m.grounding != "none":
+        return m.grounding
+    for item in os.getenv("MODEL_GROUNDING_IDS", "").split(","):
+        name, _, conv = item.strip().partition("=")
+        if name.strip().lower() == mid.lower():
+            return (conv.strip().lower() or "rel1000") if (conv.strip().lower() or "rel1000") in GROUNDING else "none"
+    return "none"
 
 
 def is_paid(model_id: Optional[str]) -> bool:

@@ -24,6 +24,10 @@ from typing import Dict, List, Optional, Set, Tuple
 from . import policy
 
 MAX_RULES = 20
+# The visual fallback's budget (SPEC §223): per browser task, per target, and in a row
+VISUAL_MAX_STEPS = 6
+VISUAL_MAX_PER_TARGET = 2
+VISUAL_MAX_MISSES = 2
 
 
 def _env_int(name: str, default: int) -> int:
@@ -41,6 +45,11 @@ def max_seconds() -> int:
     return max(60, _env_int("BROWSER_TASK_MAX_S", 1800))
 
 
+def page_key(url: str) -> str:
+    """A page without its fragment (a `#section` is the same page)."""
+    return str(url or "").split("#", 1)[0]
+
+
 @dataclass
 class Tab:
     bsid: str
@@ -53,6 +62,25 @@ class Tab:
     rules: Set[str] = field(default_factory=set)
     private: bool = False
     conversation_id: Optional[str] = None
+    # visual fallback (SPEC §223): armed only by a DOM failure on THIS page
+    visual_reason: str = ""
+    visual_page: str = ""
+    visual_steps: int = 0
+    visual_targets: Dict[str, int] = field(default_factory=dict)
+    visual_misses: int = 0           # in a row
+    visual_handed: bool = False      # handed to the person: no more visual steps until they hand it back
+
+    def arm_visual(self, reason: str) -> None:
+        self.visual_reason, self.visual_page = reason, page_key(self.url)
+
+    def visual_armed(self) -> bool:
+        return bool(self.visual_reason) and self.visual_page == page_key(self.url)
+
+    def reset_visual(self) -> None:
+        self.visual_reason = self.visual_page = ""
+        self.visual_steps = self.visual_misses = 0
+        self.visual_targets.clear()
+        self.visual_handed = False
 
     def over_budget(self) -> Optional[str]:
         if self.steps >= max_steps():

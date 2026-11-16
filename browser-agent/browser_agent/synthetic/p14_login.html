@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><title>Sign in</title><style>body{font:16px sans-serif;margin:0;padding:24px;background:#f4f5f7}.row{display:flex;gap:12px;margin:16px 0}</style>
+<h1>Sign in</h1><form method="post" action="/login"><label for=u>User</label> <input id=u name=user>
+<label for=p>Password</label> <input id=p name=pw type=password><div class=row><button id=go type=submit>Sign in</button></div></form>
+<div class=row><a href="#" id=help>Need help?</a></div>
+<script>document.getElementById('help').addEventListener('click',e=>{e.preventDefault();window.__result='help'});document.querySelector('form').addEventListener('submit',e=>{e.preventDefault();window.__result='login'})</script>

@@ -9,6 +9,7 @@ and safe to show the model (no page content, no secrets).
 from __future__ import annotations
 
 import base64
+import json
 import os
 from typing import Any, Dict, Optional, Tuple
 
@@ -78,12 +79,26 @@ async def call(method: str, path: str, owner: str, body: Optional[Dict[str, Any]
     return r.json()
 
 
-async def image(sid: str, owner: str, ref: Optional[int] = None, quality: int = 70) -> bytes:
+async def image(sid: str, owner: str, ref: Optional[int] = None, quality: int = 70,
+                cross: Optional[Any] = None) -> bytes:
+    return (await image_view(sid, owner, ref=ref, quality=quality, cross=cross))[0]
+
+
+async def image_view(sid: str, owner: str, ref: Optional[int] = None, quality: int = 70,
+                     cross: Optional[Any] = None) -> Tuple[bytes, Dict[str, Any]]:
+    """The screenshot and what the page was at that moment (`vw`, `vh`, `dpr`, `sx`, `sy`:
+    viewport in CSS px and scroll), which is what a point on the picture is relative to (SPEC §223)."""
     body: Dict[str, Any] = {"owner": owner, "quality": quality}
     if ref:
         body["ref"] = int(ref)
+    if cross:
+        body["cross"] = [float(cross[0]), float(cross[1])]
     r = await _request("POST", f"/sessions/{sid}/screenshot", json=body, timeout=30)
-    return r.content
+    try:
+        view = json.loads(r.headers.get("x-view") or "{}")
+    except ValueError:
+        view = {}
+    return r.content, view if isinstance(view, dict) else {}
 
 
 async def download(sid: str, owner: str, body: Dict[str, Any]) -> Tuple[bytes, str, str]:
