@@ -97,6 +97,16 @@ import io.github.enricof64.eri.notes.resources.Res
 import io.github.enricof64.eri.notes.resources.*
 import io.github.enricof64.eri.notes.sync.NotesRemote
 import io.github.enricof64.eri.notes.sync.SyncCoordinator
+import io.github.enricof64.eri.notes.eri.EriState
+import io.github.enricof64.eri.notes.eri.NoteEri
+import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.OrbMode
+import io.github.enricof64.eri.ui.components.OrbStyle
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainSearchField
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -133,6 +143,10 @@ class NotesEnv(
     val settings: NoteSettings? = null,
     /** DEBUG SEAM: start on `trash` or `settings`. */
     val devScreen: String? = null,
+    /** ERI («Ask ERI» on the open note); null = no orb (no server). */
+    val eri: io.github.enricof64.eri.notes.eri.EriBackend? = null,
+    /** DEBUG SEAM: open the «Ask ERI» popup when a note opens. */
+    val devEri: Boolean = false,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
@@ -167,7 +181,7 @@ fun NotesApp(env: NotesEnv) {
         when {
             id != null -> NoteEditorScreen(env, id, onChange = onChange, onClose = { openId = null })
             screen == "settings" && settings != null -> NoteSettingsScreen(env.sync?.status?.collectAsState()?.value, env.clock(), env.dates, settings,
-                onSyncNow = { env.scope.launch { env.sync?.syncNow(force = true) } }, onBack = { screen = null }, initiallyOpen = if (env.devScreen == "settings") "theme" else null)
+                onSyncNow = { env.scope.launch { env.sync?.syncNow(force = true) } }, onBack = { screen = null }, initiallyOpen = if (env.devScreen == "settings") "theme" else null, showEri = env.eri != null)
             screen == "trash" && remote != null -> {
                 val vm = rememberScreenViewModel(remote, { NotesTrashViewModel(remote, { env.sync?.syncNow(force = true); Unit }) }, NotesTrashViewModel::class)
                 TrashScreen(vm, env.clock(), onBack = { screen = null })
@@ -287,6 +301,33 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
     val untitled = stringResource(Res.string.untitled)
     val syncing = env.sync?.status?.collectAsState()?.value?.running == true
     val preview = st.preview || readOnly
+    // ── ERI: «Ask ERI» on the open note (the same NoteEri as Android) ──
+    val eriOn = env.settings?.eriReads ?: true
+    val summaryHeading = stringResource(Res.string.eri_summary_heading)
+    val taskFrom = stringResource(Res.string.eri_task_from, "\u0000")
+    val memoryText = stringResource(Res.string.eri_memory_text, "\u0000", "\u0001")
+    val eri = remember(localId, env.eri) {
+        env.eri?.let { backend ->
+            NoteEri(
+                scope = env.scope, backend = backend,
+                note = { (vm.state.value.note?.title?.ifBlank { untitled } ?: untitled) to text.content },
+                taskDescription = { t -> taskFrom.replace("\u0000", t) },
+                memoryText = { t, b -> memoryText.replace("\u0000", t).replace("\u0001", b) },
+            )
+        }
+    }
+    val eriState by (eri?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(EriState()) }).collectAsState()
+    LaunchedEffect(eri, env.devEri, st.note != null) { if (env.devEri && st.note != null) eri?.open() }
+    var speaking by remember { mutableStateOf(false) }
+    LaunchedEffect(eriState.answers) {
+        if (eriState.answers > 0) { speaking = true; kotlinx.coroutines.delay(2400); speaking = false }
+    }
+    val orbMode = when {
+        eriState.busy -> OrbMode.THINKING
+        eriState.failure != null -> OrbMode.ERROR
+        speaking -> OrbMode.SPEAKING
+        else -> OrbMode.IDLE
+    }
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -307,6 +348,11 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
                         DropdownMenuItem(text = { Text(stringResource(if (st.preview) Res.string.edit else Res.string.preview)) },
                             leadingIcon = { Icon(if (st.preview) Icons.Rounded.Edit else Icons.Rounded.Visibility, null) },
                             onClick = { menu = false; vm.togglePreview() })
+                        if (eri != null) {
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.ask_eri, ERI_NAME)) },
+                                leadingIcon = { Icon(Icons.Rounded.Psychology, null) },
+                                onClick = { menu = false; if (eriOn) eri.open() else eri.show() })
+                        }
                         if (note != null && !readOnly) {
                             DropdownMenuItem(text = { Text(stringResource(Res.string.move_folder)) },
                                 leadingIcon = { Icon(Icons.Rounded.DriveFileMove, null) },
@@ -337,10 +383,30 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
             }
         }
         if (!preview) {
-            FormatPill(
-                state = text,
-                modifier = Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-            )
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().navigationBarsPadding()) {
+                if (eri != null && eriState.open) {
+                    NoteEriPopup(eriState, orbMode, ERI_NAME, eriOn,
+                        NoteEriActions(
+                            summarize = eri::summarize, tasks = eri::proposeTasks, remember = eri::remember,
+                            toggleTask = eri::toggleTask, createTasks = eri::createTasks,
+                            addSummary = {
+                                eriState.summary?.let { sm ->
+                                    text.insertLines(listOf("", summaryHeading) + sm.lines())
+                                    eri.summaryAdded()
+                                }
+                            },
+                            retry = eri::retry, close = eri::close,
+                        ),
+                        onAskChat = null,
+                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
+                }
+                FormatPill(
+                    state = text,
+                    onOrb = eri?.let { e -> { if (eriOn) e.open() else e.show() } },
+                    orbMode = orbMode,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                )
+            }
         }
     }
     if (confirmDelete) {
@@ -439,21 +505,35 @@ private fun saveLabel(n: LocalNote?, save: SaveState, syncing: Boolean): String 
     else -> stringResource(Res.string.save_synced)
 }
 
-/** The format pill: bold, headings and code (one menu), bullet list, checklist item. Acts where the cursor is. */
+/**
+ * The format pill (the same pill as Android's editor): bold, headings and code (one menu), bullet list, checklist item,
+ * then the tools the platform can do ([onImage], [onDraw], [onMic]) and the ERI orb at the end ([onOrb]).
+ * Acts where the cursor is.
+ */
 @Composable
-fun FormatPill(state: NoteTextState, modifier: Modifier = Modifier) {
+fun FormatPill(
+    state: NoteTextState,
+    modifier: Modifier = Modifier,
+    onImage: (() -> Unit)? = null,
+    onDraw: (() -> Unit)? = null,
+    onMic: (() -> Unit)? = null,
+    recording: Boolean = false,
+    busy: Boolean = false,
+    onOrb: (() -> Unit)? = null,
+    orbMode: OrbMode = OrbMode.IDLE,
+) {
     val c = BrainTheme.colors
     var menu by remember { mutableStateOf(false) }
     Row(
-        modifier.height(56.dp)
+        modifier.fillMaxWidth().height(56.dp)
             .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.4f))
-            .clip(CircleShape).background(c.s1).border(1.dp, c.line2, CircleShape).padding(horizontal = 10.dp),
+            .clip(CircleShape).background(c.s1).border(1.dp, c.line2, CircleShape).padding(start = 8.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        PillTool(Icons.Rounded.FormatBold, stringResource(Res.string.fmt_bold), state::bold)
+        PillTool(Icons.Rounded.FormatBold, stringResource(Res.string.fmt_bold), onClick = state::bold)
         Box {
-            PillTool(Icons.Rounded.Title, stringResource(Res.string.fmt_heading)) { menu = true }
+            PillTool(Icons.Rounded.Title, stringResource(Res.string.fmt_heading), onClick = { menu = true })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.s1) {
                 MenuItem(Res.string.fmt_heading_1, Icons.Rounded.LooksOne) { menu = false; state.heading(1) }
                 MenuItem(Res.string.fmt_heading_2, Icons.Rounded.LooksTwo) { menu = false; state.heading(2) }
@@ -464,10 +544,30 @@ fun FormatPill(state: NoteTextState, modifier: Modifier = Modifier) {
                 MenuItem(Res.string.fmt_code_block, Icons.Rounded.Code) { menu = false; state.codeBlock() }
             }
         }
-        PillTool(Icons.AutoMirrored.Rounded.FormatListBulleted, stringResource(Res.string.fmt_bullet), state::bullet)
-        PillTool(Icons.Rounded.CheckBox, stringResource(Res.string.fmt_checklist), state::checklist)
+        PillTool(Icons.AutoMirrored.Rounded.FormatListBulleted, stringResource(Res.string.fmt_bullet), onClick = state::bullet)
+        PillTool(Icons.Rounded.CheckBox, stringResource(Res.string.fmt_checklist), onClick = state::checklist)
+        if (onImage != null) PillTool(Icons.Rounded.Image, stringResource(Res.string.fmt_image), enabled = !busy, onClick = onImage)
+        if (onDraw != null) PillTool(Icons.Rounded.Draw, stringResource(Res.string.drawing_new), onClick = onDraw)
+        if (onMic != null) {
+            if (recording) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(c.t1).clickable(role = Role.Button, onClick = onMic),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Stop, stringResource(Res.string.dictate_stop), tint = c.bg, modifier = Modifier.size(21.dp))
+                }
+            } else PillTool(Icons.Rounded.Mic, stringResource(Res.string.dictate), enabled = !busy, onClick = onMic)
+        }
+        if (onOrb != null) {
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = stringResource(Res.string.eri_ask), onClick = onOrb),
+                contentAlignment = Alignment.Center) {
+                EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle(core = 0.62f))
+            }
+        }
     }
 }
+
+/** What the assistant is called in the editor (Android reads it from the profile's brand; the iOS app is ERI Note). */
+private const val ERI_NAME = "ERI"
 
 @Composable
 private fun MenuItem(label: org.jetbrains.compose.resources.StringResource, icon: ImageVector, onClick: () -> Unit) {
@@ -475,10 +575,10 @@ private fun MenuItem(label: org.jetbrains.compose.resources.StringResource, icon
 }
 
 @Composable
-private fun PillTool(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun PillTool(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val c = BrainTheme.colors
     Box(
-        Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(40.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = c.t1, modifier = Modifier.size(22.dp)) }
+    ) { Icon(icon, null, tint = if (enabled) c.t1 else c.t3, modifier = Modifier.size(21.dp)) }
 }

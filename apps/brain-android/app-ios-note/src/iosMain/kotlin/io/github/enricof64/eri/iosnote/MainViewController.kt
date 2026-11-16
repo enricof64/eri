@@ -2,6 +2,7 @@ package io.github.enricof64.eri.iosnote
 
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.enricof64.eri.notes.data.SqliteNoteStore
+import io.github.enricof64.eri.notes.eri.RepositoryEriBackend
 import io.github.enricof64.eri.notes.sync.ApiNotesRemote
 import io.github.enricof64.eri.notes.sync.SyncCoordinator
 import io.github.enricof64.eri.notes.sync.SyncEngine
@@ -35,6 +36,7 @@ import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUUID
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.currentLocale
+import platform.Foundation.preferredLanguages
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.UIKit.UIViewController
 
@@ -59,6 +61,7 @@ fun MainViewController(): UIViewController {
         devPreview = dev?.preview == true,
         settings = NoteSettings(UserDefaultsKeyValueStorage()),
         devScreen = dev?.screen,
+        devEri = dev?.eri == true,
     )
     return ComposeUIViewController { NoteApp(env) }
 }
@@ -86,7 +89,10 @@ private fun openSession(repository: BrainRepository, profileId: String, fixture:
     val reachability = ServerReachability(clock = { nowSeconds() * 1000 })
     val sync = SyncCoordinator(store, engine, reachability, scope)
     return NotesSession(
-        env = NotesEnv(store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote),
+        env = NotesEnv(
+            store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote,
+            eri = if (fixture) FixtureEriBackend() else RepositoryEriBackend(repository) { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-") ?: "en" },
+        ),
         close = { sync.stop(); scope.cancel(); store.close() },
     )
 }

@@ -1,8 +1,5 @@
-package io.github.enricof64.eri.notes
+package io.github.enricof64.eri.notes.eri
 
-import io.github.enricof64.eri.notes.eri.EriBackend
-import io.github.enricof64.eri.notes.eri.EriState
-import io.github.enricof64.eri.notes.eri.NoteEri
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.notes.NoteEriAnswer
 import kotlinx.coroutines.test.TestScope

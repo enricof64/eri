@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.AlertDialog
@@ -54,6 +55,7 @@ import io.github.enricof64.eri.notes.resources.*
 import io.github.enricof64.eri.shared.notes.TrashedNote
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainSegmented
+import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -129,6 +131,8 @@ internal fun NoteSettingsScreen(
     onSyncNow: () -> Unit,
     onBack: () -> Unit,
     initiallyOpen: String? = null,
+    /** The ERI row (Android: always there): only when the platform wires an ERI backend. */
+    showEri: Boolean = false,
 ) {
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(initiallyOpen) }
@@ -169,9 +173,12 @@ internal fun NoteSettingsScreen(
             }
             val sizes = listOf(stringResource(Res.string.text_small), stringResource(Res.string.text_normal), stringResource(Res.string.text_large))
             SettingRow(Icons.Rounded.TextFields, stringResource(Res.string.text_size), sizes[settings.textSize.ordinal],
-                divider = false, onClick = { toggle("size") }, expanded = open == "size") {
+                divider = showEri, onClick = { toggle("size") }, expanded = open == "size") {
                 BrainSegmented(sizes, settings.textSize.ordinal, onSelect = { settings.chooseTextSize(NoteTextSize.entries[it]) })
             }
+            if (showEri) SettingRow(Icons.Rounded.Psychology, stringResource(Res.string.eri_setting),
+                stringResource(if (settings.eriReads) Res.string.eri_setting_on else Res.string.eri_setting_off), divider = false,
+                onClick = { settings.chooseEriReads(!settings.eriReads) }, trailing = { BrainSwitch(settings.eriReads, onCheckedChange = settings::chooseEriReads) })
         }
     }
 }
@@ -185,6 +192,7 @@ private fun SettingRow(
     divider: Boolean,
     onClick: () -> Unit,
     expanded: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
     content: (@Composable () -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
@@ -199,6 +207,7 @@ private fun SettingRow(
                 Text(title, style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
                 Text(sub, style = BrainType.meta, color = c.t3)
             }
+            trailing?.invoke()
         }
         if (content != null) AnimatedVisibility(expanded) { Box(Modifier.padding(start = 32.dp, bottom = 14.dp)) { content() } }
         if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))

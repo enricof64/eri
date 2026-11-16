@@ -16,11 +16,17 @@ class NoteSettings(private val storage: KeyValueStorage) {
     var theme by mutableStateOf(runCatching { ThemeMode.valueOf(storage.getString(KEY_THEME).orEmpty()) }.getOrDefault(ThemeMode.SYSTEM))
         private set
 
+    /** «ERI»: may ERI read a note to answer (the orb's «Ask ERI»)? On by default, like Android. Not synced with the web setting on iOS. */
+    var eriReads by mutableStateOf(storage.getString(KEY_ERI) != "false")
+        private set
+
+    fun chooseEriReads(v: Boolean) { eriReads = v; storage.putString(KEY_ERI, v.toString()) }
     fun chooseTextSize(v: NoteTextSize) { textSize = v; storage.putString(KEY_SIZE, v.name) }
     fun chooseTheme(v: ThemeMode) { theme = v; storage.putString(KEY_THEME, v.name) }
 
     private companion object {
         const val KEY_SIZE = "notes_text_size"
+        const val KEY_ERI = "notes_eri_reads"
         const val KEY_THEME = "notes_theme"
     }
 }

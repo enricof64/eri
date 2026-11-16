@@ -808,7 +808,7 @@ internal fun EriPopup(
                 EriState.Step.SUMMARY -> R.string.eri_summarizing
                 EriState.Step.TASKS -> if (s.tasks.isEmpty()) R.string.eri_finding_tasks else R.string.eri_creating_tasks
             }), style = body, color = c.t3)
-            s.step == EriState.Step.SUMMARY && s.summary != null -> MarkdownText(s.summary)
+            s.step == EriState.Step.SUMMARY && s.summary != null -> MarkdownText(s.summary!!)
             s.step == EriState.Step.TASKS -> {
                 if (s.tasks.isNotEmpty()) {
                     Text(stringResource(if (s.tasksFromChecklist) R.string.eri_tasks_from_checklist else R.string.eri_tasks_proposed),
@@ -822,7 +822,7 @@ internal fun EriPopup(
                     }
                 }
             }
-            s.brief != null -> Text(s.brief, style = body, color = c.t1)
+            s.brief != null -> Text(s.brief!!, style = body, color = c.t1)
         }
         s.done?.let { d ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

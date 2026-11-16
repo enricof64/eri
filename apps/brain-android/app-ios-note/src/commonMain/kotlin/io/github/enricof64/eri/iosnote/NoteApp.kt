@@ -34,6 +34,7 @@ class NoteAppEnv(
     val devPreview: Boolean = false,
     val settings: NoteSettings? = null,
     val devScreen: String? = null,
+    val devEri: Boolean = false,
 )
 
 /** One profile's open notes: what [NotesEnv] needs plus the way to close it. */
@@ -56,7 +57,14 @@ fun NoteApp(env: NoteAppEnv) {
         LaunchedEffect(active.id) { session = env.openSession(active.id) }
         DisposableEffect(active.id) { onDispose { session?.close?.invoke() } }
         val s = session ?: return@BrainTheme
-        val notes = remember(s) { with(s.env) { val remote = this.remote; NotesEnv(store, sync, scope, clock, newId, env.devOpen, env.devSearch, env.devNewText, env.dates, env.devDrawer, env.share, env.devPreview, remote, env.settings, env.devScreen) } }
+        val notes = remember(s) {
+            NotesEnv(
+                store = s.env.store, sync = s.env.sync, scope = s.env.scope, clock = s.env.clock, newId = s.env.newId,
+                devOpen = env.devOpen, devSearch = env.devSearch, devNewText = env.devNewText, dates = env.dates,
+                devDrawer = env.devDrawer, share = env.share, devPreview = env.devPreview, remote = s.env.remote,
+                settings = env.settings, devScreen = env.devScreen, eri = s.env.eri, devEri = env.devEri,
+            )
+        }
         NotesApp(notes)
     }
 }

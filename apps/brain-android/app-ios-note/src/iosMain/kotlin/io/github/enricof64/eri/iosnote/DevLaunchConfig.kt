@@ -19,6 +19,7 @@ import kotlin.native.Platform
  *   ... -eriDevDrawer YES             start with the folders drawer open
  *   ... -eriDevPreview YES            open the note in the rendered Preview (with -eriDevOpen)
  *   ... -eriDevScreen trash|settings   start on that screen
+ *   ... -eriDevEri YES               open the «Ask ERI» popup when a note opens (with -eriDevOpen; the fixture answers)
  *   ... -eriDevNewText "text"         start a new note with this text at start
  */
 internal class DevLaunchConfig(
@@ -31,6 +32,7 @@ internal class DevLaunchConfig(
     val drawer: Boolean = false,
     val preview: Boolean = false,
     val screen: String? = null,
+    val eri: Boolean = false,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -65,6 +67,7 @@ internal class DevLaunchConfig(
                 drawer = d.boolForKey("eriDevDrawer"),
                 preview = d.boolForKey("eriDevPreview"),
                 screen = d.stringForKey("eriDevScreen")?.takeIf { it.isNotBlank() },
+                eri = d.boolForKey("eriDevEri"),
             )
             return cfg.takeIf { it.server != null || it.fixture || it.open != null || it.search != null || it.newText != null }
         }

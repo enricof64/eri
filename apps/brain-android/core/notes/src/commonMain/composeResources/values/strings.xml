@@ -106,4 +106,46 @@
         <item quantity="one">deleted for good in %1$d day</item>
         <item quantity="other">deleted for good in %1$d days</item>
     </plurals>
+    <string name="ask_eri">Ask %1$s about this note</string>
+    <string name="ask_header">About my note «%1$s»:</string>
+    <string name="ask_truncated">[… note shortened]</string>
+    <string name="close">Close</string>
+    <string name="eri_ask">Ask ERI about this note</string>
+    <string name="eri_reading">Reading the note…</string>
+    <string name="eri_working">One moment…</string>
+    <string name="eri_summarizing">Summarizing…</string>
+    <string name="eri_finding_tasks">Looking for things to do…</string>
+    <string name="eri_creating_tasks">Creating the tasks…</string>
+    <string name="eri_summarize">Summarize</string>
+    <string name="eri_create_task">Create task</string>
+    <string name="eri_remember">Save to memory</string>
+    <string name="eri_add_summary">Add to the note</string>
+    <string name="eri_summary_heading">## Summary</string>
+    <string name="eri_tasks_from_checklist">From the note\'s checklist: pick the ones to add to your tasks.</string>
+    <string name="eri_tasks_proposed">Suggested by ERI: pick the ones to add to your tasks.</string>
+    <plurals name="eri_create_n_tasks">
+        <item quantity="one">Create %1$d task</item>
+        <item quantity="other">Create %1$d tasks</item>
+    </plurals>
+    <plurals name="eri_tasks_created">
+        <item quantity="one">%1$d task created</item>
+        <item quantity="other">%1$d tasks created</item>
+    </plurals>
+    <string name="eri_no_tasks">Nothing to do in this note.</string>
+    <string name="eri_remembered">Saved to your ERI Brain memory.</string>
+    <string name="eri_summary_added">Summary added to the note.</string>
+    <string name="eri_offline">ERI reads the note on your server: it needs a connection.</string>
+    <string name="eri_failed">ERI did not answer: %1$s</string>
+    <string name="eri_retry">Try again</string>
+    <string name="eri_disabled">ERI does not read your notes (Settings → ERI). You can still ask in ERI Chat.</string>
+    <string name="eri_open_chat">Ask in ERI Chat</string>
+    <string name="eri_task_from">From the note «%1$s»</string>
+    <string name="eri_memory_text">Note «%1$s»: %2$s</string>
+    <string name="eri_setting">ERI</string>
+    <string name="eri_setting_on">Can read a note to answer you</string>
+    <string name="eri_setting_off">Does not read your notes</string>
+    <string name="dictate">Dictate</string>
+    <string name="dictate_stop">Stop dictation</string>
+    <string name="fmt_image">Add an image</string>
+    <string name="drawing_new">Draw</string>
 </resources>

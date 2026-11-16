@@ -64,3 +64,14 @@ class FixtureNotesRemote(private val clock: () -> Long) : NotesRemote {
         version++
     }
 }
+
+/** DEBUG SEAM: ERI's answers without a server (screenshots and tests): a brief, a summary and two task proposals. */
+class FixtureEriBackend : io.github.enricof64.eri.notes.eri.EriBackend {
+    override suspend fun ask(action: String, title: String, content: String): io.github.enricof64.eri.shared.notes.NoteEriAnswer = when (action) {
+        "summary" -> io.github.enricof64.eri.shared.notes.NoteEriAnswer(text = "- A short trip with a packing list.\n- Two items are still open.")
+        "tasks" -> io.github.enricof64.eri.shared.notes.NoteEriAnswer(tasks = listOf("Charge the camera", "Check the train times"))
+        else -> io.github.enricof64.eri.shared.notes.NoteEriAnswer(text = "A weekend trip with a packing list: the passport is ready, the charger, the rain jacket and the train ticket are still open.")
+    }
+    override suspend fun addTask(title: String, description: String) {}
+    override suspend fun remember(text: String) {}
+}

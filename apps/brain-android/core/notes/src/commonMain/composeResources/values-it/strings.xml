@@ -108,4 +108,48 @@
         <item quantity="many">eliminata per sempre tra %1$d giorni</item>
         <item quantity="other">eliminata per sempre tra %1$d giorni</item>
     </plurals>
+    <string name="ask_eri">Chiedi a %1$s su questa nota</string>
+    <string name="ask_header">Riguardo alla mia nota «%1$s»:</string>
+    <string name="ask_truncated">[… nota accorciata]</string>
+    <string name="close">Chiudi</string>
+    <string name="eri_ask">Chiedi a ERI su questa nota</string>
+    <string name="eri_reading">Leggo la nota…</string>
+    <string name="eri_working">Un attimo…</string>
+    <string name="eri_summarizing">Riassumo…</string>
+    <string name="eri_finding_tasks">Cerco le cose da fare…</string>
+    <string name="eri_creating_tasks">Creo i task…</string>
+    <string name="eri_summarize">Riassumi</string>
+    <string name="eri_create_task">Crea task</string>
+    <string name="eri_remember">Salva in memoria</string>
+    <string name="eri_add_summary">Aggiungi alla nota</string>
+    <string name="eri_summary_heading">## Riassunto</string>
+    <string name="eri_tasks_from_checklist">Dalla checklist della nota: scegli quelle da aggiungere ai tuoi task.</string>
+    <string name="eri_tasks_proposed">Proposte di ERI: scegli quelle da aggiungere ai tuoi task.</string>
+    <plurals name="eri_create_n_tasks">
+        <item quantity="one">Crea %1$d task</item>
+        <item quantity="many">Crea %1$d task</item>
+        <item quantity="other">Crea %1$d task</item>
+    </plurals>
+    <plurals name="eri_tasks_created">
+        <item quantity="one">%1$d task creato</item>
+        <item quantity="many">%1$d task creati</item>
+        <item quantity="other">%1$d task creati</item>
+    </plurals>
+    <string name="eri_no_tasks">In questa nota non c\'è niente da fare.</string>
+    <string name="eri_remembered">Salvato nella memoria del tuo ERI Brain.</string>
+    <string name="eri_summary_added">Riassunto aggiunto alla nota.</string>
+    <string name="eri_offline">ERI legge la nota sul tuo server: serve la connessione.</string>
+    <string name="eri_failed">ERI non ha risposto: %1$s</string>
+    <string name="eri_retry">Riprova</string>
+    <string name="eri_disabled">ERI non legge le tue note (Impostazioni → ERI). Puoi sempre chiedere in ERI Chat.</string>
+    <string name="eri_open_chat">Chiedi in ERI Chat</string>
+    <string name="eri_task_from">Dalla nota «%1$s»</string>
+    <string name="eri_memory_text">Nota «%1$s»: %2$s</string>
+    <string name="eri_setting">ERI</string>
+    <string name="eri_setting_on">Può leggere le note per rispondere</string>
+    <string name="eri_setting_off">Non legge le tue note</string>
+    <string name="dictate">Detta</string>
+    <string name="dictate_stop">Ferma la dettatura</string>
+    <string name="fmt_image">Aggiungi un\'immagine</string>
+    <string name="drawing_new">Disegna</string>
 </resources>
