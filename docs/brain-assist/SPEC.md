@@ -259,6 +259,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§239](#239-ios-parity-eri-brain-step-1-the-orb-is-already-v2-motion-tests-in-common-code-and-a-common-navorb-2026-11-16-branch-featios-parity-brain-1) iOS parity, ERI Brain, step 1: the orb is already v2; motion tests in common code and a common `NavOrb`
 - [§240](#240-eri-task-on-ios-parity-with-android-step-1-2026-11-16-branch-featios-parity-task-1) ERI Task on iOS: parity with Android, step 1
 - [§241](#241-eri-note-on-ios-looks-like-the-android-app-2026-11-16-branch-featios-parity-note-1) ERI Note on iOS looks like the Android app
+- [§242](#242-dashboard-wiki-table-of-contents-and-previousnext-2026-11-16-branch-featdashboard-wiki-nav-3) Dashboard Wiki: table of contents and previous/next
 
 </details>
 <!-- spec-index:end -->
@@ -20527,3 +20528,12 @@ Audit and plan: `docs/design/2026-11-16-ios-parity-task.md` (gap table, 25 rows)
 The task editor gains what Android's has: a date picker dialog, time of day chips (none, 09:00, 12:00, 18:00), the repeat choices
 (none, daily, weekdays, weekly, monthly, yearly; a custom rule from the quick add is kept and described), the reminder
 (none, at the due time, 10 min, 1 hour, 1 day before; needs a time) and labels (add, remove). All autosave like the rest.
+
+## 242. Dashboard Wiki: table of contents and previous/next (2026-11-16, branch `feat/dashboard-wiki-nav-3`)
+
+Third step of `docs/design/2026-11-16-wiki-navigation.md`.
+
+- **Table of contents:** a note with three or more h2/h3 headings gets a collapsible «On this page» box above the text; each entry scrolls to its heading (smooth unless the person prefers reduced motion) WITHOUT touching the address, which belongs to the deep link. Ids are unique in the page (`wiki-h-<slug>`, `-2` for repeats), built by `buildToc` (pure, tested).
+- **Previous / next** within the same folder, at the foot of the note, in the tree's order.
+- **Not done, on purpose:** backlinks (they need a new owner-only route over SiYuan's `refs` table), wiki-link resolution (`((id "title"))`, `siyuan://blocks/<id>` render as plain text: `mdToHtml` is shared and only knows http(s) links), and a drawer for the tree on phones (the list-to-note flow with Back already works; the Back button now returns to the list).
+- **Not verified:** real SiYuan, touch devices.

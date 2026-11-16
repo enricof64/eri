@@ -207,3 +207,15 @@ test('shortcutAction: «/» searches, except while typing or with a modifier; Ct
   assert.equal(shortcutAction({ key: 'k', ctrlKey: true, target: {} }), null);
   assert.equal(shortcutAction({ key: 'a', target: {} }), null);
 });
+
+import { buildToc } from '../js/tabs/wiki-model.js';
+
+test('buildToc: unique ids, repeats numbered, accents folded, small notes get none', () => {
+  const toc = buildToc([
+    { level: 2, text: 'Setup' }, { level: 3, text: 'Réseau & DNS' }, { level: 2, text: 'Setup' }, { level: 2, text: '???' },
+  ]);
+  assert.deepEqual(toc.map(x => x.id), ['wiki-h-setup', 'wiki-h-reseau-dns', 'wiki-h-setup-2', 'wiki-h-h']);
+  assert.deepEqual(buildToc([{ level: 2, text: 'a' }, { level: 2, text: 'b' }]), []);
+  assert.deepEqual(buildToc([{ level: 2, text: 'a' }, { level: 2, text: ' ' }, { level: 2, text: 'b' }]), []);
+  assert.deepEqual(buildToc(null), []);
+});

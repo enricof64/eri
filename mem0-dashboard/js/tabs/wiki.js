@@ -54,7 +54,7 @@ import { escHtml, toast, modal, empty, mdToHtml, icon, orb } from '../ui.js';
 import { t, n } from '../i18n.js';
 import {
   buildTree, flatDocs, breadcrumb, expandTo, visibleRows, parseRoute, buildRoute, isWikiHash,
-  trail, rankTitles, splitMatch, clipMarked, touchRecent, togglePin, pruneIds, shortcutAction,
+  trail, siblings, buildToc, rankTitles, splitMatch, clipMarked, touchRecent, togglePin, pruneIds, shortcutAction,
 } from './wiki-model.js';
 
 const TREE_KEY = 'sb-wiki-tree';   // open folders and closed notebooks, per device
@@ -566,10 +566,42 @@ function renderNote() {
   noteEl.querySelector('.wiki-crumbs').innerHTML = crumbsHtml(crumbs, shownTitle);
   renderFoot();
   syncPin();
+  renderAids();
 }
 
 /** The foot facts: filled in when the note renders and again when the RAG list
  * (loaded in the background) arrives. */
+/** In-page contents (long notes) and previous/next in the same folder. */
+function renderAids() {
+  const body = noteEl.querySelector('#wiki-body');
+  if (!body || !current) return;
+  const heads = [...body.querySelectorAll('h2, h3')].filter(h => h.textContent.trim());
+  const toc = buildToc(heads.map(h => ({ level: Number(h.tagName[1]), text: h.textContent })));
+  toc.forEach((x, i) => { heads[i].id = x.id; });
+  body.parentNode.querySelector('.wiki-toc')?.remove();
+  if (toc.length) {
+    const d = document.createElement('details');
+    d.className = 'wiki-toc';
+    d.open = true;
+    d.innerHTML = '<summary>' + escHtml(t('tab.wiki.toc')) + '</summary><ul>'
+      + toc.map(x => '<li class="wiki-toc-l' + escHtml(String(x.level)) + '"><button type="button" data-action="toc" data-target="' + escHtml(x.id) + '">' + escHtml(x.text) + '</button></li>').join('') + '</ul>';
+    body.before(d);
+  }
+  noteEl.querySelector('.wiki-pn')?.remove();
+  const { prev, next } = siblings(tree, current.id);
+  if (prev || next) {
+    const nav = document.createElement('nav');
+    nav.className = 'wiki-pn';
+    nav.setAttribute('aria-label', t('tab.wiki.pn_label'));
+    const one = (node, dir) => node
+      ? '<button type="button" class="wiki-pn-' + dir + '" data-action="open" data-id="' + escHtml(node.id) + '"><span class="wiki-pn-dir">'
+        + escHtml(t(dir === 'prev' ? 'tab.wiki.prev' : 'tab.wiki.next')) + '</span><span class="wiki-pn-title">' + escHtml(node.title || t('tab.wiki.untitled')) + '</span></button>'
+      : '<span></span>';
+    nav.innerHTML = one(prev, 'prev') + one(next, 'next');
+    body.after(nav);
+  }
+}
+
 function syncPin() {
   const b = noteEl.querySelector('#wiki-pin');
   if (!b || !current) return;
@@ -598,6 +630,8 @@ function renderFoot() {
 function startEdit() {
   const body = noteEl.querySelector('#wiki-body');
   if (!body) return;
+  noteEl.querySelector('.wiki-toc')?.remove();   // no stale contents above the editor
+  noteEl.querySelector('.wiki-pn')?.remove();
   // Gli IAL kramdown (`{: id=… }`) si tolgono per la modifica: updateBlock
   // riscrive comunque tutto il documento, e lasciarli significherebbe chiedere
   // a una persona di non toccare righe che non capisce.
@@ -760,6 +794,11 @@ function onClick(e) {
     // A pick from the results ends the search: the tree is back, on that note.
     if (el.closest('.wiki-hits') && inputEl.value) { inputEl.value = ''; clearTimeout(searchTimer); searchSeq++; }
     navigate(el.dataset.id);
+    return;
+  }
+  if (act === 'toc') {
+    const target = document.getElementById(el.dataset.target);
+    if (target) target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     return;
   }
   if (act === 'pin') { if (current) { pins = togglePin(pins, current.id); saveNav(); syncPin(); if (!inputEl.value) renderQuick(); } return; }

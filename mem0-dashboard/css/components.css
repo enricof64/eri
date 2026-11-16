@@ -1516,6 +1516,18 @@ span.wiki-node { gap: 2px; padding-right: 4px; }
 .wiki-quick { display: flex; flex-direction: column; gap: 4px; max-height: 28vh; overflow-y: auto; }
 .wiki-action[aria-pressed="true"] { background: var(--s2); color: var(--t1); }
 .wiki-hit:focus-visible { outline: 2px solid var(--t2); outline-offset: -2px; }
+.wiki-toc { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card); padding: 10px 18px; }
+.wiki-toc summary { cursor: pointer; font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.wiki-toc ul { list-style: none; margin: 8px 0 2px; padding: 0; display: flex; flex-direction: column; }
+.wiki-toc li button { display: block; width: 100%; text-align: left; padding: 5px 0; font-size: 13.5px; color: var(--t2); }
+.wiki-toc li button:hover { color: var(--t1); text-decoration: underline; }
+.wiki-toc-l3 { padding-left: 16px; }
+.wiki-pn { display: flex; justify-content: space-between; gap: 12px; }
+.wiki-pn button { display: flex; flex-direction: column; gap: 2px; max-width: 48%; padding: 10px 14px; text-align: left; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card); }
+.wiki-pn button:hover { background: var(--s2); }
+.wiki-pn-next { margin-left: auto; text-align: right; align-items: flex-end; }
+.wiki-pn-dir { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.wiki-pn-title { font-size: 14px; color: var(--t1); overflow-wrap: anywhere; }
 .wiki-hint { margin: 2px 6px 6px; font-size: 12px; color: var(--t3); }
 .wiki-crumb--link { font: inherit; color: var(--t3); padding: 0; }
 .wiki-crumb--link:hover { color: var(--t1); text-decoration: underline; }

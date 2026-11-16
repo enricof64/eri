@@ -2567,6 +2567,10 @@
     },
     "wiki": {
       "region": "Wiki SiYuan",
+      "toc": "In questa pagina",
+      "pn_label": "Note di questa cartella",
+      "prev": "Precedente",
+      "next": "Successiva",
       "results_titles": "Titoli",
       "results_text": "Nel testo",
       "quick_pinned": "Fissate",

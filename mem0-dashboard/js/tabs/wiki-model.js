@@ -305,3 +305,22 @@ export function shortcutAction(ev) {
   if (ev.key === '/' && !typing) return 'search';
   return null;
 }
+
+// ── reading aids ─────────────────────────────────────────────────────────────
+
+/**
+ * The in-page table of contents: `[{level, text}]` (the h2/h3 of the rendered
+ * note, in order) → `[{level, text, id}]` with ids that are unique in the page
+ * (`wiki-h-<slug>`, `-2`, `-3` for repeats; a heading with no letters gets `h`).
+ * Fewer than three headings is not worth a contents box: returns `[]`.
+ */
+export function buildToc(headings, min = 3) {
+  const seen = new Map();
+  const out = (headings || []).filter(h => h && String(h.text || '').trim()).map(h => {
+    const slug = fold(h.text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'h';
+    const n = (seen.get(slug) || 0) + 1;
+    seen.set(slug, n);
+    return { level: h.level, text: String(h.text).trim(), id: `wiki-h-${slug}${n > 1 ? `-${n}` : ''}` };
+  });
+  return out.length >= min ? out : [];
+}
