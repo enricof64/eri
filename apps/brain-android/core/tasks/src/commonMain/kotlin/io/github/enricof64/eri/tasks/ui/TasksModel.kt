@@ -6,6 +6,7 @@ import io.github.enricof64.eri.tasks.data.TaskStore
 import io.github.enricof64.eri.tasks.data.visible
 import io.github.enricof64.eri.tasks.domain.BoardRow
 import io.github.enricof64.eri.tasks.domain.BoardView
+import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.TaskBoard
 import io.github.enricof64.eri.tasks.sync.SyncEngine
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,12 @@ data class TasksState(
     /** Whole days late, by local id (only overdue tasks). */
     val late: Map<String, Int> = emptyMap(),
     val subtasks: Map<String, List<LocalTask>> = emptyMap(),
+    /** The search text while searching (the rows are then the matches across every list); null = not searching. */
+    val query: String? = null,
+    /** Open tasks of the view (the chip numbers and «N tasks»). */
+    val openCount: Int = 0,
+    /** Today only: tasks done today / due today, for the progress line. */
+    val progress: Pair<Int, Int> = 0 to 0,
 )
 
 /**
@@ -45,32 +52,51 @@ class TasksModel(
     initial: BoardView = BoardView.Today,
 ) {
     private val view = MutableStateFlow(initial)
+    private val query = MutableStateFlow<String?>(null)
     private val _state = MutableStateFlow(TasksState(view = initial))
     val state: StateFlow<TasksState> = _state.asStateFlow()
 
     init {
         scope.launch {
-            combine(store.changes, view) { _, v -> v }.collectLatest { _state.value = compute(it) }
+            combine(store.changes, view, query) { _, v, q -> v to q }.collectLatest { (v, q) -> _state.value = compute(v, q) }
         }
     }
 
     fun select(v: BoardView) { view.value = v }
 
-    suspend fun compute(v: BoardView): TasksState {
+    /** Starts (non-null) or ends (null) a search across all the lists. */
+    fun search(q: String?) { query.value = q }
+
+    suspend fun compute(v: BoardView, q: String? = null): TasksState {
         val now = Instant.fromEpochMilliseconds(clock())
         val tz = zone()
         val tasks = store.all()
         val lists = store.lists()
         val def = store.meta(SyncEngine.META_DEFAULT_LIST) ?: lists.firstOrNull { !it.readonly && !it.shared }?.id
         val me = store.meta(SyncEngine.META_ME)
-        val rows = TaskBoard.rows(v, tasks, def, now, tz, me, showDone = false)
+        val rows = if (q != null) searchRows(q, tasks, tz) else TaskBoard.rows(v, tasks, def, now, tz, me, showDone = false)
         val late = tasks.filter { !it.deleted && TaskBoard.isOverdue(it, now, tz) }.associate { t ->
             val d = TaskBoard.due(t, tz)!!
             t.localId to io.github.enricof64.eri.tasks.domain.Dues.daysBetween(d.date, TaskBoard.today(now, tz)).coerceAtLeast(0)
         }
         val children = tasks.filter { !it.deleted && it.fields.parentUid != null }.groupBy { it.fields.parentUid!! }
         val addTo = (v as? BoardView.InList)?.listId?.takeIf { id -> lists.any { it.id == id && !it.readonly } } ?: def
-        return TasksState(true, v, rows, lists, TaskBoard.counts(tasks, def, now, tz, me), def, addTo, late, children)
+        val today = TaskBoard.today(now, tz)
+        val dueToday = tasks.filter { !it.deleted && it.fields.parentUid == null && TaskBoard.due(it, tz)?.date == today }
+        val progress = dueToday.count { it.fields.done } to dueToday.size
+        val open = rows.count { it is BoardRow.Item && !it.task.fields.done }
+        return TasksState(true, v, rows, lists, TaskBoard.counts(tasks, def, now, tz, me), def, addTo, late, children, q, open, progress)
+    }
+
+    private fun searchRows(q: String, tasks: List<LocalTask>, tz: TimeZone): List<BoardRow> {
+        val words = NaturalQuickAdd.fold(q).split(' ').filter { it.isNotEmpty() }
+        if (words.isEmpty()) return emptyList()
+        return tasks.filter { t ->
+            if (t.deleted) return@filter false
+            val hay = NaturalQuickAdd.fold(t.fields.title + " " + t.fields.notes + " " + t.fields.labels.joinToString(" "))
+            words.all { hay.contains(it) }
+        }.sortedWith(compareBy<LocalTask> { it.fields.done }.thenBy { TaskBoard.due(it, tz)?.orderKey() ?: Long.MAX_VALUE })
+            .map { BoardRow.Item(it) }
     }
 
     suspend fun task(localId: String): LocalTask? = store.get(localId)?.takeIf { !it.deleted }

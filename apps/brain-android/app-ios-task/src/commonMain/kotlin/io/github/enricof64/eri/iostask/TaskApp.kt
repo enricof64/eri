@@ -25,7 +25,7 @@ class TaskAppEnv(
 )
 
 /** One profile's open tasks: what [TasksEnv] needs plus the way to close it. */
-class TasksSession(val env: TasksEnv, val close: () -> Unit)
+class TasksSession(val env: TasksEnv, val close: () -> Unit, val prepare: suspend () -> Unit = {})
 
 /** ERI Task on iOS: the shared screens (:core:tasks) on the active profile. */
 @Composable
@@ -41,7 +41,7 @@ fun TaskApp(env: TaskAppEnv) {
             return@BrainTheme
         }
         var session by remember(active.id) { mutableStateOf<TasksSession?>(null) }
-        LaunchedEffect(active.id) { session = env.openSession(active.id) }
+        LaunchedEffect(active.id) { val s = env.openSession(active.id); s.prepare(); session = s }
         DisposableEffect(active.id) { onDispose { session?.close?.invoke() } }
         val s = session ?: return@BrainTheme
         TasksApp(s.env)

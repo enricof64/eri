@@ -13,7 +13,7 @@
     <string name="header_later">Later</string>
     <string name="late_days">%1$d d late</string>
 
-    <string name="add_hint">Add a task</string>
+    <string name="add_hint">Add… «call Anna tomorrow at 6pm»</string>
     <string name="add_button">Add</string>
     <string name="add_no_list">Waiting for your lists: sync once to add tasks.</string>
     <string name="empty_today">Nothing due today.</string>
@@ -56,6 +56,18 @@
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="shared_by">Assigned to someone else</string>
+
+    <string name="search">Search</string>
+    <string name="search_hint">Search tasks</string>
+    <string name="search_none">No task matches.</string>
+    <string name="empty_title">Nothing here</string>
+    <string name="empty_hint">Type a task below: «call Anna tomorrow at 6pm».</string>
+    <string name="today_subtitle">%1$s · %2$d of %3$d done</string>
+    <string name="chip_reminder_short">%1$d min before</string>
+    <plurals name="task_count">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
 
     <string-array name="weekdays_short">
         <item>Mon</item>

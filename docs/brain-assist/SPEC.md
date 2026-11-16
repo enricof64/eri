@@ -256,6 +256,7 @@ lo rigenera). Una decisione superata resta dov'è, con una nota «Superato da §
 - [§236](#236-eri-note-on-ios-the-notes-engine-in-common-code-a-second-ios-app-2026-11-16-branch-featios-note) ERI Note on iOS: the notes engine in common code, a second iOS app
 - [§237](#237-dashboard-wiki-a-real-tree-breadcrumbs-and-deep-links-2026-11-16-branch-featdashboard-wiki-nav-1) Dashboard Wiki: a real tree, breadcrumbs and deep links
 - [§238](#238-dashboard-wiki-quick-open-recent-and-pinned-notes-2026-11-16-branch-featdashboard-wiki-nav-2) Dashboard Wiki: quick open, recent and pinned notes
+- [§240](#240-eri-task-on-ios-parity-with-android-step-1-2026-11-16-branch-featios-parity-task-1) ERI Task on iOS: parity with Android, step 1
 
 </details>
 <!-- spec-index:end -->
@@ -20478,3 +20479,20 @@ Second step of `docs/design/2026-11-16-wiki-navigation.md` (after §237).
 - **Layout fixes:** the sidebar is capped to the viewport and the tree takes the remaining space; the open note is brought into view by scrolling the tree's own box, never the page.
 - **Tests:** `wiki-model.test.mjs` gains scoring, ranking, match splitting, snippet window, recent/pin lists and the shortcut rule. Behaviour checked in a headless browser on a synthetic wiki (slash, titles at once, highlight, keyboard open, pin, recent, reload, no-result, Escape).
 - **Not verified:** real SiYuan full-text results, touch devices.
+
+## 240. ERI Task on iOS: parity with Android, step 1 (2026-11-16, branch `feat/ios-parity-task-1`)
+
+Audit and plan: `docs/design/2026-11-16-ios-parity-task.md` (gap table, 25 rows). This step:
+
+- **Natural-language quick add in common code.** `NaturalQuickAdd` (`:core:tasks` `commonMain`) is the Android parser of §36.5 ported to
+  kotlinx-datetime (Italian and English, offline). The Android `QuickAddParser` is now a thin adapter that maps its result onto the
+  Android `Due`; `QuickAddParserTest` (unchanged) and the new `NaturalQuickAddTest` (same cases, also run on the iOS simulator:
+  the regexes use lookbehind and `\p{L}`) prove the two behave the same. `fold` in common is an accent table for Latin letters.
+- **iOS screens.** The quick-add bar is Android's card: live chips (date, time, list, priority, labels, repeat, reminder) above the field and a
+  round send button; the added task carries priority, repeat, labels, reminder, timed due and the written `#list` (`TaskOps.addParsed`).
+  Search across all lists, header subtitle («Mon 16 Nov · 2 of 6 done», «N tasks») with the progress line on Today, empty states with
+  a hint. Strings en/it.
+- **Dev seams (debug builds only).** `-eriDevFixture YES` (invented tasks in a throwaway database, no server), `-eriDevView <key>`,
+  `-eriDevSearch <text>`, `-eriDevDraft "<text>"`, `-eriDevOpen "<title>"`.
+- **Not done in this step:** drawer, detail sheet, editor extras (labels, repeat, reminders, date picker), settings and list management,
+  shared lists, shopping, work, onboarding (waits for `:core:onboarding`), local notifications, widget (see the audit).

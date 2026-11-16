@@ -13,12 +13,13 @@ import kotlin.native.Platform
  * server and token from launch arguments, which iOS exposes through NSUserDefaults:
  *
  *   xcrun simctl launch <udid> <bundle id> -eriDevServer https://host -eriDevToken <token>
+ *   xcrun simctl launch <udid> <bundle id> -eriDevFixture YES     (invented tasks in a throwaway database, no server)
  */
-internal class DevLaunchConfig(val server: String?, val token: String?) {
+internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean = false) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
-        val url = server ?: return
-        val tok = token ?: return
+        val url = server ?: (if (fixture) "http://127.0.0.1:9" else return)
+        val tok = token ?: (if (fixture) "dev" else return)
         val existing = profiles.state.value.profiles.firstOrNull { it.serverUrl == url }
         val profile = existing ?: Profile(id = Profile.newId(), name = "Dev", serverUrl = url)
         profiles.save(profile, tok)
@@ -34,6 +35,15 @@ internal class DevLaunchConfig(val server: String?, val token: String?) {
     }
 
     companion object {
+        /** `-eriDevView inbox|list:home`, `-eriDevSearch text`, `-eriDevDraft "text"`, `-eriDevOpen "Task title"` (debug builds only). */
+        @OptIn(ExperimentalNativeApi::class)
+        fun readState(): io.github.enricof64.eri.tasks.ui.TasksDev? {
+            if (!Platform.isDebugBinary) return null
+            val d = NSUserDefaults.standardUserDefaults
+            fun arg(k: String) = d.stringForKey(k)?.takeIf { it.isNotBlank() }
+            return io.github.enricof64.eri.tasks.ui.TasksDev(arg("eriDevView"), arg("eriDevSearch"), arg("eriDevDraft"), arg("eriDevOpen"))
+        }
+
         @OptIn(ExperimentalNativeApi::class)
         fun read(): DevLaunchConfig? {
             if (!Platform.isDebugBinary) return null
@@ -41,8 +51,9 @@ internal class DevLaunchConfig(val server: String?, val token: String?) {
             val cfg = DevLaunchConfig(
                 server = d.stringForKey("eriDevServer")?.takeIf { it.isNotBlank() },
                 token = d.stringForKey("eriDevToken")?.takeIf { it.isNotBlank() },
+                fixture = d.stringForKey("eriDevFixture")?.isNotBlank() == true,
             )
-            return cfg.takeIf { it.server != null }
+            return cfg.takeIf { it.server != null || it.fixture }
         }
     }
 }

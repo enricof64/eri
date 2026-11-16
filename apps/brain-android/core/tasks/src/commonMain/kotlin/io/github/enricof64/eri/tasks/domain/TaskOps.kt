@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.tasks.domain
 
 import io.github.enricof64.eri.tasks.data.LocalTask
+import io.github.enricof64.eri.tasks.data.Reminder
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.TaskStore
 import io.github.enricof64.eri.tasks.sync.SyncEngine
@@ -41,6 +42,20 @@ class TaskOps(
         val target = listId ?: defaultListId() ?: return null
         val clean = title.trim().takeIf { it.isNotEmpty() } ?: return null
         return add(TaskFields(title = clean, due = due, parentUid = parentUid), target)
+    }
+
+    /**
+     * A new task from the parsed quick-add line (same rules as the Android app): the written `#list` wins over
+     * [listId], then the default list; a series or a time brings its reminder; [defaultDue] fills a missing date.
+     */
+    suspend fun addParsed(q: ParsedQuickAdd, listId: String? = null, defaultDue: String? = null, parentUid: String? = null): LocalTask? {
+        val lists = store.lists()
+        val written = q.listName?.let { n -> lists.firstOrNull { NaturalQuickAdd.fold(it.name) == NaturalQuickAdd.fold(n) && !it.readonly }?.id }
+        val target = written ?: listId ?: defaultListId() ?: return null
+        val due = q.due?.wire() ?: defaultDue
+        val reminders = if (q.due != null) q.reminderMin?.let { listOf(Reminder(beforeMin = it)) }.orEmpty() else emptyList()
+        return add(TaskFields(title = q.title, due = due, priority = q.priority, labels = q.labels, rrule = q.rrule,
+            reminders = reminders, parentUid = parentUid), target)
     }
 
     suspend fun edit(localId: String, listId: String? = null, change: (TaskFields) -> TaskFields): LocalTask? {

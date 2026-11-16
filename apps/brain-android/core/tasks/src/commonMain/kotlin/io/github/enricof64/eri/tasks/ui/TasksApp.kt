@@ -31,6 +31,25 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.ImeAction
+import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
+import io.github.enricof64.eri.tasks.domain.ParsedQuickAdd
+import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -94,13 +113,23 @@ class TasksEnv(
     val scope: CoroutineScope,
     val clock: () -> Long,
     val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+    /** DEBUG SEAM: a state to open in (launch arguments of the iOS dev build); null in a normal run. */
+    val dev: TasksDev? = null,
 )
+
+/** Where a debug run opens: a view key (`inbox`, `list:<id>`…), a search text, a quick-add draft, a task title to open. */
+class TasksDev(val view: String? = null, val search: String? = null, val draft: String? = null, val open: String? = null)
 
 /** ERI Task's screens on iOS: the lists and views (Today, Upcoming, Inbox, Done, one per list), quick add and the task editor. */
 @Composable
 fun TasksApp(env: TasksEnv) {
     var openId by remember { mutableStateOf<String?>(null) }
-    val model = remember(env) { TasksModel(env.store, env.scope, env.clock, env.zone) }
+    val model = remember(env) { TasksModel(env.store, env.scope, env.clock, env.zone, BoardView.of(env.dev?.view)) }
+    LaunchedEffect(env) {
+        val title = env.dev?.open ?: return@LaunchedEffect
+        delay(400)
+        openId = env.store.all().firstOrNull { !it.deleted && it.fields.title == title }?.localId
+    }
     LaunchedEffect(env) {
         val sync = env.sync ?: return@LaunchedEffect
         sync.refresh()
@@ -141,26 +170,49 @@ private fun TasksListScreen(env: TasksEnv, model: TasksModel, onOpen: (String) -
     val st by model.state.collectAsState()
     val sync = env.sync?.status?.collectAsState()?.value
     val scope = rememberCoroutineScope()
-    var draft by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf(env.dev?.draft.orEmpty()) }
+    var searching by remember { mutableStateOf(env.dev?.search != null) }
+    var query by remember { mutableStateOf(env.dev?.search.orEmpty()) }
+    LaunchedEffect(Unit) { env.dev?.search?.let { model.search(it) } }
     val addTo = st.addTo
+    val zone = env.zone()
+    val now = kotlin.time.Instant.fromEpochMilliseconds(env.clock())
+    // What the line means right now: the chips above the field and, on send, the task that is added.
+    val listNames = remember(st.lists) { st.lists.filter { !it.readonly }.map { it.name } }
+    val parsed = remember(draft, listNames) { if (draft.isBlank()) null else NaturalQuickAdd.parse(draft, now, zone, listNames) }
     fun add() {
         val text = draft
-        if (text.isBlank() || addTo == null) return
+        val q = parsed
+        if (text.isBlank() || q == null || addTo == null) return
         draft = ""
         scope.launch {
             // On Today a new task is due today; on Upcoming nothing is guessed.
-            val due = if (st.view == BoardView.Today) TaskBoard.today(kotlin.time.Instant.fromEpochMilliseconds(env.clock()), env.zone()).toString() else null
-            env.ops.addTitle(text, addTo, due)
+            val due = if (st.view == BoardView.Today) TaskBoard.today(now, zone).toString() else null
+            env.ops.addParsed(q, addTo, due)
         }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp)) {
-            Text(viewTitle(st.view, st.lists), style = BrainType.screenTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            SyncLine(sync)
+        Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp)) {
+            if (searching) {
+                SearchField(query, { query = it; model.search(it) }) { searching = false; query = ""; model.search(null) }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(viewTitle(st.view, st.lists), style = BrainType.screenTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { searching = true; model.search("") }) { Icon(Icons.Rounded.Search, stringResource(Res.string.search), tint = c.t2) }
+                }
+                Text(viewSubtitle(st, now, zone), style = BrainType.meta, color = c.t3, maxLines = 1, modifier = Modifier.padding(end = 8.dp))
+                if (st.view == BoardView.Today && st.progress.second > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.padding(end = 8.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(c.line)) {
+                        Box(Modifier.fillMaxWidth(st.progress.first.toFloat() / st.progress.second).height(3.dp).background(c.t1))
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                SyncLine(sync)
+            }
         }
         val tabs = remember(st.lists) { st.lists.filter { !it.readonly } }
-        LazyRow(
+        if (!searching) LazyRow(
             Modifier.padding(top = 12.dp), contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -174,19 +226,25 @@ private fun TasksListScreen(env: TasksEnv, model: TasksModel, onOpen: (String) -
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (st.loaded && st.rows.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        stringResource(
-                            when (st.view) {
-                                BoardView.Today -> Res.string.empty_today
-                                BoardView.Upcoming -> Res.string.empty_upcoming
-                                BoardView.Inbox -> Res.string.empty_inbox
-                                BoardView.Completed -> Res.string.empty_completed
-                                is BoardView.InList -> Res.string.empty_list
-                            },
-                        ),
-                        style = BrainType.body, color = c.t3,
-                    )
+                Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+                    if (searching) {
+                        Text(stringResource(if (query.isBlank()) Res.string.search_hint else Res.string.search_none), style = BrainType.body, color = c.t3)
+                    } else {
+                        Text(stringResource(Res.string.empty_title), style = BrainType.cardTitle, color = c.t1)
+                        Text(
+                            stringResource(
+                                when (st.view) {
+                                    BoardView.Today -> Res.string.empty_today
+                                    BoardView.Upcoming -> Res.string.empty_upcoming
+                                    BoardView.Inbox -> Res.string.empty_inbox
+                                    BoardView.Completed -> Res.string.empty_completed
+                                    is BoardView.InList -> Res.string.empty_list
+                                },
+                            ),
+                            style = BrainType.body, color = c.t3,
+                        )
+                        if (st.view != BoardView.Completed) Text(stringResource(Res.string.empty_hint), style = BrainType.meta, color = c.t3)
+                    }
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)) {
@@ -205,33 +263,109 @@ private fun TasksListScreen(env: TasksEnv, model: TasksModel, onOpen: (String) -
                 }
             }
         }
-        if (st.view != BoardView.Completed) {
+        if (st.view != BoardView.Completed && !searching) {
             if (st.loaded && addTo == null) {
                 Text(stringResource(Res.string.add_no_list), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             } else {
-                AddBar(draft, { draft = it }, ::add)
+                QuickAddBar(draft, { draft = it.take(200) }, parsed, st.lists.firstOrNull { it.id == addTo }?.name, env, ::add)
+            }
+        }
+    }
+}
+
+/**
+ * The quick-add card (as on Android): the live chips of what the line means (date, time, list, priority, labels, repeat),
+ * the field, and the round send button. The words the chips stand for are already out of the title.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickAddBar(value: String, onValue: (String) -> Unit, q: ParsedQuickAdd?, listName: String?, env: TasksEnv, onAdd: () -> Unit) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(26.dp)
+    val today = TaskBoard.today(kotlin.time.Instant.fromEpochMilliseconds(env.clock()), env.zone())
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp)) {
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line2, shape)
+                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (q != null) {
+                val rrule = q.rrule?.let { RecurrenceRules.describe(it, isItalian()) ?: it }
+                val prio = when (q.priority) { 3 -> Res.string.prio_high; 2 -> Res.string.prio_medium; 1 -> Res.string.prio_low; else -> null }
+                val written = q.listName ?: listName
+                FlowRow(Modifier.padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    q.due?.let { d -> MetaChip(dayChip(d.date, today), Icons.Rounded.Event, c.aqua) }
+                    q.due?.time?.let { t -> MetaChip(hhmm(t.hour, t.minute), Icons.Rounded.Schedule, c.lilac) }
+                    if (written != null) MetaChip(written, null, c.t2)
+                    prio?.let { MetaChip(stringResource(it), Icons.Rounded.Flag, if (q.priority >= 3) c.rose else if (q.priority == 2) c.amber else c.aqua) }
+                    q.labels.forEach { MetaChip(it, Icons.Rounded.Tag, c.t2) }
+                    rrule?.let { MetaChip(it, Icons.Rounded.Repeat, c.t2) }
+                    q.reminderMin?.takeIf { it > 0 }?.let { MetaChip(stringResource(Res.string.chip_reminder_short, it), Icons.Rounded.NotificationsActive, c.t2) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text(stringResource(Res.string.add_hint), style = BrainType.body, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BasicTextField(
+                        value, onValue, singleLine = true, textStyle = BrainType.body.copy(color = c.t1),
+                        cursorBrush = SolidColor(c.t1), modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onAdd() }),
+                    )
+                }
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(if (value.isBlank()) c.line2 else c.t1)
+                        .clickable(enabled = value.isNotBlank(), role = Role.Button, onClick = onAdd),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.ArrowUpward, stringResource(Res.string.add_button), tint = c.bg, modifier = Modifier.size(22.dp)) }
             }
         }
     }
 }
 
 @Composable
-private fun AddBar(value: String, onValue: (String) -> Unit, onAdd: () -> Unit) {
-    val c = BrainTheme.colors
+private fun MetaChip(label: String, icon: ImageVector?, tint: Color) {
     Row(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.height(28.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Box(Modifier.weight(1f).height(46.dp).clip(CircleShape).background(c.s2).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
-            val hint = stringResource(Res.string.add_hint)
-            if (value.isEmpty()) Text(hint, style = BrainType.body, color = c.t3, maxLines = 1)
-            BasicTextField(
-                value, onValue, singleLine = true, textStyle = BrainType.body.copy(color = c.t1),
-                cursorBrush = SolidColor(c.t1), modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        BrainButton(stringResource(Res.string.add_button), onClick = onAdd, icon = Icons.Rounded.Add, height = 46.dp, enabled = value.isNotBlank())
+        if (icon != null) Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
+        else Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+        Text(label, style = BrainType.meta, color = BrainTheme.colors.t1, maxLines = 1)
     }
+}
+
+@Composable
+private fun dayChip(d: LocalDate, today: LocalDate): String = when (d) {
+    today -> stringResource(Res.string.due_today)
+    today.plus(1, DateTimeUnit.DAY) -> stringResource(Res.string.due_tomorrow)
+    else -> dayLabel(d)
+}
+
+private fun hhmm(h: Int, m: Int) = "${if (h < 10) "0" else ""}$h:${if (m < 10) "0" else ""}$m"
+
+@Composable
+private fun SearchField(value: String, onValue: (String) -> Unit, onClose: () -> Unit) {
+    val c = BrainTheme.colors
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.s2).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Rounded.Search, null, tint = c.t3, modifier = Modifier.size(18.dp))
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) Text(stringResource(Res.string.search_hint), style = BrainType.body, color = c.t3)
+                BasicTextField(value, onValue, singleLine = true, textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1), modifier = Modifier.fillMaxWidth().focusRequester(focus))
+            }
+        }
+        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, stringResource(Res.string.close), tint = c.t2) }
+    }
+}
+
+/** «Mon 16 Nov · 2 of 6 done» on Today, «N tasks» elsewhere. */
+@Composable
+private fun viewSubtitle(st: TasksState, now: kotlin.time.Instant, zone: TimeZone): String = when {
+    st.query != null -> pluralStringResource(Res.plurals.task_count, st.rows.size, st.rows.size)
+    st.view == BoardView.Today -> stringResource(Res.string.today_subtitle, dayLabel(TaskBoard.today(now, zone)), st.progress.first, st.progress.second)
+    else -> pluralStringResource(Res.plurals.task_count, st.openCount, st.openCount)
 }
 
 @Composable
