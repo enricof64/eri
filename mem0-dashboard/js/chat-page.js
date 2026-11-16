@@ -12,7 +12,7 @@
 import { applyStatic } from './i18n.js';
 import * as SS from './space-state.js';
 import { initSpaces, toggleWorkMode, render as renderSpaces } from './spaces.js';
-import { DASHBOARD_WINDOW, linkTarget, dashboardHref, dashboardOrigin } from './chat-page-model.js';
+import { DASHBOARD_WINDOW, linkTarget, dashboardHref, dashboardOrigin, APPS, appHref } from './chat-page-model.js';
 import { escHtml } from './ui.js';
 import { t } from './i18n.js';
 // Registers <eri-orb>; a side-effect import, as in app.js.
@@ -59,7 +59,30 @@ function applyTheme(theme) {
   renderThemeToggle();
 }
 
+// «apps»: a small menu of three links (a real <a target=…>, so the desktop shell can route each to its app).
+function renderApps() {
+  const menu = document.getElementById('apps-menu');
+  if (!menu) return;
+  const names = { brain: t('chatpage.app_brain'), note: t('chatpage.app_note'), task: t('chatpage.app_task') };
+  menu.innerHTML = APPS.map(a =>
+    `<a href="${escHtml(appHref(a, location.origin))}" target="${escHtml(a.win)}" rel="noopener">` +
+    `<span class="ms" aria-hidden="true">${escHtml(a.icon)}</span><span>${escHtml(names[a.id])}</span></a>`).join('');
+}
+function toggleApps(open) {
+  const menu = document.getElementById('apps-menu'), btn = document.getElementById('apps-btn');
+  if (!menu || !btn) return;
+  const want = open ?? menu.hidden;
+  menu.hidden = !want;
+  btn.setAttribute('aria-expanded', String(want));
+  if (want) menu.querySelector('a')?.focus();
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.getElementById('apps-menu')?.hidden) { toggleApps(false); document.getElementById('apps-btn')?.focus(); }
+});
+
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-action="apps-toggle"]')) return toggleApps();
+  toggleApps(false); // anywhere else, or a link inside the menu (it navigates by itself): close
   if (e.target.closest('[data-action="theme-toggle"]')) return applyTheme(currentTheme() === 'light' ? 'dark' : 'light');
   if (e.target.closest('[data-action="open-dashboard"]')) return openDashboard('/');
   if (e.target.closest('[data-action="work-mode"]')) return toggleWorkMode();
@@ -73,6 +96,7 @@ document.addEventListener('click', e => {
 });
 
 applyStatic();
+renderApps();
 renderThemeToggle();
 
 (async () => {

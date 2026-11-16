@@ -16,5 +16,14 @@
         "upgradeCode": "c3f34f13-ed06-410c-8aa3-d40c21aa3f15"
       }
     }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "eri-chat"
+        ]
+      }
+    }
   }
 }

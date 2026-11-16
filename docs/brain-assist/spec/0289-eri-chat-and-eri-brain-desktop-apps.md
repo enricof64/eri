@@ -52,3 +52,20 @@ hash (`app.js`; otherwise the last tab in `localStorage`), so each app needs fro
 `cargo test --locked` (product table: identifier, urls per product, overlays vs table, distinct upgradeCodes and identifiers, icon files exist, security
 model of the base config; the sibling address prefill; the §208 tests unchanged), run on Linux. **Not verified:** a real window on macOS or Windows (the build-only dispatch checks
 that the overlays, icons and bundle names work on the runners), the tray, the shortcut, the MSI upgrade behaviour with both installed.
+
+### 289.5 Sibling apps: the «apps» control and the `eri-<product>://` schemes (2026-11-16, desktop 0.2.1)
+
+- **Web (additive).** `chat.html` gets one round «apps» button next to the dashboard one: a small menu (keyboard: Enter/Space opens, Esc closes) with ERI Brain, ERI Note,
+  ERI Task, each a real link into the dashboard (`/`, `/?tab=note`, `/?tab=task`) with its own window name. The dashboard reads `?tab=` once (allow-list `note`, `task`,
+  `shell-model.js` `URL_TABS`) and removes it from the address. Locales: en and it (the dashboard ships no fr).
+- **Desktop.** Remote pages have no IPC, so the shell reads the NEW-WINDOW request: a same-origin link to `/`, `/?tab=note|task` or `/chat.html` names a sibling product
+  (`product::sibling_for`; ERI Brain keeps its own sections, only the chat page goes to ERI Chat). Exact matches only (`/`, `/index.html`, `/chat.html` with no query or fragment, or one `?tab=note|task`): `?settings=`, `?space=&project=` and `#wiki/…` keep the old routing, because a sibling is launched with no data. The shell launches `eri-<product>://open` only if
+  the app is installed (the opener crate spawns detached, so its `Ok` proves nothing: macOS asks `open` for its exit status, Windows looks the scheme up in the registry) and, otherwise or when the app is only prepared (`shipped: false`: Note, Task), the same page in the system browser.
+- **Incoming link** (`product::parse_link`): scheme of THIS product, host `open`, no path/port/user/fragment, no query, or exactly one `tab` of the allow-list on an app
+  with a dashboard. It only shows the main window (and navigates to `/?tab=` of the app's OWN configured server). Never a URL, path or command from the link.
+  `tauri-plugin-single-instance` (feature `deep-link`) hands a link clicked while the app runs to the running instance; the deep-link plugin has no JS capability, so
+  the §208 security model (IPC only for the setup page) is unchanged.
+- **Schemes** are declared per overlay (`plugins.deep-link.desktop.schemes`): `eri-chat`, `eri-brain`; the table already holds `eri-note`, `eri-task`.
+- **.sha256** files now hold just the downloaded file's name (`ERI.Chat_<v>_aarch64.dmg`), so `shasum -a 256 -c` works.
+- **Not verified:** the macOS `open` exit status for an unregistered scheme and the Windows registry probe (the Windows branch is compiled only on the CI runner), the scheme registration by the DMG and
+  MSI, a link clicked while the app runs. No real window was launched. A server configured as `chat.<host>` has its dashboard on another origin, so the shortcuts go to the browser (own-origin allow-list, on purpose).

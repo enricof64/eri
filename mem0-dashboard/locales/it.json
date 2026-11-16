@@ -1,6 +1,10 @@
 {
   "chatpage": {
-    "open_dashboard": "Apri la dashboard in una finestra a parte"
+    "open_dashboard": "Apri la dashboard in una finestra a parte",
+    "apps": "App ERI",
+    "app_brain": "ERI Brain",
+    "app_note": "ERI Note",
+    "app_task": "ERI Task"
   },
   "app": {
     "skip_to_content": "Salta al contenuto",

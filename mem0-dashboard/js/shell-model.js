@@ -236,3 +236,9 @@ export function sheetItems(lens, hasWork = false) {
     ...toggle,
   ];
 }
+
+/** Sections an address may open directly (`/?tab=note`, ERI Note / ERI Task shortcuts). Anything else: ''. */
+export const URL_TABS = ['note', 'task'];
+export function tabFromSearch(search) {
+  try { const v = new URLSearchParams(String(search || '')).get('tab'); return URL_TABS.includes(v) ? v : ''; } catch { return ''; }
+}

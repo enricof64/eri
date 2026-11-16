@@ -147,6 +147,10 @@ jobs:
           cd "apps/eri-desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
           # only THIS product's installer: the bundle directory also holds nothing of the other one, but be exact
           for f in */"${{ matrix.pname }}"_*"${{ matrix.ext }}"; do
-            if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
-            gh release upload "$TAG" "$f" "$f.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+            # GitHub renames «ERI Chat_…» to «ERI.Chat_…»: upload that name and put exactly it in the .sha256,
+            # with no directory, so `shasum -a 256 -c ERI.Chat_….dmg.sha256` works next to the download
+            dir=$(dirname "$f"); name=$(basename "$f"); dotted="${name// /.}"
+            cp "$f" "$dir/$dotted"
+            (cd "$dir" && if command -v sha256sum >/dev/null; then sha256sum "$dotted" > "$dotted.sha256"; else shasum -a 256 "$dotted" > "$dotted.sha256"; fi)
+            gh release upload "$TAG" "$dir/$dotted" "$dir/$dotted.sha256" --repo "$GITHUB_REPOSITORY" --clobber
           done

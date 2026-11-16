@@ -25,6 +25,21 @@ html[data-page="chat"] .toast { bottom: calc(24px + env(safe-area-inset-bottom))
 .code-cli-ev--tool, .code-cli-ev--result { font-family: ui-monospace, monospace; font-size: .85em; }
 .code-cli-ev--bad { border-color: var(--err, #c0392b); }
 
+/* «apps» control: Brain, Note, Task (the same round button as the theme and the dashboard) */
+html[data-page="chat"] .apps-wrap { position: relative; display: inline-flex; }
+html[data-page="chat"] .apps-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: 160px;
+  display: flex; flex-direction: column; padding: 4px;
+  background: var(--s1, var(--bg)); border: 1px solid var(--line2); border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .25);
+}
+html[data-page="chat"] .apps-menu[hidden] { display: none; }
+html[data-page="chat"] .apps-menu a {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px;
+  color: var(--t1); text-decoration: none;
+}
+html[data-page="chat"] .apps-menu a:hover, html[data-page="chat"] .apps-menu a:focus-visible { background: var(--s2); }
+
 /* SPEC §290: «Modalità Lavoro» is a lens of the dashboard only; the chat has no work/personal switch
    (hidden, not removed: spaces.js still renders it for the dashboard shell). */
 #space-switch, #space-badge { display: none !important; }

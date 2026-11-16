@@ -36,6 +36,13 @@
     <span id="space-switch" class="space-seg" role="group" hidden></span>
     <span id="space-badge" class="work-pill" hidden></span>
     <button id="theme-toggle" class="icon-btn" type="button" data-action="theme-toggle" aria-pressed="false"></button>
+    <span id="apps" class="apps-wrap">
+      <button id="apps-btn" class="icon-btn" type="button" data-action="apps-toggle" aria-expanded="false"
+              aria-controls="apps-menu" data-i18n-attrs="aria-label=chatpage.apps;title=chatpage.apps">
+        <span class="ms" aria-hidden="true">apps</span>
+      </button>
+      <nav id="apps-menu" class="apps-menu" aria-label="ERI apps" data-i18n-attrs="aria-label=chatpage.apps" hidden></nav>
+    </span>
     <button id="open-dashboard" class="icon-btn" type="button" data-action="open-dashboard"
             data-i18n-attrs="aria-label=chatpage.open_dashboard;title=chatpage.open_dashboard">
       <span class="ms" aria-hidden="true">dashboard</span>

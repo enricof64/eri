@@ -28,6 +28,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 
 struct State {
@@ -202,8 +203,10 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
     let origin_string = origin.ascii_serialization();
     let handle = app.clone();
     let (nav_app, nav_base) = (app.clone(), base.clone());
+    let sibling_base = base.clone();
     let quick = kind == Kind::Quick;
     let has_dashboard = product(app).has_dashboard();
+    let this = product(app);
     let mut b = WebviewWindowBuilder::new(app, kind.label(), WebviewUrl::External(url))
         .title(match kind {
             Kind::Chat | Kind::Dashboard => product(app).name,
@@ -221,8 +224,11 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
         .on_new_window(move |url, _features| {
             // `window.open('/', 'eri-dashboard')` from the chat page, and any
             // other link into the dashboard shell: the dashboard window.
+            // SPEC §289.5: a link to a sibling app (ERI Chat's «apps» control, a chat link in ERI Brain)
+            if let product::Sibling::To(p) = product::sibling_for(this, &url, &sibling_base) {
+                open_sibling(&handle, p, &url);
             // only an app with a dashboard window of its own focuses it; ERI Chat sends the link to the browser
-            if has_dashboard && url.origin() == origin && matches!(url.path(), "/" | "/index.html") {
+            } else if has_dashboard && url.origin() == origin && matches!(url.path(), "/" | "/index.html") {
                 let h = handle.clone();
                 let to = url.clone();
                 spawn(move || focus_dashboard(&h, Some(&to)));
@@ -267,6 +273,62 @@ fn show(app: &AppHandle, kind: Kind) {
     let _ = w.unminimize();
     let _ = w.show();
     let _ = w.set_focus();
+}
+
+/// Opens a sibling app through its scheme (`eri-brain://open`: no data in it) and, when that fails (not installed) or the
+/// app is only prepared, the same page of the server in the system browser. Never anything but the server's own origin.
+/// Launches `p` through its scheme only if it is installed. The opener crate spawns detached, so its `Ok` says nothing about
+/// whether any app handles the scheme: macOS is asked through `open`'s exit status, Windows through the registry (a bare
+/// ShellExecute of an unknown scheme shows the system's «get an app» dialog). Elsewhere: not launched, the browser it is.
+fn launch_installed(_app: &AppHandle, p: &Product) -> bool {
+    let link = product::launch_link(p);
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open").arg(&link).status().map(|s| s.success()).unwrap_or(false)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let known = std::process::Command::new("reg")
+            .args(["query", &format!("HKCR\\{}", p.scheme), "/ve"])
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        known && _app.opener().open_url(link, None::<&str>).is_ok()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = link;
+        false
+    }
+}
+
+fn open_sibling(app: &AppHandle, p: &'static Product, web: &Url) {
+    let h = app.clone();
+    let web = web.clone();
+    spawn(move || {
+        if p.shipped && launch_installed(&h, p) {
+            return;
+        }
+        let _ = h.opener().open_url(web.as_str(), None::<&str>);
+    });
+}
+
+/// An `eri-<this product>://open[?tab=…]` link arrived (the sibling's button, or the OS after a click): show the main
+/// window; a section is opened on the dashboard of OUR OWN configured server, never on an address taken from the link.
+fn handle_link(app: &AppHandle, raw: &str) {
+    let Some(open) = product::parse_link(product(app), raw) else {
+        eprintln!("ignored a link that is not a valid open request");
+        return;
+    };
+    let kind = main_kind(app);
+    show(app, kind);
+    if let (product::Open::Tab(t), Some(base)) = (open, server(app)) {
+        if let (Ok(url), Some(w)) = (base.join(&format!("/?tab={t}")), app.get_webview_window(kind.label())) {
+            let _ = w.navigate(url);
+        }
+    }
 }
 
 fn focus_dashboard(app: &AppHandle, to: Option<&Url>) {
@@ -449,6 +511,15 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn run() {
     tauri::Builder::default()
+        // first: a second launch (a link clicked while the app runs) is forwarded to the running one
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            let h = app.clone();
+            spawn(move || {
+                let k = main_kind(&h);
+                show(&h, k)
+            });
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![get_config, save_config])
@@ -466,6 +537,13 @@ pub fn run() {
             }
             app.on_menu_event(|app, ev| handle_menu(app, ev.id().as_ref()));
             register_shortcut(&handle);
+            let h2 = handle.clone();
+            app.deep_link().on_open_url(move |ev| {
+                for u in ev.urls() {
+                    let (h, raw) = (h2.clone(), u.to_string());
+                    spawn(move || handle_link(&h, &raw));
+                }
+            });
             show(&handle, main_kind(&handle));
             auth::auto_sign_in(&handle);
             Ok(())

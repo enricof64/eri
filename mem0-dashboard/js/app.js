@@ -730,6 +730,14 @@ applyStatic();                                   // etichette statiche di index.
 // collegamenti, whose GitHub card finishes it with the person's session.
 if (takeGithubReturn() || takeSettingsLink()) state.tab = 'sistema';
 else if (takeMcpOauthReturn() || takeStudioLink()) state.tab = 'chat';
+else if (SM.tabFromSearch(location.search)) {
+  // `/?tab=note|task`: land there once; the parameter is not kept, so a reload does not force the section again.
+  state.tab = SM.tabFromSearch(location.search);
+  try {
+    const q = new URLSearchParams(location.search); q.delete('tab');
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  } catch { /* ok */ }
+}
 // Il tema è già applicato da theme-boot.js prima del paint; qui si scrive solo
 // l'etichetta del bottone, che altrimenti resterebbe il glifo nudo di
 // index.html. Non è applyTheme(): quella riscriverebbe localStorage a ogni

@@ -38,6 +38,12 @@ npx @tauri-apps/cli@2.12.4 build --config tauri.chat.conf.json --bundles dmg   #
 `.github/workflows/desktop-release.yml`: **only** `workflow_dispatch` or a tag `desktop-v*`, never on a PR or a push
 (macOS runners cost about ten times a Linux minute). A tag builds both products on both OSes (tag scheme `desktop-v0.2.0`, pre-release, `.sha256` next to each installer).
 
+### Sibling apps
+
+In ERI Chat the header's **apps** button (Brain, Note, Task) opens the sibling through its scheme (`eri-brain://open`, `eri-chat://open`; `eri-note://`, `eri-task://`
+are prepared) when the app is installed, otherwise the same page in the system browser. A link carries no data: it only brings the app forward, and `?tab=note|task`
+opens one dashboard section of the app's own server (SPEC §289.5). Download check: `shasum -a 256 -c ERI.Chat_<v>_aarch64.dmg.sha256` next to the file.
+
 ### Installing (the apps are not notarized)
 
 The builds are **ad-hoc signed, not notarized** (no Apple Developer ID is held), so macOS blocks the first launch:

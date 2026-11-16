@@ -16,5 +16,14 @@
         "upgradeCode": "ebb497ef-585d-4581-ba5d-545a25d90a6b"
       }
     }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "eri-brain"
+        ]
+      }
+    }
   }
 }

@@ -42,3 +42,20 @@ export function dashboardOrigin(origin) {
   } catch { /* not a URL: keep it */ }
   return origin;
 }
+
+/**
+ * The «apps» control of the chat page (ERI Brain, ERI Note, ERI Task). Each entry is a plain link into the dashboard:
+ * on the web it opens the named dashboard window on the right section (`?tab=` is the dashboard's, shell-model.js);
+ * in the desktop shell the same link is routed to the sibling app when installed (SPEC §289.5). `win` doubles as the
+ * product key the shell reads from the window name, so keep them in step with apps/eri-desktop/src-tauri/src/product.rs.
+ */
+export const APPS = [
+  { id: 'brain', win: DASHBOARD_WINDOW, tab: '',     icon: 'neurology',  label: 'chatpage.app_brain' },
+  { id: 'note',  win: 'eri-note',       tab: 'note', icon: 'edit_note',  label: 'chatpage.app_note' },
+  { id: 'task',  win: 'eri-task',       tab: 'task', icon: 'task_alt',   label: 'chatpage.app_task' },
+];
+
+/** href of an app's link: the dashboard's origin plus `/` or `/?tab=<id>`. */
+export function appHref(app, origin) {
+  return dashboardOrigin(origin) + (app.tab ? '/?tab=' + app.tab : '/');
+}
