@@ -75,6 +75,49 @@ credential handling in particular — please report it privately through GitHub'
 security advisory form rather than opening a public issue. See [`SECURITY.md`](SECURITY.md) for the
 policy. Community standards are in [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
+## Licence of contributions: sign-off (DCO) and grant
+
+ERI is licensed under the **AGPL-3.0-only** ([LICENSE](LICENSE)). Contributions
+are accepted on these terms, and nothing else is needed from you but a
+`Signed-off-by` line.
+
+1. **Sign off every commit** with `git commit -s` (it appends
+   `Signed-off-by: Your Name <your@email>`; for commits you already made,
+   `git rebase --signoff main`). The sign-off means you agree to the
+   [Developer Certificate of Origin 1.1](DCO): the work is yours to submit, or
+   you got it under a compatible open-source licence. Use your real name and the
+   e-mail of the commit author. CI checks it (pull requests from the repository
+   owner and bots are exempt).
+2. **Your contribution is licensed under AGPL-3.0-only**, like the rest of ERI.
+   You keep your copyright.
+3. **Grant.** By signing off you also grant the copyright holder named in
+   [NOTICE](NOTICE), their successors and the people they license (together,
+   "the maintainers") a perpetual, worldwide, non-exclusive, irrevocable,
+   royalty-free licence, including a patent licence for the patents you can
+   license that your contribution necessarily infringes, to use, reproduce,
+   modify, sublicense and distribute your contribution as part of ERI (a)
+   **in the apps, through app stores** (Apple App Store, Google Play, F-Droid
+   and others), under the additional terms those stores require, and (b)
+   **under other licences, including commercial ones**. This is in addition to
+   the AGPL grant of point 2, not instead of it: what is published under the
+   AGPL stays available under the AGPL.
+4. **If you cannot agree to point 3** (for example your employer's rules), do
+   not sign off, and tell us in the pull request. We will then decline the
+   change or rewrite it ourselves; the CI check will stay red for that pull
+   request and a maintainer can override it for this reason.
+5. **Substantial contributions** (new modules, large rewrites, anything shipped
+   in the store apps) may need a signed contributor licence agreement before we
+   can merge them. We will tell you in the review, not after.
+
+What the sign-off does *not* do: it is not a transfer of copyright, and it does
+not cover code you did not write. If you used an AI tool, you are still the one
+certifying the DCO: you must be able to explain and defend every line.
+
+A deeper explanation (why the grant exists, which projects do the same, the
+risks) is in [`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md).
+Running a modified ERI for others over a network has its own duty under the
+AGPL: see the same note.
+
 ## Pull requests
 
 Small and focused beats large and complete. Explain what you changed and why in

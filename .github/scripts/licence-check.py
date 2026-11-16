@@ -112,10 +112,26 @@ def pypi_licence(name: str) -> str | None:
     return " | ".join(x for x in [info.get("license_expression") or (info.get("license") or "")[:120], *cls] if x)
 
 
+def own_licence() -> list[str]:
+    errors = []
+    lic = (ROOT / "LICENSE").read_text()
+    if not lic.lstrip().startswith("GNU AFFERO GENERAL PUBLIC LICENSE") or "Version 3, 19 November 2007" not in lic[:200]:
+        errors.append("LICENSE is not the GNU AGPL v3 text")
+    for f in tracked("*package.json"):
+        m = json.loads(f.read_text())
+        if m.get("name", "").startswith("@enricof64/") or m.get("name") == "eri-pi-workspace":
+            if m.get("license") != "AGPL-3.0-only":
+                errors.append(f"{f.relative_to(ROOT)}: license must be AGPL-3.0-only, found {m.get('license')!r}")
+    for f in tracked("apps/*Cargo.toml"):  # shipped crates; docs/ spikes are not
+        if 'license = "AGPL-3.0-only"' not in f.read_text():
+            errors.append(f"{f.relative_to(ROOT)}: missing license = \"AGPL-3.0-only\"")
+    return errors
+
+
 def main() -> int:
     offline = "--offline" in sys.argv
     notices = NOTICES.read_text().lower() if NOTICES.exists() else ""
-    errors: list[str] = []
+    errors: list[str] = own_licence()
     py = python_deps()
     declared = {"Python": py, "Go": go_deps(), "Android": android_deps(), "npm (Dockerfile)": npm_deps()}
     for kind, names in declared.items():

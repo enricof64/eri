@@ -1,6 +1,7 @@
 # Third-party notices
 
-ERI is released under the [MIT licence](LICENSE). It contains, bundles
+ERI is released under the [GNU AGPL-3.0-only](LICENSE) (releases before the change stay
+MIT: [`LICENSES/MIT-pre-agpl.txt`](LICENSES/MIT-pre-agpl.txt)). It contains, bundles
 or depends on work by other people, released under their own licences. This
 file lists all of it, with the notices those licences ask for.
 
@@ -108,13 +109,13 @@ themselves stay under the OFL and may not be sold on their own.
   Material Symbols Rounded font (§1.3).
 - **App icons, the ERI orb, the dashboard favicons** (`design/icons/`,
   `docs/img/logo-orb-*.svg`, `docs/img/apps/`, `mem0-dashboard/icons/`): the
-  owner's own artwork, MIT like the rest of the repository. The *legacy* v1
+  owner's own artwork, AGPL-3.0-only like the rest of the repository. The *legacy* v1
   artwork in `design/icons/legacy-v1/source/*.jpg` carries C2PA metadata saying
   it was created with Google generative AI (with a SynthID watermark); it holds
   no personal data and is only used for the notification glyphs.
 - **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `eri-pi/core/src/queri-pixels.ts`,
   `mem0-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` hold the
-  same pixel rows, approved by the owner. The owner's artwork, MIT like the rest
+  same pixel rows, approved by the owner. The owner's artwork, AGPL-3.0-only like the rest
   of the repository.
 - **The orb element** of the dashboard (`mem0-dashboard/js/orb.js`) comes from
   the owner's own design handoff; same holder, same licence.
@@ -133,18 +134,21 @@ built from it, so their licences apply to those artefacts.
 
 ### 2.1 Licences that need a decision before the images are published
 
-These do **not** affect the MIT licence of the source code in this
-repository: MIT code may be combined with them. They do affect the **container
-images** that include them, which as a whole must then be distributed under
-the copyleft terms (source offer included; for AGPL also to users who reach
-the service over a network).
+These do **not** affect the licence of the source code in this repository
+(AGPL-3.0-only is compatible with GPL-3.0 code: section 13 of both licences
+lets the two be combined). They do affect the **container images** that include
+them, which as a whole must then be distributed under the copyleft terms
+(source offer included; for AGPL also to users who reach the service over a
+network). Such images can never be offered under a commercial licence: that
+part of the work is not the author's to relicense (see
+[`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md)).
 
 | Dependency | Licence | Image | Used for | Way out |
 |---|---|---|---|---|
-| `go.mau.fi/libsignal` (via whatsmeow) | **GPL-3.0** | `wa-bridge` | Signal protocol for WhatsApp | none practical: the `wa-bridge` binary and image are GPL-3.0 as a whole. Keep the Go sources MIT, state it in `wa-bridge/` and in the image labels |
+| `go.mau.fi/libsignal` (via whatsmeow) | **GPL-3.0** | `wa-bridge` | Signal protocol for WhatsApp | none practical: the `wa-bridge` binary and image are GPL-3.0 as a whole (the Go sources in `wa-bridge/` are the author's, AGPL-3.0-only, and the combined binary is distributed under GPL-3.0). State it in `wa-bridge/` and in the image labels |
 | `iii` engine (`iiidev/iii:0.22.1`, copied into the `agentmemory` image) | **Apache-2.0 AND Elastic-2.0** | `agentmemory` (**not published**) | runtime of agentmemory | Decided: agentmemory is a *side dependency*, not one of the published images. CI builds that image only when the repository variable `PRIVATE_IMAGES` lists it (the author's private GHCR package), never for forks; everybody else builds it from upstream with [`docs/agentmemory.md`](docs/agentmemory.md) |
 
-| `aiostream` (dependency of `vdirsyncer`) | **GPL-3.0-or-later** | `vdirsyncer` | async streams inside vdirsyncer | like `wa-bridge`: the `vdirsyncer` image is GPL-3.0 as a whole (vdirsyncer itself is BSD-3-Clause, the files in `vdirsyncer/` stay MIT). State it in the image labels, or stop publishing the image and let people build it |
+| `aiostream` (dependency of `vdirsyncer`) | **GPL-3.0-or-later** | `vdirsyncer` | async streams inside vdirsyncer | like `wa-bridge`: the `vdirsyncer` image is GPL-3.0 as a whole (vdirsyncer itself is BSD-3-Clause, the files in `vdirsyncer/` are the author's, AGPL-3.0-only). State it in the image labels, or stop publishing the image and let people build it |
 | `@anthropic-ai/claude-agent-sdk` (via `@agentmemory/mcp` → `@agentmemory/agentmemory`) | **proprietary** («© Anthropic PBC. All rights reserved», use under Anthropic's legal terms) | `code-sandbox` | pulled in by agentmemory, not used by ERI | **needs a decision**: a public image would redistribute it. Ways out: install `@agentmemory/mcp` at run time (`npx`) instead of baking it in, or ask upstream to make the SDK optional, or keep `code-sandbox` private like `agentmemory` |
 
 **Resolved (2026-10):** `pymupdf` (AGPL-3.0, PDF text in `mem0-ingest` and an
@@ -161,7 +165,16 @@ that way includes **pymupdf (AGPL-3.0)** and/or **extract-msg (GPL-3.0)** and
 must be distributed (or, for AGPL, served over a network) under those terms.
 The default build and CI never install them.
 
-Other licences of note, acceptable as they are:
+Other licences of note, acceptable as they are (checked 2026-11-16 for the
+AGPL-3.0-only switch: aggregation or unmodified dynamic use, none is combined
+with ERI code in a way that conflicts):
+
+- Programs of base images that are GPL-2.0-only (busybox on Alpine, coreutils
+  and bash on Debian) are separate programs in the same image: aggregation.
+- `elkjs` (EPL-2.0) inside the Floorplan skill folder of `code-sandbox`: a
+  separate tool run by the runner, never linked into ERI code.
+- `tiny-segmenter` (MIT wrapper around the BSD-3-Clause TinySegmenter of Taku Kudo, verified 2026-11-16; the npm field only holds a URL) in
+  `code-sandbox/tools`: pulled in by agentmemory, separate process.
 
 - `caldav`, and its dependency `icalendar-searcher`: GPL-3.0-or-later **or**
   Apache-2.0; used under Apache-2.0.
@@ -259,6 +272,16 @@ come from the distribution, under their own licences.
 | `golang.org/x/crypto`, `golang.org/x/exp`, `golang.org/x/net`, `golang.org/x/sync`, `golang.org/x/sys`, `golang.org/x/term`, `golang.org/x/text` | BSD-3-Clause |
 | `rsc.io/qr` | BSD-3-Clause |
 
+### 2.3b Rust (`apps/eri-desktop`, Tauri 2 desktop shell)
+
+`cargo metadata --locked` on `Cargo.lock` (505 crates, all platforms), read on
+2026-11-16: 0 GPL/AGPL/SSPL/proprietary. Licences found: MIT or Apache-2.0 (the
+large majority, often dual), Unicode-3.0 (ICU crates), Zlib, ISC, BSD-3-Clause,
+Unlicense, CDLA-Permissive-2.0 (`webpki-roots`), and MPL-2.0 (`cssparser`,
+`selectors`, `option-ext`, `dtoa-short`: file-level copyleft, unmodified). One
+crate (`r-efi`) lists `LGPL-2.1-or-later` as one option of a triple licence and
+is used under MIT/Apache-2.0. Tauri itself is MIT OR Apache-2.0.
+
 ### 2.4 Android (the four APKs)
 
 All Apache-2.0 unless noted.
@@ -338,7 +361,10 @@ licences bind whoever deploys them; read them before you do.
 ### Models and data downloaded at runtime
 
 - **On the phone**: Gemma 4 E2B/E4B in LiteRT-LM format from Hugging Face
-  ([Gemma Terms of Use](https://ai.google.dev/gemma/docs/gemma_4_license); the
+  (Gemma 4 is published under Apache-2.0: the page the app links,
+  ai.google.dev/gemma/docs/gemma_4_license, served the Apache-2.0 text on
+  2026-11-16; the Gemma Terms of Use cover older Gemma models; re-check the
+  model card of the exact file before each release; the
   app asks the user to accept them before downloading); voice packs from the
   sherpa-onnx releases, each with its licence recorded in
   `VoicePacks.kt` (Parakeet TDT 0.6B v3: CC-BY-4.0, NVIDIA; Piper voices: MIT

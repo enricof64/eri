@@ -81,3 +81,16 @@ e tieni una copia tua di quello che ci inserisci. Nella dashboard le sezioni
 Finanza e Salute hanno il badge **BETA**: vuol dire la stessa cosa.
 
 Fonte: [README, Stable and experimental](../README.md#stable-and-experimental).
+
+## Licenza
+
+ERI è sotto **AGPL-3.0-only** ([LICENSE](../LICENSE)); le versioni pubblicate
+prima del cambio restano MIT per chi le ha già ([testo](../LICENSES/MIT-pre-agpl.txt)).
+Se esegui una versione *modificata* e la offri ad altri via rete, devi offrire
+loro il sorgente della tua versione. Uso personale, familiare o aziendale senza
+modifiche: nessun obbligo. Licenze commerciali: possibili per il codice scritto
+dall'autore, si chiedono con la
+[richiesta dedicata](https://github.com/enricof64/eri/issues/new?template=commercial-licence.yml).
+Per contribuire serve la firma `Signed-off-by` ([CONTRIBUTING.it.md](../CONTRIBUTING.it.md)).
+Dettagli e ragioni: [`docs/legal/licensing-notes.md`](legal/licensing-notes.md) (in inglese).
+

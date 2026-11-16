@@ -111,6 +111,48 @@ GitHub per gli advisory di sicurezza, non con una issue pubblica. Vedi
 Il progetto segue il [Contributor Covenant](CODE_OF_CONDUCT.md), versione 2.1.
 Vedi [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
+## Licenza dei contributi: sign-off (DCO) e concessione
+
+ERI è sotto **AGPL-3.0-only** ([LICENSE](LICENSE)). I contributi si accettano a
+queste condizioni, e da te serve solo una riga `Signed-off-by`.
+
+1. **Firma ogni commit** con `git commit -s` (aggiunge
+   `Signed-off-by: Nome Cognome <tua@email>`; per commit già fatti,
+   `git rebase --signoff main`). La firma significa che accetti il
+   [Developer Certificate of Origin 1.1](DCO): il lavoro è tuo e puoi
+   proporlo, oppure l'hai ricevuto con una licenza open source compatibile.
+   Usa il tuo nome vero e l'e-mail dell'autore del commit. La CI lo controlla
+   (le pull request del proprietario del repository e dei bot sono esenti).
+2. **Il tuo contributo è sotto AGPL-3.0-only**, come il resto di ERI. Il
+   copyright resta tuo.
+3. **Concessione.** Firmando concedi anche al titolare del copyright indicato
+   in [NOTICE](NOTICE), ai suoi successori e a chi da loro riceve una licenza
+   (insieme, «i maintainer») una licenza perpetua, mondiale, non esclusiva,
+   irrevocabile e gratuita, comprensiva di licenza sui brevetti che puoi
+   concedere e che il tuo contributo necessariamente viola, per usare,
+   riprodurre, modificare, sublicenziare e distribuire il tuo contributo come
+   parte di ERI (a) **nelle app, attraverso gli store** (Apple App Store,
+   Google Play, F-Droid e altri), con le condizioni aggiuntive che quegli store
+   richiedono, e (b) **con altre licenze, anche commerciali**. Si aggiunge alla
+   concessione AGPL del punto 2, non la sostituisce: ciò che è pubblicato in
+   AGPL resta disponibile in AGPL.
+4. **Se non puoi accettare il punto 3** (per esempio per le regole del tuo
+   datore di lavoro), non firmare e dillo nella pull request. Rifiuteremo la
+   modifica oppure la riscriveremo noi; il controllo della CI resterà rosso per
+   quella pull request e un maintainer può forzarlo per questo motivo.
+5. **Contributi sostanziali** (moduli nuovi, grandi riscritture, qualsiasi cosa
+   finisca nelle app degli store) potrebbero richiedere un accordo di licenza
+   del contributore firmato prima del merge. Lo diremo in revisione, non dopo.
+
+Cosa la firma *non* fa: non trasferisce il copyright e non copre codice che non
+hai scritto. Se hai usato uno strumento di IA, sei comunque tu a certificare il
+DCO: devi saper spiegare e difendere ogni riga.
+
+Una spiegazione più ampia (perché esiste la concessione, quali progetti fanno
+lo stesso, i rischi) è in [`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md)
+(in inglese). Chi esegue una versione modificata di ERI per altri, via rete, ha
+un obbligo proprio dell'AGPL: vedi la stessa nota.
+
 ## Pull request
 
 Piccolo e mirato batte grande e completo. Spiega nella descrizione cosa hai

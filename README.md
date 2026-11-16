@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg"></a>
   <a href="https://github.com/enricof64/eri/actions/workflows/pr.yml"><img alt="CI" src="https://github.com/enricof64/eri/actions/workflows/pr.yml/badge.svg"></a>
   <a href="https://docs.docker.com/compose/"><img alt="Docker" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white"></a>
   <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white"></a>
@@ -913,5 +913,20 @@ dependencies carry copyleft terms.
 
 ## License
 
-[MIT](LICENSE), see also [NOTICE](NOTICE). Third-party components keep their own
-licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+ERI is released under the **[GNU Affero General Public License v3.0 only](LICENSE)**
+(AGPL-3.0-only); see also [NOTICE](NOTICE). Third-party components keep their
+own licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Licensing
+
+- **Today:** AGPL-3.0-only. If you run a modified ERI and let other people use
+  it over a network, you must offer them the source of your modified version
+  (plain-language note: [`docs/legal/licensing-notes.md`](docs/legal/licensing-notes.md)).
+  Running it unmodified for yourself, your family or your company needs nothing.
+- **Earlier releases stay MIT** for whoever already has them (text in
+  [`LICENSES/MIT-pre-agpl.txt`](LICENSES/MIT-pre-agpl.txt)).
+- **Commercial licences** (use without the AGPL obligations, for the code the
+  author owns) may be available: open the
+  [commercial licence request](https://github.com/enricof64/eri/issues/new?template=commercial-licence.yml).
+- **Contributing:** sign off your commits (`git commit -s`), see
+  [CONTRIBUTING.md](CONTRIBUTING.md) and [DCO](DCO).

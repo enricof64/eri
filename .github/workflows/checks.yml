@@ -199,6 +199,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/licence-check.py
 
+      # ── DCO ───────────────────────────────────────────────────────────────
+      # Commits by anyone except the repository owner (and the agents that
+      # commit as the owner), bots and merges need a `Signed-off-by` line: see
+      # CONTRIBUTING.md and DCO. The owner is the licensor, so the owner's
+      # commits are exempt. If the API is unreachable it warns and passes.
+      - name: dco-check
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_OWNER_ID: ${{ github.repository_owner_id }}
+        run: python3 .github/scripts/dco-check.py
+
       # ── Versioni fissate ──────────────────────────────────────────────────
       # Versions that can float (base images without digest, pip/npm installs
       # without an exact version, actions by tag, `:latest`…): the 2026-10-14

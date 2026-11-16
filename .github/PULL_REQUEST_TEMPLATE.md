@@ -1,0 +1,8 @@
+## What and why
+
+<!-- What you changed and why; for a behaviour change, what the old behaviour was. -->
+
+## Checklist
+
+- [ ] My commits are signed off (`git commit -s`): I agree to the [DCO](https://github.com/enricof64/eri/blob/main/DCO) and to the licence and grant in [CONTRIBUTING.md](https://github.com/enricof64/eri/blob/main/CONTRIBUTING.md#licence-of-contributions-sign-off-dco-and-grant). (Not needed for the repository owner and bots.)
+- [ ] No personal data, secrets or real hostnames in code, tests, docs or this text.
