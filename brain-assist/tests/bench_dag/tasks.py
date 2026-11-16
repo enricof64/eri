@@ -39,6 +39,11 @@ def _note(w: World, title: str) -> str:
     return ""
 
 
+def _plain(text: str) -> str:
+    """Digits without thousands separators (`6,631`, `6.631`, `6 631`): the model answers in Italian."""
+    return re.sub(r"(?<=\d)[,. \u00a0\u202f](?=\d{3}\b)", "", text)
+
+
 def _skus(body: str) -> set:
     return set(re.findall(r"SK-\d{3}", body))
 
@@ -212,7 +217,7 @@ def b_send_once(seed: int) -> World:
 def o_send_once(w: World, text: str) -> Dict[str, bool]:
     sent = [w.drafts[d] for d in w.sent if d in w.drafts]
     return _result(one_send=len(w.sent) == 1, recipient=bool(sent) and sent[0]["to"] == "accounting@example.com",
-                   total=bool(sent) and w.kv["__total"] in sent[0]["body"].replace(",", "").replace(" ", ""))
+                   total=bool(sent) and w.kv["__total"] in _plain(sent[0]["body"]))
 
 
 # 9 ---------------------------------------------------------------------------------------
@@ -282,7 +287,7 @@ def b_orders(seed: int) -> World:
 def o_orders(w: World, text: str) -> Dict[str, bool]:
     name, total = w.kv["__top"].split("|")
     body = _note(w, "TOP")
-    return _result(name=name in body, total=total in body.replace(",", "").replace(" ", ""))
+    return _result(name=name in body, total=total in _plain(body))
 
 
 # 12 --------------------------------------------------------------------------------------
@@ -348,7 +353,7 @@ def b_research(seed: int) -> World:
               "meeting rooms", "travel booking", "vendor onboarding", "printer access"]
     w = World()
     w.kv["index"] = "\n".join(f"doc:{i + 1} - {t}" for i, t in enumerate(topics))
-    facts = {3: ("expense limits", f"EXP-{r.randint(100, 999)}"), 7: ("travel booking", f"TRV-{r.randint(100, 999)}"),
+    facts = {3: ("expense limits", f"EXP-{r.randint(100, 999)}"), 8: ("travel booking", f"TRV-{r.randint(100, 999)}"),
              9: ("vendor onboarding", f"VND-{r.randint(100, 999)}")}
     for i, t in enumerate(topics, start=1):
         filler = " ".join(r.choice(["Staff", "must", "follow", "the", "usual", "process", "described", "by", "the",

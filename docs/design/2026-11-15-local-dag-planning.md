@@ -1,6 +1,6 @@
 # Local DAG planning: plan once, execute sub-goals in clean micro-contexts
 
-- Status: **proposal** (research only, no code, config or service changed); 2026-11-15
+- Status: **proposal; benchmark run 2026-11-16, result negative: DAG v1 NOT built** (see section 7); 2026-11-15
 - Scope: `brain-assist` orchestrator, `longjob`, the local model (`qwen38-27b` behind LiteLLM alias `eri-nothink`).
 - Triggered by an outside review that proposed `plan_dag`: (1) one PLAN call emits a small JSON graph of dependent
   sub-goals; (2) every node runs alone on the same local model in a clean micro-context sharing the identical
@@ -499,3 +499,54 @@ replacing the loop guard (it stays the safety net).
   person's message has >= 3 clauses (cost ~1 call).
 - Whether paid-model owners should get an optional plan review by their API model through the advisor path (opt-in,
   per-person budget).
+
+## 7. Results of the benchmark (2026-11-16)
+
+Harness: `brain-assist/tests/bench_dag/` (SPEC §227), runs in `docs/design/assets/2026-11-15-dag-bench-runs.jsonl` (synthetic data only), summary with `python3 -m bench_dag.report <file>` from `brain-assist/tests`.
+14 synthetic tasks (9 families, 6-22 expected tool calls) x 3 seeds x 3 arms = 126 scored runs, state-based oracles, no LLM judge. Arms: **A** one `start_turn`, 60 steps; **B** `longjob.run` unchanged (flat plan, conversation-bound subtasks, ledger and synthesis on); **C** harness-only prototype of the clean variant (plan with `needs`/`expects`, fresh session per node, verbatim request + typed outputs capped at 600 chars). The arm order rotates with the seed.
+
+### 7.1 Table (after the oracle fixes of 7.3)
+
+| | A loop | B longjob as is | C clean nodes |
+|---|---|---|---|
+| success (all checks) | **38/42 = 90 %** (Wilson 78-96) | 30/42 = 71 % (56-83) | 31/42 = 74 % (59-85) |
+| partial credit (checks passed) | 96 % | 90 % | 92 % |
+| LLM steps, median | 4 | 11 | 12 |
+| tool calls, median | 8 | 14.5 | 20 |
+| prompt tokens, median (all steps) | 13.6 k | 52.0 k | 34.9 k |
+| completion tokens, median | 521 | 1 635 | 1 331 |
+| cached share of prompt | 82 % | 80 % | 83 % |
+| wall time, median / p90 | **10 s / 15 s** | 55 s / 74 s | 38 s / 55 s |
+| loop-guard stops | 0 | 2 | 1 |
+| repeated identical tool calls (total) | 4 | 147 | 340 |
+
+Paired on (task, seed), 42 pairs, exact sign test on the discordant pairs: **A vs B 10-2 (p = 0.039); A vs C 8-1 (p = 0.039); B vs C 6-7 (p = 1.0)**. Median per-pair wall-time ratio: C/A 3.7, B/A 5.2, C/B 0.73. By family (A/B/C successes): fan 6/4/4 of 6, noisy 3/1/3 of 3, cond 3/3/1 of 3, write 5/1/2 of 6, data 3/3/3 of 6, chain, repo, req, research all-equal and full.
+No run hit the 1 200 s cap and none errored. Model-driven runs in total: 149 (5 smoke + 126 + 18 reruns), cap 150. The gate waited 153 s in all (someone was being served); nothing interactive was queued behind a benchmark call.
+
+### 7.2 Decision (rule 4.5, applied as written in advance)
+
+Rule: ship v1 only if C beats A by >= 15 points of success, or halves the forgetting rate on families 4-5, with wall time within +25 % and no regression on families 1-3.
+- Success: C is **16 points below** A, not 15 above. Wall time is 3.7x, not +25 %. Regression on families 1-3: yes (cond 1/3 vs 3/3, fan 4/6 vs 6/6).
+- Forgetting on families 4-5: A and C both violated **zero** constraints (req 6/6, noisy 3/3), so there was nothing to halve.
+- **Decision: DAG v1 is not built.** The same decision holds before the oracle fixes (79 / 64 / 62 %).
+- B (longjob as it is) is also worse than the plain loop here (10-2). The lazy-escalation nudge of 3.11 would send turns into the weaker arm: do **not** enable it on this evidence.
+
+### 7.3 Oracle fixes made after seeing results (disclosed)
+
+Two defects of mine, both applied to every arm and the affected 18 runs redone: `t08` did not accept a dot as thousands separator (the model answers «6.631», which was the right total), `t14` had the reference code in `doc:7` while the index names the travel document `doc:8`. Before the fix: A 33/42 (79 %), B 27/42 (64 %), C 26/42 (62 %). `t11` was not rerun: its stored notes carry plain numbers, so the separator rule cannot change them (A and C really mis-add there).
+
+### 7.4 Why C lost (from the stored traces, consistent with but not proving a cause)
+
+C's failures cluster on conditional and write tasks (`t04` events 2/3 wrong, `t07` drafts 3/3 wrong): the node that writes only sees the 600-char typed output of its predecessors, and the wrong or missing eta dates and the single draft written for the last supplier are what that hand-over lost. C also repeats tool calls (340 repeated identical calls against 4 in A): clean nodes re-fetch what they cannot see, by design. B lost on `t05`, `t07`, `t12`, `t02` and `t08`; in the pre-fix runs a subtask even wrote that the tools «do not exist» and the job stopped (first-step prompts show the tool block was present: it was the model, inside a narrow context). Neither arm avoided the arithmetic slips of `t11` (A 0/3, C 0/3, B 2/3).
+
+### 7.5 Confidence and limits
+
+- N is small: 14 tasks x 3 seeds, the 42 pairs are clustered by task. Two comparisons against A at p = 0.039 become about 0.08 with a Bonferroni correction: **«A is better than B and C» is suggestive, «C does not beat A by 15 points» is solid** (C is below A in the point estimate and in every family view), and that is all rule 4.5 needs.
+- **Deviations from the plan:** the model was called straight on llama-swap (`qwen38-27b`, `enable_thinking:false`, which is what the `eri-nothink` alias adds in LiteLLM's config), not through LiteLLM, because no LiteLLM key was available to the agent; the prompts were about 2.6 k tokens at step 1 against ~14 k in production; both planners are bare calls with their own prefix, not the in-turn `piano_lavoro` path; C is a prototype (verbatim request instead of the ledger, no coverage validator, no repair call), so the negative applies to that prototype; B ran with production defaults (ledger and review on).
+- **Regime not tested.** A had **zero** loop-guard stops in 42 runs, including a 22-call task: at this prompt size the plain loop did not degrade, so there was no degradation for C to fix. The benchmark therefore says nothing about 14-40 k contexts or 30+ steps, the regime where the measured 34 % loop-guard rate lives.
+
+### 7.6 What this suggests instead (not measured)
+
+1. Do not build `plan_dag`, do not extend `longjob` with `needs`/clean nodes now; leave `longjob` as it is and do not add the lazy-escalation nudge.
+2. The cheaper idea of 3.13 (clear the oldest tool results in a running turn past N steps, arm D) is **still a hypothesis**: this benchmark could not test it, because the loop did not degrade. Before building it, rerun the same tasks with the history padded to 14-40 k tokens and 30+ step variants; build D only if A then falls and D recovers it.
+3. Add the production-side counter of phase 0 (per-step prompt tokens for turns of 6+ steps) so the question can be answered from real traffic.

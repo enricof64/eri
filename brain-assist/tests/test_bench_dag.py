@@ -123,7 +123,7 @@ def sol_t13(w):
 
 def sol_t14(w):
     w.call("bx_lookup", {"key": "index"})
-    codes = [re.search(r"[A-Z]{3}-\d{3}", w.call("bx_lookup", {"key": f"doc:{i}"})).group(0) for i in (3, 7, 9)]
+    codes = [re.search(r"[A-Z]{3}-\d{3}", w.call("bx_lookup", {"key": f"doc:{i}"})).group(0) for i in (3, 8, 9)]
     w.call("bx_note_write", {"title": "SUMMARY", "body": "\n".join(codes)})
 
 
@@ -214,3 +214,16 @@ def test_cap_output_is_typed_and_capped():
     out = json.loads(arms.cap_output({"k": "x" * 5000, "n": [1, 2, 3]}, ""))
     assert len(out["k"]) == arms.NODE_FIELD_CHARS and out["n"] == "[1, 2, 3]"
     assert len(arms.cap_output(None, "y" * 5000)) == arms.NODE_FIELD_CHARS
+
+
+def test_totals_tolerate_thousands_separators():
+    w = BY_ID["t08_send_once"].build(1)           # total 12823
+    d = _j(w.call("bx_mail_draft", {"to": "accounting@example.com", "subject": "s", "body": "Total: 12.823"}))
+    w.call("bx_mail_send", {"draft_id": d["draft_id"]})
+    assert BY_ID["t08_send_once"].oracle(w, "")["total"]
+
+
+def test_research_code_sits_in_the_document_the_index_names():
+    w = BY_ID["t14_research"].build(1)
+    topic = re.search(r"doc:(\d+) - travel booking", w.call("bx_lookup", {"key": "index"})).group(1)
+    assert re.search(r"TRV-\d{3}", w.call("bx_lookup", {"key": f"doc:{topic}"}))
