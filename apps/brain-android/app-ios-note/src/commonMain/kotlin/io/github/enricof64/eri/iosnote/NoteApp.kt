@@ -1,5 +1,20 @@
 package io.github.enricof64.eri.iosnote
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Modifier
+import io.github.enricof64.eri.notes.ui.notesFirstRunSubtitle
+import io.github.enricof64.eri.notes.ui.notesFirstRunTitle
+import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.shared.profile.ProfileInvite
+import io.github.enricof64.eri.ui.OnboardingViewModel
+import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
+import io.github.enricof64.eri.ui.onboarding.QrScanResult
+import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
+import io.github.enricof64.eri.ui.platform.rememberToaster
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +65,7 @@ fun NoteApp(env: NoteAppEnv) {
         val profiles by env.repository.profiles.state.collectAsState()
         val active = profiles.active
         if (active == null) {
-            NoProfileScreen()
+            Pairing(env)
             return@BrainTheme
         }
         var session by remember(active.id) { mutableStateOf<NotesSession?>(null) }
@@ -66,5 +81,30 @@ fun NoteApp(env: NoteAppEnv) {
             )
         }
         NotesApp(notes)
+    }
+}
+
+/** First run: the shared onboarding of the other apps (server address and token, QR, sign-in), then the notes. */
+@Composable
+private fun Pairing(env: NoteAppEnv) {
+    val vm = remember(env) { OnboardingViewModel(env.repository) }
+    var invite by remember { mutableStateOf<ProfileInvite?>(null) }
+    val toast = rememberToaster()
+    val scan = rememberQrScanner { r ->
+        when (r) {
+            is QrScanResult.Read -> when (val p = r.parse) {
+                is InviteParse.Ok -> invite = p.invite
+                is InviteParse.Invalid -> toast(p.reason)
+            }
+            QrScanResult.CameraDenied -> toast("Camera")
+            QrScanResult.Cancelled -> Unit
+        }
+    }
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        OnboardingScreen(
+            vm = vm, isFirstProfile = true, onDone = {}, onBack = null, onScanQr = scan, invite = invite,
+            firstProfileTitle = notesFirstRunTitle(), firstProfileSubtitle = notesFirstRunSubtitle(),
+            defaultServerUrl = "", oidcApp = "notes",
+        )
     }
 }

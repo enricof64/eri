@@ -366,13 +366,13 @@ fun BrainOutlineIconButton(icon: ImageVector, contentDescription: String, onClic
     ) { Icon(icon, null, tint = c.t1, modifier = Modifier.size(20.dp)) }
 }
 
-/** Tile of the «Altro» grid: radius 20, min 106 high, icon top-left, badge top-right, title + subtitle. */
+/** Tile of the «Altro» grid: radius 20, min 128 high (all tiles of a row end up equal: the grid does not equalise them), icon top-left, badge top-right, title + subtitle. */
 @Composable
 fun BrainTile(title: String, subtitle: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, badge: Int = 0) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.tile)
     Column(
-        modifier.fillMaxWidth().heightIn(min = 106.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
+        modifier.fillMaxWidth().heightIn(min = 128.dp).clip(shape).background(c.s1).border(1.dp, c.line, shape)
             .clickable(role = Role.Button, onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {

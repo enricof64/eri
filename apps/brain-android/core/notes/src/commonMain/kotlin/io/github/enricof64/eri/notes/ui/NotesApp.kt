@@ -218,6 +218,13 @@ private fun <T : androidx.lifecycle.ViewModel> rememberScreenViewModel(key: Any?
 }
 
 /** Shown when the app has no profile (no server yet). */
+/** The title and first-run line for the shared onboarding (the resources are internal to this module). */
+@Composable
+fun notesFirstRunTitle(): String = stringResource(Res.string.no_profile_title)
+
+@Composable
+fun notesFirstRunSubtitle(): String = stringResource(Res.string.no_profile_body)
+
 @Composable
 fun NoProfileScreen() {
     val c = BrainTheme.colors

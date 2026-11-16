@@ -18,7 +18,7 @@ APPS = [
   { name: 'ERIChat', display: 'ERI Chat', bundle: 'io.github.enricof64.eri.chat.ios', module: 'app-ios-chat',
     framework: 'ERIChatShared', mic: 'ERI listens when you talk to it.', camera: 'ERI Chat scans the QR code of an invitation to pair with your server.', ldflags: '', extra: [] },
   { name: 'ERINote', display: 'ERI Note', bundle: 'io.github.enricof64.eri.notes.ios', module: 'app-ios-note',
-    framework: 'ERINoteShared', mic: 'ERI Note listens when you dictate a note.', camera: nil, ldflags: ' -lsqlite3', extra: [] },
+    framework: 'ERINoteShared', mic: 'ERI Note listens when you dictate a note.', camera: 'ERI Note scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [] },
   { name: 'ERITask', display: 'ERI Task', bundle: 'io.github.enricof64.eri.tasks.ios', module: 'app-ios-task',
     framework: 'ERITaskShared', mic: nil, camera: 'ERI Task scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [] },
   { name: 'ERIBrain', display: 'ERI Brain', bundle: 'io.github.enricof64.eri.brain.ios', module: 'app-ios-brain',
@@ -49,6 +49,23 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     target.resources_build_phase.add_file_reference(ref)
   end
 
+  # App icon: the active design option (design/icons/README.md: B-orb, dark), flattened (no alpha) into an asset catalog
+  kind = app[:name].sub('ERI', '').downcase
+  art = File.expand_path("../../design/icons/options/png/B-orb-#{kind}-dark.png", root)
+  if File.exist?(art)
+    set = File.join(root, app[:name], 'Assets.xcassets', 'AppIcon.appiconset')
+    FileUtils.rm_rf(File.join(root, app[:name], 'Assets.xcassets'))
+    FileUtils.mkdir_p(set)
+    jpg = File.join(set, 'tmp.jpg')
+    system('sips', '-s', 'format', 'jpeg', art, '--out', jpg, out: File::NULL, err: File::NULL) &&
+      system('sips', '-s', 'format', 'png', jpg, '--out', File.join(set, 'icon-1024.png'), out: File::NULL, err: File::NULL)
+    FileUtils.rm_f(jpg)
+    File.write(File.join(set, 'Contents.json'), '{"images":[{"filename":"icon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}')
+    File.write(File.join(root, app[:name], 'Assets.xcassets', 'Contents.json'), '{"info":{"author":"xcode","version":1}}')
+    target.resources_build_phase.add_file_reference(group.new_file('Assets.xcassets'))
+    app_icon = 'AppIcon'
+  end
+
   # the Kotlin framework is built first, by Gradle
   phase = target.new_shell_script_build_phase('Compile Kotlin')
   phase.shell_script = "\"$SRCROOT/scripts/build-kotlin.sh\" :#{app[:module]}\n"
@@ -66,6 +83,8 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['INFOPLIST_KEY_UILaunchScreen_Generation'] = 'YES'
     s['INFOPLIST_KEY_UIApplicationSceneManifest_Generation'] = 'YES'
     s['INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone'] = 'UIInterfaceOrientationPortrait'
+    # iOS 14+ blocks connections to the LAN (Wi-Fi at home, the server) until the person allows "Local Network"; without this text the prompt never appears and requests just time out
+    s['INFOPLIST_KEY_NSLocalNetworkUsageDescription'] = "#{app[:display]} connects to your ERI server on your home network."
     s['INFOPLIST_KEY_NSMicrophoneUsageDescription'] = app[:mic] if app[:mic]
     s['INFOPLIST_KEY_NSCameraUsageDescription'] = app[:camera] if app[:camera]
     s['MARKETING_VERSION'] = '0.1.0'
@@ -76,6 +95,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['FRAMEWORK_SEARCH_PATHS'] = "$(inherited) \"$(SRCROOT)/../brain-android/#{app[:module]}/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)\""
     s['OTHER_LDFLAGS'] = "$(inherited) -framework #{app[:framework]}#{app[:ldflags]}"
     s['CODE_SIGN_STYLE'] = 'Automatic'
+    s['ASSETCATALOG_COMPILER_APPICON_NAME'] = app_icon if app_icon
     # the Kotlin framework has an arm64 simulator slice only (Apple Silicon Macs)
     s['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'
     s['ONLY_ACTIVE_ARCH'] = 'YES'

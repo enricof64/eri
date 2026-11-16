@@ -20,6 +20,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":core:notes"))
+            implementation(project(":core:onboarding"))
             implementation(project(":core:designsystem"))
             implementation(project(":core:network"))
             implementation(project(":core:store"))
