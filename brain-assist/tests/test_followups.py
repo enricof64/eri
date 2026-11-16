@@ -317,8 +317,15 @@ def test_limits(monkeypatch):
 
 
 def test_at_time_and_list(monkeypatch):
-    out = _create({"at": "23:59"})
-    assert "scheduled" in out or "NOT created" in out          # within 7 days either way
+    # a wall-clock time a few hours ahead in the instance timezone: a fixed "23:59" is under the
+    # 60 s minimum delay in the last minute of the day, and the test then found no row to cancel
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    from assist.config import settings
+    soon = (datetime.now(ZoneInfo(settings().timezone)) + timedelta(hours=3)).strftime("%H:%M")
+    out = _create({"at": soon})
+    assert "scheduled" in out, out
     assert _create({"at": "25:00"}).startswith("NOT created")
     listing = asyncio.run(followups.handle(_ctx(), {"action": "list"}))
     assert listing.startswith("Active follow-ups") or listing.startswith("No active")

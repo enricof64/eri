@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 import pytest
 
@@ -238,6 +239,10 @@ def test_ask_flags_a_memory_that_contradicts_a_retrieved_document(client, rag):
     p = mem["provenance"]
     assert p["status"] == "conflict" and p["conflicts"][0]["doc_id"] == "paperless:7"
     assert p["conflicts"][0]["page"] == 4 and "conflicts" in r.json()["timings"]
+    # persistence is fire-and-forget on the executor (on_access): wait for it, don't race it
+    deadline = time.monotonic() + 10
+    while not [u for u in _updates() if "conflicts" in u[1][0]] and time.monotonic() < deadline:
+        time.sleep(0.01)
     stored = [json.loads(u[1][0]) for u in _updates() if "conflicts" in u[1][0]]
     assert stored and stored[-1]["conflicts"][0]["document_value"] == "euro 1.500,00"
 

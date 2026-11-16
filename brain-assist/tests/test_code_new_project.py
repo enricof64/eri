@@ -272,8 +272,12 @@ def test_new_project_fork_approval_then_execution(client, world, fake):
     # Approve
     assert _approve(client, aid).status_code == 200
     
-    # Poll for completion (or run steps directly)
-    asyncio.run(new_project.run_steps(key))
+    # The approval itself runs the steps in the background (`execute_approved`). Running them here as
+    # well made two `run_steps` race on the same key (UNIQUE projects.owner/brain_project_id): wait.
+    deadline = time.time() + 10
+    while time.time() < deadline and (approvals.get(aid) or {}).get("status") not in ("executed", "failed"):
+        time.sleep(0.02)
+    assert approvals.get(aid)["status"] == "executed"
     
     # Check result
     r = client.get(f"/v1/code/projects/new/{key}", headers=H("alice"))

@@ -11,23 +11,23 @@ import pytest
 
 from conftest import CALLERS, patch_server, srv
 
-TODAY = date.today()
-
-
 def _iso(days: int) -> str:
-    return (TODAY + timedelta(days=days)).isoformat()
+    return (date.today() + timedelta(days=days)).isoformat()
 
 
-TASKS = [
-    {"id": "aaa111", "title": "Bollo auto", "notes": "", "done": False, "due": _iso(-2),
-     "priority": 2, "list_id": "L1", "list": "Casa", "mine": True},
-    {"id": "bbb222", "title": "Dentista", "notes": "", "done": False, "due": _iso(3),
-     "priority": 0, "list_id": "L1", "list": "Casa", "mine": True},
-    {"id": "ccc333", "title": "Comprare latte", "notes": "", "done": False, "due": None,
-     "priority": 3, "list_id": "L2", "list": "Spesa", "mine": True},
-    {"id": "ddd444", "title": "Compito di un altro", "notes": "", "done": False, "due": _iso(-1),
-     "priority": 0, "list_id": "L2", "list": "Spesa", "mine": False},
-]
+def _tasks() -> list:
+    """Built per call: dates are relative to the day the test RUNS, not the day the module was imported
+    (a suite crossing midnight used to see yesterday's TODAY)."""
+    return [
+        {"id": "aaa111", "title": "Bollo auto", "notes": "", "done": False, "due": _iso(-2),
+         "priority": 2, "list_id": "L1", "list": "Casa", "mine": True},
+        {"id": "bbb222", "title": "Dentista", "notes": "", "done": False, "due": _iso(3),
+         "priority": 0, "list_id": "L1", "list": "Casa", "mine": True},
+        {"id": "ccc333", "title": "Comprare latte", "notes": "", "done": False, "due": None,
+         "priority": 3, "list_id": "L2", "list": "Spesa", "mine": True},
+        {"id": "ddd444", "title": "Compito di un altro", "notes": "", "done": False, "due": _iso(-1),
+         "priority": 0, "list_id": "L2", "list": "Spesa", "mine": False},
+    ]
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def assist(monkeypatch):
         if request.method == "GET" and request.url.path.endswith("/lists"):
             return httpx.Response(200, json={"configured": True, "lists": [], "default_list_id": None})
         if request.method == "GET":
-            return httpx.Response(200, json={"configured": True, "backend": "caldav", "tasks": TASKS})
+            return httpx.Response(200, json={"configured": True, "backend": "caldav", "tasks": _tasks()})
         if request.method == "DELETE":
             return httpx.Response(204)
         return httpx.Response(200, json={"id": "aaa111", "title": "x"})
