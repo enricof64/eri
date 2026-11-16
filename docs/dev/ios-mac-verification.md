@@ -220,3 +220,27 @@ Seen on the simulator (iPhone 17 Pro, en and it, light and dark; JVM and `iosSim
 New debug-only launch arguments (with `-eriDevFixture YES`): `-eriDevDrawer YES` (folders drawer open), `-eriDevPreview YES` with `-eriDevOpen "Weekend trip"` (rendered Preview), `-eriDevScreen trash|settings`, `-eriDevOpen "Meeting notes (conflict)"` (conflict banner). The fixture now has six server notes, a local conflict copy and a fake trash.
 Checked on the iPhone 17 Pro simulator (iOS 26.5), en and it: list with period groups and card chips, drawer, editor chrome, conflict banner, Preview, trash, settings; the grey `##` in the editor is the same as on Android (shared `MarkdownLite`).
 On the phone look at: tap-only things the simulator could not exercise from ssh (the ⋮ menu, share sheet, folder dialog, Empty trash, text size and theme switches), the keyboard over the format pill, and dates in your language («2 ore fa», «ott»).
+
+## 13. ERI Task: parity with Android, steps 1-3 (2026-11-16)
+
+What changed: natural-language quick add in common code (`NaturalQuickAdd`, Italian and English) with live chips, search, header with
+progress, empty states, the editor (date picker, time, repeat, reminder, labels), the shared first-run onboarding. Plan and gap table:
+`docs/design/2026-11-16-ios-parity-task.md`.
+
+New debug-only launch arguments for Task: `-eriDevFixture YES` (invented tasks, throwaway database, no server, no sync; `KEEP` instead of `YES` keeps an existing database, to test persistence across a kill),
+`-eriDevView inbox|upcoming|list:home|completed`, `-eriDevSearch <text>`, `-eriDevDraft "<quick add text>"`, `-eriDevOpen "<task title>"`
+(fixture titles: `Water the plants` has a custom repeat, `Call the dentist` has a time, a label and a reminder).
+
+Seen: the parser works on Kotlin/Native (`NaturalQuickAddTest` 10/10 on the simulator; «venerdì alle 18 #home !alta ogni mese» gives the five chips),
+the editor, search, Italian. Gotcha: on a cold simulator the first render of the onboarding screen stays blank for 20-40 s (Metal shader
+compile, thousands of `Metal Compiling Shader` log lines): wait before concluding the app is broken.
+
+On the phone: type «call Anna tomorrow at 6pm !high #home» and check the chips, send, open the task and see date, time, priority,
+list; tick a recurring task; search; airplane mode; QR pairing (camera text added to the Task target). Not verified: the date picker dialog,
+taps of any kind, sync against a real server, the keyboard over the quick-add card.
+
+Two more gotchas for Task: a `-eriDevFixture` run leaves a persisted «Dev» profile in UserDefaults, so a later launch without arguments shows the
+fixture tasks with «Sync error: no_token» instead of the onboarding (uninstall the app before testing first run); and verify a UI change with a fresh
+`simctl terminate` + `launch` after every build (a screenshot of a still-running old process looked like the old UI once). One launch (a fixture run
+after the onboarding build) found the process gone with no crash report under `DiagnosticReports` («ERI Task»): unexplained, a relaunch was fine.
+

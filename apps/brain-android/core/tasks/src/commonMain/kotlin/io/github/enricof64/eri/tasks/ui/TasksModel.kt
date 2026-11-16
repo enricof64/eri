@@ -82,7 +82,8 @@ class TasksModel(
         val children = tasks.filter { !it.deleted && it.fields.parentUid != null }.groupBy { it.fields.parentUid!! }
         val addTo = (v as? BoardView.InList)?.listId?.takeIf { id -> lists.any { it.id == id && !it.readonly } } ?: def
         val today = TaskBoard.today(now, tz)
-        val dueToday = tasks.filter { !it.deleted && it.fields.parentUid == null && TaskBoard.due(it, tz)?.date == today }
+        // as on Android: every task due today (subtasks included), mine, and how many are done
+        val dueToday = tasks.filter { !it.deleted && !TaskBoard.othersJob(it, me) && TaskBoard.due(it, tz)?.date == today }
         val progress = dueToday.count { it.fields.done } to dueToday.size
         val open = rows.count { it is BoardRow.Item && !it.task.fields.done }
         return TasksState(true, v, rows, lists, TaskBoard.counts(tasks, def, now, tz, me), def, addTo, late, children, q, open, progress)

@@ -43,7 +43,7 @@ fun MainViewController(): UIViewController {
     val repository = BrainRepository(profiles, http)
     val env = TaskAppEnv(
         repository = repository,
-        openSession = { profileId -> openSession(repository, http, profileId, dev?.fixture == true) },
+        openSession = { profileId -> openSession(repository, http, profileId, dev?.fixture == true, dev?.keep == true) },
         devPrepare = { dev?.seed(profiles) },
     )
     return ComposeUIViewController { TaskApp(env) }
@@ -53,10 +53,10 @@ private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 /** The tasks of [profileId]: their SQLite file (one per profile) and their sync. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpClient, profileId: String, fixture: Boolean = false): TasksSession {
+private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpClient, profileId: String, fixture: Boolean = false, keep: Boolean = false): TasksSession {
     val file = "${tasksDirectory()}/tasks-${profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.db"
     // DEBUG SEAM (-eriDevFixture): a throwaway file with invented tasks and no sync; never in release builds.
-    if (fixture) NSFileManager.defaultManager.removeItemAtPath(file, null)
+    if (fixture && !keep) NSFileManager.defaultManager.removeItemAtPath(file, null)
     val store = SqliteTaskStore(openIosSqlDb(file, TasksSchema))
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val newId = { NSUUID().UUIDString }
@@ -65,7 +65,7 @@ private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpCl
         return TasksSession(
             env = TasksEnv(store, ops, null, scope, ::nowMillis, dev = DevLaunchConfig.readState()),
             close = { scope.cancel(); store.close() },
-            prepare = { TaskFixture.seed(store, ::nowMillis) },
+            prepare = { if (!keep || store.all().isEmpty()) TaskFixture.seed(store, ::nowMillis) },
         )
     }
     val engine = SyncEngine(store, ApiTasksRemote.of(repository, http, profileId), ::nowMillis, newId)

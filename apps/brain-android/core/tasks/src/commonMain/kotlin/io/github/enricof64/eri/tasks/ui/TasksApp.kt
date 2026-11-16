@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -220,8 +222,10 @@ private fun TasksListScreen(env: TasksEnv, model: TasksModel, onOpen: (String) -
             }
         }
         val tabs = remember(st.lists) { st.lists.filter { !it.readonly } }
-        if (!searching) LazyRow(
-            Modifier.padding(top = 12.dp), contentPadding = PaddingValues(horizontal = 20.dp),
+        val chipState = rememberLazyListState()
+        if (!searching) Box {
+        LazyRow(
+            Modifier.padding(top = 12.dp), state = chipState, contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item { Chip(stringResource(Res.string.view_today), st.counts["today"], st.view == BoardView.Today) { model.select(BoardView.Today) } }
@@ -231,6 +235,12 @@ private fun TasksListScreen(env: TasksEnv, model: TasksModel, onOpen: (String) -
                 Chip(l.name, st.counts["list:${l.id}"], st.view == BoardView.InList(l.id)) { model.select(BoardView.InList(l.id)) }
             }
             item { Chip(stringResource(Res.string.view_completed), null, st.view == BoardView.Completed) { model.select(BoardView.Completed) } }
+        }
+        // a fade at the right edge while more chips are out of sight (Done sits at the end)
+        if (chipState.canScrollForward) Box(
+            Modifier.align(Alignment.CenterEnd).padding(top = 12.dp).width(36.dp).height(32.dp)
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, c.bg))),
+        )
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (st.loaded && st.rows.isEmpty()) {
@@ -709,3 +719,10 @@ private fun DuePickerDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     ) { DatePicker(state) }
 }
+
+/** The app's name and the first-run line for the shared onboarding (the resources are internal to this module). */
+@Composable
+fun tasksAppTitle(): String = stringResource(Res.string.app_title)
+
+@Composable
+fun tasksFirstRunSubtitle(): String = stringResource(Res.string.no_profile_body)

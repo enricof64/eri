@@ -3,7 +3,7 @@
 Goal: ERI Task on iOS should look and behave as close as possible to the Android app before the first real-iPhone test.
 Android is the reference (`apps/brain-android/app-tasks`, ~5,000 lines of UI), iOS is `:core:tasks` (shared engine + one
 481-line `TasksApp.kt`) hosted by `:app-ios-task` and `apps/brain-ios/ERITask/`. Verified with the simulator fixture
-(`-eriDevFixture YES`, invented data, added in this work); screenshots are in the PR text, never committed with data.
+(`-eriDevFixture YES`, invented data, added in this work); what was seen is described in the PRs (no screenshots are committed).
 
 ## Riepilogo (italiano)
 
@@ -22,7 +22,7 @@ Effort S/M/L. «Common» = doable in Compose Multiplatform in `:core:tasks`; «S
 
 | # | Feature | Android (file) | iOS now | Effort | How |
 |---|---------|----------------|---------|--------|-----|
-| 1 | **Natural-language quick add** («pagare bolletta venerdì alle 18 #casa !alta ogni mese»), it+en, offline | `domain/QuickAddParser.kt` (265 lines, `java.time`, `Normalizer`), tests `QuickAddParserTest` | none: the bar adds the raw text | M | Common: port to `kotlinx-datetime` in `:core:tasks` (Android keeps its copy: it uses its own `Due` type; a later PR can switch it to the common one) |
+| 1 | **Natural-language quick add** («pagare bolletta venerdì alle 18 #casa !alta ogni mese»), it+en, offline | `domain/QuickAddParser.kt` (265 lines, `java.time`, `Normalizer`), tests `QuickAddParserTest` | none: the bar adds the raw text | M | DONE (PR 1): `NaturalQuickAdd` in `:core:tasks`; the Android `QuickAddParser` is now an adapter over it, same tests, plus the cases run on the iOS simulator |
 | 2 | Quick-add bar: live parse chips (date, time, list, priority, labels, repeat, reminder), round send button, shadow card over a fade | `ui/QuickAdd.kt` | flat bar with an «Add» button | M | Common |
 | 3 | Quick add applies priority, repeat, labels, reminder, due time, target `#list` | `TasksViewModel.submitQuick` | only the due of Today | S | Common (`TaskOps.addParsed`) |
 | 4 | Search across all views | `TaskScreens` search bar, `TaskView.Search` | none | S | Common |
@@ -41,9 +41,9 @@ Effort S/M/L. «Common» = doable in Compose Multiplatform in `:core:tasks`; «S
 | 17 | «Plan of the day» card and «Break into steps» (ERI) | `PlanCard.kt`, `AskEri.kt` | none | M | Common |
 | 18 | Empty states with illustration/copy per view | `TaskScreens` | one grey line | S | Common |
 | 19 | Voice dictation into the bar (ERI orb) | `QuickAdd` + `RecognizerIntent` | none | M | Swift (SFSpeechRecognizer) or the shared voice module; later |
-| 20 | Onboarding / first run | shared `:core:onboarding` | «No server yet» text | S | Common, once the Chat agent lands the `:core:onboarding` changes: rebase |
+| 20 | Onboarding / first run | shared `:core:onboarding` | DONE (PR 3): the shared screen (token, QR, sign-in); first render takes ~30 s on a cold simulator (Metal shader compile); expected faster on a device, unverified | S | Common; rebase on the Chat agent's `:core:onboarding` PR when it lands (the screen is Italian-only until then) |
 | 21 | ERI Orb v2 on the voice button | `:core:designsystem` (Brain agent) | n/a | S | Rebase on their PR |
-| 22 | Reminders as notifications | `reminders/Reminders.kt` (AlarmManager, exact alarms) | none | M | Swift: local `UNUserNotificationCenter` notifications scheduled from the synced due times (pull-first design, push design doc): up to 64 pending, rescheduled on every sync/foreground |
+| 22 | Reminders as notifications | `reminders/Reminders.kt` (AlarmManager, exact alarms) | none | M | iosMain Kotlin (`platform.UserNotifications`, no Swift needed): local notifications scheduled from the synced due times (pull-first design, push design doc): up to 64 pending, rescheduled on every sync/foreground; the permission prompt needs a tap |
 | 23 | Widget «Today» | `widget/TodayTasksWidget.kt` (Glance) | none | L | Swift: WidgetKit later (needs an App Group to share the store: needs a signed team; not on the free account) |
 | 24 | Push (shared-list changes) | `push/*` UnifiedPush | none | N/A now | free Apple account has no APNs; foreground refresh only |
 | 25 | Tablet split view (≥720 dp) | `TasksHome` wide mode | single column | S | Common, later |
@@ -57,3 +57,9 @@ three-way merge sync, en/it strings for the basics, Geist font and theme, dark m
 2. Drawer (6), rows polish (7), undo (8), detail sheet (9).
 3. Editor (10-11), settings and lists (12-13), work (16).
 4. Onboarding (20) and orb (21) after their PRs; reminders (22) as a Swift follow-up.
+
+## Still different after steps 1-3 (seen on the simulator)
+
+No drawer (lists are chips), no list colour dots, no ERI orb on the quick-add bar (voice not wired; orb v2 pending), subtasks are
+shown flat in Today (the board nests them only in list views), the Today subtitle uses the short date («Mon 16 Nov») where
+Android writes the full one, no swipe/drag, no undo snackbar, no detail sheet, no settings, shared lists, shopping, work, plan card.

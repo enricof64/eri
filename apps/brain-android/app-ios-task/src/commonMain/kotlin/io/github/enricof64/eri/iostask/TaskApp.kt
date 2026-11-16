@@ -1,6 +1,18 @@
 package io.github.enricof64.eri.iostask
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import io.github.enricof64.eri.shared.profile.InviteParse
+import io.github.enricof64.eri.ui.OnboardingViewModel
+import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
+import io.github.enricof64.eri.ui.onboarding.QrScanResult
+import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
+import io.github.enricof64.eri.ui.platform.rememberToaster
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -9,8 +21,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.enricof64.eri.shared.BrainRepository
-import io.github.enricof64.eri.tasks.ui.NoProfileScreen
 import io.github.enricof64.eri.tasks.ui.TasksApp
+import io.github.enricof64.eri.tasks.ui.tasksAppTitle
+import io.github.enricof64.eri.tasks.ui.tasksFirstRunSubtitle
 import io.github.enricof64.eri.tasks.ui.TasksEnv
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -37,7 +50,7 @@ fun TaskApp(env: TaskAppEnv) {
         val profiles by env.repository.profiles.state.collectAsState()
         val active = profiles.active
         if (active == null) {
-            NoProfileScreen()
+            Pairing(env)
             return@BrainTheme
         }
         var session by remember(active.id) { mutableStateOf<TasksSession?>(null) }
@@ -45,5 +58,30 @@ fun TaskApp(env: TaskAppEnv) {
         DisposableEffect(active.id) { onDispose { session?.close?.invoke() } }
         val s = session ?: return@BrainTheme
         TasksApp(s.env)
+    }
+}
+
+/** First run: the shared onboarding of the other apps (server address and token, QR, sign-in), then the tasks. */
+@Composable
+private fun Pairing(env: TaskAppEnv) {
+    val vm = remember(env) { OnboardingViewModel(env.repository) }
+    var invite by remember { mutableStateOf<io.github.enricof64.eri.shared.profile.ProfileInvite?>(null) }
+    val toast = rememberToaster()
+    val scan = rememberQrScanner { r ->
+        when (r) {
+            is QrScanResult.Read -> when (val p = r.parse) {
+                is InviteParse.Ok -> invite = p.invite
+                is InviteParse.Invalid -> toast(p.reason)
+            }
+            QrScanResult.CameraDenied -> toast("Camera")
+            QrScanResult.Cancelled -> Unit
+        }
+    }
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        OnboardingScreen(
+            vm = vm, isFirstProfile = true, onDone = {}, onBack = null, onScanQr = scan, invite = invite,
+            firstProfileTitle = tasksAppTitle(), firstProfileSubtitle = tasksFirstRunSubtitle(),
+            defaultServerUrl = "", oidcApp = "tasks",
+        )
     }
 }

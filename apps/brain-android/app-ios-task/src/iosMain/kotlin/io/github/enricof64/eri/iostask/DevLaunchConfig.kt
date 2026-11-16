@@ -14,8 +14,9 @@ import kotlin.native.Platform
  *
  *   xcrun simctl launch <udid> <bundle id> -eriDevServer https://host -eriDevToken <token>
  *   xcrun simctl launch <udid> <bundle id> -eriDevFixture YES     (invented tasks in a throwaway database, no server)
+ *   ... -eriDevFixture KEEP    (same, but an existing database is kept: to test persistence across a kill)
  */
-internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean = false) {
+internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean = false, val keep: Boolean = false) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
         val url = server ?: (if (fixture) "http://127.0.0.1:9" else return)
@@ -52,6 +53,7 @@ internal class DevLaunchConfig(val server: String?, val token: String?, val fixt
                 server = d.stringForKey("eriDevServer")?.takeIf { it.isNotBlank() },
                 token = d.stringForKey("eriDevToken")?.takeIf { it.isNotBlank() },
                 fixture = d.stringForKey("eriDevFixture")?.isNotBlank() == true,
+                keep = d.stringForKey("eriDevFixture") == "KEEP",
             )
             return cfg.takeIf { it.server != null || it.fixture }
         }

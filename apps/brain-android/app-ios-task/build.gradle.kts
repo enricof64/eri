@@ -20,6 +20,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(project(":core:tasks"))
+            implementation(project(":core:onboarding"))
             implementation(project(":core:designsystem"))
             implementation(project(":core:network"))
             implementation(project(":core:store"))
@@ -30,6 +31,7 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(compose.components.resources)
         }
     }
 }
