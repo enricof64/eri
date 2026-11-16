@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .config import CALDAV_FAMILY_CALENDARS, CALDAV_OWNER, NC_PASS, NC_URL, NC_USER, SHARED_SCOPE
 from .identity import merge_scopes, norm_user, service_config
 from .models import CalendarEventCreate, CalendarEventUpdate
+from .swr import invalidate as swr_invalidate
 
 router = APIRouter()
 
@@ -292,6 +293,7 @@ def calendar_create_event(req: CalendarEventCreate):
     if req.location: kwargs["location"] = req.location
     if req.description: kwargs["description"] = req.description
     ev = cal.save_event(**kwargs)
+    swr_invalidate(f"today:{norm_user(req.user_id)}:events")
     comp = ev.icalendar_component
     if req.alarm_minutes is not None:
         _cal_add_alarm(ev, comp, req.summary, req.alarm_minutes)
@@ -337,10 +339,12 @@ def calendar_update_event(uid: str, req: CalendarEventUpdate):
             comp.pop("DTEND", None)
             comp.add("DTEND", _cal_parse_when(end_src, all_day))
     ev.save()
+    swr_invalidate(f"today:{norm_user(req.user_id)}:events")
     return _cal_norm_vevent(comp, cal.name)
 
 @router.delete("/v1/calendar/events/{uid}")
 def calendar_delete_event(uid: str, user_id: str = ""):
     ev, cal = _cal_find_event(uid, norm_user(user_id))
     ev.delete()
+    swr_invalidate(f"today:{norm_user(user_id)}:events")
     return {"deleted": uid, "calendar": cal.name}

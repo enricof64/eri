@@ -52,6 +52,14 @@ ROUTERS = (
 for _module in ROUTERS:
     app.include_router(_module.router)
 
+# Warm the home page's slow aggregates (stats, CRM birthday index) after a
+# restart and keep them warm: no request should pay for a cold cache.
+@app.on_event("startup")
+async def _warm_home_caches():
+    if os.getenv("BRAIN_WARMUP", "1") != "0":
+        from mem0api import warm
+        warm.start()
+
 # REST bearer auth (same sbmcp_* tokens as the MCP layer). Mode via
 # REST_AUTH_MODE: off | log | enforce. /v1/mcp-tokens/verify stays public —
 # the MCP verifiers call it with only a hash, before any auth exists.

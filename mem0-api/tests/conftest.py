@@ -58,6 +58,7 @@ os.environ.update({
     "BRAIN_TRUST_IDENTITY_HEADER": "1",
     "BRAIN_DEFAULT_USER": "alice",
     "INSIGHTS_ENABLED": "0",
+    "BRAIN_WARMUP": "0",
 })
 
 ALICE_MAIL = "alice@example.test"
@@ -296,6 +297,8 @@ def _verify(token: str):
 
 @pytest.fixture(autouse=True)
 def _world(monkeypatch, tmp_path):
+    from mem0api import swr as _swr
+    _swr.clear()        # the home aggregates are cached per process: one test must not feed the next
     srv._REG_CACHE.clear()
     srv._REG_CACHE.update({k: (v.copy() if isinstance(v, (dict, list)) else v)
                            for k, v in REGISTRY.items()})
@@ -317,6 +320,7 @@ def _world(monkeypatch, tmp_path):
     srv.memory.store.clear()
     srv.memory.calls.clear()
     yield
+    _swr.clear()
 
 
 @pytest.fixture

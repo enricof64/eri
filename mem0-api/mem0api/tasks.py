@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from .identity import _actor, require_writable_user
 from .models import TaskCreateRequest, TaskUpdateRequest
 from .calendar import _cal_local_tz
+from .swr import invalidate as _swr_invalidate
 
 router = APIRouter()
 
@@ -53,6 +54,9 @@ async def _assist_tasks(method: str, path: str, user: str, *, params: Optional[d
     except httpx.HTTPError as e:
         raise HTTPException(502, f"tasks: brain-assist unreachable ({type(e).__name__})",
                             headers={"X-Error-Code": "tasks.unavailable"})
+    if method != "GET":
+        # a write through us: the home's task list must not show the old one
+        _swr_invalidate(f"today:{user}:tasks")
     if r.status_code == 204:
         return None
     if r.status_code >= 400:

@@ -14,6 +14,8 @@ from .config import MONICA_URL, RAG_API, SIYUAN_URL, conn_catalog
 from .store import get_pg_conn
 from .identity import merge_scopes, require_known_user, require_owner
 from .tasks import ASSIST_URL, _own_tasks, _task_overdue
+from . import swr as _swr_mod
+from .swr import swr
 
 router = APIRouter()
 
@@ -163,15 +165,18 @@ def ingest_overview():
 # per amministratori: queste tre sono per-utente e devono restare veloci, perché
 # `/v1/stats` viene chiamata a ogni apertura di Oggi.
 
-# Cache a tempo, e solo dove serve davvero. Misurato: `/v1/stats` 21 ms a freddo
-# e 8 ms con la cache, `/v1/ingest/recent` 9 ms, `/v1/health/services` 47 ms con
+# Cache a tempo, e solo dove serve davvero. Misurato nel 2026-11 (jarvis_rag a
+# 489k righe): `/v1/stats` costava 4-14 s a freddo (il vecchio «21 ms» era di
+# quando le righe erano mille) e ~5 ms dalla cache: ora è servita con
+# stale-while-revalidate (`swr.py`), quindi nessuna richiesta paga più il conto.
+# Per le altre: `/v1/stats` 8 ms con la cache, `/v1/ingest/recent` 9 ms, `/v1/health/services` 47 ms con
 # otto sonde in parallelo — quest'ultima quindi NON è cachata, perché a 47 ms una
 # cache aggiungerebbe solo il rischio di mostrare un servizio spento come sano.
 # Le altre due sono sotto la soglia dei 300 ms del piano anche a freddo: il TTL è
 # lì per il giorno in cui il corpus cresce, non per oggi. Corto di proposito —
 # questi numeri dicono «com'è adesso», e una cache lunga li trasformerebbe in
 # «com'era», che è peggio di non averli.
-_SUPPORT_CACHE: Dict[str, tuple] = {}
+_SUPPORT_CACHE = _swr_mod.CACHE      # one dict for both caches: `_cached` and `swr.swr`
 
 def _cached(key: str, ttl: float, produce):
     hit = _SUPPORT_CACHE.get(key)
@@ -209,6 +214,31 @@ async def support_stats(user_id: str = "", act = Depends(require_scope_dep())):
     # KPI: sembra un dato.
     user = require_known_user(user_id)
     scopes = merge_scopes(user)
+    # La chiave porta anche `user`: `tasks` è per persona, gli scope no.
+    return await swr(_stats_key(user, scopes), 60.0, lambda: _stats_compute(user, scopes))
+
+async def _chunk_count(scopes) -> Optional[int]:
+    """Exact chunk count of these scopes. It is a ~1-2 s heap scan (a bitmap
+    read of a 1.6 GB table), so it lives on its own, much slower, clock: a
+    chunk total that is half an hour old is still the right order of magnitude,
+    and the cheap numbers around it stay fresh."""
+    def _q():
+        conn = get_pg_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""SELECT count(*) FROM jarvis_rag
+                                WHERE payload->>'user_id' = ANY(%s)""", (list(scopes),))
+                return cur.fetchone()[0]
+        finally:
+            conn.close()
+    return await swr(f"chunks:{','.join(scopes)}", 1800.0,
+                     lambda: asyncio.to_thread(_q), max_stale=86400.0)
+
+def _stats_key(user: str, scopes) -> str:
+    return f"stats:{user}:{','.join(scopes)}"
+
+async def _stats_compute(user: str, scopes) -> Dict[str, Any]:
+    """The numbers behind `/v1/stats` (also what the background warm-up runs)."""
 
     async def _tasks() -> Optional[Dict[str, int]]:
         """`{open, overdue}` of the person's own task store, or None when it
@@ -266,15 +296,22 @@ async def support_stats(user_id: str = "", act = Depends(require_scope_dep())):
                 # ricorda» non è una domanda sulle sole memorie.
                 mem_since = min(sinces) if sinces else None
 
+                # Documenti: si contano le TESTE (chunk_index = '0'), non tutti i
+                # chunk. `count(DISTINCT doc_id)` sui ~340k chunk di uno scope
+                # ordinava su disco (4 s a freddo); sulle teste usa l'indice
+                # parziale `jarvis_rag_doc_head_idx` (0.17 s). DISTINCT resta,
+                # perché lo stesso doc_id può esistere in due scope o sorgenti.
+                # Verificato su ogni utente: stesso numero del DISTINCT completo.
                 cur.execute("""SELECT count(DISTINCT payload->>'doc_id'),
-                                      count(*),
                                       count(DISTINCT payload->>'doc_id')
                                         FILTER (WHERE created_at >= %s),
                                       min(created_at)
                                  FROM jarvis_rag
-                                WHERE payload->>'user_id' = ANY(%s)""",
+                                WHERE payload->>'user_id' = ANY(%s)
+                                  AND payload->>'chunk_index' = '0'""",
                     (datetime.now(timezone.utc).date(), scopes))
-                doc_total, chunks, doc_today, doc_since = cur.fetchone()
+                doc_total, doc_today, doc_since = cur.fetchone()
+                chunks = None      # a parte: vedi `_chunk_count`
         finally:
             conn.close()
 
@@ -302,11 +339,13 @@ async def support_stats(user_id: str = "", act = Depends(require_scope_dep())):
         # Database e task in parallelo: il primo è CPU su Postgres, il secondo
         # è rete. Farli in fila sommerebbe due attese che non hanno niente a che
         # vedere l'una con l'altra.
-        db, tasks = await asyncio.gather(asyncio.to_thread(_db), _tasks())
+        db, tasks, chunks = await asyncio.gather(
+            asyncio.to_thread(_db), _tasks(), _chunk_count(scopes))
+        db["documents"]["chunks"] = chunks or 0
         return {"user_id": user, "scopes": scopes, **db, "tasks": tasks,
                 "generated_at": datetime.now(timezone.utc).isoformat()}
 
-    return await _cached_async(f"stats:{','.join(scopes)}", 60.0, _produce)
+    return await _produce()
 
 @router.get("/v1/ingest/recent")
 def support_ingest_recent(user_id: str = "", limit: int = 5,

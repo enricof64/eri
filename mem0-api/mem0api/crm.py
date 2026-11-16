@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
 from .config import DEFAULT_USER, MONICA_OWNER, MONICA_TOKEN, MONICA_URL
 from .identity import _guard_scope, service_config
+from .swr import invalidate as _swr_invalidate, swr as _swr
 
 router = APIRouter()
 
@@ -255,6 +256,60 @@ class CrmBirthdayNotify(BaseModel):
     enabled: bool
     user_id: str = ""
 
+
+# ── Cache of the CRM crawls behind the home page ─────────────────────────────
+# Birthdays and reminders have no server-side filter in Monica's API, so each
+# call crawled every contact page (7 pages x 0.3 s sequentially, 4.5 s under
+# load). The crawl now (a) fetches pages 2..N in parallel after page 1 and
+# (b) is kept per person: the RAW index is cached and the day filter is applied
+# at read time, so midnight needs no refresh. Writes made through this API drop
+# the person's entries; edits made straight in Monica (or by vdirsyncer) show
+# up when the TTL runs out (birthdays 15 min, reminders 5 min).
+_BDAY_TTL, _REM_TTL = 900.0, 300.0
+
+def _crm_key(user: str, what: str) -> str:
+    return f"crm:{(user or '').strip().lower()}:{what}"
+
+def crm_invalidate(user: str) -> None:
+    """Drop one person's cached CRM lists (called after a write through us)."""
+    _swr_invalidate(_crm_key(user, ""))
+
+async def _monica_pages(path: str, user: str, max_pages: int, timeout: float) -> List[dict]:
+    """All rows of a paginated Monica list: page 1, then the others at once."""
+    hdr = _monica_headers(user)
+    sep = "&" if "?" in path else "?"
+    async with httpx.AsyncClient(timeout=timeout) as c:
+        gate = asyncio.Semaphore(3)       # Monica is PHP: be gentle, don't open 20 at once
+
+        async def _get(p: int) -> dict:
+            async with gate:
+                r = await c.get(f"{MONICA_URL}{path}{sep}limit=100&page={p}", headers=hdr)
+                r.raise_for_status()
+                return r.json()
+        first = await _get(1)
+        rows = list(first.get("data", []))
+        last = min(int(((first.get("meta") or {}).get("last_page", 1)) or 1), max_pages)
+        if last > 1:
+            for j in await asyncio.gather(*[_get(p) for p in range(2, last + 1)]):
+                rows.extend(j.get("data", []))
+    return rows
+
+async def _birthday_index(user: str) -> List[dict]:
+    """Every contact with a known birthdate: id, names, tags, birthdate."""
+    async def _produce():
+        out = []
+        for x in await _monica_pages("/api/contacts", user, 20, 60):
+            bd = ((((x.get("information") or {}).get("dates") or {})
+                   .get("birthdate") or {}).get("date")) or ""
+            if len(bd) < 10:
+                continue
+            out.append({"id": x.get("id"), "name": x.get("complete_name"),
+                        "first_name": x.get("first_name"), "nickname": x.get("nickname"),
+                        "bd": bd[:10], "description": x.get("description"),
+                        "tags": [t.get("name") for t in (x.get("tags") or []) if t.get("name")]})
+        return out
+    return await _swr(_crm_key(user, "bday"), _BDAY_TTL, _produce, max_stale=86400.0)
+
 BIRTHDAY_NOTIFY_TAG = "notifica-compleanno"
 
 @router.post("/v1/crm/contacts/{contact_id}/birthday-notify")
@@ -283,6 +338,7 @@ async def crm_birthday_notify(contact_id: int, req: CrmBirthdayNotify, act = Dep
                                  json={"tags": ids},
                                  headers=_monica_headers(req.user_id))
                 r.raise_for_status()
+    crm_invalidate(req.user_id)
     return {"contact_id": contact_id, "tag": BIRTHDAY_NOTIFY_TAG, "enabled": req.enabled}
 
 @router.get("/v1/crm/birthdays-today")
@@ -294,42 +350,25 @@ async def crm_birthdays_today(user_id: str = "", tag: str = BIRTHDAY_NOTIFY_TAG,
     from datetime import date as _date
     today = _date.today()
     out = []
-    async with httpx.AsyncClient(timeout=60) as c:
-        page = 1
-        while page <= 20:
-            r = await c.get(f"{MONICA_URL}/api/contacts?limit=100&page={page}",
-                            headers=_monica_headers(user_id))
-            r.raise_for_status()
-            j = r.json()
-            for x in j.get("data", []):
-                tags = [t.get("name") for t in (x.get("tags") or []) if t.get("name")]
-                if tag and tag not in tags:
-                    continue
-                bd = ((((x.get("information") or {}).get("dates") or {})
-                       .get("birthdate") or {}).get("date")) or ""
-                if len(bd) < 10:
-                    continue
-                try:
-                    m, d = int(bd[5:7]), int(bd[8:10])
-                except ValueError:
-                    continue
-                if m == today.month and d == today.day:
-                    age = None
-                    try:
-                        y = int(bd[0:4])
-                        if 1900 < y <= today.year:
-                            age = today.year - y
-                    except ValueError:
-                        pass
-                    out.append({"id": x.get("id"), "name": x.get("complete_name"),
-                                "first_name": x.get("first_name"),
-                                "nickname": x.get("nickname"),
-                                "birthdate": bd[:10], "age": age,
-                                "description": x.get("description"), "tags": tags})
-            meta = j.get("meta") or {}
-            if page >= int(meta.get("last_page", 1) or 1):
-                break
-            page += 1
+    for x in await _birthday_index(user_id):
+        if tag and tag not in x["tags"]:
+            continue
+        bd = x["bd"]
+        try:
+            m, d = int(bd[5:7]), int(bd[8:10])
+        except ValueError:
+            continue
+        if m == today.month and d == today.day:
+            age = None
+            try:
+                y = int(bd[0:4])
+                if 1900 < y <= today.year:
+                    age = today.year - y
+            except ValueError:
+                pass
+            out.append({"id": x["id"], "name": x["name"], "first_name": x["first_name"],
+                        "nickname": x["nickname"], "birthdate": bd, "age": age,
+                        "description": x["description"], "tags": x["tags"]})
     return {"date": today.isoformat(), "tag": tag, "count": len(out), "birthdays": out}
 
 @router.post("/v1/crm/reminders")
@@ -344,6 +383,7 @@ async def crm_add_reminder(req: CrmReminder, act = Depends(any_actor)):
                   "frequency_number": req.frequency_number},
             headers=_monica_headers(req.user_id))
         r.raise_for_status()
+        crm_invalidate(req.user_id)
         return r.json().get("data", {})
 
 @router.get("/v1/crm/reminders")
@@ -354,27 +394,20 @@ async def crm_list_reminders(user_id: str = "", days: int = 30,
     from datetime import date as _date
     horizon = (_date.today() + timedelta(days=days)).isoformat()
     out = []
-    async with httpx.AsyncClient(timeout=30) as c:
-        page = 1
-        while page <= 10:
-            r = await c.get(f"{MONICA_URL}/api/reminders?limit=100&page={page}",
-                            headers=_monica_headers(user_id))
-            r.raise_for_status()
-            j = r.json()
-            for rm in j.get("data", []):
-                nxt = (rm.get("next_expected_date") or "")[:10]
-                if not nxt or nxt > horizon:
-                    continue
-                contact = rm.get("contact") or {}
-                out.append({"id": rm.get("id"), "title": rm.get("title"),
-                            "next_expected_date": nxt,
-                            "frequency_type": rm.get("frequency_type"),
-                            "contact_id": contact.get("id"),
-                            "contact_name": contact.get("complete_name")})
-            meta = j.get("meta") or {}
-            if page >= int(meta.get("last_page", 1) or 1):
-                break
-            page += 1
+
+    async def _produce():
+        return await _monica_pages("/api/reminders", user_id, 10, 30)
+
+    for rm in await _swr(_crm_key(user_id, "rem"), _REM_TTL, _produce, max_stale=3600.0):
+        nxt = (rm.get("next_expected_date") or "")[:10]
+        if not nxt or nxt > horizon:
+            continue
+        contact = rm.get("contact") or {}
+        out.append({"id": rm.get("id"), "title": rm.get("title"),
+                    "next_expected_date": nxt,
+                    "frequency_type": rm.get("frequency_type"),
+                    "contact_id": contact.get("id"),
+                    "contact_name": contact.get("complete_name")})
     out.sort(key=lambda x: x["next_expected_date"])
     return {"days": days, "count": len(out), "reminders": out}
 
@@ -450,6 +483,7 @@ async def crm_create_contact(req: CrmContactCreate, act = Depends(any_actor)):
                             headers=_monica_headers(req.user_id))
             except Exception as e:
                 print(f"crm_create_contact fields: {e}")
+        crm_invalidate(req.user_id)
         return contact
 
 @router.patch("/v1/crm/contacts/{contact_id}")
@@ -478,4 +512,5 @@ async def crm_update_contact(contact_id: int, req: CrmContactUpdate, act = Depen
                         headers=_monica_headers(req.user_id))
         if r.status_code >= 400:
             raise HTTPException(502, f"Monica update contact: HTTP {r.status_code} {r.text[:300]}")
+        crm_invalidate(req.user_id)
         return r.json().get("data", {})

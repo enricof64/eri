@@ -11,6 +11,7 @@ from .sessions import list_sessions
 from .calendar import _cal_local_tz, _calendar_events_scoped
 from .tasks import _assist_internal_token, _may_see_tasks, _own_tasks, _task_due_day
 from .crm import crm_birthdays_today, crm_list_reminders
+from .swr import swr
 
 router = APIRouter()
 
@@ -24,7 +25,14 @@ async def today_overview(user_id: str = ""):
     today_d = _date.today()
     user_id = norm_user(user_id)
 
-    def _sec_events():
+    # Each section is kept per person (and per day, since "today" moves) with
+    # its own freshness: a CalDAV round trip (1.3 s) every minute, tasks every
+    # 10 s (and dropped on any task write through us), the CRM lists inside
+    # crm.py. The slowest section no longer sets the page's latency, and the
+    # one that is stale is served at once while it refreshes (`swr.py`).
+    day = today_d.isoformat()
+
+    def _events_now():
         tz = _cal_local_tz()
         d0 = datetime.combine(today_d, datetime.min.time()).replace(tzinfo=tz)
         # `user_id`: la home "Oggi" leggeva l'agenda del compose per chiunque.
@@ -32,34 +40,44 @@ async def today_overview(user_id: str = ""):
                                     end=(d0 + timedelta(days=2)).isoformat())
         return r.get("events", [])
 
+    async def _sec_events():
+        return await swr(f"today:{user_id}:events:{day}", 60.0,
+                         lambda: asyncio.to_thread(_events_now), max_stale=600.0)
+
     async def _sec_tasks():
-        # The person's OWN task store (brain-assist, SPEC §36.11). Same shape
-        # as ever (overdue / due_soon / open_count / top; rows with id, title,
-        # project_id, due_date, priority): the dashboard's Oggi and the phone's
-        # Today screen read it. `id` is the task's ref, `project_id` its list.
-        empty = {"overdue": [], "due_soon": [], "open_count": 0, "top": [], "configured": False}
+        # The permission check stays OUTSIDE the cache: it depends on who asks.
         if not _may_see_tasks(user_id) or not _assist_internal_token():
-            return empty
-        items = await _own_tasks(user_id, "false")
-        if items is None:
-            return empty
-        slim = []
-        for t in items:
-            if not t.get("mine", True):      # somebody else's job on a shared list
-                continue
-            slim.append({"id": t.get("id"), "title": t.get("title"),
-                         "project_id": t.get("list_id"), "list": t.get("list") or "",
-                         "due_date": _task_due_day(t), "priority": t.get("priority") or 0})
-        today_s = today_d.isoformat()
-        week_s = (today_d + timedelta(days=7)).isoformat()
-        return {"overdue": sorted([t for t in slim if t["due_date"] and t["due_date"] < today_s],
-                                  key=lambda t: t["due_date"]),
-                "due_soon": sorted([t for t in slim
-                                    if t["due_date"] and today_s <= t["due_date"] <= week_s],
-                                   key=lambda t: t["due_date"]),
-                "open_count": len(slim), "configured": True,
-                "top": sorted([t for t in slim if not t["due_date"]],
-                              key=lambda t: -t["priority"])[:5]}
+            return {"overdue": [], "due_soon": [], "open_count": 0, "top": [], "configured": False}
+
+        async def _fresh():
+            # The person's OWN task store (brain-assist, SPEC §36.11). Same shape
+            # as ever (overdue / due_soon / open_count / top; rows with id, title,
+            # project_id, due_date, priority): the dashboard's Oggi and the phone's
+            # Today screen read it. `id` is the task's ref, `project_id` its list.
+            empty = {"overdue": [], "due_soon": [], "open_count": 0, "top": [], "configured": False}
+            items = await _own_tasks(user_id, "false")
+            if items is None:
+                return empty
+            slim = []
+            for t in items:
+                if not t.get("mine", True):      # somebody else's job on a shared list
+                    continue
+                slim.append({"id": t.get("id"), "title": t.get("title"),
+                             "project_id": t.get("list_id"), "list": t.get("list") or "",
+                             "due_date": _task_due_day(t), "priority": t.get("priority") or 0})
+            today_s = today_d.isoformat()
+            week_s = (today_d + timedelta(days=7)).isoformat()
+            return {"overdue": sorted([t for t in slim if t["due_date"] and t["due_date"] < today_s],
+                                      key=lambda t: t["due_date"]),
+                    "due_soon": sorted([t for t in slim
+                                        if t["due_date"] and today_s <= t["due_date"] <= week_s],
+                                       key=lambda t: t["due_date"]),
+                    "open_count": len(slim), "configured": True,
+                    "top": sorted([t for t in slim if not t["due_date"]],
+                                  key=lambda t: -t["priority"])[:5]}
+
+        # keyed by person AND day: one person's cached list can never answer another
+        return await swr(f"today:{user_id}:tasks:{day}", 10.0, _fresh, max_stale=120.0)
 
     async def _sec_birthdays():
         r = await crm_birthdays_today(user_id=user_id, tag="")
@@ -76,7 +94,7 @@ async def today_overview(user_id: str = ""):
 
     keys = ["events", "tasks", "birthdays", "reminders", "journal"]
     results = await asyncio.gather(
-        asyncio.to_thread(_sec_events), _sec_tasks(), _sec_birthdays(),
+        _sec_events(), _sec_tasks(), _sec_birthdays(),
         _sec_reminders(), asyncio.to_thread(_sec_journal),
         return_exceptions=True)
     out: Dict[str, Any] = {"date": today_d.isoformat(), "user_id": user_id}
