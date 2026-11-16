@@ -26,7 +26,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
-from . import agents, attachments, brain, egress, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
+from . import agents, attachments, brain, egress, idempotency, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, vision
 from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
@@ -125,6 +125,8 @@ class TurnState:
     sampling: str = ""
     # the person has an API model for «Secondo parere»: the loop wrap-up may suggest it
     second_opinion_ok: bool = False
+    # SPEC §218: idempotency key of each guarded phone action sent this turn, by action id.
+    device_keys: Dict[str, str] = field(default_factory=dict)
     # Step timeline and loop guard (SPEC §23).
     steps: "steps.StepLog" = field(default_factory=lambda: steps.StepLog())
     guard: "steps.LoopGuard" = field(default_factory=lambda: steps.LoopGuard())
@@ -793,7 +795,9 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # I turni REST non hanno turn_id: per il log se ne inventa uno breve.
         ctx = ToolContext(principal=p, session=sess, user_text=text,
                           turn_id=turn_id or "r" + uuid.uuid4().hex[:8], channel=dict(channel or {}),
-                          extra_tools={t.name: t for t in mcp})
+                          extra_tools={t.name: t for t in mcp},
+                          # SPEC §218: the client's turn id is the same on a re-send; REST has none
+                          idem_scope=_idem_scope(turn_id, text, channel, consult))
         ctx.user_image = image
         if binding is not None and not binding.read_only:
             ctx.conversation = {"id": binding.conversation_id, "owner": binding.owner}
@@ -1199,6 +1203,8 @@ async def resume_turn(sess: Session, action_id: str, ok: bool, result: Any = Non
         call = st.awaiting[cid]
         if res["ok"]:
             st.executed[call["name"]] = True
+        if call.get("idem_key"):
+            _settle_device(call["idem_key"], res)
         if call.get("timer_id"):
             _timer_outcome(st, call, res)
             continue
@@ -1422,6 +1428,84 @@ async def _use_tool(ctx: ToolContext, call: dict, args: Dict[str, Any]) -> tuple
     return cid, name, out, ok, ms, entry
 
 
+def _idem_scope(turn_id: str, text: str, channel: Optional[dict], consult: bool) -> str:
+    """The scope of a turn's idempotency keys (SPEC §218.2): what its re-send shares with it.
+    A caller that knows (`channel["idem_scope"]`: a long job's step, a consult under a stable
+    parent) says so; a client's turn id is joined to a hash of its text (client ids are not all
+    globally unique, e.g. the voice session's counter), so an edited message is a new one;
+    REST / WhatsApp have none: "" = a bucketed text hash, built by the key."""
+    given = str((channel or {}).get("idem_scope") or "")
+    if given:
+        return given
+    if consult or not turn_id:
+        return ""
+    return f"{turn_id}:{idempotency.text_hash(text)}"
+
+
+def _settle_device(key: str, res: Dict[str, Any]) -> None:
+    """The phone answered an action sent under `key` (SPEC §218.5): done, or
+    failed (the phone said it did not do it) so the call may be retried."""
+    try:
+        idempotency.settle(key, idempotency.DONE if res["ok"] else idempotency.FAILED,
+                           "" if res["ok"] else _error_code(res.get("error")))
+    except Exception:  # noqa: BLE001
+        log.exception("idempotency: device claim not settled")
+
+
+async def _device_guard(st: TurnState, sess: Session, device: List[dict]) -> List[dict]:
+    """SPEC §218.5: claim the key of every guarded phone action before it is
+    sent. One already done, unknown (the server restarted while it was out) or
+    running is answered to the model instead of being sent to the phone again."""
+    send: List[dict] = []
+    for c in device:
+        name = c["function"]["name"]
+        try:
+            args = json.loads(c["function"].get("arguments") or "{}")
+        except ValueError:
+            args = {}
+        plan = idempotency.device_plan(st.ctx, name, args if isinstance(args, dict) else {},
+                                       (sess.device_tools.get(name) or {}).get("risk", "low"))
+        if not plan.key:
+            send.append(c)
+            continue
+        got = await idempotency.acquire(plan.key, name, plan.lease_s, plan.alt)
+        if got.action == "run":
+            st.device_keys[c["id"]] = plan.key
+            send.append(c)
+            continue
+        text = idempotency.text_for(got, name, device=True)
+        sid = f"s{st.step}-{c['id']}"
+        await st.steps.tool_start(sid, name, args)
+        await st.steps.tool_end(sid, name, args, got.action == "replay", 0, None,
+                                None if got.action == "replay" else "idempotency." + got.action)
+        st.timings["tools"].append({**toollog.emit(
+            st.ctx.turn_id, st.ctx.principal.user_id, name, "idempotency", args, None, 0,
+            got.action == "replay", None if got.action == "replay" else "idempotency." + got.action),
+            "device": True, "idempotency": got.action})
+        st.messages.append({"role": "tool", "tool_call_id": c["id"], "content": text})
+        if got.action == "replay":
+            st.executed[name] = True
+    return send
+
+
+def _settle_idempotency(key: str, ctx: ToolContext, confirm_before: Any, outcome: str,
+                        err: Optional[str], tool_name: str = "") -> None:
+    """Close the claim of `_exec_tool` (SPEC §218). A call that only prepared a
+    confirmation card (`ctx.confirm` set by it) or is waiting for the phone is
+    not an effect: its claim is dropped. Never raises into the turn."""
+    try:
+        # a draft: THIS call set the confirmation card (`ctx.confirm` is shared by the parallel
+        # calls of a step, so only the card that names this tool counts)
+        drafted = (ctx.confirm is not confirm_before and ctx.confirm is not None
+                   and ctx.confirm.get("tool") in ("", None, tool_name))
+        if not outcome or drafted:
+            idempotency.release(key)
+        else:
+            idempotency.settle(key, outcome, err or "")
+    except Exception:  # noqa: BLE001 — the store must not make a tool fail
+        log.exception("idempotency: claim not settled")
+
+
 async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     fn = call.get("function") or {}
     name = fn.get("name", "")
@@ -1441,8 +1525,23 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
         entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "eval-denied", args,
                              None, 0, False, "eval.denied")
         return call.get("id") or "", name, eval_policy.DENIED.format(name=name), False, 0, entry
+    # SPEC §218: the key of an effectful call is claimed BEFORE the handler runs (and before
+    # any await, so parallel calls of a step are ordered deterministically). A repeat of a
+    # call that already happened is answered, never executed.
+    plan = idempotency.Plan() if tool is None else idempotency.plan_for(ctx, tool, name, args)
+    if plan.key:
+        got = await idempotency.acquire(plan.key, name, plan.lease_s, plan.alt)
+        if got.action != "run":
+            entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name, "idempotency", args,
+                                 None, 0, got.action == "replay", None if got.action == "replay" else
+                                 "idempotency." + got.action)
+            entry["idempotency"] = got.action
+            return (call.get("id") or "", name, idempotency.text_for(got, name), got.action == "replay",
+                    0, entry)
+    confirm_before = ctx.confirm
     rep, token = open_report(call.get("id") or "")
     err = None
+    outcome = idempotency.DONE
     if tool is None:
         out, ok, err = f"Strumento sconosciuto: {name}", False, "tool.unknown"
     else:
@@ -1459,24 +1558,39 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
                 {"id": call.get("id") or "", "name": name, "args": args})
             out, ok = PHONE_WAIT_TEXT, True
             rep["source"] = "device:" + here_mod.DEVICE_TOOL
+            outcome = ""                  # not an effect yet: the call runs again with the phone's answer
         except asyncio.TimeoutError:
             out, ok, err = f"{name}: tempo scaduto ({timeout:.0f} s).", False, "timeout"
+            outcome = idempotency.UNKNOWN     # the request may have landed
         except ApiError as e:
             out, ok, err = f"{name}: errore ({e.code}: {e.message}).", False, e.code
+            outcome = idempotency.FAILED if e.status_code < 500 else idempotency.UNKNOWN
         except Exception as e:  # noqa: BLE001 — lo strumento non deve far cadere il turno
             log.exception("strumento %s fallito", name)
             out, ok, err = f"{name}: errore ({type(e).__name__}).", False, type(e).__name__
+            outcome = idempotency.UNKNOWN
         finally:
             close_report(token)
             broker_mod.SPACE.reset(sp_token)
+    raw_out = out
     out = _tool_output(tool, name, out, ok)
     ms = round((time.perf_counter() - t0) * 1000)
     # Errore "morbido": lo strumento ha risposto al modello, ma la fonte ha
     # fallito (HA in 500, URL bloccato...). Nel log conta come fallimento.
+    did = bool(plan.key) and tool is not None and (
+        tool.idem_ok(raw_out) if tool.idem_ok is not None else not idempotency.refused(raw_out))
     if ok and rep.get("err"):
         ok, err = False, rep["err"]
+        # a soft error that reads as a refusal («not linked») did nothing; one that does not
+        # (a mail sent but not copied to «Sent») does not say whether the effect happened:
+        # never twice, so unknown, not failed
+        outcome = idempotency.UNKNOWN if did else idempotency.FAILED
+    elif ok and plan.key and not did:
+        outcome = idempotency.FAILED          # a plain-text refusal: it was NOT done, may be retried
     elif not ok and rep.get("err"):
         err = f"{err}/{rep['err']}"
+    if plan.key:
+        _settle_idempotency(plan.key, ctx, confirm_before, outcome, err, name)
     entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name,
                          rep.get("source") or (tool.source if tool else "") or name,
                          args, rep.get("results"), ms, ok, err)
@@ -1927,6 +2041,8 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                 st.timings["tool_images"] = [img.info() for _, img in st.ctx.images]
                 st.ctx.images = []
                 st.ctx.image_hint = None
+            # SPEC §218: a phone action that already happened (or may have) is not sent again.
+            device = await _device_guard(st, sess, device)
             # SPEC §33: a `timer` started on a phone also sets the phone's Clock timer.
             requested = _device_requests(st, sess, calls)
             if device or requested:
@@ -1941,10 +2057,14 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                     except ValueError:
                         args = {}
                     st.awaiting[c["id"]] = {"name": name, "args": args}
+                    action = {"id": c["id"], "turn_id": st.turn_id, "name": name,
+                              "args": args, "risk": sess.device_tools[name]["risk"],
+                              "confirm_text": _confirm_text(name, args)}
+                    if c["id"] in st.device_keys:
+                        # additive field (SPEC §218.5): a phone may dedupe on it
+                        st.awaiting[c["id"]]["idem_key"] = action["idempotency_key"] = st.device_keys[c["id"]]
                     await st.steps.tool_start(f"s{st.step}-{c['id']}", name, args)
-                    actions.append({"id": c["id"], "turn_id": st.turn_id, "name": name,
-                                    "args": args, "risk": sess.device_tools[name]["risk"],
-                                    "confirm_text": _confirm_text(name, args)})
+                    actions.append(action)
                 sess.pending = st
                 st.paused_at = time.perf_counter()
                 _finish_timings(st)

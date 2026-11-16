@@ -289,4 +289,4 @@ register(ServerTool(
          "penalties, dates, percentages and table totals run python, and never ask permission "
          "to compute when the inputs are known. When you show figures from a document (payslip, "
          "statement, invoice), check with python that the parts add up to the totals; if they "
-         "do not, say the gap is a line you have not read, never invent an explanation."))
+         "do not, say the gap is a line you have not read, never invent an explanation.", idempotency="natural"))

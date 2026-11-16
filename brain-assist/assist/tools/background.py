@@ -140,7 +140,7 @@ register(ServerTool(
         "goal": {"type": "string",
                  "description": "the complete, self-contained task with every useful detail"}},
      "required": ["goal"]},
-    _delegate, ability="background jobs with a notification"))
+    _delegate, ability="background jobs with a notification", idempotency="key", idem_fields=("goal",)))
 
 register(ServerTool(
     "background_task_status",
@@ -150,7 +150,7 @@ register(ServerTool(
     {"type": "object", "properties": {"task_id": {"type": "string"}}, "required": ["task_id"]},
     # the report is written from web pages and mail: data (SPEC §39), wrapped
     # by final_text (the rest of the text is ours). The long poll needs time.
-    _status, max_chars=8000, timeout_s=STATUS_WAIT_CAP_S + 30))
+    _status, max_chars=8000, timeout_s=STATUS_WAIT_CAP_S + 30, idempotency="natural"))
 
 
 async def _plan(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -207,4 +207,4 @@ register(ServerTool(
                          "expected": {"type": "string", "description": "the expected result of the step"}},
                          "required": ["title"]}}},
      "required": ["goal", "subtasks"]},
-    _plan, ability="multi-step jobs in the chat"))
+    _plan, ability="multi-step jobs in the chat", idempotency="key", idem_fields=("goal",)))

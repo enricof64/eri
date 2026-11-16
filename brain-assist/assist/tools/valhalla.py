@@ -728,7 +728,7 @@ PERCORSO = ServerTool(
     # geocoding is 1 request/s (Nominatim policy) for names not yet cached
     timeout_s=60,
     ability="routes and travel times (offline)",
-)
+    idempotency="natural")
 
 ISOCRONA = ServerTool(
     "isocrona",
@@ -763,7 +763,7 @@ ISOCRONA = ServerTool(
     feature="valhalla",
     timeout_s=30,
     ability="areas reachable within a given time",
-)
+    idempotency="natural")
 
 
 def install() -> bool:

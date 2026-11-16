@@ -228,7 +228,9 @@ async def _turn(tid: str, p: Any, cid: str, host: str, person: str, space: Optio
 
         async def stat(t: str) -> None:
             await run.emit({"type": "status", "turn_id": turn_id, "text": t})
-        channel = {"client": "chat", "long_job": tid, "max_steps": steps}
+        # SPEC §218: a step re-run after a restart finds the keys of its first run
+        channel = {"client": "chat", "long_job": tid, "max_steps": steps,
+                   "idem_scope": f"job:{tid}:{extra.get('step')}"}
         if channel_extra:
             channel.update(channel_extra)
         res = await orchestrator.start_turn(

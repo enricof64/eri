@@ -370,7 +370,7 @@ TOOL = ServerTool(
         "righe": {"type": "integer", "description": "logs/container-logs only"}},
      "required": ["verbo"]},
     _stato_server, timeout_s=TIMEOUT_S + 5, source="hermes-ops", allow=_visible,
-    ability="home server status (read-only)")
+    ability="home server status (read-only)", idempotency="natural")
 
 
 def register_all() -> None:

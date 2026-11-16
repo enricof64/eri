@@ -173,7 +173,7 @@ register(ServerTool(
     _ask_brain, timeout_s=None, source="mem0+rag",
     ability="Brain memories, journal and documents",
     hint="If the «From the Brain» or «Already read» blocks are enough, answer without tools; otherwise use ask_brain for anything about the user's life. "
-         "ask_brain finds by relevance: it cannot count, total or list everything. Never derive a count or a total from its hits; if that is all you have, say the result is partial."))
+         "ask_brain finds by relevance: it cannot count, total or list everything. Never derive a count or a total from its hits; if that is all you have, say the result is partial.", idempotency="natural"))
 
 
 # ── remember / journal_note ──────────────────────────────────────────────────
@@ -221,7 +221,7 @@ register(ServerTool(
                                                  "work", "travel", "coding"]}},
      "required": ["fact"]},
     _remember, source="mem0",
-    ability="saving facts and journal notes"))
+    ability="saving facts and journal notes", idempotency="key", idem_fields=("fact", "user_id")))
 
 
 async def _journal(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -237,7 +237,7 @@ register(ServerTool(
     "journal_note",
     "Record an event or thought in today's journal (episodic, not a lasting fact).",
     {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
-    _journal, source="mem0:journal"))
+    _journal, source="mem0:journal", idempotency="key"))
 
 
 # ── task ─────────────────────────────────────────────────────────────────────
@@ -281,7 +281,7 @@ register(ServerTool(
     "Shared lists: by name («lista Casa») or shared_with=person («la lista condivisa con Anna»); "
     "assigned=«me» for tasks assigned to you. Each task has its reference in [].",
     task_tools.TASK_LIST_PARAMS, _task_list, source="tasks",
-    ability="tasks"))
+    ability="tasks", idempotency="natural"))
 
 
 async def _task_add(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -296,7 +296,7 @@ register(ServerTool(
     "task_add", "Create a task (thing to do), with optional time, list, priority, tags, "
     "recurrence, reminder, or as a subtask of another (parent = its reference). Also in a "
     "shared list («aggiungi latte alla lista Casa») and assigned to someone in that list (assign_to).",
-    task_tools.TASK_ADD_PARAMS, _task_add, source="tasks"))
+    task_tools.TASK_ADD_PARAMS, _task_add, source="tasks", idempotency="key", idem_fields=("title", "due_date", "list")))
 
 
 # ── calendario ───────────────────────────────────────────────────────────────
@@ -359,7 +359,7 @@ register(ServerTool(
     # titles, places and invites are written by others: data (SPEC §39)
     _calendar, source="caldav", untrusted="calendar (events and invites)",
     ability="calendar",
-    hint="Events in a period («how many appointments in November», «what do I have next week»): calendar_list on that range, not ask_brain."))
+    hint="Events in a period («how many appointments in November», «what do I have next week»): calendar_list on that range, not ask_brain.", idempotency="natural"))
 
 
 # ── contatti ─────────────────────────────────────────────────────────────────
@@ -428,7 +428,7 @@ register(ServerTool(
     {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
     _contact, source="monica",
     ability="contacts",
-    hint="A person's phone, email, birthday or relations: contact_info first, ask_brain only for what the address book lacks."))
+    hint="A person's phone, email, birthday or relations: contact_info first, ask_brain only for what the address book lacks.", idempotency="natural"))
 
 
 # ── elenca_documenti / conta_documenti ───────────────────────────────────────
@@ -649,7 +649,7 @@ register(ServerTool(
     ability="listing and counting documents",
     hint="For «how many», «list all» or «the latest N» documents use conta_documenti / "
          "elenca_documenti: exact counts from the index. ask_brain finds by relevance; never "
-         "count or total from its hits."))
+         "count or total from its hits.", idempotency="natural"))
 
 
 async def _conta_documenti(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -695,4 +695,4 @@ register(ServerTool(
         **_DOC_FILTER_PROPS,
         "group_by": {"type": "string", "enum": list(_DOC_GROUP_BY)}}},
     _conta_documenti, source="rag",
-    ability="listing and counting documents"))
+    ability="listing and counting documents", idempotency="natural"))

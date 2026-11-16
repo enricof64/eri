@@ -503,6 +503,11 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
     text = brief(question, str(args.get("context") or ""),
                  _recent(main, c["recent_turns"]), c["context_chars"])
     channel = dict(ctx.channel or {})
+    # SPEC §218: the sub-turn gets a scope derived from the parent's (a re-sent parent turn consults
+    # again, and the agent's tools must find their keys); a parent without one stays on the time bucket
+    channel.pop("idem_scope", None)
+    if getattr(ctx, "idem_scope", ""):
+        channel["idem_scope"] = f"{ctx.idem_scope}:c{used + 1}:{a['id']}"
     conv = (ctx.conversation or {}).get("id") or getattr(main, "conversation_id", None)
     if conv:
         channel["conversation_id"] = conv
@@ -641,4 +646,4 @@ TOOL = register(ServerTool(
     run, timeout_s=cfg()["timeout_s"] + 15, source="agents",
     ability="ask the person's specialist agents (consult_agent)",
     # routing plan 2026-10-29: money is never answered from search hits
-    hint="Money (spending, totals, balances, budgets, «how much did I spend on X in Y»): consult the finance agent of the list with consult_agent; never total or count from ask_brain hits."))
+    hint="Money (spending, totals, balances, budgets, «how much did I spend on X in Y»): consult the finance agent of the list with consult_agent; never total or count from ask_brain hits.", idempotency="natural"))

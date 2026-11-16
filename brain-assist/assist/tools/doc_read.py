@@ -243,4 +243,4 @@ register(ServerTool(
     ability="reading inside a document",
     hint="Memories can be outdated or wrong: a number, date or clause of a document comes from the "
          "document — read it with leggi_documento (doc_id + query, page or chunk); if it contradicts "
-         "a memory, the document wins."))
+         "a memory, the document wins.", idempotency="natural"))

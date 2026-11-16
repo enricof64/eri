@@ -535,7 +535,7 @@ def _add(t: Dict[str, Any], extra: int) -> Optional[Dict[str, Any]]:
 
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
-                           handler=handle, source="timer", timeout_s=5, ability="chat timers"))
+                           handler=handle, source="timer", timeout_s=5, ability="chat timers", idempotency="key", idem_fields=("label", "seconds"), idem_when=lambda a: str(a.get("action") or "start") == "start"))
 
 
 # ── the phone's answer to the `set_timer` action ────────────────────────────

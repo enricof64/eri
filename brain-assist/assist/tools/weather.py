@@ -146,4 +146,4 @@ register(ServerTool(
                                                       "'casa', oppure vuoto = dove si trova l'utente"},
         "days": {"type": "integer", "description": "giorni di previsione, 1-7 (oggi incluso)"}}},
     _weather, source="open-meteo", feature="weather",
-    ability="weather", hint=HERE_HINT))
+    ability="weather", hint=HERE_HINT, idempotency="natural"))

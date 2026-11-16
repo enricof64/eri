@@ -113,6 +113,7 @@ os.environ.update({
     "MCP_STORE": os.path.join(_P9_DIR, "mcp.sqlite"),
     "SCHEDULES_STORE": os.path.join(_P9_DIR, "schedules.sqlite"), "SCHEDULES_WORKER": "0",
     # In-chat timers (SPEC §33): temporary store, end loop off (tests call sweep())
+    "IDEMPOTENCY_STORE": os.path.join(_P9_DIR, "idempotency.sqlite"),
     "TIMERS_STORE": os.path.join(_P9_DIR, "timers.sqlite"), "TIMERS_WORKER": "0",
     # ERI Note reminders (SPEC §188.2): temporary store, loop off (tests call sweep())
     "NOTE_REMINDERS_STORE": os.path.join(_P9_DIR, "note_reminders.json"), "NOTE_REMINDERS_WORKER": "0",
@@ -296,6 +297,17 @@ def _no_reader_backoff(monkeypatch):
     async def _now(_s):
         return None
     monkeypatch.setattr(research_read, "_sleep", _now)
+
+
+@pytest.fixture(autouse=True)
+def _idempotency_store(tmp_path, monkeypatch):
+    """SPEC §218: a fresh key store per test, so a guarded tool called with the
+    same arguments by two tests never replays the first one's result."""
+    from assist import idempotency
+    monkeypatch.setenv("IDEMPOTENCY_STORE", str(tmp_path / "idempotency.sqlite"))
+    idempotency._SECRET.clear()
+    idempotency._last_sweep = 0.0
+    yield
 
 
 @pytest.fixture

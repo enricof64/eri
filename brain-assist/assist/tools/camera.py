@@ -409,4 +409,4 @@ register(ServerTool(
                             "name exactly one camera; ignored for a broad multi-camera look.")}},
      "required": ["question"]},
     _camera_look, timeout_s=TIMEOUT_S, source="home-assistant", allow=_offered, feature="home",
-    ability="home cameras"))
+    ability="home cameras", idempotency="natural"))

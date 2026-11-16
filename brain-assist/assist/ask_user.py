@@ -194,4 +194,4 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
-                           handler=handle, source="ask_user", timeout_s=5))
+                           handler=handle, source="ask_user", timeout_s=5, idempotency="natural"))

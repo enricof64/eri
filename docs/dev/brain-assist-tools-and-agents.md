@@ -129,6 +129,30 @@ Then do the following:
 
   Destructive server-side actions use the phone approval flow instead
   (`assist/approvals.py`, `register_executor`/`create_custom`).
+- **Declare what a re-sent turn does (SPEC §218).** A turn the phone re-sends
+  after a restart starts from scratch, so a tool that writes outside ERI could
+  run twice. Every `ServerTool` MUST say how it behaves (CI fails on an empty
+  `idempotency` and on a name missing from `tests/test_idempotency_declarations.py`):
+  - `idempotency="natural"`: read-only, or doing it again leaves the same state.
+  - `idempotency="key"`: an effect outside ERI that is harmful twice (mail, a
+    message, a calendar or task write, a job, a reminder, an approval request).
+    The dispatcher (`orchestrator._exec_tool`, once, not per tool) claims an
+    idempotency key before your handler runs; a repeat of the same call is
+    answered «already done, not repeated» without running it, and a call whose
+    outcome is unknown (timeout, restart in the middle) is never run again.
+    Add `idem_fields=("to", "subject")` for the arguments that IDENTIFY the effect (not
+    the body the model rewords), `idem_when=idempotency.unconfirmed` for a
+    two-step tool (only the call that is not the `confirm_id` follow-up is a
+    direct effect; a draft is released), and `idem_ok=lambda out: ...` when your refusals
+    do not look like «NOT created», «Missing…», «Nothing was started» (those are recognised by default and released
+    for a retry instead of being remembered as done).
+  - `idempotency="none"`: not guarded here because another mechanism owns it;
+    say which in a comment.
+  Report a refusal as a soft error with `report(err=...)` or raise; never return
+  «done»-looking text for something you did not do. An undeclared tool is guarded
+  like `key`, the safe default. MCP/OpenAPI tools are `key` unless the server says
+  `readOnlyHint` or `idempotentHint`. A new phone action needs a row in
+  `idempotency.DEVICE`. Nothing of the call is stored beyond a key hash and a status.
 - **Errors.** Raise or return a short sentence. The orchestrator turns
   exceptions into text for the model, and the step timeline shows them. Do not
   log arguments that may hold secrets; `toollog` already filters by key name.

@@ -205,4 +205,4 @@ register(ServerTool(
     timeout_s=30,
     source="code_graph",
     ability="code architecture diagrams",
-))
+    idempotency="natural"))

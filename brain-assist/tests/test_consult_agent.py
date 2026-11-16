@@ -304,7 +304,7 @@ def test_approvals_policy_follows_the_consult(fam, client):
                      "auto_resume": bool((ctx.channel or {}).get("auto_resume"))})
         return "queued for approval"
     REGISTRY["acme_write"] = ServerTool("acme_write", "Write to acme.", {"type": "object", "properties": {}},
-                                        handler)
+                                        handler, idempotency="natural")
     try:
         mk(client, tools=["acme_write"])
         fam.llm_reply("", [("consult_agent", {"agent": "Finance", "question": "pay", "relay": False})])

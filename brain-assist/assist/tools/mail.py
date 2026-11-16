@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Dict, List, Tuple
 
-from .. import brain, dates, himalaya, llm, mail_rules, mailboxes
+from .. import brain, dates, himalaya, idempotency, llm, mail_rules, mailboxes
 from ..config import settings
 from ..errors import ApiError
 from ..untrusted import wrap_untrusted
@@ -517,20 +517,20 @@ TOOLS = [
                    "query": {"type": "string"}, "account": _ACC, "folder": {"type": "string"},
                    "since": {"type": "string"}, "limit": {"type": "integer"}}},
                _mail_search, timeout_s=30, untrusted="mail list (from and subjects)", **_MINE,
-               ability="read and search mail"),
+               ability="read and search mail", idempotency="natural"),
     ServerTool("mail_read",
                "Read a message (text truncated, attachments only listed, doesn't mark as read). "
                "id: shown by mail_search/mail_triage after #.",
                {"type": "object", "properties": {
                    "account": _ACC, "id": {"type": "string"}, "folder": {"type": "string"}},
                 "required": ["account", "id"]},
-               _mail_read, timeout_s=30, **_MINE),
+               _mail_read, timeout_s=30, **_MINE, idempotency="natural"),
     ServerTool("mail_triage",
                "Triage recent mail into important/personal/work/notifications/newsletter/spam (read-only). "
                "since: YYYY-MM-DD (default 2 days ago); account: optional.",
                {"type": "object", "properties": {
                    "account": _ACC, "since": {"type": "string"}, "limit": {"type": "integer"}}},
-               _mail_triage, timeout_s=60, untrusted="mail triage (from and subjects)", **_MINE),
+               _mail_triage, timeout_s=60, untrusted="mail triage (from and subjects)", **_MINE, idempotency="natural"),
     ServerTool("mail_send",
                "Send mail ONLY if user explicitly requests it in this message. From assistant's mailbox sends "
                "immediately; from user's mailbox prepares a draft for confirmation, then call with confirm_id "
@@ -542,9 +542,13 @@ TOOLS = [
                    "subject": {"type": "string"}, "body": {"type": "string"},
                    "reply_to_id": {"type": "string"}, "confirm_id": {"type": "string"}}},
                _mail_send, timeout_s=50, **_MINE,
-               ability="send mail"),
+               ability="send mail", idempotency="key", idem_fields=("account", "to", "subject", "reply_to_id"),
+               idem_when=idempotency.unconfirmed,
+               # refusals come back as plain text («Not sent: ...»): «Sent from ...» is an effect and so
+               # may be «Sending NOT confirmed ...» (it can have gone out): both stay claimed, never retried
+               idem_ok=lambda out: out.startswith(("Sent from", "Sending NOT confirmed"))),
     ServerTool("mail_accounts", "List user's mailboxes and what can be done with each.",
-               {"type": "object", "properties": {}}, _mail_accounts, timeout_s=15, **_MINE),
+               {"type": "object", "properties": {}}, _mail_accounts, timeout_s=15, **_MINE, idempotency="natural"),
 ]
 MAIL_TOOL_NAMES = [t.name for t in TOOLS]
 

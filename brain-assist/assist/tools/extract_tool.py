@@ -148,4 +148,4 @@ register(ServerTool(
     _estrai, source="rag", timeout_s=background.IN_TURN_WAIT_CAP_S + 60,
     ability="extracting fields from many documents",
     hint="To pull the same fields (date, amount, supplier…) out of many documents use "
-         "estrai_da_documenti: it reads each document in the background and returns a table."))
+         "estrai_da_documenti: it reads each document in the background and returns a table.", idempotency="natural"))

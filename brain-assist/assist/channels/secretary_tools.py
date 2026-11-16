@@ -98,7 +98,7 @@ register(ServerTool(
         "proposed_time": {"type": "string", "description": "proposed date/time, if any"},
         "callback": {"type": "string", "description": "how to contact them back, if they provide it"}},
      "required": ["message"]},
-    _leave_message))
+    _leave_message, idempotency="key", idem_fields=("from_name", "callback")))
 
 
 async def _check_availability(ctx: ToolContext, args: Dict[str, Any]) -> str:
@@ -135,7 +135,7 @@ register(ServerTool(
     "check_availability",
     "Owner's busy times on a day (YYYY-MM-DD). Returns only times, never contents.",
     {"type": "object", "properties": {"date": {"type": "string"}}, "required": ["date"]},
-    _check_availability))
+    _check_availability, idempotency="natural"))
 
 
 # ── contatti fidati (solo il proprietario) ──────────────────────────────────
@@ -199,4 +199,4 @@ register(ServerTool(
         "number": {"type": "string", "description": "WhatsApp number, e.g. +39 333 1234567"},
         "name": {"type": "string", "description": "contact name (for add)"}},
      "required": ["action"]},
-    _whatsapp_trust, allow=_trust_visible, ability="trusted contacts of the WhatsApp secretary"))
+    _whatsapp_trust, allow=_trust_visible, ability="trusted contacts of the WhatsApp secretary", idempotency="natural"))

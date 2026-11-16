@@ -1,0 +1,136 @@
+"""SPEC §218: every tool declares how it behaves when a turn is re-sent.
+
+This list IS the inventory. A new tool that is not in it, or one without an
+`idempotency=` declaration, fails CI: add the tool to the right group below
+(and give it `idempotency="key"|"natural"|"none"` in its `ServerTool`). Moving
+a tool between groups is a decision to review, not a formality.
+"""
+import pytest
+
+from assist import idempotency as idem
+from assist import orchestrator  # noqa: F401 — imports every tools module
+from assist.tools import REGISTRY, kiwix, mail, ops, ops_azione, valhalla
+
+# "key": an effect OUTSIDE ERI (or a job / approval / reminder that fires one) that is harmful
+# twice. The dispatcher claims a key before running the handler.
+KEY = {
+    "mail_send": "sends a mail (the assistant's own mailbox sends at once; the user's goes through a draft)",
+    "calendar_add": "writes a calendar event (draft + confirm_id; the confirm call is single-use)",
+    "task_add": "creates a task in the task service",
+    "remember": "writes a memory",
+    "journal_note": "writes a journal entry",
+    "paperless_upload": "uploads a document to Paperless",
+    "nextcloud_upload": "uploads a file to Nextcloud",
+    "timer": "starts an in-chat timer (and the phone's clock timer): only action=start is guarded",
+    "follow_up": "schedules a later run of ERI in the chat",
+    "delegate_task": "starts a background job",
+    "piano_lavoro": "starts a long multi-step job",
+    "deep_research": "starts a Deep Research job",
+    "code_task": "asks the phone's approval to start an ERI Code session",
+    "leave_message": "notifies the owner (WhatsApp secretary)",
+    "terapia_pianifica": "plans reminders, calendar events and a task (draft + confirm_id)",
+    "ticket_create": "creates a work-space ticket (draft + confirm_id)",
+    "ticket_comment": "comments a work-space ticket (draft + confirm_id)",
+    "azione_server": "asks the owner's approval of a server action",
+    "save_skill": "saves a procedure as a skill",
+    "home_control": "Home Assistant: only action=toggle is guarded (on/off/set are idempotent)",
+}
+# "natural": read-only, or doing it again leaves the same state.
+NATURAL = {
+    "aderenza_terapia", "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status",
+    "browser_back", "browser_close", "browser_download", "browser_look", "browser_open", "browser_read",
+    "browser_scroll", "browser_wait", "calendar_free", "calendar_list", "calendar_move", "camera_look",
+    "camera_privacy", "cerca_wiki", "check_availability", "code_architecture", "consult_agent",
+    "conta_documenti", "contact_info", "convert_file", "elenca_documenti", "estrai_da_documenti",
+    "github_issue", "github_issues", "github_repo", "github_repos", "home_state", "isocrona",
+    "leggi_documento", "leggi_wiki", "load_skill", "load_tools", "location", "mail_accounts",
+    "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places", "percorso",
+    "project_diagram", "project_diagrams", "project_files", "python", "read_url", "research_status",
+    "stato_server", "task_list", "task_update", "terapia_annulla", "ticket_get", "ticket_list",
+    "ticket_update", "weather", "web_search", "whatsapp_trust",
+}
+# "none": deliberately not guarded here, another mechanism owns it.
+NONE = {
+    "use_tool": "wrapper: the inner tool is dispatched (and guarded) under its own name",
+    "browser_click": "a page is a state machine ERI drives; consequential steps are phone approvals (SPEC §157)",
+    "browser_type": "same",
+    "browser_select": "same",
+    "browser_login": "the person logs in themselves in the live view",
+}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _all_tools_registered():
+    """Tools that register only when configured: register them for the check."""
+    before = dict(REGISTRY)
+    mail.register_all()
+    ops.register_all()
+    ops_azione.register_all()
+    for t in (kiwix.CERCA, kiwix.LEGGI, valhalla.PERCORSO, valhalla.ISOCRONA):
+        REGISTRY.setdefault(t.name, t)
+    yield
+    REGISTRY.clear()                  # leave the registry as other tests expect it
+    REGISTRY.update(before)
+
+
+def test_every_registered_tool_declares_its_idempotency():
+    undeclared = sorted(n for n, t in REGISTRY.items() if t.idempotency not in idem.DECLARATIONS)
+    assert not undeclared, (f"{undeclared}: add `idempotency=\"key\"|\"natural\"|\"none\"` to the ServerTool "
+                            "(SPEC §218; see docs/dev/brain-assist-tools-and-agents.md) and list it in "
+                            "tests/test_idempotency_declarations.py")
+
+
+def test_the_declaration_list_is_exactly_the_registry():
+    listed = set(KEY) | NATURAL | set(NONE)
+    assert not (set(KEY) & NATURAL or set(KEY) & set(NONE) or NATURAL & set(NONE)), "a tool in two groups"
+    assert sorted(set(REGISTRY) - listed) == [], "tool(s) registered but not in the declaration list"
+    assert sorted(listed - set(REGISTRY)) == [], "tool(s) in the list but no longer registered"
+
+
+@pytest.mark.parametrize("group,expected", [(KEY, "key"), (NATURAL, "natural"), (NONE, "none")])
+def test_each_tool_is_declared_as_the_list_says(group, expected):
+    wrong = {n: REGISTRY[n].idempotency for n in group if n in REGISTRY and REGISTRY[n].idempotency != expected}
+    assert not wrong, wrong
+
+
+def test_two_step_tools_guard_only_the_call_that_is_not_the_confirmation():
+    for n in ("mail_send", "calendar_add", "paperless_upload", "nextcloud_upload", "terapia_pianifica",
+              "ticket_create", "ticket_comment"):
+        assert REGISTRY[n].idem_when is idem.unconfirmed, n
+        assert not REGISTRY[n].idem_when({"confirm_id": "d1"}) and REGISTRY[n].idem_when({})
+
+
+def test_key_tools_name_what_identifies_the_effect_where_the_body_is_worded_by_the_model():
+    assert REGISTRY["mail_send"].idem_fields == ("account", "to", "subject", "reply_to_id")
+    assert "body" not in REGISTRY["mail_send"].idem_fields
+    assert REGISTRY["home_control"].idem_when({"action": "toggle"})
+    assert not REGISTRY["home_control"].idem_when({"action": "turn_on"})
+    assert REGISTRY["timer"].idem_when({"action": "start"}) and not REGISTRY["timer"].idem_when({"action": "list"})
+
+
+def test_mcp_tools_are_guarded_unless_the_server_says_read_only_or_idempotent():
+    from assist.mcp_client import registry
+    srv = {"id": "s1", "name": "Notes", "slug": "notes", "kind": "mcp", "timeout_s": 10}
+
+    def tool(ann, risk="write"):
+        return registry._server_tool(srv, {"name": "do", "exposed_name": "mcp__notes__do", "description": "d",
+                                           "input_schema": {"type": "object"}, "needs_approval": False,
+                                           "annotations": ann, "risk": risk})
+    assert tool({}).idempotency == "key"
+    assert tool({"readOnlyHint": True}, "read").idempotency == "natural"
+    assert tool({"idempotentHint": True}).idempotency == "natural"
+    assert tool({"readOnlyHint": True}, "write").idempotency == "key"      # the owner's risk override wins
+
+
+def test_every_phone_tool_the_server_can_name_is_classified():
+    from assist.agents.service import DEVICE_TOOLS
+    missing = [n for n in list(DEVICE_TOOLS) + ["current_location"] if n not in idem.DEVICE]
+    assert not missing, f"phone tools without a class in idempotency.DEVICE: {missing}"
+
+
+def test_mail_send_remembers_a_send_that_may_have_gone_out_and_releases_a_refusal():
+    ok = REGISTRY["mail_send"].idem_ok
+    assert ok("Sent from a@example.org to b@example.org — «Hi».")
+    assert ok("Sending NOT confirmed from a@example.org (smtp timeout). It may have gone out anyway: do not retry")
+    assert not ok("Not sent: mail goes out only when the user explicitly asks for it in this message.")
+    assert not ok("Missing recipient (to).")

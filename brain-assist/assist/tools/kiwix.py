@@ -452,7 +452,7 @@ CERCA = ServerTool(
         "limite": {"type": "integer", "description": "max results, 1-10 (default 5)"}
     }, "required": ["query"]},
     _cerca_wiki, source="kiwix", feature="kiwix", untrusted="kiwix",
-    ability="offline encyclopedia (Wikipedia and more, Kiwix)")
+    ability="offline encyclopedia (Wikipedia and more, Kiwix)", idempotency="natural")
 
 LEGGI = ServerTool(
     "leggi_wiki",
@@ -462,7 +462,7 @@ LEGGI = ServerTool(
         "percorso": {"type": "string", "description": "path from cerca_wiki"},
         "max_chars": {"type": "integer", "description": "max characters, 500-20000 (default 8000)"}
     }, "required": ["percorso"]},
-    _leggi_wiki, source="kiwix", feature="kiwix", untrusted="kiwix", max_chars=20500)
+    _leggi_wiki, source="kiwix", feature="kiwix", untrusted="kiwix", max_chars=20500, idempotency="natural")
 
 
 def install() -> bool:

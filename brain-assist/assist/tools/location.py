@@ -233,4 +233,4 @@ register(ServerTool(
         "at": {"type": "string"},
         "day": {"type": "string"}}},
     _location, source="dawarich",
-    ability="where family members are", hint=HERE_HINT))
+    ability="where family members are", hint=HERE_HINT, idempotency="natural"))

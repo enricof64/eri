@@ -686,9 +686,15 @@ _TOOLS = [
     ("browser_close", browser_close, "Close ERI's browser session when the task is done.", {}, [], 20),
 ]
 
+# SPEC §218: the page is a state machine ERI drives step by step, and a click or a
+# typed text repeats legitimately (next page, same button): not keyed by arguments. Its
+# consequential steps (pay, send, delete, accept) are phone approvals (SPEC §157).
+_IDEM = {"browser_click": "none", "browser_type": "none", "browser_select": "none",
+         "browser_login": "none"}
+
 for _name, _fn, _desc, _props, _req, _timeout in _TOOLS:
     register(ServerTool(
         name=_name, description=_desc,
         parameters={"type": "object", "properties": _props, "required": _req},
         handler=_fn, timeout_s=_timeout, source=SOURCE, allow=_allow, max_chars=7000,
-        ability="act on web sites in its own browser (forms, logins, downloads)" if _name == "browser_open" else ""))
+        ability="act on web sites in its own browser (forms, logins, downloads)" if _name == "browser_open" else "", idempotency=_IDEM.get(_name, "natural")))

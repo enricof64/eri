@@ -841,7 +841,7 @@ register(ServerTool(
         "query": {"type": "string", "description": "room, sensor type or name, e.g. 'kitchen', 'co2'"},
         "only_on": {"type": "boolean"}}},
     _home_state, source="home-assistant", feature="home",
-    ability="smart home (lights, climate, devices)"))
+    ability="smart home (lights, climate, devices)", idempotency="natural"))
 
 
 @_linked
@@ -902,7 +902,7 @@ register(ServerTool(
         "action": {"type": "string"},
         "value": {"type": "string", "description": "number or mode, if the action requires it"}},
      "required": ["entity_id", "action"]},
-    _home_control, source="home-assistant", feature="home"))
+    _home_control, source="home-assistant", feature="home", idempotency="key", idem_fields=("entity_id", "action", "value"), idem_when=lambda a: str(a.get("action") or "") == "toggle"))
 
 
 # ── camera_privacy (owner decision of 2026-11-08, SPEC §187) ────────────────
@@ -1146,4 +1146,4 @@ register(ServerTool(
     _camera_privacy, source="home-assistant", feature="home",
     # offered to the home's owners only (HOME_OWNERS, `all` tokens): the owner's
     # decision, and the restricted perimeter would refuse it anyway
-    allow=full_home, ability="camera privacy mode on/off"))
+    allow=full_home, ability="camera privacy mode on/off", idempotency="natural"))

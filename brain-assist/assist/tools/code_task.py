@@ -382,7 +382,7 @@ register(ServerTool(
         "task": {"type": "string", "description": "the complete instruction for the coding agent"},
         "mode": {"type": "string", "enum": list(MODES), "description": "default semi_auto"}},
      "required": ["project", "task"]},
-    _handle, source="eri-code", timeout_s=60, ability="ERI Code sessions on the user's projects"))
+    _handle, source="eri-code", timeout_s=60, ability="ERI Code sessions on the user's projects", idempotency="key", idem_fields=("project",)))
 
 
 # ── the approval ────────────────────────────────────────────────────────────

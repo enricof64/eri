@@ -571,7 +571,7 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
-                           handler=handle, source="follow_up", timeout_s=5, ability="checking back later"))
+                           handler=handle, source="follow_up", timeout_s=5, ability="checking back later", idempotency="key", idem_when=lambda a: str(a.get("action") or "") not in ("list", "cancel", "stop")))
 
 
 # ── one run ─────────────────────────────────────────────────────────────────

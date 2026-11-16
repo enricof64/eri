@@ -25,7 +25,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
-from .. import mail_rules, spaces
+from .. import idempotency, mail_rules, spaces
 from ..tools import ServerTool, ToolContext, register, report
 from ..untrusted import wrap_untrusted
 from . import client
@@ -248,7 +248,7 @@ register(ServerTool(
         "project": {"type": "string"}, "status": {"type": "string"},
         "assignee": {"type": "string"}, "label": {"type": "string"},
         "query": {"type": "string"}, "limit": {"type": "integer"}}},
-    _list, source="mem0:tickets", ability="work-space tickets"))
+    _list, source="mem0:tickets", ability="work-space tickets", idempotency="natural"))
 
 
 # ── ticket_get ───────────────────────────────────────────────────────────────
@@ -298,7 +298,7 @@ register(ServerTool(
     "ticket_get",
     "Read a work-space ticket: details, description, latest comments, links. key: e.g. ACME-12.",
     {"type": "object", "properties": {"key": {"type": "string"}}, "required": ["key"]},
-    _get, source="mem0:tickets"))
+    _get, source="mem0:tickets", idempotency="natural"))
 
 
 # ── ticket_create ────────────────────────────────────────────────────────────
@@ -362,7 +362,7 @@ register(ServerTool(
         "assignee": {"type": "string"},
         "labels": {"type": "array", "items": {"type": "string"}},
         "confirm_id": {"type": "string"}}},
-    _create, source="mem0:tickets"))
+    _create, source="mem0:tickets", idempotency="key", idem_fields=("project", "title"), idem_when=idempotency.unconfirmed))
 
 
 # ── ticket_update ────────────────────────────────────────────────────────────
@@ -432,7 +432,7 @@ register(ServerTool(
         "assignee": {"type": "string"},
         "labels": {"type": "array", "items": {"type": "string"}},
         "confirm_id": {"type": "string"}}},
-    _update, source="mem0:tickets"))
+    _update, source="mem0:tickets", idempotency="natural"))
 
 
 # ── ticket_comment ───────────────────────────────────────────────────────────
@@ -474,4 +474,4 @@ register(ServerTool(
     {"type": "object", "properties": {
         "key": {"type": "string"}, "body": {"type": "string"},
         "confirm_id": {"type": "string"}}},
-    _comment, source="mem0:tickets"))
+    _comment, source="mem0:tickets", idempotency="key", idem_fields=("key",), idem_when=idempotency.unconfirmed))

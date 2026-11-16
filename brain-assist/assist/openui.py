@@ -411,4 +411,4 @@ async def handle(ctx: ToolContext, args: Dict[str, Any]) -> str:
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
                            handler=handle, source="openui", timeout_s=10,
-                           max_chars=len(prompt_blocks.text(BLOCK)) + 200, ability="visual cards (charts, tables, KPIs)"))
+                           max_chars=len(prompt_blocks.text(BLOCK)) + 200, ability="visual cards (charts, tables, KPIs)", idempotency="natural"))

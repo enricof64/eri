@@ -33,7 +33,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from .. import attachments, docstores, mail_rules
+from .. import attachments, docstores, idempotency, mail_rules
 from ..attachments import Attachment
 from ..docstores import StoreError
 from . import ServerTool, ToolContext, register, report
@@ -399,7 +399,7 @@ TOOLS = [
                    "correspondent": {"type": "string"}, "file": _FILE,
                    "confirm_id": {"type": "string"}}},
                _paperless_upload, timeout_s=150, source="paperless",
-               ability="filing attachments in Paperless"),
+               ability="filing attachments in Paperless", idempotency="key", idem_fields=("title", "correspondent"), idem_when=idempotency.unconfirmed),
     ServerTool("nextcloud_upload",
                "Save to user's Nextcloud the file they attached/shared, ONLY if asked. "
                "folder: folder name (e.g. «Lavoro», «Documenti/Casa»; case insensitive). Never overwrites. "
@@ -410,7 +410,7 @@ TOOLS = [
                    "filename": {"type": "string", "description": "new name, optional"},
                    "file": _FILE, "confirm_id": {"type": "string"}}},
                _nextcloud_upload, timeout_s=150, source="nextcloud",
-               ability="saving attachments to Nextcloud"),
+               ability="saving attachments to Nextcloud", idempotency="key", idem_fields=("folder", "filename"), idem_when=idempotency.unconfirmed),
 ]
 FILE_TOOL_NAMES = [t.name for t in TOOLS]
 

@@ -53,4 +53,4 @@ TOOL = register(ServerTool(
         "new": {"type": "boolean", "description": "a different task despite a similar name"}},
         "required": ["name", "description", "body"]},
     handler=_save, timeout_s=5, source="skills", allow=_allow,
-    max_chars=1500))
+    max_chars=1500, idempotency="key", idem_fields=("name",)))

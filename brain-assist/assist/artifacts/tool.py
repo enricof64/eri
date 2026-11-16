@@ -697,4 +697,4 @@ def _lost_requirements(regression: Optional[Dict[str, Any]]) -> List[Dict[str, s
 
 TOOL = register(ServerTool(name=NAME, description=DESCRIPTION, parameters=PARAMETERS,
                            handler=handle, source="artifacts",
-                           timeout_s=10 + quality.budget_s()))  # SPEC §111: the review may take minutes
+                           timeout_s=10 + quality.budget_s(), idempotency="natural"))  # SPEC §111: the review may take minutes

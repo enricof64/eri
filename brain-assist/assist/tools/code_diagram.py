@@ -189,7 +189,7 @@ register(ServerTool(
     timeout_s=30,
     source="code_maps",
     ability="project diagrams",
-))
+    idempotency="natural"))
 register(ServerTool(
     name=LIST,
     description=LIST_DESCRIPTION,
@@ -198,4 +198,4 @@ register(ServerTool(
     timeout_s=30,
     source="code_maps",
     ability="project diagrams",
-))
+    idempotency="natural"))

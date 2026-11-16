@@ -194,4 +194,4 @@ register(ServerTool(
         "limit": {"type": "integer", "description": "how many, default 5, max 8"}},
      "required": ["category"]},
     _nearby, timeout_s=30, source="overpass",
-    ability="nearby places", hint=HERE_HINT))
+    ability="nearby places", hint=HERE_HINT, idempotency="natural"))

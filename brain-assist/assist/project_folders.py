@@ -1106,7 +1106,7 @@ TOOL = register(ServerTool(
         "path": {"type": "string"},
         "query": {"type": "string"},
         "offset": {"type": "integer"}}, "required": ["action"]},
-    _project_files, timeout_s=60, source=PROVIDER, ability="the project's linked folders"))
+    _project_files, timeout_s=60, source=PROVIDER, ability="the project's linked folders", idempotency="natural"))
 
 
 # ── save an answer as a file ────────────────────────────────────────────────

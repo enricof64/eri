@@ -100,7 +100,7 @@ TOOL = ServerTool(
         "argomento": {"type": "string", "description": "container, model or compose project"}},
      "required": ["verbo", "argomento"]},
     _azione_server, timeout_s=15.0, source="approvazione", allow=_visible,
-    ability="server actions approved from the phone")
+    ability="server actions approved from the phone", idempotency="key", idem_fields=("verbo", "argomento"))
 
 
 def register_all() -> None:

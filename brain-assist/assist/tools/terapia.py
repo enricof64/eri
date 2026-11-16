@@ -29,7 +29,7 @@ from datetime import time as clock
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-from .. import brain, checkins
+from .. import brain, checkins, idempotency
 from ..config import settings
 from ..errors import ApiError
 from . import ServerTool, ToolContext, register, report
@@ -252,7 +252,7 @@ register(ServerTool(
                           "description": "minutes after the dose to ask again (default [15, 30])"},
         "calendario": {"type": "boolean"}, "task": {"type": "boolean"},
         "confirm_id": {"type": "string"}}},
-    _pianifica, source="checkins", ability="therapy reminders and adherence"))
+    _pianifica, source="checkins", ability="therapy reminders and adherence", idempotency="key", idem_fields=("farmaco",), idem_when=idempotency.unconfirmed))
 
 
 # ── aderenza_terapia ────────────────────────────────────────────────────────
@@ -315,7 +315,7 @@ register(ServerTool(
     "the last pending dose as taken (when the user says «l'ho presa»). terapia: id or name, optional.",
     {"type": "object", "properties": {"terapia": {"type": "string"},
                                       "segna": {"type": "string", "enum": ["presa"]}}},
-    _aderenza, source="checkins"))
+    _aderenza, source="checkins", idempotency="natural"))
 
 
 # ── terapia_annulla ─────────────────────────────────────────────────────────
@@ -358,4 +358,4 @@ register(ServerTool(
     "calendar events). terapia: id or name.",
     {"type": "object", "properties": {"terapia": {"type": "string"},
                                       "azione": {"type": "string", "enum": ["annulla", "pausa", "riprendi"]}}},
-    _annulla, source="checkins"))
+    _annulla, source="checkins", idempotency="natural"))

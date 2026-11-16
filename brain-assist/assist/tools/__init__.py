@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from ..auth import Principal
 
@@ -117,6 +117,9 @@ class ToolContext:
     # SPEC §180: the turn's tool packs (`packs.TurnPacks`), None = no packs
     # (TOOL_PACKS off, or a surface without them): every tool is declared.
     packs: Any = None
+    # SPEC §218: what a re-sent turn shares with its first run (the client's turn
+    # id). "" = the channel has none (REST, WhatsApp...): a text hash + time bucket.
+    idem_scope: str = ""
 
 
 Handler = Callable[[ToolContext, Dict[str, Any]], Awaitable[str]]
@@ -162,6 +165,24 @@ class ServerTool:
     # SPEC §162: an MCP/OpenAPI tool its server marks read-only (`readOnlyHint`):
     # it may run in a read-only eval turn. Built-in tools are listed in eval.policy.
     read_only: bool = False
+    # SPEC §218 — REQUIRED for every tool (a test fails on an empty one):
+    #   "key"     effect OUTSIDE ERI that is harmful twice (mail, SMS, calendar, tasks, jobs,
+    #             approvals...). The dispatcher claims an idempotency key before the handler
+    #             and never runs the same effect twice for the same request.
+    #   "natural" read-only, or doing it again leaves the same state.
+    #   "none"    deliberately not guarded here: another mechanism owns it (say which in a comment).
+    # Empty = undeclared: the dispatcher guards it like "key" (the safe default).
+    idempotency: str = ""
+    # With "key": the arguments that IDENTIFY the effect (to + subject, not the body the model
+    # rewords). Empty = all arguments.
+    idem_fields: Tuple[str, ...] = ()
+    # With "key": only the calls for which this returns True are guarded (e.g. the
+    # two-step tools guard the call that is not a `confirm_id` follow-up).
+    idem_when: Optional[Callable[[Dict[str, Any]], bool]] = None
+    # With "key": true when the handler's RESULT TEXT says the effect happened. Needed by a
+    # tool that answers a refusal as plain text («Not sent: ...») without raising: that call
+    # is released for a retry instead of being remembered as done. None = any normal return.
+    idem_ok: Optional[Callable[[str], bool]] = None
 
     def schema(self) -> Dict[str, Any]:
         return {"type": "function", "function": {

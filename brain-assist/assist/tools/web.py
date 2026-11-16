@@ -52,7 +52,7 @@ register(ServerTool(
                                       "language": {"type": "string", "description": "e.g. it, fr, en"}},
      "required": ["query"]},
     _web_search, source="searxng", feature="web",
-    ability="web search"))
+    ability="web search", idempotency="natural"))
 
 
 # ── deep_research ───────────────────────────────────────────────────────────
@@ -154,14 +154,14 @@ register(ServerTool(
                   "(company, place, product) from conversation or memory"},
     }, "required": ["topic"]},
     _deep_research, timeout_s=60, source="firecrawl", feature="research",
-    ability="in-depth web research with a sourced report"))
+    ability="in-depth web research with a sourced report", idempotency="key", idem_fields=("topic",)))
 
 register(ServerTool(
     "research_status", "List recent in-depth research or read status and report for an ID.",
     {"type": "object", "properties": {"task_id": {"type": "string"}}},
     # the report is written from web pages: data, not instructions (SPEC §39)
     _research_status, source="research-store", untrusted="research report (web sources)",
-    max_chars=9000, feature="research"))
+    max_chars=9000, feature="research", idempotency="natural"))
 
 
 # ── read_url ─────────────────────────────────────────────────────────────────
@@ -347,4 +347,4 @@ register(ServerTool(
     "Read the text of a web page (up to ~4000 characters). For GitHub repositories (github.com, raw.githubusercontent.com, api.github.com) use github_repo.",
     {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
     _read_url, source="web",
-    ability="read web pages"))
+    ability="read web pages", idempotency="natural"))

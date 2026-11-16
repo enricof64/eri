@@ -605,6 +605,9 @@ def _server_tool(s: Dict[str, Any], e: Dict[str, Any]) -> ServerTool:
 
     async def handler(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return await invoke(ctx, sid, name, args)
+    ann = e.get("annotations") or {}
+    read_only_flag = (ann.get("readOnlyHint") is True and e.get("risk") == "read"
+                      and not e.get("preview"))
     return ServerTool(e["exposed_name"], f"[{clean_text(s['name'], 40)}] {desc}{note}",
                       e["input_schema"], handler, timeout_s=float(s.get("timeout_s") or 15) * 2 + 8,
                       source=f"{KIND_PREFIX[_kind(s)][1]}{s['slug']}",
@@ -612,8 +615,9 @@ def _server_tool(s: Dict[str, Any], e: Dict[str, Any]) -> ServerTool:
                       ability=f"tools of «{clean_text(s['name'], 40)}»",
                       # SPEC §162: the server's own read-only claim (not the owner's
                       # risk override, not a preview step)
-                      read_only=((e.get("annotations") or {}).get("readOnlyHint") is True
-                                 and e.get("risk") == "read" and not e.get("preview")))
+                      read_only=read_only_flag,
+                      # SPEC §218: a write the server does not call idempotent is guarded by a key
+                      idempotency="natural" if (read_only_flag or ann.get("idempotentHint") is True) else "key")
 
 
 def format_result(res: Dict[str, Any], cap: Optional[int] = None) -> Tuple[str, bool]:

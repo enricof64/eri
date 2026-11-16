@@ -19,7 +19,7 @@ from datetime import time as clock
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
-from .. import brain, dates, mail_rules
+from .. import brain, dates, idempotency, mail_rules
 from ..agenda import slots
 from ..config import settings
 from ..errors import ApiError
@@ -91,7 +91,7 @@ register(ServerTool(
         "day_end": {"type": "string"}, "skip_weekend": {"type": "boolean"},
         "busy": {"type": "array", "items": {"type": "object", "properties": {
             "start": {"type": "string"}, "end": {"type": "string"}}}}}},
-    _free, source="caldav", ability="free slots"))
+    _free, source="caldav", ability="free slots", idempotency="natural"))
 
 
 # ── drafts (calendar writes) ────────────────────────────────────────────────
@@ -207,7 +207,7 @@ register(ServerTool(
         "all_day": {"type": "boolean"}, "location": {"type": "string"},
         "description": {"type": "string"}, "calendar": {"type": "string"},
         "confirm_id": {"type": "string"}}},
-    _add, source="caldav", ability="adding or moving events (with confirmation)"))
+    _add, source="caldav", ability="adding or moving events (with confirmation)", idempotency="key", idem_fields=("summary", "start", "calendar"), idem_when=idempotency.unconfirmed))
 
 
 # ── calendar_move ───────────────────────────────────────────────────────────
@@ -283,7 +283,7 @@ register(ServerTool(
         "title": {"type": "string"}, "date": {"type": "string"}, "start": {"type": "string"},
         "end": {"type": "string"}, "all_day": {"type": "boolean"}, "summary": {"type": "string"},
         "location": {"type": "string"}, "confirm_id": {"type": "string"}}},
-    _move, source="caldav", ability="adding or moving events (with confirmation)"))
+    _move, source="caldav", ability="adding or moving events (with confirmation)", idempotency="natural"))
 
 
 # ── task_update ─────────────────────────────────────────────────────────────
@@ -301,7 +301,7 @@ register(ServerTool(
     "Update an open task: done=true to mark complete (if recurring moves to next due date), "
     "due_date YYYY-MM-DD (+ time HH:MM) to reschedule, title, priority, notes, assign_to (person from shared list: "
     "«assegna ad Anna»; «nessuno» unassigns). id: the reference in [] from task_list.",
-    task_tools.TASK_UPDATE_PARAMS, _task_update, source="tasks"))
+    task_tools.TASK_UPDATE_PARAMS, _task_update, source="tasks", idempotency="natural"))
 
 
 # ── agenda_brief ────────────────────────────────────────────────────────────
@@ -339,6 +339,6 @@ register(ServerTool(
     {"type": "object", "properties": {"date": {"type": "string"}}},
     # invites, mail subjects, recipes: data (SPEC §39)
     _brief, timeout_s=60, source="agenda", untrusted="day overview (calendar, mail, tasks)",
-    max_chars=8000, ability="day overview"))
+    max_chars=8000, ability="day overview", idempotency="natural"))
 
 AGENDA_TOOL_NAMES = ["calendar_free", "calendar_add", "calendar_move", "task_update", "agenda_brief"]

@@ -102,4 +102,4 @@ TOOL = register(ServerTool(
                                                    "loaded (e.g. 'references/checklist.md')."}},
         "required": []},
     handler=_load, timeout_s=5, source="skills", allow=_allow,
-    max_chars=limits()["body"] + 6000))
+    max_chars=limits()["body"] + 6000, idempotency="natural"))

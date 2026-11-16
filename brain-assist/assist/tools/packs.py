@@ -604,7 +604,7 @@ register(ServerTool(
     {"type": "object", "properties": {
         "packs": {"type": "array", "items": {"type": "string"}, "description": "pack ids, e.g. [\"places\"]"}},
      "required": ["packs"]},
-    _load, timeout_s=5, source="packs", max_chars=LOAD_MAX_CHARS))
+    _load, timeout_s=5, source="packs", max_chars=LOAD_MAX_CHARS, idempotency="natural"))
 
 register(ServerTool(
     USE,
@@ -613,4 +613,4 @@ register(ServerTool(
         "name": {"type": "string", "description": "a tool of a loaded pack"},
         "args": {"type": "object", "description": "the tool's arguments"}},
      "required": ["name"]},
-    _use, timeout_s=5, source="packs"))
+    _use, timeout_s=5, source="packs", idempotency="none"))
