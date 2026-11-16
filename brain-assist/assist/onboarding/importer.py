@@ -148,7 +148,7 @@ def check_text(*texts: Optional[str], allow_sensitive: bool = False,
     """The reason to reject this item's text(s): `injection`, `link` or
     `sensitive:<category>`; None when it is fine.
 
-    `allow_sensitive` (the interview, SPEC §231: the person volunteered it) turns a
+    `allow_sensitive` (the interview, SPEC §233: the person volunteered it) turns a
     sensitive hit into a FLAG appended to `found` (`sensitive:<category>`): the item
     survives but can only be saved after an explicit confirmation. Injection and
     links are rejected in every mode."""
@@ -507,7 +507,7 @@ def parse_paste(text: Any, today: Optional[date] = None) -> Parsed:
 def parse_objects(objs: List[Any], today: Optional[date] = None, *, keys: Tuple[str, ...] = KEYS,
                   allow_sensitive: bool = False) -> Parsed:
     """The same validation for objects that did not come from a paste (the interview's and the
-    importers' model output, SPEC §231 / §232): objects shaped like schema v1, version included."""
+    importers' model output, SPEC §233 / §234): objects shaped like schema v1, version included."""
     p = Parsed(keys=keys, allow_sensitive=allow_sensitive)
     objs = [o for o in (objs or []) if isinstance(o, dict)]
     if not objs:

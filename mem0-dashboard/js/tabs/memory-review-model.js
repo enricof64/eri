@@ -83,7 +83,7 @@ export function conflictInfo(m) {
 }
 
 /** `via` values of facts that wait for «giusto» (mem0-api provenance.REVIEW_VIA): the pasted export
- *  (SPEC §220), the interview and the chat-export importers (SPEC §231, §232). */
+ *  (SPEC §220), the interview and the chat-export importers (SPEC §233, §234). */
 export const REVIEW_VIA = ['export-prompt', 'onboarding-interview', 'chat-export'];
 
 /** A fact from an import or the interview, kept for review until the person confirms it. */

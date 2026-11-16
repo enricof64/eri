@@ -185,7 +185,7 @@ async def preview(req: PasteIn, p: Principal = Depends(require_principal)):
 def memory_payload(c: Dict[str, Any], uid: str, decision: str, assistant: str, now: str,
                    origin: str = "export-prompt") -> Dict[str, Any]:
     """The `infer=false` write: the text verbatim. Provenance `imported` for a pasted export or an importer
-    (`export-prompt`, `chat-export`); `stated` / `derived` for the interview (SPEC §231): what the person
+    (`export-prompt`, `chat-export`); `stated` / `derived` for the interview (SPEC §233): what the person
     said, or what the model concluded, written through the same door."""
     if origin == "onboarding-interview":
         kind, ui, extra = ("stated" if c["basis"] == "stated_by_user" else "derived"), "onboarding-interview", ["interview"]

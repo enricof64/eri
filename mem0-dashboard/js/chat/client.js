@@ -31,13 +31,15 @@ export async function assist(path, { method, body, signal, raw, space = true, sp
   // conversation, the project, Impostazioni → I miei modelli's keys) — or the
   // server derives it from the project or conversation (SPEC §128).
   // `space: false` keeps a call personal even when a `spaceId` is passed.
+  // a File/Blob goes as it is (the data-export upload, SPEC §234); anything else is JSON
+  const blob = typeof Blob !== 'undefined' && body instanceof Blob;
   const headers = { ...(space ? spaceHeader(spaceId) : {}),
-    ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) };
+    ...(body !== undefined && !blob ? { 'Content-Type': 'application/json' } : {}) };
   try {
     res = await fetch(BASE + path, {
       method: method || (body !== undefined ? 'POST' : 'GET'),
       headers: Object.keys(headers).length ? headers : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : (blob ? body : JSON.stringify(body)),
       credentials: 'same-origin', cache: 'no-store', signal,
     });
   } catch (e) {

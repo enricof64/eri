@@ -37,7 +37,7 @@ export async function mountWelcome(slot, { user, health, go }) {
   const onb = await api('/v1/me/onboarding', { space: false }).catch(() => null);
   const first = showFirstRun(onb);
   const ostat = first ? await assist('/v1/onboarding/status', { space: false }).catch(() => null) : null;
-  // SPEC §231: a started interview offers «resume» even though it may have saved memories already
+  // SPEC §233: a started interview offers «resume» even though it may have saved memories already
   const firstHtml = first ? firstRunHtml(ostat, offerInterview(onb)) : (showResume(onb) ? resumeHtml(onb.interview) : '');
   if (!shouldShow(pref)) { slot.innerHTML = firstHtml; bind(slot, go); return; }
 
@@ -93,7 +93,7 @@ function firstRunHtml(status, interview) {
     </section>`;
 }
 
-/** SPEC §231: an interview left half-way: one dismissible line, never a nag. */
+/** SPEC §233: an interview left half-way: one dismissible line, never a nag. */
 function resumeHtml(iv) {
   return `
     <section class="card oggi-card welcome firstrun" aria-labelledby="resume-title">

@@ -127,14 +127,14 @@ def needs_review(p: Dict[str, Any]) -> bool:
             and p.get("said_by") != "person")
 
 
-# `via` values of facts that wait for the person's «giusto» (SPEC §220, §231): the pasted export
+# `via` values of facts that wait for the person's «giusto» (SPEC §220, §233): the pasted export
 # of another assistant, the interview (an inference, or an answer left to review) and the chat-export
 # importers (ChatGPT / Claude / Takeout, reduced by the local model).
 REVIEW_VIA = ("export-prompt", "onboarding-interview", "chat-export")
 
 
 def is_pasted_import(p: Dict[str, Any]) -> bool:
-    """A fact from an import or the interview that nobody confirmed yet (SPEC §220, §231): text
+    """A fact from an import or the interview that nobody confirmed yet (SPEC §220, §233): text
     ERI did not write verbatim from a trusted turn, so it waits for «giusto»."""
     return p.get("via") in REVIEW_VIA and p.get("kind") in ("imported", "stated", "derived")
 

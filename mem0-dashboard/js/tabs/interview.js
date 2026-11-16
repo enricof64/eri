@@ -1,5 +1,5 @@
 /**
- * Impostazioni → Conosciamoci (SPEC §231): the short interview.
+ * Impostazioni → Conosciamoci (SPEC §233): the short interview.
  *
  * One question at a time, from a fixed bank on the server. Every question says why it is asked and
  * can be skipped; the interview can be paused and resumed; after each block the server reads back

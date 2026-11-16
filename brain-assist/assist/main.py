@@ -41,6 +41,7 @@ from .feedback.routes import router as feedback_router
 from .selfreview.routes import router as self_review_router
 from .onboarding.routes import router as onboarding_router
 from .onboarding.interview_routes import router as onboarding_interview_router
+from .onboarding.import_routes import router as onboarding_export_router
 from .feedback import logring as feedback_logring, service as feedback_svc
 from .work_folders import router as work_folders_router
 from .artifacts.routes import router as artifacts_router
@@ -246,7 +247,8 @@ app.include_router(integrations_router)  # one status list for every integration
 app.include_router(notify.router)       # P9: preferenze dei canali di notifica
 app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
 app.include_router(onboarding_router)   # import from another assistant, first run (SPEC §220)
-app.include_router(onboarding_interview_router)   # the interview (SPEC §231)
+app.include_router(onboarding_interview_router)   # the interview (SPEC §233)
+app.include_router(onboarding_export_router)      # data-export importers (SPEC §234)
 app.include_router(chat_prefs.router)   # ERI Chat prefs: show the reasoning (SPEC §37.3)
 app.include_router(app_settings.router)  # app settings edited on the web, apps in parity (SPEC §182)
 app.include_router(earcons.router)      # assistant pill voice cues (SPEC §41)

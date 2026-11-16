@@ -39,7 +39,7 @@ def _now() -> str:
 
 
 class InterviewIn(BaseModel):
-    """The interview's summary (SPEC §231): where it stands, nothing the person said. The answers and the
+    """The interview's summary (SPEC §233): where it stands, nothing the person said. The answers and the
     pending facts stay in brain-assist's own store until they are confirmed and written as memories."""
     phase: str = Field(pattern=r"^(idle|asking|reading_back|paused|done)$")
     asked: int = Field(ge=0, le=INTERVIEW_MAX_INT)
@@ -93,7 +93,7 @@ def _small(v: Any) -> int:
 
 
 class StateIn(BaseModel):
-    """What brain-assist keeps between two turns of the interview (SPEC §231) and the summary of it."""
+    """What brain-assist keeps between two turns of the interview (SPEC §233) and the summary of it."""
     state: Dict[str, Any]
     status: str = Field(pattern=r"^(running|paused|done)$")
     interview: InterviewIn

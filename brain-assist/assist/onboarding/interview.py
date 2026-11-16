@@ -1,4 +1,4 @@
-"""The interview «Conosciamoci» (SPEC §231): a state machine over a FIXED question bank.
+"""The interview «Conosciamoci» (SPEC §233): a state machine over a FIXED question bank.
 
 The model does ONE thing: it reads one answer and proposes candidate facts in a closed schema.
 Everything else is code: which question comes next (`interview_bank`), what is shown at the
@@ -183,13 +183,14 @@ def parse_model_json(raw: str) -> Optional[Dict[str, Any]]:
     return d if isinstance(d, dict) else None
 
 
-def close_schema(d: Dict[str, Any], qid: str) -> Tuple[Dict[str, Any], int, List[str]]:
+def close_schema(d: Dict[str, Any], qid: Any) -> Tuple[Dict[str, Any], int, List[str]]:
     """The model's object, cut to the closed schema: (object for the validator, items dropped, slots claimed).
 
     Unknown top-level keys and unknown item fields DROP the item (never «ignore the extra field»: a
     reply that does not follow the schema is not trusted for the rest of the item). Lists the question
-    does not accept are dropped, caps apply, and `basis` is forced to the two values the interview knows."""
-    q = bank.QUESTIONS[qid]
+    does not accept are dropped, caps apply, and `basis` is forced to the two values the interview knows.
+    `qid` is a question id, or (the importers, SPEC §234) a dict `{items, keys, slots}` of the same shape."""
+    q = bank.QUESTIONS[qid] if isinstance(qid, str) else qid
     dropped = sum(1 for k in d if k not in _TOP_KEYS)
     obj: Dict[str, Any] = {"eri_import_version": imp.VERSION, "source": {"assistant": "other"}}
     for kind, allowed_fields in _ITEM_KEYS.items():

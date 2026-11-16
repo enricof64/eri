@@ -1,4 +1,4 @@
-// SPEC §231: the pure part of the interview page, and the places that wire it in. Invented data only.
+// SPEC §233: the pure part of the interview page, and the places that wire it in. Invented data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

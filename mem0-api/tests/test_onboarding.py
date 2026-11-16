@@ -74,7 +74,7 @@ def test_put_rejects_an_unknown_status(client, store):
 
 
 def test_interview_summary_is_kept_when_the_card_is_dismissed(client, store):
-    """SPEC §231: a dismissal must not erase a paused interview (and the summary holds no answers)."""
+    """SPEC §233: a dismissal must not erase a paused interview (and the summary holds no answers)."""
     iv = {"phase": "paused", "asked": 3, "total": 9, "block": 1}
     r = client.put("/v1/me/onboarding", json={"status": "paused", "interview": iv}, headers=CALLERS["oidc-bob"])
     assert r.status_code == 200 and r.json()["interview"] == iv
@@ -155,7 +155,7 @@ def test_outdated_needs_write_on_the_owner(client):
     assert not [1 for s, _ in FAKE_DB.executed if "UPDATE mem0_memories" in s]
 
 
-# ── the interview's working state: a service-only route (SPEC §231) ─────────
+# ── the interview's working state: a service-only route (SPEC §233) ─────────
 
 BODY = {"state": {"version": 1, "pending": [{"text": "planted"}]}, "status": "running",
         "interview": {"phase": "asking", "asked": 1, "total": 9, "block": 0}}

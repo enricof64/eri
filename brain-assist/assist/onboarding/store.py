@@ -1,4 +1,4 @@
-"""Working state of the interview (SPEC §231): mem0-api's `brain_settings`.
+"""Working state of the interview (SPEC §233): mem0-api's `brain_settings`.
 
 The interview's position, its slots and the facts waiting for the person's «right» are one small
 document (64 KB at most), `onboarding-interview:<user_id>`, kept by mem0-api through a SERVICE-ONLY

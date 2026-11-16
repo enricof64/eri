@@ -1,4 +1,4 @@
-"""The interview (SPEC §231): the fixed bank, the stop rules, the closed schema, the read-back and the write.
+"""The interview (SPEC §233): the fixed bank, the stop rules, the closed schema, the read-back and the write.
 
 Everything here is invented: names, cities and facts are placeholders."""
 import json

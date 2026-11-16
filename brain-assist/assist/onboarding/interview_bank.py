@@ -1,4 +1,4 @@
-"""The interview's questions, slots and stop rules (SPEC §231). PURE data and small functions.
+"""The interview's questions, slots and stop rules (SPEC §233). PURE data and small functions.
 
 The questions are a FIXED bank (doc §3.2): the model never writes a question, so a hostile
 answer cannot change what the person is asked next. «Adaptive» means what the doc's §2.1 says

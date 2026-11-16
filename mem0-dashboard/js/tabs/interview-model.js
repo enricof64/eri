@@ -1,5 +1,5 @@
 /**
- * The interview «Conosciamoci» (SPEC §231): the pure part of the page. No DOM, no fetch:
+ * The interview «Conosciamoci» (SPEC §233): the pure part of the page. No DOM, no fetch:
  * tests/interview.test.mjs runs it.
  *
  * The server owns the flow (a fixed bank of questions, the stop rules, the validation); this

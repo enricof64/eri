@@ -152,6 +152,9 @@ const INDIRECT = {
   'js/tabs/chat.js': [['/v1/history/', 'assist']],
   'js/tabs/collega-app-tokens.js': [['/v1/app/pair', 'assist']],
   'js/tabs/github-app.js': [['/v1/code/github-app', 'assist']],
+  // SPEC §234: the base of the import routes and the upload path; the real routes are checked in import-chats.test.mjs
+  'js/tabs/import-chats-model.js': [['/v1/onboarding/import/export', 'skip']],
+  'js/tabs/import-chats.js': [['/v1/onboarding/import', 'skip']],
   'js/tabs/github-connect.js': [['/v1/github', 'assist']],
   'js/tabs/paid-models.js': [['/v1/models/paid', 'assist']],
   'js/work/api.js': [['/v1/spaces/', 'mem0'], ['/v1/me/work', 'mem0']],
