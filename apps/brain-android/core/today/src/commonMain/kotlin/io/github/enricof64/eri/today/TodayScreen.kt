@@ -71,6 +71,8 @@ fun TodayScreen(
     displayName: String?,
     onOpenConversation: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** The brief has no conversation of its own (the server gave no id): a tap opens a new ERI chat (as the Android widget does: brain://eri) instead of doing nothing. */
+    onOpenChat: () -> Unit = {},
     /** Scrolls with the day, above the greeting (Android: the orb, the bell, the avatar). Empty by default. */
     topBar: @Composable () -> Unit = {},
 ) {
@@ -91,6 +93,7 @@ fun TodayScreen(
         onRefresh = controller::refresh,
         onToggleTask = { controller.consumeTaskError(); controller.toggleTask(it) },
         onOpenConversation = onOpenConversation,
+        onOpenChat = onOpenChat,
         modifier = modifier,
         topBar = topBar,
     )
@@ -109,6 +112,7 @@ internal fun TodayContent(
     onToggleTask: (String) -> Unit,
     onOpenConversation: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenChat: () -> Unit = {},
     tod: TimeOfDay = remember { TimeOfDay.now() },
     topBar: @Composable () -> Unit = {},
 ) {
@@ -132,7 +136,7 @@ internal fun TodayContent(
                 )
             }
             is TodayUi.Loaded -> PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-                Loaded(ui, done, taskErrorText, displayName, tod, nowSec(), onToggleTask, onOpenConversation, topBar)
+                Loaded(ui, done, taskErrorText, displayName, tod, nowSec(), onToggleTask, onOpenConversation, onOpenChat, topBar)
             }
         }
     }
@@ -148,6 +152,7 @@ private fun Loaded(
     now: Long,
     onToggleTask: (String) -> Unit,
     onOpenConversation: (String) -> Unit,
+    onOpenChat: () -> Unit,
     topBar: @Composable () -> Unit,
 ) {
     val day = ui.day
@@ -166,7 +171,7 @@ private fun Loaded(
             }
         }
         TodayRules.brief(day)?.let { b ->
-            item { BriefCard(b, onOpenConversation) }
+            item { BriefCard(b, onOpenConversation, onOpenChat) }
         }
         item { AgendaCard(day, now) }
         item { TasksCard(day, done, onToggleTask) }
@@ -241,14 +246,14 @@ private fun Chip(icon: ImageVector, text: String, dot: androidx.compose.ui.graph
 }
 
 @Composable
-private fun BriefCard(b: BriefLine, onOpen: (String) -> Unit) {
+private fun BriefCard(b: BriefLine, onOpen: (String) -> Unit, onOpenChat: () -> Unit) {
     val c = BrainTheme.colors
     val id = b.conversationId
-    BrainCard(onClick = id?.let { { onOpen(it) } }) {
+    BrainCard(onClick = { if (id != null) onOpen(id) else onOpenChat() }) {
         BrainCardHeader(stringResource(Res.string.today_brief_title))
         Spacer(Modifier.height(8.dp))
         Text(b.text, style = BrainType.body, color = c.t1)
-        if (id != null) {
+        run {
             Spacer(Modifier.height(8.dp))
             Text(stringResource(Res.string.today_brief_open), style = BrainType.label, color = c.t2)
         }

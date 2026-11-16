@@ -248,7 +248,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, i
                         }
                     }
                     state.tab == ShellTab.TODAY -> Box(top) {
-                        TodayScreen(today, displayName, onOpenConversation = router::openConversation, topBar = {
+                        TodayScreen(today, displayName, onOpenConversation = router::openConversation, onOpenChat = { router.onLink("brain://eri") }, topBar = {
                             TodayTopBar(visuals, tod, unread, initials, onBell = { router.open(MoreSection.NOTIFICATIONS) }, onAvatar = { router.open(MoreSection.SETTINGS) })
                         })
                     }
