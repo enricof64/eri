@@ -128,21 +128,22 @@ def test_tools_offered_to_people_with_mailboxes(boxes):
     assert visible(names, ospite) == []
 
 
-def test_send_from_her_mailbox_needs_her_confirmation(boxes, mbox):  # noqa: F811
+def test_send_from_her_mailbox_is_a_card_never_a_send(boxes, mbox):  # noqa: F811
     sess = Session(id="sc", user_id="cleo", token_name="tok")
+    sess.cards = ("mail",)
     args = {"to": "anna@x.it", "subject": "Cena", "body": "Sabato alle 8?"}
-    out = run(mail._mail_send(_ctx("cleo", "manda ad Anna una mail", session=sess), dict(args)))
-    assert "DRAFT NOT SENT" in out and "cleo@example.com" in out      # default mailbox
-    cid = next(iter(mail.DRAFTS))
-    out = run(mail._mail_send(_ctx("cleo", "sì, mandala", turn="t2", session=sess),
-                              {"confirm_id": cid}))
-    assert out.startswith("Sent from cleo@example.com")
-    s = mbox.sent()
-    assert len(s) == 1 and s[0]["account"] == "personale"
-    # a mailbox of hers named "eri" never sends without confirmation
-    out = run(mail._mail_send(_ctx("cleo", "manda la mail", turn="t3", session=sess),
-                              {**args, "account": "eri"}))
-    assert "DRAFT NOT SENT" in out and len(mbox.sent()) == 1
+    ctx = _ctx("cleo", "manda ad Anna una mail", session=sess)
+    ctx.conversation = {"id": "c1", "owner": "cleo"}
+    out = run(mail._mail_send(ctx, dict(args)))
+    assert out.startswith("CARD PREPARED, NOT SENT") and "cleo@example.com" in out      # default mailbox
+    assert ctx.mail_card["account"] == "personale" and mail.DRAFTS == {}
+    out = run(mail._mail_send(_ctx("cleo", "sì, mandala", turn="t2", session=sess), {"confirm_id": "abcd1234"}))
+    assert "Sent from" not in out and mbox.sent() == []
+    # a mailbox of hers named "eri" is HERS: a card too, never a send
+    ctx3 = _ctx("cleo", "manda la mail", turn="t3", session=sess)
+    ctx3.conversation = {"id": "c1", "owner": "cleo"}
+    out = run(mail._mail_send(ctx3, {**args, "account": "eri"}))
+    assert out.startswith("CARD PREPARED") and mbox.sent() == []
     acc = next(a for a in run(mailboxes.for_user("cleo")) if a.name == "eri")
     assert not himalaya.is_autoreply(acc)
     with pytest.raises(himalaya.MailError):

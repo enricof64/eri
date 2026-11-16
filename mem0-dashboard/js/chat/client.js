@@ -98,6 +98,7 @@ export class ChatSocket {
       ws.onopen = () => {
         const hello = {
           type: 'hello', client: 'chat', mode: 'app', tts: false, lang: this.lang,
+          cards: ['mail'],             // SPEC §263: this client draws the email composer card
           app_version: 'web', audio_format: 'pcm16_16k', device_tools: [],
         };
         // A browser cannot set headers on a WebSocket: the space goes in the

@@ -59,6 +59,7 @@ from . import app_settings, call_lookup, chat_prefs, features
 from . import earcons
 from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
+from .mail_routes import router as mail_router
 from .skills.routes import router as skills_router
 from .hub.routes import router as hub_router
 from . import datadir
@@ -124,6 +125,11 @@ async def _lifespan(_app):
     from . import undo_log
     if undo_log.enabled():
         undo_log.purge()
+    try:
+        from . import mail_card
+        mail_card.recover()               # SPEC §263: a send inside its window fails closed
+    except Exception:  # noqa: BLE001 — a card store problem must not stop the server
+        logging.getLogger("brain-assist").exception("mail cards: recover failed")
     undo_log.start_worker()               # SPEC §235: retention of the undo log (flag UNDO_LOG)
     from .tickets.sync import worker as ticket_sync
     ticket_sync.start_worker()            # SPEC §68: tracker sync, inbound (TICKETS_SYNC_ENABLED)
@@ -251,6 +257,7 @@ app.include_router(app_services_router)  # Finanza, Salute, Wiki, Meteo (sola le
 app.include_router(integrations_router)  # one status list for every integration (SPEC §107)
 app.include_router(notify.router)       # P9: preferenze dei canali di notifica
 app.include_router(proactive_router)    # SPEC §164: proactive ERI (settings, log, proposals)
+app.include_router(mail_router)         # SPEC §263: the composer card (the person's Send click)
 app.include_router(onboarding_router)   # import from another assistant, first run (SPEC §220)
 app.include_router(onboarding_interview_router)   # the interview (SPEC §233)
 app.include_router(onboarding_export_router)      # data-export importers (SPEC §234)

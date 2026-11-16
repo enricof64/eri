@@ -355,8 +355,9 @@ def test_important_mail_one_push_and_reply_sent_on_accept(env, client, fake, mon
     async def for_user(u):
         return [box]
 
-    async def send_raw(acc, msg, *, confirmed_by_user=False, autoreply_job=False):
-        sends.append((acc.name, msg["To"], msg["Subject"], confirmed_by_user, msg.get_content().strip()))
+    async def send_raw(acc, msg, *, confirmed_by_user=False, autoreply_job=False, authority=None):
+        sends.append((acc.name, msg["To"], msg["Subject"], authority is not None and authority.source == "proposal",
+                      msg.get_content().strip()))
     monkeypatch.setattr(mailboxes, "for_user", for_user)
     monkeypatch.setattr(himalaya, "send_raw", send_raw)
     eid = evs["Ann"]["id"]

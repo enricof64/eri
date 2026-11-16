@@ -1,5 +1,5 @@
 #!/bin/bash
-# Nightly graphify update — run from the host crontab (03:00)
+# Nightly graphify update — run from the host crontab (06:00)
 # graphify (pypi: graphifyy) is NOT installed on the host (RAM-rooted /root gets
 # wiped on reboot, which is how the June install silently disappeared). Instead
 # the extraction runs in a throwaway container from the coding MCP image
@@ -10,6 +10,26 @@ set -e
 # Cartella dell'installazione: BRAIN_DIR, altrimenti quella di questo script.
 BASE="${BRAIN_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 REPOS_DIR="$BASE/repos"
+
+# Keep the lock for the entire container lifetime, including timeout cleanup.
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+STATE_DIR="${HOST_BASE:-$BASE}/graphify-state"
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/update.lock"
+if ! flock -n 9; then
+  echo "Graphify update already running; skipped."
+  exit 0
+fi
+[ -f "$SCRIPT_DIR/graphify_guard.py" ] || { echo "Missing graphify_guard.py" >&2; exit 1; }
+GRAPHIFY_RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+JOB_NAME="graphify-update-$$"
+cleanup_graphify() {
+  docker stop --time 10 "$JOB_NAME" >/dev/null 2>&1 || true
+}
+trap cleanup_graphify EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+export GRAPHIFY_RUN_ID
 
 echo "=== Graphify update start: $(date) ==="
 
@@ -35,12 +55,29 @@ for l in "$REPOS_DIR"/*; do
   t=$(readlink -f "$l")
   [ -d "$t" ] && LINK_MOUNTS+=(-v "$t":"$t")
 done
-docker run --rm -i \
+# timeout alone only stops the Docker client; EXIT cleanup also stops its container.
+export OLLAMA_API_KEY="$GRAPHIFY_LLM_KEY"
+timeout --foreground --signal=TERM --kill-after=15 "${GRAPHIFY_JOB_SECONDS:-5400}s" \
+ docker run --rm -i --name "$JOB_NAME" --label eri.graphify.update=1 \
+  -v "$SCRIPT_DIR/graphify_guard.py:/opt/graphify_guard.py:ro" \
+  -e PYTHONHASHSEED=0 \
+  -e GRAPHIFY_RUN_ID \
+  -e GRAPHIFY_GUARD_STATE="$BASE/graphify-state" \
+  -e GRAPHIFY_CALL_BUDGET="${GRAPHIFY_CALL_BUDGET:-120}" \
+  -e GRAPHIFY_TOKEN_BUDGET="${GRAPHIFY_TOKEN_BUDGET:-300000}" \
+  -e GRAPHIFY_REPO_SECONDS="${GRAPHIFY_REPO_SECONDS:-1800}" \
+  -e GRAPHIFY_MAX_OUTPUT_TOKENS="${GRAPHIFY_MAX_OUTPUT_TOKENS:-2048}" \
+  -e GRAPHIFY_SLICE_CHARS="${GRAPHIFY_SLICE_CHARS:-6000}" \
+  -e GRAPHIFY_FAILURE_LIMIT="${GRAPHIFY_FAILURE_LIMIT:-2}" \
+  -e GRAPHIFY_CONSECUTIVE_LIMIT="${GRAPHIFY_CONSECUTIVE_LIMIT:-5}" \
+  -e GRAPHIFY_API_TIMEOUT="${GRAPHIFY_API_TIMEOUT:-90}" \
   -v "$BASE":"$BASE" \
   "${LINK_MOUNTS[@]}" \
+  --add-host=host.docker.internal:host-gateway \
+  -e OLLAMA_MODEL="${GRAPHIFY_MODEL:-qwen3.8-27b-nothink}" \
   -e BASE="$BASE" \
   -e OLLAMA_BASE_URL="${LLM_BASE_URL:-http://host.docker.internal:8083/v1}" \
-  -e OLLAMA_API_KEY="$GRAPHIFY_LLM_KEY" \
+  -e OLLAMA_API_KEY \
   -w "$REPOS_DIR" \
   "${GRAPHIFY_IMAGE:-second-brain-eri-coding-mcp:local}" \
   bash -s <<'INNER'
@@ -51,29 +88,36 @@ GRAPHS_DIR="$BASE/graphify-graphs"
 GLOBAL_DIR="$BASE/graphify-global"
 cd "$REPOS_DIR"
 FALLITI=""
+RIUSCITI=""
+mkdir -p "$BASE/graphify-state/logs/$GRAPHIFY_RUN_ID"
 
 # Incremental extract (only changed files)
 for d in */; do
   repo="${d%/}"
   [ -d "$repo" ] || continue
   echo "--- graphify: $repo"
-  graphify extract "./$repo" \
+  log="$BASE/graphify-state/logs/$GRAPHIFY_RUN_ID/$repo.log"
+  # Preserve the actual Python exit code, not the exit code of tee/grep.
+  set +e
+  python3 /opt/graphify_guard.py extract "./$repo" \
     --backend ollama --update --max-concurrency 1 \
-    --token-budget 3000 --no-viz --no-cluster 2>&1 \
-    | grep -v "AST extraction:" | tee /tmp/graphify-$repo.log
-  # graphify esce 0 anche quando tutta la parte semantica fallisce (es. il
-  # pacchetto openai mancante nell'immagine): l'errore si legge dall'output.
-  # Con stderr in /dev/null il grafo resterebbe fermo senza un avviso.
-  if [ "${PIPESTATUS[0]}" -ne 0 ] || grep -q "all semantic chunks failed\|error: path not found" /tmp/graphify-$repo.log; then
-    echo "ERRORE graphify: $repo" >&2
+    --token-budget 1500 --no-viz --no-cluster 2>&1 | tee "$log"
+  extract_status=${PIPESTATUS[0]}
+  set -e
+  if [ "$extract_status" -ne 0 ] || grep -qE "all semantic chunks failed|error: path not found|save_semantic_cache:.*skipped|incremental cache checkpoint failed" "$log"; then
+    echo "ERRORE graphify: $repo (exit $extract_status); published graph retained" >&2
     FALLITI="$FALLITI $repo"
+    # Budget/circuit breaker failures stop the job, rather than starting the
+    # same broken model on the next repository.
+    [ "$extract_status" -eq 75 ] && break
+  else
+    RIUSCITI="$RIUSCITI $repo"
   fi
 done
 
 # Copy updated graphs
 mkdir -p "$GRAPHS_DIR" "$GLOBAL_DIR"
-for d in */; do
-  repo="${d%/}"
+for repo in $RIUSCITI; do
   src="./$repo/graphify-out/graph.json"
   [ -f "$src" ] && cp "$src" "$GRAPHS_DIR/${repo}.json" && echo "Graph updated: $repo"
 done

@@ -60,6 +60,11 @@ class ToolContext:
     # `{id, tool, text}`. Esce nella risposta come `confirm`, cosi' l'app puo'
     # mostrare una scheda Si'/No invece di far scrivere «sì».
     confirm: Optional[Dict[str, Any]] = None
+    # The email composer card prepared in this turn (SPEC §263, `mail_send` from a
+    # person's mailbox): `{id, nonce, state, to, subject, body, ...}`. It goes out in
+    # `done.mail_card` and the message metadata, for the CLIENT only: the model never
+    # sees the nonce and nothing here sends.
+    mail_card: Optional[Dict[str, Any]] = None
     # Artifacts (SPEC §18): the conversation the turn is recorded in
     # (`{id, owner}`, None = not recorded), the artifact versions written in
     # this turn (refs for `done` and the message metadata) and an optional

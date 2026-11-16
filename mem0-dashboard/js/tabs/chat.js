@@ -56,6 +56,8 @@ import {
 import { ArtifactPanelState, messageRefs, ICONS as ARTIFACT_ICONS, typeLabel, chatBrainProject, codeTaskText } from '../chat/artifacts.js';
 import { createArtifactPanel } from '../chat/artifacts-panel.js';
 import { cardPending, patchLive, renderKeeping, sig as htmlSig } from '../chat/inline-cards.js';
+import { cleanMailCard } from '../chat/mail-card.js';
+import { mountMailCards } from '../chat/mail-card-ui.js';
 import * as pf from '../chat/project-folders-ui.js';
 import * as codeUi from '../chat/code-ui.js';
 import { sessionOfConversation, reasoningText } from '../chat/code.js';
@@ -2126,6 +2128,7 @@ function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = 
     + (m.role === 'assistant' ? sourcesHtml(m) : '')
     + (m.role === 'assistant' ? pf.citationsHtml(m, S.current?.conv) : '')
     + (m.role === 'assistant' && m.ask ? askCardHtml(m) : '')
+    + (m.role === 'assistant' && m.mail_card ? mailCardSlotHtml(m) : '')
     + (m.role === 'assistant' && m.timers?.length ? timerCardsHtml(m, readOnly) : '')
     + footHtml
     + '<div class="chat-msg-foot">'
@@ -2133,7 +2136,7 @@ function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = 
     + '<span class="chat-msg-actions">' + actions.join('') + '</span></div></article>';
   // OpenUI: a message with a card drawn inside it keeps its DOM (and the card's
   // running frame) across re-renders while its markup does not change
-  return html.includes('data-art-inline=')
+  return html.includes('data-art-inline=') || html.includes('data-mail-card=')
     ? html.replace('<article ', '<article data-keep="' + htmlSig(html) + '" ') : html;
 }
 
@@ -2705,6 +2708,13 @@ function openStudio(a) {
   studioUi.openBuilder(a);
 }
 
+// ── the email composer card (SPEC §263) ─────────────────────────────────────
+/** The empty slot of a message's email card; js/chat/mail-card-ui.js fills it and keeps it alive. */
+function mailCardSlotHtml(m) {
+  const ref = cleanMailCard(m.mail_card);
+  return ref ? `<div class="mail-card-slot" data-mail-card="${escHtml(ref.id)}" data-nonce="${escHtml(ref.nonce)}"></div>` : '';
+}
+
 // ── question cards (SPEC §22) ───────────────────────────────────────────────
 /** The card of an assistant message: interactive when it can be answered now. */
 function askCardHtml(m) {
@@ -3018,6 +3028,7 @@ function renderMain(scrollToEnd) {
     }
     renderKeeping(log, html);
     art?.mountInline(log);
+    mountMailCards(log, { assist, t, toast, readOnly: () => !!S.current?.conv?.read_only });
   }
   syncTimers();
   syncNowTicker();

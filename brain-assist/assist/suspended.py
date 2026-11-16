@@ -119,7 +119,8 @@ def eligible(st: Any, sess: Any) -> Optional[str]:
         return "mode"
     if ctx.sources is not None and getattr(ctx.sources, "items", None):
         return "sources"
-    if ctx.timers or ctx.artifacts or ctx.confirm is not None or ctx.ask is not None:
+    if ctx.timers or ctx.artifacts or ctx.confirm is not None or ctx.ask is not None \
+            or getattr(ctx, "mail_card", None) is not None:
         return "side state"
     if not st.awaiting:
         return "nothing awaited"

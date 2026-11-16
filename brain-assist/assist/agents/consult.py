@@ -561,6 +561,10 @@ async def run(ctx: ToolContext, args: Dict[str, Any]) -> str:
     elif res.confirm or res.awaiting:
         notes.append(f"{name} needs a confirmation from the user to go on: tell them to open a chat "
                      f"with {name}.")
+    if getattr(res, "mail_card", None) and ctx.mail_card is None:
+        ctx.mail_card = dict(res.mail_card)      # SPEC §263: the person's email card reaches THEIR chat
+        lead = (lead + " " if lead else "") + (f"{name} prepared an email card in the chat: the person "
+                                               "edits it and presses Send. Nobody else can send it.")
     report(results=len(res.sources or []))
     stopped = (getattr(res, "timings", None) or {}).get("loop_stopped")
     if stopped:

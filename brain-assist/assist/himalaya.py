@@ -31,10 +31,12 @@ Configurazione:
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import time
 from dataclasses import dataclass, field
@@ -50,7 +52,8 @@ MAX_OUT = 2_000_000          # byte letti da stdout: una mail enorme non riempie
 
 # Sottocomandi ammessi. Tutto il resto (flag, move, delete, copy, template,
 # attachment, account configure…) e' rifiutato prima di lanciare il processo.
-_ALLOWED = {("envelope", "list"), ("message", "read"), ("message", "send"), ("folder", "list")}
+_ALLOWED = {("envelope", "list"), ("message", "read"), ("message", "send"), ("message", "save"),
+            ("folder", "list")}
 _SAFE_TOKEN = re.compile(r"^[\w.@+\-/ \[\]]{1,200}$", re.UNICODE)
 HEADERS = ["From", "To", "Cc", "Reply-To", "Subject", "Date", "Message-ID", "In-Reply-To",
            "References", "List-Id", "List-Unsubscribe", "Precedence", "Auto-Submitted",
@@ -400,8 +403,8 @@ def valid_address(a: str) -> bool:
 
 def build_message(acc: Account, to: List[str], subject: str, body: str, *,
                   in_reply_to: str = "", references: str = "",
-                  auto_reply: bool = False) -> EmailMessage:
-    for a in to:
+                  auto_reply: bool = False, cc: Optional[List[str]] = None) -> EmailMessage:
+    for a in list(to) + list(cc or []):
         if not valid_address(a):
             raise MailError(f"indirizzo non valido: {a[:60]}")
     if not acc.email or not valid_address(acc.email):
@@ -411,6 +414,8 @@ def build_message(acc: Account, to: List[str], subject: str, body: str, *,
     m = EmailMessage()
     m["From"] = acc.email
     m["To"] = ", ".join(to)
+    if cc:
+        m["Cc"] = ", ".join(cc)
     m["Subject"] = subject[:200]
     m["Date"] = formatdate(localtime=True)
     m["Message-ID"] = make_msgid(domain=acc.email.split("@")[1])
@@ -437,15 +442,63 @@ class SentButNotSaved(MailError):
     """Consegnata, ma la copia in «Inviati» non e' stata salvata."""
 
 
+# ── who may send from a PERSON's mailbox ────────────────────────────────────
+#
+# A person's mailbox (every box that is not the assistant's own) is written to
+# ONLY with a `SendAuthority`: a sealed proof that the person's own click
+# reached the server (the composer card's Send, or «Invia» on a proactive
+# proposal). A plain `confirmed_by_user=True` is NOT enough for those boxes: no
+# tool, agent, channel or job holds a proof. `tests/test_mail_card_matrix.py`
+# keeps the list of modules that may mint one (AST test).
+
+_SEAL = secrets.token_bytes(32)
+
+
+@dataclass(frozen=True)
+class SendAuthority:
+    person: str
+    account: str
+    source: str            # "card" | "proposal"
+    seal: str = field(default="", repr=False)
+
+
+def _seal_of(person: str, account: str, source: str) -> str:
+    return hmac.new(_SEAL, "\x1f".join((person, account, source)).encode(), "sha256").hexdigest()
+
+
+def mint_authority(person: str, account: str, source: str) -> SendAuthority:
+    """ONLY the person-click endpoints call this (see the AST test)."""
+    person, account = (person or "").strip().lower(), (account or "").strip()
+    if not person or not account or source not in ("card", "proposal"):
+        raise MailError("send authority: missing person, mailbox or source")
+    return SendAuthority(person, account, source, _seal_of(person, account, source))
+
+
+def _authorised(acc: Account, authority: Optional[SendAuthority]) -> bool:
+    if not isinstance(authority, SendAuthority) or authority.account != acc.name:
+        return False
+    if not hmac.compare_digest(authority.seal, _seal_of(authority.person, authority.account,
+                                                          authority.source)):
+        return False
+    return not acc.owner or acc.owner.strip().lower() == authority.person
+
+
 async def send_raw(acc: Account, msg: EmailMessage, *, confirmed_by_user: bool = False,
-                   autoreply_job: bool = False) -> None:
-    """Invio. Senza `confirmed_by_user` (deciso dallo strumento mail_send DOPO
-    la bozza e il si' dell'utente) parte SOLO dalla casella della risposta
-    automatica, e solo per il job `mail-autoreply` (`autoreply_job`) o con
-    l'opt-in esplicito `MAIL_AUTOREPLY_DIRECT_SEND`. Default: rifiuto."""
-    unattended_ok = is_autoreply(acc) and (autoreply_job or autoreply_direct_send())
-    if not confirmed_by_user and not unattended_ok:
-        raise MailError(f"invio da {acc.name} senza conferma dell'utente: rifiutato")
+                   autoreply_job: bool = False, authority: Optional[SendAuthority] = None) -> None:
+    """Invio.
+
+    - The assistant's own mailbox (`is_autoreply`): as before. Without
+      `confirmed_by_user` it goes out ONLY for the `mail-autoreply` job or with
+      the explicit `MAIL_AUTOREPLY_DIRECT_SEND` opt-in. Default: refusal.
+    - Any OTHER mailbox (a person's): ONLY with a `SendAuthority` minted by the
+      person's own click. `confirmed_by_user` no longer opens it.
+    """
+    if is_autoreply(acc):
+        unattended_ok = autoreply_job or autoreply_direct_send()
+        if not confirmed_by_user and not unattended_ok:
+            raise MailError(f"invio da {acc.name} senza conferma dell'utente: rifiutato")
+    elif not _authorised(acc, authority):
+        raise MailError(f"invio da {acc.name}: la casella e' di una persona, parte solo dal suo clic")
     try:
         await run(["message", "send", "--account", acc.name], stdin=bytes(msg), json_out=False,
                   timeout=40, acc=acc)
@@ -453,3 +506,12 @@ async def send_raw(acc: Account, msg: EmailMessage, *, confirmed_by_user: bool =
         if _COPY_FAILED.search(str(e)) and "smtp" not in str(e).lower():
             raise SentButNotSaved(str(e)) from e
         raise
+
+
+async def save_draft(acc: Account, msg: EmailMessage, authority: Optional[SendAuthority]) -> None:
+    """Append the message to the mailbox's Drafts folder (nothing is sent). Same
+    proof as a send: it is the person's click that asks for it."""
+    if is_autoreply(acc) or not _authorised(acc, authority):
+        raise MailError(f"bozza in {acc.name}: solo dal clic della persona sulla sua casella")
+    await run(["message", "save", "--account", acc.name, "--folder", "drafts"], stdin=bytes(msg),
+              json_out=False, timeout=40, acc=acc)

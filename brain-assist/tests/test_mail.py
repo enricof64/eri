@@ -294,6 +294,7 @@ def test_triage_llm_garbage_leaves_unknown(mbox, fake):
 # ── invio: ordine esplicito + conferma ──────────────────────────────────────
 
 SESS = Session(id="s1", user_id="erin", token_name="tok")
+SESS.cards = ("mail",)        # the client declared it can draw the email card (SPEC §263)
 ARGS = {"account": "work", "to": "mario@x.it", "subject": "Cena", "body": "Ci vediamo sabato."}
 
 
@@ -306,37 +307,27 @@ def test_send_refused_without_explicit_order(mbox):
     assert mbox.sent() == [] and mail.DRAFTS == {}
 
 
-def test_send_from_erin_needs_confirmation_next_turn(mbox):
-    out = run(mail._mail_send(_ctx(text="manda a Mario una mail per la cena", session=SESS), dict(ARGS)))
-    assert "DRAFT NOT SENT" in out and "high risk" in out and "mario@x.it" in out
-    cid = next(iter(mail.DRAFTS))
+CONV = {"id": "c1", "owner": "erin"}
+
+
+def test_person_mailbox_prepares_a_card_and_never_sends(mbox):
+    # SPEC §263: from a person's own mailbox the model sends NOTHING: it prepares the editable card
+    ctx = _ctx(text="manda a Mario una mail per la cena", session=SESS)
+    ctx.conversation = dict(CONV)
+    out = run(mail._mail_send(ctx, dict(ARGS)))
+    assert out.startswith("CARD PREPARED, NOT SENT") and "CANNOT send" in out
+    assert ctx.mail_card and ctx.mail_card["state"] == "draft" and ctx.mail_card["nonce"]
+    assert ctx.mail_card["nonce"] not in out                  # the model never sees the nonce
+    assert mbox.sent() == [] and mail.DRAFTS == {}
+    # the old confirm_id flow does not exist for a person's mailbox
+    for text, turn in (("sì", "t2"), ("sì, mandala", "t3")):
+        out = run(mail._mail_send(_ctx(text=text, turn=turn, session=SESS), {"confirm_id": "deadbeef"}))
+        assert "Unknown" in out or "Not sent" in out
     assert mbox.sent() == []
-    # il modello non puo' confermare da se' nello stesso turno
-    out = run(mail._mail_send(_ctx(text="manda a Mario una mail per la cena", session=SESS),
-                              {"confirm_id": cid}))
-    assert "NEXT message" in out and mbox.sent() == []
-    # turno dopo, ma Erin non conferma
-    out = run(mail._mail_send(_ctx(text="no aspetta, cambia l'orario", turn="t2", session=SESS),
-                              {"confirm_id": cid}))
-    assert "not an explicit confirmation" in out and mbox.sent() == []
-    # altra sessione: la bozza non e' sua
-    other = Session(id="s2", user_id="erin", token_name="tok")
-    out = run(mail._mail_send(_ctx(text="sì", turn="t3", session=other), {"confirm_id": cid}))
-    assert "Unknown" in out and mbox.sent() == []
-    # conferma vera
-    out = run(mail._mail_send(_ctx(text="sì, mandala", turn="t4", session=SESS), {"confirm_id": cid}))
-    assert out.startswith("Sent from owner@example.com")
-    s = mbox.sent()
-    assert len(s) == 1 and s[0]["account"] == "work"
-    assert "To: mario@x.it" in s[0]["raw"] and "From: owner@example.com" in s[0]["raw"]
-    assert "Auto-Submitted" not in s[0]["raw"]
-    # una bozza, un invio
-    out = run(mail._mail_send(_ctx(text="sì", turn="t5", session=SESS), {"confirm_id": cid}))
-    assert "Unknown" in out and len(mbox.sent()) == 1
 
 
 def test_draft_expires(mbox):
-    run(mail._mail_send(_ctx(text="invia la mail a mario", session=SESS), dict(ARGS)))
+    run(mail._mail_send(_ctx(text="invia la mail a mario", session=SESS), dict(ARGS, account="eri")))
     cid = next(iter(mail.DRAFTS))
     mail.DRAFTS[cid].created = time.time() - mail.DRAFT_TTL_S - 1
     out = run(mail._mail_send(_ctx(text="sì", turn="t2", session=SESS), {"confirm_id": cid}))
@@ -385,15 +376,20 @@ def test_low_level_send_lock(mbox):
     msg = himalaya.build_message(acc, ["mario@x.it"], "x", "y")
     with pytest.raises(himalaya.MailError):
         run(himalaya.send_raw(acc, msg))                   # caselle di Erin: mai senza conferma
+    with pytest.raises(himalaya.MailError):
+        run(himalaya.send_raw(acc, msg, confirmed_by_user=True))   # SPEC §263: nemmeno con questo
+    with pytest.raises(himalaya.MailError):
+        run(himalaya.send_raw(acc, msg, autoreply_job=True))
     assert mbox.sent() == []
 
 
 def test_reply_to_id_threads_and_validates(mbox):
     mbox.set({"work": {"INBOX": [_m(9, ("Mario", "mario@x.it"), "Cena",
                                     headers={"Reply-To": "m.rossi@x.it", "References": "<a@x>"})]},
-              "gmail": {"INBOX": []}, "eri": {"INBOX": []}})
+              "gmail": {"INBOX": []}, "eri": {"INBOX": [_m(9, ("Mario", "mario@x.it"), "Cena",
+                                    headers={"Reply-To": "m.rossi@x.it", "References": "<a@x>"})]}})
     out = run(mail._mail_send(_ctx(text="rispondigli che va bene", session=SESS),
-                              {"account": "work", "reply_to_id": "9", "body": "Va bene!"}))
+                              {"account": "eri", "reply_to_id": "9", "body": "Va bene!"}))
     assert "To: m.rossi@x.it" in out and "Subject: Re: Cena" in out
     cid = next(iter(mail.DRAFTS))
     run(mail._mail_send(_ctx(text="ok", turn="t2", session=SESS), {"confirm_id": cid}))

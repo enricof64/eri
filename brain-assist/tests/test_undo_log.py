@@ -50,6 +50,9 @@ def fx(monkeypatch):
         if m == "draft":
             ctx.confirm = {"id": "d1", "tool": "task_add", "text": "draft"}
             return "DRAFT"
+        if m == "card":
+            ctx.mail_card = {"id": "mc_" + "0" * 32, "state": "draft"}
+            return "CARD PREPARED, NOT SENT"
         if m == "refuse":
             return "Not created: missing title"
         report(source=CANARY + "-src", detail=CANARY + "-detail", results=3)
@@ -281,3 +284,21 @@ def test_stats_endpoint_owner_sees_all_a_person_is_refused(on, client, fake, mon
     assert svc.status_code == 403
     assert a.status_code == 200 and a.json()["total"] == 3
     assert b.status_code == 403             # a person is not the owner: no read of the log
+
+
+def test_a_prepared_email_card_is_not_an_effect(on, fx, _store):
+    """SPEC §263: `mail_send` from a person's mailbox only stores a card: no undo-log row, and the
+    idempotency claim is released (the person may ask for another card)."""
+    fx["mode"] = "card"
+    ctx = _ctx()
+    _call(ctx, "mail_send", {"title": "x"})
+    def rows():
+        import sqlite3
+        try:
+            return _rows(_store)
+        except sqlite3.OperationalError:       # never created: nothing was recorded
+            return []
+    assert ctx.mail_card and rows() == []
+    ctx2 = _ctx()
+    _call(ctx2, "mail_send", {"title": "x"})
+    assert ctx2.mail_card and rows() == []

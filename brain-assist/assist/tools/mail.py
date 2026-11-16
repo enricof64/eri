@@ -2,7 +2,12 @@
 
 - `mail_accounts`, `mail_search`, `mail_read`, `mail_triage`: SOLA LETTURA.
   Nessuno segna come letto (himalaya `--preview`, vedi assist/himalaya.py).
-- `mail_send`: l'unico che scrive, con due serrature in CODICE (non nel prompt):
+- `mail_send`: l'unico che scrive. DAL 2026-11-16 (SPEC §263) da una casella PERSONALE
+  non invia piu': prepara la SCHEDA di scrittura modificabile (assist/mail_card.py) e
+  l'invio parte solo dal CLIC della persona (`POST /v1/mail/cards/{id}/send`). Il
+  modello non ha nessuna via per spedire da una casella di una persona: `confirm_id`
+  vale SOLO per la casella di ERI. Per quella di ERI valgono, invariate, due
+  serrature in CODICE (non nel prompt):
   1. **ordine esplicito**: il messaggio dell'utente di QUESTO turno deve
      contenere un verbo d'invio (manda, invia, rispondi, scrivi…). Un modello
      che decide da solo di mandare una mail riceve un rifiuto;
@@ -403,6 +408,35 @@ async def _do_send(acc: himalaya.Account, to: List[str], subject: str, body: str
     return f"Sent from {acc.email} to {', '.join(to)} — «{subject[:100]}»."
 
 
+NO_CARD_CHANNELS = ("whatsapp", "api")
+
+
+async def _prepare_card(ctx: ToolContext, acc: himalaya.Account, to: List[str], subject: str, body: str,
+                        in_reply_to: str, references: str) -> str:
+    """A PERSON's mailbox (SPEC §263): store an editable card; NOTHING is sent. The
+    nonce reaches the client only (`ctx.mail_card`), never this text."""
+    from .. import mail_card
+    from ..history.service import channel_of
+    if ctx.mail_card is not None:
+        return "Not sent: one email card per message. The person edits the one already shown."
+    if (ctx.conversation is None or "mail" not in (getattr(ctx.session, "cards", None) or ())
+            or channel_of(ctx.session, ctx.channel) in NO_CARD_CHANNELS):
+        # only a client that DECLARED it can draw the card (the web chat today): the apps and the
+        # voice pill get no card they could not edit or press
+        return ("Not sent: this chat cannot show the editable email card. Tell the user to ask again in "
+                "the ERI web chat (the dashboard), where they can edit it and press Send.")
+    card = mail_card.create(ctx.principal.user_id, (ctx.conversation or {}).get("id", ""), acc, to,
+                            subject, body, in_reply_to, references)
+    ctx.mail_card = card
+    report(source="himalaya:card", results=0)
+    note = mail_card.policy_note(ctx.principal.user_id, acc.name)
+    return ("CARD PREPARED, NOT SENT. The user now sees an editable email card in the chat "
+            f"(From {acc.email}, To {', '.join(to)}, subject «{subject[:80]}») and presses Send "
+            "themselves (a 10-second undo window follows). You CANNOT send from their mailbox: do not "
+            "ask for a yes in text, do not call mail_send again. Tell them in one short line to "
+            "review the card and press Send." + (f" {note}" if note else ""))
+
+
 async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
     _accs, err = await _boxes(ctx)
     if err:
@@ -429,6 +463,10 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         acc = next((a for a in _accs if a.name == d.account), None)
         if acc is None:
             return f"Mailbox {d.account} is no longer configured: not sent."
+        if not himalaya.is_autoreply(acc):
+            # SPEC §263: a person's mailbox is never sent by the model, with whatever confirmation
+            return ("Not sent: from the user's own mailbox only the user's click on the email card "
+                    "sends. Prepare the card with mail_send (without confirm_id).")
         return await _do_send(acc, d.to, d.subject, d.body, d.in_reply_to, d.references, True)
 
     if not mail_rules.explicit_send_order(ctx.user_text):
@@ -486,6 +524,9 @@ async def _mail_send(ctx: ToolContext, args: Dict[str, Any]) -> str:
         # un esito di approvazione (harness review 2026-10-13 §4.2).
         return await _do_send(acc, to, subject, body, in_reply_to, references, False)
 
+    if not himalaya.is_autoreply(acc):
+        return await _prepare_card(ctx, acc, to, subject, body, in_reply_to, references)
+
     d = Draft(id=uuid.uuid4().hex[:8], user_id=ctx.principal.user_id,
               token_name=ctx.principal.token_name, session_id=sess.id, turn_id=ctx.turn_id,
               account=acc.name, to=to, subject=subject, body=body, in_reply_to=in_reply_to,
@@ -532,9 +573,10 @@ TOOLS = [
                    "account": _ACC, "since": {"type": "string"}, "limit": {"type": "integer"}}},
                _mail_triage, timeout_s=60, untrusted="mail triage (from and subjects)", **_MINE, idempotency="natural"),
     ServerTool("mail_send",
-               "Send mail ONLY if user explicitly requests it in this message. From assistant's mailbox sends "
-               "immediately; from user's mailbox prepares a draft for confirmation, then call with confirm_id "
-               "after user's yes. account empty = their default mailbox. "
+               "Send mail ONLY if user explicitly requests it in this message. From the user's OWN mailbox it "
+               "NEVER sends: it prepares an editable email card in the chat and the user presses Send "
+               "(you cannot, do not ask for a yes). From the assistant's mailbox: draft for confirmation, then "
+               "confirm_id after the user's yes. account empty = their default mailbox. "
                "reply_to_id: id of message to reply to (recipient and subject automatic).",
                {"type": "object", "properties": {
                    "account": _ACC,

@@ -24,7 +24,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import agents, attachments, brain, egress, idempotency, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, undo_log, vision, warmcache
 from .history import service as history
@@ -155,6 +155,9 @@ class TurnState:
     user_pinned_at: str = "head"
 
 
+CARD_KINDS = ("mail",)      # SPEC §263: the cards a client may declare in its `hello`
+
+
 @dataclass
 class Session:
     id: str
@@ -164,6 +167,8 @@ class Session:
     last: float = field(default_factory=time.time)
     history: List[dict] = field(default_factory=list)
     device_tools: Dict[str, dict] = field(default_factory=dict)
+    # Cards this client can DRAW (the `hello`'s `cards`, SPEC §263): `mail` = the email composer card.
+    cards: Tuple[str, ...] = ()
     pending: Optional[TurnState] = None
     last_timings: Dict[str, Any] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -223,6 +228,8 @@ class TurnResult:
     citations: List[Dict[str, Any]] = field(default_factory=list)
     # Question card that ended the turn (SPEC §22): `{id, questions}`.
     ask: Optional[Dict[str, Any]] = None
+    # Email composer card prepared in the turn (SPEC §263), for the client only.
+    mail_card: Optional[Dict[str, Any]] = None
     # Step timeline of the turn (SPEC §23).
     steps: List[Dict[str, Any]] = field(default_factory=list)
     # Sources the answer cites as [n] (SPEC §37.1): `{n, kind, title, url|doc_id, …}`.
@@ -250,6 +257,8 @@ class TurnResult:
             d["citations"] = self.citations
         if self.ask:
             d["ask"] = self.ask
+        if self.mail_card:
+            d["mail_card"] = self.mail_card
         if self.steps:
             d["steps"] = self.steps
         if self.sources:
@@ -1502,8 +1511,13 @@ async def _device_guard(st: TurnState, sess: Session, device: List[dict]) -> Lis
     return send
 
 
+def _prepared_card(ctx: ToolContext, card_before: Any) -> bool:
+    """THIS call prepared an email composer card (SPEC §263): not an effect."""
+    return ctx.mail_card is not card_before and ctx.mail_card is not None
+
+
 def _settle_idempotency(key: str, ctx: ToolContext, confirm_before: Any, outcome: str,
-                        err: Optional[str], tool_name: str = "") -> None:
+                        err: Optional[str], tool_name: str = "", card_before: Any = None) -> None:
     """Close the claim of `_exec_tool` (SPEC §218). A call that only prepared a
     confirmation card (`ctx.confirm` set by it) or is waiting for the phone is
     not an effect: its claim is dropped. Never raises into the turn."""
@@ -1511,7 +1525,7 @@ def _settle_idempotency(key: str, ctx: ToolContext, confirm_before: Any, outcome
         # a draft: THIS call set the confirmation card (`ctx.confirm` is shared by the parallel
         # calls of a step, so only the card that names this tool counts)
         drafted = (ctx.confirm is not confirm_before and ctx.confirm is not None
-                   and ctx.confirm.get("tool") in ("", None, tool_name))
+                   and ctx.confirm.get("tool") in ("", None, tool_name)) or _prepared_card(ctx, card_before)
         if not outcome or drafted:
             idempotency.release(key)
         else:
@@ -1553,6 +1567,7 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
             return (call.get("id") or "", name, idempotency.text_for(got, name), got.action == "replay",
                     0, entry)
     confirm_before = ctx.confirm
+    card_before = ctx.mail_card
     rep, token = open_report(call.get("id") or "")
     err = None
     outcome = idempotency.DONE
@@ -1605,11 +1620,11 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     elif not ok and rep.get("err"):
         err = f"{err}/{rep['err']}"
     if plan.key:
-        _settle_idempotency(plan.key, ctx, confirm_before, outcome, err, name)
+        _settle_idempotency(plan.key, ctx, confirm_before, outcome, err, name, card_before)
     if tool is not None and outcome and undo_log.enabled():
         # SPEC §235 (undo log P0): one counts-only row per effectful call; a draft is not an effect
-        if not (ctx.confirm is not confirm_before and ctx.confirm is not None
-                and ctx.confirm.get("tool") in ("", None, name)):
+        if not ((ctx.confirm is not confirm_before and ctx.confirm is not None
+                 and ctx.confirm.get("tool") in ("", None, name)) or _prepared_card(ctx, card_before)):
             undo_log.record(ctx, name, args, undo_log.status_for(outcome, plain_refusal and not rep.get("err")),
                             tool, plan.key)
     entry = toollog.emit(ctx.turn_id, ctx.principal.user_id, name,
@@ -2120,7 +2135,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                               input_kind=st.input_kind, artifacts=st.ctx.artifacts,
                               citations=citations, ask=st.ctx.ask, ask_answer=st.ask_answer,
                               steps=st.steps.stored(), mode=st.mode, timers=st.ctx.timers,
-                              sources=cited, turn_id=st.turn_id)
+                              sources=cited, turn_id=st.turn_id, mail_card=st.ctx.mail_card)
     st.recorded = rec is not None
     if rec and turn:
         # stored ids (SPEC §34): where a later condensation's summary ends
@@ -2152,7 +2167,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                       message_id=rec.assistant_message_id if rec else None,
                       artifacts=list(st.ctx.artifacts), citations=citations, ask=st.ctx.ask,
                       steps=st.steps.stored(), timers=turn_timers, context=use,
-                      sources=cited)
+                      sources=cited, mail_card=st.ctx.mail_card)
 
 
 async def _verify(st: TurnState, text: str, on_delta: DeltaCb) -> str:

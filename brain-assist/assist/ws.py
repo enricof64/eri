@@ -595,6 +595,8 @@ class Conn:
         if res.ask:
             done["ask"] = res.ask
             done["expect_followup"] = True
+        if res.mail_card:           # SPEC §263: the editable email card (with its nonce, for the client)
+            done["mail_card"] = res.mail_card
         if res.timers:
             done["timers"] = res.timers
         if res.context:             # SPEC §34: context usage for the ring
@@ -819,6 +821,9 @@ async def assist_ws(websocket: WebSocket):
         client = str(hello.get("client") or "assist").strip().lower()
         conn.sess.client = client if history.CHANNEL_RE.match(client) else "assist"
         conn.client = conn.sess.client
+        # SPEC §263: the cards this client can draw (an unknown name is dropped)
+        conn.sess.cards = tuple(c for c in (hello.get("cards") or []) if c in orchestrator.CARD_KINDS)[:4] \
+            if isinstance(hello.get("cards"), list) else ()
         if hello.get("conversation_id"):
             cid = str(hello["conversation_id"])
             if not turns.owned_by(cid, conn.p.user_id, spaces.person(conn.p)):   # first turn of a new chat

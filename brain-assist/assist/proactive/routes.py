@@ -341,7 +341,7 @@ async def _send_reply(uid: str, a: Dict[str, Any]) -> str:
     msg = himalaya.build_message(acc, [a["to"]], subj, draft, in_reply_to=str(a.get("in_reply_to") or ""),
                                  references=str(a.get("references") or ""))
     try:
-        await himalaya.send_raw(acc, msg, confirmed_by_user=True)
+        await himalaya.send_raw(acc, msg, authority=himalaya.mint_authority(uid, acc.name, "proposal"))
     except himalaya.SentButNotSaved:
         return f"inviata a {a['to']} (copia in Inviati non salvata)"
     except himalaya.MailError as e:

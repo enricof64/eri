@@ -67,6 +67,7 @@ const IDS = {
   attachments: ['ta_' + U], sessions: ['0123456789abcdef0123456789abcdef', '0123456789abcdef'],
   connections: ['0123456789abcdef'], 'eval-cases': ['ev_0123456789abcdef0123'], artifacts: ['art_0123abcd'],
   timers: ['tmr_0123456789ab'], new: ['np_0123456789abcdef01234567'],
+  cards: ['mc_0123456789abcdef0123456789abcdef'],     // SPEC §263: the email composer card
 };
 const GENERIC = ['ws_' + U, 'pr_' + U, 'tk_' + U, 'ta_' + U, '0123456789abcdef', '0123456789abcdef0123456789abcdef',
   'my-skill', 'agent', 'skill', 'cancel', 'ERI-12', '42', 'abc'];
@@ -275,6 +276,19 @@ test('SPEC §221: the allowlisted location streams (no buffering, long read time
   assert.ok(read && Number(read[1]) >= 600, 'the stream needs a long read timeout');
   assert.match(block, /proxy_set_header Authorization "";/);
   assert.match(block, /proxy_set_header X-Admin-Token "";/);
+});
+
+test('SPEC §263: the email card routes pass nginx, nothing next to them does', () => {
+  const re = allowRegex();
+  const id = 'mc_' + '0123456789abcdef'.repeat(2);
+  for (const ok of [`mail/cards/${id}`, `mail/cards/${id}/send`, `mail/cards/${id}/undo`,
+    `mail/cards/${id}/rewrite`, `mail/cards/${id}/check`, 'mail/send-policy']) {
+    assert.ok(re.test('/assist/v1/' + ok), ok);
+  }
+  for (const no of ['mail', 'mail/cards', 'mail/cards/x', `mail/cards/${id}/delete`, `mail/cards/${id}/send/x`,
+    `mail/cards/${id.toUpperCase()}`, 'mail/send', 'mail/send-policy/x', 'mail/accounts']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
 });
 
 // SPEC §247: the OAuth return for tool sources. There is NO unauthenticated callback route: the

@@ -499,3 +499,11 @@ def home(fake, tmp_path, monkeypatch):
 
     yield type("Home", (), {"server": server, "pushes": pushes, "link": staticmethod(link)})
     push.reset()
+
+
+@pytest.fixture(autouse=True)
+def _mail_card_store(tmp_path, monkeypatch):
+    """SPEC §263: a fresh email-card store per test; a short undo window."""
+    monkeypatch.setenv("MAIL_CARD_STORE", str(tmp_path / "mail_cards.sqlite"))
+    monkeypatch.setenv("MAIL_CARD_WINDOW_S", "0.3")
+    yield
