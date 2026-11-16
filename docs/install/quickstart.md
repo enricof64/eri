@@ -23,8 +23,8 @@ person under *Settings → Connected modules*) or an optional **module**.
 | Memories, journal, unified search | core | — |
 | Document search (RAG, embeddings) | core; documents come from a source below | — |
 | MCP server for AI clients | core | — |
-| Tasks (ERI Task, task tools) | a task store | **today: Nextcloud** (CalDAV); any CalDAV server or Vikunja |
-| Calendar | CalDAV | any CalDAV server |
+| Tasks (ERI Task, task tools) | a task store | `calendar` profile (bundled CalDAV); or Nextcloud (CalDAV), any CalDAV server, Vikunja |
+| Calendar | CalDAV | `calendar` profile (bundled, Radicale); or any CalDAV server |
 | Files, notes (ERI Note) | Nextcloud | **today: Nextcloud only** |
 | Scanned documents / photos / contacts | Paperless-ngx / Immich / Monica | — |
 | E-mail | IMAP + SMTP | any mail provider |
@@ -59,7 +59,7 @@ The services of the minimal profile:
 Not in the minimal profile, and how to add them later: web search
 (`--with-search`: a small SearXNG container, internal only, ~512 MB; without it
 ERI has no web search tools at all, and says so instead of failing), the reranker
-(`--with-rerank`), login with your identity provider (`docs/deploy/oidc.md`),
+(`--with-rerank`), calendar and tasks without Nextcloud (`--with-calendar`), login with your identity provider (`docs/deploy/oidc.md`),
 voice, web search, WhatsApp, the code tools (ERI Code), the Chef / Finance /
 Health agents (experimental, profiles in `docker-compose.yml`).
 
@@ -144,7 +144,7 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
 ```
 
 `./install.sh --help` lists every option: `--build`, `--pull`,
-`--with-rerank`, `--with-search`, `--lan`, `--skip-smoke`, `--wait`.
+`--with-rerank`, `--with-search`, `--with-calendar`, `--lan`, `--skip-smoke`, `--wait`.
 
 ## First steps
 
@@ -192,6 +192,37 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
 - **Sleep.** The containers stop while the Mac sleeps and resume when it
   wakes. The scheduled jobs (morning briefing, ingest) run at the next
   occasion.
+
+## Calendar and tasks without Nextcloud
+
+`./install.sh --with-calendar` (or `COMPOSE_PROFILES=calendar` in `.env`, then
+`./install.sh`) starts a small CalDAV server, Radicale, next to ERI and gives
+every person an account and a calendar called **Personal** that holds events
+and tasks, like Nextcloud's. The calendar in chat, the «Today» view and ERI Task
+work on it with nothing else installed.
+
+- **Accounts.** The installer creates one per active person who has no calendar
+  yet (re-run it after adding someone). The password is random, kept hashed
+  (bcrypt) by the server and sealed in the registry as the person's *CalDAV*
+  connection (Settings → Connected modules); it is never printed. To use a
+  phone, set a password you know there: Settings → Connected modules → Calendar
+  (CalDAV), then change it in the server with
+  `docker compose exec radicale htpasswd -B /var/lib/radicale/users <your id>`
+  and save the same value in the connection.
+- **Phones and other apps.** Publish the server on your network first
+  (`SB_CALENDAR_PORT=5233` in `.env`, then `docker compose up -d`; read
+  [docs/deploy/reverse-proxy.md](../deploy/reverse-proxy.md): these are
+  people's calendars and the connection is plain HTTP on a LAN). Then add a
+  CalDAV account: **DAVx5** on Android, *Settings → Calendar → Accounts → Add →
+  Other → CalDAV* on iOS. Server `http://<this machine>:5233/dav/<your id>/`,
+  your id and password. The same calendar then shows on the phone and in ERI.
+- **What it is.** Radicale (GPL-3.0, separate container, official image), behind a
+  small Caddy that serves it under `/dav/`; `mem0-api`'s CalDAV code reads that
+  URL unchanged. Data lives in the `radicale-data` volume: include it in your
+  backups. Memory limits: 256 MB and 128 MB (actual use not measured here).
+- **What it is not.** No sharing between people, no web calendar, no
+  invitations by e-mail; those need a fuller server (Nextcloud, or Radicale's
+  rights file, which you can edit in the volume).
 
 ## Day 2
 

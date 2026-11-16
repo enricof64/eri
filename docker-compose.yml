@@ -1194,6 +1194,84 @@ services:
       - --log-level=warn
 
   # ───────────────────────────────────────────────────────────────────────────
+  #  radicale + caldav — calendar and tasks for people without Nextcloud
+  #  (profile `calendar`), optional
+  # ───────────────────────────────────────────────────────────────────────────
+  # A small CalDAV server (Radicale, GPL-3.0, official image) so the calendar, the
+  # «Today» view and ERI Task work on a core install with no service of yours.
+  # Events (VEVENT) and tasks (VTODO) live in one calendar per person, `Personal`,
+  # exactly like Nextcloud's. Phones sync it with any CalDAV client (DAVx5,
+  # iOS «CalDAV account»): server http://<this machine>:5233/dav/<your id>/ — set
+  # SB_CALENDAR_PORT=5233 in .env to publish it on the LAN (default: this
+  # computer only, 127.0.0.1).
+  #
+  #   COMPOSE_PROFILES=calendar  in .env   (./install.sh --with-calendar, or
+  #   ./install.sh --profile full, does this AND creates the accounts)
+  #
+  # Two containers on purpose. ERI's CalDAV code reads a URL that contains `/dav/`
+  # as «the calendar home, as it is» (every other URL is taken for Nextcloud and
+  # gets /remote.php/dav appended), and Radicale serves `/<user>/` with no prefix.
+  # `caldav` (Caddy) puts the `/dav/` prefix on and tells Radicale about it
+  # (X-Script-Name), so ERI's code runs UNCHANGED against it. Nothing is
+  # published from `radicale` itself.
+  # Accounts: one htpasswd line (bcrypt) per person in the `radicale-data`
+  # volume, written by install.sh through `docker compose exec`; the password
+  # is also saved, sealed, as the person's `caldav` connection (Settings →
+  # Connections) and never printed.
+  radicale:
+    profiles: ["calendar"]
+    image: kozea/radicale:3.9.1@sha256:e5e53d3f77566a8b4ca3e307d950e75c9b82b38d11e953c0394a342e3aa25c90
+    pull_policy: missing
+    restart: unless-stopped
+    mem_limit: ${SB_CALENDAR_MEM_LIMIT:-256m}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # Radicale refuses to START when its users file is missing, and install.sh
+    # creates the accounts only after the service is healthy: an empty file
+    # first (checked with Radicale 3.9.1: an empty file starts and refuses
+    # every login). The flags are the image's own CMD.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'test -f /var/lib/radicale/users || : > /var/lib/radicale/users; exec /app/bin/python /app/bin/radicale --hosts 0.0.0.0:5232'
+    volumes:
+      - radicale-data:/var/lib/radicale
+    configs:
+      - source: radicale-config
+        target: /etc/radicale/config
+    healthcheck:
+      # `curl` without -f: any HTTP answer (the root says 401) is «alive».
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:5232/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+  caldav:
+    profiles: ["calendar"]
+    image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
+    pull_policy: missing
+    restart: unless-stopped
+    mem_limit: 128m
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      radicale:
+        condition: service_healthy
+    ports:
+      - "${SB_CALENDAR_PORT:-127.0.0.1:5233}:5233"
+    configs:
+      - source: caldav-proxy
+        target: /etc/caddy/Caddyfile
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5233/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  # ───────────────────────────────────────────────────────────────────────────
   #  searxng — web search for ERI (profile `search`), optional
   # ───────────────────────────────────────────────────────────────────────────
   # A small metasearch engine so that web_search / deep_research work without
@@ -1390,6 +1468,52 @@ services:
 # =============================================================================
 
 configs:
+  # Radicale for the `calendar` profile. `htpasswd` + `owner_only`: each person
+  # sees only their own /<id>/ tree. The users file is written by install.sh.
+  # `bcrypt`, not `autodetect`: Radicale 3.9.1 wires the bcrypt check only when the
+  # file already holds a bcrypt line AT START, and ours starts empty (a new account
+  # then answered 500, «no attribute _verify_bcrypt»: seen in CI).
+  radicale-config:
+    content: |
+      [server]
+      hosts = 0.0.0.0:5232
+      [auth]
+      type = htpasswd
+      htpasswd_filename = /var/lib/radicale/users
+      htpasswd_encryption = bcrypt
+      delay = 1
+      [rights]
+      type = owner_only
+      [storage]
+      filesystem_folder = /var/lib/radicale/collections
+      [logging]
+      level = warning
+  # The `/dav/` prefix in front of Radicale (see the `caldav` service).
+  caldav-proxy:
+    content: |
+      {
+        admin off
+        auto_https off
+      }
+      :5233 {
+        handle /health {
+          respond 200
+        }
+        handle /.well-known/caldav {
+          redir /dav/ 301
+        }
+        handle /dav {
+          redir /dav/ 301
+        }
+        handle_path /dav/* {
+          reverse_proxy radicale:5232 {
+            header_up X-Script-Name /dav
+          }
+        }
+        handle {
+          respond 404
+        }
+      }
   # SearXNG for the `search` profile. JSON must be listed in `formats` (the
   # default is HTML only: ERI would get a 403), and the bot limiter needs a
   # Valkey/Redis this stack does not run, so it is off: the port is not public.
@@ -1434,6 +1558,7 @@ volumes:
   brain-assist-data:  # brain-assist: chat, agenti, schedule, approvazioni, MCP… (~16 SQLite + JSON)
   chef-agent-data:    # ERI Chef: manuale.sqlite (solo con --profile chef)
   browser-agent-data: # ERI's browser: saved logins, encrypted (solo con --profile browser)
+  radicale-data:      # CalDAV accounts + calendars (solo con --profile calendar)
   wa-bridge-data:     # wa-bridge: session.db del dispositivo associato (solo con --profile whatsapp)
 
 networks:

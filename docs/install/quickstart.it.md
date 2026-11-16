@@ -23,8 +23,8 @@ collega in *Impostazioni → Moduli collegati*) o un **modulo** facoltativo.
 | Memorie, diario, ricerca unificata | nucleo | — |
 | Ricerca nei documenti (RAG, embedding) | nucleo; i documenti arrivano da una fonte qui sotto | — |
 | Server MCP per i client AI | nucleo | — |
-| Task (ERI Task, strumenti dei task) | un archivio di task | **oggi: Nextcloud** (CalDAV); qualsiasi server CalDAV o Vikunja |
-| Calendario | CalDAV | qualsiasi server CalDAV |
+| Task (ERI Task, strumenti dei task) | un archivio di task | profilo `calendar` (CalDAV incluso); oppure Nextcloud (CalDAV), qualsiasi server CalDAV, Vikunja |
+| Calendario | CalDAV | profilo `calendar` (incluso, Radicale); oppure qualsiasi server CalDAV |
 | File, note (ERI Note) | Nextcloud | **oggi: solo Nextcloud** |
 | Documenti scansionati / foto / contatti | Paperless-ngx / Immich / Monica | — |
 | E-mail | IMAP + SMTP | qualsiasi fornitore di posta |
@@ -60,6 +60,7 @@ I servizi del profilo minimo:
 Restano fuori dal profilo minimo, e si aggiungono dopo:
 
 - la ricerca web (`--with-search`: un piccolo SearXNG, solo rete interna, ~512 MB; senza, ERI non ha strumenti web e lo dice invece di fallire);
+- calendario e attività senza Nextcloud (`--with-calendar`);
 - il reranker (`--with-rerank`);
 - il login col tuo provider di identità (`docs/deploy/oidc.md`);
 - voce, ricerca web, WhatsApp, gli strumenti di codice (ERI Code);
@@ -147,7 +148,7 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
 ```
 
 `./install.sh --help` elenca tutte le opzioni: `--build`, `--pull`,
-`--with-rerank`, `--with-search`, `--lan`, `--skip-smoke`, `--wait`.
+`--with-rerank`, `--with-search`, `--with-calendar`, `--lan`, `--skip-smoke`, `--wait`.
 
 ## Primi passi
 
@@ -197,6 +198,37 @@ LLM_MODEL=my-chat-model EMBED_MODEL=bge-m3 ./install.sh -y
 - **Stop.** Con il Mac in stop i container si fermano e ripartono al
   risveglio. I job programmati (briefing del mattino, ingest) girano alla
   prima occasione.
+
+## Calendario e attività senza Nextcloud
+
+`./install.sh --with-calendar` (oppure `COMPOSE_PROFILES=calendar` nel `.env` e
+poi `./install.sh`) avvia accanto a ERI un piccolo server CalDAV, Radicale, e dà a
+ogni persona un account e un calendario chiamato **Personal** che contiene
+eventi e attività, come quello di Nextcloud. Il calendario in chat, la vista
+«Oggi» e ERI Task funzionano senza nient'altro.
+
+- **Account.** L'installer ne crea uno per ogni persona attiva senza calendario
+  (rilancialo dopo aver aggiunto qualcuno). La password è casuale, il server la
+  conserva con hash (bcrypt) e il registro la tiene cifrata come collegamento
+  *CalDAV* della persona (Impostazioni → Moduli collegati); non viene mai
+  stampata. Per usare un telefono, scegli una password tua: Impostazioni →
+  Moduli collegati → Calendario (CalDAV), poi cambiala nel server con
+  `docker compose exec radicale htpasswd -B /var/lib/radicale/users <il tuo id>`
+  e salva lo stesso valore nel collegamento.
+- **Telefoni e altre app.** Pubblica prima il server sulla tua rete
+  (`SB_CALENDAR_PORT=5233` nel `.env`, poi `docker compose up -d`; leggi
+  [docs/deploy/reverse-proxy.md](../deploy/reverse-proxy.md): sono i calendari
+  delle persone e in LAN la connessione è HTTP semplice). Poi aggiungi un account
+  CalDAV: **DAVx5** su Android, *Impostazioni → Calendario → Account → Aggiungi
+  → Altro → CalDAV* su iOS. Server `http://<questa macchina>:5233/dav/<il tuo id>/`,
+  il tuo id e la password. Lo stesso calendario compare sul telefono e in ERI.
+- **Cos'è.** Radicale (GPL-3.0, container separato, immagine ufficiale), dietro un
+  piccolo Caddy che lo serve sotto `/dav/`; il codice CalDAV di `mem0-api` legge
+  quell'URL senza modifiche. I dati stanno nel volume `radicale-data`: includilo
+  nei backup. Limiti di memoria: 256 MB e 128 MB (l'uso reale non è stato misurato).
+- **Cosa non è.** Niente condivisione fra persone, niente calendario web, niente
+  inviti per e-mail: servono un server più completo (Nextcloud) o il file dei
+  diritti di Radicale, che puoi modificare nel volume.
 
 ## Dal giorno dopo
 

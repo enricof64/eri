@@ -39,7 +39,7 @@ SMOKE="$ROOT/install/smoke.py"
 CORE="postgres mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 BUILT="mem0-api eri-rag-api mem0-mcp brain-assist mem0-dashboard mem0-ingest"
 
-INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; LAN=0; SMOKE_ON=1; WAIT_S=420
+INTERACTIVE=1; MODE=auto; RERANK=0; SEARCH=0; CALENDAR=0; LAN=0; SMOKE_ON=1; WAIT_S=420
 
 usage() {
   cat <<'EOF'
@@ -50,6 +50,7 @@ Usage: ./install.sh [options]
       --pull              only pull the images, never build
       --with-rerank       also start the reranker (~5 GB, amd64 only)
       --with-search       also start SearXNG, so ERI can search the web
+      --with-calendar     also start a CalDAV server (calendar + tasks, no Nextcloud needed)
       --lan               publish the ports on all interfaces (default: 127.0.0.1)
       --skip-smoke        start the services, skip the smoke checks
       --wait SECONDS      how long to wait for the health checks (default 420)
@@ -73,6 +74,7 @@ while [ $# -gt 0 ]; do
     --pull) MODE=pull ;;
     --with-rerank) RERANK=1 ;;
     --with-search) SEARCH=1 ;;
+    --with-calendar) CALENDAR=1 ;;
     --lan) LAN=1 ;;
     --skip-smoke) SMOKE_ON=0 ;;
     --wait) shift; WAIT_S="${1:?--wait needs a number}" ;;
@@ -262,9 +264,11 @@ has_profile() { case ",$PROFILES," in *",$1,"*) return 0 ;; *) return 1 ;; esac;
 add_profile() { has_profile "$1" || PROFILES="${PROFILES:+$PROFILES,}$1"; }
 [ "$RERANK" = 1 ] && add_profile rerank
 [ "$SEARCH" = 1 ] && add_profile search
+[ "$CALENDAR" = 1 ] && add_profile calendar
 [ -z "$PROFILES" ] || set_kv "$ENV_FILE" COMPOSE_PROFILES "$PROFILES"
 RERANK=0; has_profile rerank && RERANK=1
 SEARCH=0; has_profile search && SEARCH=1
+CALENDAR=0; has_profile calendar && CALENDAR=1
 if [ "$RERANK" = 1 ]; then set_kv "$ENV_FILE" RERANK_URL "http://reranker:7997"; fi
 if [ "$SEARCH" = 1 ] && [ -z "$(get_kv "$ENV_FILE" SEARXNG_SECRET)" ]; then
   set_kv "$ENV_FILE" SEARXNG_SECRET "$(gen_secret)"
@@ -317,6 +321,7 @@ say "endpoint=$LLM_BASE_URL${EMBED_BASE_URL:+ embeddings endpoint=$EMBED_BASE_UR
 SERVICES="$CORE"
 [ "$RERANK" = 1 ] && SERVICES="$SERVICES reranker"
 [ "$SEARCH" = 1 ] && SERVICES="$SERVICES searxng"
+[ "$CALENDAR" = 1 ] && SERVICES="$SERVICES radicale caldav"
 compose config -q || die "docker compose rejects the configuration (see the message above)."
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -336,6 +341,7 @@ build_images() {
   THIRD="postgres"
   [ "$RERANK" = 1 ] && THIRD="$THIRD reranker"
   [ "$SEARCH" = 1 ] && THIRD="$THIRD searxng"
+  [ "$CALENDAR" = 1 ] && THIRD="$THIRD radicale caldav"
   compose pull $THIRD || die "cannot pull $THIRD from Docker Hub (network?)."
 }
 case "$MODE" in
@@ -395,7 +401,36 @@ while :; do
   sleep 10
 done
 
+# ── calendar profile: one account per person, linked as their `caldav` connection ──
+# For every active person who has neither a CalDAV nor a Nextcloud connection:
+# a random password goes (bcrypt-hashed) into the server's users file and,
+# sealed, into the registry; the calendar `Personal` (events and tasks) is
+# created. Passwords travel on stdin only: never in a command line, never printed.
+CAL_PY="$ROOT/install/calendar_provision.py"
+provision_calendar() {
+  [ -f "$CAL_PY" ] || { warn "install/calendar_provision.py is missing: calendar accounts not created."; return 1; }
+  people="$(compose exec -T mem0-api python -c "$(cat "$CAL_PY")" pending)" || return 1
+  n=0
+  for u in $people; do
+    case "$u" in *[!a-z0-9_-]*|"") warn "calendar: skipping the id '$u' (only a-z, 0-9, - and _ are allowed)"; continue ;; esac
+    pw="$(gen_secret)"
+    if printf '%s\n' "$pw" | compose exec -T radicale htpasswd -B -i /var/lib/radicale/users "$u" >/dev/null 2>&1 \
+       && printf '%s' "$pw" | compose exec -T mem0-api python -c "$(cat "$CAL_PY")" link "$u" >/dev/null; then
+      ok "calendar: account created for $u (password sealed in Settings → Connected modules, not shown)"
+      n=$((n + 1))
+    else
+      warn "calendar: could not create the account for $u (docker compose logs radicale caldav)"
+    fi
+    pw=""
+  done
+  [ "$n" -gt 0 ] || say "calendar: every person already has a calendar."
+}
+
 FAIL=0
+if [ "$CALENDAR" = 1 ]; then
+  step "5b/6 Calendar accounts (CalDAV server of this stack)"
+  provision_calendar || { warn "calendar accounts are not ready; re-run ./install.sh once the services are healthy."; FAIL=1; }
+fi
 if [ "$SMOKE_ON" = 1 ]; then
   step "6/6 Smoke checks"
   DASH="$(port_of "$(get_kv "$ENV_FILE" SB_DASHBOARD_PORT)")"; DASH="${DASH:-8769}"
@@ -416,6 +451,13 @@ if [ "$SMOKE_ON" = 1 ]; then
   run_check brain-assist chat
   run_check mem0-api embed
   run_check mem0-api memory
+  if [ "$CALENDAR" = 1 ]; then
+    user="$(get_kv "$ENV_FILE" BRAIN_DEFAULT_USER)"
+    for c in "mem0-api events" "brain-assist tasks"; do
+      out="$(compose exec -T ${c% *} python - ${c#* } "$user" < "$ROOT/install/calendar_check.py" 2>&1 | tail -1)" || true
+      case "$out" in ok*) ok "${out#ok }" ;; *) warn "$out"; FAIL=1 ;; esac
+    done
+  fi
 else
   step "6/6 Smoke checks skipped (--skip-smoke)"
 fi

@@ -76,8 +76,8 @@ a side service).
 | Document search (hybrid RAG, embeddings) | core; the documents come from the sources below | — |
 | MCP server for AI clients (Claude, Cursor…) | core | — |
 | Weather, reading a web page | core | Open-Meteo (no key) |
-| Tasks (ERI Task, task tools, morning brief) | a task store | **today: Nextcloud** (CalDAV). Also any CalDAV server, or Vikunja |
-| Calendar | CalDAV | any CalDAV server; Nextcloud credentials are reused |
+| Tasks (ERI Task, task tools, morning brief) | a task store | `calendar` profile (a bundled CalDAV server), or Nextcloud (CalDAV), any CalDAV server, or Vikunja |
+| Calendar, «Today» | CalDAV | `calendar` profile (bundled, Radicale), or any CalDAV server; Nextcloud credentials are reused |
 | Files, «save this to my cloud» | Nextcloud | **today: Nextcloud only** |
 | Notes (ERI Note) | Nextcloud Notes | **today: Nextcloud only** |
 | Scanned documents | Paperless-ngx | — |

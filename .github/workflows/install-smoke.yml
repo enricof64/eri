@@ -116,6 +116,40 @@ jobs:
           print("web_search wired through ERI")
           PY
 
+      # Profilo `calendar` (Radicale + prefisso /dav/): gli account, un evento
+      # creato e riletto da /v1/calendar e dalla vista «Oggi», un'attivita' dal
+      # backend CalDAV dell'app. Il codice di ERI e' quello di sempre, non toccato.
+      - name: Profilo calendar (CalDAV)
+        run: |
+          set -eo pipefail
+          # ./install.sh exits non-zero when a check fails; the log is read back
+          # as well, so a check that was skipped cannot pass.
+          ./install.sh -y --build --with-calendar > /tmp/install-calendar.log 2>&1 || { cat /tmp/install-calendar.log; exit 1; }
+          cat /tmp/install-calendar.log
+          grep -q 'event created, read back and on «Today»' /tmp/install-calendar.log
+          grep -q 'task created, listed and deleted through the CalDAV backend' /tmp/install-calendar.log
+          running="$(docker compose ps --services --status running)"
+          for s in radicale caldav; do echo "$running" | grep -qx "$s" || { echo "::error::$s is not running"; exit 1; }; done
+          # the password is hashed on the server and never printed
+          docker compose exec -T radicale sh -c 'grep -q "^alice:\$2" /var/lib/radicale/users' \
+            || { echo "::error::no bcrypt line for alice in the users file"; exit 1; }
+          if grep -qiE 'password[=: ]+[0-9a-f]{32,}' /tmp/install-calendar.log; then echo "::error::the installer printed a password"; exit 1; fi
+          # no credentials = refused; the entry points answer
+          docker compose exec -T mem0-api python - <<'PY'
+          import urllib.request, urllib.error
+          def code(url):
+              try:
+                  return urllib.request.urlopen(url, timeout=20).status
+              except urllib.error.HTTPError as e:
+                  return e.code
+          assert code("http://caldav:5233/dav/alice/") == 401, "anonymous access must be refused"
+          assert code("http://caldav:5233/health") == 200
+          print("caldav proxy ok")
+          PY
+          # a second run creates nothing new and keeps the account working
+          ./install.sh -y --build --with-calendar --skip-smoke > /tmp/install-calendar2.log 2>&1 || { cat /tmp/install-calendar2.log; exit 1; }
+          grep -q "every person already has a calendar" /tmp/install-calendar2.log
+
       - name: Stato e log (se qualcosa non va)
         if: failure()
         run: |

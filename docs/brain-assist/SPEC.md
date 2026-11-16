@@ -20539,6 +20539,15 @@ Audit and plan: `docs/design/2026-11-16-ios-parity-task.md` (gap table, 25 rows)
 - **Not done in this step:** drawer, detail sheet, editor extras (labels, repeat, reminders, date picker), settings and list management,
   shared lists, shopping, work, onboarding (waits for `:core:onboarding`), local notifications, widget (see the audit).
 
+## 252. Calendar profile: a bundled CalDAV server for installs without Nextcloud (2026-11-16, branch `feat/calendar-profile`)
+
+1. **Why.** Tasks and the calendar needed a CalDAV server, and the only one the stack knew was Nextcloud. The compose profile `calendar` starts Radicale (3.9.1, GPL-3.0, the project's official image `kozea/radicale`, pinned by digest; a separate container talking HTTP, so its licence does not reach this AGPL code) and a small Caddy (`caldav`, Apache-2.0).
+2. **Why two containers.** `dav_root` / `collections_home` (brain_core), `caldav_home` (mem0-ingest) and `CalDavBackend` (tasks) treat a URL containing `/dav/` as the calendar home taken as written, and any other URL as Nextcloud (`/remote.php/dav` appended). Radicale serves `/<user>/` with no prefix and only honours `script_name`/`X-Script-Name` when the request looks proxied (an `X-Forwarded-*` header). Caddy strips `/dav` and sends `X-Script-Name: /dav`, so every consumer works UNCHANGED against `http://caldav:5233/dav/<user>`. Verified with Radicale 3.9.1 from PyPI behind a header-adding proxy: python-caldav discovery and `save_event`, `CalDavBackend.lists/create/tasks`.
+3. **Accounts.** `install.sh` (`--with-calendar`, or the profile in `.env`) creates one account per active human with neither a `caldav` nor a `nextcloud` connection (`install/calendar_provision.py pending`): random password hashed with `htpasswd -B` into `/var/lib/radicale/users` (password on stdin), calendar `Personal` (VEVENT + VTODO, like Nextcloud's) created with MKCOL, and the person's `caldav` connection saved through `PUT /v1/users/<id>/services/caldav`, the route the dashboard uses, which seals the password. The password is never printed or passed in a command line. Rights are `owner_only`: each person reaches only `/<id>/`. Re-running creates nobody twice.
+4. **Phones.** Publish with `SB_CALENDAR_PORT` (default `127.0.0.1:5233`); CalDAV clients use `http://<host>:5233/dav/<id>/`; `/.well-known/caldav` redirects to `/dav/`.
+5. **Proof.** `install-smoke.yml` runs the profile in a disposable compose project: services running, bcrypt line, anonymous access refused (401), `install/calendar_check.py`: an event created through `/v1/calendar/events`, read back, shown by `/v1/today`; a task created, listed and deleted through the CalDAV task backend (`resolve`); a second run creates nothing.
+6. **Not verified:** a real phone client (DAVx5, iOS); the memory use of the two containers; sharing between people, invitations and a web calendar (not provided).
+
 ## 250. ERI Chat on iOS: parity with Android, steps 1-2 (2026-11-16, branches `feat/ios-parity-chat-1`, `-2`)
 
 Gap table: `docs/design/2026-11-16-ios-parity-chat.md` (20 rows; the Android Chat is about 31k lines, the shared `:core:chatui` about 2k).
