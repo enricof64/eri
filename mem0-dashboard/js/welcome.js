@@ -18,6 +18,7 @@ import { escHtml, toast, icon } from './ui.js';
 import { t } from './i18n.js';
 import { welcomeState, shouldShow } from './welcome-model.js';
 import { showFirstRun, warningKey } from './tabs/import-ai-model.js';
+import { offerInterview, showResume } from './tabs/interview-model.js';
 import { assist } from './chat/client.js';
 
 const CORE_ICON = { ok: 'check_circle', down: 'warning', unknown: 'help' };
@@ -36,7 +37,8 @@ export async function mountWelcome(slot, { user, health, go }) {
   const onb = await api('/v1/me/onboarding', { space: false }).catch(() => null);
   const first = showFirstRun(onb);
   const ostat = first ? await assist('/v1/onboarding/status', { space: false }).catch(() => null) : null;
-  const firstHtml = first ? firstRunHtml(ostat) : '';
+  // SPEC §231: a started interview offers «resume» even though it may have saved memories already
+  const firstHtml = first ? firstRunHtml(ostat, offerInterview(onb)) : (showResume(onb) ? resumeHtml(onb.interview) : '');
   if (!shouldShow(pref)) { slot.innerHTML = firstHtml; bind(slot, go); return; }
 
   const [h, services] = await Promise.all([
@@ -72,7 +74,7 @@ function bind(slot, go) {
 }
 
 /** SPEC §220: the brain is empty. Says so, offers the import, and warns when chats save nothing. */
-function firstRunHtml(status) {
+function firstRunHtml(status, interview) {
   const wkey = warningKey(status);
   const warnHtml = wkey ? `<p class="welcome-note" role="alert">${escHtml(t(wkey))}</p>` : '';
   return `
@@ -82,9 +84,24 @@ function firstRunHtml(status) {
       <p class="welcome-what">${escHtml(t('tab.oggi.welcome.firstrun.text'))}</p>
       ${warnHtml}
       <footer class="welcome-f">
-        <button type="button" class="btn btn--primary btn-sm" data-welcome="settings"
+        ${interview ? `<button type="button" class="btn btn--primary btn-sm" data-welcome="settings"
+                data-section="interview">${escHtml(t('tab.oggi.welcome.firstrun.interview'))}</button>` : ''}
+        <button type="button" class="btn${interview ? '' : ' btn--primary'} btn-sm" data-welcome="settings"
                 data-section="importai">${escHtml(t('tab.oggi.welcome.firstrun.import'))}</button>
         <button type="button" class="btn btn-sm" data-welcome="later">${escHtml(t('tab.oggi.welcome.firstrun.later'))}</button>
+      </footer>
+    </section>`;
+}
+
+/** SPEC §231: an interview left half-way: one dismissible line, never a nag. */
+function resumeHtml(iv) {
+  return `
+    <section class="card oggi-card welcome firstrun" aria-labelledby="resume-title">
+      <h2 id="resume-title" class="welcome-t">${escHtml(t('tab.oggi.welcome.resume.title'))}</h2>
+      <p class="welcome-what">${escHtml(t('tab.oggi.welcome.resume.text', { asked: Number(iv?.asked) || 0, total: Number(iv?.total) || 0 }))}</p>
+      <footer class="welcome-f">
+        <button type="button" class="btn btn--primary btn-sm" data-welcome="settings"
+                data-section="interview">${escHtml(t('tab.oggi.welcome.resume.go'))}</button>
       </footer>
     </section>`;
 }

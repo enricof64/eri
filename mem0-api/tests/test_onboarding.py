@@ -21,8 +21,17 @@ def store():
             if counts["fail"]:
                 raise RuntimeError("db down")
             return [(counts["n"] > 0,)]
-        if s.startswith("INSERT INTO brain_settings") and params and params[0].startswith("onboarding:"):
+        if s.startswith("DELETE FROM brain_settings WHERE key=%s"):
+            rows.pop(params[0], None)
+            return []
+        if s.startswith("INSERT INTO brain_settings") and params and params[0].startswith("onboarding-interview:"):
+            assert "|| EXCLUDED.value" not in s                       # the state document is REPLACED
             rows[params[0]] = json.loads(params[1])
+            return []
+        if s.startswith("INSERT INTO brain_settings") and params and params[0].startswith("onboarding:"):
+            # `value || EXCLUDED.value`: the patch is MERGED into the stored row
+            assert "|| EXCLUDED.value" in s
+            rows[params[0]] = {**rows.get(params[0], {}), **json.loads(params[1])}
             return []
         return None
 
@@ -59,8 +68,29 @@ def test_put_stores_status_per_person_key(client, store):
 
 
 def test_put_rejects_an_unknown_status(client, store):
-    r = client.put("/v1/me/onboarding", json={"status": "running"}, headers=CALLERS["oidc-bob"])
+    r = client.put("/v1/me/onboarding", json={"status": "bogus"}, headers=CALLERS["oidc-bob"])
     assert r.status_code == 422 and not store[0]
+    assert client.put("/v1/me/onboarding", json={}, headers=CALLERS["oidc-bob"]).status_code == 422
+
+
+def test_interview_summary_is_kept_when_the_card_is_dismissed(client, store):
+    """SPEC §231: a dismissal must not erase a paused interview (and the summary holds no answers)."""
+    iv = {"phase": "paused", "asked": 3, "total": 9, "block": 1}
+    r = client.put("/v1/me/onboarding", json={"status": "paused", "interview": iv}, headers=CALLERS["oidc-bob"])
+    assert r.status_code == 200 and r.json()["interview"] == iv
+    client.put("/v1/me/onboarding", json={"status": "dismissed"}, headers=CALLERS["oidc-bob"])
+    d = client.get("/v1/me/onboarding", headers=CALLERS["oidc-bob"]).json()
+    assert d["status"] == "dismissed" and d["interview"] == iv
+
+
+def test_interview_summary_is_closed(client, store):
+    bad = [{"phase": "paused", "asked": 3, "total": 9, "answer": "x"},       # extra key is ignored, not stored
+           {"phase": "weird", "asked": 1, "total": 2}, {"phase": "asking", "asked": -1, "total": 2},
+           {"phase": "asking", "asked": 1, "total": 5000}]
+    r = client.put("/v1/me/onboarding", json={"interview": bad[0]}, headers=CALLERS["oidc-bob"])
+    assert r.status_code == 200 and "answer" not in json.dumps(store[0])
+    for b in bad[1:]:
+        assert client.put("/v1/me/onboarding", json={"interview": b}, headers=CALLERS["oidc-bob"]).status_code == 422
 
 
 # ── review rules for a pasted import ────────────────────────────────────────
@@ -84,7 +114,23 @@ def test_older_imports_do_not_flood_the_queue():
 
 def test_review_sql_selects_pasted_imports():
     from mem0api import memory_review as mr
-    assert "export-prompt" in mr._REVIEW_SQL
+    assert "'via' = ANY(%s)" in mr._REVIEW_SQL
+    assert set(prov.REVIEW_VIA) == {"export-prompt", "onboarding-interview", "chat-export"}
+
+
+@pytest.mark.parametrize("via,kind", [("onboarding-interview", "stated"), ("onboarding-interview", "derived"),
+                                      ("chat-export", "imported"), ("export-prompt", "imported")])
+def test_interview_and_chat_export_facts_wait_for_review(via, kind):
+    m = {"memory": "x", "metadata": {"provenance": {"kind": kind, "via": via}}}
+    assert prov.of(m)["needs_review"] is True
+    assert prov.weight(prov.of(m)) == 0.9
+    m["metadata"]["confirmed_at"] = "2026-11-16T10:00:00+00:00"
+    assert prov.of(m)["needs_review"] is False and prov.weight(prov.of(m)) > 1.0
+
+
+def test_a_plain_stated_fact_is_not_queued():
+    m = {"memory": "x", "metadata": {"provenance": {"kind": "stated", "via": "remember"}}}
+    assert prov.of(m)["needs_review"] is False
 
 
 def test_outdated_retires_without_deleting(client):
@@ -107,3 +153,57 @@ def test_outdated_needs_write_on_the_owner(client):
     FAKE_DB.executed.clear()
     assert client.post("/v1/memories/a1/outdated", headers=CALLERS["oidc-bob"]).status_code in (403, 404)
     assert not [1 for s, _ in FAKE_DB.executed if "UPDATE mem0_memories" in s]
+
+
+# ── the interview's working state: a service-only route (SPEC §231) ─────────
+
+BODY = {"state": {"version": 1, "pending": [{"text": "planted"}]}, "status": "running",
+        "interview": {"phase": "asking", "asked": 1, "total": 9, "block": 0}}
+URL = "/v1/internal/onboarding/interview?user_id=bob"
+
+
+def test_a_persons_own_credentials_cannot_read_write_or_delete_interview_state(client, store):
+    for who in ("oidc-bob", "bob-token", "personal-all", "no-token"):
+        h = CALLERS[who]
+        assert client.put(URL, json=BODY, headers=h).status_code in (401, 403), who
+        assert client.get(URL, headers=h).status_code in (401, 403), who
+        assert client.delete(URL, headers=h).status_code in (401, 403), who
+    assert not store[0]
+
+
+def test_the_service_keeps_one_state_document_and_the_summary_with_it(client, store):
+    h = CALLERS["service-all"]
+    assert client.get(URL, headers=h).json() == {"state": None}
+    r = client.put(URL, json=BODY, headers=h)
+    assert r.status_code == 200, r.text
+    assert store[0]["onboarding-interview:bob"] == BODY["state"]
+    assert store[0]["onboarding:bob"]["status"] == "running" and store[0]["onboarding:bob"]["interview"]["asked"] == 1
+    assert "planted" not in json.dumps(store[0]["onboarding:bob"])        # the summary holds no content
+    assert client.get(URL, headers=h).json()["state"] == BODY["state"]
+    # a dashboard dismissal does not erase it, and the person's own read shows the summary
+    client.put("/v1/me/onboarding", json={"status": "dismissed"}, headers=CALLERS["oidc-bob"])
+    assert store[0]["onboarding:bob"]["interview"]["phase"] == "asking"
+
+
+def test_state_is_capped_and_reset_goes_back_to_new(client, store):
+    h = CALLERS["service-all"]
+    big = {**BODY, "state": {"pending": ["x" * 70_000]}}
+    assert client.put(URL, json=big, headers=h).status_code == 422 and "onboarding-interview:bob" not in store[0]
+    assert client.put(URL.replace("bob", "Bad Name!"), json=BODY, headers=h).status_code == 422
+    assert client.put("/v1/internal/onboarding/other?user_id=bob", json=BODY, headers=h).status_code == 404
+    client.put(URL, json=BODY, headers=h)
+    r = client.delete(URL, headers=h)
+    assert r.status_code == 200 and "onboarding-interview:bob" not in store[0]
+    assert store[0]["onboarding:bob"]["status"] == "new" and store[0]["onboarding:bob"]["interview"]["phase"] == "idle"
+    assert client.put(URL, json={**BODY, "status": "weird"}, headers=h).status_code == 422
+
+
+def test_an_interview_not_touched_for_two_weeks_is_no_longer_reported():
+    from onboarding import shape
+    old = {"status": "paused", "updated_at": "2026-01-01T00:00:00+00:00",
+           "interview": {"phase": "paused", "asked": 3, "total": 9, "block": 1}}
+    d = shape(old, None)
+    assert d["status"] == "new" and "interview" not in d
+    fresh = dict(old, updated_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat())
+    assert shape(fresh, None)["status"] == "paused"
+    assert shape(dict(old, status="done", interview={"phase": "done", "asked": 9, "total": 9, "block": 4}), None)["status"] == "done"

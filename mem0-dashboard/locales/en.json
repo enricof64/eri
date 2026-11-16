@@ -223,7 +223,8 @@
         "servizi": "Services",
         "proattivo": "Proactive ERI",
         "telefono": "Phone & apps",
-        "importai": "Import from another assistant"
+        "importai": "Import from another assistant",
+        "interview": "Get to know each other"
       },
       "copy_hint": "Click to copy",
       "online": "online",
@@ -1612,6 +1613,56 @@
           "unknown": "Something is wrong with the paste.",
           "dedup_unchecked": "Could not compare with your saved memories: repeated facts may appear again, and clashes with a saved fact are not shown."
         }
+      },
+      "interview": {
+        "title": "Get to know each other",
+        "intro": "A few short questions so ERI is useful from day one: about 7 minutes, every question can be skipped and you can stop and resume. The answers are read by a model running on this server. ERI never asks about health, money, religion, politics, sexuality, ID numbers or your home address, and nothing is saved before you have seen it and marked it «Right».",
+        "start": "Start",
+        "resume": "Resume",
+        "reset": "Throw away this interview",
+        "restart": "Do it again",
+        "pause": "Pause",
+        "finish": "That's enough",
+        "send": "Send",
+        "skip": "Skip",
+        "thinking": "Reading your answer…",
+        "progress": "Question {asked} of {total}",
+        "progress_aria": "Progress of the interview",
+        "why": "Why I ask: {why}",
+        "paused": "The interview is paused after {asked} questions. Nothing you have not confirmed was saved.",
+        "done": "Done. {saved} facts were saved. You can review them under Memories, in «To review».",
+        "readback": "Here is what I understood",
+        "readback_note": "Change the text if it is not quite right, then mark each fact. A fact you leave unmarked is not saved.",
+        "tally": "{save} to save, {review} to review later, {drop} dropped",
+        "confirm": "Save what I marked",
+        "edit_aria": "Text of the fact (you can edit it)",
+        "sensitive": "This touches a sensitive topic ({category}). It is saved only if you press «Right».",
+        "dropped": "{count} items were left out because they did not pass the checks.",
+        "choice": {
+          "right": "Right",
+          "later": "Review later",
+          "wrong": "Wrong"
+        },
+        "pair": {
+          "length": "How long should my answers be?",
+          "tone": "Which tone?",
+          "autonomy": "How independent should I be?"
+        },
+        "error": {
+          "generic": "Something went wrong. Try again in a moment.",
+          "stale": "The interview moved on in another window. Reload the page.",
+          "paused": "The interview is paused: press Resume.",
+          "wrong_phase": "That step is no longer expected. Reload the page.",
+          "model_not_local": "The interview needs the local model: a paid API model would receive your answers.",
+          "llm_budget": "The interview reached its limit of model calls. You can finish it or start again.",
+          "edit_rejected": "That text cannot be saved (it looks like an instruction or contains a link).",
+          "edit_empty": "An edited fact cannot be empty.",
+          "shared_account": "A shared account has no personal interview.",
+          "personal_only": "The interview is only for a person's own archive.",
+          "bad_choice": "Pick one option in each pair, or skip.",
+          "empty_answer": "Write an answer, or skip the question.",
+          "no_interview": "There is no interview in progress."
+        }
       }
     },
     "journal": {
@@ -2175,7 +2226,13 @@
           "title": "Your brain is empty",
           "text": "ERI knows nothing about you yet. The fastest way to start is to bring what another assistant already knows: ChatGPT, Claude, Gemini… You check every fact before it is saved.",
           "import": "Import from another assistant",
-          "later": "Not now"
+          "later": "Not now",
+          "interview": "Get to know each other (7 minutes)"
+        },
+        "resume": {
+          "title": "You left the interview half-way",
+          "text": "{asked} of {total} questions done. You can pick it up where you stopped.",
+          "go": "Continue"
         }
       }
     },

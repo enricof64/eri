@@ -82,9 +82,13 @@ export function conflictInfo(m) {
     theirs: String(c.document_value || ''), docId: String(c.doc_id || ''), snippet: String(c.snippet || '') };
 }
 
-/** A fact imported from another assistant's pasted export (SPEC §220). */
+/** `via` values of facts that wait for «giusto» (mem0-api provenance.REVIEW_VIA): the pasted export
+ *  (SPEC §220), the interview and the chat-export importers (SPEC §231, §232). */
+export const REVIEW_VIA = ['export-prompt', 'onboarding-interview', 'chat-export'];
+
+/** A fact from an import or the interview, kept for review until the person confirms it. */
 export function isPastedImport(p) {
-  return !!p && p.kind === 'imported' && p.via === 'export-prompt';
+  return !!p && REVIEW_VIA.includes(p.via) && ['imported', 'stated', 'derived'].includes(p.kind);
 }
 
 /** Which review actions a row offers (Elimina and Correggi always). */

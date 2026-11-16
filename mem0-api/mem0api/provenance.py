@@ -127,10 +127,16 @@ def needs_review(p: Dict[str, Any]) -> bool:
             and p.get("said_by") != "person")
 
 
+# `via` values of facts that wait for the person's «giusto» (SPEC §220, §231): the pasted export
+# of another assistant, the interview (an inference, or an answer left to review) and the chat-export
+# importers (ChatGPT / Claude / Takeout, reduced by the local model).
+REVIEW_VIA = ("export-prompt", "onboarding-interview", "chat-export")
+
+
 def is_pasted_import(p: Dict[str, Any]) -> bool:
-    """A fact imported from another assistant's pasted export (SPEC §220): text
-    ERI did not write and nobody here has said, so it waits for «giusto»."""
-    return p.get("kind") == "imported" and p.get("via") == "export-prompt"
+    """A fact from an import or the interview that nobody confirmed yet (SPEC §220, §231): text
+    ERI did not write verbatim from a trusted turn, so it waits for «giusto»."""
+    return p.get("via") in REVIEW_VIA and p.get("kind") in ("imported", "stated", "derived")
 
 
 def weight(p: Dict[str, Any]) -> float:
@@ -142,10 +148,10 @@ def weight(p: Dict[str, Any]) -> float:
         return 1.12
     if p.get("kind") == "conversation":
         return 0.8 if p.get("said_by") == "assistant" else (1.0 if p.get("said_by") == "person" else 0.9)
-    if p.get("kind") == "stated":
-        return 1.05
     if is_pasted_import(p):
         return 0.9      # unconfirmed (a confirmed one returned above)
+    if p.get("kind") == "stated":
+        return 1.05
     return 1.0
 
 

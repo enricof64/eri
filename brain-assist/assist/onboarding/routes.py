@@ -182,21 +182,28 @@ async def preview(req: PasteIn, p: Principal = Depends(require_principal)):
 
 # ── commit ──────────────────────────────────────────────────────────────────
 
-def memory_payload(c: Dict[str, Any], uid: str, decision: str, assistant: str, now: str) -> Dict[str, Any]:
-    """The `infer=false` write: the text verbatim, provenance `imported`."""
-    prov: Dict[str, Any] = {"kind": "imported", "channel": assistant, "via": "export-prompt",
+def memory_payload(c: Dict[str, Any], uid: str, decision: str, assistant: str, now: str,
+                   origin: str = "export-prompt") -> Dict[str, Any]:
+    """The `infer=false` write: the text verbatim. Provenance `imported` for a pasted export or an importer
+    (`export-prompt`, `chat-export`); `stated` / `derived` for the interview (SPEC §231): what the person
+    said, or what the model concluded, written through the same door."""
+    if origin == "onboarding-interview":
+        kind, ui, extra = ("stated" if c["basis"] == "stated_by_user" else "derived"), "onboarding-interview", ["interview"]
+    else:
+        kind, ui, extra = "imported", "onboarding-import", ["imported"]
+    prov: Dict[str, Any] = {"kind": kind, "channel": assistant if kind == "imported" else None, "via": origin,
                             "version": imp.VERSION, "basis": c["basis"], "confidence": c["confidence"],
                             "status": c["status"], "first_seen": c["first_seen"],
                             "last_seen": c["last_seen"], "evidence": c["evidence"],
                             "collides_with": c.get("collides_with")}
     prov = {k: v for k, v in prov.items() if v not in (None, "", "unknown")}
-    meta: Dict[str, Any] = {"source_ui": "onboarding-import", "provenance": prov}
+    meta: Dict[str, Any] = {"source_ui": ui, "provenance": prov}
     if c["key"]:
         meta["fact_key"] = c["key"]
     if decision == "right":
         meta["confirmed_at"] = now
         meta["confirmations"] = 1
-    tags = ["onboarding", "imported"] + list(c.get("tags") or []) + (["past"] if c["status"] == "past" else [])
+    tags = ["onboarding"] + extra + list(c.get("tags") or []) + (["past"] if c["status"] == "past" else [])
     return {"messages": [{"role": "user", "content": c["text"]}], "user_id": uid, "infer": False,
             "metadata": meta, "category": c["category"], "tags": tags}
 

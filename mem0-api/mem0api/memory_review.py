@@ -122,7 +122,7 @@ _REVIEW_SQL = (
     "  OR (payload->>'confirmed_at' IS NULL AND ("
     "        payload->'provenance'->>'kind' = 'conversation' "
     "     OR COALESCE(payload->'tags' ?| array['fine-conversazione', 'assist-chat', 'hermes-chat'], false) "
-    "     OR payload->'provenance'->>'via' = 'export-prompt' "
+    "     OR payload->'provenance'->>'via' = ANY(%s) "
     "     OR payload->>'source_ui' = ANY(%s)))) "
     "ORDER BY payload->>'updated_at' DESC NULLS LAST LIMIT %s")
 
@@ -136,7 +136,7 @@ def review(user_id: str = "", limit: int = 100):
         conn = get_pg_conn()
         try:
             with conn, conn.cursor() as cur:
-                cur.execute(_REVIEW_SQL, (uid, sorted(prov._CHAT_UI), max(1, min(int(limit), 500))))
+                cur.execute(_REVIEW_SQL, (uid, list(prov.REVIEW_VIA), sorted(prov._CHAT_UI), max(1, min(int(limit), 500))))
                 rows = cur.fetchall()
         finally:
             conn.close()

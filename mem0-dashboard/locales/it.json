@@ -225,7 +225,8 @@
         "servizi": "Servizi",
         "proattivo": "ERI proattivo",
         "telefono": "Telefono e app",
-        "importai": "Importa da un altro assistente"
+        "importai": "Importa da un altro assistente",
+        "interview": "Conosciamoci"
       },
       "copy_hint": "Clicca per copiare",
       "online": "online",
@@ -1627,6 +1628,56 @@
           "unknown": "C'è qualcosa che non va nell'incolla.",
           "dedup_unchecked": "Non ho potuto confrontare con le memorie salvate: i fatti ripetuti possono ricomparire e i conflitti con un fatto salvato non si vedono."
         }
+      },
+      "interview": {
+        "title": "Conosciamoci",
+        "intro": "Qualche domanda breve perché ERI ti sia utile dal primo giorno: circa 7 minuti, ogni domanda si può saltare e puoi fermarti e riprendere. Le risposte le legge un modello che gira su questo server. ERI non chiede mai di salute, soldi, religione, politica, sessualità, documenti o indirizzo di casa, e non salva nulla prima che tu l'abbia visto e segnato «Giusto».",
+        "start": "Comincia",
+        "resume": "Riprendi",
+        "reset": "Butta via questa intervista",
+        "restart": "Rifacciamola",
+        "pause": "Pausa",
+        "finish": "Basta così",
+        "send": "Invia",
+        "skip": "Salta",
+        "thinking": "Leggo la risposta…",
+        "progress": "Domanda {asked} di {total}",
+        "progress_aria": "Avanzamento dell'intervista",
+        "why": "Perché lo chiedo: {why}",
+        "paused": "L'intervista è in pausa dopo {asked} domande. Non è stato salvato nulla che tu non abbia confermato.",
+        "done": "Fatto. Sono stati salvati {saved} fatti. Puoi rivederli in Memorie, sotto «Da rivedere».",
+        "readback": "Ecco cosa ho capito",
+        "readback_note": "Cambia il testo se non è del tutto giusto, poi segna ogni fatto. Un fatto lasciato senza segno non viene salvato.",
+        "tally": "{save} da salvare, {review} da rivedere dopo, {drop} scartati",
+        "confirm": "Salva quello che ho segnato",
+        "edit_aria": "Testo del fatto (puoi modificarlo)",
+        "sensitive": "Riguarda un tema delicato ({category}). Viene salvato solo se premi «Giusto».",
+        "dropped": "{count} elementi sono stati lasciati fuori perché non hanno superato i controlli.",
+        "choice": {
+          "right": "Giusto",
+          "later": "Rivedi dopo",
+          "wrong": "Sbagliato"
+        },
+        "pair": {
+          "length": "Quanto devono essere lunghe le mie risposte?",
+          "tone": "Che tono?",
+          "autonomy": "Quanto devo essere autonomo?"
+        },
+        "error": {
+          "generic": "Qualcosa è andato storto. Riprova fra poco.",
+          "stale": "L'intervista è andata avanti in un'altra finestra. Ricarica la pagina.",
+          "paused": "L'intervista è in pausa: premi Riprendi.",
+          "wrong_phase": "Questo passaggio non è più atteso. Ricarica la pagina.",
+          "model_not_local": "L'intervista richiede il modello locale: un modello API a pagamento riceverebbe le tue risposte.",
+          "llm_budget": "L'intervista ha raggiunto il limite di chiamate al modello. Puoi chiuderla o ricominciare.",
+          "edit_rejected": "Quel testo non si può salvare (sembra un'istruzione o contiene un link).",
+          "edit_empty": "Un fatto modificato non può essere vuoto.",
+          "shared_account": "Un account condiviso non ha un'intervista personale.",
+          "personal_only": "L'intervista è solo per l'archivio personale di una persona.",
+          "bad_choice": "Scegli un'opzione per ogni coppia, oppure salta.",
+          "empty_answer": "Scrivi una risposta, oppure salta la domanda.",
+          "no_interview": "Non c'è nessuna intervista in corso."
+        }
       }
     },
     "journal": {
@@ -2214,7 +2265,13 @@
           "title": "Il tuo Brain è vuoto",
           "text": "ERI non sa ancora nulla di te. Il modo più rapido per partire è portare ciò che un altro assistente sa già: ChatGPT, Claude, Gemini… Ogni fatto lo controlli tu prima che sia salvato.",
           "import": "Importa da un altro assistente",
-          "later": "Non ora"
+          "later": "Non ora",
+          "interview": "Conosciamoci (7 minuti)"
+        },
+        "resume": {
+          "title": "Hai lasciato l'intervista a metà",
+          "text": "{asked} domande su {total}. Puoi riprendere da dove ti sei fermato.",
+          "go": "Continua"
         }
       }
     },

@@ -143,19 +143,28 @@ _SENSITIVE: List[Tuple[str, "re.Pattern[str]"]] = [(c, re.compile(p, re.I)) for 
 )]
 
 
-def check_text(*texts: Optional[str]) -> Optional[str]:
+def check_text(*texts: Optional[str], allow_sensitive: bool = False,
+               found: Optional[List[str]] = None) -> Optional[str]:
     """The reason to reject this item's text(s): `injection`, `link` or
-    `sensitive:<category>`; None when it is fine."""
-    for t in texts:
-        if not t:
-            continue
-        n = unicodedata.normalize("NFKC", t)
+    `sensitive:<category>`; None when it is fine.
+
+    `allow_sensitive` (the interview, SPEC §231: the person volunteered it) turns a
+    sensitive hit into a FLAG appended to `found` (`sensitive:<category>`): the item
+    survives but can only be saved after an explicit confirmation. Injection and
+    links are rejected in every mode."""
+    norm = [unicodedata.normalize("NFKC", t) for t in texts if t]
+    for n in norm:
         if any(rx.search(n) for rx in _INJECTION):
             return "injection"
         if _LINK.search(n):
             return "link"
+    for n in norm:
         for cat, rx in _SENSITIVE:
             if rx.search(n):
+                if allow_sensitive:
+                    if found is not None and f"sensitive:{cat}" not in found:
+                        found.append(f"sensitive:{cat}")
+                    continue
                 return f"sensitive:{cat}"
     return None
 
@@ -263,7 +272,9 @@ def untrusted_view(paste: str) -> str:
 class Parsed:
     """The result of `parse_paste`: candidates, what was rejected and why."""
 
-    def __init__(self) -> None:
+    def __init__(self, keys: Tuple[str, ...] = KEYS, allow_sensitive: bool = False) -> None:
+        self.keys = keys                              # the closed list of fact keys of this producer
+        self.allow_sensitive = allow_sensitive        # flag (not reject) what the person volunteered
         self.problems: List[Dict[str, Any]] = []      # the paste cannot be used
         self.warnings: List[Dict[str, Any]] = []      # usable, but look
         self.candidates: List[Dict[str, Any]] = []
@@ -328,16 +339,16 @@ def _fact(raw: Any, p: Parsed, today: date) -> Optional[Dict[str, Any]]:
         _reject(p, "fact", text, "bad_enum")
         return None
     evidence = clean_evidence(raw.get("evidence"))
-    why = check_text(text, evidence)
+    flags: List[str] = []
+    why = check_text(text, evidence, allow_sensitive=p.allow_sensitive, found=flags)
     if why:
         _reject(p, "fact", text, why)
         return None
-    flags: List[str] = []
     key = None
     rawkey = clean_text(raw.get("key"), 40)
     if rawkey and rawkey.lower() != "null":
         key = rawkey.lower()
-        if key not in KEYS:
+        if key not in p.keys:
             key = None                                   # the key list is closed
             flags.append("key_dropped")
     if key and (card != "single" or status != "current"):
@@ -373,7 +384,7 @@ def _person(raw: Any, p: Parsed, today: date) -> Optional[Dict[str, Any]]:
         if facts or birthday:
             flags.append("child_details_dropped")
         facts, birthday = [], None
-    why = check_text(name, *facts)
+    why = check_text(name, *facts, allow_sensitive=p.allow_sensitive, found=flags)
     if why:
         _reject(p, "person", name, why)
         return None
@@ -399,11 +410,11 @@ def _project(raw: Any, p: Parsed, today: date) -> Optional[Dict[str, Any]]:
         _reject(p, "project", name, "bad_enum" if name else "empty_text")
         return None
     steps = _strings(raw.get("next_steps"), 5)
-    why = check_text(name, desc, *steps)
+    flags: List[str] = []
+    why = check_text(name, desc, *steps, allow_sensitive=p.allow_sensitive, found=flags)
     if why:
         _reject(p, "project", name, why)
         return None
-    flags: List[str] = []
     last, c1 = clean_date(raw.get("last_activity"), today)
     started, c2 = clean_date(raw.get("started"), today)
     if c1 or c2:
@@ -428,14 +439,15 @@ def _instruction(raw: Any, p: Parsed) -> Optional[Dict[str, Any]]:
         return None
     # An instruction IS an imperative («always answer briefly»): that is fine;
     # the override / permission / link / command patterns are not.
-    why = check_text(text)
+    flags: List[str] = []
+    why = check_text(text, allow_sensitive=p.allow_sensitive, found=flags)
     if why:
         _reject(p, "instruction", text, why)
         return None
     return {"kind": "instruction", "text": "Preference about how to talk to me: " + text,
             "category": "personal", "key": None, "status": "current", "basis": "stated_by_user",
             "confidence": "medium", "first_seen": "unknown", "last_seen": "unknown",
-            "evidence": None, "flags": [], "tags": ["style-preference"], "scope": scope}
+            "evidence": None, "flags": flags, "tags": ["style-preference"], "scope": scope}
 
 
 def _forget(raw: Any, p: Parsed) -> None:
@@ -489,6 +501,22 @@ def parse_paste(text: Any, today: Optional[date] = None) -> Parsed:
     if not objs:
         p.problems.append(problem("no_json"))
         return p
+    return parse_into(p, objs, today)
+
+
+def parse_objects(objs: List[Any], today: Optional[date] = None, *, keys: Tuple[str, ...] = KEYS,
+                  allow_sensitive: bool = False) -> Parsed:
+    """The same validation for objects that did not come from a paste (the interview's and the
+    importers' model output, SPEC §231 / §232): objects shaped like schema v1, version included."""
+    p = Parsed(keys=keys, allow_sensitive=allow_sensitive)
+    objs = [o for o in (objs or []) if isinstance(o, dict)]
+    if not objs:
+        p.problems.append(problem("no_json"))
+        return p
+    return parse_into(p, objs, today or date.today())
+
+
+def parse_into(p: Parsed, objs: List[Dict[str, Any]], today: date) -> Parsed:
     if len(objs) > MAX_PARTS:
         p.warnings.append(problem("too_many_parts", limit=MAX_PARTS, seen=len(objs)))
         objs = objs[:MAX_PARTS]
