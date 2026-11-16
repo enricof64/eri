@@ -20,7 +20,7 @@ class FixtureNotesRemote(private val clock: () -> Long) : NotesRemote {
         put(RemoteNote(1, content = "Weekend trip\n\n## Packing\n- [x] Passport\n- [ ] Charger\n- [ ] Rain jacket\n- [ ] Book the train\n", title = "Weekend trip", category = "Travel", favorite = true, modified = t - 7_200))
         put(RemoteNote(2, content = "Meeting notes\n\nAgenda for **Monday**: budget, hiring and the `release` checklist.\n\n- first point\n- second point\n", title = "Meeting notes", category = "Work", modified = t - 90_000))
         put(RemoteNote(3, content = "Groceries\n- [ ] Bread\n- [ ] Olive oil\n- [x] Coffee\n", title = "Groceries", category = "", modified = t - 400_000))
-        put(RemoteNote(4, content = "Ideas\n\n# Garden\nA bed of herbs by the kitchen window.\n", title = "Ideas", category = "Home/Garden", modified = t - 2_000_000))
+        put(RemoteNote(4, content = "Ideas\n\n# Garden\nA bed of herbs by the kitchen window.\n\n![sunset](.attachments.4/sunset.png)\n", title = "Ideas", category = "Home/Garden", modified = t - 2_000_000))
         put(RemoteNote(5, content = "Book list\n\n- [x] Dune\n- [x] Piranesi\n- [ ] Middlemarch\n", title = "Book list", category = "Home", favorite = true, modified = t - 3_300_000))
         put(RemoteNote(6, content = "Budget 2025\n\nRent, groceries and the **summer** trip.\n", title = "Budget 2025", category = "Work", modified = t - 31_000_000))
     }
@@ -59,6 +59,35 @@ class FixtureNotesRemote(private val clock: () -> Long) : NotesRemote {
     override suspend fun purgeFromTrash(item: String) { trashed.removeAll { it.id == item } }
     override suspend fun emptyTrash() { trashed.clear() }
 
+    private var imageN = 0
+
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private val png = kotlin.io.encoding.Base64.decode(FIXTURE_PNG)
+
+    override suspend fun addImage(id: Long, bytes: ByteArray, mime: String): io.github.enricof64.eri.shared.notes.NoteImage {
+        val path = ".attachments.$id/image-${++imageN}.png"
+        return io.github.enricof64.eri.shared.notes.NoteImage(path, "![image]($path)")
+    }
+
+    override suspend fun image(id: Long, path: String): ByteArray = pngs[path] ?: png
+
+    private var drawingN = 0
+    private val inks = mutableMapOf<String, String>()
+
+    override suspend fun saveDrawing(id: Long, png: ByteArray, ink: String): io.github.enricof64.eri.shared.notes.NoteDrawing {
+        val name = "drawing-" + (++drawingN).toString(16).padStart(16, '0')
+        val path = ".attachments.$id/$name.png"
+        inks[path] = ink
+        pngs[path] = png
+        return io.github.enricof64.eri.shared.notes.NoteDrawing(path, ".attachments.$id/$name.ink.json", "![drawing]($path)")
+    }
+
+    override suspend fun drawing(id: Long, path: String): String = inks[path] ?: throw BrainApiException(404, "notes.not_found", "not found")
+
+    private val pngs = mutableMapOf<String, ByteArray>()
+
+    override suspend fun transcribe(audio: ByteArray, mime: String, lang: String?): String = "Call the dentist tomorrow morning"
+
     override suspend fun delete(id: Long) {
         notes.remove(id) ?: throw BrainApiException(404, "notes.not_found", "not found")
         version++
@@ -75,3 +104,10 @@ class FixtureEriBackend : io.github.enricof64.eri.notes.eri.EriBackend {
     override suspend fun addTask(title: String, description: String) {}
     override suspend fun remember(text: String) {}
 }
+
+/** A 240x150 sunset-coloured PNG (generated, 410 bytes): what the fixture serves for every note image. */
+private const val FIXTURE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAABYUlEQVR42u3SoQ2AQBAAwS+MIigCjUaj0WDfYL4F+qAOHAmKJk58LpNMBZst331CGkUCDA2GBkODoTE0GBoMDYYGQ2NoMDQYGgwNhsbQYGgwNMQO/V4HpGFoDA2GBkODoTE0GBoMDYYGQ2NoMDQYGgwNhsbQYGgwNAQP/dQN0jA0hgZDg6HB0BgaDA2GBkODoTE0GBoMDYYGQ2NoMDQYGoKHvtcd0jA0hgZDg6HB0BgaDA2GBkODoTE0GBoMDYYGQ2NoMDT0MHSbK6RhaAwNhgZDg6ExNBgaDA2GBkNjaDA0GBoMDYbG0GBoMDQED71MDdIwNIYGQ4OhwdAYGgwNhgZDg6ExNBgaDA2GBkNjaDA0GBqChx6nBmkYGkODocHQYGgMDYYGQ4OhwdAYGgwNhgZDg6ExNBgaDA3BQw9zhTQMjaHB0GBoMDSGBkODocHQYGgMDYYGQ4OhwdAYGgwNHfgBgWaF/xsmCp0AAAAASUVORK5CYII="
+
+/** The fixture image's bytes (debug seam). */
+@OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+internal fun fixturePng(): ByteArray = kotlin.io.encoding.Base64.decode(FIXTURE_PNG)

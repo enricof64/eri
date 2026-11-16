@@ -97,6 +97,7 @@ import io.github.enricof64.eri.notes.resources.Res
 import io.github.enricof64.eri.notes.resources.*
 import io.github.enricof64.eri.notes.sync.NotesRemote
 import io.github.enricof64.eri.notes.sync.SyncCoordinator
+import org.jetbrains.compose.resources.getString
 import io.github.enricof64.eri.notes.eri.EriState
 import io.github.enricof64.eri.notes.eri.NoteEri
 import io.github.enricof64.eri.ui.components.EriOrb
@@ -147,6 +148,8 @@ class NotesEnv(
     val eri: io.github.enricof64.eri.notes.eri.EriBackend? = null,
     /** DEBUG SEAM: open the «Ask ERI» popup when a note opens. */
     val devEri: Boolean = false,
+    /** What only the platform can do (photo picker, microphone); null = no such tools in the pill. */
+    val tools: NoteTools? = null,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
@@ -318,6 +321,116 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
     }
     val eriState by (eri?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(EriState()) }).collectAsState()
     LaunchedEffect(eri, env.devEri, st.note != null) { if (env.devEri && st.note != null) eri?.open() }
+    // ── images (stored next to the note on the server, SPEC §24.6) ──
+    var uploading by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4500); notice = null } }
+    val tools = env.tools
+    val remoteApi = env.remote
+    val addImage: (() -> Unit)? = if (tools != null && tools.canPickImage && remoteApi != null) {
+        {
+            if (env.sync?.status?.value?.offline == true) {
+                env.scope.launch { notice = getString(Res.string.image_offline) }
+            } else tools.pickImage { picked ->
+                if (picked == null) return@pickImage
+                uploading = true
+                env.scope.launch {
+                    try {
+                        // the image lives next to the note on the server: a new note is sent first
+                        var remote = env.store.get(localId)?.remoteId
+                        if (remote == null) {
+                            vm.flush()
+                            env.sync?.syncNow(force = true)
+                            remote = env.store.get(localId)?.remoteId
+                        }
+                        if (remote == null) { notice = getString(Res.string.image_needs_sync); return@launch }
+                        val img = remoteApi.addImage(remote, picked.bytes, picked.mime)
+                        text.insertLines(listOf(img.markdown))
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        notice = getString(Res.string.image_failed, e.message ?: e::class.simpleName.orEmpty())
+                    } finally {
+                        uploading = false
+                    }
+                }
+            }
+        }
+    } else null
+    // ── dictation (the server's speech-to-text, online only) ──
+    var recording by remember { mutableStateOf(false) }
+    var transcribing by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { if (recording) tools?.stopRecording() } }
+    val toggleDictation: (() -> Unit)? = if (tools != null && tools.canDictate && remoteApi != null) {
+        {
+            if (recording) {
+                recording = false
+                val wav = tools.stopRecording()
+                if (wav != null) {
+                    transcribing = true
+                    env.scope.launch {
+                        try {
+                            val said = remoteApi.transcribe(wav, "audio/wav", tools.language).trim()
+                            if (said.isBlank()) notice = getString(Res.string.dictation_no_speech) else text.insertLines(listOf(said))
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            notice = getString(Res.string.dictation_failed)
+                        } finally {
+                            transcribing = false
+                        }
+                    }
+                }
+            } else if (env.sync?.status?.value?.offline == true) {
+                env.scope.launch { notice = getString(Res.string.dictation_offline) }
+            } else tools.startRecording { ok ->
+                if (ok) recording = true else env.scope.launch { notice = getString(Res.string.mic_denied) }
+            }
+        }
+    } else null
+    // ── drawings (SPEC §24.7): PNG + strokes next to the note ──
+    var drawing by remember(localId) { mutableStateOf<Pair<String?, io.github.enricof64.eri.notes.ink.InkDoc>?>(null) }
+    var drawingSaving by remember { mutableStateOf(false) }
+    val inkPng = tools?.ink
+    fun openDrawing(path: String?) {
+        if (path == null) { drawing = null to io.github.enricof64.eri.notes.ink.InkDoc(); return }
+        env.scope.launch {
+            val remote = env.store.get(localId)?.remoteId
+            val doc = if (remote == null || remoteApi == null || env.sync?.status?.value?.offline == true) null
+            else runCatching { io.github.enricof64.eri.notes.ink.InkDoc.parse(remoteApi.drawing(remote, NoteImagesCache.decodePath(path))) }.getOrNull()
+            if (doc == null) notice = getString(Res.string.drawing_unavailable) else drawing = path to doc
+        }
+    }
+    fun saveDrawing(oldPath: String?, doc: io.github.enricof64.eri.notes.ink.InkDoc) {
+        if (doc.strokes.isEmpty() && oldPath == null) { drawing = null; return }
+        if (env.sync?.status?.value?.offline == true) { env.scope.launch { notice = getString(Res.string.drawing_offline) }; return }
+        drawingSaving = true
+        env.scope.launch {
+            try {
+                val sheet = io.github.enricof64.eri.notes.ink.renderInkSheet(doc)
+                val png = inkPng?.encodePng(sheet) ?: return@launch
+                var remote = env.store.get(localId)?.remoteId
+                if (remote == null) {
+                    vm.flush()
+                    env.sync?.syncNow(force = true)
+                    remote = env.store.get(localId)?.remoteId
+                }
+                if (remote == null || remoteApi == null) { notice = getString(Res.string.drawing_needs_sync); return@launch }
+                val saved = remoteApi.saveDrawing(remote, png, doc.toJson())
+                NoteImagesCache.put("${env.hashCode()}:$remote:${saved.path}", sheet)
+                val swapped = oldPath != null && text.replaceImage(oldPath, saved.markdown)
+                if (!swapped) text.insertLines(listOf(saved.markdown))
+                drawing = null
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice = getString(Res.string.drawing_failed, e.message ?: e::class.simpleName.orEmpty())
+            } finally {
+                drawingSaving = false
+            }
+        }
+    }
+    val addDrawing: (() -> Unit)? = if (inkPng != null && remoteApi != null) ({ openDrawing(null) }) else null
     var speaking by remember { mutableStateOf(false) }
     LaunchedEffect(eriState.answers) {
         if (eriState.answers > 0) { speaking = true; kotlinx.coroutines.delay(2400); speaking = false }
@@ -327,6 +440,23 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
         eriState.failure != null -> OrbMode.ERROR
         speaking -> OrbMode.SPEAKING
         else -> OrbMode.IDLE
+    }
+    val imageBlock: @Composable (NoteDoc.Image, (() -> Unit)?) -> Unit = { img, remove ->
+        val remote = note?.remoteId
+        val local = !img.path.contains("://") && remote != null && remoteApi != null
+        NoteImageView(
+            img,
+            cacheKey = if (local) "${env.hashCode()}:$remote:${img.path}" else null,
+            load = if (local) ({ remoteApi!!.image(remote!!, NoteImagesCache.decodePath(img.path)) }) else null,
+            onRemove = remove,
+            // a drawing of this note opens in the drawing editor (edit mode only: remove != null)
+            onOpen = if (local && remove != null && io.github.enricof64.eri.notes.ink.InkPaths.isDrawing(img.path)) ({ openDrawing(img.path) }) else null,
+            editLabel = stringResource(Res.string.drawing_edit),
+        )
+    }
+    drawing?.let { (path, doc) ->
+        DrawingScreen(initial = doc, saving = drawingSaving, onDone = { saveDrawing(path, it) }, onDiscard = { drawing = null })
+        return
     }
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
@@ -375,10 +505,10 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
                 }
                 if (preview) {
                     NoteTitleField(text, readOnly = true, placeholder = stringResource(Res.string.title_hint))
-                    NotePreview(text.parts.body, enabled = !readOnly, onToggle = { i -> text.toggleCheck(i) })
+                    NotePreview(text.parts.body, enabled = !readOnly, onToggle = { i -> text.toggleCheck(i) }, image = imageBlock)
                 } else {
                     NoteTitleField(text, readOnly = false, placeholder = stringResource(Res.string.title_hint))
-                    NoteBodyBlocks(text, readOnly = false, placeholder = stringResource(Res.string.editor_hint), image = { _, _ -> })
+                    NoteBodyBlocks(text, readOnly = false, placeholder = stringResource(Res.string.editor_hint), image = imageBlock)
                 }
             }
         }
@@ -400,8 +530,22 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
                         onAskChat = null,
                         modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp))
                 }
+                val hint = when {
+                    recording -> stringResource(Res.string.dictating)
+                    transcribing -> stringResource(Res.string.transcribing)
+                    uploading -> stringResource(Res.string.image_uploading)
+                    else -> notice
+                }
+                if (hint != null) {
+                    Row(Modifier.padding(start = 26.dp, end = 26.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!recording && (uploading || transcribing)) androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = c.t3, strokeWidth = 1.5.dp)
+                        Text(hint, style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 FormatPill(
                     state = text,
+                    onImage = addImage, onDraw = addDrawing, onMic = toggleDictation, recording = recording, busy = uploading || transcribing,
                     onOrb = eri?.let { e -> { if (eriOn) e.open() else e.show() } },
                     orbMode = orbMode,
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
@@ -471,7 +615,7 @@ private fun ConflictBanner(onResolve: () -> Unit) {
 
 /** Rendered Markdown (preview / read-only): checklist items are real boxes. */
 @Composable
-private fun NotePreview(body: String, enabled: Boolean, onToggle: (Int) -> Unit) {
+private fun NotePreview(body: String, enabled: Boolean, onToggle: (Int) -> Unit, image: @Composable (NoteDoc.Image, (() -> Unit)?) -> Unit) {
     val c = BrainTheme.colors
     val scale = LocalNoteScale.current
     val blocks = remember(body) { NoteDoc.blocks(body) }
@@ -488,7 +632,7 @@ private fun NotePreview(body: String, enabled: Boolean, onToggle: (Int) -> Unit)
                         textDecoration = if (b.checked) TextDecoration.LineThrough else null,
                         color = if (b.checked) c.t3 else c.t1)
                 }
-                is NoteDoc.Image -> Unit
+                is NoteDoc.Image -> image(b, null)
             }
         }
     }

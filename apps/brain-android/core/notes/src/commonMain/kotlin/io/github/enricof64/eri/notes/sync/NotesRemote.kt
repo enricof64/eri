@@ -24,6 +24,15 @@ interface NotesRemote {
     suspend fun restoreFromTrash(item: String): Unit = throw UnsupportedOperationException("trash")
     suspend fun purgeFromTrash(item: String): Unit = throw UnsupportedOperationException("trash")
     suspend fun emptyTrash(): Unit = throw UnsupportedOperationException("trash")
+
+    /** Next to the note on the server (SPEC §24.6-7): images, drawings and dictation. Default: not available. */
+    suspend fun addImage(id: Long, bytes: ByteArray, mime: String): io.github.enricof64.eri.shared.notes.NoteImage =
+        throw UnsupportedOperationException("images")
+    suspend fun image(id: Long, path: String): ByteArray = throw UnsupportedOperationException("images")
+    suspend fun saveDrawing(id: Long, png: ByteArray, ink: String): io.github.enricof64.eri.shared.notes.NoteDrawing =
+        throw UnsupportedOperationException("drawings")
+    suspend fun drawing(id: Long, path: String): String = throw UnsupportedOperationException("drawings")
+    suspend fun transcribe(audio: ByteArray, mime: String, lang: String?): String = throw UnsupportedOperationException("dictation")
 }
 
 /**
@@ -41,4 +50,9 @@ class ApiNotesRemote(private val repository: BrainRepository, private val profil
     override suspend fun restoreFromTrash(item: String) = api().restoreFromTrash(item)
     override suspend fun purgeFromTrash(item: String) = api().purgeFromTrash(item)
     override suspend fun emptyTrash() = api().emptyTrash()
+    override suspend fun addImage(id: Long, bytes: ByteArray, mime: String) = api().addImage(id, bytes, mime)
+    override suspend fun image(id: Long, path: String) = api().image(id, path)
+    override suspend fun saveDrawing(id: Long, png: ByteArray, ink: String) = api().saveDrawing(id, png, ink)
+    override suspend fun drawing(id: Long, path: String) = api().drawing(id, path)
+    override suspend fun transcribe(audio: ByteArray, mime: String, lang: String?) = api().transcribe(audio, mime, lang)
 }

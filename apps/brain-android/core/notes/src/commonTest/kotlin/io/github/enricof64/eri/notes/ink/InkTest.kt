@@ -1,14 +1,5 @@
-package io.github.enricof64.eri.notes
+package io.github.enricof64.eri.notes.ink
 
-import io.github.enricof64.eri.notes.ink.InkAction
-import io.github.enricof64.eri.notes.ink.InkDoc
-import io.github.enricof64.eri.notes.ink.InkEditor
-import io.github.enricof64.eri.notes.ink.InkInputPolicy
-import io.github.enricof64.eri.notes.ink.InkPalette
-import io.github.enricof64.eri.notes.ink.InkPaths
-import io.github.enricof64.eri.notes.ink.InkStroke
-import io.github.enricof64.eri.notes.ink.InkTool
-import io.github.enricof64.eri.notes.ink.PointerKind
 import io.github.enricof64.eri.notes.ui.NoteDoc
 import io.github.enricof64.eri.notes.ui.NoteTextState
 import kotlin.test.Test

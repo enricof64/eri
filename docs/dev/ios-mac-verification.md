@@ -274,3 +274,14 @@ New dev launch tabs (with `-eriDevFixture YES` plus `-eriDevServer http://127.0.
 
 On the phone, look at: the week grid (overlapping events side by side, red line at the current time), the month cells, the chips hiding a calendar, Notifications filters,
 the Today cards under the tasks, Settings > Theme, and **the voice overlay: hold the orb, accept the microphone dialog, talk** (never run on a device yet: the simulator has no microphone).
+
+## ERI Note, wave 2: the editor tools (SPEC 272, ERI Note only)
+
+What changed: the format pill is Android's (bold, headings, bullet, checklist, **image, drawing, dictation, ERI orb**), the overflow menu has
+«Ask ERI», Settings has the ERI switch, drawings open in a sketch sheet. New debug launch arguments: `-eriDevEri YES` (open the Ask ERI
+popup), `-eriDevCanned YES` (photo and mic buttons use canned data, fixture only; the fixture server serves a sunset PNG and the note
+«Ideas» has one). Verified on the simulator with the XCUITest harness (own project, `drag` command added locally):
+pill above the software keyboard, Share sheet (was broken: fixed), Move to folder dialog, Trash restore / delete forever / empty
+confirmations, drawer, Italian light settings, accessibility-extra-large text, a drawn two-colour sketch saved and shown with «Edit».
+On the phone look at: the photo picker (the simulator library is empty), the real microphone (permission prompt, then dictation text),
+Apple Pencil pressure in the sketch, and the New folder dialog «Create» (the tap test was inconclusive).

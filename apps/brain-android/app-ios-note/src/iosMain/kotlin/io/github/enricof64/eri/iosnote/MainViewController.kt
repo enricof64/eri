@@ -50,7 +50,7 @@ fun MainViewController(): UIViewController {
     val repository = BrainRepository(profiles, brainHttpClient())
     val env = NoteAppEnv(
         repository = repository,
-        openSession = { profileId -> openSession(repository, profileId, fixture = dev?.fixture == true) },
+        openSession = { profileId -> openSession(repository, profileId, fixture = dev?.fixture == true, canned = dev?.canned == true) },
         devPrepare = { dev?.seed(profiles) },
         devOpen = dev?.open,
         devSearch = dev?.search,
@@ -70,7 +70,7 @@ private fun nowSeconds(): Long = NSDate().timeIntervalSince1970.toLong()
 
 /** The notes of [profileId]: their SQLite file (one per profile) and their sync. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-private fun openSession(repository: BrainRepository, profileId: String, fixture: Boolean): NotesSession {
+private fun openSession(repository: BrainRepository, profileId: String, fixture: Boolean, canned: Boolean): NotesSession {
     val dir = notesDirectory()
     // A fixture run never touches the real profile's file.
     val file = if (fixture) "$dir/fixture-${nowSeconds()}.db" else "$dir/notes-$profileId.db"
@@ -91,6 +91,7 @@ private fun openSession(repository: BrainRepository, profileId: String, fixture:
     return NotesSession(
         env = NotesEnv(
             store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote,
+            tools = IosNoteTools(cannedImage = if (fixture && canned) fixturePng() else null),
             eri = if (fixture) FixtureEriBackend() else RepositoryEriBackend(repository) { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-") ?: "en" },
         ),
         close = { sync.stop(); scope.cancel(); store.close() },
