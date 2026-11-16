@@ -133,3 +133,12 @@
 @media (max-width: 899.98px) {
   .chat-art { width: 100%; }
 }
+
+/* docked history column (SPEC §291): the artifact panel overlays between 1024 and 1179 px, a column above */
+@media (min-width: 1024px) and (max-width: 1179.98px) {
+  .chat[data-artifacts="open"][data-dock="open"] { grid-template-columns: 280px minmax(0, 1fr); }
+  .chat[data-artifacts="open"][data-dock="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
+}
+@media (min-width: 1180px) {
+  .chat[data-artifacts="open"][data-dock="closed"] { grid-template-columns: 0 minmax(360px, 1fr) var(--art-w, min(46%, 760px)); }
+}

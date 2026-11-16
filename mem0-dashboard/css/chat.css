@@ -16,6 +16,15 @@
   grid-template-columns: 280px minmax(0, 1fr);
   height: 100%;
 }
+/* wide: the history column is docked and can be hidden (the chat takes the width) */
+@media (min-width: 1024px) {
+  .chat { transition: grid-template-columns .2s ease; }
+  .chat[data-dock="closed"] { grid-template-columns: 0 minmax(0, 1fr); }
+  .chat[data-dock="closed"] .chat-side { visibility: hidden; border-right-width: 0; padding-left: 0; padding-right: 0; }
+  .chat[data-dock="open"] .chat-menu { display: none; }
+  .chat[data-dock="closed"] .chat-menu,
+  .chat .chat-side-head .chat-side-close { display: inline-flex; align-items: center; justify-content: center; }
+}
 
 /* ── history column ───────────────────────────────────────────────────────── */
 .chat-side {
@@ -431,7 +440,7 @@ button.chat-title:hover { color: var(--accent); }
 
 /* ── narrow: the history column becomes a drawer ──────────────────────────── */
 .chat-scrim { display: none; }
-@media (max-width: 1179.98px) {
+@media (max-width: 1023.98px) {
   .chat { grid-template-columns: minmax(0, 1fr); }
   .chat-side {
     position: absolute; z-index: 20; top: 0; bottom: 0; left: 0;
@@ -457,7 +466,7 @@ button.chat-title:hover { color: var(--accent); }
   .chat-head-actions .chat-icon { min-width: 28px; padding: 0 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-side { transition: none; }
+  .chat-side, .chat { transition: none; }
   .chat-typing span, .chat-msg--live .chat-md > :last-child::after { animation: none; }
 }
 

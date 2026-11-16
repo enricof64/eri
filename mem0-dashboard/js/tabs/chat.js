@@ -89,6 +89,7 @@ import { DictationRecorder } from '../chat/dictation.js';
 import {
   ICONS as UI, convKind, parseSeen, serializeSeen, markSeen, isUnread, initials,
   newChatAgent, newChatStartAgent, parseReasonPrefs, rememberReason, reasonForConversation,
+  dockWide, readDock, dockValue, menuExpanded, dockShortcutLabel, isDockShortcut, DOCK_KEY, DOCK_MIN_PX,
 } from '../chat/layout.js';
 
 const CATEGORIES = ['chat', 'assistant', 'whatsapp', 'secretary', 'api', 'imported'];
@@ -157,6 +158,7 @@ const S = {
   turnKind: '',                    // 'send' | 'edit' | 'regenerate'
   editing: null,                   // message id being edited
   sideOpen: false,                 // drawer (narrow screens)
+  dock: readDock(storedDock()),    // docked column open (wide screens), per device
   error: null,                     // blocking error (auth / unavailable)
   art: new ArtifactPanelState(),   // artifacts of the open conversation (SPEC §18)
   agents: [],                      // custom agents the person can use (§17)
@@ -257,6 +259,9 @@ export async function init(el) {
   root.classList.add('chat-host');
   root.innerHTML = skeleton();
   hookVisibility();
+  hookDockShortcut();
+  applyDock();
+  if (dockMq && !dockMq.onchange) dockMq.onchange = () => { if (alive()) { closeSide(); renderHead(); applyDock(); } };
   studioLink = readStudioLink() || studioLink;
   art = createArtifactPanel({
     state: S.art, chat: root.querySelector('.chat'), host: root.querySelector('.chat-art'),
@@ -282,8 +287,7 @@ export async function init(el) {
   studioUi.configure({
     me: () => S.me, agents: () => S.agents, reloadAgents: () => loadAgents(), errorText, assist, spaceId: viewSpaceId,
     startChat: id => { showView('chat'); pickFromGallery(id); },
-    sideButton: () => `<button type="button" class="chat-icon chat-menu" data-act="side-open"
-      aria-label="${escHtml(t('tab.chat.history'))}" title="${escHtml(t('tab.chat.history'))}">${icon('menu', { size: 19 })}</button>`,
+    sideButton: () => menuButton(),
   });
   codeUi.configure({ assist, spaceId: viewSpaceId, base: BASE, t, escHtml, toast, errorText, pageHead, stepsHtml, lang: () => lang,
     markdown: md => renderMarkdown(md, mdLabels()),
@@ -1578,16 +1582,71 @@ function projectAgentField(p) {
 }
 
 // ── drawer (narrow screens) ──────────────────────────────────────────────────
-function openSide() { S.sideOpen = true; root?.querySelector('.chat')?.setAttribute('data-side', 'open'); }
-function closeSide() { S.sideOpen = false; root?.querySelector('.chat')?.setAttribute('data-side', 'closed'); }
+// On a wide screen the column is docked beside the chat (open by default, the choice is kept per device);
+// below DOCK_MIN_PX it is a drawer over it, as before. Opening a chat never closes the dock.
+const dockMq = typeof matchMedia === 'function' ? matchMedia(`(min-width: ${DOCK_MIN_PX}px)`) : null;
+const wideNow = () => (dockMq ? dockMq.matches : dockWide(typeof innerWidth === 'number' ? innerWidth : 0));
+function storedDock() { try { return localStorage.getItem(DOCK_KEY); } catch { return null; } }
+const isMac = () => /mac|iphone|ipad/i.test((typeof navigator !== 'undefined' && navigator.platform) || '');
+
+/** The «menu» button of a header: shows the history column (a drawer, or the dock when it is hidden). */
+function menuButton() {
+  const label = `${t('tab.chat.history')} (${dockShortcutLabel(isMac())})`;
+  return `<button type="button" class="chat-icon chat-menu" data-act="side-open" aria-controls="chat-side"
+      aria-expanded="${escHtml(String(menuExpanded(wideNow(), S.dock, S.sideOpen)))}"
+      aria-label="${escHtml(t('tab.chat.history'))}" title="${escHtml(label)}">${icon('menu', { size: 19 })}</button>`;
+}
+
+/** Paints the dock/drawer state on the DOM (idempotent). */
+function applyDock() {
+  const wide = wideNow();
+  const chat = root?.querySelector('.chat');
+  if (!chat) return;
+  chat.setAttribute('data-dock', S.dock ? 'open' : 'closed');
+  const side = chat.querySelector('.chat-side');
+  const hidden = wide && !S.dock;
+  if (side) { side.inert = hidden; if (hidden) side.setAttribute('aria-hidden', 'true'); else side.removeAttribute('aria-hidden'); }
+  const exp = String(menuExpanded(wide, S.dock, S.sideOpen));
+  root.querySelectorAll('.chat-menu').forEach(b => b.setAttribute('aria-expanded', exp));
+}
+function setDock(open, { focus = false } = {}) {
+  S.dock = !!open;
+  try { localStorage.setItem(DOCK_KEY, dockValue(S.dock)); } catch { /* private mode: lasts the page */ }
+  applyDock();
+  if (focus) {
+    const to = S.dock ? root?.querySelector('.chat-side [data-act="new"]')
+      : [...(root?.querySelectorAll('.chat-menu') || [])].find(b => b.offsetParent !== null);
+    to?.focus();
+  }
+}
+let dockShortcutHooked = false;
+/** ⌘/Ctrl + \ anywhere on the page (the chat has focus only after a click on a control). */
+function hookDockShortcut() {
+  if (dockShortcutHooked || typeof document === 'undefined') return;
+  dockShortcutHooked = true;
+  document.addEventListener('keydown', e => {
+    if (!alive() || e.isComposing || !isDockShortcut(e)) return;
+    e.preventDefault(); openSide();
+  });
+}
+function openSide() {
+  if (wideNow()) { setDock(!S.dock, { focus: true }); return; }
+  S.sideOpen = true; root?.querySelector('.chat')?.setAttribute('data-side', 'open'); applyDock();
+}
+/** Closes the drawer (narrow); on a wide screen the dock stays: opening a chat must not hide the list. */
+function closeSide() {
+  S.sideOpen = false; root?.querySelector('.chat')?.setAttribute('data-side', 'closed'); applyDock();
+}
+/** The «✕» of the column: collapses the dock on a wide screen, closes the drawer on a narrow one. */
+function dismissSide() { if (wideNow()) setDock(false, { focus: true }); else closeSide(); }
 
 // ── rendering ────────────────────────────────────────────────────────────────
 function skeleton() {
   const nav = (act, icon, label) => `<button type="button" class="chat-nav-item" data-act="${escHtml(act)}" data-nav="${escHtml(act)}">`
     + icon + `<span>${escHtml(label)}</span></button>`;
   return `
-  <div class="chat" data-side="closed">
-    <aside class="chat-side" aria-label="${escHtml(t('tab.chat.history'))}">
+  <div class="chat" data-side="closed" data-dock="${escHtml(S.dock ? 'open' : 'closed')}">
+    <aside class="chat-side" id="chat-side" aria-label="${escHtml(t('tab.chat.history'))}">
       <div class="chat-side-head">
         <span class="chat-app-name"></span>
         <button type="button" class="chat-icon" data-act="search" aria-expanded="false"
@@ -1818,8 +1877,7 @@ function renderHead() {
     bar.innerHTML = pf.chatFoldersHtml(folders, { files: !!c });
     bar.hidden = !folders.length;
   }
-  const menuBtn = `<button type="button" class="chat-icon chat-menu" data-act="side-open"
-      aria-label="${escHtml(t('tab.chat.history'))}" title="${escHtml(t('tab.chat.history'))}">${icon('menu', { size: 19 })}</button>`;
+  const menuBtn = menuButton();
   if (!c) {
     const p = S.projectId ? projectById(S.projectId) : null;
     const subs = p ? `<div class="chat-sub">` + projectDot(p) + escHtml(t('tab.chat.in_project', { name: p.name })) + '</div>' : '';
@@ -1928,8 +1986,7 @@ async function openArtifact(id, version, cid) {
 }
 
 function pageHead(title, extra = '') {
-  return `<header class="chat-page-head"><button type="button" class="chat-icon chat-menu" data-act="side-open"
-      aria-label="${escHtml(t('tab.chat.history'))}" title="${escHtml(t('tab.chat.history'))}">${icon('menu', { size: 19 })}</button>
+  return `<header class="chat-page-head">${menuButton()}
     <h2>${escHtml(title)}</h2><span class="chat-grow"></span>` + extra + '</header>';
 }
 
@@ -3397,7 +3454,7 @@ function bind() {
       case 'timer-add': timerAction(x, 'add'); break;
       case 'timer-cancel': timerAction(x, 'cancel'); break;
       case 'side-open': openSide(); break;
-      case 'side-close': closeSide(); break;
+      case 'side-close': dismissSide(); break;
       case 'retry': boot(); break;
       case 'more': loadConversations(true); break;
       case 'earlier': loadEarlier(); break;

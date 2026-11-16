@@ -210,6 +210,8 @@ fn build(app: &AppHandle, kind: Kind, base: &Url) -> tauri::Result<WebviewWindow
             Kind::Quick => "ERI",
         })
         .inner_size(if quick { 440.0 } else { 1100.0 }, if quick { 640.0 } else { 780.0 })
+        // the docked history column of the chat (SPEC §291) needs room: never smaller than this
+        .min_inner_size(if quick { 360.0 } else { 800.0 }, if quick { 420.0 } else { 560.0 })
         .initialization_script(&not_found_guard(&origin_string, product(app).name, setup_label(product(app))))
         // SPEC §208: a lost session shows up as a redirect to the identity provider; always allowed
         .on_navigation(move |to| {

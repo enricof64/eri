@@ -169,3 +169,26 @@ export function newChatStartAgent(project, agents) {
   const id = project && project.default_agent_id;
   return id && (agents || []).some(a => a && a.id === id) ? id : '';
 }
+
+
+// ── the docked history column (wide screens) ────────────────────────────────
+/** From this width the history column is docked beside the chat; below it is a drawer over it. */
+export const DOCK_MIN_PX = 1024;
+export const DOCK_KEY = 'sb-chat-dock';
+
+export const dockWide = w => Number(w) >= DOCK_MIN_PX;
+
+/** The stored choice of the device: only an explicit «0» closes it (open by default on wide screens). */
+export const readDock = raw => raw !== '0';
+
+/** The text to keep in storage for a choice. */
+export const dockValue = open => (open ? '1' : '0');
+
+/** What the menu button's `aria-expanded` says: the dock on a wide screen, the drawer on a narrow one. */
+export const menuExpanded = (wide, dockOpen, drawerOpen) => (wide ? !!dockOpen : !!drawerOpen);
+
+/** The key combination that shows or hides the column, as shown in a tooltip. */
+export const dockShortcutLabel = isMac => (isMac ? '⌘\\' : 'Ctrl+\\');
+
+/** Is this keydown the show/hide shortcut (⌘/Ctrl + \)? */
+export const isDockShortcut = e => !!(e && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === '\\');
