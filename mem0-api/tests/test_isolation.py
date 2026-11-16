@@ -181,6 +181,7 @@ OWNER_ROUTES = [
     ("GET", "/v1/siyuan/notebooks", None),
     ("POST", "/v1/knowledge/search", {"query": "x"}),
     ("GET", "/v1/knowledge/notebooks", None),
+    ("GET", "/v1/knowledge/tree", None),
     ("POST", "/v1/knowledge/note", {"path": "/x", "markdown": "y"}),
 ]
 OWNER_OK = {"service-all", "personal-all", "admin-token", "oidc-alice", "alice-token"}

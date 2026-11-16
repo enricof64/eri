@@ -39,6 +39,41 @@ async def knowledge_get(block_id: str):
         r.raise_for_status()
         return r.json()
 
+# Documents per SQL page and the ceiling of the whole listing. SiYuan truncates a
+# query without LIMIT to its search limit, so the loop pages like mem0-ingest.
+_TREE_PAGE = 1000
+_TREE_MAX = 20000
+
+
+@router.get("/v1/knowledge/tree")
+async def knowledge_tree():
+    """Every document of every open notebook with its storage `path` — the real
+    parent chain (`/<rootId>/<childId>/<id>.sy`) the dashboard Wiki builds its
+    tree from — plus `hpath` (titles) and `box` (notebook id). Owner-only like
+    the rest of /v1/knowledge. The statement is fixed: no request value reaches
+    the SQL."""
+    require_owner()
+    docs, offset = [], 0
+    async with httpx.AsyncClient(timeout=30) as c:
+        while offset < _TREE_MAX:
+            r = await c.post(f"{SIYUAN_URL}/api/query/sql",
+                json={"stmt": "SELECT id, content, hpath, path, box, updated FROM blocks "
+                              f"WHERE type='d' ORDER BY id LIMIT {_TREE_PAGE} OFFSET {offset}"},
+                headers=_siyuan_headers())
+            r.raise_for_status()
+            body = r.json()
+            if body.get("code", 0) != 0:
+                raise HTTPException(502, f"SiYuan sql: {body.get('msg')}")
+            page = body.get("data") or []
+            docs.extend({"id": d.get("id"), "title": d.get("content") or "",
+                         "hpath": d.get("hpath") or "", "path": d.get("path") or "",
+                         "box": d.get("box") or "", "updated": d.get("updated") or ""}
+                        for d in page if d.get("id"))
+            if len(page) < _TREE_PAGE:
+                break
+            offset += _TREE_PAGE
+    return {"docs": docs, "truncated": len(docs) >= _TREE_MAX}
+
 _notebook_cache: Dict[str, str] = {}
 
 # Taccuino SiYuan in cui finiscono le note senza `notebook` esplicito (per

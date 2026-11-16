@@ -19,19 +19,17 @@
  *    si aprivano, perché quelli portano il `rootID` nudo. Il prefisso ora si
  *    toglie in un punto solo (`blockId`), e il `code` del corpo viene guardato.
  *
- * DA DOVE VIENE L'ALBERO, e perché non è semplicemente «i documenti di SiYuan»
- * ---------------------------------------------------------------------------
- * Nessun endpoint di questo stack elenca i documenti di un taccuino: il proxy
- * `/v1/knowledge/*` espone ricerca, lettura, creazione e append, non un
- * `listDocsByPath`. L'elenco disponibile è quello **già indicizzato nel RAG**
- * (`/rag/sources?source=siyuan`), che però non porta né taccuino né percorso.
- * Il taccuino si ricostruisce dall'unica relazione che esiste davvero, la mappa
- * taccuino → proprietario di `/v1/siyuan/notebooks`: le note di un proprietario
- * appartengono al suo taccuino quando ne possiede uno solo (oggi vale per
- * entrambi: Projects → family, Assistant → assistant). Se un proprietario ne avesse
- * due, le sue note finiscono in un gruppo intestato a lui invece che a un
- * taccuino indovinato — un raggruppamento sbagliato sarebbe indistinguibile da
- * uno giusto, e questo invece si vede.
+ * DA DOVE VIENE L'ALBERO (aggiornato 2026-11-16, SPEC §237)
+ * ---------------------------------------------------------
+ * Prima era l'elenco **già indicizzato nel RAG** (`/rag/sources`), che non porta
+ * né percorso né cartelle: una lista piatta alfabetica. Ora viene da
+ * `GET /v1/knowledge/tree` (mem0-api, solo proprietario): ogni documento con il
+ * suo `path` di archiviazione SiYuan, cioè la catena vera dei genitori; la
+ * costruzione sta in `wiki-model.js` (pura, con test). Se la rotta non risponde
+ * (non proprietario, SiYuan spento) si ripiega sulla vecchia lista, mostrata
+ * come un taccuino piatto per proprietario: mai una scheda vuota.
+ * Il RAG serve ancora per i conteggi dei chunk nel piede della nota.
+ * L'indirizzo è `#wiki/<id>`: sopravvive al ricaricamento e al tasto Indietro.
  *
  * COSA DEL DESIGN NON È STATO FATTO, E PERCHÉ (misurato, non per pigrizia)
  * -----------------------------------------------------------------------
@@ -54,20 +52,49 @@
 import { RAG } from '../api.js';
 import { escHtml, toast, modal, empty, mdToHtml, icon, orb } from '../ui.js';
 import { t, n } from '../i18n.js';
+import {
+  buildTree, flatDocs, breadcrumb, expandTo, visibleRows, parseRoute, buildRoute, isWikiHash,
+} from './wiki-model.js';
+
+const TREE_KEY = 'sb-wiki-tree';   // open folders and closed notebooks, per device
 
 let root, treeEl, noteEl, inputEl;
 let notebooks = [];   // {id, name, owner_id, distill_to_memory}
-let groups = [];      // {id, name, distill, ambiguous, notes:[…]} — l'albero
-let current = null;   // nota aperta: {id, title, group, chunks}
+let tree = { books: [], byId: new Map() };   // the real tree (wiki-model.js)
+let treeMode = 'tree';        // 'tree' | 'flat' (SiYuan did not answer: indexed list only)
+let treeState = 'loading';    // 'loading' | 'ready' | 'error'
+let treeError = '';
+let expanded = new Set();     // ids of the documents whose children are shown
+let closedBooks = new Set();  // `book:<id>` of the notebooks the person closed
+let chunksById = new Map();   // RAG chunk count per note id, filled in the background
+let ragLoaded = false;
+let current = null;   // nota aperta: {id, title}
 let rawMd = '';       // kramdown della nota aperta, sorgente della modifica
 let searchTimer = null;
+let loadSeq = 0;      // a slow answer for an old note must not paint over a newer one
+let hashBound = false;
 
 /* `/rag/sources` numera i documenti SiYuan come `siyuan:<blockid>`; SiYuan
  * conosce solo il blockid. La conversione sta qui e in nessun altro punto. */
 const blockId = docId => String(docId || '').replace(/^siyuan:/, '');
 
+function loadTreeState() {
+  try {
+    const j = JSON.parse(localStorage.getItem(TREE_KEY) || '{}');
+    expanded = new Set(Array.isArray(j.open) ? j.open.filter(x => typeof x === 'string') : []);
+    closedBooks = new Set(Array.isArray(j.closed) ? j.closed.filter(x => typeof x === 'string') : []);
+  } catch { expanded = new Set(); closedBooks = new Set(); }
+}
+function saveTreeState() {
+  // Only ids that still exist: a deleted note must not keep a slot forever.
+  const open = [...expanded].filter(id => tree.byId.has(id)).slice(0, 500);
+  try { localStorage.setItem(TREE_KEY, JSON.stringify({ open, closed: [...closedBooks] })); } catch { /* private window: not remembered */ }
+}
+
 export async function init(el) {
   root = el;
+  // A fresh container: nothing is open until the address or a click says so.
+  current = null; rawMd = ''; loadSeq++;
   // Colori, hover, stato attivo e le due colonne stanno in css/components.css
   // (blocco «Wiki»): §2.3 vieta di lasciare inline un valore che cambia con il
   // tema o con uno stato. Restano inline le sole indentazioni dell'albero, che
@@ -114,7 +141,12 @@ export async function init(el) {
   });
 
   noteEl.innerHTML = placeholder(t('tab.wiki.pick'));
+  loadTreeState();
+  if (!hashBound) { hashBound = true; window.addEventListener('hashchange', onHash); }
   await loadTree();
+  // A deep link (`#wiki/<id>`) opens its note; the tree opens up to it.
+  const id = parseRoute(location.hash);
+  if (id) openNote(id);
 }
 
 export async function refresh() {
@@ -127,6 +159,7 @@ export async function refresh() {
 // ── albero ───────────────────────────────────────────────────────────────────
 
 async function loadTree() {
+  treeState = 'loading';
   treeEl.innerHTML = waiting(t('tab.wiki.loading_tree'));
   try {
     notebooks = await fetch('/api/v1/siyuan/notebooks')
@@ -134,15 +167,40 @@ async function loadTree() {
       .then(j => j.notebooks || [])
       .catch(() => []);   // SiYuan spento: si ripiega sui soli documenti del RAG
 
-    // Un taccuino senza proprietario assegnato finisce comunque nel RAG sotto
-    // l'utente di ripiego dell'ingest ('family'): chiederlo sempre evita che la
-    // wiki appaia vuota finché nessuno ha aperto Impostazioni → Sorgenti.
-    const owners = [...new Set(notebooks.map(x => x.owner_id).filter(Boolean))];
-    if (!owners.length) owners.push('family');
+    // The real tree: every document with its storage path (owner-only route).
+    const docs = await fetch('/api/v1/knowledge/tree')
+      .then(r => r.ok ? r.json() : null)
+      .then(j => j && Array.isArray(j.docs) ? j.docs : null)
+      .catch(() => null);
+    const rag = loadRag();   // chunk counts; and the whole list when the tree route fails
+    if (docs) {
+      treeMode = 'tree';
+      tree = buildTree(docs, notebooks);
+      rag.then(() => { if (current) renderFoot(); });
+    } else {
+      treeMode = 'flat';
+      tree = await rag.then(flatFromRag);
+    }
+    treeState = 'ready';
+    if (current) expandTo(tree, current.id, expanded);
+    renderTree();
+  } catch (e) {
+    treeState = 'error'; treeError = e.message;
+    renderTree();
+  }
+}
 
-    const byOwner = new Map();
-    const seen = new Set();
-    await Promise.all(owners.map(async owner => {
+/** `/rag/sources` of every notebook owner: chunk counts, and the flat fallback. */
+async function loadRag() {
+  // Un taccuino senza proprietario assegnato finisce comunque nel RAG sotto
+  // l'utente di ripiego dell'ingest ('family'): chiederlo sempre evita che la
+  // wiki appaia vuota finché nessuno ha aperto Impostazioni → Sorgenti.
+  const owners = [...new Set(notebooks.map(x => x.owner_id).filter(Boolean))];
+  if (!owners.length) owners.push('family');
+  const out = [];
+  const seen = new Set();
+  await Promise.all(owners.map(async owner => {
+    try {
       const r = await fetch(`${RAG}/sources?user_id=${encodeURIComponent(owner)}&source=siyuan`);
       if (!r.ok) return;
       const list = [];
@@ -157,56 +215,89 @@ async function loadTree() {
           chunks: Number(doc.chunks) || 0,
         });
       }
-      byOwner.set(owner, list);
-    }));
+      out.push({ owner, list });
+    } catch { /* this owner is missing: the others still count */ }
+  }));
+  chunksById = new Map(out.flatMap(o => o.list.map(x => [x.id, x.chunks])));
+  ragLoaded = true;
+  return out;
+}
 
-    groups = [];
-    for (const owner of owners) {
-      const list = (byOwner.get(owner) || []).sort((a, b) => a.title.localeCompare(b.title));
-      if (!list.length) continue;
-      const own = notebooks.filter(nb => nb.owner_id === owner);
-      const single = own.length === 1 ? own[0] : null;
-      groups.push({
-        id: single ? single.id : `owner-${owner}`,
-        name: single ? single.name : t('tab.wiki.owner_group', { owner }),
-        distill: single ? !!single.distill_to_memory : false,
-        ambiguous: !single,
-        notes: list,
-      });
-    }
-    // Il taccuino più pieno per primo: è quello che si apre per lavorare.
-    groups.sort((a, b) => b.notes.length - a.notes.length);
-    renderTree();
-  } catch (e) {
-    treeEl.innerHTML = empty(t('tab.wiki.error', { message: e.message }));
+/** The old list as a tree of one flat book per owner: nothing is lost. */
+function flatFromRag(out) {
+  const docs = [];
+  const books = [];
+  for (const { owner, list } of out) {
+    if (!list.length) continue;
+    const own = notebooks.filter(nb => nb.owner_id === owner);
+    const single = own.length === 1 ? own[0] : null;
+    const box = single ? single.id : `owner-${owner}`;
+    books.push({ id: box, name: single ? single.name : t('tab.wiki.owner_group', { owner }) });
+    docs.push(...flatDocs(list, box));
   }
+  return buildTree(docs, books);
 }
 
 function renderTree() {
-  if (!groups.length) {
-    treeEl.innerHTML = empty(t('tab.wiki.empty_tree'));
+  if (treeState === 'loading') { treeEl.innerHTML = waiting(t('tab.wiki.loading_tree')); return; }
+  if (treeState === 'error') {
+    treeEl.innerHTML = `<div class="wiki-state" role="alert">${escHtml(t('tab.wiki.tree_error', { message: treeError }))}
+      <button type="button" class="btn" data-action="retry">${escHtml(t('tab.wiki.retry'))}</button></div>`;
     return;
   }
-  // L'indentazione della specifica è `8px + livello·16px`: 8 per i taccuini,
-  // 24 per le note. Sta inline perché dipende dal livello dell'albero.
-  treeEl.innerHTML = groups.map(g => `
-    <div class="wiki-book">
-      <button type="button" class="wiki-node wiki-node--book" data-action="toggle-book"
-              data-book="${escHtml(g.id)}" aria-expanded="true"
-              aria-controls="wiki-book-${escHtml(g.id)}" style="padding-left:8px">
-        <span class="wiki-node-glyph" aria-hidden="true">${icon('folder', { size: 17 })}</span>
-        <span class="wiki-node-name">${escHtml(g.name)}</span>
-        <span class="wiki-node-count">${escHtml(n(g.notes.length))}</span>
-      </button>
-      <ul class="wiki-book-notes" id="wiki-book-${escHtml(g.id)}">` +
-      g.notes.map(note => `<li>
-        <button type="button" class="wiki-node${current && current.id === note.id ? ' active' : ''}"
-                data-action="open" data-id="${escHtml(note.id)}" style="padding-left:24px">
-          <span class="wiki-node-glyph" aria-hidden="true">${icon('description', { size: 16 })}</span>
-          <span class="wiki-node-name">${escHtml(note.title)}</span>
-        </button></li>`).join('') +
-      `</ul>
-    </div>`).join('');
+  if (!tree.books.length) {
+    treeEl.innerHTML = `<div class="wiki-state">${escHtml(t('tab.wiki.empty_tree'))}
+      <button type="button" class="btn btn--primary" data-action="new">${escHtml(t('tab.wiki.new'))}</button></div>`;
+    return;
+  }
+  const rows = visibleRows(tree, expanded, closedBooks);
+  treeEl.setAttribute('role', 'tree');
+  treeEl.innerHTML = (treeMode === 'flat'
+    ? '<p class="wiki-hint">' + escHtml(t('tab.wiki.tree_fallback')) + '</p>' : '') + rows.map(rowHtml).join('');
+  // The open note is in view: a long tree must not hide where you are.
+  treeEl.querySelector('.wiki-node.active')?.scrollIntoView({ block: 'nearest' });
+}
+
+/* One sidebar row. Built by concatenation with every value through escHtml, in
+ * one place: the markup of a tree row has many small attributes, and spreading
+ * them over template interpolations is how an unescaped one slips in. */
+function rowHtml(r) {
+  // L'indentazione della specifica è `8px + livello·16px`. Sta inline perché
+  // dipende dal livello dell'albero.
+  const pad = 8 + r.depth * 16;
+  const name = escHtml(r.title || t('tab.wiki.untitled'));
+  if (r.kind === 'book') {
+    return '<div class="wiki-row wiki-row--book" role="treeitem" aria-level="1" aria-expanded="' + escHtml(String(r.open)) + '">'
+      + '<button type="button" class="wiki-node wiki-node--book" data-action="toggle-book" data-key="' + escHtml(r.key)
+      + '" style="padding-left:' + escHtml(String(pad)) + 'px">'
+      + '<span class="wiki-node-glyph" aria-hidden="true">' + icon(r.open ? 'folder_open' : 'folder', { size: 17 }) + '</span>'
+      + '<span class="wiki-node-name">' + name + '</span>'
+      + '<span class="wiki-node-count">' + escHtml(n(r.count)) + '</span></button></div>';
+  }
+  const active = !!(current && current.id === r.id);
+  const twist = r.hasKids
+    ? '<button type="button" class="wiki-twist ' + (r.open ? 'open' : 'shut') + '" data-action="toggle" data-id="' + escHtml(r.id)
+      + '" aria-label="' + escHtml(t('tab.wiki.toggle_label', { name: r.title })) + '">' + icon('chevron_right', { size: 16 }) + '</button>'
+    : '<span class="wiki-twist wiki-twist--none" aria-hidden="true"></span>';
+  return '<div class="wiki-row" role="treeitem" aria-level="' + escHtml(String(r.depth + 1)) + '"'
+    + (r.hasKids ? ' aria-expanded="' + escHtml(String(r.open)) + '"' : '')
+    + ' aria-selected="' + escHtml(String(active)) + '">'
+    + '<span class="wiki-node' + (active ? ' active' : '') + '" style="padding-left:' + escHtml(String(pad - 4)) + 'px">' + twist
+    + '<button type="button" class="wiki-open" data-action="open" data-id="' + escHtml(r.id) + '"' + (active ? ' aria-current="page"' : '') + '>'
+    + '<span class="wiki-node-glyph" aria-hidden="true">' + icon('description', { size: 16 }) + '</span>'
+    + '<span class="wiki-node-name">' + name + '</span></button></span></div>';
+}
+
+/* The breadcrumb's trail, same reasoning: folders are links, the notebook and
+ * the current note are text. */
+function crumbsHtml(crumbs, shownTitle) {
+  const sep = '<span class="wiki-crumb-sep" aria-hidden="true">›</span>';
+  return crumbs.slice(0, -1).map(c => {
+    const label = escHtml(c.title || t('tab.wiki.untitled'));
+    return c.kind === 'book'
+      ? '<span class="wiki-crumb">' + label + '</span>' + sep
+      : '<button type="button" class="wiki-crumb wiki-crumb--link" data-action="open" data-id="' + escHtml(c.id) + '">' + label + '</button>' + sep;
+  }).join('') + '<span class="wiki-crumb-current" aria-current="page">' + escHtml(shownTitle) + '</span>';
 }
 
 // ── ricerca ──────────────────────────────────────────────────────────────────
@@ -224,6 +315,7 @@ function renderTree() {
  */
 async function search(q) {
   if (!q) { renderTree(); return; }
+  treeEl.removeAttribute('role');
   treeEl.innerHTML = waiting(t('tab.wiki.searching'));
   try {
     const r = await fetch('/api/v1/knowledge/search', {
@@ -280,18 +372,43 @@ function unmark(html) {
 
 // ── nota ─────────────────────────────────────────────────────────────────────
 
-function findNote(id) {
-  for (const g of groups) {
-    const note = g.notes.find(x => x.id === id);
-    if (note) return { note, group: g };
-  }
-  return null;   // aperta da un risultato di ricerca: non è nell'albero del RAG
+function titleOfId(id) { return tree.byId.get(id)?.title || ''; }
+
+/** Opens a note by changing the hash; `onHash` does the loading. A click on the
+ * note that is already open just reloads it. */
+function navigate(id) {
+  const route = buildRoute(id);
+  if (location.hash === route) openNote(id); else location.hash = route;
+}
+
+function onHash() {
+  // The tab is gone (the person moved elsewhere): app.js owns that case.
+  if (!root || !root.isConnected) return;
+  // Back to the entry that had no address: the list, not a note left on screen.
+  // Other hashes (settings, return links) are not ours to touch.
+  if (location.hash === '' || location.hash === '#') { closeNote(); return; }
+  if (!isWikiHash(location.hash)) return;
+  const id = parseRoute(location.hash);
+  if (id) { if (!current || current.id !== id) openNote(id); return; }
+  closeNote();
+}
+
+function closeNote() {
+  root.querySelector('.wiki')?.classList.remove('has-note');
+  current = null;
+  rawMd = '';
+  renderTree();
+  noteEl.innerHTML = placeholder(t('tab.wiki.pick'));
 }
 
 async function openNote(id) {
-  const found = findNote(id);
-  current = { id, title: found?.note.title || '', group: found?.group || null,
-              chunks: found ? found.note.chunks : null };
+  const seq = ++loadSeq;
+  current = { id, title: titleOfId(id) };
+  // The tree opens up to the note and scrolls to it: where you are is visible.
+  expandTo(tree, id, expanded);
+  if (tree.byId.get(id)?.children.length) expanded.add(id);   // a page that is a folder shows its children
+  closedBooks.delete(`book:${tree.byId.get(id)?.box}`);
+  saveTreeState();
   renderTree();
   // On a phone the list gives way to the reader (list → detail).
   root.querySelector('.wiki')?.classList.add('has-note');
@@ -299,13 +416,17 @@ async function openNote(id) {
   noteEl.innerHTML = waiting(t('tab.wiki.loading_note'));
   try {
     const j = await fetch(`/api/v1/knowledge/doc/${encodeURIComponent(id)}`).then(r => r.json());
+    if (seq !== loadSeq) return;
     // SiYuan risponde 200 anche quando fallisce, con `code: -1` nel corpo: è la
     // trappola che teneva vuoto questo pannello. `r.ok` non basta.
-    if (j && j.code) throw new Error(j.msg || `SiYuan code ${j.code}`);
+    if (j && j.code) { const e = new Error(j.msg || `SiYuan code ${j.code}`); e.notFound = true; throw e; }
     rawMd = j.markdown || (j.data && (j.data.kramdown || j.data.content)) || '';
     renderNote();
   } catch (e) {
-    noteEl.innerHTML = placeholder(t('tab.wiki.error', { message: e.message }));
+    if (seq !== loadSeq) return;
+    noteEl.innerHTML = `<div class="wiki-state wiki-state--note" role="alert">
+      ${escHtml(e.notFound ? t('tab.wiki.not_found') : t('tab.wiki.error', { message: e.message }))}
+      <button type="button" class="btn" data-action="${e.notFound ? 'back' : 'reload-note'}">${escHtml(t(e.notFound ? 'tab.wiki.back_to_wiki' : 'tab.wiki.retry'))}</button></div>`;
   }
 }
 
@@ -323,8 +444,8 @@ function splitTitle(md) {
 function renderNote() {
   if (!rawMd.trim()) { noteEl.innerHTML = placeholder(t('tab.wiki.doc_empty')); return; }
   const { title, body } = splitTitle(rawMd);
-  const shownTitle = title || current.title || t('tab.wiki.untitled');
-  const book = current.group?.name || '';
+  const shownTitle = title || current.title || titleOfId(current.id) || t('tab.wiki.untitled');
+  const crumbs = breadcrumb(tree, current.id);
   // Unico URL esterno del file, ed è il collegamento all'editor vero: SiYuan
   // gira sulla stessa macchina della dashboard, sulla porta 6806.
   const siyuanUrl = `http://${location.hostname}:6806/stage/build/desktop/?id=${encodeURIComponent(current.id)}`;
@@ -336,9 +457,6 @@ function renderNote() {
   noteEl.innerHTML = `
     <button type="button" class="wiki-back" data-action="back">${icon('arrow_back', { size: 18 })}${escHtml(t('tab.wiki.back'))}</button>
     <nav class="wiki-crumbs" aria-label="${escHtml(t('tab.wiki.crumbs_label'))}">
-      ${book ? `<span class="wiki-crumb">${escHtml(book)}</span>
-                <span class="wiki-crumb-sep" aria-hidden="true">›</span>` : ''}
-      <span class="wiki-crumb-current" aria-current="page">${escHtml(shownTitle)}</span>
     </nav>
     <header class="wiki-head">
       <h1 class="wiki-title">${escHtml(shownTitle)}</h1>
@@ -357,15 +475,23 @@ function renderNote() {
       <button type="button" class="wiki-brief-go" data-ask="${escHtml(briefPrompt)}">${icon('auto_awesome', { size: 16 })}${escHtml(t('tab.wiki.brief_go'))}</button>
     </section>
     <div class="wiki-body" id="wiki-body">${mdToHtml(body)}</div>
-    <footer class="wiki-foot">
-      <span class="wiki-foot-item">${escHtml(current.chunks == null
-        ? t('tab.wiki.not_indexed')
-        : t('tab.wiki.indexed', { count: current.chunks }))}</span>
-      ${current.group?.distill
-        ? `<span class="wiki-foot-item wiki-foot-item--mem">${escHtml(t('tab.wiki.distilled'))}</span>` : ''}
-      ${current.group?.ambiguous
-        ? `<span class="wiki-foot-item">${escHtml(t('tab.wiki.book_unknown'))}</span>` : ''}
-    </footer>`;
+    <footer class="wiki-foot" id="wiki-foot"></footer>`;
+  noteEl.querySelector('.wiki-crumbs').innerHTML = crumbsHtml(crumbs, shownTitle);
+  renderFoot();
+}
+
+/** The foot facts: filled in when the note renders and again when the RAG list
+ * (loaded in the background) arrives. */
+function renderFoot() {
+  const foot = noteEl.querySelector('#wiki-foot');
+  if (!foot || !current) return;
+  const book = notebooks.find(nb => nb.id === tree.byId.get(current.id)?.box);
+  const chunks = chunksById.get(current.id);
+  const items = [];
+  if (chunks != null) items.push(`<span class="wiki-foot-item">${escHtml(t('tab.wiki.indexed', { count: chunks }))}</span>`);
+  else if (ragLoaded) items.push(`<span class="wiki-foot-item">${escHtml(t('tab.wiki.not_indexed'))}</span>`);
+  if (book?.distill_to_memory) items.push(`<span class="wiki-foot-item wiki-foot-item--mem">${escHtml(t('tab.wiki.distilled'))}</span>`);
+  foot.innerHTML = items.join('');
 }
 
 // ── modifica e append, dentro il pannello ────────────────────────────────────
@@ -528,21 +654,22 @@ function onClick(e) {
 
   if (act === 'new') { newNote(); return; }
   if (act === 'back') {
-    root.querySelector('.wiki')?.classList.remove('has-note');
-    current = null; renderTree();
-    noteEl.innerHTML = placeholder(t('tab.wiki.pick'));
+    // Out of the note: `#wiki` is the list. The browser's Back does the same.
+    if (location.hash === '#wiki' || !isWikiHash(location.hash)) closeNote(); else location.hash = '#wiki';
     return;
   }
-  if (act === 'open') { openNote(el.dataset.id); return; }
+  if (act === 'retry') { loadTree(); return; }
+  if (act === 'reload-note') { if (current) openNote(current.id); return; }
+  if (act === 'open') { navigate(el.dataset.id); return; }
+  if (act === 'toggle') {
+    const id = el.dataset.id;
+    if (!expanded.delete(id)) expanded.add(id);
+    saveTreeState(); renderTree();
+    return;
+  }
   if (act === 'toggle-book') {
-    // `CSS.escape`: l'id del gruppo è un id di taccuino SiYuan
-    // (`20260419231420-1deid1f`) o `owner-<utente>`, e un selettore costruito a
-    // mano su valori altrui è esattamente il modo in cui un querySelector
-    // smette di funzionare il giorno in cui qualcuno rinomina qualcosa.
-    const list = root.querySelector(`#wiki-book-${CSS.escape(el.dataset.book)}`);
-    if (!list) return;
-    const closed = list.classList.toggle('collapsed');
-    el.setAttribute('aria-expanded', closed ? 'false' : 'true');
+    if (!closedBooks.delete(el.dataset.key)) closedBooks.add(el.dataset.key);
+    saveTreeState(); renderTree();
     return;
   }
   if (act === 'edit') { startEdit(); return; }

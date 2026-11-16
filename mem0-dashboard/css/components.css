@@ -1498,6 +1498,21 @@ button.mm-src:hover { color: var(--t1); background: var(--s2); }
 .wiki-node:hover { background: var(--s2); color: var(--t1); }
 .wiki-node.active { background: var(--s2); color: var(--t1); font-weight: 500; }
 .wiki-node--book { color: var(--t1); font-weight: 600; }
+/* A row is a treeitem: [twist][open] for a note, one button for a notebook. */
+.wiki-row { display: block; }
+span.wiki-node { gap: 2px; padding-right: 4px; }
+.wiki-twist { flex: none; width: 24px; height: 36px; display: inline-grid; place-items: center; color: var(--t3); border-radius: var(--r-btn); transition: transform .15s; }
+@media (prefers-reduced-motion: reduce) { .wiki-twist { transition: none; } }
+.wiki-twist.open { transform: rotate(90deg); }
+.wiki-twist--none { pointer-events: none; }
+.wiki-twist:not(.wiki-twist--none):hover { color: var(--t1); }
+.wiki-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 36px; text-align: left; color: inherit; font: inherit; }
+.wiki-open:focus-visible, .wiki-twist:focus-visible, .wiki-node--book:focus-visible { outline: 2px solid var(--t2); outline-offset: -2px; border-radius: var(--r-btn); }
+.wiki-state { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 10px; font-size: 13.5px; color: var(--t2); }
+.wiki-state--note { padding: 48px 16px; align-items: center; text-align: center; background: var(--s1); border: 1px dashed var(--line2); border-radius: var(--r-card); }
+.wiki-hint { margin: 2px 6px 6px; font-size: 12px; color: var(--t3); }
+.wiki-crumb--link { font: inherit; color: var(--t3); padding: 0; }
+.wiki-crumb--link:hover { color: var(--t1); text-decoration: underline; }
 .wiki-node-glyph { flex: 0 0 auto; display: inline-grid; color: var(--t3); }
 .wiki-node-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wiki-node-count { font-family: var(--font-mono); font-size: 11px; color: var(--t3); }
@@ -1589,7 +1604,8 @@ button.mm-src:hover { color: var(--t1); background: var(--s2); }
   .wiki-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; height: 44px; padding: 0 12px 0 4px; font-size: 14px; color: var(--t2); }
   .wiki-field, .wiki-new { height: 44px; }
   .wiki-new { width: 44px; }
-  .wiki-node { min-height: 44px; }
+  .wiki-node, .wiki-open, .wiki-twist { min-height: 44px; height: 44px; }
+  .wiki-twist { width: 32px; }
   .wiki-title { font-size: 24px; flex-basis: 100%; }
   .wiki-action { height: 44px; }
   .wiki-brief { flex-wrap: wrap; }
