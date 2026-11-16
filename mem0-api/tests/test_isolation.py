@@ -69,6 +69,12 @@ DATA_ROUTES = [
     ("today", "GET", "/v1/today?user_id={u}", None),
     ("timeline", "GET", "/v1/timeline?user_id={u}", None),
     ("fact_keys", "GET", "/v1/memories/fact-keys?user_id={u}", None),
+    # history of a fact / of a chain, the supersession report and the (dry-run) chain flattening (SPEC §256)
+    ("memories.history", "GET", "/v1/memories/history?user_id={u}&fact_key=employer", None),
+    ("memories.history_id", "GET", "/v1/memories/mem-{u}/history", None),
+    ("memories.supersession_report", "GET", "/v1/memories/supersession-report?user_id={u}", None),
+    ("memories.flatten_chains", "POST", "/v1/memories/flatten-chains?user_id={u}", None),
+    ("memories.flatten_chains_apply", "POST", "/v1/memories/flatten-chains?user_id={u}&dry_run=false", None),
     # tasks: the person's own store via brain-assist (SPEC §36.11)
     ("tasks.lists", "GET", "/v1/tasks/lists?user_id={u}", None),
     ("tasks.list", "GET", "/v1/tasks/?user_id={u}", None),
