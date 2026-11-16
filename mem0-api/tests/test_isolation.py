@@ -61,6 +61,7 @@ DATA_ROUTES = [
     ("graph", "GET", "/v1/graph/?user_id={u}", None),
     ("graph.snapshot", "GET", "/v1/graph/snapshot?user_id={u}", None),
     ("graph.rebuild", "POST", "/v1/graph/rebuild?user_id={u}", None),
+    ("graph.memory-entities", "POST", "/v1/graph/memory-entities?user_id={u}", {"memory_ids": ["aaaaaaaa-1"]}),
     ("calendar.list", "GET", "/v1/calendar/events?user_id={u}", None),
     ("calendar.create", "POST", "/v1/calendar/events",
      {"summary": "x", "start": "2026-10-12T10:00", "user_id": "{u}"}),
@@ -314,3 +315,43 @@ def test_registry_routes_still_admin_only(client):
     assert r.status_code == 403
     r = client.get("/v1/users/", headers=bearer(T_SERVICE))
     assert r.status_code == 200
+
+
+# ── Live Brain View resolver (SPEC §221): memory id -> entity names, own scope only ──
+def test_memory_entities_reads_only_the_callers_scope_and_returns_names_only(client, monkeypatch):
+    seen = {}
+
+    def handler(sql, params):
+        if "FROM mem_graph_cache" in sql:
+            seen["sql"], seen["params"] = sql, params
+            return [("aaaaaaaa-1", [{"name": "Alex", "type": "Person", "secret": "x"}, {"type": "Place"}]),
+                    ("bbbbbbbb-2", '[{"name": "Acme"}]')]
+        return None
+    FAKE_DB.handler = handler
+    patch_server(monkeypatch, "merge_scopes", lambda u: [u, "family"])
+    r = client.post("/v1/graph/memory-entities?user_id=bob", headers=CALLERS["bob-token"],
+                    json={"memory_ids": ["aaaaaaaa-1", "bbbbbbbb-2", "not a uuid"]})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"memories": {"aaaaaaaa-1": ["Alex"], "bbbbbbbb-2": ["Acme"]}}
+    # the query is bound to the scopes of the caller and to the valid ids only
+    assert "user_id = ANY(%s)" in seen["sql"]
+    assert seen["params"] == (["aaaaaaaa-1", "bbbbbbbb-2"], ["bob", "family"])
+
+
+def test_memory_entities_refuses_a_foreign_user(client):
+    r = client.post("/v1/graph/memory-entities?user_id=alice", headers=CALLERS["bob-token"],
+                    json={"memory_ids": ["aaaaaaaa-1"]})
+    assert r.status_code == 403
+
+
+def test_memory_entities_follow_the_snapshots_alias_merge(client, monkeypatch):
+    """The snapshot's node ids are canonical (alias merge in `_build_graph`): a cached raw name
+    resolves to its canonical id, and two names merging into one are listed once."""
+    FAKE_DB.handler = lambda sql, params: (
+        [("aaaaaaaa-1", [{"name": "Al"}, {"name": "Alex Doe"}, {"name": "Acme"}])] if "FROM mem_graph_cache" in sql else None)
+    patch_server(monkeypatch, "merge_scopes", lambda u: [u])
+    patch_server(monkeypatch, "_load_aliases", lambda: {"Al": "Alex Doe"})
+    r = client.post("/v1/graph/memory-entities?user_id=bob", headers=CALLERS["bob-token"],
+                    json={"memory_ids": ["aaaaaaaa-1"]})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"memories": {"aaaaaaaa-1": ["Alex Doe", "Acme"]}}

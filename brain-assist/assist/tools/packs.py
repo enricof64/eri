@@ -31,6 +31,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Optional, Pattern, Sequence, Tuple
 
+from .. import livebus
 from . import REGISTRY, ServerTool, ToolContext, register
 
 LOAD = "load_tools"
@@ -577,6 +578,8 @@ async def _load(ctx: ToolContext, args: Dict[str, Any]) -> str:
         return "load_tools: no tool packs in this conversation; use the declared tools."
     ids = list(dict.fromkeys(_ids(args)))
     new = [i for i in ids if i in pk.avail and pk.load(i, "model")]
+    for i in new:
+        livebus.pack(ctx, i, True, "model")             # SPEC §221
     already = [i for i in ids if i in pk.avail and i not in new]
     unknown = [i for i in ids if i not in pk.avail]
     parts: List[str] = []

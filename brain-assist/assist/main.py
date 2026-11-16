@@ -36,6 +36,7 @@ from . import approvals, auth_exchange, desktop_login, auth_providers, bgtasks, 
 from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
+from .live_routes import router as live_router
 from .feedback.routes import router as feedback_router
 from .selfreview.routes import router as self_review_router
 from .feedback import logring as feedback_logring, service as feedback_svc
@@ -271,6 +272,7 @@ app.include_router(work_merge_router)    # «Unisci a un progetto»: merge perso
 app.include_router(feedback_router)     # «Non va» on an answer → diagnosis → ticket (SPEC §152)
 app.include_router(self_review_router)  # the weekly review: recurring problems → proposals (SPEC §168)
 app.include_router(history_router)      # conversation history (SPEC §16)
+app.include_router(live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)
 app.include_router(artifacts_router)    # artifacts (SPEC §18)

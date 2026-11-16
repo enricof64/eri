@@ -762,6 +762,45 @@ async def graph_snapshot(user_id: str = "", refresh: bool = False):
         except Exception: pass
     return await asyncio.to_thread(_build_graph, user)
 
+class MemoryEntitiesReq(BaseModel):
+    memory_ids: List[str]
+
+_MEMID = re.compile(r"^[0-9A-Fa-f-]{8,40}$")
+
+@router.post("/v1/graph/memory-entities")
+def graph_memory_entities(req: MemoryEntitiesReq, user_id: str = "",
+                          act=Depends(require_scope_dep())):
+    """Live Brain View resolver: memory id -> entity names (graph node ids), from
+    the extraction cache (`mem_graph_cache`). Only rows of the caller's own scope
+    answer; an id outside it (or unknown) is simply absent. Ids and names only."""
+    user = norm_user(user_id)
+    ids = [i for i in dict.fromkeys(req.memory_ids) if _MEMID.match(i)][:12]
+    if not ids:
+        return {"memories": {}}
+    try:
+        _ensure_graph_cache()
+        conn = get_pg_conn(); cur = conn.cursor()
+        cur.execute("SELECT memory_id, entities FROM mem_graph_cache "
+                    "WHERE memory_id = ANY(%s) AND user_id = ANY(%s)", (ids, merge_scopes(user)))
+        rows = cur.fetchall()
+        cur.close(); conn.close()
+    except Exception:
+        print(traceback.format_exc()); raise HTTPException(500, "internal server error")
+    # the snapshot's node ids are the CANONICAL names (`_build_graph` merges aliases:
+    # "Maria" -> "Maria Rossi"), the cache keeps the extracted ones: same mapping here
+    try:
+        amap = _load_aliases()
+    except Exception:
+        amap = {}
+    out: Dict[str, List[str]] = {}
+    for mid, ents in rows:
+        if isinstance(ents, str):
+            try: ents = json.loads(ents)
+            except Exception: ents = []
+        names = [amap.get(e["name"], e["name"]) for e in (ents or []) if isinstance(e, dict) and e.get("name")]
+        out[str(mid)] = list(dict.fromkeys(names))[:8]
+    return {"memories": out}
+
 @router.post("/v1/graph/rebuild")
 async def graph_rebuild(user_id: str = ""):
     """Force a full re-extract + snapshot (used by cron after ingest, and backfill)."""

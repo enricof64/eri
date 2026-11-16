@@ -55,6 +55,7 @@ import { escHtml, spinner, empty, icon } from '../ui.js';
 import { topEntity, typeCounts, neighbours, ringPoints } from './graph-ring.js';
 import * as GL from './graph-layout.js';
 import { state, showTab } from '../app.js';
+import * as LiveBrain from './live-brain.js';   // SPEC §221: the Live Brain View overlay
 import { t, n as num, d as fmtDate } from '../i18n.js';
 
 // ── stato della vista ────────────────────────────────────────────────────────
@@ -120,6 +121,7 @@ let graphZoomBehavior = null;
 let d3 = null;             // libreria D3 caricata pigramente
 let lastNodes = null;      // nodes from last drawGraph call, for fitView
 let radiusOf = null;       // radius function from drawGraph, for fitView
+let live = null;           // Live Brain View layer over the full graph (null elsewhere)
 
 // ── caricatore di D3 ─────────────────────────────────────────────────────────
 async function loadD3() {
@@ -173,6 +175,7 @@ function modeSegHtml() {
 // RING — the centred entity and its neighbours (desktop and mobile)
 // ─────────────────────────────────────────────────────────────────────────────
 async function initRing(el) {
+  if (live) { live.destroy(); live = null; }
   mode = 'ring';
   el.innerHTML = `
     <section class="graph graph--ring" aria-label="${escHtml(t('tab.grafo.region'))}">
@@ -306,6 +309,7 @@ async function handleRingClick(e) {
 // DESKTOP — simulazione a forze D3
 // ─────────────────────────────────────────────────────────────────────────────
 async function initDesktop(el) {
+  if (live) { live.destroy(); live = null; }
   mode = 'full';
   el.innerHTML = `
     <section class="graph" aria-label="${escHtml(t('tab.grafo.region'))}">
@@ -339,6 +343,8 @@ async function initDesktop(el) {
                     title="${escHtml(t('tab.grafo.zoom_out'))}" aria-label="${escHtml(t('tab.grafo.zoom_out'))}">−</button>
             <button type="button" class="graph-btn graph-btn--icon" id="btn-zoom-reset"
                     title="${escHtml(t('tab.grafo.zoom_reset'))}" aria-label="${escHtml(t('tab.grafo.zoom_reset'))}">⊙</button>
+            <button type="button" class="graph-btn" id="btn-live" aria-pressed="false"
+                    title="${escHtml(t('live.open_title'))}">${icon('bolt', { size: 16 })}${escHtml(t('live.open'))}</button>
             <button type="button" class="graph-btn graph-btn--icon" id="btn-refresh"
                     title="${escHtml(t('tab.grafo.reload'))}" aria-label="${escHtml(t('tab.grafo.reload'))}">${icon('refresh', { size: 17 })}</button>
             <button type="button" class="graph-btn" id="btn-rebuild"
@@ -366,6 +372,7 @@ async function initDesktop(el) {
   el.removeEventListener('click', handleRingClick);
   el.removeEventListener('click', handleDesktopClick);
   el.addEventListener('click', handleDesktopClick);
+  live = LiveBrain.mount(el.querySelector('#graph-container'), { getGraph: liveGraphView });
 
   const mn = el.querySelector('#graph-min');
   mn.addEventListener('input', e => {
@@ -385,6 +392,16 @@ async function initDesktop(el) {
   });
 
   await loadGraphDesktop(false);
+}
+
+// What the Live Brain View needs from the full graph: the drawn nodes (with their
+// d3 positions), the snapshot, and the CURRENT zoom transform, read each frame.
+function liveGraphView() {
+  const svgEl = root?.querySelector('#graph-svg');
+  if (!svgEl || !d3 || !lastNodes || !snapshotData) return null;
+  const tr = d3.zoomTransform(svgEl);
+  return { drawn: lastNodes, all: snapshotData.nodes || [], links: snapshotData.links || [],
+    transform: { x: tr.x, y: tr.y, k: tr.k }, radius: radiusOf };
 }
 
 // entra nella ego-view centrata su un'entità
@@ -459,6 +476,11 @@ function handleDesktopClick(e) {
   if (e.target.closest('#btn-zoom-in'))    { graphZoom(1.3); return; }
   if (e.target.closest('#btn-zoom-out'))   { graphZoom(0.77); return; }
   if (e.target.closest('#btn-zoom-reset')) { fitView(true); return; }
+  if (e.target.closest('#btn-live')) {
+    live?.toggle();
+    root.querySelector('#btn-live')?.setAttribute('aria-pressed', String(!!live?.isOpen));
+    return;
+  }
   if (e.target.closest('#btn-refresh'))    { loadGraphDesktop(true); return; }
   if (e.target.closest('#btn-rebuild'))    { recomputeGraph(); return; }
   if (e.target.closest('#btn-unfocus'))    { clearFocus(); return; }

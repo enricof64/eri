@@ -22,7 +22,8 @@ from typing import Any, Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from . import (__version__, attachments, config, earcons, lifecycle, live_stt, llm, longjob, memory_end, orchestrator, spaces,
+from . import (__version__, attachments, config, earcons, lifecycle, live_stt, livebus, llm, longjob, memory_end,
+               orchestrator, spaces,
                turns, vision, voice_rt)
 from . import share as share_mod
 from . import pill_profiles
@@ -339,6 +340,7 @@ class Conn:
     def start_partials(self, turn_id: str) -> None:
         """SPEC §91: tentative transcripts of the voice turn being spoken."""
         self.stop_partials()
+        livebus.voice_listening(self.p, turn_id)    # SPEC §221
         ms = config.settings().stt_partials_ms
         if not self.partials or ms <= 0 or self.audio is None:
             return

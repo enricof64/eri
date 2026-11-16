@@ -5429,5 +5429,71 @@
     "err_session": "Your web session is not valid any more. Reload this page, sign in, and try again.",
     "err_network": "The server could not be reached. Check the connection and try again.",
     "err_server": "The server refused the request. Try again in a minute."
+  },
+  "live": {
+    "open": "Live",
+    "open_title": "Show what ERI uses while it answers (Live Brain View)",
+    "controls_label": "Live Brain View",
+    "source_label": "Source",
+    "src_live": "Live",
+    "src_demo": "Demo",
+    "density_label": "Detail",
+    "calm": "Calm",
+    "engineer": "Engineer",
+    "fullscreen": "Full screen",
+    "close": "Close Live Brain View",
+    "badge_demo": "SYNTHETIC DATA - DEMO",
+    "status_demo": "Scripted demo on a synthetic graph",
+    "status_connecting": "Connecting...",
+    "status_live": "Live: waiting for ERI",
+    "status_reconnecting": "Reconnecting...",
+    "status_off": "Live view is off on this server",
+    "status_unreachable": "Live view unreachable",
+    "elsewhere": "elsewhere +{n}",
+    "cache": {
+      "title": "Prompt cache",
+      "warm": "warm",
+      "partial": "partial",
+      "cold": "cold",
+      "nd": "n/d",
+      "changed": "prefix changed",
+      "stable": "prefix stable"
+    },
+    "voice": {
+      "idle": "idle",
+      "listening": "listening",
+      "thinking": "thinking",
+      "speaking": "speaking",
+      "error": "error"
+    },
+    "eng": {
+      "step": "step",
+      "tokens": "cached/prompt",
+      "lit": "lit",
+      "gaps": "gaps",
+      "events": "events"
+    },
+    "strip": {
+      "llm": "model step",
+      "memory": "memory lookup",
+      "tool": "tool",
+      "agent": "sub-agent"
+    },
+    "aria": {
+      "mem": "Memory lookup: {count} notes",
+      "tool_start": "Tool {name} started",
+      "tool_done": "Tool {name} finished, {count} results",
+      "tool_failed": "Tool {name} failed",
+      "agent_start": "Sub-agent {name} started",
+      "agent_end": "Sub-agent {name} finished",
+      "pack": "Tool pack {name} loaded",
+      "voice_idle": "Voice idle",
+      "voice_listening": "Listening",
+      "voice_thinking": "Thinking",
+      "voice_speaking": "Speaking",
+      "voice_error": "Voice error",
+      "turn_end": "Answer finished",
+      "gap": "{count} events skipped"
+    }
   }
 }

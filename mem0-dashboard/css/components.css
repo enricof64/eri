@@ -2549,3 +2549,53 @@ html[data-theme="dark"] .mappa-canvas .leaflet-tile { filter: invert(1) hue-rota
   .nt-page:not(.nt-open) .nt-pane { display: none; }
   .nt-back { display: inline-flex; }
 }
+
+/* ── Live Brain View (SPEC §221): the layer over the Grafo tab ──────────────
+ * A canvas above the d3 SVG with pointer-events: none (the graph stays
+ * clickable underneath); only the control bar takes the pointer. The canvas
+ * colours come from the tokens (js reads --aqua/--amber/--lilac/--rose). */
+.live { position: absolute; inset: 0; z-index: 4; pointer-events: none; color: var(--t1); font-size: 12px; }
+.live[hidden] { display: none; }
+.live-stage { position: absolute; inset: 0; background: var(--bg-2); opacity: 0; }
+.live[data-mode="demo"] .live-stage { opacity: 1; }
+.live-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.graph-canvas.live-on .graph-svg { opacity: .55; }
+.graph-canvas.live-demo .graph-svg, .graph-canvas.live-demo .graph-blank { visibility: hidden; }
+.live-hud { position: absolute; pointer-events: none; font-variant-numeric: tabular-nums; }
+.live-hud--top { top: 52px; left: 16px; right: 16px; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.live-packs { display: flex; gap: 6px; flex-wrap: wrap; max-width: 55%; }
+.live-pack { padding: 2px 9px; border: 1px solid var(--line2); border-radius: 99px; color: var(--t3);
+  opacity: calc(.45 + .55 * var(--lvl, 0)); }
+.live-pack.is-on { color: var(--bg); background: var(--amber); border-color: var(--amber); font-weight: 600; }
+.live-badge { position: absolute; top: -34px; left: 50%; transform: translateX(-50%); color: var(--t2); letter-spacing: .08em;
+  font-size: 11px; white-space: nowrap; }
+.live-badge[hidden] { display: none; }
+.live-cache { text-align: right; line-height: 1.25; }
+.live-cache-title { display: block; color: var(--t3); }
+.live-cache-val { font-size: 17px; color: var(--t2); }
+.live-cache[data-tone="warm"] .live-cache-val { color: var(--green); }
+.live-cache[data-tone="partial"] .live-cache-val, .live-cache[data-tone="cold"] .live-cache-val,
+.live-cache[data-tone="changed"] .live-cache-val { color: var(--amber); }
+.live-cache-sub { display: block; color: var(--t3); min-height: 1.25em; }
+.live-cache[data-tone="changed"] .live-cache-sub { color: var(--amber); }
+.live-hud--mid { top: 124px; right: 16px; color: var(--t3); }
+.live-controls { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 8px; align-items: center;
+  flex-wrap: wrap; pointer-events: auto; }
+.live-seg { display: inline-flex; gap: 2px; }
+.live-status { color: var(--t3); flex: 1 1 auto; }
+.live-hud--voice { left: 16px; bottom: 56px; display: flex; gap: 8px; align-items: center; color: var(--t3); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--t3); }
+.live-dot[data-state="listening"] { background: var(--aqua); }
+.live-dot[data-state="thinking"] { background: var(--lilac); }
+.live-dot[data-state="speaking"] { background: var(--green); }
+.live-dot[data-state="error"] { background: var(--rose); }
+.live-hud--tool { left: 50%; bottom: 40px; transform: translateX(-50%); display: flex; gap: 10px; color: var(--amber); }
+.live-hud--eng { right: 16px; bottom: 56px; text-align: right; color: var(--t3); font-family: var(--font-mono); font-size: 11px; }
+.live-strip { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 8px; display: flex; gap: 4px; align-items: center; }
+.live-strip i { display: block; height: 8px; border-radius: 4px; background: var(--s3); }
+.live-strip .live-seg-memory { background: var(--aqua); }
+.live-strip .live-seg-tool { background: var(--amber); }
+.live-strip .live-seg-agent { background: var(--lilac); }
+.live-strip .live-seg-llm { background: var(--t3); }
+@media (max-width: 900px) { .live-hud--top { top: 88px; } .live-packs { max-width: 100%; } }
+@media (prefers-reduced-motion: reduce) { .live-pack { transition: none; } }

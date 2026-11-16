@@ -42,6 +42,7 @@ from .router import Route, route, think_command
 from .tools import CANONICAL, REGISTRY, ToolContext, close_report, enabled, open_report, schemas, visible
 from .artifacts import tool as artifact_tool
 from .convert import tool as _convert_tool  # noqa: F401 — registers `convert_file` (SPEC §81)
+from . import livebus
 from . import ask_user, busy_offer, followups, openui, prompt_blocks, quality, skills, sources, timers, toolcall_text, untrusted, verify
 from . import here as here_mod
 from . import owner as _owner
@@ -847,6 +848,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             try:
                 mems = await brain_task
                 if mems:
+                    livebus.mem_hit(ctx, mems)          # SPEC §221: ids and scores only
                     # SPEC §163: remembered, not read — a document wins
                     blocks.append("[From the Brain, most relevant memories (may be incomplete "
                                   "or outdated; a document wins on numbers, dates and clauses):\n"
@@ -1004,6 +1006,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             ctx.packs = pk
             timings["pack_profile"] = pk.profile
             timings["packs"] = pk.loaded        # the same dict: model loads land in it
+            livebus.route(ctx, pk.loaded, pk.profile, ctx.agent_name, model,
+                          timings.get("tools_tokens"))      # SPEC §221
             timings["use_tool_errors"] = 0
             if pin_at == "tail":
                 timings["pack_placement"] = "tail"
@@ -1897,6 +1901,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             if cached is not None:
                 entry["cached_tokens"] = cached
             st.timings["llm"].append(entry)
+            livebus.cache(st.ctx, entry, (st.model, st.template_kwargs))   # SPEC §221
             if st.step == 1 and st.ctx_est:
                 budget.calibrate(st.model, st.ctx_est, u.get("prompt_tokens"))
             calls = [c for c in (msg.get("tool_calls") or []) if (c.get("function") or {}).get("name")]

@@ -254,3 +254,22 @@ test('SPEC §208: the desktop handoff passes nginx, the claim does not (it goes 
   for (const no of ['/assist/v1/desktop/claim', '/assist/v1/desktop', '/assist/v1/desktop/', '/assist/v1/desktop/handoff/x',
     '/assist/v1/desktop/handoffx']) assert.ok(!re.test(no), no);
 });
+
+test('SPEC §221: the Live Brain View routes pass nginx, nothing next to them does', () => {
+  const re = allowRegex();
+  for (const ok of ['/assist/v1/brain/live', '/assist/v1/brain/live/status', '/assist/v1/brain/resolve']) assert.ok(re.test(ok), ok);
+  for (const no of ['/assist/v1/brain', '/assist/v1/brain/', '/assist/v1/brain/live/', '/assist/v1/brain/live/x',
+    '/assist/v1/brain/resolve/x', '/assist/v1/brain/liv', '/assist/v1/brain/../internal/x']) assert.ok(!re.test(no), no);
+});
+
+test('SPEC §221: the allowlisted location streams (no buffering, long read timeout, no admin token)', () => {
+  const conf = readFileSync(join(DASH, 'nginx.conf'), 'utf8');
+  const start = conf.indexOf('location ~ "^/assist/v1/(');
+  const block = conf.slice(start, conf.indexOf('\n    }\n', start));
+  assert.match(block, /proxy_buffering off;/);
+  assert.match(block, /proxy_http_version 1\.1;/);
+  const read = block.match(/proxy_read_timeout (\d+)s;/);
+  assert.ok(read && Number(read[1]) >= 600, 'the stream needs a long read timeout');
+  assert.match(block, /proxy_set_header Authorization "";/);
+  assert.match(block, /proxy_set_header X-Admin-Token "";/);
+});

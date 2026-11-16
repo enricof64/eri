@@ -5648,5 +5648,71 @@
     "err_session": "La sessione web non è più valida. Ricarica la pagina, accedi e riprova.",
     "err_network": "Il server non risponde. Controlla la connessione e riprova.",
     "err_server": "Il server ha rifiutato la richiesta. Riprova tra un minuto."
+  },
+  "live": {
+    "open": "Live",
+    "open_title": "Mostra cosa usa ERI mentre risponde (Live Brain View)",
+    "controls_label": "Live Brain View",
+    "source_label": "Sorgente",
+    "src_live": "Live",
+    "src_demo": "Demo",
+    "density_label": "Dettaglio",
+    "calm": "Calmo",
+    "engineer": "Tecnico",
+    "fullscreen": "Schermo intero",
+    "close": "Chiudi Live Brain View",
+    "badge_demo": "DATI SINTETICI - DEMO",
+    "status_demo": "Demo guidata su un grafo sintetico",
+    "status_connecting": "Connessione...",
+    "status_live": "Live: in attesa di ERI",
+    "status_reconnecting": "Riconnessione...",
+    "status_off": "La vista live è spenta su questo server",
+    "status_unreachable": "Vista live non raggiungibile",
+    "elsewhere": "altrove +{n}",
+    "cache": {
+      "title": "Cache del prompt",
+      "warm": "calda",
+      "partial": "parziale",
+      "cold": "fredda",
+      "nd": "n/d",
+      "changed": "prefisso cambiato",
+      "stable": "prefisso stabile"
+    },
+    "voice": {
+      "idle": "a riposo",
+      "listening": "ascolto",
+      "thinking": "penso",
+      "speaking": "parlo",
+      "error": "errore"
+    },
+    "eng": {
+      "step": "passo",
+      "tokens": "in cache/prompt",
+      "lit": "accesi",
+      "gaps": "salti",
+      "events": "eventi"
+    },
+    "strip": {
+      "llm": "passo del modello",
+      "memory": "ricerca in memoria",
+      "tool": "strumento",
+      "agent": "sotto-agente"
+    },
+    "aria": {
+      "mem": "Ricerca in memoria: {count} note",
+      "tool_start": "Strumento {name} avviato",
+      "tool_done": "Strumento {name} finito, {count} risultati",
+      "tool_failed": "Strumento {name} non riuscito",
+      "agent_start": "Sotto-agente {name} avviato",
+      "agent_end": "Sotto-agente {name} finito",
+      "pack": "Gruppo di strumenti {name} caricato",
+      "voice_idle": "Voce a riposo",
+      "voice_listening": "In ascolto",
+      "voice_thinking": "Sto pensando",
+      "voice_speaking": "Sto parlando",
+      "voice_error": "Errore della voce",
+      "turn_end": "Risposta finita",
+      "gap": "{count} eventi saltati"
+    }
   }
 }
