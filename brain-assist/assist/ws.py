@@ -734,7 +734,7 @@ async def _first_audio(conn: Conn, turn_id: str, msg: dict) -> None:
     (kept for `record_voice`) or after (the stored answer is patched)."""
     try:
         n = int(round(float(msg.get("speech_end_to_first_sample_ms"))))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # 1e999 / Infinity
         return
     if not (0 <= n <= voice_metrics.MAX_MS) or not turn_id or not voice_metrics.enabled():
         return
@@ -756,7 +756,7 @@ async def _played(conn: Conn, turn_id: str, msg: dict) -> None:
     sp = conn.spoken
     try:
         played = int(msg.get("played_ms"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # 1e999 / Infinity
         return
     if sp is None or sp["turn_id"] != turn_id or played < 0:
         return

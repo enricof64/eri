@@ -367,6 +367,21 @@ def test_first_audio_after_done_patches_the_stored_answer(client, fake):
     assert _voice_meta(mid)["client_first_audio_ms"] == 1750
 
 
+def test_non_finite_numbers_from_the_client_never_break_the_socket(client, fake):
+    """`1e999` parses to Infinity: `round`/`int` raise OverflowError, which must not kill the connection."""
+    with _open(client, fake) as ws:
+        _hello(ws, tts=False)
+        fake.llm_reply("Nessuna.")
+        msgs = _voice_turn(ws, "v1", "quali luci sono accese", fake)
+        mid = msgs[-1]["message_id"]
+        ws.send_text('{"type":"first_audio","turn_id":"v1","speech_end_to_first_sample_ms":1e999}')
+        ws.send_text('{"type":"first_audio","turn_id":"v1","speech_end_to_first_sample_ms":-1e999}')
+        ws.send_text('{"type":"played","turn_id":"v1","played_ms":1e999}')
+        ws.send_text(json.dumps({"type": "ping"}))
+        assert json.loads(ws.receive_text())["type"] == "pong"
+    assert "client_first_audio_ms" not in (_voice_meta(mid) or {})
+
+
 def test_first_audio_right_after_audio_end_before_done(client, fake):
     with _open(client, fake) as ws:
         _hello(ws, tts=False)
