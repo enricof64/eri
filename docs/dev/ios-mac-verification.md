@@ -244,3 +244,15 @@ fixture tasks with «Sync error: no_token» instead of the onboarding (uninstall
 `simctl terminate` + `launch` after every build (a screenshot of a still-running old process looked like the old UI once). One launch (a fixture run
 after the onboarding build) found the process gone with no crash report under `DiagnosticReports` («ERI Task»): unexplained, a relaunch was fine.
 
+## 14. Brain and Note: fixes from the simulator QA (2026-11-16)
+
+Brain: with the keyboard up in the embedded chat the composer is now above it (the shell no longer consumes the IME inset); Today's loading and
+error states have the same side margin as the loaded list; errors are short localized sentences by class (offline, timeout, auth, server) and UI
+calls give up after 15 s instead of 90; the Morning brief card opens the chat when the server sends no conversation id. «0 events left» next to an
+event in Agenda was a test artefact: the QA fake server sent `start_ts=1, end_ts=2` (already over, so hidden and not counted), and `-eriDevFixture`
+feeds the Agenda tab from a different fake than Today. Note: dark-theme Preview text is readable, the editor header says «now» instead of «in 0
+seconds», and the search box keeps its own caret (typed slowly «gro» came out «rog» on the simulator: the ViewModel no longer writes a stale query back, and `BrainSearchField` holds its own `TextFieldValue`).
+`apps/brain-ios/scripts/ui-qa/` has a small XCUITest harness (taps, software keyboard, screenshots) used for these checks.
+On the phone: open the Brain chat and type (composer above the keyboard, header stays); switch the server off and open Today (short message, Try again);
+type fast in the Note search box and in a note, open Preview in the dark theme.
+
