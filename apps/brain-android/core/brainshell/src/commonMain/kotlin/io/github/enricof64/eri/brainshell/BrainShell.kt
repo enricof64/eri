@@ -226,7 +226,10 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, i
         // the keyboard owns the bottom of the screen while the person types in the chat
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
-            Box(Modifier.fillMaxSize().padding(bottom = if (imeVisible) 0.dp else NAV_BAR_HEIGHT + inset).consumeWindowInsets(bottomOnly)) {
+            // With the bar shown, the bottom insets (home indicator) are the bar's: consumed, so the content does not pad twice.
+            // With the keyboard up the bar is gone and NOTHING is consumed: the chat's own safeDrawing padding then lifts the
+            // composer above the keyboard (consuming the IME here left the composer under it).
+            Box(Modifier.fillMaxSize().padding(bottom = if (imeVisible) 0.dp else NAV_BAR_HEIGHT + inset).consumeWindowInsets(if (imeVisible) WindowInsets(0) else bottomOnly)) {
                 val top = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 val sub = state.sub
                 when {

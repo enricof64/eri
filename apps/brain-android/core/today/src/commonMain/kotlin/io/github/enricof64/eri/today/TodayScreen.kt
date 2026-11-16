@@ -114,13 +114,14 @@ internal fun TodayContent(
 ) {
     Box(modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         when (ui) {
-            is TodayUi.Loading -> Column(Modifier.fillMaxSize()) {
+            // the same side margin as the loaded list (its contentPadding), or the logo and the avatar touch the screen edge
+            is TodayUi.Loading -> Column(Modifier.fillMaxSize().padding(horizontal = Space.margin)) {
                 topBar()
                 Header(null, displayName, tod, nowSec(), null)
                 Skeleton()
             }
             is TodayUi.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Box(Modifier.align(Alignment.TopStart)) { topBar() }
+                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = Space.margin)) { topBar() }
                 ErrorState(
                     title = stringResource(if (ui.auth) Res.string.today_error_auth_title else Res.string.today_error_title),
                     message = ui.detail,
@@ -346,7 +347,7 @@ private fun PeopleCard(day: AgendaWidgetDay) {
 
 @Composable
 private fun Skeleton() {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Space.margin), verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.cardGap)) {
         repeat(3) {
             BrainCard {
                 SkeletonLine(0.4f, height = 16.dp)
