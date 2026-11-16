@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_greeting_morning">Buongiorno</string>
+    <string name="today_greeting_afternoon">Buon pomeriggio</string>
+    <string name="today_greeting_evening">Buonasera</string>
+    <string name="today_greeting_night">Buonanotte</string>
+
+    <string-array name="today_weekdays">
+        <item>Lunedì</item><item>Martedì</item><item>Mercoledì</item><item>Giovedì</item>
+        <item>Venerdì</item><item>Sabato</item><item>Domenica</item>
+    </string-array>
+    <string-array name="today_months">
+        <item>gennaio</item><item>febbraio</item><item>marzo</item><item>aprile</item><item>maggio</item><item>giugno</item>
+        <item>luglio</item><item>agosto</item><item>settembre</item><item>ottobre</item><item>novembre</item><item>dicembre</item>
+    </string-array>
+    <string name="today_long_date">%1$s %2$d %3$s</string>
+
+    <plurals name="today_chip_events">
+        <item quantity="one">%1$d evento ancora</item>
+        <item quantity="other">%1$d eventi ancora</item>
+    </plurals>
+    <plurals name="today_chip_tasks">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d task</item>
+    </plurals>
+    <plurals name="today_chip_overdue">
+        <item quantity="one">%1$d in ritardo</item>
+        <item quantity="other">%1$d in ritardo</item>
+    </plurals>
+    <plurals name="today_chip_birthdays">
+        <item quantity="one">%1$d compleanno</item>
+        <item quantity="other">%1$d compleanni</item>
+    </plurals>
+
+    <string name="today_brief_title">Briefing del mattino</string>
+    <string name="today_brief_open">Apri la conversazione</string>
+
+    <string name="today_agenda_title">Agenda</string>
+    <string name="today_agenda_empty">Niente altro in calendario oggi.</string>
+    <string name="today_event_all_day">Tutto il giorno</string>
+    <string name="today_event_now">Adesso</string>
+    <string name="today_event_continues">Continua</string>
+
+    <string name="today_tasks_title">Da fare oggi</string>
+    <string name="today_tasks_empty">Niente in scadenza oggi.</string>
+    <string name="today_tasks_more">+%1$d altri in ERI Task</string>
+    <string name="today_task_overdue">In ritardo</string>
+    <string name="today_task_done_label">Segna come fatto</string>
+
+    <string name="today_people_title">Persone</string>
+    <string name="today_birthday_age">%1$s compie %2$d anni</string>
+    <string name="today_birthday">Compleanno di %1$s</string>
+
+    <string name="today_empty_all">Niente in programma oggi. Goditelo.</string>
+    <string name="today_sections_failed">Alcune parti non si sono caricate: %1$s</string>
+    <string name="today_section_events">calendario</string>
+    <string name="today_section_tasks">task</string>
+    <string name="today_section_birthdays">compleanni</string>
+    <string name="today_section_reminders">promemoria</string>
+
+    <string name="today_error_title">Oggi non è disponibile</string>
+    <string name="today_error_auth_title">Accesso negato</string>
+    <string name="today_error_retry">Riprova</string>
+    <string name="today_refresh_failed">Aggiornamento non riuscito: %1$s</string>
+    <string name="today_task_failed">Task non aggiornato: %1$s</string>
+</resources>

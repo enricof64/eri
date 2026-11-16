@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.model.Me
+import io.github.enricof64.eri.shared.net.AgendaApi
 import io.github.enricof64.eri.shared.net.AgentsApi
 import io.github.enricof64.eri.shared.net.AssistSocket
 import io.github.enricof64.eri.shared.net.AutomationApi
@@ -54,6 +55,15 @@ class BrainRepository(
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
         return BrainApi(p.serverUrl, token, http)
+    }
+
+    /** ERI Agenda (SPEC §35, §177) of the active profile: the day for «Oggi»/the widget. */
+    suspend fun agenda(): AgendaApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return AgendaApi(p.serverUrl, token, http)
     }
 
     /** Conversation history (SPEC §16) of the active profile. */

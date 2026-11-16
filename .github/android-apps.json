@@ -19,10 +19,14 @@
       ":core:assist:testDebugUnitTest",
       ":core:onboarding:testDebugUnitTest",
       ":core:push:testDebugUnitTest",
+      ":core:today:testDebugUnitTest",
+      ":core:brainshell:testDebugUnitTest",
       ":androidApp:testDebugUnitTest"
     ],
     "lint": [
       ":androidApp:lintDebug",
+      ":core:today:lintDebug",
+      ":core:brainshell:lintDebug",
       ":core:onboarding:lintDebug",
       ":core:push:lintDebug",
       ":core:designsystem:lintDebug",

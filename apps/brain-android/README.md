@@ -95,6 +95,9 @@ app-notes  (ERI Note)     ──► core:assist, core:onboarding, core:designsys
 app-tasks  (ERI Task)     ──► core:onboarding, core:designsystem, core:network, core:push, core:sync
 app-phone  (ERI Telefono) ──► core:onboarding, core:designsystem, core:network
 
+app-ios-brain  (iOS)     ──► core:brainshell (ERI Brain on iOS, SPEC §230; nothing of it is built on Linux)
+core:brainshell   (KMP)     ──► core:today, core:onboarding, core:chatui, core:designsystem, core:network
+core:today        (KMP)     ──► core:network, core:designsystem
 core:onboarding   (Android) ──► core:network, core:designsystem
 core:push         (Android) ──► core:network          (+ connector UnifiedPush)
 core:sync         (Android) ──► core:network          (+ WorkManager)
@@ -111,6 +114,8 @@ core:model        (KMP)     ──► solo kotlinx.serialization
 | `core:assist` | KMP | logica dell'Assist: turno testuale + device_action, voce (P1, P4b), Occhi (P3), routing locale (P4), auto (ERI Chat, §170/§172), chiamate (P7), scaricamenti |
 | `core:designsystem` | Android | `BrainTheme`, colori/spazi/forme, componenti (orb, card, grafici), `MarkdownText` |
 | `core:onboarding` | Android | `OnboardingScreen` + `OnboardingViewModel`, scansione QR, `humanMessage()`, **condivisione del profilo** (`profileshare/`), «Chiedi a ERI» verso ERI Chat da Note e Task (`family/ChatHandoff`) |
+| `core:today` | KMP + Compose | «Oggi» for ERI Brain on iOS (SPEC §230): the day from `GET /v1/agenda/widget`, `TodayController` (load, five-minute staleness, optimistic task tick), the screen, pure rules (`TodayRules`) tested on the JVM. Android's own Today does not use it |
+| `core:brainshell` | KMP + Compose | the frame of ERI Brain on iOS: pairing gate (`core:onboarding`), tabs Oggi / ERI (`core:chatui`) / Impostazioni, `ShellRouter` for `brain://` links (pure, tested) |
 | `core:push` | Android | notifiche di tutte le app: registrazione UnifiedPush per profilo (`PushRegistrar`, provata in JVM con finti store/distributore/server; `PushController` = `object …PushManager` di ogni app), base del servizio (`AppPushService`), canali/permesso/`post` (`AppNotifications`), base del «Nega» (`BaseApprovalDenyReceiver`). Le app tengono le loro sottoclassi (i manifest le nominano), i canali e il contenuto delle notifiche; file di preferenze e chiavi restano quelli di prima |
 | `core:sync` | Android | il contorno comune dei motori di sync offline-first (ERI Note, ERI Task): `SyncLoop` (un sync alla volta, debounce che non interrompe un sync in corso, raggiungibilità condivisa, `SyncStatus`), base del worker WorkManager e i due job unici (`SyncSchedule`, nomi dei job invariati). I motori (cosa si spinge/tira, i merge) restano nelle app |
 | `androidApp` | app | ERI Brain: UI, Assist (`VoiceInteractionService`), Device Agent, notifiche, chiamate |

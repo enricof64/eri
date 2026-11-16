@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_app_name">ERI Brain</string>
+    <string name="shell_onboarding_subtitle">Connect this phone to your ERI server.</string>
+    <string name="shell_tab_today">Today</string>
+    <string name="shell_tab_chat">ERI</string>
+    <string name="shell_tab_settings">Settings</string>
+    <string name="shell_settings_title">Settings</string>
+    <string name="shell_add_profile">Add another profile</string>
+    <string name="shell_about_title">About</string>
+    <string name="shell_about_version">ERI Brain %1$s</string>
+    <string name="shell_qr_invalid">QR code not valid</string>
+    <string name="shell_qr_camera_denied">Camera access is off. Turn it on in Settings to scan a QR code.</string>
+    <string name="shell_link_invalid">Invitation link not valid</string>
+    <string name="shell_logout_body">You will need to pair this phone again to use ERI Brain. Nothing else is stored on it.</string>
+</resources>

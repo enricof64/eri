@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_greeting_morning">Good morning</string>
+    <string name="today_greeting_afternoon">Good afternoon</string>
+    <string name="today_greeting_evening">Good evening</string>
+    <string name="today_greeting_night">Good night</string>
+
+    <string-array name="today_weekdays">
+        <item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item>
+        <item>Friday</item><item>Saturday</item><item>Sunday</item>
+    </string-array>
+    <string-array name="today_months">
+        <item>January</item><item>February</item><item>March</item><item>April</item><item>May</item><item>June</item>
+        <item>July</item><item>August</item><item>September</item><item>October</item><item>November</item><item>December</item>
+    </string-array>
+    <!-- 1: weekday, 2: day of the month, 3: month name -->
+    <string name="today_long_date">%1$s, %2$d %3$s</string>
+
+    <plurals name="today_chip_events">
+        <item quantity="one">%1$d event left</item>
+        <item quantity="other">%1$d events left</item>
+    </plurals>
+    <plurals name="today_chip_tasks">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
+    <plurals name="today_chip_overdue">
+        <item quantity="one">%1$d overdue</item>
+        <item quantity="other">%1$d overdue</item>
+    </plurals>
+    <plurals name="today_chip_birthdays">
+        <item quantity="one">%1$d birthday</item>
+        <item quantity="other">%1$d birthdays</item>
+    </plurals>
+
+    <string name="today_brief_title">Morning brief</string>
+    <string name="today_brief_open">Open the conversation</string>
+
+    <string name="today_agenda_title">Agenda</string>
+    <string name="today_agenda_empty">Nothing left on the calendar today.</string>
+    <string name="today_event_all_day">All day</string>
+    <string name="today_event_now">Now</string>
+    <string name="today_event_continues">Continues</string>
+
+    <string name="today_tasks_title">To do today</string>
+    <string name="today_tasks_empty">Nothing due today.</string>
+    <string name="today_tasks_more">+%1$d more in ERI Task</string>
+    <string name="today_task_overdue">Overdue</string>
+    <string name="today_task_done_label">Mark as done</string>
+
+    <string name="today_people_title">People</string>
+    <string name="today_birthday_age">%1$s turns %2$d</string>
+    <string name="today_birthday">%1$s's birthday</string>
+
+    <string name="today_empty_all">Nothing planned today. Enjoy it.</string>
+    <string name="today_sections_failed">Some parts could not be loaded: %1$s</string>
+    <string name="today_section_events">calendar</string>
+    <string name="today_section_tasks">tasks</string>
+    <string name="today_section_birthdays">birthdays</string>
+    <string name="today_section_reminders">reminders</string>
+
+    <string name="today_error_title">Today is not available</string>
+    <string name="today_error_auth_title">Access denied</string>
+    <string name="today_error_retry">Try again</string>
+    <string name="today_refresh_failed">Update failed: %1$s</string>
+    <string name="today_task_failed">Task not updated: %1$s</string>
+</resources>

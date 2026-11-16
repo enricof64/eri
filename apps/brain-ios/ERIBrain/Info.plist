@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Compose Multiplatform refuses to run on iPhone without this: it lets the UI render above 60 Hz. -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<!-- Plain http to a server on the local network (LAN, Tailscale name): ServerUrlPolicy still refuses http elsewhere. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!-- brain://… links (pairing invitation, shortcuts). The sign-in redirect `eri://` is taken by ASWebAuthenticationSession itself and needs no entry. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.enricof64.eri.brain.ios.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>brain</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

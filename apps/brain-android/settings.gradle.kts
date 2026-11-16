@@ -15,6 +15,8 @@
 //   :core:push         UnifiedPush registration, push service and «Nega» bases (Android)
 //   :core:sync         sync loop (common) + WorkManager worker/schedule (Android) (Note, Task)
 //   :core:store        SQLite of Note/Task/Messaggi: SQL layer, schemas, stores  (KMP)
+//   :core:brainshell   frame of ERI Brain on iOS: pairing gate, tabs, settings, link router (KMP + Compose Multiplatform, SPEC §230)
+//   :core:today        «Oggi» of ERI Brain on iOS: day from /v1/agenda/widget, controller, screen (KMP + Compose Multiplatform, SPEC §230)
 //
 // Module graph and rules: README.md, section "Architettura". Server contract:
 // docs/brain-assist/SPEC.md at the repository root.
@@ -51,6 +53,8 @@ include(":core:onboarding")
 include(":core:push")
 include(":core:sync")
 include(":core:store")
+include(":core:today")
+include(":core:brainshell")
 include(":androidApp")
 include(":app-chat")
 include(":app-notes")
@@ -58,3 +62,4 @@ include(":app-tasks")
 include(":app-phone")
 include(":app-messaggi")
 include(":app-ios-chat")
+include(":app-ios-brain")

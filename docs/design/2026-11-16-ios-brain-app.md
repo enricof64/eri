@@ -1,6 +1,6 @@
 # ERI Brain on iOS: first slice and the Assist question
 
-- Status: **design** (this PR changes no code); the first slice is built in a following PR and, for iOS, will be written but not compiled (the Mac is off until 2026-11-17; see section 6); 2026-11-16
+- Status: **design plus first slice** (SPEC §230). Common code: Android-compiled, metadata-compiled and JVM-tested (27 tests). iOS-specific code: written, **never compiled** (the Mac is off until 2026-11-17; see section 6); 2026-11-16
 - Scope: the iOS version of the ERI Brain app (Android `androidApp`): pairing, profiles, the Today view, the chat entry, notifications and,
   above all, the Assist (Android: the side-key digital assistant, SPEC §0). Builds on SPEC §201-§217 and on
   `docs/design/2026-11-15-ios-push-and-background-sync.md`. Apple facts were read from Apple's documentation JSON on 2026-11-16
@@ -13,20 +13,20 @@ ERI Brain su iOS **non può** prendere il tasto laterale (in Giappone sì, con u
 2. **Controllo** (Control Center / schermata di blocco / tasto Azione), iOS 18, in un'estensione widget: stessa cosa ma a un tocco dalla schermata di blocco. Solo «apri ERI»: l'estensione non vede il token (niente App Group sull'account gratuito).
 3. **Live Activity + `AudioRecordingIntent`** per la sessione vocale: tiene il microfono aperto a schermo bloccato (senza Live Activity iOS ferma la registrazione) e mostra «ERI ti ascolta» nell'isola. Ha senso quando la voce sarà provata sul telefono.
 4. **Widget in home con dati** e Live Activity aggiornata da push: serve l'account a pagamento (App Group, APNs).
-Prima fetta di codice (PR successiva, **pianificata**): modulo comune `:core:today` (la vista Oggi, da provare in JVM), `:core:brainshell` (guscio: accesso, schede Oggi/ERI/Impostazioni, da provare in JVM) e l'app `:app-ios-brain` (solo iOS, che **non potrà essere compilata** finché il Mac è spento). L'elenco delle prove da fare sul Mac sta nella sezione 6. Nessuna riga di codice in questa PR.
+Prima fetta di codice: modulo comune `:core:today` (la vista Oggi, 17 test in JVM), `:core:brainshell` (guscio: accesso, schede Oggi/ERI/Impostazioni, 10 test in JVM) e l'app `:app-ios-brain` (solo iOS, **mai compilata**: il Mac è spento). L'elenco delle prove da fare sul Mac sta nella sezione 6.
 
 ## 1. What Android ERI Brain does, and its iOS counterpart
 
 | Android (`androidApp`) | iOS mechanism | State in this slice |
 |---|---|---|
-| Add a profile: QR (ZXing), `brain://add-profile` deep link, typed server + token, one-time pairing code (`POST /v1/app/pair`) | `core:onboarding` `OnboardingScreen` (common). QR: AVFoundation (§209). Deep link: `CFBundleURLTypes` for `brain` + SwiftUI `.onOpenURL` forwarded to the Kotlin router (a custom URL scheme needs no entitlement, so it works on a free account; universal links need Associated Domains = paid). | planned, unverified |
-| Sign in with Pocket ID | `ASWebAuthenticationSession`, callback scheme `eri` (§209). The session intercepts the redirect: no URL type needed for it. Pass `oidcApp = "brain"` | exists since §209; to be wired, unverified |
-| Profiles: switch, rename, remove, token rejected banner | `AccountSection`/`AccountDialogs`/`TokenRejectedBanner` (common, §209) in the Settings tab | planned, unverified |
+| Add a profile: QR (ZXing), `brain://add-profile` deep link, typed server + token, one-time pairing code (`POST /v1/app/pair`) | `core:onboarding` `OnboardingScreen` (common). QR: AVFoundation (§209). Deep link: `CFBundleURLTypes` for `brain` + SwiftUI `.onOpenURL` forwarded to the Kotlin router (a custom URL scheme needs no entitlement, so it works on a free account; universal links need Associated Domains = paid). | written, iOS never compiled |
+| Sign in with Pocket ID | `ASWebAuthenticationSession`, callback scheme `eri` (§209). The session intercepts the redirect: no URL type needed for it. Pass `oidcApp = "brain"` | exists since §209; wired, iOS never compiled |
+| Profiles: switch, rename, remove, token rejected banner | `AccountSection`/`AccountDialogs`/`TokenRejectedBanner` (common, §209) in the Settings tab | written, iOS never compiled |
 | Sharing a profile between ERI apps | **Not possible** on a free account (needs a Keychain access group). Each iOS app pairs itself once. | out of scope |
-| Today (`TodayScreen`, five «extras») | `:core:today` (common): the day from `GET /v1/agenda/widget` (section 3) | planned; the Android-target build and JVM tests are its only checks |
-| Chat entry (the «ERI» tab, ERI Chat opens `brain://chat/<id>`) | The `ChatRoot` of `:core:chatui` inside the same app (ERI Chat on iOS is a separate app, but the screen is shared code); a brief line opens its conversation | planned, unverified |
+| Today (`TodayScreen`, five «extras») | `:core:today` (common): the day from `GET /v1/agenda/widget` (section 3) | written; JVM-tested (17), Android- and metadata-compiled; iOS unverified |
+| Chat entry (the «ERI» tab, ERI Chat opens `brain://chat/<id>`) | The `ChatRoot` of `:core:chatui` inside the same app (ERI Chat on iOS is a separate app, but the screen is shared code); a brief line opens its conversation | written, iOS never compiled |
 | Notifications (UnifiedPush) | **Pull-first**, per the push design doc: refresh on foreground (and pull-to-refresh); local notifications later; APNs once the paid account exists. Nothing in this slice registers for push. | not started |
-| Assist: side key, overlay pill, voice, device actions | section 2 | planned: Swift stub only |
+| Assist: side key, overlay pill, voice, device actions | section 2 | Swift stub written, never compiled |
 | Device Agent (timers, calls, SMS, notification reading) | Out of v1 (SPEC §201). iOS exposes no equivalent of most of it; Shortcuts actions are the only route | not started |
 | Widget (Glance), wake word, Android Auto | Home widget: section 2, phase 4. Wake word and CarPlay are out of v1 | not started |
 
@@ -48,7 +48,7 @@ What iOS offers instead, from least to most work, with what each can and cannot 
 | - | Side button as the assistant (Japan entitlement) | - | Anywhere outside Japan | - | press, see above; **unverified** for 2026 |
 
 **Recommended order.**
-1. **Phase 1 (this slice + the next one):** the Today/chat/settings app and the two App Shortcuts. They need no extension and no shared storage, cost days, and give three of the five entry points (Siri, Spotlight/Shortcuts, Action button). A Swift stub is planned (`AppShortcuts.swift`, **never compiled** until the Mac session). Whether App Intents work on a Personal Team without an entitlement is **unverified**: Xcode's Signing & Capabilities tab is the check.
+1. **Phase 1 (this slice + the next one):** the Today/chat/settings app and the two App Shortcuts. They need no extension and no shared storage, cost days, and give three of the five entry points (Siri, Spotlight/Shortcuts, Action button). A Swift stub is written (`AppShortcuts.swift`, **never compiled** until the Mac session). Whether App Intents work on a Personal Team without an entitlement is **unverified**: Xcode's Signing & Capabilities tab is the check.
 2. **Phase 2:** a Control in a widget extension for the lock screen. It adds one tap from the lock screen; do it after the app is installed and used a week, to see whether the Action button is already enough.
 3. **Phase 3:** voice in the background with a Live Activity. It depends on a real voice conversation having been run on a phone (§211 never ran one) and on adding the `audio` background mode, which §211 left out. Not before.
 4. **Phase 4 (paid account):** widget with data, ActivityKit push, APNs.
@@ -83,6 +83,6 @@ Voice in ERI Brain (§211 is wired to no screen yet), journal/finance/health/loc
 
 ## 6. Not verified: checklist for the next Mac session
 
-Everything iOS-specific will be unverified when it is committed. Tomorrow, on the Mac: (1) the iOS Kotlin tests of the new modules, (2) generate and build the Xcode project, (3) pair, open Today, tick a task, open the brief, (4) the Shortcut, (5) the free-account limits below. The exact commands are in SPEC §230.3 (written with the build PR).
+Everything iOS-specific will be unverified when it is committed. Tomorrow, on the Mac: (1) the iOS Kotlin tests of the new modules, (2) generate and build the Xcode project, (3) pair, open Today, tick a task, open the brief, (4) the Shortcut, (5) the free-account limits below. The exact commands are in SPEC §230.3.
 
 Limits to check on the phone, not on paper: the free account allows **3 apps per device** and ERI Chat, ERI Note, ERI Task and ERI Brain make four, so installing Brain may mean removing one; whether a widget extension counts toward that cap is **unverified** (it does need its own App ID, limit 10).
