@@ -147,6 +147,9 @@ fun MessageItem(
 ) {
     when {
         m.backgroundResult -> BackgroundResultChip(m)
+        // SPEC §312.4: the outcome of an approval is a compact row, also a batch ("12 done, 2 failed") rebuilt from the history
+        m.outcomes.isNotEmpty() -> io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
+            androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(java.util.Locale.getDefault().language) })
         m.role == Role.USER -> UserMessage(m, actions)
         else -> AssistantMessage(m, assistantName, isLastAssistant, actions, status, markdownLabels, reasoningModel,
             askAnswerable && onAnswerAsk != null, onAnswerAsk, askAnswer, footer, orbLink, statusFresh, turnStartedAt)
@@ -239,8 +242,8 @@ private fun AssistantMessage(
             }
             meta?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
         }
-        if (m.steps.isNotEmpty()) StepsPill(m.steps, stateKey = "steps-" + (m.turnId ?: m.id), reasoning = actions.showThinking,
-            totalMs = m.totalMs)
+        if (m.steps.isNotEmpty()) TurnTimelineBlock(m.steps, stateKey = "steps-" + (m.turnId ?: m.id), showThinking = actions.showThinking,
+            totalMs = m.totalMs, labels = labels)
         when {
             m.isError -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.WarningAmber, null, tint = c.rose, modifier = Modifier.size(18.dp))

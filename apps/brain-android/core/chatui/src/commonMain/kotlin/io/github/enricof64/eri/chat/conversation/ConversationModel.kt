@@ -85,6 +85,8 @@ data class UiMessage(
     val seq: Int = 0,
     /** SPEC §153.1: the job a `background_result` entry stands for (its `event.title`). */
     val eventTitle: String? = null,
+    /** SPEC §312.4: the compact outcome row(s) of an `approval_outcome` entry (one, or a batch settled together). */
+    val outcomes: List<io.github.enricof64.eri.shared.model.OutcomeRow> = emptyList(),
     /** SPEC §153.2: the turn's own length (`timings.total`, ms), for «N passaggi · 2m 10s». */
     val totalMs: Double? = null,
     /** SPEC §263: the email composer card of this answer; null = none (or a malformed ref, dropped). */
@@ -223,6 +225,8 @@ object ConversationReducer {
         eventTitle = (m.event?.get("title") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
         totalMs = (m.timings?.get("total") as? JsonPrimitive)?.doubleOrNull,
         mailCard = m.mailCard?.takeIf { it.valid },
+        outcomes = if (m.kind == "approval_outcome") io.github.enricof64.eri.shared.model.ApprovalOutcomes.events(m.approvals, m.event)
+            .mapIndexed { i, e -> io.github.enricof64.eri.shared.model.ApprovalOutcomes.row(e, "${m.id}-$i") } else emptyList(),
     )
 
     /** The newest seq shown (SPEC §153.1): `GET …/turn`'s `last_seq` above it = something new to show. */

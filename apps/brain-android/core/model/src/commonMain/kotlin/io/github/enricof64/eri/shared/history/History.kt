@@ -287,6 +287,8 @@ data class HistoryMessage(
     val sources: List<ChatSource> = emptyList(),
     /** SPEC §26.5 / §151: the event a server-written entry stands for (a job's `title`, an approval…). */
     val event: JsonObject? = null,
+    /** SPEC §312.4: every outcome of a debounced batch settled together (`approval_outcome`); empty = see [event]. */
+    val approvals: List<JsonObject> = emptyList(),
     /** SPEC §263: the email card of this answer (id + nonce); its state lives on the server. */
     @SerialName("mail_card") val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
 ) {

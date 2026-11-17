@@ -75,6 +75,10 @@ class ChatParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun approvalGroup() = shoot("approval-group") { ApprovalFx.group(lang, open = false) }
     @Test fun approvalGroupOpen() = shoot("approval-group-open") { ApprovalFx.group(lang, open = true) }
 
+    @Test fun outcomeRow() = shoot("outcome-row") { ApprovalFx.outcome(lang, batch = false) }
+    @Test fun outcomeGroup() = shoot("outcome-group") { ApprovalFx.outcome(lang, batch = true) }
+    @Test fun turnTimeline() = shoot("turn-timeline") { ApprovalFx.timeline(lang) }
+
     @Test fun list() = shoot("list") {
         ConversationPane(Fx.model(), Fx.actions(), Modifier)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))

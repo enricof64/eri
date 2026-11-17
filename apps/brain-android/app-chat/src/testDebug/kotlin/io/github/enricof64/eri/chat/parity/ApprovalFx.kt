@@ -29,4 +29,39 @@ object ApprovalFx {
             )
         }
     }
+
+    private fun ev(json: String) = io.github.enricof64.eri.shared.model.BrainJson.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject
+    private fun row(json: String, i: Int) = io.github.enricof64.eri.shared.model.ApprovalOutcomes.row(ev(json), "r$i")
+
+    /** SPEC §312.4: one compact outcome row (expanded: the readable fields) or a batch («3 done, 1 failed…»). */
+    @Composable
+    fun outcome(lang: String, batch: Boolean) {
+        val rows = if (!batch) listOf(row("""{"status":"executed","title":"Request book","summary":"queued","display":{"summary":"Search started on the indexers","status":"requested","fields":[{"label":"Title","value":"Harbor Lights"},{"label":"Author","value":"Example Author"}]},"result":"{\"esito\":\"richiesto\"}"}""", 0))
+        else listOf(
+            row("""{"status":"executed","title":"Request book: Harbor Lights","display":{"summary":"Search started","status":"requested","fields":[]}}""", 1),
+            row("""{"status":"executed","title":"Request book: Salt and Iron","display":{"summary":"Added to the library","status":"done","fields":[]}}""", 2),
+            row("""{"status":"failed","title":"Request book: Paper Moons","summary":"No indexer answered"}""", 3),
+            row("""{"status":"expired","title":"Request book: Night Ferry"}""", 4),
+            row("""{"status":"executed","title":"Request book: The Quiet Orchard","summary":"Added to the library"}""", 5),
+        )
+        Box(Modifier.fillMaxSize().padding(16.dp)) {
+            io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(rows, io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(lang), startOpen = true)
+        }
+    }
+
+    /** SPEC §312.5: ONE «Thinking» toggle, ONE «N steps» pill, the interim text inline as markdown. */
+    @Composable
+    fun timeline(lang: String) {
+        val steps = listOf(
+            io.github.enricof64.eri.shared.history.ChatStep(id = "r1", kind = "reasoning", status = "ok", ms = 34000.0, text = "Plan: search each book, then request the missing ones."),
+            io.github.enricof64.eri.shared.history.ChatStep(id = "t0", kind = "text", text = "Found 14 of 15:\n1. Harbor Lights\n2. Salt and Iron\n3. Paper Moons", phase = "interim", seg = 0),
+        ) + (0 until 16).map { io.github.enricof64.eri.shared.history.ChatStep(id = "c$it", kind = "tool", name = "search_book", status = "ok", ms = 100.0) } + listOf(
+            io.github.enricof64.eri.shared.history.ChatStep(id = "t1", kind = "text", text = "Retrying the last one.", phase = "interim", seg = 1),
+            io.github.enricof64.eri.shared.history.ChatStep(id = "c99", kind = "tool", name = "request_book", status = "ok", ms = 800.0),
+        )
+        Box(Modifier.fillMaxSize().padding(16.dp)) {
+            io.github.enricof64.eri.chat.ui.TurnTimelineBlock(steps, "fx", showThinking = true, totalMs = 130000.0,
+                labels = io.github.enricof64.eri.ui.components.ChatMarkdownLabels("Copy", "Copied", "Code"))
+        }
+    }
 }

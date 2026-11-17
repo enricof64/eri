@@ -15,9 +15,10 @@ sealed interface MdBlock {
 
 /**
  * Markdown of a chat answer: real tables and line breaks kept inside a
- * paragraph (a model writes "line\nline" meaning two lines).
+ * paragraph (a model writes "line\nline" meaning two lines). A numbered list written on one line («1. A 2. B 3. C»,
+ * SPEC §312.5) is split into the list it is.
  */
-fun parseChatMarkdown(md: String): List<MdBlock> = parseMarkdown(md, tables = true, keepLineBreaks = true)
+fun parseChatMarkdown(md: String): List<MdBlock> = parseMarkdown(RunOnList.repair(md), tables = true, keepLineBreaks = true)
 
 /** Cells of a table row: `| a | b |` → [a, b] (outer pipes optional, `\|` kept as a pipe). */
 internal fun tableCells(row: String): List<String> {

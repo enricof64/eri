@@ -383,13 +383,16 @@ private fun MessageList(controller: ChatController, s: ConversationState) {
     val approvals by controller.approvals.collectAsState()
     val approvalNow by io.github.enricof64.eri.chatui.approval.rememberApprovalNow(approvals.cards.isNotEmpty())
     val approvalRows = remember(approvals, approvalNow) { approvals.rows(approvalNow).asReversed() }
-    val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(controller.language) }
+    val lang = controller.language
+    val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(lang) }
     LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Space.md)) {
         approvalItems(approvals, approvalRows, controller, approvalStrings, approvalNow)
         items(rows, key = { it.listKey }) { m ->
             when (m.role) {
-                Role.USER -> UserBubble(m)
-                Role.ASSISTANT -> AssistantMessage(m, s, labels, onRetry = controller::retry,
+                // SPEC §312.4: the outcome of an approval is a compact row (also a batch, from the history)
+                Role.USER, Role.ASSISTANT -> if (m.outcomes.isNotEmpty()) io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
+                    remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(lang) },
+                    Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)) else if (m.role == Role.USER) UserBubble(m) else AssistantMessage(m, s, labels, lang, onRetry = controller::retry,
                     // «Regenerate» only under the newest answer of a chat the person can write in
                     onRegenerate = if (m.id == s.messages.lastOrNull()?.id && s.canSend && !ConversationReducer.running(s) && !m.local) ({ controller.regenerate(m) }) else null)
             }
@@ -410,15 +413,22 @@ private fun UserBubble(m: UiMessage) {
 }
 
 @Composable
-private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMarkdownLabels, onRetry: () -> Unit, onRegenerate: (() -> Unit)?) {
+private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMarkdownLabels, lang: String, onRetry: () -> Unit, onRegenerate: (() -> Unit)?) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.sm)) {
         EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = m.streaming, mode = if (m.streaming) OrbMode.THINKING else OrbMode.IDLE)
         Spacer(Modifier.size(Space.md))
         Column(Modifier.weight(1f)) {
+            // SPEC §312.5: ONE «Thinking» toggle, ONE «N steps» row (live), the interim text inline, then the final answer
+            val timeline = remember(m.steps) { io.github.enricof64.eri.chat.conversation.TurnTimeline.of(m.steps, m.totalMs) }
+            if (m.steps.isNotEmpty()) io.github.enricof64.eri.chatui.approval.TurnTimelineView(
+                timeline, remember { io.github.enricof64.eri.chatui.approval.TimelineStrings.forLanguage(lang) }, labels,
+                stateKey = "steps-" + (m.turnId ?: m.id), live = m.streaming, totalMs = m.totalMs,
+                turnStartedAt = if (m.streaming) s.turnStartedAt else 0, modifier = Modifier.padding(bottom = Space.xs))
             when {
                 m.isError -> Text(m.text, style = BrainType.body, color = c.rose)
-                m.text.isBlank() && m.streaming -> Text(waitingLabel(m, s), style = BrainType.bodySmall, color = c.t3)
+                m.text.isBlank() && m.streaming && timeline.work == null && timeline.texts.isEmpty() -> Text(waitingLabel(m, s), style = BrainType.bodySmall, color = c.t3)
+                m.text.isBlank() && m.streaming -> Unit
                 else -> ChatMarkdown(m.text, labels, citations = remember(m.sources) { m.sources.map { it.n }.toSet() })
             }
             // SPEC §281: the email ERI prepared; the person's tap on Send is the only way it leaves

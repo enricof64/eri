@@ -558,6 +558,19 @@ class ChatController(
             onTurnState(m)
             return
         }
+        // SPEC §153.1, §312.4: the chat changed outside this stream (an approval outcome, a job's report): show what is new
+        if (m is ServerMessage.ConversationUpdated) {
+            val cid = m.conversationId
+            val s = _state.value.conversation
+            if (s.conversation?.id == cid && !s.busy && !s.loading) {
+                runCatching { backend.page(cid) }.getOrNull()?.let { page ->
+                    if (_state.value.conversation.conversation?.id == cid && !_state.value.conversation.busy) {
+                        _state.update { it.copy(conversation = ConversationReducer.loadedKeepingLive(it.conversation, page)) }
+                    }
+                }
+            }
+            return
+        }
         val before = _state.value.conversation
         _state.update { it.copy(conversation = ConversationReducer.onServer(it.conversation, m)) }
         if (m is ServerMessage.Error && !WsProtocol.isRestart(m.code) && before.busy && (m.turnId == null || m.turnId == before.turnId)) {

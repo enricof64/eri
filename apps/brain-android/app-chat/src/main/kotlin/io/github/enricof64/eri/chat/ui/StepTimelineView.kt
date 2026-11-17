@@ -116,6 +116,26 @@ fun StepsPill(steps: List<ChatStep>, stateKey: String, reasoning: Boolean = true
     }
 }
 
+/**
+ * The chat's turn above its final answer (SPEC §312.5): the reasoning of the whole turn behind ONE collapsed toggle, the tool calls
+ * behind ONE «N passaggi» pill (live while a step runs, parallel calls grouped «(16)»), then the interim text as normal markdown, in
+ * order. ERI Code keeps [StepTimelineView] (its expanded transcript).
+ */
+@Composable
+fun TurnTimelineBlock(
+    steps: List<ChatStep>, stateKey: String, showThinking: Boolean, totalMs: Double?,
+    labels: io.github.enricof64.eri.ui.components.ChatMarkdownLabels, modifier: Modifier = Modifier,
+) {
+    val timeline = androidx.compose.runtime.remember(steps, showThinking) { io.github.enricof64.eri.chat.conversation.TurnTimeline.of(steps, totalMs, showThinking) }
+    val work = androidx.compose.runtime.remember(steps) { steps.filter { it.kind != ChatStep.TEXT && it.kind != ChatStep.REASONING } }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        timeline.thinking?.let { th -> ReasoningBlock(TimelineRow.Reasoning("$stateKey:thinking", th.ms, th.text, th.running)) }
+        if (work.any { it.kind != ChatStep.COMPACTION && it.kind != ChatStep.SHARED_FILE && it.kind != ChatStep.CODE_TASK })
+            StepsPill(work, stateKey, reasoning = false, totalMs = totalMs)
+        timeline.texts.forEach { t -> key(t.key) { io.github.enricof64.eri.ui.components.ChatMarkdown(t.text, labels) } }
+    }
+}
+
 /** One row of the timeline: icon (16, t2), label (13), duration (Mono, t3). */
 @Composable
 private fun StepLine(
