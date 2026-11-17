@@ -114,6 +114,8 @@ class MessageActions(
     val onSource: ((ChatSource) -> Unit)? = null,
     /** The user's «Mostra il ragionamento» (SPEC §37.3): false = no reasoning block. */
     val showThinking: Boolean = true,
+    /** SPEC §312.5b: the `animations` preference for the progress lists; null = playful. */
+    val animations: String? = null,
     /** «Scarica» on a file ERI Code's agent shared (SPEC §137); null = the card shows no button. */
     val onDownloadShared: ((io.github.enricof64.eri.chat.conversation.SharedFile) -> Unit)? = null,
     /** «Apri sessione» on an ERI Code session started from the chat (SPEC §144); null = no button. */
@@ -148,8 +150,9 @@ fun MessageItem(
     when {
         m.backgroundResult -> BackgroundResultChip(m)
         // SPEC §312.4: the outcome of an approval is a compact row, also a batch ("12 done, 2 failed") rebuilt from the history
-        m.outcomes.isNotEmpty() -> io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
-            androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(java.util.Locale.getDefault().language) })
+        m.outcomes.isNotEmpty() -> androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides actions.animations) { io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
+            androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(java.util.Locale.getDefault().language) },
+            progressStrings = androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(java.util.Locale.getDefault().language) }) }
         m.role == Role.USER -> UserMessage(m, actions)
         else -> AssistantMessage(m, assistantName, isLastAssistant, actions, status, markdownLabels, reasoningModel,
             askAnswerable && onAnswerAsk != null, onAnswerAsk, askAnswer, footer, orbLink, statusFresh, turnStartedAt)
@@ -243,7 +246,7 @@ private fun AssistantMessage(
             meta?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
         }
         if (m.steps.isNotEmpty()) TurnTimelineBlock(m.steps, stateKey = "steps-" + (m.turnId ?: m.id), showThinking = actions.showThinking,
-            totalMs = m.totalMs, labels = labels)
+            totalMs = m.totalMs, labels = labels, animations = actions.animations)
         when {
             m.isError -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.WarningAmber, null, tint = c.rose, modifier = Modifier.size(18.dp))

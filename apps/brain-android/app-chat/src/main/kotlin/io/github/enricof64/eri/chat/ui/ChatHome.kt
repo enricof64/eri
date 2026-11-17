@@ -160,6 +160,7 @@ fun ChatHome(
     val modelChoice by conversation.modelChoice.collectAsStateWithLifecycle()
     val inlineApprovals by conversation.approvals.collectAsStateWithLifecycle()
     val showThinking by conversation.showThinking.collectAsStateWithLifecycle()
+    val animations by conversation.animations.collectAsStateWithLifecycle()
     val thinkingUi by conversation.thinkingUi.collectAsStateWithLifecycle()
     val sourcePreview by conversation.sourcePreview.collectAsStateWithLifecycle()
     val pdfView by conversation.pdfView.collectAsStateWithLifecycle()
@@ -465,6 +466,7 @@ fun ChatHome(
     var galleryResume by remember(prefsRev) { mutableStateOf(io.github.enricof64.eri.chat.settings.ChatUiPrefs.galleryResume(context)) }
 
     val messageActions = MessageActions(
+        animations = animations,
         onCopy = { m -> copyToClipboard(context, assistantName, m.text); toast(copiedText) },
         onShare = { m -> shareText(context, cs.conversation?.title ?: appName, m.text) },
         onEdit = if (cs.canSend) { m: UiMessage -> conversation.startEdit(m) } else null,

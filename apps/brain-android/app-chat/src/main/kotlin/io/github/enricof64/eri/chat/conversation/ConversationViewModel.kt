@@ -219,6 +219,10 @@ class ConversationViewModel(
     private val _showThinking = MutableStateFlow(chatPrefsStore.showThinking() ?: true)
     val showThinking: StateFlow<Boolean> = _showThinking.asStateFlow()
 
+    /** SPEC §312.5b: the `animations` preference (`playful` | `calm` | `off`; null = playful), set on the web, read here. */
+    private val _animations = MutableStateFlow<String?>(null)
+    val animations: StateFlow<String?> = _animations.asStateFlow()
+
     /** The cited Brain document being shown (SPEC §37.1); null = none. */
     private val _sourcePreview = MutableStateFlow<SourcePreview?>(null)
     val sourcePreview: StateFlow<SourcePreview?> = _sourcePreview.asStateFlow()
@@ -662,6 +666,7 @@ class ConversationViewModel(
             }
             _showThinking.value = prefs.showThinking
             chatPrefsStore.setShowThinking(prefs.showThinking)
+            _animations.value = prefs.animations
 
             chatDefaults = prefs
             // once: the level this phone used to keep per conversation becomes the person's default

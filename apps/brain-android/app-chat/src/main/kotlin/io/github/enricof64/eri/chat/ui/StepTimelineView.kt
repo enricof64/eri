@@ -125,6 +125,8 @@ fun StepsPill(steps: List<ChatStep>, stateKey: String, reasoning: Boolean = true
 fun TurnTimelineBlock(
     steps: List<ChatStep>, stateKey: String, showThinking: Boolean, totalMs: Double?,
     labels: io.github.enricof64.eri.ui.components.ChatMarkdownLabels, modifier: Modifier = Modifier,
+    /** SPEC §312.5b: the `animations` preference of the progress lists. */
+    animations: String? = null,
 ) {
     val timeline = androidx.compose.runtime.remember(steps, showThinking) { io.github.enricof64.eri.chat.conversation.TurnTimeline.of(steps, totalMs, showThinking) }
     val work = androidx.compose.runtime.remember(steps) { steps.filter { it.kind != ChatStep.TEXT && it.kind != ChatStep.REASONING } }
@@ -132,6 +134,11 @@ fun TurnTimelineBlock(
         timeline.thinking?.let { th -> ReasoningBlock(TimelineRow.Reasoning("$stateKey:thinking", th.ms, th.text, th.running)) }
         if (work.any { it.kind != ChatStep.COMPACTION && it.kind != ChatStep.SHARED_FILE && it.kind != ChatStep.CODE_TASK })
             StepsPill(work, stateKey, reasoning = false, totalMs = totalMs)
+        // SPEC §312.5b: a tool's live progress list, kept visible (never folded)
+        val progressStrings = androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(java.util.Locale.getDefault().language) }
+        androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides animations) {
+            timeline.progress.forEach { p -> key(p.key) { io.github.enricof64.eri.chatui.approval.ProgressDisplayCard(p.display, "$stateKey:${p.key}", progressStrings) } }
+        }
         timeline.texts.forEach { t -> key(t.key) { io.github.enricof64.eri.ui.components.ChatMarkdown(t.text, labels) } }
     }
 }

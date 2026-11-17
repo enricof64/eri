@@ -79,6 +79,8 @@ class ChatParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun outcomeGroup() = shoot("outcome-group") { ApprovalFx.outcome(lang, batch = true) }
     @Test fun turnTimeline() = shoot("turn-timeline") { ApprovalFx.timeline(lang) }
 
+    @Test fun progressList() = shoot("progress-list") { ApprovalFx.progress(lang, all = false) }
+
     @Test fun list() = shoot("list") {
         ConversationPane(Fx.model(), Fx.actions(), Modifier)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))

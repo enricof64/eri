@@ -56,13 +56,13 @@ fun TurnTimelineView(
     /** When the running turn started (this device's clock, ms); 0 = unknown (counted from when it appeared). */
     turnStartedAt: Long = 0,
     modifier: Modifier = Modifier,
-    progress: @Composable (io.github.enricof64.eri.chat.conversation.ProgressStep) -> Unit = {},
+    progressStrings: ProgressStrings = ProgressStrings.english(),
 ) {
     if (timeline == TurnTimeline.EMPTY) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         timeline.thinking?.let { ThinkingToggle(it, strings, stateKey) }
         timeline.work?.takeIf { it.count > 0 }?.let { WorkRow(it, strings, stateKey, live, totalMs, turnStartedAt) }
-        timeline.progress.forEach { progress(it) }
+        timeline.progress.forEach { p -> androidx.compose.runtime.key(p.key) { ProgressDisplayCard(p.display, "$stateKey:${p.key}", progressStrings) } }
         timeline.texts.forEach { t -> androidx.compose.runtime.key(t.key) { ChatMarkdown(t.text, labels) } }
     }
 }

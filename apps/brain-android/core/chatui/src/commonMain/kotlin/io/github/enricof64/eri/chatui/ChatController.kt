@@ -109,6 +109,22 @@ class ChatController(
     private val batchRunner = io.github.enricof64.eri.chatui.approval.ApprovalBatchRunner(
         get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = { backend.decideBatch(it) })
 
+    // ── the `animations` preference (SPEC §312.5b): set on the web, read here ──
+    private val _animations = MutableStateFlow<String?>(null)
+    /** `playful` | `calm` | `off`; null = playful (not loaded, or an older server). The OS reduce-motion still wins. */
+    val animations: StateFlow<String?> = _animations.asStateFlow()
+
+    /** Reads the person's chat preferences (the server's; a failure keeps the last known value). */
+    fun refreshPrefs() {
+        scope.launch {
+            val p = try { backend.chatPrefs() } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+            _animations.value = p.animations
+        }
+    }
+
+    // after every property above exists: a dispatcher that runs at once must find them
+    init { refreshPrefs() }
+
     // ── attachments (photos, files, camera) ──
     private val _attachments = MutableStateFlow<List<io.github.enricof64.eri.chat.data.PendingAttachment>>(emptyList())
     /** What goes with the next message. */
@@ -319,6 +335,7 @@ class ChatController(
 
     fun open(id: String) {
         openJob?.cancel()
+        refreshPrefs() // changed on the web meanwhile
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         _newChatFolders.value = emptyList()
         pendingCreate = null

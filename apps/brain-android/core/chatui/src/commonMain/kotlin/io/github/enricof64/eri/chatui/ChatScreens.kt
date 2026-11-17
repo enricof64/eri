@@ -385,6 +385,8 @@ private fun MessageList(controller: ChatController, s: ConversationState) {
     val approvalRows = remember(approvals, approvalNow) { approvals.rows(approvalNow).asReversed() }
     val lang = controller.language
     val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(lang) }
+    val animations by controller.animations.collectAsState()
+    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides animations) {
     LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Space.md)) {
         approvalItems(approvals, approvalRows, controller, approvalStrings, approvalNow)
         items(rows, key = { it.listKey }) { m ->
@@ -392,11 +394,13 @@ private fun MessageList(controller: ChatController, s: ConversationState) {
                 // SPEC §312.4: the outcome of an approval is a compact row (also a batch, from the history)
                 Role.USER, Role.ASSISTANT -> if (m.outcomes.isNotEmpty()) io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
                     remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(lang) },
-                    Modifier.padding(horizontal = Space.gutter, vertical = Space.xs)) else if (m.role == Role.USER) UserBubble(m) else AssistantMessage(m, s, labels, lang, onRetry = controller::retry,
+                    Modifier.padding(horizontal = Space.gutter, vertical = Space.xs),
+                    progressStrings = remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(lang) }) else if (m.role == Role.USER) UserBubble(m) else AssistantMessage(m, s, labels, lang, onRetry = controller::retry,
                     // «Regenerate» only under the newest answer of a chat the person can write in
                     onRegenerate = if (m.id == s.messages.lastOrNull()?.id && s.canSend && !ConversationReducer.running(s) && !m.local) ({ controller.regenerate(m) }) else null)
             }
         }
+    }
     }
 }
 
@@ -424,7 +428,8 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
             if (m.steps.isNotEmpty()) io.github.enricof64.eri.chatui.approval.TurnTimelineView(
                 timeline, remember { io.github.enricof64.eri.chatui.approval.TimelineStrings.forLanguage(lang) }, labels,
                 stateKey = "steps-" + (m.turnId ?: m.id), live = m.streaming, totalMs = m.totalMs,
-                turnStartedAt = if (m.streaming) s.turnStartedAt else 0, modifier = Modifier.padding(bottom = Space.xs))
+                turnStartedAt = if (m.streaming) s.turnStartedAt else 0, modifier = Modifier.padding(bottom = Space.xs),
+                progressStrings = remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(lang) })
             when {
                 m.isError -> Text(m.text, style = BrainType.body, color = c.rose)
                 m.text.isBlank() && m.streaming && timeline.work == null && timeline.texts.isEmpty() -> Text(waitingLabel(m, s), style = BrainType.bodySmall, color = c.t3)

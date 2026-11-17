@@ -66,8 +66,11 @@ internal fun outcomeTint(status: String): Color {
  * («12 done, 2 failed») with the per-item rows under its expander, failures first. Also rebuilt from the history.
  */
 @Composable
-fun ApprovalOutcomeView(rows: List<OutcomeRow>, strings: OutcomeStrings, modifier: Modifier = Modifier, startOpen: Boolean = false) {
+fun ApprovalOutcomeView(rows: List<OutcomeRow>, strings: OutcomeStrings, modifier: Modifier = Modifier, startOpen: Boolean = false,
+                        progressStrings: ProgressStrings = ProgressStrings.english()) {
     if (rows.isEmpty()) return
+    // SPEC §312.5b: an outcome whose display is a progress list (a batch's per-item results) is that card
+    rows.singleOrNull()?.progress?.let { p -> ProgressDisplayCard(p, rows[0].key, progressStrings, modifier); return }
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(14.dp)
     Column(modifier.fillMaxWidth().clip(shape).border(BorderStroke(1.dp, c.line2), shape).padding(horizontal = 12.dp, vertical = 6.dp)) {

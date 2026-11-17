@@ -64,4 +64,17 @@ object ApprovalFx {
                 labels = io.github.enricof64.eri.ui.components.ChatMarkdownLabels("Copy", "Copied", "Code"))
         }
     }
+
+    /** SPEC §312.5b: the progress list on invented books: attention rows first, collapse beyond 8, counters, a download bar. */
+    @Composable
+    fun progress(lang: String, all: Boolean) {
+        val items = listOf("Harbor Lights" to "done", "The Quiet Orchard" to "downloading", "Salt and Iron" to "searching", "Paper Moons" to "not_found",
+            "Night Ferry" to "importing", "The Lantern Keeper" to "done", "Slow Rivers" to "failed", "Glass Meridian" to "queued", "Winter Ledger" to "found",
+            "Copper Tides" to "needs_action", "Small Hours" to "skipped", "Open Water" to "done")
+        val json = """{"type":"progress_list","title":"Books","summary":"Library request","items":[${items.mapIndexed { i, (l, s) ->
+            """{"id":"b$i","label":"$l","sublabel":"Example Author $i","status":"$s"${if (s == "downloading") ""","progress":0.46""" else ""}${if (s == "failed") ""","detail":"No indexer answered"""" else ""}}""" }.joinToString(",")}]}"""
+        Box(Modifier.fillMaxSize().padding(16.dp)) {
+            io.github.enricof64.eri.chatui.approval.ProgressDisplayCard(ev(json), "fx-progress", io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(lang))
+        }
+    }
 }
