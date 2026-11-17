@@ -87,6 +87,12 @@ async def purge_once(now: Optional[float] = None) -> Dict[str, Any]:
         out["chats"] = purge_chats(now)
     except Exception:  # noqa: BLE001
         log.exception("trash: chats purge failed")
+    try:
+        from . import attachment_files
+        from .history import service as _svc
+        out["attachment_files"] = attachment_files.sweep(_svc.store().attachment_ids())
+    except Exception:  # noqa: BLE001
+        log.exception("trash: attachment files sweep failed")
     out["tickets"] = await purge_tickets()
     if out["tickets"] and (out["tickets"].get("tickets") or out["tickets"].get("comments")):
         from .tickets import files_sweep

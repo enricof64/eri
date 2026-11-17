@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -50,6 +51,17 @@ def category_for(channel: str, meta: Optional[Dict[str, Any]] = None) -> str:
 
 def _owners(owner: Any) -> List[str]:
     return [owner] if isinstance(owner, str) else list(owner)
+
+
+def attachment_public(r: Dict[str, Any]) -> Dict[str, Any]:
+    """What a client sees of an attachment row (contract: SPEC attachment viewer)."""
+    kind = r.get("kind") or "other"
+    mime = r.get("mime") or ""
+    if kind == "file" or kind not in ("image", "pdf", "text", "audio", "video", "other"):
+        kind = "other"
+    return {"id": r["id"], "name": r["name"], "mime": mime, "size": r["size"], "kind": kind,
+            "available": bool(r.get("stored")), "thumb": bool(r.get("thumb")),
+            "width": r.get("width"), "height": r.get("height")}
 
 
 def new_id() -> str:
@@ -322,8 +334,10 @@ class SqliteStore(HistoryStore):
 
     def delete_conversation(self, cid: str) -> None:
         """Permanent (internal callers: imports, retention, the purge)."""
+        ids = self.conversation_attachment_ids(cid)
         self.execute("DELETE FROM conversations WHERE id=?", (cid,))
         self.execute("DELETE FROM turn_runs WHERE conversation_id=?", (cid,))
+        _drop_files(ids)
 
     # ── the trash (SPEC §74) ─────────────────────────────────────────────────
     def trash_conversation(self, cid: str, by: str, now: Optional[float] = None) -> Optional[float]:
@@ -345,9 +359,11 @@ class SqliteStore(HistoryStore):
 
     def purge_conversation(self, cid: str) -> bool:
         """Delete forever one that is in the trash (never a live one)."""
+        ids = self.conversation_attachment_ids(cid)
         n = self.changed("DELETE FROM conversations WHERE id=? AND deleted_at IS NOT NULL", (cid,))
         if n:
             self.execute("DELETE FROM turn_runs WHERE conversation_id=?", (cid,))
+            _drop_files(ids)
         return bool(n)
 
     def trashed_conversation(self, cid: str) -> Optional[Dict[str, Any]]:
@@ -667,14 +683,27 @@ class SqliteStore(HistoryStore):
         return int((r or {}).get("s") or 0)
 
     # ── attachments (metadata only) ────────────────────────────────────────────
-    def add_attachments(self, mid: str, cid: str, items: List[Dict[str, Any]]) -> None:
+    def add_attachments(self, mid: str, cid: str, items: List[Dict[str, Any]],
+                        trusted: bool = False) -> None:
+        """`att_id` (32 hex, from `attachment_files.new_id`) is kept as the row id when
+        the bytes were stored under it; `stored`/`width`/`height`/`thumb` describe that copy.
+        Only `trusted` callers (the turn recorder) may set them: an import or any
+        client-supplied list can never claim a stored copy."""
         now = time.time()
         for a in items:
-            self.execute("INSERT INTO attachments (id, message_id, conversation_id, name, mime, size, "
-                         "kind, created_at) VALUES (?,?,?,?,?,?,?,?)",
-                         (new_id(), mid, cid, str(a.get("name") or "")[:255],
+            if not trusted:
+                a = {k: v for k, v in a.items() if k not in ("att_id", "stored", "width", "height", "thumb")}
+            aid = str(a.get("att_id") or "")
+            if not re.fullmatch(r"[0-9a-f]{32}", aid):
+                aid = new_id()
+            self.execute("INSERT OR IGNORE INTO attachments (id, message_id, conversation_id, name, mime, "
+                         "size, kind, created_at, stored, width, height, thumb) "
+                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (aid, mid, cid, str(a.get("name") or "")[:255],
                           str(a.get("mime") or "")[:128], a.get("size"),
-                          str(a.get("kind") or "file")[:32], now))
+                          str(a.get("kind") or "other")[:32], now,
+                          1 if a.get("stored") else 0, a.get("width"), a.get("height"),
+                          1 if a.get("thumb") else 0))
 
     def attachments_for(self, mids: List[str]) -> Dict[str, List[Dict[str, Any]]]:
         out: Dict[str, List[Dict[str, Any]]] = {}
@@ -684,10 +713,18 @@ class SqliteStore(HistoryStore):
             part = mids[i:i + 500]
             for r in self.execute("SELECT * FROM attachments WHERE message_id IN "
                                   f"({','.join('?' * len(part))}) ORDER BY created_at", part):
-                out.setdefault(r["message_id"], []).append(
-                    {"id": r["id"], "name": r["name"], "mime": r["mime"], "size": r["size"],
-                     "kind": r["kind"]})
+                out.setdefault(r["message_id"], []).append(attachment_public(r))
         return out
+
+    def attachment(self, aid: str) -> Optional[Dict[str, Any]]:
+        return self.one("SELECT * FROM attachments WHERE id=?", (aid,))
+
+    def attachment_ids(self) -> List[str]:
+        return [r["id"] for r in self.execute("SELECT id FROM attachments WHERE stored=1")]
+
+    def conversation_attachment_ids(self, cid: str) -> List[str]:
+        return [r["id"] for r in self.execute(
+            "SELECT id FROM attachments WHERE conversation_id=? AND stored=1", (cid,))]
 
     # ── per-user settings ──────────────────────────────────────────────
     def get_settings(self, owner: str) -> Dict[str, Any]:
@@ -773,6 +810,15 @@ class SqliteStore(HistoryStore):
         return self.changed("DELETE FROM conversations WHERE owner=? AND pinned=0 AND updated_at < ? "
                             "AND NOT EXISTS (SELECT 1 FROM conversation_user_state s WHERE "
                             "s.conversation_id=conversations.id AND s.pinned=1)", (owner, cutoff))
+
+
+def _drop_files(ids: List[str]) -> None:
+    if ids:
+        try:
+            from .. import attachment_files
+            attachment_files.delete(ids)
+        except Exception:  # noqa: BLE001 — the orphan sweep catches what is left
+            pass
 
 
 _STORES: Dict[str, HistoryStore] = {}

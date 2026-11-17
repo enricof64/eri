@@ -36,6 +36,7 @@ from . import approval_policy, approvals, auth_exchange, desktop_login, auth_pro
 from .openai_compat import router as openai_router
 from .channels.routes import router as channels_router
 from .history.routes import router as history_router
+from .history.attachment_routes import router as attachment_router
 from .live_routes import router as live_router
 from .feedback.routes import router as feedback_router
 from .selfreview.routes import router as self_review_router
@@ -238,6 +239,7 @@ async def _lifespan(_app):
 
 feedback_logring.install()            # SPEC §152: the last warnings, for the «Non va» trace
 app = FastAPI(title="brain-assist", version=__version__, lifespan=_lifespan)
+app.include_router(attachment_router)  # open a chat attachment (SPEC attachment viewer)
 app.include_router(app_router)
 app.include_router(app_spaces_router)  # spaces API for the apps, as the person (SPEC §56.4)
 app.include_router(work_hub_router)  # project hub + ticket attachments (SPEC §61)

@@ -779,7 +779,7 @@ def record_interrupted(b: Optional[Binding], sess: Any, user_text: str,
                                 None if b.as_root else (b.parent_id or conv.get("current_leaf_id")),
                                 channel=b.channel, sender=b.sender, meta=umeta)
             if attachments:
-                st.add_attachments(um["id"], conv["id"], attachments)
+                st.add_attachments(um["id"], conv["id"], attachments, trusted=True)
         ameta: Dict[str, Any] = {"interrupted": True, "note": True}
         if error:
             ameta["error"] = error
@@ -859,7 +859,7 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
                 # started on (the pill continues the ERI tab's `app` conversation)
                 st.update_conversation(conv["id"], {"meta": {**(conv.get("meta") or {}), "voice": True}})
             if attachments:
-                st.add_attachments(um["id"], conv["id"], attachments)
+                st.add_attachments(um["id"], conv["id"], attachments, trusted=True)
     meta: Dict[str, Any] = {}
     if names:
         meta["tools"] = names

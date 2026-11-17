@@ -263,6 +263,14 @@ UPDATE conversations
  WHERE id IN (SELECT DISTINCT conversation_id FROM messages
                WHERE json_valid(meta) AND json_extract(meta, '$.input') = 'voice');
 """),
+    (13, "attachment_files", """
+-- Attachment viewer: the bytes are kept now (`attachment_files.py`). Old rows
+-- keep `stored = 0` and are shown without an open action.
+ALTER TABLE attachments ADD COLUMN stored INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE attachments ADD COLUMN width INTEGER;
+ALTER TABLE attachments ADD COLUMN height INTEGER;
+ALTER TABLE attachments ADD COLUMN thumb INTEGER NOT NULL DEFAULT 0;
+"""),
 ]
 
 

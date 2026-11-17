@@ -103,7 +103,9 @@ def test_attachments_metadata_only(client, users):
     res = asyncio.run(orchestrator.start_turn(p, sess, "what is this?", files=[att]))
     msgs = conv(client, res.conversation_id)["messages"]
     assert msgs[0]["attachments"] == [{"id": msgs[0]["attachments"][0]["id"], "name": "notes.txt",
-                                       "mime": "text/plain", "size": 11, "kind": "text"}]
+                                       "mime": "text/plain", "size": 11, "kind": "text",
+                                       "available": True, "thumb": False, "width": None,
+                                       "height": None}]
     raw = json.dumps(svc.store().execute("SELECT * FROM attachments"))
     assert "hello world" not in raw
 

@@ -999,7 +999,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         st = TurnState(messages=messages, tools=tools, model=model, route=r, ctx=ctx, t0=t0,
                        turn_id=turn_id, user_compact=asked, user_image=image,
                        user_index=len(messages) - 1, timings=timings, binding=binding,
-                       attachments_meta=_attachments_meta(files, image), input_kind=input_kind,
+                       attachments_meta=(await asyncio.to_thread(_attachments_meta, files, image)
+                                         if (files or image is not None) else []), input_kind=input_kind,
                        client=client,
                        agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else None,
                        template_kwargs=tkw, steps=step_log, ctx_window=window,
@@ -1227,12 +1228,35 @@ async def _manual_condense(p: Principal, sess: Session, binding: Optional["histo
 
 def _attachments_meta(files: List["attachments.Attachment"],
                       image: Optional["vision.TurnImage"]) -> List[Dict[str, Any]]:
-    """What the history keeps of a turn's files: name, type, size. Never bytes."""
-    out = [{"name": f.name, "mime": f.mime, "size": len(f.data or b""), "kind": f.kind}
-           for f in files]
+    """What the history keeps of a turn's files: name, type, size, and (attachment
+    viewer) a stored copy of the bytes under `att_id` with its sniffed type,
+    kind and image size. The meta itself never carries bytes (it is also
+    serialised by `suspended.py`)."""
+    import base64
+    out = []
+    for f in files:
+        out.append(_stored_meta(f.name, f.data or b"", f.mime))
     if image is not None and not any(f.image is image for f in files):
-        out.append({"name": image.source, "mime": image.mime, "size": image.nbytes, "kind": "image"})
+        try:
+            raw = base64.b64decode(image.b64)
+        except Exception:  # noqa: BLE001
+            raw = b""
+        m = _stored_meta(image.source, raw, image.mime)
+        if not raw:
+            m = {"name": image.source, "mime": image.mime, "size": image.nbytes, "kind": "image"}
+        out.append(m)
     return out
+
+
+def _stored_meta(name: str, raw: bytes, label: str) -> Dict[str, Any]:
+    from . import attachment_files as af
+    mime = af.sniff(raw, name, label) if raw else (label or "application/octet-stream")
+    m: Dict[str, Any] = {"name": name, "mime": mime, "size": len(raw), "kind": af.kind_of_mime(mime)}
+    aid = af.new_id()
+    if raw and af.put(aid, raw):
+        w, h, th = af.dims(raw, mime)
+        m.update(att_id=aid, stored=True, width=w, height=h, thumb=th)
+    return m
 
 
 async def resume_turn(sess: Session, action_id: str, ok: bool, result: Any = None,
