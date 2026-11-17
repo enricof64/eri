@@ -116,7 +116,22 @@ data class ApprovalCard(
     val image: String? = null,
     /** SPEC §157.3: the label of «allow for this session» (a second Approve), while pending. */
     val remember: String? = null,
+    /** SPEC §312.1: the group of a batchable request (all pending cards with the same value form one card). */
+    @SerialName("group_id") val groupId: String? = null,
+    /** SPEC §312.1: the tool's own title, for the summary line of the group. */
+    @SerialName("group_title") val groupTitle: String? = null,
+    /** SPEC §312.1: `normal` | `higher`; a higher-risk item starts unselected and marked. */
+    val risk: String = "normal",
+    /** SPEC §312.1: what the item will do (16 hex), echoed back to approve it; only with `can_approve`. */
+    val fingerprint: String? = null,
+    /** SPEC §312.4: the readable outcome of an executed or failed request (raw, parsed by [ApprovalDisplay]). */
+    val display: JsonObject? = null,
 ) {
+    /** In a group (batchable), and not an ERI Code approval (never grouped here, SPEC §312.3). */
+    val groupKey: String? get() = groupId?.takeIf { GROUP_ID.matches(it) && kind != "code" }
+
+    val higherRisk: Boolean get() = risk == "higher"
+
     /** The picture's request id, when [image] is one of ours (else null: never fetched). */
     val imageId: String? get() = image?.let { IMAGE_PATH.matchEntire(it)?.groupValues?.get(1) }?.takeIf { it == id }
 
@@ -135,9 +150,13 @@ data class ApprovalCard(
             canApprove = newer.canApprove || (canApprove && newer.status == "pending"),
             params = newer.params ?: params, paramsText = newer.paramsText.ifBlank { paramsText },
             title = newer.title.ifBlank { title }, body = newer.body.ifBlank { body },
-            image = newer.image ?: image, remember = if (newer.status == "pending") newer.remember ?: remember else null)
+            image = newer.image ?: image, remember = if (newer.status == "pending") newer.remember ?: remember else null,
+            groupId = newer.groupId ?: groupId, groupTitle = newer.groupTitle ?: groupTitle,
+            fingerprint = if (newer.status == "pending") newer.fingerprint ?: fingerprint else null,
+            display = newer.display ?: display)
 
     private companion object {
+        val GROUP_ID = Regex("^[0-9a-f]{24,32}$")
         val IMAGE_PATH = Regex("^/v1/app/approvals/([0-9a-f]{32})/image$")
     }
 }

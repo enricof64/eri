@@ -2,6 +2,8 @@ package io.github.enricof64.eri.shared.net
 
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.spaces.SpaceRules
+import io.github.enricof64.eri.shared.model.BatchRequest
+import io.github.enricof64.eri.shared.model.BatchResponse
 import io.github.enricof64.eri.shared.model.ApprovalDecision
 import io.github.enricof64.eri.shared.model.ApprovalList
 import io.github.enricof64.eri.shared.model.ApprovalRequest
@@ -440,6 +442,10 @@ class SectionsApi(
     suspend fun decideApproval(id: String, decision: String, nonce: String, remember: Boolean = false): ApprovalRequest =
         send("/v1/app/approvals/${seg(id)}", Verb.POST, ApprovalDecision(decision, nonce, remember),
             ApprovalDecision.serializer(), ApprovalRequest.serializer())
+
+    /** SPEC §312.2: a group decided in ONE call; the answer is always HTTP 200 with a result per item. 422/429 = the whole call refused. */
+    suspend fun decideBatch(request: BatchRequest): BatchResponse =
+        send("/v1/app/approvals/batch", Verb.POST, request, BatchRequest.serializer(), BatchResponse.serializer())
 
     /** SPEC §157.3: the card's picture (JPEG): ERI's browser with the element to click outlined. */
     suspend fun approvalImage(id: String): ByteArray = call {

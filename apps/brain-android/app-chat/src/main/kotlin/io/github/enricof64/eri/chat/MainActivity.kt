@@ -419,6 +419,9 @@ private fun ChatApp(
             approvalImageSource = { id ->
                 (app.sections(null) ?: throw BrainApiException(0, "no_profile", "")).approvalImage(id)
             },
+            decideBatch = { req ->
+                (app.sections(null) ?: throw BrainApiException(0, "no_profile", "")).decideBatch(req)
+            },
         )
     }
 

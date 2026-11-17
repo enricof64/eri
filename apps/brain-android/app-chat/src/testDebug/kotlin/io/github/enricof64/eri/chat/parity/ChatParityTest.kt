@@ -71,6 +71,10 @@ class ChatParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun mailSending() = shoot("mail-sending") { MailFx.card("sending", lang) }
     @Test fun mailSent() = shoot("mail-sent") { MailFx.card("sent", lang) }
 
+    // SPEC §312: the grouped approval card (five invented requests, one of higher risk), closed and open
+    @Test fun approvalGroup() = shoot("approval-group") { ApprovalFx.group(lang, open = false) }
+    @Test fun approvalGroupOpen() = shoot("approval-group-open") { ApprovalFx.group(lang, open = true) }
+
     @Test fun list() = shoot("list") {
         ConversationPane(Fx.model(), Fx.actions(), Modifier)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))

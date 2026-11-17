@@ -86,4 +86,6 @@ data class ChatPrefs(
     @SerialName("default_model") val defaultModel: String? = null,
     /** «Modalità Lavoro» for a device that has no choice of its own yet (SPEC §131, set on the web); null = older server / unchanged. */
     @SerialName("work_mode") val workMode: Boolean? = null,
+    /** SPEC §312.5b: `playful` (default) | `calm` | `off`; null = older server / unchanged. In a PUT, "" clears it. */
+    val animations: String? = null,
 )

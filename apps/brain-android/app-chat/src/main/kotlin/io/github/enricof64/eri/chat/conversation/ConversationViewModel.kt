@@ -116,6 +116,8 @@ class ConversationViewModel(
     private val decideApproval: (suspend (id: String, decision: String, nonce: String, remember: Boolean) -> ApprovalRequest)? = null,
     /** SPEC §157.3: the picture of an approval card (ERI's browser page). */
     private val approvalImageSource: (suspend (id: String) -> ByteArray)? = null,
+    /** SPEC §312.2: a group decided in ONE call (`POST /v1/app/approvals/batch`); null = groups are not offered. */
+    private val decideBatch: (suspend (io.github.enricof64.eri.shared.model.BatchRequest) -> io.github.enricof64.eri.shared.model.BatchResponse)? = null,
     /**
      * The phone's Clock timer (SPEC §33): declared in hello as the device tool
      * `set_timer`, so an in-chat timer also rings in the Clock app (one alarm
@@ -1622,6 +1624,31 @@ class ConversationViewModel(
             } catch (_: Exception) {
                 _approvals.update { InlineApprovalsUi.failed(it, id, ApprovalLogic.errorLabel(0, null)) }
             }
+        }
+    }
+
+    private val batchRunner by lazy {
+        decideBatch?.let { call ->
+            io.github.enricof64.eri.chatui.approval.ApprovalBatchRunner(
+                get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = call)
+        }
+    }
+
+    /** SPEC §312: tick or untick one member of a group card. */
+    fun toggleGroupItem(groupId: String, id: String) = _approvals.update { InlineApprovalsUi.toggle(it, groupId, id) }
+
+    fun selectAllGroup(groupId: String, all: Boolean) = _approvals.update { InlineApprovalsUi.selectAll(it, groupId, all) }
+
+    fun dismissGroup(groupId: String) = _approvals.update { InlineApprovalsUi.dismissGroup(it, groupId) }
+
+    /**
+     * SPEC §312.2: «Approve selected (N)» (after the confirmation and ONE unlock, done by the screen), «Deny all» or the
+     * «Deny» of one row ([only]); `batch_id` is kept across retries by the runner.
+     */
+    fun decideGroup(group: io.github.enricof64.eri.shared.model.ApprovalGroup, approve: Boolean, only: String? = null, ids: Set<String>? = null) {
+        val runner = batchRunner ?: return
+        viewModelScope.launch {
+            runner.decide(group, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, only, ids)
         }
     }
 

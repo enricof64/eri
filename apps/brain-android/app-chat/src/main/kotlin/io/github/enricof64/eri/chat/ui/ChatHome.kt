@@ -772,6 +772,13 @@ fun ChatHome(
                 } },
                 onDecideApproval = { id, approve, remember -> conversation.decideApproval(id, approve, remember) },
                 loadApprovalImage = { id -> conversation.approvalImage(id) },
+                groupApprovals = GroupApprovalActions(
+                    onToggle = conversation::toggleGroupItem, onSelectAll = conversation::selectAllGroup,
+                    onApprove = { g, ids -> conversation.decideGroup(g, approve = true, ids = ids) },
+                    onDenyAll = { g -> conversation.decideGroup(g, approve = false) },
+                    onDenyItem = { g, id -> conversation.decideGroup(g, approve = false, only = id) },
+                    onDismiss = conversation::dismissGroup,
+                ),
                 voice = VoiceChatActions(
                     onStart = { voiceChat.start(scope) { e -> toast(voiceFailed.format(e)) } },
                     onExpand = { voiceExpanded = true },

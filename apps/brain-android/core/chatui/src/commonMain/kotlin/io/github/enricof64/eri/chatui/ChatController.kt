@@ -27,6 +27,9 @@ import kotlin.uuid.Uuid
 
 private const val SEARCH_DEBOUNCE_MS = 300L
 
+/** Why the unlock in front of an approve did not go through. */
+enum class ApprovalNotice { NO_LOCK, UNLOCK_FAILED }
+
 /** The chat list: loading, loaded, or why not (and whether the server was simply unreachable). */
 data class ChatListState(
     val items: List<HistoryConversation> = emptyList(),
@@ -82,6 +85,8 @@ class ChatController(
     composerPrefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs? = null,
     /** The platform's microphone (and later pickers) for the composer; null = no dictation. */
     val tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
+    /** The unlock in front of an «Approve» in the chat (once per call, never for «Deny»); null = this host cannot approve here. */
+    private val approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
     @OptIn(ExperimentalUuidApi::class)
     private val newTurnId: () -> String = { Uuid.random().toString() },
 ) {
@@ -93,6 +98,16 @@ class ChatController(
 
     private val _state = MutableStateFlow(ChatScreenState())
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
+
+    // ── approvals asked from this conversation (SPEC §26.3, §312) ──
+    private val _approvals = MutableStateFlow(io.github.enricof64.eri.chat.conversation.InlineApprovalsUi())
+    /** The approval cards of the open conversation; always empty on a backend without approvals. */
+    val approvals: StateFlow<io.github.enricof64.eri.chat.conversation.InlineApprovalsUi> = _approvals.asStateFlow()
+    private val _approvalNotice = MutableStateFlow<ApprovalNotice?>(null)
+    /** What the last unlock said when it did not go through (no lock on the device, refused). */
+    val approvalNotice: StateFlow<ApprovalNotice?> = _approvalNotice.asStateFlow()
+    private val batchRunner = io.github.enricof64.eri.chatui.approval.ApprovalBatchRunner(
+        get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = { backend.decideBatch(it) })
 
     // ── attachments (photos, files, camera) ──
     private val _attachments = MutableStateFlow<List<io.github.enricof64.eri.chat.data.PendingAttachment>>(emptyList())
@@ -297,12 +312,14 @@ class ChatController(
     fun newChat(projectId: String?, agentId: String?, label: String?) {
         openJob?.cancel()
         pendingCreate = if (projectId == null && agentId == null) null else ConversationCreate(projectId = projectId, agentId = agentId)
+        _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(), handBack = null, newIn = label) }
         composer?.enter(null)
     }
 
     fun open(id: String) {
         openJob?.cancel()
+        _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         _newChatFolders.value = emptyList()
         pendingCreate = null
         _state.update { it.copy(open = true, openOffline = false, handBack = null, newIn = null, conversation = ConversationState(loading = true)) }
@@ -322,6 +339,7 @@ class ChatController(
         try {
             val page = backend.page(id)
             _state.update { it.copy(conversation = ConversationReducer.loaded(ConversationState(), page)) }
+            refreshApprovals(id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -329,11 +347,18 @@ class ChatController(
         }
     }
 
+    private suspend fun refreshApprovals(id: String) {
+        if (!backend.supportsApprovals) return
+        val cards = try { backend.pendingApprovals(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { return }
+        for (c in cards) _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.received(it, c, c.conversationId ?: id, id) }
+    }
+
     /** Back to the list; a turn in flight goes on on the server and is attached again when the chat is reopened. */
     fun back() {
         openJob?.cancel()
         reattach?.cancel()
         pendingCreate = null
+        _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         _state.update { it.copy(open = false, handBack = null, newIn = null) }
         refreshList()
     }
@@ -524,6 +549,11 @@ class ChatController(
     }
 
     internal suspend fun onServer(m: ServerMessage) {
+        if (backend.supportsApprovals) when (m) {
+            is ServerMessage.ApprovalRequested -> _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.received(it, m.approval, m.conversationId, _state.value.conversation.conversation?.id) }
+            is ServerMessage.ApprovalUpdated -> _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.received(it, m.approval, m.conversationId, _state.value.conversation.conversation?.id) }
+            else -> Unit
+        }
         if (m is ServerMessage.TurnState) {
             onTurnState(m)
             return
@@ -584,6 +614,59 @@ class ChatController(
                     s.copy(conversation = ConversationReducer.connectionLost(s.conversation, reconnectFailed))
                 else s
             }
+        }
+    }
+
+    // ── deciding (SPEC §26.3, §312) ──
+
+    /** The UI language (`it` / `en`…) the approval cards speak. */
+    val language: String get() = hello().lang
+
+    /** This host can approve from here (it has a lock to ask). «Deny» is always available. */
+    val canApprove: Boolean get() = approvalGate != null
+
+    fun dismissApprovalNotice() { _approvalNotice.value = null }
+
+    /** The unlock before an approve: true = go on. ONE unlock per call, whatever the number of items. */
+    private suspend fun unlocked(title: String): Boolean {
+        val g = approvalGate ?: return false
+        return when (g.unlock(title)) {
+            true -> true
+            null -> { _approvalNotice.value = ApprovalNotice.NO_LOCK; false }
+            false -> { _approvalNotice.value = ApprovalNotice.UNLOCK_FAILED; false }
+        }
+    }
+
+    /** One card: «Approve» (after the unlock) or «Deny» (never gated). */
+    fun decideApproval(card: io.github.enricof64.eri.shared.model.ApprovalCard, approve: Boolean, unlockTitle: String) {
+        val nonce = card.nonce ?: return
+        val id = card.id
+        if (id in _approvals.value.sending) return
+        scope.launch {
+            if (approve && !unlocked(unlockTitle)) return@launch
+            _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.sending(it, id) }
+            try {
+                val r = backend.decideApproval(id, if (approve) io.github.enricof64.eri.shared.model.ApprovalDecision.APPROVE else io.github.enricof64.eri.shared.model.ApprovalDecision.DENY, nonce)
+                _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.confirmed(io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.decided(it, id, approve), id, r.status) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BrainApiException) {
+                _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.failed(it, id, io.github.enricof64.eri.shared.model.ApprovalLogic.errorLabel(e.status, e.code)) }
+            } catch (_: Exception) {
+                _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.failed(it, id, io.github.enricof64.eri.shared.model.ApprovalLogic.errorLabel(0, null)) }
+            }
+        }
+    }
+
+    fun toggleGroupItem(groupId: String, id: String) = _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.toggle(it, groupId, id) }
+    fun selectAllGroup(groupId: String, all: Boolean) = _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.selectAll(it, groupId, all) }
+    fun dismissGroup(groupId: String) = _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.dismissGroup(it, groupId) }
+
+    /** A group: «Approve selected» (confirmation done by the card; ONE unlock here), «Deny all» or the «Deny» of one row ([only]). */
+    fun decideGroup(group: io.github.enricof64.eri.shared.model.ApprovalGroup, approve: Boolean, unlockTitle: String, only: String? = null, ids: Set<String>? = null) {
+        scope.launch {
+            if (approve && !unlocked(unlockTitle)) return@launch
+            batchRunner.decide(group, if (approve) io.github.enricof64.eri.shared.model.ApprovalDecision.APPROVE else io.github.enricof64.eri.shared.model.ApprovalDecision.DENY, only, ids)
         }
     }
 

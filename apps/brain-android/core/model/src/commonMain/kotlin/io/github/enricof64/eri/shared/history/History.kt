@@ -508,6 +508,12 @@ data class ChatStep(
     @SerialName("task_id") val taskId: String? = null,
     /** `code_task` (SPEC §144): the space of the project (`ws_…`); empty = personal. */
     val space: String? = null,
+    /** `text` (SPEC §312.5): `interim` = written before a tool call, shown inline as text; absent = unknown. */
+    val phase: String? = null,
+    /** `text` (SPEC §312.5): the index among the turn's interim texts. */
+    val seg: Int? = null,
+    /** `tool` (SPEC §312.5b): a declared `progress_list` the tool streams, raw (parsed by `ProgressList`). */
+    val display: JsonObject? = null,
 ) {
     companion object {
         const val REASONING = "reasoning"

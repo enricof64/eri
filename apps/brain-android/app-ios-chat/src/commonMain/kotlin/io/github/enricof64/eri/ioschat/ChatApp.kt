@@ -117,7 +117,7 @@ fun ChatApp(env: ChatAppEnv) {
             return@BrainTheme
         }
         val controller = rememberChatController(
-            backend, env.hello, env.voice, tools = env.tools,
+            backend, env.hello, env.voice, tools = env.tools, approvalGate = env.approvalGate,
             composerPrefs = if (env.devFixture) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs()
                 else env.composerPrefs ?: io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs(),
         )

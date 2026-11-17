@@ -229,6 +229,8 @@ class ConversationPaneActions(
     val onDecideApproval: ((id: String, approve: Boolean, remember: Boolean) -> Unit)? = null,
     /** SPEC §157.3: the picture of an approval card (ERI's browser page); null = none shown. */
     val loadApprovalImage: (suspend (id: String) -> ByteArray?)? = null,
+    /** SPEC §312: the grouped approval card's actions (tick, approve selected after the unlock, deny); null = groups read-only. */
+    val groupApprovals: GroupApprovalActions? = null,
     /** The in-chat voice mode: start, and the bar's buttons. */
     val voice: VoiceChatActions = VoiceChatActions(),
     /** «Condensa ora» in the context ring's popover (SPEC §34.2); null = not offered. */
@@ -331,6 +333,8 @@ fun ConversationPane(
         code = stringResource(R.string.code),
     )
     val c = BrainTheme.colors
+    val approvalNow by rememberApprovalClock(model.approvals.cards.isNotEmpty())
+    val approvalRows = remember(model.approvals, approvalNow) { model.approvals.rows(approvalNow) }
     var popup by remember { mutableStateOf(popupOpen) }
     var composerHeight by remember { mutableIntStateOf(0) }
 
@@ -459,14 +463,23 @@ fun ConversationPane(
                         if (m.id == s.condensedAfterId) CondensedDivider()
                     }
                 }
-                model.approvals.cards.forEach { card ->
-                    item(key = "approval-${card.id}") {
+                approvalRows.forEach { row ->
+                    item(key = row.key) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                             Box(Modifier.widthIn(max = 820.dp)) {
-                                InlineApprovalCard(card, sending = card.id in model.approvals.sending,
-                                    error = model.approvals.errors[card.id],
-                                    onDecide = actions.onDecideApproval?.let { d -> { approve: Boolean, remember: Boolean -> d(card.id, approve, remember) } },
-                                    loadImage = actions.loadApprovalImage)
+                                when (row) {
+                                    is io.github.enricof64.eri.chat.conversation.ApprovalRow.Single -> {
+                                        val card = row.card
+                                        InlineApprovalCard(card, sending = card.id in model.approvals.sending,
+                                            error = model.approvals.errors[card.id],
+                                            onDecide = actions.onDecideApproval?.let { d -> { approve: Boolean, remember: Boolean -> d(card.id, approve, remember) } },
+                                            loadImage = actions.loadApprovalImage)
+                                    }
+                                    is io.github.enricof64.eri.chat.conversation.ApprovalRow.Group ->
+                                        GroupedApproval(row.group, row.ui, actions.groupApprovals)
+                                    is io.github.enricof64.eri.chat.conversation.ApprovalRow.Result ->
+                                        GroupedApprovalResult(row.id, row.ui, actions.groupApprovals)
+                                }
                             }
                         }
                     }

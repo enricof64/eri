@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import io.github.enricof64.eri.chatui.approval.approvalItems
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,6 +110,8 @@ fun rememberChatController(
     mailLang: String = hello().lang,
     /** The platform's microphone (and pickers) for the composer; null = none. */
     tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
+    /** The unlock in front of an approve in the chat (Face ID / passcode on iOS); null = «Deny» only. */
+    approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
 ): ChatController {
     val scope = rememberCoroutineScope()
     val auth = stringResource(Res.string.chat_error_auth)
@@ -129,6 +132,7 @@ fun rememberChatController(
             voice = voice,
             composerPrefs = composerPrefs,
             tools = tools,
+            approvalGate = approvalGate,
             mailCards = io.github.enricof64.eri.chatui.mailcard.MailCardRegistry(
                 api = { backend.mailCards() },
                 now = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
@@ -345,6 +349,7 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
                 else -> MessageList(controller, s)
             }
         }
+        io.github.enricof64.eri.chatui.approval.ApprovalNoticeLine(controller, remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(controller.language) })
         io.github.enricof64.eri.chatui.composer.ComposerControls(controller, s)
         Composer(controller, s, screen.handBack)
     }
@@ -374,7 +379,13 @@ private fun MessageList(controller: ChatController, s: ConversationState) {
     )
     // newest at the bottom: a reversed list stays anchored there while the last answer grows
     val rows = remember(s.messages) { s.messages.asReversed() }
+    // SPEC §312: the approval cards sit under the newest message (first in a reversed list); none on a backend without them
+    val approvals by controller.approvals.collectAsState()
+    val approvalNow by io.github.enricof64.eri.chatui.approval.rememberApprovalNow(approvals.cards.isNotEmpty())
+    val approvalRows = remember(approvals, approvalNow) { approvals.rows(approvalNow).asReversed() }
+    val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(controller.language) }
     LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Space.md)) {
+        approvalItems(approvals, approvalRows, controller, approvalStrings, approvalNow)
         items(rows, key = { it.listKey }) { m ->
             when (m.role) {
                 Role.USER -> UserBubble(m)

@@ -77,6 +77,20 @@ interface ChatBackend {
     /** The server calls of the side panel's pages (projects, agents, scheduled, Studio); null = this backend has no panel. */
     val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? get() = null
 
+    /** In-chat approval cards (SPEC §26.3, §312): shown only when true (ERI Chat on iOS); ERI Brain's chat tab has its own approvals flow. */
+    val supportsApprovals: Boolean get() = false
+
+    /** The pending approval cards of a conversation (`GET /v1/history/conversations/{id}/approvals`), for a chat opened without events. */
+    suspend fun pendingApprovals(conversationId: String): List<io.github.enricof64.eri.shared.model.ApprovalCard> = emptyList()
+
+    /** «Approve» / «Deny» on one card (`POST /v1/app/approvals/{id}`). */
+    suspend fun decideApproval(id: String, decision: String, nonce: String): io.github.enricof64.eri.shared.model.ApprovalRequest =
+        throw IllegalStateException("this backend cannot decide approvals")
+
+    /** A group decided in one call (`POST /v1/app/approvals/batch`, SPEC §312.2). */
+    suspend fun decideBatch(request: io.github.enricof64.eri.shared.model.BatchRequest): io.github.enricof64.eri.shared.model.BatchResponse =
+        throw IllegalStateException("this backend cannot decide approvals")
+
     /** A new conversation with a project and/or a custom agent (the first message of a project chat); defaults to a plain [create]. */
     suspend fun create(body: ConversationCreate): HistoryConversation = create()
 }
@@ -99,6 +113,14 @@ class RepositoryChatBackend(
         if (!filters) search(query) else repository.history().conversations(filter.query(query)).results
 
     override suspend fun create(body: ConversationCreate): HistoryConversation = repository.history().createConversation(body)
+
+    override val supportsApprovals: Boolean get() = filters
+
+    override suspend fun pendingApprovals(conversationId: String) = repository.history().pendingApprovals(conversationId)
+
+    override suspend fun decideApproval(id: String, decision: String, nonce: String) = repository.sections().decideApproval(id, decision, nonce)
+
+    override suspend fun decideBatch(request: io.github.enricof64.eri.shared.model.BatchRequest) = repository.sections().decideBatch(request)
 
     override suspend fun conversations(): List<HistoryConversation> =
         repository.history().conversations(ConversationQuery(categories = setOf(ChatCategory.CHAT), limit = 50)).results

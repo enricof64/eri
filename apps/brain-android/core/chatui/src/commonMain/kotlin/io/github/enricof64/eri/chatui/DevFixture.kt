@@ -95,6 +95,15 @@ class FixtureChatBackend(
 
     override suspend fun chatModels() = FIXTURE_MODELS
 
+    // SPEC §312: a screenshot run can open FIXTURE_APPROVAL_CHAT to see the grouped approval card (five requests, one higher risk)
+    override val supportsApprovals: Boolean get() = true
+
+    override suspend fun pendingApprovals(conversationId: String) = if (conversationId == FIXTURE_APPROVAL_CHAT) FIXTURE_APPROVAL_CARDS else emptyList()
+
+    override suspend fun decideBatch(request: io.github.enricof64.eri.shared.model.BatchRequest) =
+        io.github.enricof64.eri.shared.model.BatchResponse(request.batchId, request.groupId,
+            results = request.items.map { io.github.enricof64.eri.shared.model.BatchItemResult(it.id, if (it.decision == "approve") "approved" else "denied", if (it.decision == "approve") "approved" else "denied") })
+
     override suspend fun chatPrefs() = io.github.enricof64.eri.shared.history.ChatPrefs()
 
     override suspend fun paidUsage(conversationId: String) = io.github.enricof64.eri.shared.history.PaidUsage(
@@ -172,6 +181,19 @@ class FixtureChatBackend(
     companion object {
         const val FIXTURE_LONG_CHAT = "fx-long"
         const val FIXTURE_MAIL_CHAT = "fx-mail"
+        /** Not in the list: opened by id in a screenshot run (SPEC §312 grouped approval card). */
+        const val FIXTURE_APPROVAL_CHAT = "fx-approvals"
+    /** Five invented book requests of one group, the fourth with a price (higher risk). */
+    val FIXTURE_APPROVAL_CARDS = (1..5).map { n ->
+        io.github.enricof64.eri.shared.model.ApprovalCard(
+            id = n.toString(16).padStart(32, '0'), kind = "mcp", title = listOf("Harbor Lights", "The Quiet Orchard", "Salt and Iron", "Paper Moons", "Night Ferry")[n - 1],
+            agent = "ERI media", paramsText = "author: Example Author $n\nyear: ${2010 + n}" + if (n == 4) "\nprice: 12.50" else "",
+            status = "pending", expires = 4_000_000_000.0, canApprove = true, nonce = (n + 1000).toString(16).padStart(32, '0'),
+            groupId = "9".repeat(24), groupTitle = "Request book", risk = if (n == 4) "higher" else "normal", fingerprint = "f".repeat(16),
+            conversationId = FIXTURE_APPROVAL_CHAT,
+        )
+    }
+
         /** Invented registry: two models of the person's own server, an API model of a shared key, one unavailable. */
         private val OPTIONS = listOf("off", "low", "medium", "high")
         val FIXTURE_MODELS = io.github.enricof64.eri.shared.history.CodeModelList(
