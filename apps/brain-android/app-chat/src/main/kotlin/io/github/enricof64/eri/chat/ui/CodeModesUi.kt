@@ -372,7 +372,7 @@ private fun PlanTaskRow(t: CodePlanTask, current: Boolean, o: OpenSession) {
                 color = if (t.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 fontWeight = if (current) FontWeight.SemiBold else null)
             cp?.let { c ->
-                Text(if (c.commit != null) stringResource(R.string.code_plan_checkpoint, t.id, c.commit.take(7))
+                Text(if (c.commit != null) stringResource(R.string.code_plan_checkpoint, t.id, c.commit!!.take(7))
                     else stringResource(R.string.code_plan_checkpoint_failed, t.id),
                     style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace,
                     color = if (c.commit != null) BrainColors.Lilac else BrainColors.Rose)

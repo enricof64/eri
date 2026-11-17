@@ -97,7 +97,7 @@ class CodeArea(val controller: CodeController) : PanelArea {
         val open by controller.open.collectAsState()
         LaunchedEffect(Unit) { controller.ensureLoaded() }
         val id = open
-        if (id == null) CodeList(controller, ctx.close) else CodeSessionSummary(controller, id)
+        if (id == null) CodeList(controller, ctx.close) else CodeSessionPage(controller, foreground = rememberAppInFront())
     }
 }
 
@@ -190,42 +190,4 @@ internal fun StatusChip(status: String) {
         label, style = BrainType.mono.copy(fontSize = 10.5.sp, lineHeight = 18.sp), color = fg, maxLines = 1,
         modifier = Modifier.height(18.dp).clip(RoundedCornerShape(5.dp)).background(c.s2).padding(horizontal = 6.dp),
     )
-}
-
-/** A read-only summary of one session; the live view (stream, steps, approvals) comes next. */
-@Composable
-private fun CodeSessionSummary(controller: CodeController, id: String) {
-    val c = BrainTheme.colors
-    val load = rememberPanelLoad(id) { controller.session(id) }
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        PanelPageHeader(CodeRulesTitle(load), controller::closeSession)
-        load.Body { s ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusChip(s.status)
-                    if (CodeRules.isWork(s)) PanelMarker(stringResource(Res.string.codeui_work))
-                }
-                Field(stringResource(Res.string.codeui_field_project), s.path)
-                Field(stringResource(Res.string.codeui_field_branch), s.branch)
-                Field(stringResource(Res.string.codeui_field_model), s.modelInfo?.label?.ifBlank { null } ?: s.model)
-                Field(stringResource(Res.string.codeui_field_pr), s.prUrl)
-                s.lastError?.let { Field(stringResource(Res.string.codeui_session_error), it.message.ifBlank { it.code }) }
-                Field(stringResource(Res.string.codeui_last_message), s.lastText)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CodeRulesTitle(load: io.github.enricof64.eri.chatui.panel.PanelLoader<CodeSession>): String =
-    (load.state as? io.github.enricof64.eri.chatui.panel.PanelLoad.Ok)?.value?.let(CodeRules::title) ?: stringResource(Res.string.panel_nav_code)
-
-@Composable
-private fun Field(label: String, value: String?) {
-    if (value.isNullOrBlank()) return
-    val c = BrainTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Overline(label)
-        Text(value, style = BrainType.body, color = c.t1)
-    }
 }

@@ -149,8 +149,8 @@ object ActivityFmt {
         return when {
             ms < 10_000 -> trim1(ms / 1000.0) + " s"
             s < 60 -> "$s s"
-            s < 3600 -> String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60)
-            else -> String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
+            s < 3600 -> "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+            else -> "${s / 3600}:${((s / 60) % 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}"
         }
     }
 
@@ -158,8 +158,8 @@ object ActivityFmt {
     fun rate(tps: Double): String = (if (tps < 10) trim1(tps) else tps.toLong().toString()) + " tok/s"
 
     private fun trim1(v: Double): String {
-        val r = Math.round(v * 10) / 10.0
-        return if (r == Math.floor(r)) r.toLong().toString() else r.toString()
+        val r = kotlin.math.floor(v * 10 + 0.5) / 10.0
+        return if (r == kotlin.math.floor(r)) r.toLong().toString() else r.toString()
     }
 }
 

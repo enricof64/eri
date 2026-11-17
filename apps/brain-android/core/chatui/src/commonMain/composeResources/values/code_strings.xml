@@ -25,4 +25,27 @@
     <string name="codeui_field_pr">Pull request</string>
     <string name="codeui_last_message">Last message</string>
     <string name="codeui_session_error">The last run failed.</string>
+    <string name="codeui_session_empty">No messages in this session yet.</string>
+    <string name="codeui_reconnecting">Reconnecting…</string>
+    <string name="codeui_load_failed">I could not load this session.</string>
+    <string name="codeui_not_found">That session no longer exists.</string>
+    <string name="codeui_thinking">Thinking</string>
+    <string name="codeui_working">Working…</string>
+    <string name="codeui_step_auto">Approved automatically</string>
+    <string name="codeui_step_compaction">Context compacted</string>
+    <string name="codeui_step_loop">Repeated %1$s × %2$d</string>
+    <string name="codeui_step_file">File shared: %1$s</string>
+    <string name="codeui_approval_phone">Waiting for your approval: %1$s. Approve it from the approver phone or ERI Brain.</string>
+    <string name="codeui_approval_generic">an action</string>
+    <string name="codeui_files_summary">%1$d files · +%2$d −%3$d</string>
+    <string name="codeui_finished_branch">Finished on branch %1$s</string>
+    <string name="codeui_finished">Finished</string>
+    <string name="codeui_outcome_aborted">Stopped.</string>
+    <string name="codeui_outcome_timeout">It ran out of time.</string>
+    <string name="codeui_outcome_stall">It stalled and was stopped.</string>
+    <string name="codeui_outcome_loop">It was going in circles and was stopped.</string>
+    <string name="codeui_outcome_budget">It reached its limit.</string>
+    <string name="codeui_outcome_error">It failed.</string>
+    <string name="codeui_outcome_interrupted">It was interrupted.</string>
+    <string name="codeui_queue_pos">Queued: %1$d of %2$d</string>
 </resources>

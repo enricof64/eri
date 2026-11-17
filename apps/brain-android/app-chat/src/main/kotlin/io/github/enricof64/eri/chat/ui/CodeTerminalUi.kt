@@ -290,9 +290,9 @@ private fun lastCall(l: CodeLlmCall): String = buildList {
 fun phaseTitle(a: CodeActivity): String {
     val l = a.llm
     return when (a.phase) {
-        CodeActivity.QUEUED -> if (a.position != null && a.position > 0)
-            stringResource(R.string.code_activity_queued_pos, a.position, maxOf(a.length ?: a.position, a.position))
-            else stringResource(R.string.code_activity_queued)
+        CodeActivity.QUEUED -> a.position.takeIf { it != null && it > 0 }?.let { pos ->
+            stringResource(R.string.code_activity_queued_pos, pos, maxOf(a.length ?: pos, pos))
+        } ?: stringResource(R.string.code_activity_queued)
         CodeActivity.STARTING -> stringResource(R.string.code_activity_starting)
         CodeActivity.WAITING_TURN -> stringResource(R.string.code_activity_waiting_turn)
         CodeActivity.LOADING_MODEL -> stringResource(R.string.code_activity_loading, l?.loading ?: l?.upstream ?: l?.model ?: "")
@@ -317,8 +317,11 @@ fun phaseNumbers(a: CodeActivity, now: Long): String {
     return when (a.phase) {
         CodeActivity.QUEUED -> a.ahead.firstOrNull()?.let { stringResource(R.string.code_activity_ahead_first, aheadText(it).removePrefix("• ")) } ?: ""
         CodeActivity.WAITING_TURN -> l?.interactive?.let { pluralStringResource(R.plurals.code_activity_turns, it, it) } ?: ""
-        CodeActivity.MODEL_BUSY -> if (l?.slotsBusy != null && l.slotsTotal != null)
-            stringResource(R.string.code_activity_slots, l.slotsBusy, l.slotsTotal) else ""
+        CodeActivity.MODEL_BUSY -> run {
+            val busy = l?.slotsBusy
+            val total = l?.slotsTotal
+            if (busy != null && total != null) stringResource(R.string.code_activity_slots, busy, total) else ""
+        }
         CodeActivity.PREFILL -> listOfNotNull(
             l?.prefillDone?.let { d -> ActivityFmt.tokens(d) + (l.prefillTotal?.let { t -> "/" + (if (l.prefillEstimated) "~" else "") + ActivityFmt.tokens(t) } ?: "") + " tok" },
             l?.prefillRate?.takeIf { it > 0 }?.let { ActivityFmt.rate(it.toDouble()) },

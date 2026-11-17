@@ -1,7 +1,14 @@
 package io.github.enricof64.eri.chatui.code
 
+import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /** Invented sessions for the iOS app's `-eriDevFixture` run and for tests: no real project, branch or person. */
 class FixtureCodeBackend : CodeBackend {
@@ -20,4 +27,50 @@ class FixtureCodeBackend : CodeBackend {
 
     override suspend fun sessions(): List<CodeSession> = all
     override suspend fun session(id: String): CodeSession = all.first { it.id == id }
+
+    override suspend fun snapshot(id: String, after: Int): CodeEventsSnapshot =
+        CodeEventsSnapshot(seq = history(id).size, events = history(id).filter { (it["seq"].toString().toIntOrNull() ?: 0) > after })
+
+    /** Nothing new ever arrives: the fixture's sessions are frozen at the moment of the screenshot. */
+    override fun events(id: String, after: Int): Flow<JsonObject?> = flow { awaitCancellation() }
+
+    private fun history(id: String): List<JsonObject> = when (id) {
+        "fx-code-1" -> running()
+        "fx-code-2" -> waiting()
+        "fx-code-3" -> finished()
+        else -> emptyList()
+    }
+
+    private fun ev(seq: Int, type: String, f: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}) =
+        buildJsonObject { put("seq", seq); put("type", type); f() }
+
+    private fun tool(seq: Int, id: String, name: String, args: String, status: String) = ev(seq, "step") {
+        put("step", buildJsonObject { put("id", id); put("kind", "tool"); put("name", name); put("args", args); put("status", status) })
+    }
+
+    private fun running() = listOf(
+        ev(1, "status") { put("status", "running") },
+        ev(2, "user_message") { put("text", "Add a retry with backoff to the sync client and a test for it.") },
+        tool(3, "t1", "read", "src/sync/client.kt", "ok"),
+        tool(4, "t2", "grep", "RetryPolicy", "ok"),
+        tool(5, "t3", "edit", "src/sync/client.kt", "running"),
+        ev(6, "text_delta") { put("delta", "I found the client and will wrap the request in a retry with **exponential backoff**:\n\n```kotlin\nrepeat(3) { attempt ->\n    runCatching { send() }.onSuccess { return it }\n    delay(100L shl attempt)\n}\n```") },
+    )
+
+    private fun waiting() = listOf(
+        ev(1, "status") { put("status", "waiting_approval") },
+        ev(2, "user_message") { put("text", "Fix the date picker on small screens.") },
+        tool(3, "t1", "read", "ui/DatePicker.kt", "ok"),
+        tool(4, "t2", "edit", "ui/DatePicker.kt", "ok"),
+        ev(5, "approval_pending") { put("request_id", "r1"); put("reason", "run the test suite"); put("tool", "bash"); put("args", "./gradlew test") },
+    )
+
+    private fun finished() = listOf(
+        ev(1, "user_message") { put("text", "Document the export format.") },
+        tool(2, "t1", "read", "docs/export.md", "ok"),
+        tool(3, "t2", "write", "docs/export.md", "ok"),
+        ev(4, "file_changed") { put("path", "docs/export.md"); put("added", 42); put("removed", 3) },
+        ev(5, "done") { put("status", "ok"); put("text", "Done: the export format is documented, with an example for each field.") },
+        ev(6, "finished") { put("action", "pr"); put("branch", "eri/export-docs"); put("pr_url", "https://example.invalid/pr/12") },
+    )
 }

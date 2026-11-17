@@ -25,6 +25,9 @@ object CodeRules {
     /** The row's title: the title, else the folder, else the first characters of the id. */
     fun title(s: CodeSession): String = s.title?.takeIf { it.isNotBlank() } ?: s.path?.takeIf { it.isNotBlank() } ?: s.id.take(8)
 
+    /** The agent is working or waiting: the stream is expected to be connected. */
+    fun isLive(status: String): Boolean = CodeStatus.isActive(status) || status == CodeStatus.IDLE
+
     /** The status tones of the chip. */
     enum class Tone { ACTIVE, WAITING, IDLE, DONE, BAD }
 

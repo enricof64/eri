@@ -114,7 +114,7 @@ object CodeReducer {
     /** Outcome of a turn that went on in the next one (steer, follow-up). */
     const val CONTINUED = "continued"
     /** The phone's clock for [CodeActivity.receivedAt] (tests pin it). */
-    var clock: () -> Long = { System.currentTimeMillis() }
+    var clock: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
 
     fun applyAll(s: CodeLive, events: List<JsonObject>): CodeLive = events.fold(s, ::apply)
 

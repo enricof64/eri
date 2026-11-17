@@ -25,4 +25,27 @@
     <string name="codeui_field_pr">Pull request</string>
     <string name="codeui_last_message">Ultimo messaggio</string>
     <string name="codeui_session_error">L'ultima esecuzione è fallita.</string>
+    <string name="codeui_session_empty">Ancora nessun messaggio in questa sessione.</string>
+    <string name="codeui_reconnecting">Riconnessione…</string>
+    <string name="codeui_load_failed">Non sono riuscito a caricare questa sessione.</string>
+    <string name="codeui_not_found">Quella sessione non esiste più.</string>
+    <string name="codeui_thinking">Ragiona</string>
+    <string name="codeui_working">Lavora…</string>
+    <string name="codeui_step_auto">Approvato in automatico</string>
+    <string name="codeui_step_compaction">Contesto compattato</string>
+    <string name="codeui_step_loop">Ripetuto %1$s × %2$d</string>
+    <string name="codeui_step_file">File condiviso: %1$s</string>
+    <string name="codeui_approval_phone">In attesa della tua approvazione: %1$s. Approvala dal telefono approvatore o da ERI Brain.</string>
+    <string name="codeui_approval_generic">un'azione</string>
+    <string name="codeui_files_summary">%1$d file · +%2$d −%3$d</string>
+    <string name="codeui_finished_branch">Conclusa sul ramo %1$s</string>
+    <string name="codeui_finished">Conclusa</string>
+    <string name="codeui_outcome_aborted">Fermata.</string>
+    <string name="codeui_outcome_timeout">Ha esaurito il tempo.</string>
+    <string name="codeui_outcome_stall">Si è bloccata ed è stata fermata.</string>
+    <string name="codeui_outcome_loop">Girava a vuoto ed è stata fermata.</string>
+    <string name="codeui_outcome_budget">Ha raggiunto il suo limite.</string>
+    <string name="codeui_outcome_error">È fallita.</string>
+    <string name="codeui_outcome_interrupted">È stata interrotta.</string>
+    <string name="codeui_queue_pos">In coda: %1$d di %2$d</string>
 </resources>
