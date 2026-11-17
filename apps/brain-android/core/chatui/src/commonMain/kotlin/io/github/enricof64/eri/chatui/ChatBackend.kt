@@ -53,6 +53,9 @@ interface ChatBackend {
     /** The search inside one filter; a backend without filters ignores it. */
     suspend fun search(query: String, filter: ChatListFilter): List<HistoryConversation> = search(query)
 
+    /** The server calls of the side panel's pages (projects, agents, scheduled, Studio); null = this backend has no panel. */
+    val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? get() = null
+
     /** A new conversation with a project and/or a custom agent (the first message of a project chat); defaults to a plain [create]. */
     suspend fun create(body: ConversationCreate): HistoryConversation = create()
 }
@@ -64,6 +67,9 @@ class RepositoryChatBackend(
     private val filters: Boolean = false,
 ) : ChatBackend {
     override val supportsFilters: Boolean get() = filters
+
+    override val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? =
+        if (filters) io.github.enricof64.eri.chatui.panel.RepositoryPanelBackend(repository) else null
 
     override suspend fun conversations(filter: ChatListFilter): List<HistoryConversation> =
         if (!filters) conversations() else repository.history().conversations(filter.query(null)).results

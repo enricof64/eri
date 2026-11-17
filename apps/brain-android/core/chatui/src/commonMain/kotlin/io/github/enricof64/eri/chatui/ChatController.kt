@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chatui
 
 import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
+import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.history.ConversationPatch
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -55,6 +56,8 @@ data class ChatScreenState(
     val openOffline: Boolean = false,
     /** A message the server never got comes back here, into the composer, so it is not lost. */
     val handBack: String? = null,
+    /** A new chat started from a project or an agent says where it will be filed («Project · Agent»); null = a plain new chat. */
+    val newIn: String? = null,
 )
 
 /**
@@ -195,14 +198,22 @@ class ChatController(
     // ── conversation ────────────────────────────────────────────────────────
 
     /** A new, empty chat: nothing is created on the server until the first message. */
-    fun newChat() {
+    fun newChat() = newChat(null, null, null)
+
+    /** The conversation the next first message creates: set by a new chat started from a project or an agent. */
+    private var pendingCreate: ConversationCreate? = null
+
+    /** A new chat in [projectId] and/or with the agent [agentId]; [label] is shown on the empty chat. */
+    fun newChat(projectId: String?, agentId: String?, label: String?) {
         openJob?.cancel()
-        _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(), handBack = null) }
+        pendingCreate = if (projectId == null && agentId == null) null else ConversationCreate(projectId = projectId, agentId = agentId)
+        _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(), handBack = null, newIn = label) }
     }
 
     fun open(id: String) {
         openJob?.cancel()
-        _state.update { it.copy(open = true, openOffline = false, handBack = null, conversation = ConversationState(loading = true)) }
+        pendingCreate = null
+        _state.update { it.copy(open = true, openOffline = false, handBack = null, newIn = null, conversation = ConversationState(loading = true)) }
         openJob = scope.launch { load(id) }
     }
 
@@ -229,7 +240,8 @@ class ChatController(
     fun back() {
         openJob?.cancel()
         reattach?.cancel()
-        _state.update { it.copy(open = false, handBack = null) }
+        pendingCreate = null
+        _state.update { it.copy(open = false, handBack = null, newIn = null) }
         refreshList()
     }
 
@@ -313,7 +325,8 @@ class ChatController(
 
     private suspend fun ensureConversation(): String {
         _state.value.conversation.conversation?.let { return it.id }
-        val created = backend.create()
+        val created = pendingCreate?.let { backend.create(it) } ?: backend.create()
+        pendingCreate = null
         _state.update { it.copy(conversation = it.conversation.copy(conversation = created)) }
         return created.id
     }

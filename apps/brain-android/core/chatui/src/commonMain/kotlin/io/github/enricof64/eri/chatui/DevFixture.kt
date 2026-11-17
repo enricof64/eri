@@ -30,6 +30,9 @@ class FixtureChatBackend(
 ) : ChatBackend {
     override val supportsFilters: Boolean get() = filters
 
+    override val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? =
+        if (filters) io.github.enricof64.eri.chatui.panel.FixturePanelBackend() else null
+
     override suspend fun conversations(filter: ChatListFilter): List<HistoryConversation> =
         if (!filters) conversations() else (created + chats + FIXTURE_FILTER_CHATS).filter { cv ->
             filter == ChatListFilter.ALL || cv.effectiveCategory == filter.category || (filter == ChatListFilter.VOICE && cv.voice)

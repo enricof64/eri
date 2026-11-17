@@ -12,6 +12,9 @@ import io.github.enricof64.eri.chatui.ChatListFilter
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.chatui.FixtureChatBackend
 import io.github.enricof64.eri.chatui.RepositoryChatBackend
+import io.github.enricof64.eri.chatui.panel.ChatPanel
+import io.github.enricof64.eri.chatui.panel.PanelArea
+import io.github.enricof64.eri.chatui.panel.PanelRegistry
 import io.github.enricof64.eri.chatui.rememberChatController
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -69,6 +72,11 @@ class ChatAppEnv(
     val devFilter: String? = null,
     /** DEBUG SEAM: open this side-panel area at start (`projects`, `agents`, ...). */
     val devPanel: String? = null,
+    /**
+     * More side-panel areas (ERI Code, the Artifacts viewer): each replaces the placeholder of the same id
+     * (`PanelRegistry.CODE`, `PanelRegistry.ARTIFACTS`).
+     */
+    val panelAreas: List<PanelArea> = emptyList(),
 )
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
@@ -101,7 +109,11 @@ fun ChatApp(env: ChatAppEnv) {
                 env.devSearch != null -> controller.search(env.devSearch)
             }
         }
-        ChatRoot(controller)
+        val panel = remember(controller, backend) {
+            backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(env.panelAreas)) }
+        }
+        LaunchedEffect(panel) { env.devPanel?.let { panel?.open(it) } }
+        ChatRoot(controller, panel = panel)
         val voice = env.voice
         if (voice != null) {
             val session by voice.session.collectAsState()

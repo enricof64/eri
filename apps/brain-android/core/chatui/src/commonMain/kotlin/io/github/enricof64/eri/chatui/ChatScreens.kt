@@ -316,6 +316,10 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxSize()) {
         ConversationHeader(s, onBack = controller::back)
+        if (s.conversation == null && screen.newIn != null) Text(
+            screen.newIn, style = BrainType.meta, color = c.t3,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs),
+        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 s.error != null && s.messages.isEmpty() -> ErrorState(
