@@ -4306,6 +4306,57 @@
           "approve": "Approve",
           "deny": "Deny",
           "cancel": "Cancel"
+        },
+        "batch": {
+          "summary": "{n} requests: {title}",
+          "summary_notitle": "{n} requests from {agent}",
+          "show_all": "Show all {n}",
+          "hide": "Hide the list",
+          "approve": "Approve selected ({n})",
+          "deny_all": "Deny all",
+          "deny_item": "Deny",
+          "select_all": "Select all",
+          "select_none": "Select none",
+          "risk": "Higher risk: check this one",
+          "confirm": {
+            "title": "Approve these {n} requests?",
+            "approve": "Approve {n}"
+          },
+          "result": {
+            "approved": "{n} approved",
+            "denied": "{n} denied",
+            "expired": "{n} expired",
+            "already_decided": "{n} already decided",
+            "error": "{n} not applied"
+          },
+          "result_title": "Decision on the group",
+          "dismiss": "Dismiss",
+          "err": {
+            "not_found": "Not found",
+            "not_in_group": "Not part of this group",
+            "no_batch": "Needs its own confirmation",
+            "changed": "The request changed: check it again",
+            "individual_confirmation_required": "Tick it yourself to approve this higher-risk item",
+            "nonce": "Not authorised",
+            "error": "Could not be applied"
+          }
+        },
+        "outcome": {
+          "status": {
+            "done": "Done",
+            "requested": "Requested",
+            "failed": "Failed",
+            "partial": "Partial",
+            "denied": "Denied",
+            "expired": "Expired",
+            "cancelled": "Cancelled"
+          },
+          "group": "{counts}",
+          "count": "{n} {status}",
+          "details": "Details",
+          "tech": "Technical details",
+          "expand": "Show details",
+          "group_title": "{n} confirmations"
         }
       },
       "timer": {

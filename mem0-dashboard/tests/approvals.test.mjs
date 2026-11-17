@@ -97,3 +97,97 @@ test('technical details are pretty JSON, plain text as is', () => {
   assert.equal(details('fatto'), 'fatto');
   assert.equal(details(''), '');
 });
+
+// ── batch decision and compact outcomes (SPEC §312) ─────────────────────────
+import {
+  layout, syncSelection, toggleSelection, setAll, batchRequest, applyBatchResults, newBatchId,
+  outcomeRow, sortOutcomeRows, outcomeCounts, cleanDisplay, errorKey, BATCH_MAX,
+} from '../js/chat/approvals.js';
+
+const GID = 'c'.repeat(32);
+const mk = (n, extra = {}) => cleanCard({
+  id: n.toString(16).padStart(32, '0'), title: `Request book ${n}`, params_text: `title: Book ${n}`,
+  status: 'pending', expires: NOW + 600, can_approve: true, nonce: NONCE, group_id: GID,
+  group_title: 'Request book', fingerprint: 'f'.repeat(16), ...extra,
+});
+
+test('cards of one group become ONE group, others stay single (old servers: no group_id)', () => {
+  const cards = [mk(1), mk(2), mk(3, { risk: 'higher' }), cleanCard({ id: ID, status: 'pending', expires: NOW + 60, can_approve: true, nonce: NONCE })];
+  const l = layout(cards, NOW);
+  assert.deepEqual(l.map(x => x.type), ['group', 'single']);
+  assert.equal(l[0].cards.length, 3);
+  assert.equal(l[0].title, 'Request book');
+  // one member only, no fingerprint, or not actionable: single cards
+  assert.deepEqual(layout([mk(1)], NOW).map(x => x.type), ['single']);
+  assert.deepEqual(layout([mk(1, { fingerprint: '' }), mk(2, { fingerprint: '' })], NOW).map(x => x.type), ['single', 'single']);
+  assert.deepEqual(layout([mk(1, { can_approve: false }), mk(2)], NOW).map(x => x.type), ['single', 'single']);
+  assert.deepEqual(layout([mk(1), mk(2, { status: 'approved' })], NOW).map(x => x.type), ['single', 'single']);
+});
+
+test('selection: all selected except higher risk; select all never adds a higher one', () => {
+  const cards = [mk(1), mk(2), mk(3, { risk: 'higher' })];
+  let sel = syncSelection(null, cards);
+  assert.deepEqual([...sel.on].sort(), [cards[0].id, cards[1].id].sort());
+  sel = toggleSelection(sel, cards[0].id);
+  assert.equal(sel.on.has(cards[0].id), false);
+  sel = syncSelection(sel, [...cards, mk(4)]);                // a new member joins: selected, the person's choice kept
+  assert.equal(sel.on.has(cards[0].id), false);
+  assert.equal(sel.on.has(mk(4).id), true);
+  assert.deepEqual([...setAll(sel, cards, true).on].sort(), [cards[0].id, cards[1].id].sort());
+  assert.equal(setAll(sel, cards, false).on.size, 0);
+  sel = toggleSelection(sel, cards[2].id);                    // explicit tick of the higher one
+  const req = batchRequest({ id: GID, cards }, sel, 'approve', 'b12345678');
+  const hi = req.items.find(i => i.id === cards[2].id);
+  assert.equal(hi.confirm_higher, true);
+  assert.equal(req.items.find(i => i.id === cards[1].id).confirm_higher, undefined);
+});
+
+test('batch request: approve = selected only, deny = all, empty/oversize = null', () => {
+  const cards = [mk(1), mk(2)];
+  const g = { id: GID, cards };
+  const sel = { on: new Set([cards[1].id]), seen: new Set() };
+  const a = batchRequest(g, sel, 'approve', newBatchId());
+  assert.deepEqual(a.items.map(i => i.id), [cards[1].id]);
+  assert.equal(a.items[0].fingerprint, 'f'.repeat(16));
+  assert.equal(a.items[0].nonce, NONCE);
+  assert.equal(a.group_id, GID);
+  assert.match(a.batch_id, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.equal(batchRequest(g, syncSelection(null, []), 'approve', 'b12345678'), null);
+  assert.equal(batchRequest(g, sel, 'deny', 'b12345678').items.length, 2);
+  const big = { id: GID, cards: Array.from({ length: BATCH_MAX + 1 }, (_, i) => mk(i + 1)) };
+  assert.equal(batchRequest(big, null, 'deny', 'b12345678'), null);
+});
+
+test('per-item results move cards on; errors stay pending with a code', () => {
+  const cards = [mk(1), mk(2), mk(3), mk(4)];
+  const r = applyBatchResults(cards, [
+    { id: cards[0].id, result: 'approved', status: 'approved' },
+    { id: cards[1].id, result: 'expired' },
+    { id: cards[2].id, result: 'error', code: 'changed' },
+    { id: cards[3].id, result: 'already_decided', status: 'denied' },
+  ]);
+  assert.deepEqual(r.cards.map(c => c.status), ['approved', 'expired', 'pending', 'denied']);
+  assert.equal(r.cards[0].nonce, null);
+  assert.equal(r.cards[2].errorCode, 'changed');
+  assert.deepEqual(r.counts, { approved: 1, expired: 1, error: 1, already_decided: 1 });
+  assert.deepEqual(r.failed, [{ id: cards[2].id, code: 'changed' }]);
+  assert.equal(errorKey('changed'), 'changed');
+  assert.equal(errorKey('weird'), 'error');
+});
+
+test('compact outcome rows: requested is not done, failures first, counts in order', () => {
+  const ok = outcomeRow({ approval_id: 'x', status: 'executed', title: 'Done: request', summary: 'queued',
+    display: { summary: 'Search started on the indexers', status: 'requested', fields: [{ label: 'Title', value: 'Gap Selling' }] },
+    result: '{"esito":"richiesto"}' });
+  assert.equal(ok.status, 'requested');
+  assert.equal(ok.summary, 'Search started on the indexers');
+  assert.deepEqual(ok.fields, [{ label: 'Title', value: 'Gap Selling' }]);
+  assert.match(ok.tech, /"esito": "richiesto"/);
+  const old = outcomeRow({ status: 'executed', title: 'T', summary: 'S' });
+  assert.deepEqual([old.status, old.summary, old.fields], ['done', 'S', []]);
+  const rows = [old, outcomeRow({ status: 'expired' }), outcomeRow({ status: 'failed', summary: 'no luck' }), ok];
+  assert.deepEqual(sortOutcomeRows(rows).map(r => r.status), ['failed', 'expired', 'requested', 'done']);
+  assert.deepEqual(outcomeCounts(rows), [['failed', 1], ['expired', 1], ['requested', 1], ['done', 1]]);
+  assert.equal(cleanDisplay(null), null);
+  assert.equal(cleanDisplay({ status: 'weird', fields: [{ label: 'a', value: 1 }, { value: 'no label' }] }).fields.length, 1);
+});

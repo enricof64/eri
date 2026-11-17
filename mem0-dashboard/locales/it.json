@@ -4384,6 +4384,57 @@
           "approve": "Approva",
           "deny": "Nega",
           "cancel": "Annulla"
+        },
+        "batch": {
+          "summary": "{n} richieste: {title}",
+          "summary_notitle": "{n} richieste da {agent}",
+          "show_all": "Mostra tutte e {n}",
+          "hide": "Nascondi l'elenco",
+          "approve": "Approva le selezionate ({n})",
+          "deny_all": "Nega tutte",
+          "deny_item": "Nega",
+          "select_all": "Seleziona tutte",
+          "select_none": "Deseleziona",
+          "risk": "Rischio più alto: controllala",
+          "confirm": {
+            "title": "Approvare queste {n} richieste?",
+            "approve": "Approva {n}"
+          },
+          "result": {
+            "approved": "{n} approvate",
+            "denied": "{n} negate",
+            "expired": "{n} scadute",
+            "already_decided": "{n} già decise",
+            "error": "{n} non applicate"
+          },
+          "result_title": "Decisione sul gruppo",
+          "dismiss": "Chiudi",
+          "err": {
+            "not_found": "Non trovata",
+            "not_in_group": "Non fa parte di questo gruppo",
+            "no_batch": "Richiede una conferma a parte",
+            "changed": "La richiesta è cambiata: ricontrollala",
+            "individual_confirmation_required": "Spuntala tu per approvare questa voce a rischio più alto",
+            "nonce": "Non autorizzata",
+            "error": "Non è stato possibile applicarla"
+          }
+        },
+        "outcome": {
+          "status": {
+            "done": "Fatto",
+            "requested": "Richiesto",
+            "failed": "Non riuscito",
+            "partial": "Parziale",
+            "denied": "Negato",
+            "expired": "Scaduto",
+            "cancelled": "Annullato"
+          },
+          "group": "{counts}",
+          "count": "{n} {status}",
+          "details": "Dettagli",
+          "tech": "Dettagli tecnici",
+          "expand": "Mostra i dettagli",
+          "group_title": "{n} conferme"
         }
       },
       "timer": {

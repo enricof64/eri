@@ -119,6 +119,9 @@ const S = {
   // the explicit confirmation of an in-chat decision (SPEC §26.3):
   // {id, decision, remember} while the modal is open, null otherwise
   approvalConfirm: null,
+  // SPEC §312: selection per group, and the last batch decision per conversation
+  approvalSel: {},
+  batchLast: {},
   // ERI's browser driven by a conversation (SPEC §157.6), by conversation id
   browser: {},
   browserTs: 0,
@@ -1084,41 +1087,137 @@ function startApprovalTicker() {
     const cards = S.approvals[S.current?.conv?.id] || [];
     if (!alive() || !cards.some(c => c.status === 'pending')) { clearInterval(approvalTicker); approvalTicker = null; }
     const box = root?.querySelector('.chat-approvals');
-    if (box) box.outerHTML = approvalsHtml();
+    if (!box) return;
+    // Only the countdown texts move: a full re-render every second would drop the focus
+    // from a checkbox or a button (SPEC §312, keyboard use of the group card).
+    const now = Date.now() / 1000;
+    let expired = false;
+    box.querySelectorAll('[data-countdown]').forEach(el => {
+      const left = Number(el.dataset.countdown) - now;
+      if (left <= 0) { expired = true; return; }
+      el.textContent = t('tab.chat.approval.expires', { time: appr.countdown({ expires: Number(el.dataset.countdown) }, now) });
+    });
+    if (expired) box.outerHTML = approvalsHtml();
   }, 1000);
 }
 
 function approvalsHtml() {
-  const cards = S.approvals[S.current?.conv?.id] || [];
-  if (!cards.length) return '';
+  const cid = S.current?.conv?.id;
+  const cards = S.approvals[cid] || [];
+  const last = S.batchLast[cid];
+  if (!cards.length && !last) return '';
   const now = Date.now() / 1000;
-  return '<div class="chat-approvals">' + cards.map(c => {
-    const st = appr.stateKey(c, now);
-    const left = c.status === 'pending' && c.expires > now
-      ? ` · ${escHtml(t('tab.chat.approval.expires', { time: appr.countdown(c, now) }))}` : '';
-    const buttons = appr.actionable(c, now)
-      ? `<div class="chat-form-actions">
-          <button type="button" class="btn" data-approval="deny" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.deny'))}</button>
-          ${c.remember ? `<button type="button" class="btn" data-approval="approve" data-remember="1" data-id="${escHtml(c.id)}">${escHtml(c.remember)}</button>` : ''}
-          <button type="button" class="btn btn--primary" data-approval="approve" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.approve'))}</button>
-        </div>` : '';
-    const det = appr.details(c.result);
-    // SPEC §157.3: what will be clicked, outlined on the page (also when only the phone can approve)
-    const imgHtml = c.image ? `<img class="chat-approval-img" src="${escHtml(BASE + c.image)}" alt="${escHtml(t('tab.chat.approval.image'))}" loading="lazy">` : '';
-    // The explicit confirmation (SPEC §26.3): repeats the action and its
-    // parameters from the server's structured fields (title + params_text).
-    const confirmHtml = S.approvalConfirm?.id === c.id
-      ? approvalConfirmHtml(c, now) : '';
-    return `<div class="chat-confirm chat-approval" role="group" aria-label="${escHtml(t('tab.chat.approval.label'))}">
-      <p><strong>${escHtml(c.outcomeTitle || c.title)}</strong></p>
-      ${imgHtml}
-      ${c.status === 'pending' && c.remember && !appr.actionable(c, now) ? `<small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.approval.remember_phone', { what: c.remember }))}</small>` : ''}
+  const items = appr.layout(cards, now).map(it => it.type === 'group'
+    ? groupCardHtml(it, now) : singleCardHtml(it.card, now));
+  return '<div class="chat-approvals">' + items.join('') + (last ? batchResultHtml(last) : '') + '</div>';
+}
+
+function singleCardHtml(c, now) {
+  const st = appr.stateKey(c, now);
+  const left = c.status === 'pending' && c.expires > now
+    ? ` · <span data-countdown="${escHtml(c.expires)}">${escHtml(t('tab.chat.approval.expires', { time: appr.countdown(c, now) }))}</span>` : '';
+  const buttons = appr.actionable(c, now)
+    ? `<div class="chat-form-actions">
+        <button type="button" class="btn" data-approval="deny" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.deny'))}</button>
+        ${c.remember ? `<button type="button" class="btn" data-approval="approve" data-remember="1" data-id="${escHtml(c.id)}">${escHtml(c.remember)}</button>` : ''}
+        <button type="button" class="btn btn--primary" data-approval="approve" data-id="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.approve'))}</button>
+      </div>` : '';
+  const det = appr.details(c.result);
+  // SPEC §157.3: what will be clicked, outlined on the page (also when only the phone can approve)
+  const imgHtml = c.image ? `<img class="chat-approval-img" src="${escHtml(BASE + c.image)}" alt="${escHtml(t('tab.chat.approval.image'))}" loading="lazy">` : '';
+  // The explicit confirmation (SPEC §26.3): repeats the action and its
+  // parameters from the server's structured fields (title + params_text).
+  const confirmHtml = S.approvalConfirm?.id === c.id
+    ? approvalConfirmHtml(c, now) : '';
+  return `<div class="chat-confirm chat-approval" role="group" aria-label="${escHtml(t('tab.chat.approval.label'))}">
+    <p><strong>${escHtml(c.outcomeTitle || c.title)}</strong></p>
+    ${imgHtml}
+    ${c.status === 'pending' && c.remember && !appr.actionable(c, now) ? `<small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.approval.remember_phone', { what: c.remember }))}</small>` : ''}
+    ${c.paramsText ? `<pre class="chat-muted chat-muted--s">${escHtml(c.paramsText)}</pre>` : ''}
+    ${c.summary ? `<p>${escHtml(c.summary)}</p>` : ''}
+    ${det ? `<details><summary>${escHtml(t('tab.chat.approval.details'))}</summary><pre>${escHtml(det)}</pre></details>` : ''}
+    <small class="chat-muted chat-muted--s">${escHtml(t(`tab.chat.approval.state.${st}`))}${left}</small>
+    ${buttons}${confirmHtml}</div>`;
+}
+
+/**
+ * SPEC §312: several pending requests of one group = ONE card. The summary line, a list that shows
+ * EVERY item with its real parameters, a checkbox per item (a higher-risk one starts unselected and
+ * marked), «Approve selected (N)», «Deny all» and a per-item «Deny».
+ */
+function groupCardHtml(g, now) {
+  const sel = (S.approvalSel[g.id] = appr.syncSelection(S.approvalSel[g.id], g.cards));
+  const n = g.cards.length;
+  const picked = g.cards.filter(c => sel.on.has(c.id));
+  const agent = g.cards[0].agent;
+  const head = g.title ? t('tab.chat.approval.batch.summary', { n, title: g.title })
+    : t('tab.chat.approval.batch.summary_notitle', { n, agent });
+  const openHtml = n <= 8 ? ' open' : '';
+  const soonest = Math.min(...g.cards.map(c => c.expires));
+  const rowsHtml = g.cards.map(c => {
+    const hi = c.risk === 'higher';
+    const checkedHtml = sel.on.has(c.id) ? ' checked' : '';
+    const errHtml = c.errorCode ? `<small class="chat-batch-err" role="alert">${escHtml(t(`tab.chat.approval.batch.err.${appr.errorKey(c.errorCode)}`))}</small>` : '';
+    return `<li class="chat-batch-item${hi ? ' chat-batch-item--higher' : ''}">
+      <label class="chat-batch-pick"><input type="checkbox" data-batch-item="${escHtml(c.id)}"${checkedHtml}>
+        <span class="chat-batch-name">${escHtml(c.text || c.title)}</span></label>
+      ${hi ? `<span class="chat-batch-risk">${icon('warning', { size: 15 })} ${escHtml(t('tab.chat.approval.batch.risk'))}</span>` : ''}
       ${c.paramsText ? `<pre class="chat-muted chat-muted--s">${escHtml(c.paramsText)}</pre>` : ''}
-      ${c.summary ? `<p>${escHtml(c.summary)}</p>` : ''}
-      ${det ? `<details><summary>${escHtml(t('tab.chat.approval.details'))}</summary><pre>${escHtml(det)}</pre></details>` : ''}
-      <small class="chat-muted chat-muted--s">${escHtml(t(`tab.chat.approval.state.${st}`))}${left}</small>
-      ${buttons}${confirmHtml}</div>`;
-  }).join('') + '</div>';
+      ${errHtml}
+      <button type="button" class="btn btn--s" data-batch-deny-one="${escHtml(c.id)}">${escHtml(t('tab.chat.approval.batch.deny_item'))}</button>
+    </li>`;
+  }).join('');
+  const confirmHtml = S.approvalConfirm?.group === g.id ? batchConfirmHtml(g, picked) : '';
+  return `<div class="chat-confirm chat-approval chat-approval--group" role="group" data-group="${escHtml(g.id)}" aria-label="${escHtml(head)}">
+    <p><strong>${escHtml(head)}</strong></p>
+    <details class="chat-batch-list"${openHtml}>
+      <summary>${escHtml(t('tab.chat.approval.batch.show_all', { n }))}</summary>
+      <div class="chat-batch-tools">
+        <button type="button" class="btn btn--s" data-batch-all="1" data-group="${escHtml(g.id)}">${escHtml(t('tab.chat.approval.batch.select_all'))}</button>
+        <button type="button" class="btn btn--s" data-batch-all="0" data-group="${escHtml(g.id)}">${escHtml(t('tab.chat.approval.batch.select_none'))}</button>
+      </div>
+      <ul class="chat-batch-items">${rowsHtml}</ul>
+    </details>
+    <small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.approval.state.pending'))} · <span data-countdown="${escHtml(soonest)}">${escHtml(t('tab.chat.approval.expires', { time: appr.countdown({ expires: soonest }, now) }))}</span></small>
+    <div class="chat-form-actions">
+      <button type="button" class="btn" data-batch-deny-all="${escHtml(g.id)}">${escHtml(t('tab.chat.approval.batch.deny_all'))}</button>
+      <button type="button" class="btn btn--primary" data-batch-approve="${escHtml(g.id)}"${picked.length ? '' : ' disabled'}>${escHtml(t('tab.chat.approval.batch.approve', { n: picked.length }))}</button>
+    </div>${confirmHtml}</div>`;
+}
+
+/** The explicit confirmation of a group approve: EVERY selected item, with its parameters. */
+function batchConfirmHtml(g, picked) {
+  if (!picked.length) return '';
+  const itemsHtml = picked.map(c => `<li><strong>${escHtml(c.text || c.title)}</strong>${c.risk === 'higher' ? ` <span class="chat-batch-risk">${icon('warning', { size: 14 })} ${escHtml(t('tab.chat.approval.batch.risk'))}</span>` : ''}${c.paramsText ? `<pre class="chat-muted chat-muted--s">${escHtml(c.paramsText)}</pre>` : ''}</li>`).join('');
+  return `<div class="chat-approval-confirm" role="alertdialog" aria-label="${escHtml(t('tab.chat.approval.batch.confirm.title', { n: picked.length }))}">
+    <p>${escHtml(t('tab.chat.approval.batch.confirm.title', { n: picked.length }))}</p>
+    <ul class="chat-batch-confirm-items">${itemsHtml}</ul>
+    <div class="chat-form-actions">
+      <button type="button" class="btn" data-approval-cancel="1">${escHtml(t('tab.chat.approval.confirm.cancel'))}</button>
+      <button type="button" class="btn btn--primary" data-batch-confirm="${escHtml(g.id)}">${escHtml(t('tab.chat.approval.batch.confirm.approve', { n: picked.length }))}</button>
+    </div></div>`;
+}
+
+/** The last group decision: counts (polite live region), failures first, per-item rows under the expander. */
+function batchResultHtml(last) {
+  const counts = ['approved', 'denied', 'expired', 'already_decided', 'error'].filter(k => last.counts[k])
+    .map(k => t(`tab.chat.approval.batch.result.${k}`, { n: last.counts[k] })).join(', ');
+  const rowsHtml = last.rows.map(r => `<li class="chat-outcome-row chat-outcome-row--${escHtml(r.state)}">
+    <span class="chat-outcome-ico">${icon(r.state === 'error' ? 'error' : appr.rowIcon(r.state === 'approved' ? 'requested' : r.state), { size: 16 })}</span>
+    <span class="chat-outcome-main"><strong>${escHtml(r.name)}</strong>${r.note ? `<small>${escHtml(r.note)}</small>` : ''}</span></li>`).join('');
+  return `<div class="chat-confirm chat-approval chat-approval--result">
+    <p role="status" aria-live="polite"><strong>${escHtml(t('tab.chat.approval.batch.result_title'))}</strong> · ${escHtml(counts)}</p>
+    <details><summary>${escHtml(t('tab.chat.approval.outcome.expand'))}</summary><ul class="chat-outcome-rows">${rowsHtml}</ul></details>
+    <div class="chat-form-actions"><button type="button" class="btn btn--s" data-batch-dismiss="1">${escHtml(t('tab.chat.approval.batch.dismiss'))}</button></div></div>`;
+}
+
+/** «Approve selected (N)» follows the checkboxes without a re-render. */
+function syncGroupButtons(gid) {
+  const n = S.approvalSel[gid]?.on.size || 0;
+  const b = root?.querySelector(`[data-batch-approve="${CSS.escape(gid)}"]`);
+  if (!b) return;
+  b.textContent = t('tab.chat.approval.batch.approve', { n });
+  b.disabled = n === 0;
 }
 
 /** The confirmation modal of one card's decision (SPEC §26.3). */
@@ -1146,6 +1245,34 @@ async function decideApproval(id, decision, remember = false) {
     if (remember && decision === 'approve' && card.remember) body.remember = true;
     const r = await assist(`/v1/app/approvals/${encodeURIComponent(id)}`, { body });
     S.approvals[cid] = appr.applyCard(S.approvals[cid], { ...r, nonce: null, can_approve: false }).filter(appr.pinned);
+  } catch (e) { toast(errorText(e)); }
+  renderMain(false);
+}
+
+/**
+ * SPEC §312.2: ONE call for a group. `decision` = approve (the selected items) | deny (every item).
+ * Each item is verified alone by the server; the answer is a result per item, applied to the cards,
+ * with failures first in the summary.
+ */
+async function decideBatch(gid, decision, onlyId = '') {
+  S.approvalConfirm = null;
+  const cid = S.current?.conv?.id;
+  const cards = S.approvals[cid] || [];
+  const group = appr.layout(cards).find(x => x.type === 'group' && x.id === gid);
+  if (!group) return;
+  const g = onlyId ? { ...group, cards: group.cards.filter(c => c.id === onlyId) } : group;
+  const body = appr.batchRequest(g, S.approvalSel[gid], decision, appr.newBatchId());
+  if (!body) return;
+  try {
+    const r = await assist('/v1/app/approvals/batch', { body });
+    const done = appr.applyBatchResults(cards, r.results);
+    const name = id => { const c = cards.find(x => x.id === id); return c ? (c.text || c.title) : id; };
+    const rows = (r.results || []).map(x => ({
+      id: x.id, name: name(x.id), state: x.result,
+      note: x.result === 'error' ? t(`tab.chat.approval.batch.err.${appr.errorKey(x.code)}`) : '',
+    })).sort((a, b) => (a.state === 'error' ? 0 : 1) - (b.state === 'error' ? 0 : 1));
+    S.batchLast[cid] = { counts: done.counts, rows };
+    S.approvals[cid] = done.cards.filter(appr.pinned);
   } catch (e) { toast(errorText(e)); }
   renderMain(false);
 }
@@ -2128,10 +2255,53 @@ function backgroundChipHtml(m) {
  */
 function approvalOutcomeChipHtml(m) {
   const list = appr.outcomeEvents(m);
-  // Each chip is its own top-level sibling (not wrapped), so a batch of
-  // several outcomes in one entry still lays out like the chat log's other
-  // chips (SPEC §153.1's `.chat-sys-chip`, centered by `.chat-log`'s flex).
-  return list.length ? list.map(ev => approvalOutcomeChipLine(ev, m)).join('') : approvalOutcomeChipLine(null, m);
+  if (!list.length) return approvalOutcomeChipLine(null, m);
+  // SPEC §312.4: ONE grouped outcome for a batch («12 done, 2 failed»), failures first,
+  // per-item rows under the expander; a single outcome is a compact row.
+  if (list.length >= 2) return approvalOutcomeGroupHtml(list, m);
+  const row = appr.outcomeRow(list[0]);
+  return row.fields.length || row.tech || row.progress ? approvalOutcomeRowHtml(row, m) : approvalOutcomeChipLine(list[0], m);
+}
+
+function outcomeStatusLabel(status) { return t(`tab.chat.approval.outcome.status.${status}`); }
+
+function outcomeRowBody(r) {
+  const fieldsHtml = r.fields.length
+    ? `<dl class="chat-outcome-fields">${r.fields.map(f => `<dt>${escHtml(f.label)}</dt><dd>${escHtml(f.value)}</dd>`).join('')}</dl>` : '';
+  const techHtml = r.tech ? `<details class="chat-outcome-tech"><summary>${escHtml(t('tab.chat.approval.outcome.tech'))}</summary><pre>${escHtml(r.tech)}</pre></details>` : '';
+  return fieldsHtml + techHtml;
+}
+
+function approvalOutcomeRowHtml(r, m) {
+  const bodyHtml = outcomeRowBody(r);
+  const headHtml = `<span class="chat-outcome-ico">${icon(appr.rowIcon(r.status), { size: 16 })}</span>
+    <span class="chat-outcome-main"><strong>${escHtml(r.title)}</strong>${r.summary ? `<small>${escHtml(r.summary)}</small>` : ''}</span>
+    <span class="chat-outcome-state">${escHtml(outcomeStatusLabel(r.status))}</span>`;
+  return `<div class="chat-outcome chat-outcome--${escHtml(r.status)}" role="note" data-id="${escHtml(m.id)}">`
+    + (bodyHtml ? `<details><summary class="chat-outcome-row" aria-label="${escHtml(t('tab.chat.approval.outcome.expand'))}">${headHtml}</summary>${bodyHtml}</details>`
+      : `<div class="chat-outcome-row">${headHtml}</div>`) + '</div>';
+}
+
+function outcomeItemHtml(r) {
+  const bodyHtml = outcomeRowBody(r);
+  const headHtml = `<span class="chat-outcome-ico">${icon(appr.rowIcon(r.status), { size: 16 })}</span>
+    <span class="chat-outcome-main"><strong>${escHtml(r.title)}</strong>${r.summary ? `<small>${escHtml(r.summary)}</small>` : ''}</span>
+    <span class="chat-outcome-state">${escHtml(outcomeStatusLabel(r.status))}</span>`;
+  return `<li class="chat-outcome chat-outcome--${escHtml(r.status)}">`
+    + (bodyHtml ? `<details><summary class="chat-outcome-row">${headHtml}</summary>${bodyHtml}</details>`
+      : `<div class="chat-outcome-row">${headHtml}</div>`) + '</li>';
+}
+
+function approvalOutcomeGroupHtml(list, m) {
+  const rows = appr.sortOutcomeRows(list.map((e, i) => appr.outcomeRow(e, `${m.id}:${i}`)));
+  const counts = appr.outcomeCounts(rows)
+    .map(([k, n]) => t('tab.chat.approval.outcome.count', { n, status: outcomeStatusLabel(k).toLowerCase() })).join(', ');
+  const worst = rows[0].status;
+  const itemsHtml = rows.map(outcomeItemHtml).join('');
+  return `<div class="chat-outcome chat-outcome--group chat-outcome--${escHtml(worst)}" role="note" data-id="${escHtml(m.id)}">
+    <details><summary class="chat-outcome-row"><span class="chat-outcome-ico">${icon(appr.rowIcon(worst), { size: 16 })}</span>
+      <span class="chat-outcome-main"><strong>${escHtml(t('tab.chat.approval.outcome.group_title', { n: rows.length }))}</strong><small>${escHtml(counts)}</small></span></summary>
+      <ul class="chat-outcome-rows">${itemsHtml}</ul></details></div>`;
 }
 
 function approvalOutcomeChipLine(ev, m) {
@@ -3329,6 +3499,41 @@ function bind() {
       }
       return;
     }
+    // SPEC §312: the group card. Same rule as the single card: only a TRUSTED click decides.
+    const bi = x.closest('[data-batch-item]');
+    if (bi) {
+      // ticking a higher-risk item IS its individual confirmation: a real gesture only
+      if (!e.isTrusted) { e.preventDefault?.(); return; }
+      const gid = bi.closest('[data-group]')?.dataset.group;
+      if (gid && S.approvalSel[gid]) S.approvalSel[gid] = appr.toggleSelection(S.approvalSel[gid], bi.dataset.batchItem);
+      syncGroupButtons(gid);          // no re-render: the keyboard focus stays on the checkbox
+      return;
+    }
+    const ba = x.closest('[data-batch-all]');
+    if (ba) {
+      const gid = ba.dataset.group;
+      const grp = appr.layout(S.approvals[S.current?.conv?.id] || []).find(z => z.type === 'group' && z.id === gid);
+      if (grp && S.approvalSel[gid]) {
+        S.approvalSel[gid] = appr.setAll(S.approvalSel[gid], grp.cards, ba.dataset.batchAll === '1');
+        root.querySelectorAll(`[data-group="${CSS.escape(gid)}"] [data-batch-item]`).forEach(cb => {
+          cb.checked = S.approvalSel[gid].on.has(cb.dataset.batchItem);
+        });
+      }
+      syncGroupButtons(gid);
+      return;
+    }
+    const bap = x.closest('[data-batch-approve]');
+    if (bap) { if (e.isTrusted) { S.approvalConfirm = { group: bap.dataset.batchApprove }; renderMain(false); } return; }
+    const bcf = x.closest('[data-batch-confirm]');
+    if (bcf) { if (e.isTrusted && S.approvalConfirm?.group === bcf.dataset.batchConfirm) decideBatch(bcf.dataset.batchConfirm, 'approve'); return; }
+    const bda = x.closest('[data-batch-deny-all]');
+    if (bda) { if (e.isTrusted) decideBatch(bda.dataset.batchDenyAll, 'deny'); return; }
+    const bdo = x.closest('[data-batch-deny-one]');
+    if (bdo) {
+      if (e.isTrusted) decideBatch(bdo.closest('[data-group]')?.dataset.group, 'deny', bdo.dataset.batchDenyOne);
+      return;
+    }
+    if (x.closest('[data-batch-dismiss]')) { delete S.batchLast[S.current?.conv?.id]; renderMain(false); return; }
     const ac = x.closest('[data-approval-confirm]');
     if (ac) {
       // Same rule for the confirmation itself: trusted click only, and it

@@ -1399,3 +1399,45 @@ button.chat-title:hover { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .mail-card * { transition: none !important; animation: none !important; } }
 @media (max-width: 560px) { .mail-card { padding: var(--s-3); } .mail-card-lab { flex-basis: 48px; } }
 .chat-tag--work { opacity: .8; }
+
+/* ── batch approvals and compact outcomes (SPEC §312) ─────────────────────── */
+.chat-batch-list > summary { cursor: pointer; color: var(--t2); margin-block: var(--s-2); }
+.chat-batch-tools { display: flex; gap: var(--s-2); margin-bottom: var(--s-2); }
+.chat-batch-items, .chat-batch-confirm-items, .chat-outcome-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.chat-batch-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s-3); align-items: start;
+  padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-input); background: var(--s1); }
+.chat-batch-item pre { grid-column: 1 / -1; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-batch-item--higher { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 10%, var(--s1)); }
+.chat-batch-pick { display: flex; gap: var(--s-2); align-items: flex-start; min-width: 0; cursor: pointer; }
+.chat-batch-pick input { margin-top: 3px; flex: none; }
+.chat-batch-name { overflow-wrap: anywhere; font-weight: 500; }
+.chat-batch-risk { display: inline-flex; gap: 4px; align-items: center; color: var(--amber); font-size: .85em; grid-column: 1 / -1; }
+.chat-batch-err { grid-column: 1 / -1; color: var(--rose); }
+.chat-batch-confirm-items { margin: var(--s-2) 0; max-height: 40vh; overflow: auto; }
+.chat-batch-confirm-items pre { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-batch-item:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.chat-outcome { align-self: center; width: min(100%, 680px); margin: 4px auto; border: 1px solid var(--line); border-radius: var(--r-input);
+  background: var(--s1); font-size: .92em; }
+.chat-outcome > details > summary, .chat-outcome-row { list-style: none; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: var(--s-2); align-items: center; padding: var(--s-2) var(--s-3); cursor: default; }
+.chat-outcome > details > summary { cursor: pointer; }
+.chat-outcome summary::-webkit-details-marker { display: none; }
+.chat-outcome-ico { display: grid; place-items: center; color: var(--t2); }
+.chat-outcome-main { display: grid; min-width: 0; }
+.chat-outcome-main small { color: var(--t2); overflow-wrap: anywhere; }
+.chat-outcome-state { color: var(--t2); font-size: .85em; white-space: nowrap; }
+.chat-outcome--done .chat-outcome-ico { color: var(--aqua); }
+.chat-outcome--requested .chat-outcome-ico { color: var(--lilac); }
+.chat-outcome--partial .chat-outcome-ico, .chat-outcome--expired .chat-outcome-ico { color: var(--amber); }
+.chat-outcome--failed .chat-outcome-ico { color: var(--rose); }
+.chat-outcome--failed { border-color: color-mix(in srgb, var(--rose) 45%, var(--line)); }
+.chat-outcome-rows { padding: 0 var(--s-3) var(--s-3); }
+.chat-outcome-rows .chat-outcome { width: 100%; margin: 0; }
+.chat-outcome-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--s-3); margin: 0; padding: var(--s-2) var(--s-3); }
+.chat-outcome-fields dt { color: var(--t2); }
+.chat-outcome-fields dd { margin: 0; overflow-wrap: anywhere; }
+.chat-outcome-tech { padding: 0 var(--s-3) var(--s-3); }
+.chat-outcome-tech pre { margin: var(--s-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.chat-outcome-row--error .chat-outcome-ico { color: var(--rose); }
+.chat-outcome-row { padding-inline: 0; }
