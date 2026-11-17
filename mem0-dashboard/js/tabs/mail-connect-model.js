@@ -119,3 +119,13 @@ export function httpFailure(err) {
   if (err?.status === 403) return 'forbidden';
   return 'unreachable';
 }
+
+/** What an administrator sees of ANOTHER person's mailboxes (SPEC §311.1): read-only rows and the one action
+ * they keep, `remove` (revoke). No add/edit/test: the server refuses them (403 `mail.owner_only`) and the UI
+ * does not offer them. Never an address in clear (the server redacts it) and never a secret. */
+export function adminMailboxRows(instances) {
+  return Object.keys(instances || {}).sort().map(id => {
+    const c = (instances[id] || {}).config || {};
+    return { id, name: c.label || id, provider: c.provider || '', status: statusOf(c), actions: ['remove'] };
+  });
+}

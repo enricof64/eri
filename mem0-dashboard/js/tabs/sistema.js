@@ -22,6 +22,7 @@ import { renderCodeForges } from './code-forges.js';
 import { renderGithubApp } from './github-app.js';
 import { renderGithubConnect } from './github-connect.js';
 import { renderGoogleConnect } from './google-connect.js';
+import { adminMailboxRows } from './mail-connect-model.js';
 import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderFeatures } from './features.js';
@@ -844,6 +845,29 @@ function multiConnectorCard(key, c, st, it) {
     </div>`;
 }
 
+// An administrator looking at somebody ELSE's mailboxes (SPEC §311.1): read-only rows and «Remove» only.
+// The server refuses add/edit/test (403 mail.owner_only), so the controls are not drawn at all.
+function mailAdminCard(key, c, st) {
+  const rows = adminMailboxRows(st?.instances).map(r => `<div class="settings-row" style="display:block" data-mbox="${escHtml(r.id)}">
+      <div class="settings-strong">${escHtml(r.name)}${r.provider ? ` <span class="settings-dim">· ${escHtml(r.provider)}</span>` : ''}</div>
+      <div class="settings-note" role="status">${escHtml(t(r.status.key))}</div>
+      <div class="set-form-row"><button class="btn btn-sm btn-danger" data-action="admin-remove-mailbox"
+        data-svc="${escHtml(key)}" data-inst="${escHtml(r.id)}" data-name="${escHtml(r.name)}">${escHtml(t('tab.sistema.mail.admin_remove'))}</button></div></div>`).join('');
+  return `<div class="svc" data-svc="${escHtml(key)}" data-multi="1" data-admin-readonly="1">
+      <div class="svc-head"><span>${escHtml(c.icon)}</span><span>${escHtml(t('tab.sistema.mail.title'))}</span></div>
+      <div class="settings-note settings-tight">${escHtml(t('tab.sistema.mail.admin_note'))}</div>
+      ${rows || `<p class="settings-note">${escHtml(t('tab.sistema.mail.empty'))}</p>`}</div>`;
+}
+
+async function adminRemoveMailbox(key, iid, name) {
+  if (!confirm(t('tab.sistema.mail.admin_confirm_remove', { name: name || iid }))) return;
+  try {
+    await api(instPath(key, iid), { method: 'DELETE' });
+    toast(t('tab.sistema.svc.unlinked', { service: name || iid }));
+    await reloadCurrentForms();
+  } catch (e) { toast(t('tab.sistema.error', { message: e.message })); }
+}
+
 const instPath = (key, iid) =>
   `/v1/users/${encodeURIComponent(svcTargetUser)}/services/${encodeURIComponent(key)}/instances/${encodeURIComponent(iid)}`;
 
@@ -923,7 +947,8 @@ async function renderConnectorForms(uid, container) {
   // looking at somebody else's modules keeps the generic one, with redacted addresses)
   const ownPage = container.id === 'my-connectors';
   const cards = connectorsByScope('per_user').filter(([key]) => !(ownPage && key === 'email')).map(([key, c]) =>
-    (c.multi ? multiConnectorCard : connectorCard)(key, c, services[key], ints[key]));
+    key === 'email' && !ownPage && uid !== me?.user_id ? mailAdminCard(key, c, services[key])
+      : (c.multi ? multiConnectorCard : connectorCard)(key, c, services[key], ints[key]));
   const orphans = Object.entries(services).filter(([k, v]) => v.unknown)
     .map(([k, v]) => `<div class="settings-note settings-warn">
       ${escHtml(t('tab.sistema.svc.orphan', { key: k, config: JSON.stringify(v.config) }))}</div>`);
@@ -2488,6 +2513,7 @@ function handleClick(e) {
     case 'save-instance':      saveInstance(btn.dataset.svc, btn.dataset.inst); break;
     case 'test-instance':      testInstance(btn.dataset.svc, btn.dataset.inst); break;
     case 'delete-instance':    deleteInstance(btn.dataset.svc, btn.dataset.inst); break;
+    case 'admin-remove-mailbox': adminRemoveMailbox(btn.dataset.svc, btn.dataset.inst, btn.dataset.name); break;
     case 'create-token':       createMcpToken(); break;
     case 'revoke-token':       revokeToken(btn.dataset.id, btn.dataset.name); break;
     case 'edit-groups':        openEditGroupsModal(btn.dataset.uid, btn.dataset.current, btn.dataset.shared); break;

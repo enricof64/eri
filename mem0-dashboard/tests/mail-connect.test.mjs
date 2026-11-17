@@ -79,3 +79,19 @@ test('advancedPatch sends empty text so the server default applies again', () =>
     { default: 'true', display_name: 'Cleo', sent_folder: '', login: '' });
   assert.equal(advancedPatch({}).default, 'false');
 });
+
+import { adminMailboxRows } from '../js/tabs/mail-connect-model.js';
+
+test('admin view of a member: read-only rows, the only action is remove, no address leaks', () => {
+  const rows = adminMailboxRows({
+    work: { config: { label: 'Work', provider: 'gmail', address: 'u…@…', password: '…', last_test_ok: 'false', last_test_at: '5', last_test_reason: 'rejected' } },
+    a: { config: {} },
+  });
+  assert.deepEqual(rows.map(r => r.id), ['a', 'work']);
+  for (const r of rows) assert.deepEqual(r.actions, ['remove']);
+  const w = rows.find(r => r.id === 'work');
+  assert.equal(w.name, 'Work'); assert.equal(w.status.ok, false); assert.equal(w.status.hint, 'rejected');
+  assert.ok(!JSON.stringify(rows).includes('…'));
+  assert.equal(rows[0].name, 'a');
+  assert.deepEqual(adminMailboxRows(null), []);
+});

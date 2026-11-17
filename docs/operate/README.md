@@ -9,6 +9,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [upgrade.md](upgrade.md) ([it](upgrade.it.md)) | Pinning `SB_TAG`, backing up, upgrading, how migrations run, rolling back. | Pin di `SB_TAG`, backup, aggiornamento, migrazioni e rollback. |
 | [troubleshooting.md](troubleshooting.md) ([it](troubleshooting.it.md)) | Symptom, cause and fix for the problems the repo documents, plus how to read the logs. | Sintomo, causa e correzione dei problemi documentati, e come leggere i log. |
 | [configuration.md](configuration.md) ([it](configuration.it.md)) | Every variable of `.env.example`, grouped by section, with what it does. | Ogni variabile di `.env.example`, raggruppata per sezione, con la sua funzione. |
+| [mailbox-connect.md](mailbox-connect.md) ([it](mailbox-connect.it.md)) | Each person connecting their own mailbox (Gmail first), what is stored, revoking, what an administrator can and cannot do. | Ogni persona collega la propria casella (prima Gmail), cosa viene salvato, revoca, cosa può e non può fare un amministratore. |
 
 Related:
 

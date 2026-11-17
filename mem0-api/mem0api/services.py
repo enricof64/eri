@@ -77,6 +77,8 @@ def put_user_service(user_id: str, service: str, req: ServicePut,
     """Sostituzione integrale — nella UI serve solo a scollegare (config vuota).
     Per aggiornare usare PATCH: qui un campo omesso viene cancellato."""
     uid = norm_user(user_id)
+    _owner_only_for_private(act, uid, service)
+    _no_single_row_mailbox(service)
     if uid not in known_users():
         raise HTTPException(404, f"user '{uid}' not found")
     problems = conn_catalog.validate(service, req.config) if req.config else []
@@ -107,6 +109,8 @@ def patch_user_service(user_id: str, service: str, req: ServicePut,
     destroy the credential. Here only the keys present in the body are touched,
     and an empty string means 'remove this key'."""
     uid = norm_user(user_id)
+    _owner_only_for_private(act, uid, service)
+    _no_single_row_mailbox(service)
     if uid not in known_users():
         raise HTTPException(404, f"user '{uid}' not found")
     problems = conn_catalog.validate(service, req.config)
@@ -145,6 +149,8 @@ async def test_user_service(user_id: str, service: str, act = Depends(self_or_ad
     Nessun redirect seguito. URL vuoto = istanza del server, che conosce solo
     il servizio che la usa (brain-assist, media-agent): non si prova da qui."""
     uid = norm_user(user_id)
+    _owner_only_for_private(act, uid, service)
+    _no_single_row_mailbox(service)
     c = conn_catalog.CONNECTORS.get(service)
     if not c or c["scope"] != conn_catalog.SCOPE_PER_USER:
         raise HTTPException(404, f"'{service}' is not a per-user connector")
@@ -200,6 +206,11 @@ def _redact_address(a: str) -> str:
     return (str(a)[:1] + "…@…") if "@" in str(a or "") else "…"
 
 
+# What an administrator may see of a member's mailbox (SPEC §311.1): an ALLOWLIST, so a field
+# added to the connector later stays hidden from them until somebody decides otherwise.
+_ADMIN_MAILBOX_KEYS = ("label", "provider", "last_test_at", "last_test_ok", "last_test_reason")
+
+
 def _view_cfg(service: str, cfg: Dict[str, Any], owner_view: bool) -> Dict[str, Any]:
     out = conn_catalog.mask(service, cfg)
     if service in _PRIVATE_MAILBOX:
@@ -207,10 +218,9 @@ def _view_cfg(service: str, cfg: Dict[str, Any], owner_view: bool) -> Dict[str, 
             if conn_catalog.is_secret(service, k) and out[k]:
                 out[k] = "…"                     # no leading characters of an app password
         if not owner_view:
-            if out.get("address"):
-                out["address"] = _redact_address(out["address"])
-            for k in ("login", "display_name"):
-                out.pop(k, None)
+            out = {k: out[k] for k in _ADMIN_MAILBOX_KEYS if k in out}
+            if cfg.get("address"):
+                out["address"] = _redact_address(cfg["address"])
     return out
 
 
@@ -269,6 +279,7 @@ def patch_service_instance(user_id: str, service: str, instance: str, req: Servi
     omessa = invariata, stringa vuota = rimossa). Un campo `exclusive` (es.
     `default`) messo a vero si spegne nelle altre istanze della persona."""
     uid = norm_user(user_id)
+    _owner_only_for_private(act, uid, service)
     if uid not in known_users():
         raise HTTPException(404, f"user '{uid}' not found")
     _multi_or_404(service)
@@ -330,11 +341,28 @@ def _rate_limit_tests(act, uid: str) -> None:
     q.append(now)
 
 
+# An MCP token is a credential handed to a client, not the person: it never touches a mailbox secret.
+# (The dashboard on the unauthenticated LAN port reaches mem0-api as the primary person through the
+# admin/service token, so those stay valid for the primary's OWN mailbox only.)
+_NOT_A_PERSON = ("mcp-token",)
+OWNER_ONLY_MSG = ("Each person connects their own mailboxes: ask them to open Settings → Connections → Mail. "
+                  "(Ogni persona collega le proprie caselle: chiedile di aprire Impostazioni → Collegamenti → Posta.)")
+
+
 def _owner_only_for_private(act, uid: str, service: str) -> None:
-    """A test logs in with somebody's mailbox credentials: only the owner runs it."""
-    if service in _PRIVATE_MAILBOX and act.user_id != uid:
-        raise HTTPException(403, "only the owner of a mailbox can test it",
-                            headers={"X-Error-Code": "mail.owner_only"})
+    """Creating, editing, replacing the secret of or testing a mailbox is the OWNER's act, from her own
+    signed-in session (SPEC §311.1): not an administrator's, not a service or MCP token's. Removal
+    (revoke) is the one thing an administrator keeps, see `delete_service_instance`."""
+    if service.strip().lower().partition(":")[0] in _PRIVATE_MAILBOX and (
+            act.user_id != uid or getattr(act, "via", "") in _NOT_A_PERSON):
+        raise HTTPException(403, OWNER_ONLY_MSG, headers={"X-Error-Code": "mail.owner_only"})
+
+
+def _no_single_row_mailbox(service: str) -> None:
+    """A mailbox lives at /instances/<id>: the one-row routes must never write `email` or `email:<id>`."""
+    if service.strip().lower().partition(":")[0] in _PRIVATE_MAILBOX:
+        raise HTTPException(422, "mailboxes are managed at /services/email/instances/<id>",
+                            headers={"X-Error-Code": "connector.use_instances"})
 
 
 _TEST_KEYS = {"ok", "reason", "imap", "smtp", "missing", "status", "hint"}

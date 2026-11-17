@@ -1,3 +1,5 @@
+[Italiano](mailbox-connect.it.md) · [Index](README.md)
+
 # Connecting a mailbox (Gmail first)
 
 Each person connects **their own** mailboxes in *Settings → Connections → Mail*.
@@ -33,8 +35,15 @@ SMTP server yourself; TLS only).
   never in prompts, tool results or chat history. Editing a mailbox means
   re-entering the password.
 - The address is shown to its owner only; an administrator opening the profile
-  sees a redacted form and cannot run a connection test for someone else.
-  An administrator can still remove a mailbox (audited).
+  sees only the name, provider, last-test result and a redacted address, never a server, login or
+  secret.
+- **Only the owner connects, edits or tests a mailbox**, from her own signed-in session. An
+  administrator acting on someone else, or an MCP token, that tries gets `403 mail.owner_only` («each
+  person connects their own mailboxes: ask them to open Settings → Connections → Mail») and
+  nothing is stored. To help someone, sit with her in *her* session. The one thing an
+  administrator keeps is **removing** a member's mailbox (revoking access): it deletes the stored
+  secret, is recorded in the audit log (`instance.delete`) and shows in the person's own activity
+  log. She should also revoke the app password at the provider.
 - The test result (time, ok/failed, a short code) is stored beside the row.
 
 ## How to revoke

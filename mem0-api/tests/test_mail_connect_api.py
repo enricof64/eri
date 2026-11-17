@@ -164,3 +164,122 @@ def test_nothing_secret_in_logs(client, world, fakes, caplog):
     client.patch(INST.format(u="bob", i="work"), headers=BOB, json={"config": cfg(i, s)})
     assert SECRET not in caplog.text and "other-pass-0000" not in caplog.text
     assert all(SECRET not in json.dumps(r["detail"]) for r in getattr(world, "audit", []))
+
+
+# ── SPEC 311.1: nobody but the owner creates, edits, replaces the secret of or tests a mailbox ──────
+
+@pytest.fixture
+def audit(monkeypatch):
+    from mem0api import services
+    rows = []
+    monkeypatch.setattr(services, "_audit", lambda act, target, action, **d: rows.append(
+        (act.user_id, target, action)) if act.user_id != target else None)
+    return rows
+
+
+def _writes(i, s, u):
+    """Every route that would create, edit, replace the secret of or test u's mailbox."""
+    c = {"config": cfg(i, s)}
+    return [
+        ("patch", INST.format(u=u, i="work"), c),
+        ("patch", INST.format(u=u, i="work"), {"config": {"label": "renamed"}}),
+        ("patch", INST.format(u=u, i="work"), {"config": {"password": "another-app-password"}}),
+        ("post", INST.format(u=u, i="work") + "/test", {}),
+        ("post", CHECK.format(u=u), c),
+        ("put", "/v1/users/%s/services/email" % u, c),
+        ("patch", "/v1/users/%s/services/email" % u, c),
+        ("put", "/v1/users/%s/services/email:work" % u, c),
+        ("patch", "/v1/users/%s/services/email:work" % u, c),
+        ("put", "/v1/users/%s/services/email:work" % u, {"config": {}}),
+        ("post", "/v1/users/%s/services/email/test" % u, {}),
+        ("post", "/v1/users/%s/services/email:work/test" % u, {}),
+    ]
+
+
+@pytest.mark.parametrize("who", ["oidc-alice", "admin-token", "service-all", "bob-token", "personal-all"])
+@pytest.mark.parametrize("target", ["bob", "alice"])
+def test_no_role_but_the_owner_writes_or_tests_a_mailbox(client, world, fakes, audit, who, target):
+    """Admin on another person, service/admin token on a person who is not the primary, an MCP token on
+    anybody: all refused, the stored rows unchanged, nothing audited as an update, nothing ever connected.
+    The owner's own session is the next test."""
+    i, s = fakes
+    srv.registry(force=True)
+    primary = srv.registry()["primary"]
+    who_is = {"oidc-alice": "alice", "admin-token": primary, "service-all": primary, "bob-token": "bob",
+              "personal-all": primary}[who]
+    mcp = who in ("bob-token", "personal-all")
+    if who_is == target and not mcp:
+        pytest.skip("this is the owner")
+    world.services[("bob", "email:work")] = cfg(i, s)
+    world.services[("alice", "email:work")] = cfg(i, s)
+    srv.registry(force=True)
+    before = repr(sorted(world.services.items()))
+    for method, url, body in _writes(i, s, target):
+        r = getattr(client, method)(url, headers=CALLERS[who], json=body)
+        assert r.status_code == 403, (who, target, method, url, r.status_code)
+        if who in ("oidc-alice", "admin-token") or (mcp and who_is == target):
+            assert r.headers.get("x-error-code") == "mail.owner_only", (who, target, url)
+            assert "ask them to open Settings" in r.json()["detail"]
+        assert SECRET not in r.text
+    assert repr(sorted(world.services.items())) == before
+    assert i.commands == []
+    assert [a for a in audit if a[2] in ("instance.update", "service.update", "service.replace")] == []
+
+
+def test_the_primary_through_the_lan_dashboard_token_still_connects_his_own(client, world, fakes):
+    """Port 8769 has no login: the dashboard reaches mem0-api as the primary person with the admin token."""
+    i, s = fakes
+    primary = srv.registry(force=True)["primary"]
+    r = client.patch(INST.format(u=primary, i="work"), headers=CALLERS["admin-token"], json={"config": cfg(i, s)})
+    assert r.status_code == 200, r.text
+
+
+def test_admin_on_a_member_always_gets_the_plain_403(client, world, fakes):
+    i, s = fakes
+    world.services[("bob", "email:work")] = cfg(i, s)
+    srv.registry(force=True)
+    for method, url, body in _writes(i, s, "bob"):
+        r = getattr(client, method)(url, headers=ADMIN, json=body)
+        assert r.status_code == 403 and r.headers["x-error-code"] == "mail.owner_only", (method, url)
+        assert "ask them to open Settings" in r.json()["detail"]
+
+
+def test_owner_still_connects_her_own(client, world, fakes):
+    """The admin (alice) on HER OWN mailbox, and a member (bob) on his: create, edit, test all work."""
+    i, s = fakes
+    for h, u in ((ALICE, "alice"), (BOB, "bob")):
+        assert client.post(CHECK.format(u=u), headers=h, json={"config": cfg(i, s)}).status_code == 200
+        assert client.patch(INST.format(u=u, i="work"), headers=h, json={"config": cfg(i, s)}).status_code == 200
+        assert client.patch(INST.format(u=u, i="work"), headers=h, json={"config": {"label": "x"}}).status_code == 200
+        assert client.post(INST.format(u=u, i="work") + "/test", headers=h).json()["ok"] is True
+        # the one-row routes never write a mailbox, not even for its owner
+        r = client.patch("/v1/users/%s/services/email:work" % u, headers=h, json={"config": cfg(i, s)})
+        assert r.status_code == 422 and r.headers["x-error-code"] == "connector.use_instances"
+    assert ("bob", "email:work") in world.services and ("alice", "email:work") in world.services
+
+
+def test_admin_overview_is_an_allowlist_without_address_or_servers(client, world, fakes):
+    i, s = fakes
+    world.services[("bob", "email:work")] = {**cfg(i, s), "label": "Work", "provider": "gmail",
+                                             "last_test_ok": "true", "last_test_at": "1", "last_test_reason": "ok",
+                                             "display_name": "Bobby", "login": "bob-login", "default": "true",
+                                             "sent_folder": "Sent"}
+    srv.registry(force=True)
+    r = client.get("/v1/users/bob/services", headers=ADMIN)
+    c = r.json()["services"]["email"]["instances"]["work"]["config"]
+    assert set(c) <= {"label", "provider", "last_test_at", "last_test_ok", "last_test_reason", "address"}
+    assert c["label"] == "Work" and c["last_test_ok"] == "true" and c["address"] == "u…@…"
+    for leak in (mf.USER, SECRET, "Bobby", "bob-login", mf.HOST):
+        assert leak not in r.text
+    assert client.get("/v1/users/bob/services/email/instances", headers=ADMIN).status_code == 200
+
+
+def test_admin_can_remove_a_members_mailbox_with_an_audit_row(client, world, fakes, audit):
+    i, s = fakes
+    world.services[("bob", "email:work")] = cfg(i, s)
+    srv.registry(force=True)
+    # a member cannot remove somebody else's; the admin can, and it is audited
+    assert client.delete(INST.format(u="alice", i="work"), headers=BOB).status_code == 403
+    assert client.delete(INST.format(u="bob", i="work"), headers=ADMIN).status_code == 200
+    assert ("bob", "email:work") not in world.services
+    assert ("alice", "bob", "instance.delete") in audit

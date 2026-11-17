@@ -1932,6 +1932,9 @@
       },
       "mail": {
         "title": "Mail",
+        "admin_note": "Each person connects their own mailboxes: ask them to open Settings → Connections → Mail. You can see the name, provider and last test of their mailboxes, and remove one (revoke access); you cannot add, edit or test them.",
+        "admin_remove": "Remove",
+        "admin_confirm_remove": "Remove the mailbox «{name}»? Its stored secret is deleted and the person is told in her own activity log. She should also revoke the app password at her provider.",
         "intro": "Connect your own mailboxes. ERI reads and sorts your mail for you, but it never sends from a personal mailbox on its own: it prepares the e-mail and you press Send. Each person connects only their own mailboxes.",
         "empty": "No mailbox connected yet.",
         "add": "Add mailbox",

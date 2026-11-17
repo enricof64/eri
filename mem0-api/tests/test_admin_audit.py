@@ -51,18 +51,19 @@ ALICE, BOB = CALLERS["oidc-alice"], CALLERS["oidc-bob"]
 
 
 def test_admin_configuring_a_member_is_recorded_without_values(client, aw):
+    # a mailbox is its owner's to create, edit and test (SPEC 311.1): refused for an admin, nothing audited
     assert client.patch(URL.format(u="bob", i="personale"), headers=ALICE,
-                        json={"config": GMAIL}).status_code == 200
-    # a test logs in with the person's own mailbox credentials: owner only, even for an admin
+                        json={"config": GMAIL}).status_code == 403
     assert client.post(URL.format(u="bob", i="personale") + "/test", headers=ALICE).status_code == 403
+    assert ("bob", "email:personale") not in aw.services
     assert client.patch("/v1/users/bob/services/mealie", headers=ALICE,
                         json={"config": {"token": "mealie-SECRET"}}).status_code == 200
     acts = [(r["actor"], r["target"], r["action"]) for r in aw.audit]
-    assert ("alice", "bob", "instance.update") in acts
+    assert ("alice", "bob", "instance.update") not in acts
     assert ("alice", "bob", "service.update") in acts
     dump = json.dumps([r["detail"] for r in aw.audit])
     assert GMAIL["password"] not in dump and "mealie-SECRET" not in dump
-    assert "password" in dump                       # the key NAME is recorded
+    assert "token" in dump                          # the key NAME is recorded
 
 
 def test_own_changes_are_not_audited(client, aw):
@@ -79,7 +80,7 @@ def test_views_are_recorded_once_per_window(client, aw):
 
 
 def test_member_sees_what_the_admin_did_on_her_profile(client, aw):
-    client.patch(URL.format(u="bob", i="personale"), headers=ALICE, json={"config": GMAIL})
+    client.patch("/v1/users/bob/services/mealie", headers=ALICE, json={"config": {"token": "t-secret"}})
     r = client.get("/v1/users/bob/audit", headers=BOB)
     assert r.status_code == 200
     ev = r.json()["events"]
@@ -103,11 +104,12 @@ def test_non_admin_cannot_manage_someone_else(client, aw):
 
 
 def test_admin_global_log_and_filters(client, aw):
-    client.patch(URL.format(u="bob", i="a"), headers=ALICE, json={"config": GMAIL})
+    client.patch(URL.format(u="bob", i="a"), headers=BOB, json={"config": GMAIL})
+    client.delete(URL.format(u="bob", i="a"), headers=ALICE)
     client.get("/v1/users/bob/services", headers=ALICE)
     r = client.get("/v1/admin/audit?target=bob", headers=ALICE)
     assert r.status_code == 200
-    assert {e["action"] for e in r.json()["events"]} == {"instance.update", "view"}
+    assert {e["action"] for e in r.json()["events"]} == {"instance.delete", "view"}
     assert client.get("/v1/users/bob/audit", headers=ALICE).status_code == 200
 
 
@@ -126,6 +128,6 @@ def test_audit_failure_never_breaks_the_change(client, aw, monkeypatch):
     def boom():
         raise RuntimeError("db down")
     patch_server(monkeypatch, "_ensure_audit_table", boom)
-    assert client.patch(URL.format(u="bob", i="personale"), headers=ALICE,
-                        json={"config": GMAIL}).status_code == 200
-    assert ("bob", "email:personale") in aw.services
+    client.patch(URL.format(u="bob", i="personale"), headers=BOB, json={"config": GMAIL})
+    assert client.delete(URL.format(u="bob", i="personale"), headers=ALICE).status_code == 200
+    assert ("bob", "email:personale") not in aw.services

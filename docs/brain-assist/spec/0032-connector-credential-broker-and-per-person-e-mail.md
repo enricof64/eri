@@ -108,6 +108,8 @@ Tests: `packages/brain_core/test_broker.py`, `packages/brain_core/connectors/tes
 
 ### 32.6 Administrators configure another person, with an audit trail (branch `feat/admin-manage-user`)
 
+> **Amended by §311.1:** this no longer applies to e-mail mailboxes. An administrator cannot create, edit, replace the secret of or test a member's mailbox (403 `mail.owner_only`); they keep read of non-secret metadata and removal (audited). Every other connector is unchanged.
+
 - **Who**: an administrator (`is_admin`) may read and change another person's connected modules
   (`/v1/users/<u>/services[/<svc>[/instances/<id>]]`, tests included), profile (`PATCH
   /v1/users/<u>`), visibility grants. Everybody else only their own: enforced by mem0-api

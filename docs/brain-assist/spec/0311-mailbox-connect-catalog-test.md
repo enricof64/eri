@@ -42,8 +42,18 @@ extra keys of the same row, written only by the server (the PATCH rejects unknow
   `mail.owner_only`) and rate limited to 8 per 10 min per (actor, person), 429
   `mail.rate_limited` (in-process; one uvicorn process).
 - **Isolation**: the list shows the password as `…` (no leading characters) and the address to its
-  owner only; an administrator sees `u…@…`. Admin PATCH/DELETE of a member's mailbox from §32.6
-  stay (audited, key names only).
+  owner only. **Creating, editing, replacing the secret of and testing a mailbox is the owner's act, from
+  her own signed-in session, through any route**: PATCH of `/instances/<id>` (rename and password-only
+  included), `/instances/<id>/test`, `/services/email/check`, and the one-row routes (`PUT`/`PATCH`/`POST
+  …/test` on `email` or `email:<id>`, which also refuse the owner with 422 `connector.use_instances`:
+  a mailbox is only written at `/instances/<id>`). An administrator acting on somebody else, and an MCP token (a credential given to a client, not the person) get 403 `mail.owner_only` with the plain message «each person connects their
+  own mailboxes: ask them to open Settings → Connections → Mail»; nothing is stored, tested or audited as
+  an update. An administrator keeps two things: **read** of non-secret metadata (an allowlist: label,
+  provider, last-test time/result, and the address as `u…@…`; no servers, login, sender name, folders) and
+  **removal** (`DELETE /instances/<id>`, audited as `instance.delete`, visible to the person in her own
+  activity log). Removal stays because revoking access is a safety function (a person who left, a leaked
+  credential) and it grants nothing; the person is helped by the administrator sitting with her in HER
+  session. This supersedes the §32.6 rule that let an administrator create and edit a member's mailbox.
 - **Mail tools**: `mailboxes.for_user` (the one accessor, scoped to the caller, behind `mail_*` and the
   §263 card's From list) asks `credential_for` how a mailbox authenticates; an `oauth2` row is skipped
   until built. The model still never sends from a personal mailbox. Tests assert no mailbox secret in
@@ -72,5 +82,6 @@ hint, «Test again», rename (label only: the id the model uses never changes), 
 (the password is never shown again; editing means entering a new one) and remove (inline
 confirmation, deletes the stored secret, says to revoke the app password at the provider too).
 it/en; non-admin persons use it for their own mailboxes only. An administrator looking at somebody
-else's modules keeps the generic form with the redacted address. Not verified: a real browser
+else's modules sees a read-only list (name, provider, last test) with «Remove» only and the note that
+each person connects their own mailboxes (`mailAdminCard`; the controls are not drawn). Not verified: a real browser
 session against a real provider (the pure logic and routes are tested, the DOM is not).

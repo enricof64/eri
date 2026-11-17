@@ -88,11 +88,13 @@ def test_non_admin_cannot_touch_someone_else(client, world):
     assert ("alice", "email:evil") not in world.services
 
 
-def test_admin_may_configure_for_a_member(client, world):
+def test_admin_may_not_create_a_members_mailbox_but_may_remove_it(client, world):
     h = CALLERS["oidc-alice"]
     r = client.patch(URL.format(u="bob", i="personale"), headers=h, json={"config": GMAIL})
-    assert r.status_code == 200
-    assert world.services[("bob", "email:personale")]["address"] == "bob@gmail.com"
+    assert r.status_code == 403 and ("bob", "email:personale") not in world.services
+    world.services[("bob", "email:personale")] = dict(GMAIL)
+    assert client.delete(URL.format(u="bob", i="personale"), headers=h).status_code == 200
+    assert ("bob", "email:personale") not in world.services
 
 
 def test_default_is_exclusive(client, world):

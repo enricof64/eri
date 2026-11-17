@@ -1947,6 +1947,9 @@
       },
       "mail": {
         "title": "Posta",
+        "admin_note": "Ogni persona collega le proprie caselle: chiedile di aprire Impostazioni → Collegamenti → Posta. Qui vedi nome, provider e ultima prova delle sue caselle e puoi rimuoverne una (revoca dell'accesso); non puoi aggiungerle, modificarle né provarle.",
+        "admin_remove": "Rimuovi",
+        "admin_confirm_remove": "Rimuovere la casella «{name}»? Il segreto salvato viene cancellato e la persona lo vede nel proprio registro delle attività. Dovrebbe anche revocare la password per le app presso il provider.",
         "intro": "Collega le tue caselle di posta. ERI legge e smista la tua posta, ma non invia mai da sola da una casella personale: prepara il messaggio e lo invii tu con un clic. Ognuno collega solo le proprie caselle.",
         "empty": "Nessuna casella collegata.",
         "add": "Aggiungi casella",
