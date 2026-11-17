@@ -218,7 +218,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ERIChat/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "ERI Chat";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI listens when you talk to it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
@@ -256,7 +256,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ERIChat/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "ERI Chat";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI listens when you talk to it.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;

@@ -18,6 +18,8 @@ import kotlin.native.Platform
  *   ... -eriDevSearch text            type this in the list's search field at start
  *   ... -eriDevNewChat YES            open an empty new chat at start
  *   ... -eriDevMailState draft|sending|sent   the email card of the fixture chat `fx-mail` starts in that state
+ *   ... -eriDevCanned YES             no real camera/microphone/pickers: dictation "hears" a fixed sentence (the fixture's)
+ *   ... -eriDevDictate recording|done start a dictation at launch (`recording` stays recording; `done` also stops it)
  *   ... -eriDevFilter all|chat|voice|code     the list's filter segment at start
  *   ... -eriDevPanel projects|agents|scheduled|studio|artifacts|code   open that side-panel area at start
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
@@ -34,6 +36,8 @@ internal class DevLaunchConfig(
     val search: String? = null,
     val connect: String? = null,
     val mailState: String? = null,
+    val canned: Boolean = false,
+    val dictate: String? = null,
     val filter: String? = null,
     val panel: String? = null,
 ) {
@@ -70,6 +74,8 @@ internal class DevLaunchConfig(
                 search = d.stringForKey("eriDevSearch")?.takeIf { it.isNotBlank() },
                 connect = d.stringForKey("eriDevConnect")?.takeIf { it.isNotBlank() },
                 mailState = d.stringForKey("eriDevMailState")?.takeIf { it in setOf("draft", "sending", "sent") },
+                canned = d.boolForKey("eriDevCanned"),
+                dictate = d.stringForKey("eriDevDictate")?.takeIf { it in setOf("recording", "done") },
                 filter = d.stringForKey("eriDevFilter")?.takeIf { it.isNotBlank() },
                 panel = d.stringForKey("eriDevPanel")?.takeIf { it.isNotBlank() },
             )

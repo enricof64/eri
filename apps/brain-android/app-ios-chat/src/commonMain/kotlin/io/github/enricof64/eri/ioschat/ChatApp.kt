@@ -68,6 +68,10 @@ class ChatAppEnv(
     val devSearch: String? = null,
     /** DEBUG SEAM: on the onboarding screen, try to connect to this server with a made-up token (shows the error path). */
     val devConnect: String? = null,
+    /** The platform's microphone (and pickers) for the composer; null = none. */
+    val tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
+    /** DEBUG SEAM: start a dictation at launch (`recording` stays recording, `done` also stops it). */
+    val devDictate: String? = null,
     /** DEBUG SEAM: the list's filter segment at start (`all`, `chat`, `voice`, `code`). */
     val devFilter: String? = null,
     /** DEBUG SEAM: open this side-panel area at start (`projects`, `agents`, ...). */
@@ -99,7 +103,7 @@ fun ChatApp(env: ChatAppEnv) {
             Pairing(env.repository, env.devConnect)
             return@BrainTheme
         }
-        val controller = rememberChatController(backend, env.hello, env.voice)
+        val controller = rememberChatController(backend, env.hello, env.voice, tools = env.tools)
         LaunchedEffect(controller) {
             env.devFilter?.let { f -> ChatListFilter.entries.firstOrNull { it.name.equals(f, true) }?.let(controller::setFilter) }
             when {
@@ -108,6 +112,12 @@ fun ChatApp(env: ChatAppEnv) {
                 env.devNewChat -> controller.newChat()
                 env.devSearch != null -> controller.search(env.devSearch)
             }
+        }
+        LaunchedEffect(controller, env.devDictate) {
+            val mode = env.devDictate ?: return@LaunchedEffect
+            kotlinx.coroutines.delay(1500)
+            controller.dictation?.toggle()
+            if (mode == "done") { kotlinx.coroutines.delay(1200); controller.dictation?.toggle() }
         }
         val panel = remember(controller, backend) {
             backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(env.panelAreas)) }

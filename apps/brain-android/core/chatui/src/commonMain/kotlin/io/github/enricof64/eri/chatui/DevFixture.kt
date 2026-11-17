@@ -44,6 +44,10 @@ class FixtureChatBackend(
     private val mail = FixtureMailApi(mailState)
     override suspend fun mailCards(): MailCardApi = mail
 
+    /** Dictation in a screenshot run: the words «said» into the (canned) microphone, in the phone's language. */
+    override suspend fun transcribe(wav: ByteArray, lang: String?): String =
+        if (lang == "it") "Ricordami di prenotare il dentista per giovedì mattina." else "Remind me to book the dentist for Thursday morning."
+
     private val created = mutableListOf<HistoryConversation>()
     /** The turns stored for the chats created here, as the server would keep them. */
     private val stored = mutableMapOf<String, MutableList<HistoryMessage>>()

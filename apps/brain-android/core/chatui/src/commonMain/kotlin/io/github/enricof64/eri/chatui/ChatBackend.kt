@@ -41,6 +41,9 @@ interface ChatBackend {
     /** A new answer to the last question as a sibling of the current one (`POST …/regenerate`); the caller reloads the page. */
     suspend fun regenerate(id: String): Unit = throw IllegalStateException("this backend cannot regenerate")
 
+    /** Dictation: the server's speech-to-text for a WAV (`POST /v1/app/transcribe`); [lang] null = the server's default. */
+    suspend fun transcribe(wav: ByteArray, lang: String?): String = throw IllegalStateException("this backend cannot transcribe")
+
     /** The email composer card's calls (SPEC §281); the real backend uses the active profile, never a work space. */
     suspend fun mailCards(): MailCardApi = throw IllegalStateException("this backend has no mail cards")
 
@@ -98,6 +101,8 @@ class RepositoryChatBackend(
     override suspend fun regenerate(id: String) { repository.history().regenerate(id) }
 
     override suspend fun mailCards(): MailCardApi = repository.mailCards()
+
+    override suspend fun transcribe(wav: ByteArray, lang: String?): String = repository.transcribe().transcribe(wav, lang)
 }
 
 /**

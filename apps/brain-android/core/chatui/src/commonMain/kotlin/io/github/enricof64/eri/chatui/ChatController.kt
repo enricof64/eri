@@ -78,11 +78,18 @@ class ChatController(
     val voice: ChatVoiceHook? = null,
     /** The email cards of this chat (SPEC §281); null = this host draws none and does not declare them. */
     val mailCards: io.github.enricof64.eri.chatui.mailcard.MailCardRegistry? = null,
+    /** The platform's microphone (and later pickers) for the composer; null = no dictation. */
+    val tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
     @OptIn(ExperimentalUuidApi::class)
     private val newTurnId: () -> String = { Uuid.random().toString() },
 ) {
     private val _state = MutableStateFlow(ChatScreenState())
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
+
+    /** Voice into the text field; null when the platform has no microphone for it. */
+    val dictation: io.github.enricof64.eri.chatui.composer.ComposerDictation? = tools?.takeIf { it.canDictate }?.let { t ->
+        io.github.enricof64.eri.chatui.composer.ComposerDictation(scope, t, transcribe = backend::transcribe, isOffline = ::isNetwork)
+    }
 
     private val connectLock = Mutex()
     private var connection: AssistTransport? = null
@@ -316,6 +323,7 @@ class ChatController(
 
     fun close() {
         reader?.cancel(); reattach?.cancel(); listJob?.cancel(); openJob?.cancel()
+        dictation?.cancel()
         val c = connection
         connection = null
         if (c != null) scope.launch { runCatching { c.close() } }

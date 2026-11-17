@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.chatui
 
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -104,6 +105,8 @@ fun rememberChatController(
     voice: ChatVoiceHook? = null,
     /** The language of the email card's texts: `it` for Italian, English otherwise. */
     mailLang: String = hello().lang,
+    /** The platform's microphone (and pickers) for the composer; null = none. */
+    tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
 ): ChatController {
     val scope = rememberCoroutineScope()
     val auth = stringResource(Res.string.chat_error_auth)
@@ -122,6 +125,7 @@ fun rememberChatController(
             connectionLost = lost,
             reconnectFailed = failed,
             voice = voice,
+            tools = tools,
             mailCards = io.github.enricof64.eri.chatui.mailcard.MailCardRegistry(
                 api = { backend.mailCards() },
                 now = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
@@ -457,6 +461,11 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
     val running = ConversationReducer.running(s)
     val canSend = s.canSend && !s.loading
     val sendNow = { if (controller.send(text)) text = "" }
+    // dictation: the recognised text goes INTO the field, never sent by itself
+    val dictation = controller.dictation
+    LaunchedEffect(dictation) { dictation?.texts?.collect { said -> text = io.github.enricof64.eri.chatui.composer.ComposerDictation.insert(text, said) } }
+    Column {
+    if (dictation != null) io.github.enricof64.eri.chatui.composer.DictationStatus(dictation)
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
         Box(
             Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(c.s2).border(BorderStroke(1.dp, c.line), RoundedCornerShape(24.dp))
@@ -474,10 +483,15 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
                 )
             }
         }
+        if (dictation != null && canSend && !running) {
+            Spacer(Modifier.size(Space.sm))
+            io.github.enricof64.eri.chatui.composer.DictationMicButton(dictation)
+        }
         val voice = controller.voice
         if (voice != null && !running && text.isBlank() && canSend) {
             Spacer(Modifier.size(Space.sm))
-            RoundButton(Icons.Rounded.Mic, stringResource(Res.string.chat_voice), filled = false) { voice.start(s.conversation?.id) }
+            // with a dictation mic next to it, the voice conversation wears the waveform so the two are told apart
+            RoundButton(if (dictation != null) Icons.Rounded.GraphicEq else Icons.Rounded.Mic, stringResource(Res.string.chat_voice), filled = false) { voice.start(s.conversation?.id) }
         } else if (running) {
             Spacer(Modifier.size(Space.sm))
             RoundButton(Icons.Rounded.Stop, stringResource(Res.string.chat_stop), filled = true, onClick = controller::stop)
@@ -485,6 +499,7 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
             Spacer(Modifier.size(Space.sm))
             RoundButton(Icons.Rounded.ArrowUpward, stringResource(Res.string.chat_send), filled = true, enabled = text.isNotBlank(), onClick = sendNow)
         }
+    }
     }
 }
 

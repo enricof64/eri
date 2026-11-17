@@ -66,4 +66,13 @@ Connect a profile to start.</string>
     <string name="chat_cancel">Cancel</string>
     <string name="chat_regenerate">Regenerate</string>
     <string name="chat_share">Share</string>
+    <string name="chat_dictate">Dictate</string>
+    <string name="chat_dictate_stop">Stop and write the text</string>
+    <string name="chat_dictate_cancel">Cancel dictation</string>
+    <string name="chat_dictation_recording">Recording… tap the square to write what you said</string>
+    <string name="chat_dictation_transcribing">Writing it down…</string>
+    <string name="chat_dictation_no_speech">I did not hear anything. Try again, a bit closer.</string>
+    <string name="chat_dictation_failed">Dictation did not work. Try again.</string>
+    <string name="chat_dictation_offline">Dictation needs the server and it is not reachable right now.</string>
+    <string name="chat_dictation_mic_denied">The microphone is off for ERI Chat. Allow it in Settings, ERI Chat, Microphone.</string>
 </resources>

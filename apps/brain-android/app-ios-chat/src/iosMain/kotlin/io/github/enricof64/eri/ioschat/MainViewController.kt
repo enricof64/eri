@@ -39,6 +39,8 @@ fun MainViewController(): UIViewController {
         devMailState = dev?.mailState,
         devSearch = dev?.search,
         devConnect = dev?.connect,
+        tools = IosComposerTools(canned = dev?.canned == true),
+        devDictate = dev?.dictate,
         devFilter = dev?.filter,
         devPanel = dev?.panel,
     )
