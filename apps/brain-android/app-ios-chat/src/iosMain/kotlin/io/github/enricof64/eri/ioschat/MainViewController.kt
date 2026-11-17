@@ -26,6 +26,7 @@ fun MainViewController(): UIViewController {
     val env = ChatAppEnv(
         repository = repository,
         hello = ::iosHello,
+        composerPrefs = io.github.enricof64.eri.chatui.composer.KeyValueComposerPrefs(UserDefaultsKeyValueStorage()),
         // the microphone: the fixture has no audio (its button only shows the permission notice)
         voice = if (dev?.fixture == true) FixtureVoiceHost() else IosChatVoice(
             connect = { h -> repository.assistSocket().connect(h) },

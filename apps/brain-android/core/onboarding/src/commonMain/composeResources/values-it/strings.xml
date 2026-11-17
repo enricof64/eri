@@ -51,6 +51,10 @@
     <!-- «Accedi con <provider>» (SPEC §94.6): the name comes from the server -->
     <string name="oidc_sign_in_with">Accedi con %1$s</string>
     <string name="oidc_or_token">oppure collega con un token o un QR</string>
+    <string name="oidc_sign_in_account">Accedi con il tuo account</string>
+    <string name="oidc_needs_server">Scrivi l'indirizzo del server qui sopra: questo pulsante aprirà l'accesso con il tuo account.</string>
+    <string name="oidc_checking">Controllo quali accessi offre il server…</string>
+    <string name="oidc_none">Questo server non offre l'accesso con account: usa un QR o un token qui sotto.</string>
     <!-- SPEC brain-assist §188: the person's server settings in every app -->
     <string name="pp_edit_on_web">Modifica sul web</string>
     <string name="pp_loading">Caricamento…</string>

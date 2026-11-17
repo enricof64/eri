@@ -51,6 +51,10 @@
     <!-- «Accedi con <provider>» (SPEC §94.6): the name comes from the server -->
     <string name="oidc_sign_in_with">Sign in with %1$s</string>
     <string name="oidc_or_token">or connect with a token or a QR code</string>
+    <string name="oidc_sign_in_account">Sign in with your account</string>
+    <string name="oidc_needs_server">Type your server address above: this button then opens your account sign-in.</string>
+    <string name="oidc_checking">Checking which sign-in this server offers…</string>
+    <string name="oidc_none">This server offers no account sign-in: use a QR code or a token below.</string>
     <!-- SPEC brain-assist §188: the person's server settings in every app -->
     <string name="pp_edit_on_web">Edit on the web</string>
     <string name="pp_loading">Loading…</string>

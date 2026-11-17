@@ -73,6 +73,17 @@ class FixtureChatBackend(
         turns[turns.indexOf(last)] = last.copy(content = "Here is another take: " + last.content.take(120))
     }
 
+    override suspend fun chatModels() = FIXTURE_MODELS
+
+    override suspend fun chatPrefs() = io.github.enricof64.eri.shared.history.ChatPrefs()
+
+    override suspend fun paidUsage(conversationId: String) = io.github.enricof64.eri.shared.history.PaidUsage(
+        total = io.github.enricof64.eri.shared.history.PaidAmount(0.0124, "USD"))
+
+    override suspend fun condense(id: String) = io.github.enricof64.eri.shared.history.CondenseResult(
+        condensed = true, droppedTurns = 6, keptTurns = 2,
+        context = FIXTURE_CONTEXT.copy(usedTokens = 21_300, condensations = 1, condensed = true))
+
     override suspend fun delete(id: String) { created.removeAll { it.id == id }; chats.removeAll { it.id == id } }
 
     override suspend fun page(id: String): ConversationPage {
@@ -92,7 +103,7 @@ class FixtureChatBackend(
                 HistoryMessage(id = "$id-2", parentId = "$id-1", seq = 2, role = "assistant", content = "Sure. " + cv.preview),
             )
         }
-        return ConversationPage(cv, messages)
+        return ConversationPage(cv, messages, context = FIXTURE_CONTEXT)
     }
 
     override suspend fun create(): HistoryConversation =
@@ -125,7 +136,7 @@ class FixtureChatBackend(
             }
             channel.send(AssistFrame.Message(ServerMessage.TextDone(t, answer)))
             store(message.conversationId, message.text)
-            channel.send(AssistFrame.Message(ServerMessage.Done(t, conversationId = message.conversationId, messageId = "fx-a-$t")))
+            channel.send(AssistFrame.Message(ServerMessage.Done(t, conversationId = message.conversationId, messageId = "fx-a-$t", context = FIXTURE_CONTEXT)))
         }
 
         override suspend fun sendAudio(pcm: ByteArray) = Unit
@@ -135,6 +146,25 @@ class FixtureChatBackend(
     companion object {
         const val FIXTURE_LONG_CHAT = "fx-long"
         const val FIXTURE_MAIL_CHAT = "fx-mail"
+        /** Invented registry: two models of the person's own server, an API model of a shared key, one unavailable. */
+        private val OPTIONS = listOf("off", "low", "medium", "high")
+        val FIXTURE_MODELS = io.github.enricof64.eri.shared.history.CodeModelList(
+            results = listOf(
+                io.github.enricof64.eri.shared.history.CodeModelInfo(id = "main-27b", label = "Main 27B - local", supportsThinking = true,
+                    reasoningOptions = OPTIONS, reasoningLevels = listOf("low", "medium", "high"), defaultReasoning = "off", isDefault = true),
+                io.github.enricof64.eri.shared.history.CodeModelInfo(id = "vision-31b", label = "Vision 31B - local", vision = true),
+                io.github.enricof64.eri.shared.history.CodeModelInfo(id = "api-large", label = "Large API model - API", paid = true, cloud = true,
+                    vendor = "anthropic", key = "space", supportsThinking = true, reasoningLevels = listOf("low", "medium", "high", "max"),
+                    reasoningOptions = listOf("off", "low", "medium", "high", "max"), defaultReasoning = "off"),
+                io.github.enricof64.eri.shared.history.CodeModelInfo(id = "api-nokey", label = "No key API model - API", paid = true, cloud = true,
+                    available = false, reason = "no key"),
+            ),
+            auto = io.github.enricof64.eri.shared.history.ModelThinking(supportsThinking = true, reasoningLevels = listOf("low", "medium", "high"),
+                reasoningOptions = OPTIONS, defaultReasoning = "off"),
+            defaultModel = io.github.enricof64.eri.shared.history.CodeModelInfo(id = "main-27b", label = "Main 27B - local", supportsThinking = true,
+                reasoningOptions = OPTIONS, reasoningLevels = listOf("low", "medium", "high"), defaultReasoning = "off", isDefault = true),
+        )
+        val FIXTURE_CONTEXT = io.github.enricof64.eri.shared.history.ChatContext(usedTokens = 86_400, windowTokens = 122_880, condenseAt = 0.75)
         /** Invented sources (example.org): the «Sources» row under the long answer. */
         val FIXTURE_SOURCES = listOf(
             io.github.enricof64.eri.shared.history.ChatSource(n = 1, title = "Kotlin documentation: functions", url = "https://example.org/kotlin/functions", domain = "example.org"),

@@ -73,6 +73,9 @@ internal fun badUrlRes(server: String): StringResource {
 
 private fun badUrl(server: String): String = resolveString(badUrlRes(server))
 
+/** The sign-in provider lookup: no address yet, asking the server, found, or the server offers none. */
+enum class ProvidersStatus { WAITING, LOADING, READY, NONE }
+
 // ── Onboarding ──────────────────────────────────────────────────────────────
 
 data class OnboardingUi(
@@ -142,6 +145,10 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
     private var providersJob: Job? = null
     private var providersFor: String? = null
 
+    private val _providersStatus = MutableStateFlow(ProvidersStatus.WAITING)
+    /** Where the provider lookup is: the screen explains why the sign-in button is (not yet) usable. */
+    val providersStatus: StateFlow<ProvidersStatus> = _providersStatus.asStateFlow()
+
     /** Asks [server] which providers it offers. Quietly empty when it cannot say (old server, offline, bad URL). */
     fun loadProviders(server: String) {
         val s = server.trim()
@@ -149,15 +156,23 @@ class OnboardingViewModel(private val repository: BrainRepository) : ViewModel()
         providersFor = s
         providersJob?.cancel()
         _providers.value = emptyList()
-        if (s.length < 10) return
+        if (s.length < 10) { _providersStatus.value = ProvidersStatus.WAITING; return }
+        _providersStatus.value = ProvidersStatus.LOADING
         providersJob = viewModelScope.launch {
-            _providers.value = try {
+            // Only an answer from the server says «no sign-in offered»; an unreachable or half-typed address is not that
+            val found = try {
                 io.github.enricof64.eri.shared.net.ServerUrlPolicy.require(io.github.enricof64.eri.shared.net.normalizeServerUrl(s))
                 repository.authApi().providers(s).forApps()
             } catch (e: BrainApiException) {
-                emptyList()
+                null
             } catch (e: IllegalArgumentException) {
-                emptyList()
+                null
+            }
+            _providers.value = found.orEmpty()
+            _providersStatus.value = when {
+                found == null -> ProvidersStatus.WAITING
+                found.isEmpty() -> ProvidersStatus.NONE
+                else -> ProvidersStatus.READY
             }
         }
     }

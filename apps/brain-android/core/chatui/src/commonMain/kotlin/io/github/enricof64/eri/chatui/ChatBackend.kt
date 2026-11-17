@@ -41,6 +41,20 @@ interface ChatBackend {
     /** A new answer to the last question as a sibling of the current one (`POST …/regenerate`); the caller reloads the page. */
     suspend fun regenerate(id: String): Unit = throw IllegalStateException("this backend cannot regenerate")
 
+    /** The chat models the person may use (`GET /v1/models/registry?use=chat`); empty = no picker. */
+    suspend fun chatModels(): io.github.enricof64.eri.shared.history.CodeModelList = io.github.enricof64.eri.shared.history.CodeModelList()
+
+    /** The person's chat defaults (default model, thinking, level) for a NEW chat; the defaults of an older server. */
+    suspend fun chatPrefs(): io.github.enricof64.eri.shared.history.ChatPrefs = io.github.enricof64.eri.shared.history.ChatPrefs()
+
+    /** What a conversation cost on paid models (`GET /v1/models/paid/usage?ref=`). */
+    suspend fun paidUsage(conversationId: String): io.github.enricof64.eri.shared.history.PaidUsage = io.github.enricof64.eri.shared.history.PaidUsage()
+
+    /** «Condense now» (`POST …/condense`): the older turns become a summary; the answer carries the new context. */
+    suspend fun condense(id: String): io.github.enricof64.eri.shared.history.CondenseResult = throw IllegalStateException("this backend cannot condense")
+
+    /** [regenerate] with the model and thinking the composer shows. */
+    suspend fun regenerate(id: String, model: String?, thinking: Boolean?, reasoningLevel: String?) = regenerate(id)
     /** Dictation: the server's speech-to-text for a WAV (`POST /v1/app/transcribe`); [lang] null = the server's default. */
     suspend fun transcribe(wav: ByteArray, lang: String?): String = throw IllegalStateException("this backend cannot transcribe")
 
@@ -102,6 +116,17 @@ class RepositoryChatBackend(
 
     override suspend fun mailCards(): MailCardApi = repository.mailCards()
 
+    override suspend fun chatModels() = repository.code().registry("chat")
+
+    override suspend fun chatPrefs() = repository.history().chatPrefs()
+
+    override suspend fun paidUsage(conversationId: String) = repository.code().paidUsage(conversationId)
+
+    override suspend fun condense(id: String) = repository.history().condense(id)
+
+    override suspend fun regenerate(id: String, model: String?, thinking: Boolean?, reasoningLevel: String?) {
+        repository.history().regenerate(id, model, thinking, reasoningLevel)
+    }
     override suspend fun transcribe(wav: ByteArray, lang: String?): String = repository.transcribe().transcribe(wav, lang)
 }
 

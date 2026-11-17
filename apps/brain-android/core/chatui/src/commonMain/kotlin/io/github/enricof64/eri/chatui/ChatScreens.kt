@@ -103,6 +103,8 @@ fun rememberChatController(
     backend: ChatBackend,
     hello: () -> ClientMessage.Hello,
     voice: ChatVoiceHook? = null,
+    /** Where the composer's per-chat model and reasoning choice is kept; null = no model picker, thinking selector, Deep Search or ring. */
+    composerPrefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs? = null,
     /** The language of the email card's texts: `it` for Italian, English otherwise. */
     mailLang: String = hello().lang,
     /** The platform's microphone (and pickers) for the composer; null = none. */
@@ -125,6 +127,7 @@ fun rememberChatController(
             connectionLost = lost,
             reconnectFailed = failed,
             voice = voice,
+            composerPrefs = composerPrefs,
             tools = tools,
             mailCards = io.github.enricof64.eri.chatui.mailcard.MailCardRegistry(
                 api = { backend.mailCards() },
@@ -342,6 +345,7 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
                 else -> MessageList(controller, s)
             }
         }
+        io.github.enricof64.eri.chatui.composer.ComposerControls(controller, s)
         Composer(controller, s, screen.handBack)
     }
 }

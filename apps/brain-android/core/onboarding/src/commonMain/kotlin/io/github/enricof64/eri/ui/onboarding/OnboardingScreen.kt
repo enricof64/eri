@@ -54,6 +54,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.enricof64.eri.core.onboarding.generated.resources.Res
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_or_token
+import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_sign_in_account
+import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_checking
+import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_none
+import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_needs_server
+import io.github.enricof64.eri.ui.ProvidersStatus
 import io.github.enricof64.eri.core.onboarding.generated.resources.oidc_sign_in_with
 import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_back
 import io.github.enricof64.eri.core.onboarding.generated.resources.onboarding_connect
@@ -242,6 +247,30 @@ fun OnboardingScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (oidcApp != null && providers.isEmpty()) {
+                // Sign-in with the account is always visible, so it can be found: it opens once the server is known
+                val status by vm.providersStatus.collectAsStateWithLifecycle()
+                Spacer(Modifier.height(Space.md))
+                Button(
+                    onClick = {}, enabled = false, shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().height(54.dp).padding(bottom = Space.xs),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.Login, null, Modifier.size(20.dp))
+                    Spacer(Modifier.size(Space.sm))
+                    Text(stringResource(Res.string.oidc_sign_in_account), style = MaterialTheme.typography.titleMedium)
+                }
+                Text(
+                    stringResource(when (status) {
+                        ProvidersStatus.LOADING -> Res.string.oidc_checking
+                        ProvidersStatus.NONE -> Res.string.oidc_none
+                        else -> Res.string.oidc_needs_server
+                    }),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = Space.sm),
+                )
+            }
             if (oidcApp != null && providers.isNotEmpty()) {
                 Spacer(Modifier.height(Space.md))
                 providers.forEach { p ->

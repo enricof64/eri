@@ -78,11 +78,19 @@ class ChatController(
     val voice: ChatVoiceHook? = null,
     /** The email cards of this chat (SPEC §281); null = this host draws none and does not declare them. */
     val mailCards: io.github.enricof64.eri.chatui.mailcard.MailCardRegistry? = null,
+    /** The composer's model picker, thinking selector, Deep Search, ring and cost: off unless the host asks (iOS Chat does). */
+    composerPrefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs? = null,
     /** The platform's microphone (and later pickers) for the composer; null = no dictation. */
     val tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
     @OptIn(ExperimentalUuidApi::class)
     private val newTurnId: () -> String = { Uuid.random().toString() },
 ) {
+    /** Null = the host has no composer controls. */
+    val composer: io.github.enricof64.eri.chatui.composer.ComposerModel? =
+        composerPrefs?.let { io.github.enricof64.eri.chatui.composer.ComposerModel(backend, scope, it) }
+
+    init { composer?.load() }
+
     private val _state = MutableStateFlow(ChatScreenState())
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
 
@@ -215,6 +223,7 @@ class ChatController(
         openJob?.cancel()
         pendingCreate = if (projectId == null && agentId == null) null else ConversationCreate(projectId = projectId, agentId = agentId)
         _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(), handBack = null, newIn = label) }
+        composer?.enter(null)
     }
 
     fun open(id: String) {
@@ -222,6 +231,7 @@ class ChatController(
         pendingCreate = null
         _state.update { it.copy(open = true, openOffline = false, handBack = null, newIn = null, conversation = ConversationState(loading = true)) }
         openJob = scope.launch { load(id) }
+        composer?.enter(id)
     }
 
     /** Loads [id] again (the error screen's «Retry»). */
@@ -259,13 +269,29 @@ class ChatController(
         val clean = text.trim()
         val s = _state.value.conversation
         if (clean.isEmpty() || ConversationReducer.running(s) || !s.canSend || s.loading) return false
+        // a paid model answering for the first time in this chat: the person says yes first (the text stays in the field)
+        composer?.paidToConfirm()?.let { m -> composer.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(m, text = clean)); return false }
+        return sendTurn(clean)
+    }
+
+    private fun sendTurn(clean: String): Boolean {
+        val turn = composer?.turn() ?: io.github.enricof64.eri.chatui.composer.TurnChoice()
         val turnId = newTurnId()
         sentText = clean
-        _state.update { it.copy(conversation = ConversationReducer.userTurn(it.conversation, turnId, clean), handBack = null) }
+        _state.update {
+            it.copy(
+                conversation = ConversationReducer.userTurn(it.conversation, turnId, clean, deepResearch = turn.deepResearch, reasoning = turn.thinking == true),
+                handBack = null,
+            )
+        }
+        composer?.sent()
         scope.launch {
             try {
                 val cid = ensureConversation()
-                connected().send(ClientMessage.Text(turnId = turnId, text = clean, conversationId = cid))
+                connected().send(ClientMessage.Text(
+                    turnId = turnId, text = clean, conversationId = cid, model = turn.model,
+                    mode = turn.mode, thinking = turn.thinking, reasoningLevel = turn.reasoningLevel,
+                ))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -276,15 +302,47 @@ class ChatController(
         return true
     }
 
+    /** The person accepted the paid model: the pending message goes (true = a message was sent, so the field is emptied). */
+    fun confirmPaid(): Boolean {
+        val ask = composer?.accept() ?: return false
+        return when {
+            ask.regenerate != null -> { regenerate(ask.regenerate); false }
+            ask.text != null -> sendTurn(ask.text).also { sent -> if (sent) _state.update { it.copy(handBack = "") } } // "" empties the field
+            else -> false
+        }
+    }
+
+    /** «Condense now» in the context ring: the older turns become a summary; the ring and the divider follow. */
+    fun condense() {
+        val cid = _state.value.conversation.conversation?.id ?: return
+        val c = composer ?: return
+        if (c.state.value.condensing) return
+        c.setCondensing(true)
+        scope.launch {
+            try {
+                val r = backend.condense(cid)
+                _state.update { if (it.conversation.conversation?.id == cid) it.copy(conversation = ConversationReducer.condensedNow(it.conversation, r)) else it }
+                c.setCondensing(false)
+            } catch (e: CancellationException) {
+                c.setCondensing(false)
+                throw e
+            } catch (e: Exception) {
+                c.setCondensing(false, io.github.enricof64.eri.chatui.composer.ComposerRules.condenseFailure((e as? BrainApiException)?.code))
+            }
+        }
+    }
+
     /** «Regenerate» under the last answer: a new answer as a sibling, then the stored page replaces the bubble. */
     fun regenerate(assistant: io.github.enricof64.eri.chat.conversation.UiMessage) {
         val s = _state.value.conversation
         val cid = s.conversation?.id ?: return
         if (ConversationReducer.running(s) || !s.canSend || s.loading) return
+        composer?.paidToConfirm()?.let { m -> composer.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(m, regenerate = assistant)); return }
+        val turn = composer?.turn()
         _state.update { it.copy(conversation = ConversationReducer.regenerating(it.conversation, assistant.id)) }
         scope.launch {
             try {
-                backend.regenerate(cid)
+                if (turn != null) backend.regenerate(cid, turn.model, turn.thinking, turn.reasoningLevel) else backend.regenerate(cid)
                 val page = backend.page(cid)
                 _state.update { it.copy(conversation = ConversationReducer.loaded(it.conversation, page).copy(busy = false, turnId = null)) }
             } catch (e: CancellationException) {
@@ -335,6 +393,7 @@ class ChatController(
         _state.value.conversation.conversation?.let { return it.id }
         val created = pendingCreate?.let { backend.create(it) } ?: backend.create()
         pendingCreate = null
+        composer?.adopt(created.id)
         _state.update { it.copy(conversation = it.conversation.copy(conversation = created)) }
         return created.id
     }
@@ -387,6 +446,7 @@ class ChatController(
         if (m is ServerMessage.Done && m.turnId == before.turnId) {
             sentText = null
             val cid = m.conversationId ?: _state.value.conversation.conversation?.id ?: return
+            composer?.refreshTotal(cid)
             // the stored version replaces the live one (ids, sources, the title of a new chat)
             runCatching { backend.page(cid) }.getOrNull()?.let { page ->
                 if (_state.value.conversation.conversation?.id == cid && !_state.value.conversation.busy) {

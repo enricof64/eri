@@ -52,6 +52,8 @@ class ChatAppEnv(
     val hello: () -> ClientMessage.Hello,
     /** The iOS voice path (another module); null = no microphone button. */
     val voice: ChatVoiceHost? = null,
+    /** Where the composer remembers each chat's model and reasoning choice (the device's storage); null = a memory-only one. */
+    val composerPrefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs? = null,
     /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
     val devPrepare: suspend () -> Unit = {},
     /** DEBUG SEAM: use the scripted [FixtureChatBackend] instead of a server. */
@@ -103,7 +105,11 @@ fun ChatApp(env: ChatAppEnv) {
             Pairing(env.repository, env.devConnect)
             return@BrainTheme
         }
-        val controller = rememberChatController(backend, env.hello, env.voice, tools = env.tools)
+        val controller = rememberChatController(
+            backend, env.hello, env.voice, tools = env.tools,
+            composerPrefs = if (env.devFixture) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs()
+                else env.composerPrefs ?: io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs(),
+        )
         LaunchedEffect(controller) {
             env.devFilter?.let { f -> ChatListFilter.entries.firstOrNull { it.name.equals(f, true) }?.let(controller::setFilter) }
             when {
