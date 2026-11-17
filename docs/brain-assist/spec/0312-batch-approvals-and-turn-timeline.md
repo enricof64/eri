@@ -61,7 +61,7 @@ A generic card for «a list with the status of each item» (books, music, movies
 
 ```json
 {"type": "progress_list", "title": "Books", "summary": "optional one line",
- "items": [{"id": "b1", "label": "Gap Selling", "sublabel": "Keenan, 2018", "status": "searching",
+ "items": [{"id": "b1", "label": "Harbor Lights", "sublabel": "Marsh, 2018", "status": "searching",
             "detail": "optional, one sentence", "progress": 0.4}]}
 ```
 
@@ -87,6 +87,10 @@ ERI Code approvals are not grouped (312.3); no settings to turn grouping off (th
 ### 312.6b Web (what shipped, and residuals)
 
 Web chat/dashboard (the desktop shell shows the same page): the grouped approval card (summary, every item with its parameters, checkboxes, higher-risk unselected and marked, «Approve selected (N)» behind an explicit confirmation that lists every selected item, «Deny all», per-item deny, results per item, a grouped outcome with failures first), compact outcome rows with an expander and «Technical details», the countdown without re-rendering (focus stays), and in the history a batch outcome as ONE grouped row. A group card appears only where the web can approve (approver token or real login); a phone-only viewer still sees single cards. Only a real (trusted) click selects a higher-risk item or decides. ERI Code web views keep their expanded transcript (plan tasks, compaction and mode rows matter there); only the interim text became markdown. Residual: a model that writes chain-of-thought in plain text without think tags is shown as interim text (the server splits `<think>` tags and reasoning fields, never prose by meaning); `show_thinking=false` does not hide it.
+
+### 312.6c Web timeline and progress list (what shipped)
+
+`timelineModel` (steps.js): thinking merged into one collapsed toggle, tools behind one «N steps» row (live: the current step), interim text inline as markdown in order, a tool's `progress_list` kept visible; `progress.js`/`progress-ui.js`/`css/chat-progress.css`: counters, attention rows first, collapse after 8, technical details closed, playful/calm/off by the `animations` preference (Settings, Chat), one-shot animations only on a row that just changed, nothing running on a hidden tab or with reduced motion. A numbered list a model wrote on one line is repaired to a list by the markdown renderer (at least three consecutive markers from 1); the final answer was never flattened by the server, the interim-text step was (fixed above). Not rendered in a real browser (no Playwright fixture here); no server tool calls `tools.progress()` yet (dispatcher path covered by `test_a_running_tool_streams_its_progress_list_through_the_dispatcher`).
 
 ### 312.7 Tests and what is verified
 

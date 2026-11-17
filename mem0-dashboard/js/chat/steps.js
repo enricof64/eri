@@ -246,3 +246,48 @@ export function fmtTurn(ms) {
   if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
 }
+
+// ── the turn timeline (SPEC §312.5) ─────────────────────────────────────────
+
+const NOT_WORK = new Set(['text', 'reasoning', 'compaction', 'shared_file', 'code_task', 'permission_mode', 'model', 'net_access']);
+
+/**
+ * How a turn is laid out. Position decides, not meaning (a model may narrate in plain text):
+ *   - `texts`: the interim assistant text (`kind:"text"`, written before a tool call), in order,
+ *     shown INLINE as normal message text;
+ *   - `thinking`: every reasoning step merged into ONE «Thinking» expander, collapsed by default;
+ *   - `work`: the tool calls (and the other rows) behind ONE compact «N steps» row, consecutive
+ *     calls of one tool as «Name (16)»; `count`, `ms`, `running`, and `current` (the running
+ *     step's tool and detail) for the live line;
+ *   - `progress`: a running tool's `progress_list` display, kept visible (never folded);
+ *   - `cards`: shared files, ERI Code sessions (rows that stay as cards).
+ * The final answer is not a step: the caller shows it below, prominent. A reload feeds the same
+ * stored steps, so history looks like live.
+ */
+export function timelineModel(steps, { totalMs = null } = {}) {
+  const list = Array.isArray(steps) ? steps : [];
+  const rows = groupSteps(list);
+  const texts = rows.filter(r => r.type === 'text');
+  const reasoning = rows.filter(r => r.type === 'reasoning');
+  const cards = rows.filter(isCardRow);
+  const work = rows.filter(r => r.type !== 'text' && r.type !== 'reasoning' && !isCardRow(r));
+  const real = list.filter(s => s && KINDS.has(s.kind) && !NOT_WORK.has(s.kind));
+  const running = [...real].reverse().find(s => s.status === 'running');
+  const ms = Number(totalMs) > 0 ? Number(totalMs) : real.reduce((a, s) => a + (Number(s.ms) || 0), 0);
+  const progress = list.filter(s => s && s.kind === 'tool' && s.display && s.display.type === 'progress_list')
+    .map(s => ({ key: String(s.id || ''), display: s.display }));
+  return {
+    texts,
+    thinking: reasoning.length ? {
+      rows: reasoning, count: reasoning.length,
+      ms: reasoning.reduce((a, r) => a + (Number(r.ms) || 0), 0),
+      running: reasoning.some(r => r.running),
+    } : null,
+    work: work.length || real.length ? {
+      rows: work, count: real.length, ms, running: !!running,
+      current: running ? { tool: String(running.name || ''), detail: running.detail ? String(running.detail) : argsHint(running.args) } : null,
+    } : null,
+    progress,
+    cards,
+  };
+}

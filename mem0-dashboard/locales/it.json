@@ -671,7 +671,11 @@
         "sampling_code_label": "Stile del modello locale in ERI Code",
         "sampling_default": "{label} (predefinito)",
         "sampling_note": "Preciso = risposte e codice stabili; Bilanciato = i valori consigliati da Qwen; Creativo = più varietà, per discutere e scrivere. Vale solo per il modello locale. Le sessioni di ERI Code già aperte lo applicano alla prossima scelta di modello.",
-        "feedback_project_note": "Quando tocchi «Non va» su una risposta, ERI ne scrive la diagnosi e la apre come ticket in questo progetto, a tuo nome."
+        "feedback_project_note": "Quando tocchi «Non va» su una risposta, ERI ne scrive la diagnosi e la apre come ticket in questo progetto, a tuo nome.",
+        "animations_label": "Animazioni",
+        "animations_playful": "Giocose",
+        "animations_calm": "Discrete",
+        "animations_off": "Nessuna"
       },
       "selfreview": {
         "title": "Revisione settimanale di ERI",
@@ -5247,6 +5251,50 @@
           "body_long": "Il messaggio è troppo lungo.",
           "subject": "L'oggetto non è valido.",
           "toomany": "Troppi destinatari."
+        }
+      },
+      "progress": {
+        "label": "Avanzamento",
+        "tech": "Dettagli tecnici",
+        "more": "Mostra altre {n}",
+        "less": "Mostra meno",
+        "footer_running": "In corso: {done} di {total} fatti",
+        "footer_done": "Finito: {done} di {total} fatti",
+        "review": "{n} da rivedere",
+        "status": {
+          "queued": "In coda",
+          "searching": "In ricerca",
+          "found": "Trovato",
+          "not_found": "Non trovato",
+          "downloading": "In download",
+          "importing": "In importazione",
+          "done": "Fatto",
+          "failed": "Fallito",
+          "skipped": "Saltato",
+          "needs_action": "Serve una scelta"
+        },
+        "counter": {
+          "done_one": "{n} fatto",
+          "done_many": "{n} fatti",
+          "done_other": "{n} fatti",
+          "progress_one": "{n} in corso",
+          "progress_many": "{n} in corso",
+          "progress_other": "{n} in corso",
+          "queued_one": "{n} in coda",
+          "queued_many": "{n} in coda",
+          "queued_other": "{n} in coda",
+          "not_found_one": "{n} non trovato",
+          "not_found_many": "{n} non trovati",
+          "not_found_other": "{n} non trovati",
+          "needs_action_one": "{n} da scegliere",
+          "needs_action_many": "{n} da scegliere",
+          "needs_action_other": "{n} da scegliere",
+          "failed_one": "{n} fallito",
+          "failed_many": "{n} falliti",
+          "failed_other": "{n} falliti",
+          "skipped_one": "{n} saltato",
+          "skipped_many": "{n} saltati",
+          "skipped_other": "{n} saltati"
         }
       }
     },

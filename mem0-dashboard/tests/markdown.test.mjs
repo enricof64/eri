@@ -122,3 +122,19 @@ test('a ticket body (headings, list, table, code) renders like a chat answer', (
   assert.match(h, /href="https:\/\/example\.com"/);
   assert.ok(h.includes('&lt;b&gt;raw&lt;/b&gt;'));
 });
+
+// ── a numbered list written on one line (SPEC §312.5) ───────────────────────
+import { splitRunOnList } from '../js/chat/markdown.js';
+
+test('run-on numbered list becomes a list; newlines already worked; false positives stay text', () => {
+  const run = '1. The Lantern Keeper — Hale, 2015 2. Harbor Lights — Marsh, 2018 3. Slow Rivers — Quill, 2016';
+  assert.equal(renderMarkdown(run).replace(/\n/g, ''),
+    '<ol><li>The Lantern Keeper — Hale, 2015</li><li>Harbor Lights — Marsh, 2018</li><li>Slow Rivers — Quill, 2016</li></ol>');
+  assert.equal(renderMarkdown('Found 3 books: 1. A book 2. B book 3. C book').replace(/\n/g, ''),
+    '<p>Found 3 books:</p><ol><li>A book</li><li>B book</li><li>C book</li></ol>');
+  assert.equal(renderMarkdown('Found:\n1. A\n2. B\n3. C').replace(/\n/g, ''), '<p>Found:</p><ol><li>A</li><li>B</li><li>C</li></ol>');
+  assert.equal(splitRunOnList('Only two: 1. A thing 2. B thing here'), null);
+  assert.equal(splitRunOnList('In 2015 2. then 3. maybe 4. no'), null);
+  assert.equal(splitRunOnList('`code` 1. a 2. b 3. c is left alone here'), null);
+  assert.equal(renderMarkdown('```\n1. a 2. b 3. c is code here ok\n```').includes('<ol>'), false);
+});

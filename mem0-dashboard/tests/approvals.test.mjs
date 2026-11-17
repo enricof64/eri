@@ -177,11 +177,11 @@ test('per-item results move cards on; errors stay pending with a code', () => {
 
 test('compact outcome rows: requested is not done, failures first, counts in order', () => {
   const ok = outcomeRow({ approval_id: 'x', status: 'executed', title: 'Done: request', summary: 'queued',
-    display: { summary: 'Search started on the indexers', status: 'requested', fields: [{ label: 'Title', value: 'Gap Selling' }] },
+    display: { summary: 'Search started on the indexers', status: 'requested', fields: [{ label: 'Title', value: 'Harbor Lights' }] },
     result: '{"esito":"richiesto"}' });
   assert.equal(ok.status, 'requested');
   assert.equal(ok.summary, 'Search started on the indexers');
-  assert.deepEqual(ok.fields, [{ label: 'Title', value: 'Gap Selling' }]);
+  assert.deepEqual(ok.fields, [{ label: 'Title', value: 'Harbor Lights' }]);
   assert.match(ok.tech, /"esito": "richiesto"/);
   const old = outcomeRow({ status: 'executed', title: 'T', summary: 'S' });
   assert.deepEqual([old.status, old.summary, old.fields], ['done', 'S', []]);

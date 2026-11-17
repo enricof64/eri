@@ -402,3 +402,45 @@ def test_progress_list_live_and_final_state_is_stored():
     d = log.stored()[0]["display"]
     assert [(i["id"], i["status"], i.get("progress")) for i in d["items"]] == [("a", "done", 1.0), ("b", "queued", None)]
     assert steps.sanitize(log.stored())[0]["display"] == d
+
+
+def test_a_running_tool_streams_its_progress_list_through_the_dispatcher():
+    """SPEC §312.5b: `tools.progress()` inside a tool reaches the step log (coalesced) and the final
+    display is what `report(display=...)` set; the call's timings entry never carries the labels."""
+    import asyncio
+    from assist import orchestrator
+    from assist.auth import Principal
+    from assist.tools import REGISTRY, ServerTool, ToolContext, progress, report
+    sent = []
+
+    async def emit(m):
+        sent.append(m)
+    log = steps.StepLog("t1", emit)
+
+    def pl(st):
+        return {"type": "progress_list", "title": "Films", "items": [{"id": "a", "label": "Secret Title", "status": st}]}
+
+    async def handler(ctx, args):
+        await progress(pl("searching"))
+        report(display=pl("done"))
+        return "ok"
+    REGISTRY["pl_demo"] = ServerTool("pl_demo", "demo", {"type": "object", "properties": {}}, handler, idempotency="natural")
+    try:
+        p = Principal(user_id="alice", scopes=("alice",), token_name="app", declared_scope="alice")
+        ctx = ToolContext(principal=p, turn_id="t1")
+        ctx.progress_cb = lambda cid, d: log.tool_progress(f"s0-{cid}", d)
+
+        async def run():
+            await log.tool_start("s0-c1", "pl_demo", {})
+            cid, name, out, ok, ms, entry = await orchestrator._exec_tool(
+                ctx, {"id": "c1", "function": {"name": "pl_demo", "arguments": "{}"}})
+            disp = entry.pop("display", None)
+            await log.tool_end(f"s0-{cid}", name, {}, ok, ms, display=disp)
+            return entry
+        entry = asyncio.run(run())
+    finally:
+        REGISTRY.pop("pl_demo", None)
+    st = log.stored()[0]
+    assert st["display"]["items"][0]["status"] == "done"
+    assert any(m["step"].get("display", {}).get("items", [{}])[0].get("status") == "searching" for m in sent)
+    assert "Secret Title" not in json.dumps(entry)

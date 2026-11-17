@@ -69,12 +69,14 @@ import {
 import { gallerySections, cardActions, pickTarget, withPrefs, ERI as ERI_CARD } from '../chat/gallery.js';
 import { cleanAsk, answerable, answeredBy, AskDraft, answerText } from '../chat/ask.js';
 import * as appr from '../chat/approvals.js';
+import * as pl from '../chat/progress.js';
+import { progressListHtml } from '../chat/progress-ui.js';
 import * as browserUi from '../chat/browser-ui.js';
 import * as tmr from '../chat/timers.js';
 import * as cctx from '../chat/chat-context.js';
 import {
   groupSteps, thoughtSeconds, fmtMs, prettyTool, sharedFileUrl, fmtBytes,
-  nowLine, stepsSummary, fmtTurn, isCardRow,
+  nowLine, stepsSummary, fmtTurn, isCardRow, timelineModel,
 } from '../chat/steps.js';
 import { linkCitations, sourceList, lastLine, sourceDocHtml, pdfPageUrl } from '../chat/citations.js';
 import { compactionLine } from '../chat/context-ring.js';
@@ -156,6 +158,9 @@ const S = {
   paidTotals: {},                  // conversation id → usageTotal()
   turn: null,                      // TurnState of the streaming turn
   openSteps: new Set(),            // expanded timeline rows (SPEC §23), kept across re-renders
+  plOpen: new Set(),               // progress lists expanded past 8 rows (SPEC §312.5b)
+  plPrev: new Map(),               // progress list key -> last drawn statuses (one-shot animations)
+  animations: 'playful',           // chat pref: playful | calm | off
   showThinking: true,              // SPEC §37.3: the person's «Ragionamento» preference
   chatPrefs: { showThinking: true, ironicTone: false, reasoningDefault: false, reasoningLevel: '', defaultModel: '' }, // full chat prefs from /v1/app/chat/prefs
   turnKind: '',                    // 'send' | 'edit' | 'regenerate'
@@ -584,6 +589,7 @@ async function loadChatPrefs() {
   try {
     S.chatPrefs = normalizePrefs(await assist('/v1/app/chat/prefs'));
     S.showThinking = S.chatPrefs.showThinking;
+    S.animations = S.chatPrefs.animations;
   } catch { /* default: shown */ }
 }
 
@@ -2508,7 +2514,7 @@ function stepsHtml(steps, scope, { fold = false, totalMs = null, live = false } 
       <div class="chat-step-body">${body}</div></details>`;
   };
   const one = r => {
-    if (r.type === 'text') return `<div class="chat-step-text">${escHtml(r.text)}</div>`;
+    if (r.type === 'text') return '<div class="chat-step-text chat-md">' + renderMarkdown(r.text, mdLabels()) + '</div>';
     if (r.type === 'loop') {
       return `<div class="chat-step chat-step--loop" role="status"><span aria-hidden="true">${icon('warning', { size: 15 })}</span> ${escHtml(
         t('tab.chat.steps.loop', { tool: toolLabel(r.tool), n: r.count }))}</div>`;
@@ -2593,20 +2599,62 @@ function stepsHtml(steps, scope, { fold = false, totalMs = null, live = false } 
   };
   const box = inner => `<div class="chat-steps" role="group" aria-label="${escHtml(t('tab.chat.steps.label'))}">${inner}</div>`;
   if (!fold) return box(rows.map(one).join(''));
-  // SPEC §153.2: the steps fold into one line «N passaggi · 2m 10s» (live:
-  // «N passaggi finora»); the cards (a shared file, an ERI Code session) stay out
-  const cards = rows.filter(isCardRow).map(one).join('');
-  const rest = rows.filter(r => !isCardRow(r));
-  if (!rest.length) return box(cards);
-  const sum = stepsSummary(shown, totalMs);
-  const n = Math.max(1, sum.count);
-  const head = [t(live ? 'tab.chat.now.steps_so_far' : 'tab.chat.now.steps', { count: n, n }),
-    live ? '' : fmtTurn(sum.ms)].filter(Boolean).join(' · ');
-  const k = `${scope}:fold`;
-  return box(`<details class="chat-steps-fold" data-step-key="${escHtml(k)}"${S.openSteps.has(k) ? ' open' : ''}>`
-    + `<summary aria-label="${escHtml(head)}"><span class="chat-step-label">${escHtml(head)}</span>`
-    + '<span class="chat-step-chev" aria-hidden="true">›</span></summary>'
-    + `<div class="chat-steps-fold-body">${rest.map(one).join('')}</div></details>` + cards);
+  return box(timelineHtml(shown, scope, { totalMs, live, one }));
+}
+
+/**
+ * SPEC §312.5 — the turn, in the order a person reads it: ONE «Thinking» expander (collapsed), ONE
+ * compact «N steps» row (live: the current step and the time), the tools' progress lists, then the
+ * interim text as normal message text, in order. The final answer is the bubble the caller draws below.
+ */
+function timelineHtml(steps, scope, { totalMs, live, one }) {
+  const m = timelineModel(steps, { totalMs });
+  const out = [];
+  if (m.thinking) out.push(thinkingToggleHtml(m.thinking, scope));
+  if (m.work && m.work.count) {
+    const n = Math.max(1, m.work.count);
+    let head = t(live ? 'tab.chat.now.steps_so_far' : 'tab.chat.now.steps', { count: n, n });
+    if (live && m.work.current?.tool) head += ' · ' + toolLabel(m.work.current.tool);
+    if (!live) head = [head, fmtTurn(m.work.ms)].filter(Boolean).join(' · ');
+    const k = `${scope}:fold`;
+    out.push(`<details class="chat-steps-fold${m.work.running ? ' chat-steps-fold--running' : ''}" data-step-key="${escHtml(k)}"${S.openSteps.has(k) ? ' open' : ''}>`
+      + `<summary aria-label="${escHtml(head)}"><span class="chat-step-label">${escHtml(head)}</span>`
+      + '<span class="chat-step-chev" aria-hidden="true">›</span></summary>'
+      + `<div class="chat-steps-fold-body">${m.work.rows.map(one).join('')}</div></details>`);
+  }
+  for (const p of m.progress) out.push(progressCardHtml(p, scope));
+  for (const x of m.texts) {
+    out.push('<div class="chat-interim chat-md">' + linkCitations(renderMarkdown(x.text, mdLabels()), null, true) + '</div>');
+  }
+  for (const c of m.cards) out.push(one(c));
+  return out.join('');
+}
+
+/** All the reasoning of the turn behind ONE toggle, collapsed by default (never logged). */
+function thinkingToggleHtml(th, scope) {
+  const k = `${scope}:thinking`;
+  const label = th.running ? t('tab.chat.think.running') : t('tab.chat.think.done', { n: thoughtSeconds(th.ms) });
+  const body = th.rows.filter(r => r.text).map(r => `<div class="chat-think-text">${escHtml(r.text)}</div>`).join('');
+  const head = '<span class="chat-think-icon" aria-hidden="true">' + icon('lightbulb', { size: 15 }) + '</span><span class="chat-step-label">'
+    + escHtml(label) + '</span>';
+  if (!body) return `<div class="chat-step chat-think${th.running ? ' chat-think--running' : ''}"${th.running ? ' role="status"' : ''}>${head}</div>`;
+  return `<details class="chat-step chat-think${th.running ? ' chat-think--running' : ''}" data-step-key="${escHtml(k)}"${S.openSteps.has(k) ? ' open' : ''}>`
+    + `<summary aria-label="${escHtml(label)}">${head}<span class="chat-step-chev" aria-hidden="true">›</span></summary>`
+    + `<div class="chat-step-body">${body}</div></details>`;
+}
+
+/** A tool's live progress list (SPEC §312.5b), with the person's animation preference. */
+function progressCardHtml(p, scope) {
+  const list = pl.cleanList(p.display);
+  if (!list) return '';
+  const key = `${scope}:${p.key}`;
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const html = progressListHtml(list, {
+    key, expanded: S.plOpen.has(key), prev: S.plPrev.get(key), mode: pl.motion(S.animations, reduced),
+    techOpen: S.openSteps.has(`${key}:tech`), raw: JSON.stringify(p.display, null, 2),
+  }, { t, escHtml });
+  S.plPrev.set(key, pl.snapshot(list.items));
+  return html;
 }
 
 /**
@@ -3486,6 +3534,8 @@ function bind() {
     const gd = x.closest('[data-gal-do]');
     if (gd) { galleryAction(gd.dataset.galDo, gd.dataset.id); return; }
     if (x.closest('[data-gal-new]')) { openStudio(null); return; }
+    const plt = x.closest('[data-pl-toggle]');
+    if (plt) { const k = plt.dataset.plToggle; if (S.plOpen.has(k)) S.plOpen.delete(k); else S.plOpen.add(k); renderMain(false); return; }
     const ap = x.closest('[data-approval]');
     if (ap) {
       // The decision needs an explicit, TRUSTED click (a real gesture): a
@@ -3714,6 +3764,9 @@ function bind() {
       default: break;
     }
   });
+
+  // SPEC §312.5b: animations pause while the tab is hidden
+  document.addEventListener('visibilitychange', () => document.documentElement.toggleAttribute('data-tab-hidden', document.hidden));
 
   // Timeline rows remember being open across the live re-renders (SPEC §23).
   root.addEventListener('toggle', e => {

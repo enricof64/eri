@@ -355,7 +355,7 @@ def test_a_hung_item_does_not_swallow_the_held_outcomes(env, monkeypatch):
 def test_history_outcome_event_carries_display_and_group(env):
     row = ask(i=1)["row"]
     approvals._write("UPDATE approvals SET status='executed', result=? WHERE id=?",
-                     (json.dumps({"esito": "richiesto", "titolo": "Gap Selling"}), row["id"]))
+                     (json.dumps({"esito": "richiesto", "titolo": "Harbor Lights"}), row["id"]))
     ev = _autoresume._event(approvals.get(row["id"]), "Done: Request book", "queued")
     assert ev["display"]["status"] == "requested" and ev["group_id"] == row["group_id"]
     assert ev["result"]            # raw stays for technical details

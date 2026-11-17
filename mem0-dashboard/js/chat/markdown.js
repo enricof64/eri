@@ -203,6 +203,36 @@ function listHtml(items) {
 }
 
 /**
+ * A numbered list a model wrote on ONE line («1. A — x 2. B — y 3. C») as separate lines, so it
+ * renders as the list it is (SPEC §312.5). Strict: at least three markers, consecutive from 1, each
+ * preceded by a space (or the line start) and followed by a space; lines with code spans, tables or
+ * links are left alone. null when the line is not such a run-on list.
+ */
+export function splitRunOnList(line) {
+  const s = String(line ?? '');
+  if (s.length < 12 || /[`|]/.test(s) || /\]\(/.test(s)) return null;
+  const marks = [];
+  let from = 0;
+  for (let want = 1; want <= 99; want++) {
+    const rx = new RegExp(`(^|\\s)${want}\\.\\s+(?=\\S)`, 'g');
+    rx.lastIndex = from;
+    const m = rx.exec(s);
+    if (!m) break;
+    marks.push({ at: m.index + m[1].length, len: m[0].length - m[1].length });
+    from = m.index + m[0].length;
+  }
+  if (marks.length < 3) return null;
+  const out = [];
+  const lead = s.slice(0, marks[0].at).trim();
+  if (lead) out.push(lead, '');
+  marks.forEach((mk, i) => {
+    const end = i + 1 < marks.length ? marks[i + 1].at : s.length;
+    out.push(s.slice(mk.at, end).trim());
+  });
+  return out;
+}
+
+/**
  * Markdown → safe HTML.
  * @param {string} md
  * @param {{copy?: string}} [labels] translated UI strings used in the markup
@@ -231,6 +261,8 @@ export function renderMarkdown(md, labels = {}) {
       continue;
     }
     if (!line.trim()) { flushPara(); i++; continue; }
+    const runOn = splitRunOnList(line);
+    if (runOn) { lines.splice(i, 1, ...runOn); continue; }
     if ((m = HEADING.exec(line))) {
       flushPara();
       const lvl = m[1].length;

@@ -664,7 +664,11 @@
         "sampling_code_label": "Local model style in ERI Code",
         "sampling_default": "{label} (default)",
         "sampling_note": "Precise = steady answers and code; Balanced = the values Qwen recommends; Creative = more variety, for discussion and writing. Local model only. ERI Code sessions already open apply it at the next model choice.",
-        "feedback_project_note": "When you tap «Not right» on an answer, ERI writes its diagnosis and opens it as a ticket in this project, in your name."
+        "feedback_project_note": "When you tap «Not right» on an answer, ERI writes its diagnosis and opens it as a ticket in this project, in your name.",
+        "animations_label": "Animations",
+        "animations_playful": "Playful",
+        "animations_calm": "Calm",
+        "animations_off": "Off"
       },
       "selfreview": {
         "title": "ERI's weekly review",
@@ -5167,6 +5171,43 @@
           "body_long": "The message is too long.",
           "subject": "The subject is not valid.",
           "toomany": "Too many recipients."
+        }
+      },
+      "progress": {
+        "label": "Progress",
+        "tech": "Technical details",
+        "more": "Show {n} more",
+        "less": "Show less",
+        "footer_running": "In progress: {done} of {total} done",
+        "footer_done": "Finished: {done} of {total} done",
+        "review": "{n} to review",
+        "status": {
+          "queued": "Queued",
+          "searching": "Searching",
+          "found": "Found",
+          "not_found": "Not found",
+          "downloading": "Downloading",
+          "importing": "Importing",
+          "done": "Done",
+          "failed": "Failed",
+          "skipped": "Skipped",
+          "needs_action": "Needs a choice"
+        },
+        "counter": {
+          "done_one": "{n} done",
+          "done_other": "{n} done",
+          "progress_one": "{n} in progress",
+          "progress_other": "{n} in progress",
+          "queued_one": "{n} queued",
+          "queued_other": "{n} queued",
+          "not_found_one": "{n} not found",
+          "not_found_other": "{n} not found",
+          "needs_action_one": "{n} to choose",
+          "needs_action_other": "{n} to choose",
+          "failed_one": "{n} failed",
+          "failed_other": "{n} failed",
+          "skipped_one": "{n} skipped",
+          "skipped_other": "{n} skipped"
         }
       }
     },

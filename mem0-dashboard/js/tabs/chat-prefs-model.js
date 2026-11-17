@@ -36,6 +36,8 @@ export function normalizePrefs(raw) {
     feedbackProject: raw.feedback_project || '',
     samplingChat: raw.sampling_chat || '',
     samplingCode: raw.sampling_code || '',
+    // SPEC §312: progress-list animations
+    animations: ['playful', 'calm', 'off'].includes(raw.animations) ? raw.animations : 'playful',
   };
 }
 
@@ -134,6 +136,7 @@ export function prefsPatch(field, value) {
     'feedback_project': 'feedback_project',
     'sampling_chat': 'sampling_chat',
     'sampling_code': 'sampling_code',
+    'animations': 'animations',
   };
   const key = map[field];
   if (!key) return {};

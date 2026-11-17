@@ -1972,6 +1972,8 @@ async function renderChatPrefs(body) {
     </div>`;
   const inner = `<div class="settings-note">${escHtml(t('tab.sistema.chatprefs.intro'))}</div>` + checks
     + select('chat-level', 'reasoning_level', t('tab.sistema.chatprefs.reasoning_level_label'), levelOpts)
+    + select('chat-animations', 'animations', t('tab.sistema.chatprefs.animations_label'),
+      ['playful', 'calm', 'off'].map(v => option(v, t(`tab.sistema.chatprefs.animations_${v}`), prefs.animations === v)).join(''))
     + '<div class="settings-row settings-row--center"><span class="settings-key settings-key--auto">'
       + escHtml(t('tab.sistema.chatprefs.default_model_label')) + '</span>' + modelMenu + '</div>'
     + samplingMenus(sampling, prefs, select, option, t)

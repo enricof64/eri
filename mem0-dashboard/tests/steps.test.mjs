@@ -65,3 +65,41 @@ test('net_access steps (SPEC §138)', () => {
   const rows = groupSteps([{ id: 'n1', kind: 'net_access', state: 'on' }, { id: 'n2', kind: 'net_access', state: 'off' }]);
   assert.deepEqual(rows, [{ type: 'net', key: 'n1', state: 'on' }, { type: 'net', key: 'n2', state: 'off' }]);
 });
+
+// ── turn timeline (SPEC §312.5) ──────────────────────────────────────────────
+import { timelineModel } from '../js/chat/steps.js';
+
+test('timeline: interim text inline in order, reasoning in one toggle, tools behind one row', () => {
+  const steps = [
+    { id: 'r1', kind: 'reasoning', status: 'ok', ms: 34000, text: 'hmm' },
+    { id: 't0', kind: 'text', text: 'Found 14 of 15.\n1. A\n2. B', phase: 'interim', seg: 0 },
+    ...Array.from({ length: 16 }, (_, i) => ({ id: `c${i}`, kind: 'tool', name: 'search_book', status: 'ok', ms: 100 })),
+    { id: 'r2', kind: 'reasoning', status: 'ok', ms: 6000 },
+    { id: 't1', kind: 'text', text: 'Retrying the last one.', phase: 'interim', seg: 1 },
+    { id: 'c99', kind: 'tool', name: 'request_book', status: 'running', args: 'query=Harbor Lights' },
+  ];
+  const m = timelineModel(steps, { totalMs: 607000 });
+  assert.deepEqual(m.texts.map(x => x.text), ['Found 14 of 15.\n1. A\n2. B', 'Retrying the last one.']);
+  assert.equal(m.thinking.count, 2);
+  assert.equal(m.thinking.ms, 40000);
+  assert.equal(m.work.count, 17);
+  assert.equal(m.work.ms, 607000);
+  assert.equal(m.work.running, true);
+  assert.deepEqual(m.work.current, { tool: 'request_book', detail: 'Harbor Lights' });
+  assert.deepEqual(m.work.rows.map(r => [r.name, r.count]), [['search_book', 16], ['request_book', 1]]);   // «(16)»
+  assert.deepEqual(m.progress, []);
+});
+
+test('timeline: only text = no work row; a progress_list stays visible; cards stay out of the fold', () => {
+  const only = timelineModel([{ id: 't', kind: 'text', text: 'Hi' }]);
+  assert.equal(only.work, null);
+  assert.equal(only.thinking, null);
+  const m = timelineModel([
+    { id: 'c1', kind: 'tool', name: 'x', status: 'ok', display: { type: 'progress_list', items: [] } },
+    { id: 's', kind: 'shared_file', file_id: 'a'.repeat(12), name: 'f.txt', session: 's1' },
+  ]);
+  assert.equal(m.progress.length, 1);
+  assert.equal(m.cards.length, 1);
+  assert.equal(m.work.count, 1);
+  assert.deepEqual(timelineModel(undefined), { texts: [], thinking: null, work: null, progress: [], cards: [] });
+});
