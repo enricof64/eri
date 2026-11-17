@@ -4,15 +4,18 @@
  * «Connect Google account» sends the browser to Google's consent screen; Google sends it back to the
  * dashboard with `?code=&state=gg1.…`. The boot (google-return.js) moves that into sessionStorage, cleans
  * the address bar and opens this section, and this card finishes it with the person's own session. For
- * each linked account the person picks which calendars to mirror (read-only, one way, into their own
- * Nextcloud as «Google – <name>»), sees when each last ran and what went wrong in plain words, can sync
- * now, reconnect, or disconnect (keeping or removing the mirrored calendars). No token ever reaches the
- * browser: the server never returns one.
+ * each linked account the person picks which calendars to mirror into their own Nextcloud as
+ * «Google – <name>» (read-only by default), sees when each last ran and what went wrong in plain words, can
+ * sync now, reconnect, or disconnect (keeping or removing the mirrored calendars). «Allow changes from
+ * ERI» asks Google for the full calendar permission (incremental consent); only then can a calendar be set
+ * to Two-way, which always starts as a preview («would create 3, update 2, delete 0») with an Apply
+ * button, and a sync that would delete too much waits for the person. No token ever reaches the browser.
  */
 import { api, errMessage } from '../api.js';
 import { escHtml, toast, agoText } from '../ui.js';
 import { t } from '../i18n.js';
-import { PENDING_KEY, RETURN_KEY, accountState, bareName, calendarStatus, choicesBody } from './google-connect-model.js';
+import { PENDING_KEY, RETURN_KEY, accountState, bareName, calendarStatus, canChoose, choicesBody, conflictCounts, conflictSlug,
+  pairView, selectedMode, twowayStatus } from './google-connect-model.js';
 
 const enc = encodeURIComponent;
 const base = who => `/v1/users/${enc(who.user_id)}/google`;
@@ -44,6 +47,37 @@ async function finishReturn(who) {
 /** Markup is built with string concatenation of escaped parts (never an interpolated raw fragment). */
 const E = escHtml;
 
+function twowayCell(acc, c) {
+  if (!c.selected) return '';
+  const v = pairView(acc, c);
+  const id = 'gmode-' + acc.id + '-' + c.id;
+  const ok = canChoose(acc, c);
+  const mode = selectedMode(c);
+  let h = '<div class="set-form-row" style="flex-basis:100%;flex-wrap:wrap;align-items:center;margin:0">'
+    + '<label for="' + E(id) + '" class="settings-note" style="margin:0">' + E(t('tab.sistema.google.mode_label')) + '</label>'
+    + '<select class="input" id="' + E(id) + '" data-mode="' + E(c.id) + '"' + (ok || mode === 'twoway' ? '' : ' disabled') + '>'
+    + '<option value="readonly"' + (mode === 'readonly' ? ' selected' : '') + '>' + E(t('tab.sistema.google.mode_readonly')) + '</option>'
+    + '<option value="twoway"' + (mode === 'twoway' ? ' selected' : '') + (ok ? '' : ' disabled') + '>' + E(t('tab.sistema.google.mode_twoway')) + '</option>'
+    + '</select><span class="badge">' + E(t(v.stateKey)) + '</span></div>';
+  const notes = [];
+  if (v.pair === 'paused' && v.pausedKey) notes.push(t(v.pausedKey));
+  if (v.showPlan) {
+    notes.push(t('tab.sistema.google.plan_google', { c: v.plan.cg, u: v.plan.ug, d: v.plan.dg }));
+    notes.push(t('tab.sistema.google.plan_nextcloud', { c: v.plan.cn, u: v.plan.un, d: v.plan.dn }));
+    notes.push(t('tab.sistema.google.plan_hint'));
+  }
+  if (v.pair === 'needs_review') notes.push(t('tab.sistema.google.review_note', { d: v.plan.dg + v.plan.dn }));
+  if (v.notEditable) notes.push(t('tab.sistema.google.not_editable_note', { n: v.notEditable }));
+  if (v.pending) notes.push(t('tab.sistema.google.pending_note', { n: v.pending }));
+  if (v.conflicts) notes.push(t('tab.sistema.google.conflicts_note', { n: v.conflicts }));
+  if (notes.length) h += '<div class="settings-note" role="status" style="flex-basis:100%;margin:0">' + E(notes.join(' · ')) + '</div>';
+  const acts = [];
+  if (v.canApply) acts.push('<button class="btn btn-sm btn-primary" data-act="apply" data-cal="' + E(c.id) + '">' + E(t(v.applyKey)) + '</button>');
+  if (v.conflicts) acts.push('<button class="btn btn-sm" data-act="conflicts" data-cal="' + E(c.id) + '" aria-expanded="false">' + E(t('tab.sistema.google.show_conflicts')) + '</button>');
+  if (acts.length) h += '<div class="set-form-row" style="flex-basis:100%;margin:0">' + acts.join('') + '</div>';
+  return h + '<div class="settings-note" data-conflicts="' + E(c.id) + '" hidden style="flex-basis:100%;margin:0"></div>';
+}
+
 function calRow(acc, c) {
   const st = calendarStatus(c);
   const bits = [t(st.key)];
@@ -58,7 +92,21 @@ function calRow(acc, c) {
     + '<span class="settings-note" style="margin:0">' + E(t('tab.sistema.google.prefix')) + '</span>'
     + '<input type="text" class="input" maxlength="80" data-name="' + E(c.id) + '" value="' + E(bareName(c)) + '"'
     + ' aria-label="' + E(t('tab.sistema.google.name_label', { name: label })) + '"' + (c.selected ? '' : ' disabled') + '>'
-    + '<div class="settings-note" role="status" style="flex-basis:100%;margin:0">' + E(bits.join(' · ')) + '</div></div>';
+    + '<div class="settings-note" role="status" style="flex-basis:100%;margin:0">' + E(bits.join(' · ')) + '</div>'
+    + twowayCell(acc, c) + '</div>';
+}
+
+/** «Allow changes from ERI» / «Stop allowing changes», with what the person is about to see at Google. */
+function changesBlock(acc) {
+  const st = twowayStatus(acc);
+  if (st === 'global_off') return '<div class="settings-note">' + E(t('tab.sistema.google.changes_global_off')) + '</div>';
+  const allowed = st === 'allowed';
+  return '<div class="settings-note" data-changes role="status">'
+    + '<strong>' + E(t('tab.sistema.google.changes_title')) + '</strong> '
+    + E(t(allowed ? 'tab.sistema.google.changes_on' : st === 'missing' ? 'tab.sistema.google.changes_missing' : 'tab.sistema.google.changes_off'))
+    + '</div><div class="set-form-row">'
+    + (allowed ? btn('stop', 'tab.sistema.google.changes_stop') : btn('allow', 'tab.sistema.google.changes_allow'))
+    + '</div>';
 }
 
 function btn(act, key, cls) {
@@ -78,7 +126,7 @@ function accountBlock(acc) {
     + '<div class="settings-strong">' + E(acc.email || t('tab.sistema.google.account'))
     + (s.attention ? ' <span class="badge">' + E(t('tab.sistema.google.needs_attention')) + '</span>' : '') + '</div>'
     + '<div class="settings-note" role="status">' + E(t(s.key)) + '</div>'
-    + (acc.needs_reauth ? '' : '<div data-cals>' + cals + '</div>')
+    + (acc.needs_reauth ? '' : '<div data-cals>' + cals + '</div>' + changesBlock(acc))
     + '<div class="set-form-row" style="flex-wrap:wrap">' + actions
     + '<button class="btn btn-sm" data-act="disconnect-open" aria-expanded="false">' + E(t('tab.sistema.google.disconnect')) + '</button></div>'
     + '<div class="settings-note" data-disc hidden>'
@@ -130,6 +178,21 @@ export async function renderGoogleConnect(el, who) {
   }
   el.innerHTML = section('<p class="settings-note">' + E(t('tab.sistema.google.intro')) + '</p>' + body + admin);
 
+  el.onchange = async e => {
+    const sel = e.target.closest && e.target.closest('select[data-mode]');
+    if (!sel) return;
+    const box = sel.closest('[data-acc]');
+    sel.disabled = true;
+    try {
+      await api(`${base(who)}/accounts/${enc(box.dataset.acc)}/calendars/${enc(sel.dataset.mode)}/mode`,
+        { ...OPTS, method: 'PUT', body: { mode: sel.value } });
+      toast(t(sel.value === 'twoway' ? 'tab.sistema.google.mode_twoway_started' : 'tab.sistema.google.mode_readonly_set'));
+    } catch (err) {
+      toast(t('tab.sistema.google.error', { message: errMessage(err) }));
+    }
+    await renderGoogleConnect(el, who);
+  };
+
   el.onclick = async e => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -144,8 +207,9 @@ export async function renderGoogleConnect(el, who) {
     }
     b.disabled = true;
     try {
-      if (act === 'connect' || act === 'reconnect') {
-        const d = await api(`${base(who)}/connect`, { ...OPTS, body: id ? { account_id: id } : {} });
+      if (act === 'connect' || act === 'reconnect' || act === 'allow') {
+        const body = act === 'allow' ? { account_id: id, features: ['calendar_twoway'] } : (id ? { account_id: id } : {});
+        const d = await api(`${base(who)}/connect`, { ...OPTS, body });
         try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ state: d.state })); } catch { /* private window */ }
         location.href = d.url;                                  // Google's consent screen, then back here
         return;
@@ -160,6 +224,21 @@ export async function renderGoogleConnect(el, who) {
       } else if (act === 'sync') {
         const r = await api(`${base(who)}/accounts/${enc(id)}/sync`, { ...OPTS, method: 'POST' });
         toast(t(r && r.queued ? 'tab.sistema.google.sync_queued' : 'tab.sistema.google.nothing_to_sync'));
+      } else if (act === 'stop') {
+        await api(`${base(who)}/accounts/${enc(id)}/changes`, { ...OPTS, method: 'DELETE' });
+        toast(t('tab.sistema.google.changes_stopped'));
+      } else if (act === 'apply') {
+        await api(`${base(who)}/accounts/${enc(id)}/calendars/${enc(b.dataset.cal)}/apply`, { ...OPTS, method: 'POST' });
+        toast(t('tab.sistema.google.apply_queued'));
+      } else if (act === 'conflicts') {
+        const box2 = el.querySelector(`[data-conflicts="${CSS.escape(b.dataset.cal)}"]`);
+        const d = await api(`${base(who)}/accounts/${enc(id)}/calendars/${enc(b.dataset.cal)}/conflicts`, OPTS);
+        const counts = conflictCounts(d.conflicts);
+        box2.innerHTML = Object.keys(counts).map(k => E(t(`tab.sistema.google.conflict.${conflictSlug(k)}`, { n: counts[k] }))).join('<br>')
+          + '<br>' + E(t('tab.sistema.google.conflict_ids')) + ' ' + E(d.conflicts.slice(0, 20).map(x => x.id).join(', '));
+        box2.hidden = false;
+        b.setAttribute('aria-expanded', 'true');
+        return;
       } else if (act === 'reload') {
         await api(`${base(who)}/accounts/${enc(id)}/calendars/refresh`, { ...OPTS, method: 'POST' });
       } else if (act === 'disconnect') {

@@ -63,14 +63,40 @@ def mirror_name(name: str, fallback: str) -> str:
     return MIRROR_PREFIX + n
 
 
+def _twoway(acc: Dict[str, Any]) -> Dict[str, Any]:
+    """«Allow changes from ERI» for one account. `allowed`: the feature is on AND Google granted the
+    full calendar scope for it; `granted`: the grant (at Google) holds that scope at all."""
+    from . import google_twoway as gtw
+    scopes = gst.feature_scopes(acc["id"]).get("calendar_twoway")
+    return {"allowed": scopes is not None and gapi.CAL_FULL in scopes.split(),
+            "enabled": scopes is not None, "granted": gapi.CAL_FULL in (acc["scopes"] or "").split(),
+            "global": gtw.write_globally_enabled()}
+
+
+def pair_state(c: Dict[str, Any], allowed: bool) -> str:
+    """What the person sees for a calendar: readonly | preview (dry run) | needs_review | paused | twoway."""
+    if c.get("sync_mode") != "twoway":
+        return "readonly"
+    if c.get("review_state") == "needs_review":
+        return "needs_review"
+    if not c.get("write_enabled") or not allowed or c.get("access_role") not in ("owner", "writer"):
+        return "paused"
+    return "preview" if c.get("dry_run") else "twoway"
+
+
 def _view(uid: str, acc: Dict[str, Any], ring) -> Dict[str, Any]:
     sec = gst.open_secrets(acc, ring)
     cals = gst.calendars_of(uid, acc["id"])
+    tw = _twoway(acc)
+    counts = gst.conflict_counts(uid, acc["id"])
     for c in cals:
         c["name"] = mirror_name(c["nc_name"], c["summary"])
+        c["pair"] = pair_state(c, tw["allowed"] and tw["global"])
+        c["conflicts"] = counts.get(c["id"], 0)
+        c["can_apply"] = c["pair"] in ("preview", "needs_review") and bool(c.get("last_plan"))
     return {"id": acc["id"], "email": sec.get("email_secret", ""), "features": gst.features_of(acc["id"]),
             "scopes": acc["scopes"].split(), "needs_reauth": acc["needs_reauth"],
-            "reauth_reason": acc["reauth_reason"], "calendars": cals}
+            "reauth_reason": acc["reauth_reason"], "twoway": tw, "calendars": cals}
 
 
 @router.get("/v1/google/setup")
@@ -79,8 +105,10 @@ def google_setup(act=Depends(require_actor)):
     to register in Google Cloud. No secret, ever."""
     act.ensure_admin()
     from .tasks import _assist_internal_token
+    from . import google_twoway as gtw
     return {**gapi.setup_state(), "notify_ready": bool(_assist_internal_token()),
-            "sync_enabled": os.getenv("GOOGLE_SYNC", "1") != "0"}
+            "sync_enabled": os.getenv("GOOGLE_SYNC", "1") != "0", "write_enabled": gtw.write_globally_enabled(),
+            "write_scope": gapi.CAL_FULL, "counters": dict(gtw.COUNTERS)}      # counts only, since the last restart
 
 
 @router.get("/v1/users/{user_id}/google")
@@ -111,6 +139,14 @@ def google_connect(user_id: str, body: Dict[str, Any] = Body(default={}), act=De
     if not features or any(f not in gapi.FEATURES for f in features):
         raise _err(422, "google.bad_feature", "unknown feature")
     account_id, hint = str(body.get("account_id") or ""), ""
+    if "calendar_twoway" in features:
+        # «Allow changes from ERI»: only as MORE access on an account already linked (the account keeps
+        # working read-only until the person gives it), and never while the install's write switch is off
+        from . import google_twoway as gtw
+        if not account_id:
+            raise _err(422, "google.account_required", "allowing changes is done on an account that is already linked")
+        if not gtw.write_globally_enabled():
+            raise _err(409, "google.write_disabled", "this install does not allow changing Google calendars")
     if account_id:
         acc = gst.account(uid, account_id)
         if not acc:
@@ -169,7 +205,8 @@ async def google_callback(user_id: str, body: Dict[str, Any] = Body(default={}),
     scopes = " ".join(sorted(set(tok["scope"].split()) | set((existing or {}).get("scopes", "").split())))
     gst.upsert_account(uid, acc_id, tok["sub"],
                        gst.sealed_for(uid, acc_id, {"refresh_token": refresh, "email_secret": tok["email"]}, ring),
-                       scopes, features)
+                       scopes, features, {f: tok["scope"] for f in features})
+    gst.set_feature_scopes(acc_id, tok["scope"])           # every enabled feature: what Google grants NOW
     gapi.forget_access(acc_id)
     try:
         cals = await gapi.list_calendars(acc_id, refresh)
@@ -234,6 +271,75 @@ def google_set_calendars(user_id: str, account_id: str, body: Dict[str, Any] = B
             name = mirror_name(str(it["name"]), "")[len(MIRROR_PREFIX):]
         gst.select_calendar(uid, acc["id"], cid, bool(it.get("selected")), name)
     return _view(uid, gst.account(uid, acc["id"]), ring)
+
+
+@router.delete("/v1/users/{user_id}/google/accounts/{account_id}/changes")
+def google_stop_changes(user_id: str, account_id: str, act=Depends(require_actor)):
+    """«Stop allowing changes»: ERI stops writing to Google at once and the account is read-only again.
+    Google keeps the broader permission until the person removes it in their Google account (or
+    reconnects): the reply says so, it is not hidden."""
+    uid = _person(user_id, act)
+    ring = _ring()
+    acc = _own_account(uid, account_id)
+    gst.disable_twoway(uid, acc["id"])
+    log.info("google: %s stopped allowing changes (%s)", uid, acc["id"])
+    return {**_view(uid, gst.account(uid, acc["id"]), ring), "permission_remains_at_google": True}
+
+
+def _own_pair(uid: str, acc: Dict[str, Any], gcal_id: str) -> Dict[str, Any]:
+    c = next((x for x in gst.calendars_of(uid, acc["id"]) if x["id"] == gcal_id), None)
+    if c is None:
+        raise _err(404, "google.no_calendar", "unknown calendar")
+    return c
+
+
+@router.put("/v1/users/{user_id}/google/accounts/{account_id}/calendars/{gcal_id}/mode")
+def google_set_mode(user_id: str, account_id: str, gcal_id: str, body: Dict[str, Any] = Body(default={}),
+                    act=Depends(require_actor)):
+    """{mode: "twoway" | "readonly"}. Two-way needs the account's «allow changes», a calendar the person
+    may edit and the install's write switch; it always starts as a dry run. `readonly` on a two-way
+    pair only switches writing off (nothing is deleted, nothing pending is lost)."""
+    from . import google_twoway as gtw
+    uid = _person(user_id, act)
+    ring = _ring()
+    acc = _own_account(uid, account_id)
+    cal = _own_pair(uid, acc, gcal_id)
+    mode = str(body.get("mode") or "")
+    if mode not in ("twoway", "readonly"):
+        raise _err(422, "google.bad_mode", "mode: twoway or readonly")
+    if mode == "twoway":
+        if not gtw.write_globally_enabled():
+            raise _err(409, "google.write_disabled", "this install does not allow changing Google calendars")
+        if not _twoway(acc)["allowed"]:
+            raise _err(409, "google.write_not_allowed", "allow changes from ERI for this account first")
+        if cal["access_role"] not in ("owner", "writer"):
+            raise _err(409, "google.calendar_read_only", "this Google calendar is read-only for you")
+        if not cal["selected"]:
+            raise _err(409, "google.not_mirrored", "choose this calendar for mirroring first")
+    gst.pair_mode(uid, acc["id"], gcal_id, mode)
+    return _view(uid, gst.account(uid, acc["id"]), ring)
+
+
+@router.post("/v1/users/{user_id}/google/accounts/{account_id}/calendars/{gcal_id}/apply")
+def google_apply(user_id: str, account_id: str, gcal_id: str, act=Depends(require_actor)):
+    """«Apply» after the preview (or after a paused sync): the next run writes, once."""
+    uid = _person(user_id, act)
+    ring = _ring()
+    acc = _own_account(uid, account_id)
+    cal = _own_pair(uid, acc, gcal_id)
+    if cal["sync_mode"] != "twoway" or not cal["last_plan"]:
+        raise _err(409, "google.no_preview", "there is no preview to apply yet")
+    gst.apply_pair(uid, acc["id"], gcal_id)
+    return _view(uid, gst.account(uid, acc["id"]), ring)
+
+
+@router.get("/v1/users/{user_id}/google/accounts/{account_id}/calendars/{gcal_id}/conflicts")
+def google_conflicts(user_id: str, account_id: str, gcal_id: str, act=Depends(require_actor)):
+    """The small conflict log: kinds, event ids and times, never an event's text."""
+    uid = _person(user_id, act)
+    acc = _own_account(uid, account_id)
+    _own_pair(uid, acc, gcal_id)
+    return {"conflicts": gst.conflicts_of(uid, acc["id"], gcal_id)}
 
 
 @router.post("/v1/users/{user_id}/google/accounts/{account_id}/sync")

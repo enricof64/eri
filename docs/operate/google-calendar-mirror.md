@@ -2,11 +2,12 @@
 
 «Connect Google» lets each person link as many Google accounts as they like and
 mirror chosen calendars into **their own Nextcloud**, as calendars named
-«Google – <name>». It is a **one-way, read-only mirror**: Google is the source,
+«Google – <name>». **By default it is a one-way, read-only mirror**: Google is the source,
 a Nextcloud edit in a mirrored calendar is reverted at the next reconcile, and
-nothing is ever written to Google. The scope requested is
+nothing is written to Google. The scope requested is
 `https://www.googleapis.com/auth/calendar.readonly` (plus `openid email` to tell
-accounts apart).
+accounts apart). Since the second version each person can additionally **allow changes
+from ERI** and set a calendar to **Two-way**: see «Two-way sync» below (SPEC §317).
 
 > Everything described here is in: linking, the sync worker and the dashboard card (Settings → Connected
 > modules → Google, for every person, about their own accounts). `GOOGLE_SYNC=0` switches the worker off;
@@ -34,7 +35,8 @@ Credentials» in older ones):
 
 1. Create or pick a project. **APIs & Services → Library → Google Calendar API → Enable.**
 2. **OAuth consent screen / Branding**: app name (what people will see), support e-mail,
-   user type **External**. Add the scope `…/auth/calendar.readonly` (a *sensitive* scope).
+   user type **External**. Add the scope `…/auth/calendar.readonly` (a *sensitive* scope) and, for two-way sync, the
+   scope `https://www.googleapis.com/auth/calendar` (also sensitive; see «Two-way sync»).
 3. **Clients → Create client → Application type: Web application.**
    - **Authorized redirect URIs**: exactly `<WEB_PUBLIC_URL>/` (with the trailing slash),
      for example `https://eri.example.org/`. The administrator view
@@ -87,6 +89,10 @@ the chosen calendars and the mirrored calendars. Mirrored events stay in Nextclo
    when satisfied. Remove the old OAuth client's Desktop credentials in Google Cloud if no
    longer used.
 
+   The lead-only container `gcal-sync-<person>` (vdirsyncer, read-only) is **not** touched by
+   anything in this guide: it keeps running until you stop it yourself. Do not point a two-way
+   pair at the calendar it fills; two-way pairs always use their own `Google – <name>` calendar.
+
 ## Which Nextcloud account the mirror writes to
 
 Only the person's **own** connection. The mirror refuses (`nextcloud.shared_account`, shown on the card)
@@ -96,9 +102,57 @@ when it resolves to the install's environment account (`NEXTCLOUD_*`) and that p
 would become visible to the whole household. The environment account is used only for `CALDAV_OWNER`
 itself, and only when `CALDAV_OWNER` is a person, not the shared scope.
 
+## Two-way sync (second version, SPEC §317)
+
+Opt-in twice: the account **allows changes** (a second Google consent) and the calendar is set to **Two-way**.
+Nothing changes for anyone who does neither.
+
+### What to add to the OAuth consent screen (once, by the operator)
+
+Add the scope **`https://www.googleapis.com/auth/calendar`** next to `…/calendar.readonly` (Google Auth Platform → Data
+Access → Add or remove scopes; it is a *sensitive* scope, like the read-only one, and needs the same «In production»
+publishing status). No new client and no new redirect URI. Google's consent screen for a person who clicks **Allow changes
+from ERI** shows ERI asking to *see, edit, share and permanently delete all the calendars you can access*: that is Google's
+fixed wording for this scope, and ERI only writes to the calendars the person sets to Two-way. Without the scope on the consent
+screen Google refuses the request and the account simply stays read-only.
+
+### What the person does and sees
+
+1. Settings → Connected modules → Google → the account → **Allow changes from ERI** (Google's permission screen opens;
+   tick every box). The account keeps working read-only until this succeeds; if a box is left unticked nothing changes.
+2. Per calendar: the **Sync** select, **Read-only** or **Two-way** (read-only Google calendars cannot be chosen).
+3. Two-way always starts as a **preview**: «Would change in Google: create 3, update 2, delete 0» (and the same for Nextcloud).
+   Nothing is written until **Apply** is pressed. A later sync that would delete more than 10 events or 20 % of the calendar
+   (or everything at once) is held as «Waiting for your review» with a notification, and runs only on **Apply anyway**.
+4. Events the person cannot edit in Google (invitations, other organisers, read-only calendars) stay read-only: a change made
+   in Nextcloud on them is undone, and counted as «not yours to edit».
+5. New events in the paired calendar, including the ones ERI Agenda creates through CalDAV when the calendar is named
+   (`calendar: "Google – <name>"`), are created in Google. Events created in other Nextcloud calendars are not synced.
+   Attendees and organisers stay text: nothing is invited, and Nextcloud never sends a message.
+
+### Switches and roll back
+
+| What | Effect |
+|---|---|
+| `GOOGLE_WRITE=0` (environment of mem0-api, restart) | nothing is written to Google anywhere; consent and the mode switch are refused; edits wait as «pending» |
+| **Stop allowing changes** (card) | that account stops writing at once; its two-way pairs go back behind a dry run. Google keeps the broader permission until the person removes it in their Google account (myaccount.google.com → Security → third-party access) or reconnects |
+| the calendar's **Read-only** | that pair stops writing; nothing is deleted; Nextcloud-only events stay |
+| migration 0017 rollback (`packages/brain_core/db/rollback/0017_google_twoway.sql`) | forgets the identity map and the pair state; every pair is a plain one-way mirror again. Nothing already written to Google or Nextcloud is touched. Run it with `GOOGLE_WRITE=0` set and mem0-api stopped |
+
+A pair that was two-way is never handed back to the one-way engine by the app (that engine deletes objects it did not write);
+after a manual rollback, switch the old pairs' Nextcloud calendars off or empty them first.
+
+### Migrating from the manual vdirsyncer mirror
+
+Connect the account in ERI, tick the same calendar, leave it **Read-only** first and compare it with the old calendar for a few
+days. Then, if you want two-way, switch the calendar to Two-way and read the preview: switching a populated mirror must show
+`update 0 / create 0 / delete 0` for Google (Nextcloud may be rewritten once to the new format). Stopping the old container is a
+separate manual step; this guide does not do it.
+
 ## Not verified against real systems
 
-A real Google account and a real Nextcloud were not available while this was written. Known open points:
+A real Google account and a real Nextcloud were not available while this was written (nor for the two-way version: see SPEC §317.7
+for exactly what the fakes cannot prove). Known open points:
 Nextcloud's calendar **trashbin** may block `MKCALENDAR` on a slug whose calendar the person deleted (the
 card would show `dav.mkcalendar`; empty the trashbin to recover); Sabre's behaviour on the generated
 `RECURRENCE-ID` / `EXDATE` output was modelled, not observed; Google's default reminders are not copied.

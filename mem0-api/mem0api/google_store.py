@@ -164,6 +164,22 @@ def feature_scopes(account_id: str) -> Dict[str, str]:
     return _run(go)
 
 
+def set_feature_scopes(account_id: str, granted: str) -> None:
+    """After EVERY consent: each enabled feature records what Google says is granted now (a plain
+    reconnect after the person removed the app in their Google account must not keep a stale «full»)."""
+    _run(lambda cur: cur.execute("UPDATE brain_google_features SET scopes=%s WHERE account_id=%s AND enabled",
+                                 (granted, account_id)))
+
+
+def conflict_counts(user_id: str, account_id: str) -> Dict[str, int]:
+    def go(cur):
+        cur.execute("SELECT k.gcal_id, count(*) FROM brain_google_conflicts k "
+                    "JOIN brain_google_calendars c ON c.account_id=k.account_id AND c.gcal_id=k.gcal_id "
+                    "WHERE k.account_id=%s AND c.user_id=%s GROUP BY k.gcal_id", (account_id, user_id))
+        return {r[0]: int(r[1]) for r in cur.fetchall()}
+    return _run(go)
+
+
 def disable_feature(user_id: str, account_id: str, feature: str) -> bool:
     """Switch a feature off for ONE account (the per-account kill switch). The row stays, so the
     state is visible; every pair of the account stops writing (the engine re-checks each run)."""

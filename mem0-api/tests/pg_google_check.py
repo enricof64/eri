@@ -191,6 +191,9 @@ must(gst.links_of(aid, "w")["s1"]["nc_etag"] == "e3", "set_link_etags")
 gst.add_conflicts(aid, "w", [(f"s{i}", "conflict_google_won") for i in range(55)])
 must(len(gst.conflicts_of("bob", aid, "w")) == gst.CONFLICT_KEEP, "conflict log trimmed to the newest 50")
 must(gst.conflicts_of("alice", aid, "w") == [], "conflict log is scoped by person")
+must(gst.conflict_counts("bob", aid) == {"w": gst.CONFLICT_KEEP} and gst.conflict_counts("alice", aid) == {}, "conflict counts, scoped")
+gst.set_feature_scopes(aid, "openid email")
+must(gst.feature_scopes(aid)["calendar_twoway"] == "openid email", "every enabled feature records what Google grants now")
 gst.set_pair(got, last_plan={"create_g": 2, "update_g": 0}, review_state="needs_review", approve_once=False)
 must(cw()["last_plan"] == {"create_g": 2, "update_g": 0} and cw()["review_state"] == "needs_review", "set_pair writes jsonb")
 try:
@@ -204,7 +207,10 @@ must(cw()["last_plan"]["approved_deletes"] == 3 and cw()["last_plan"]["create_n"
 gst.pair_mode("bob", aid, "w", "readonly")
 must(gst.pair_mode("bob", aid, "w", "twoway") and cw()["dry_run"] and cw()["last_plan"] == {} and cw()["write_enabled"],
      "switching writing back on starts a new preview")
-must(gst.disable_twoway("bob", aid) and cw()["last_plan"] == {} and cw()["dry_run"], "stop-changes drops the old plan")
+must(not gst.disable_twoway("alice", aid) and "calendar_twoway" in gst.features_of(aid), "stop-changes is scoped by person")
+must(gst.disable_twoway("bob", aid) and "calendar_twoway" not in gst.features_of(aid) and cw()["dry_run"]
+     and cw()["last_plan"] == {} and cw()["sync_mode"] == "twoway",
+     "stop-changes: feature off, every two-way pair back behind a new preview, old plan dropped")
 gst.apply_pair("bob", aid, "w")
 must(gst.pair_mode("bob", aid, "w", "readonly") and not cw()["write_enabled"] and cw()["sync_mode"] == "twoway",
      "read-only on a two-way pair only switches writes off")

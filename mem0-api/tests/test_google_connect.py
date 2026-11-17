@@ -27,7 +27,9 @@ SECRET = "GOCSPX-super-secret-client"
 RT_BOB = "1//refresh-token-of-bob-AAAA"
 RT_ALICE = "1//refresh-token-of-alice-BBBB"
 CAL = "https://www.googleapis.com/auth/calendar.readonly"
+FULL = "https://www.googleapis.com/auth/calendar"
 ALL_SCOPES = f"openid https://www.googleapis.com/auth/userinfo.email {CAL}"
+FULL_SCOPES = f"{ALL_SCOPES} {FULL}"
 
 
 def _idtoken(sub, email, aud=CID):
@@ -88,6 +90,7 @@ class MemStore:
     def __init__(self):
         self.states, self.accs, self.feats, self.cals = {}, {}, {}, {}
         self.mirrors_removing = []
+        self.fscopes, self.conflicts = {}, {}
 
     def sub_in_use(self, sub, except_account_id=""):
         return any(a["sub"] == sub and a["id"] != except_account_id for a in self.accs.values())
@@ -117,11 +120,54 @@ class MemStore:
     def account_by_sub(self, user_id, sub):
         return next((dict(a) for a in self.accs.values() if a["user_id"] == user_id and a["sub"] == sub), None)
 
-    def upsert_account(self, user_id, account_id, sub, sealed, scopes, features):
+    def upsert_account(self, user_id, account_id, sub, sealed, scopes, features, feature_scopes=None):
         self.accs[account_id] = {"id": account_id, "user_id": user_id, "sub": sub, "secrets": dict(sealed),
                                  "scopes": scopes, "needs_reauth": False, "reauth_reason": "",
                                  "reauth_notified": False}
         self.feats.setdefault(account_id, set()).update(features)
+        for f in features:
+            self.fscopes.setdefault(account_id, {})[f] = (feature_scopes or {}).get(f, "")
+
+    def feature_scopes(self, account_id):
+        return {f: s for f, s in self.fscopes.get(account_id, {}).items() if f in self.feats.get(account_id, ())}
+
+    def set_feature_scopes(self, account_id, granted):
+        for f in self.feature_scopes(account_id):
+            self.fscopes[account_id][f] = granted
+
+    def disable_twoway(self, user_id, account_id):
+        self.feats.get(account_id, set()).discard("calendar_twoway")
+        for (a, _), c in self.cals.items():
+            if a == account_id and c["user_id"] == user_id and c["sync_mode"] == "twoway":
+                c.update(dry_run=True, approve_once=False, last_plan={}, review_state="")
+        return True
+
+    def conflict_counts(self, user_id, account_id):
+        return {g: len(v) for (a, g), v in self.conflicts.items() if a == account_id}
+
+    def conflicts_of(self, user_id, account_id, gcal_id, limit=50):
+        return list(self.conflicts.get((account_id, gcal_id), []))[:limit]
+
+    def pair_mode(self, user_id, account_id, gcal_id, mode):
+        c = self.cals.get((account_id, gcal_id))
+        if not c or c["user_id"] != user_id:
+            return False
+        if mode == "twoway":
+            if c["sync_mode"] != "twoway":
+                c.update(sync_mode="twoway", dry_run=True, review_state="", last_plan={})
+            elif not c["write_enabled"]:                        # writing back on: behind a new preview
+                c.update(dry_run=True, last_plan={})
+            c["write_enabled"] = True
+        else:
+            c["write_enabled"] = False
+        return True
+
+    def apply_pair(self, user_id, account_id, gcal_id):
+        c = self.cals.get((account_id, gcal_id))
+        if not c or c["user_id"] != user_id or c["sync_mode"] != "twoway" or not c["write_enabled"]:
+            return False
+        c.update(dry_run=False, approve_once=True)
+        return True
 
     def features_of(self, account_id):
         return sorted(self.feats.get(account_id, ()))
@@ -143,7 +189,9 @@ class MemStore:
                                 "access_role": it["access_role"], "primary": it["primary"],
                                 "selected": it["primary"], "nc_name": it["summary"], "mirrored": False,
                                 "last_sync": None, "next_sync": None, "last_error": "", "event_count": 0,
-                                "sync_requested": False, "removing": False}
+                                "sync_requested": False, "removing": False, "sync_mode": "readonly",
+                                "write_enabled": False, "dry_run": True, "review_state": "", "last_plan": {},
+                                "last_stats": {}}
 
     def select_calendar(self, user_id, account_id, gcal_id, selected, nc_name):
         c = self.cals.get((account_id, gcal_id))
@@ -188,7 +236,8 @@ def world(monkeypatch, tmp_path):
     m = MemStore()
     for name in ("put_state", "take_state", "accounts_of", "account", "account_by_sub", "upsert_account",
                  "features_of", "set_reauth", "calendars_of", "merge_calendars", "select_calendar",
-                 "request_sync", "delete_account", "sub_in_use"):
+                 "request_sync", "delete_account", "sub_in_use", "feature_scopes", "set_feature_scopes",
+                 "disable_twoway", "conflict_counts", "conflicts_of", "pair_mode", "apply_pair"):
         monkeypatch.setattr(gst, name, getattr(m, name))
     g.store = m
     return g
@@ -510,3 +559,153 @@ def test_signed_in_through_the_oidc_port_even_with_admin_token_headers(client, w
     h = {**bearer(T_SERVICE), "X-Admin-Token": "test-admin-token", "X-Forwarded-Email": "bob@example.test"}
     r = client.get("/v1/users/bob/google", headers=h)
     assert r.status_code == 200, r.text            # the signed-in identity wins over the admin token
+
+
+# ── «Allow changes from ERI» (two-way) ───────────────────────────────────────
+
+def _calendars(client):
+    return {c["id"]: c for c in client.get("/v1/users/bob/google", headers=CALLERS["oidc-bob"]).json()["accounts"][0]["calendars"]}
+
+
+def allow_changes(client, world, scope=FULL_SCOPES):
+    acc = link(client, world).json()["id"]
+    world.plan["scope"] = scope
+    r = connect(client, body={"account_id": acc, "features": ["calendar_twoway"]})
+    assert r.status_code == 200, r.text
+    return acc, r
+
+
+def test_a_linked_account_is_read_only_until_the_person_allows_changes(client, world):
+    body = link(client, world).json()
+    assert body["twoway"] == {"allowed": False, "enabled": False, "granted": False, "global": True}
+    assert {c["pair"] for c in body["calendars"]} == {"readonly"}
+
+
+def test_allowing_changes_asks_for_the_full_scope_on_top_of_the_granted_ones(client, world):
+    acc, r = allow_changes(client, world)
+    q = parse_qs(urlsplit(r.json()["url"]).query)
+    assert FULL in q["scope"][0].split() and q["include_granted_scopes"] == ["true"] and q["prompt"] == ["consent"]
+    done = finish(client, r.json()["state"])
+    assert done.status_code == 200, done.text
+    body = done.json()
+    assert body["twoway"]["allowed"] and body["twoway"]["granted"]
+    assert sorted(body["features"]) == ["calendar_mirror", "calendar_twoway"]
+    assert world.store.feature_scopes(acc)["calendar_twoway"] == FULL_SCOPES          # the granted set is recorded
+    assert len(world.store.accounts_of("bob")) == 1
+
+
+def test_allowing_changes_needs_an_existing_account(client, world):
+    r = connect(client, body={"features": ["calendar_twoway"]})
+    assert r.status_code == 422 and r.headers["X-Error-Code"] == "google.account_required"
+
+
+def test_unticking_the_write_permission_keeps_the_account_read_only(client, world):
+    acc, r = allow_changes(client, world, scope=ALL_SCOPES)                          # consent screen: box not ticked
+    done = finish(client, r.json()["state"])
+    assert done.status_code == 409 and done.headers["X-Error-Code"] == "google.scope_missing"
+    body = client.get("/v1/users/bob/google", headers=CALLERS["oidc-bob"]).json()["accounts"][0]
+    assert body["twoway"]["allowed"] is False and body["features"] == ["calendar_mirror"]
+    assert FULL not in world.revoked and world.revoked == []                          # the working connection survives
+
+
+def test_a_plain_reconnect_refreshes_the_recorded_scope_set(client, world):
+    acc, r = allow_changes(client, world)
+    finish(client, r.json()["state"])
+    world.plan["scope"] = ALL_SCOPES                                                  # person removed the app at Google
+    assert link(client, world).status_code == 200
+    body = client.get("/v1/users/bob/google", headers=CALLERS["oidc-bob"]).json()["accounts"][0]
+    assert body["twoway"]["enabled"] and body["twoway"]["allowed"] is False           # no stale «full»
+
+
+def _two_way_ready(client, world):
+    acc, r = allow_changes(client, world)
+    finish(client, r.json()["state"])
+    return acc
+
+
+def mode(client, acc, gid, m, who="oidc-bob", user="bob"):
+    return client.put(f"/v1/users/{user}/google/accounts/{acc}/calendars/{gid}/mode", headers=CALLERS[who], json={"mode": m})
+
+
+def test_two_way_is_refused_without_the_permission_and_on_read_only_calendars(client, world):
+    acc = link(client, world).json()["id"]
+    r = mode(client, acc, "bob@gmail.example", "twoway")
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "google.write_not_allowed"
+    acc = _two_way_ready(client, world)
+    client.put(f"/v1/users/bob/google/accounts/{acc}/calendars", headers=CALLERS["oidc-bob"],
+               json={"calendars": [{"id": "holidays-cal-id", "selected": True}]})
+    r = mode(client, acc, "holidays-cal-id", "twoway")
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "google.calendar_read_only"
+    assert mode(client, acc, "nope", "twoway").status_code == 404
+    assert mode(client, acc, "bob@gmail.example", "sideways").status_code == 422
+
+
+def test_two_way_starts_as_a_preview_and_apply_needs_one(client, world):
+    acc = _two_way_ready(client, world)
+    r = mode(client, acc, "bob@gmail.example", "twoway")
+    assert r.status_code == 200
+    cal = _calendars(client)["bob@gmail.example"]
+    assert cal["pair"] == "preview" and cal["dry_run"] and not cal["can_apply"]
+    ap = f"/v1/users/bob/google/accounts/{acc}/calendars/bob@gmail.example/apply"
+    r = client.post(ap, headers=CALLERS["oidc-bob"])
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "google.no_preview"
+    world.store.cals[(acc, "bob@gmail.example")]["last_plan"] = {"create_g": 3, "update_g": 2, "delete_g": 0}   # the worker ran
+    cal = _calendars(client)["bob@gmail.example"]
+    assert cal["can_apply"] and cal["last_plan"]["create_g"] == 3
+    assert client.post(ap, headers=CALLERS["oidc-bob"]).status_code == 200
+    assert _calendars(client)["bob@gmail.example"]["pair"] == "twoway"
+
+
+def test_read_only_switch_pauses_writing_and_stopping_changes_drops_every_pair_back_to_a_preview(client, world):
+    acc = _two_way_ready(client, world)
+    mode(client, acc, "bob@gmail.example", "twoway")
+    world.store.cals[(acc, "bob@gmail.example")].update(last_plan={"x": 1}, dry_run=False)
+    assert mode(client, acc, "bob@gmail.example", "readonly").status_code == 200
+    assert _calendars(client)["bob@gmail.example"]["pair"] == "paused"
+    mode(client, acc, "bob@gmail.example", "twoway")
+    r = client.delete(f"/v1/users/bob/google/accounts/{acc}/changes", headers=CALLERS["oidc-bob"])
+    assert r.status_code == 200 and r.json()["permission_remains_at_google"] is True
+    assert r.json()["twoway"]["allowed"] is False and r.json()["features"] == ["calendar_mirror"]
+    c = world.store.cals[(acc, "bob@gmail.example")]
+    assert c["dry_run"] is True and c["approve_once"] is False and c["sync_mode"] == "twoway"
+    assert _calendars(client)["bob@gmail.example"]["pair"] == "paused"
+
+
+def test_global_write_switch_closes_the_consent_and_the_mode(client, world, monkeypatch):
+    acc = _two_way_ready(client, world)
+    monkeypatch.setenv("GOOGLE_WRITE", "0")
+    r = connect(client, body={"account_id": acc, "features": ["calendar_twoway"]})
+    assert r.status_code == 409 and r.headers["X-Error-Code"] == "google.write_disabled"
+    assert mode(client, acc, "bob@gmail.example", "twoway").status_code == 409
+    body = client.get("/v1/users/bob/google", headers=CALLERS["oidc-bob"]).json()["accounts"][0]
+    assert body["twoway"]["global"] is False
+    setup = client.get("/v1/google/setup", headers=CALLERS["oidc-alice"]).json()
+    assert setup["write_enabled"] is False and isinstance(setup["counters"], dict) and setup["write_scope"] == FULL
+
+
+def test_two_way_routes_are_self_only_and_scoped_to_the_person(client, world):
+    acc = _two_way_ready(client, world)
+    base = f"/v1/users/bob/google/accounts/{acc}"
+    for method, path in (("PUT", f"{base}/calendars/bob@gmail.example/mode"), ("DELETE", f"{base}/changes"),
+                         ("POST", f"{base}/calendars/bob@gmail.example/apply"),
+                         ("GET", f"{base}/calendars/bob@gmail.example/conflicts")):
+        r = client.request(method, path, headers=CALLERS["oidc-alice"], json={"mode": "twoway"})
+        assert r.status_code == 403 and r.headers["X-Error-Code"] == "google.self_only", (method, path)
+    # alice addressing bob's account as her own: not found
+    for method, path in (("PUT", f"/v1/users/alice/google/accounts/{acc}/calendars/bob@gmail.example/mode"),
+                         ("DELETE", f"/v1/users/alice/google/accounts/{acc}/changes"),
+                         ("GET", f"/v1/users/alice/google/accounts/{acc}/calendars/bob@gmail.example/conflicts")):
+        r = client.request(method, path, headers=CALLERS["oidc-alice"], json={"mode": "twoway"})
+        assert r.status_code == 404, (method, path)
+    for who in ("service-all", "admin-token", "bob-token", "no-token"):
+        r = client.put(f"{base}/calendars/bob@gmail.example/mode", headers=CALLERS[who], json={"mode": "twoway"})
+        assert r.status_code in (401, 403)
+    assert world.store.feature_scopes(acc)["calendar_twoway"] and _calendars(client)["bob@gmail.example"]["pair"] == "readonly"
+
+
+def test_conflict_log_route_returns_kinds_and_ids_only(client, world):
+    acc = _two_way_ready(client, world)
+    world.store.conflicts[(acc, "bob@gmail.example")] = [{"id": "evt1", "kind": "conflict_google_won", "at": "2026-11-17T10:00:00+00:00"}]
+    r = client.get(f"/v1/users/bob/google/accounts/{acc}/calendars/bob@gmail.example/conflicts", headers=CALLERS["oidc-bob"])
+    assert r.status_code == 200 and r.json()["conflicts"][0]["kind"] == "conflict_google_won"
+    assert _calendars(client)["bob@gmail.example"]["conflicts"] == 1
