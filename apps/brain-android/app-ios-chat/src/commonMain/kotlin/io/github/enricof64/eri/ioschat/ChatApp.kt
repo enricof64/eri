@@ -88,6 +88,8 @@ class ChatAppEnv(
     val panelAreas: List<PanelArea> = emptyList(),
     /** DEBUG SEAM: open this ERI Code session in the Code area at start (`fx-code-1` in the fixture). */
     val devCodeSession: String? = null,
+    /** The device-owner check before an ERI Code approval (Face ID, Touch ID or the passcode); null = «Approve» is not offered here. */
+    val approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
 )
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
@@ -141,7 +143,7 @@ fun ChatApp(env: ChatAppEnv) {
             controller.pick(kind)
         }
         val codeScope = rememberCoroutineScope()
-        val codeArea = remember(backend, env.devFixture) { codeArea(env.repository, env.devFixture, codeScope) }
+        val codeArea = remember(backend, env.devFixture) { codeArea(env.repository, env.devFixture, codeScope, env.approvalGate) }
         val panel = remember(controller, backend, codeArea) {
             backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas)) }
         }

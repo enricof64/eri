@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.shared.history.CodeStatus
 import io.github.enricof64.eri.chat.code.CodeActivity
 import io.github.enricof64.eri.chat.code.CodeLive
 import io.github.enricof64.eri.chat.code.CodeTurn
@@ -70,7 +71,7 @@ internal fun CodeSessionPage(controller: CodeController, foreground: Boolean) {
                 Text(stringResource(Res.string.codeui_load_failed), style = BrainType.body, color = c.t2)
                 TextButton(onClick = controller::retry) { Text(stringResource(Res.string.chat_retry), color = c.t1) }
             }
-            else -> SessionBody(v)
+            else -> SessionBody(controller, v)
         }
     }
 }
@@ -79,13 +80,14 @@ private fun sessionSubtitle(v: OpenCode): String? =
     listOfNotNull(v.session.path, v.session.branch).joinToString(" · ").ifBlank { null }
 
 @Composable
-private fun SessionBody(v: OpenCode) {
+private fun SessionBody(controller: CodeController, v: OpenCode) {
     val c = BrainTheme.colors
     val labels = ChatMarkdownLabels(
         copyCode = stringResource(Res.string.chat_copy_code),
         copied = stringResource(Res.string.chat_copied),
         code = stringResource(Res.string.chat_code),
     )
+    Column(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StatusChip(v.status)
         if (CodeRules.isWork(v.session)) PanelMarker(stringResource(Res.string.codeui_work))
@@ -96,15 +98,25 @@ private fun SessionBody(v: OpenCode) {
         if (!v.connected && CodeRules.isLive(v.status)) Text(stringResource(Res.string.codeui_reconnecting), style = BrainType.meta, color = c.t3)
     }
     val turns = v.live.turns
-    if (turns.isEmpty()) {
-        Text(stringResource(Res.string.codeui_session_empty), style = BrainType.body, color = c.t3, modifier = Modifier.padding(Space.xl))
-        return
-    }
     // newest at the bottom: a reversed list stays anchored there while the last answer grows
     val rows = remember(turns) { turns.mapIndexed { i, t -> i to t }.asReversed() }
-    LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(vertical = Space.md)) {
-        item("tail") { SessionTail(v) }
-        items(rows, key = { it.first }) { (_, t) -> TurnView(t, labels, active = t.outcome == null && v.live.running, activity = v.live.activity) }
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (turns.isEmpty() && v.pendingKeys.isEmpty()) {
+            Text(stringResource(if (v.status == CodeStatus.PENDING_APPROVAL) Res.string.codeui_direct_waiting else Res.string.codeui_session_empty),
+                style = BrainType.body, color = c.t3, modifier = Modifier.padding(Space.xl))
+        }
+        LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(vertical = Space.md)) {
+            item("tail") { SessionTail(controller, v) }
+            items(rows, key = { it.first }) { (_, t) -> TurnView(t, labels, active = t.outcome == null && v.live.running, activity = v.live.activity) }
+        }
+    }
+    CodeNoticeLine(controller)
+    if (v.canResume) TextButton(onClick = controller::resume, enabled = v.busy == null, modifier = Modifier.padding(horizontal = 12.dp)) {
+        Text(stringResource(Res.string.codeui_resume), color = c.t1)
+    }
+    if (v.canSend) CodeComposer(controller, v) else if (v.closed) {
+        Text(stringResource(Res.string.codeui_closed), style = BrainType.bodySmall, color = c.t3, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+    }
     }
 }
 
@@ -178,16 +190,10 @@ private fun StepRow(s: ChatStep, labels: ChatMarkdownLabels) {
 
 /** Under the last turn: the approvals the session waits for, the files it changed, and how it ended. */
 @Composable
-private fun SessionTail(v: OpenCode) {
+private fun SessionTail(controller: CodeController, v: OpenCode) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        v.live.pending.forEach { p ->
-            Text(
-                stringResource(Res.string.codeui_approval_phone, p.reason.ifBlank { p.tool }.ifBlank { stringResource(Res.string.codeui_approval_generic) }),
-                style = BrainType.bodySmall, color = c.amber,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.amberDeep).border(BorderStroke(1.dp, c.amberContainer), RoundedCornerShape(14.dp)).padding(12.dp),
-            )
-        }
+        v.pendingKeys.forEach { key -> ApprovalCard(controller, v, key) }
         val files = v.live.files.values
         if (files.isNotEmpty()) Text(
             stringResource(Res.string.codeui_files_summary, files.size, files.sumOf { it.added ?: 0 }, files.sumOf { it.removed ?: 0 }),

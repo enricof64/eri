@@ -464,7 +464,7 @@ data class OpenSession(
     /** SPEC §125: the executor now (base row + reasoning). */
     val currentModel: CodeModelPick get() = CodeModelChoice.current(session, models)
     /** The model chip is offered and usable now (between prompts). */
-    val canChangeModel: Boolean get() = CodeModelChoice.canChange(this)
+    val canChangeModel: Boolean get() = CodeModelChoice.canChange(loading, loadFailed, busy, active, closed, status)
 
     /** The unified code mode now (SPEC §25); the live mode event wins. */
     val codeMode: String get() = CodeMode.of(live.codeMode, session.codeMode, session.sessionMode, session.permissionMode)

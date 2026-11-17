@@ -230,6 +230,8 @@
 					"$(inherited)",
 					"-framework",
 					ERIChatShared,
+					"-framework",
+					LocalAuthentication,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.enricof64.eri.chat.ios;
 				PRODUCT_NAME = "ERI Chat";
@@ -268,6 +270,8 @@
 					"$(inherited)",
 					"-framework",
 					ERIChatShared,
+					"-framework",
+					LocalAuthentication,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.enricof64.eri.chat.ios;
 				PRODUCT_NAME = "ERI Chat";

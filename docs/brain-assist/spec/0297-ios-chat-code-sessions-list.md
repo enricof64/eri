@@ -29,6 +29,23 @@ ERI Code in ERI Chat on iOS, in common Kotlin (`core/chatui`, package `chatui.co
 - `CodeModel.kt` (`CodeReducer`, `DiffParser`, approvals, formats) and `CodeActivity.kt` moved from `app-chat` to `core/chatui` commonMain with the
   same package: Android's imports are unchanged. Android keeps `CodeViewModel`; there is no second copy of the rules.
 
+### 297.1c Send, stop, approvals (PR 3)
+
+- `POST …/message {text, delivery}`: `prompt` when idle, `follow_up` while the agent works (queued behind the run); Stop (`POST …/abort`) is the round
+  button only with an empty field; «Resume» (`POST …/resume`) after a stopped, failed or interrupted run.
+- Approvals: each pending key is linked to its phone request (`GET /v1/app/approvals/{id}`; the server links it a moment after the event, so
+  up to 12 retries). **Approve** is offered only on a device with an unlock gate and only after Face ID / Touch ID / the passcode
+  (`LocalAuthentication`, `NSFaceIDUsageDescription`), the same bar as Android's biometric-or-screen-lock; a device with no passcode cannot approve
+  here (it says so). **Deny** needs no unlock. A request already decided or expired cannot be answered. The nonce is used for the one call and is
+  never shown, stored or logged. «Approve for this session» only when the server offers `remember`.
+
+### 297.1d Composer: model, branch, attachments (PR 4)
+
+- The model chip and the reasoning chip use `GET /v1/code/models` and `POST …/model {model?, reasoning?}`: only between prompts (idle, nothing in
+  flight); a paid (API) model asks the same confirmation as in the chat. `CodeModelChoice` moved to common (same package).
+- The branch / direct / new-project label is read-only. The «+» uses the chat's platform pickers (photos, camera, files): each file is uploaded with
+  `POST …/files` (`X-File-Name`) into the session workspace and named in the message (`attachments`); a files-only message sends the text `(attachments)`.
+
 ### 297.2 Tests and what is verified
 
 `CodeControllerTest` (list order, Work marker, forbidden / not configured, offline keeps the old rows, open / close).

@@ -1,7 +1,19 @@
 package io.github.enricof64.eri.chatui.code
 
 import io.github.enricof64.eri.chat.code.CodeLive
+import io.github.enricof64.eri.chat.code.CodeApprovalUi
+import io.github.enricof64.eri.chat.code.CodeApprovals
+import io.github.enricof64.eri.chat.code.CodeModelChoice
+import io.github.enricof64.eri.chat.code.CodeModelPick
 import io.github.enricof64.eri.chat.code.CodeReducer
+import io.github.enricof64.eri.chat.data.AttachmentRules
+import io.github.enricof64.eri.chat.data.PendingAttachment
+import io.github.enricof64.eri.chatui.composer.AttachmentNotice
+import io.github.enricof64.eri.chatui.composer.ComposerTools
+import io.github.enricof64.eri.chatui.composer.PickKind
+import io.github.enricof64.eri.chatui.composer.PickResult
+import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.model.ApprovalDecision
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -10,7 +22,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -40,12 +54,65 @@ data class OpenCode(
     val loadFailed: Boolean = false,
     /** The event stream is connected now. */
     val connected: Boolean = false,
+    /** key (runner request id, `start`) → what to show for that phone approval. */
+    val approvals: Map<String, CodeApprovalUi> = emptyMap(),
+    /** The action in flight (`message`, `abort`, `resume`, `decide`), to disable the buttons. */
+    val busy: String? = null,
+    /** The models Code can use, for the composer's model chip; empty = no chip. */
+    val models: List<CodeModelInfo> = emptyList(),
+    /** A switch to this paid (API) model waits for the person's confirmation. */
+    val paidSwitch: CodeModelInfo? = null,
 ) {
+    /** The executor now (base row + reasoning). */
+    val currentModel: CodeModelPick get() = CodeModelChoice.current(session, models)
+
+    /** The model chip is usable now: between prompts, nothing in flight. */
+    val canChangeModel: Boolean get() = CodeModelChoice.canChange(loading, loadFailed, busy, active, closed, status)
+
     /** The status to show: the stream's once it has spoken, else the session's. */
-    val status: String get() = live.status.ifBlank { session.status }
+    val status: String get() = when {
+        session.status in SERVER_ONLY -> session.status
+        live.finished != null -> live.status
+        live.status.isNotBlank() -> live.status
+        else -> session.status
+    }
+
+    /** The agent is working (a prompt is in flight). */
+    val active: Boolean get() = CodeStatus.isActive(status) || (live.running && !CodeStatus.isClosed(status))
+    val closed: Boolean get() = CodeStatus.isClosed(status)
+
+    /** The keys that wait for an answer, in the order they appeared. */
+    val pendingKeys: List<String> get() = buildList {
+        if (status == CodeStatus.PENDING_APPROVAL) add(CodeApprovals.START)
+        live.pending.forEach { add(it.requestId) }
+    }
+
+    /** A message can be written: the session is open and runs (or can). */
+    val canSend: Boolean get() = !loading && !loadFailed && !closed && status != CodeStatus.PENDING_APPROVAL
+
+    /** «Resume»: a stopped session (or turn) that can go on. */
+    val canResume: Boolean get() {
+        if (active || closed) return false
+        val last = live.turns.lastOrNull()?.outcome
+        return session.resumable || (last != null && last != "ok" && last != CodeReducer.CONTINUED)
+    }
 
     /** A direct session waits for the phone's approval, or was denied: nothing runs, so nothing streams. */
     val streamable: Boolean get() = session.status != CodeStatus.PENDING_APPROVAL && session.status != CodeStatus.DENIED
+
+    private companion object {
+        val SERVER_ONLY = setOf(CodeStatus.PENDING_APPROVAL, CodeStatus.DENIED, CodeStatus.FINISHED, CodeStatus.DISCARDED)
+    }
+}
+
+/** What happened that the page tells in a line (a toast on Android). Never carries a token or a nonce. */
+sealed interface CodeNotice {
+    data object Approved : CodeNotice
+    data object Denied : CodeNotice
+    /** The device has no screen lock: the approval cannot be unlocked here. */
+    data object NoLock : CodeNotice
+    data object UnlockFailed : CodeNotice
+    data class Error(val message: String) : CodeNotice
 }
 
 /**
@@ -53,7 +120,29 @@ data class OpenCode(
  * scope, so it is tested without a screen and is the same code on Android and iOS (the Android app keeps its own
  * `CodeViewModel`; the rules, [CodeReducer], are shared).
  */
-class CodeController(private val backend: CodeBackend, private val scope: CoroutineScope) {
+class CodeController(
+    private val backend: CodeBackend,
+    private val scope: CoroutineScope,
+    private val gate: ApprovalGate? = null,
+    private val nowMillis: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
+) {
+    private val _notices = MutableSharedFlow<CodeNotice>(extraBufferCapacity = 8)
+    val notices: SharedFlow<CodeNotice> = _notices
+
+    /** The platform's pickers (photos, camera, files) and the reader of what was picked; null = no attachments here. */
+    var tools: ComposerTools? = null
+
+    private val _pending = MutableStateFlow<List<PendingAttachment>>(emptyList())
+
+    /** What will go with the next message. */
+    val pending: StateFlow<List<PendingAttachment>> = _pending.asStateFlow()
+
+    private val _attachNotices = MutableSharedFlow<AttachmentNotice>(extraBufferCapacity = 4)
+    val attachNotices: SharedFlow<AttachmentNotice> = _attachNotices
+
+    /** This device can answer an approval (it has a gate to unlock with). */
+    val canApprove: Boolean get() = gate != null
+
     private val _list = MutableStateFlow(CodeListState())
     val list: StateFlow<CodeListState> = _list.asStateFlow()
 
@@ -73,6 +162,7 @@ class CodeController(private val backend: CodeBackend, private val scope: Corout
     private var loadJob: Job? = null
     private var streamJob: Job? = null
     private var pollJob: Job? = null
+    private var approvalsJob: Job? = null
     private var attached = false
 
     // ── the list ────────────────────────────────────────────────────────────
@@ -109,7 +199,9 @@ class CodeController(private val backend: CodeBackend, private val scope: Corout
         _notFound.value = false
         _openId.value = id
         val known = _list.value.sessions.firstOrNull { it.id == id } ?: CodeSession(id = id)
+        clearPending()
         _view.value = OpenCode(known)
+        loadModels(id)
         loadJob = scope.launch { load(id) }
     }
 
@@ -126,6 +218,7 @@ class CodeController(private val backend: CodeBackend, private val scope: Corout
                     update(id) { it.copy(live = CodeReducer.applyAll(it.live, snap.events), loading = false, loadFailed = false) }
                 } else update(id) { it.copy(loading = false, loadFailed = false) }
             }
+            refreshApprovals(id)
             val o = _view.value
             if (o != null && o.session.id == id) {
                 if (!o.streamable) { if (attached) pollUntilStarted(id) } else if (attached) listen(id)
@@ -148,6 +241,7 @@ class CodeController(private val backend: CodeBackend, private val scope: Corout
     fun closeSession() {
         stopListening()
         loadJob?.cancel()
+        clearPending()
         _openId.value = null
         _view.value = null
         refresh()
@@ -183,6 +277,7 @@ class CodeController(private val backend: CodeBackend, private val scope: Corout
                 delay(POLL_MS)
                 val s = runCatching { backend.session(id) }.getOrNull() ?: continue
                 update(id) { it.copy(session = s) }
+                refreshApprovals(id)
                 if (s.status == CodeStatus.PENDING_APPROVAL) continue
                 if (s.status != CodeStatus.DENIED && s.status != CodeStatus.ERROR) {
                     val snap = runCatching { backend.snapshot(id, 0) }.getOrNull()
@@ -197,6 +292,8 @@ class CodeController(private val backend: CodeBackend, private val scope: Corout
     private fun stopListening() {
         pollJob?.cancel()
         pollJob = null
+        approvalsJob?.cancel()
+        approvalsJob = null
         streamJob?.cancel()
         streamJob = null
         _view.value?.let { v -> _view.value = v.copy(connected = false) }
@@ -230,9 +327,201 @@ class CodeController(private val backend: CodeBackend, private val scope: Corout
     private fun onEvent(id: String, ev: JsonObject) {
         update(id) { it.copy(live = CodeReducer.apply(it.live, ev)) }
         when ((ev["type"] as? JsonPrimitive)?.contentOrNull) {
+            "approval_pending", "approval_resolved" -> refreshApprovals(id)
             // the session's own fields (status, branch, PR, model, mode) changed: read them again
             "done", "finished", "mode", "model", "pr_status", "merged", "extended", "host_access", "net_access" ->
                 scope.launch { refreshSession(id) }
+        }
+    }
+
+    /** Links each pending key to its phone request and asks whether THIS device may answer it (the server links it a moment after the event). */
+    private fun refreshApprovals(id: String) {
+        approvalsJob?.cancel()
+        approvalsJob = scope.launch {
+            repeat(12) { attempt ->
+                val o = _view.value?.takeIf { it.session.id == id } ?: return@launch
+                val keys = o.pendingKeys
+                if (keys.isEmpty()) { update(id) { it.copy(approvals = emptyMap()) }; return@launch }
+                var map = o.session.approvals
+                if (keys.any { it !in map }) {
+                    runCatching { backend.session(id) }.getOrNull()?.let { s -> update(id) { it.copy(session = s) }; map = s.approvals }
+                }
+                val out = keys.associateWith { k ->
+                    val aid = map[k]
+                    if (aid == null) CodeApprovalUi.Preparing
+                    else try {
+                        CodeApprovals.state(aid, backend.approval(aid), forbidden = false, nowMillis = nowMillis())
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        CodeApprovals.state(aid, null, forbidden = true, nowMillis = nowMillis())
+                    }
+                }
+                update(id) { it.copy(approvals = out) }
+                if (out.values.none { it is CodeApprovalUi.Preparing }) return@launch
+                delay(if (attempt < 4) 500L else 1_500L)
+            }
+        }
+    }
+
+    // ── attachments (SPEC §25.18) ───────────────────────────────────────────
+
+    /** Opens the platform picker; what it returns is added up to the limits of [AttachmentRules]. */
+    fun pick(kind: PickKind) {
+        val t = tools ?: return
+        val room = AttachmentRules.MAX_FILES - _pending.value.size
+        if (room <= 0) { _attachNotices.tryEmit(AttachmentNotice.TOO_MANY); return }
+        val done: (PickResult) -> Unit = { r ->
+            when (r) {
+                is PickResult.Picked -> {
+                    val added = AttachmentRules.add(_pending.value, r.items)
+                    _pending.value = added.list
+                    if (AttachmentRules.Issue.TOO_MANY in added.issues) _attachNotices.tryEmit(AttachmentNotice.TOO_MANY)
+                    if (AttachmentRules.Issue.TOO_BIG in added.issues) _attachNotices.tryEmit(AttachmentNotice.TOO_BIG)
+                    t.release(r.items.filter { it !in added.list })
+                }
+                PickResult.CameraDenied -> _attachNotices.tryEmit(AttachmentNotice.CAMERA_DENIED)
+                PickResult.Failed -> _attachNotices.tryEmit(AttachmentNotice.FAILED)
+                PickResult.Cancelled -> Unit
+            }
+        }
+        when (kind) {
+            PickKind.PHOTOS -> t.pickPhotos(room, done)
+            PickKind.CAMERA -> t.takePhoto(done)
+            PickKind.FILES -> t.pickFiles(room, done)
+        }
+    }
+
+    fun removeAttachment(id: String) {
+        val gone = _pending.value.filter { it.id == id }
+        _pending.value = _pending.value.filterNot { it.id == id }
+        tools?.release(gone)
+    }
+
+    private fun clearPending() {
+        tools?.release(_pending.value)
+        _pending.value = emptyList()
+    }
+
+    // ── the model (SPEC §125) ───────────────────────────────────────────────
+
+    private fun loadModels(id: String) {
+        scope.launch {
+            val rows = runCatching { backend.models() }.getOrNull() ?: return@launch   // no list: no chip, nothing else changes
+            update(id) { it.copy(models = rows) }
+        }
+    }
+
+    /** Another model for the session (between prompts); a paid (API) one asks the confirmation first. */
+    fun changeModel(modelId: String, confirmed: Boolean = false) {
+        val o = _view.value ?: return
+        if (!o.canChangeModel || modelId == o.currentModel.model) return
+        val m = o.models.firstOrNull { it.id == modelId } ?: return
+        if (!m.available) return
+        if (m.paid && !confirmed) { update(o.session.id) { it.copy(paidSwitch = m) }; return }
+        postModel(o.session.id, modelId, CodeModelChoice.start(m))
+    }
+
+    fun confirmPaidSwitch() {
+        val m = _view.value?.paidSwitch ?: return
+        _view.update { it?.copy(paidSwitch = null) }
+        changeModel(m.id, confirmed = true)
+    }
+
+    fun cancelPaidSwitch() { _view.update { it?.copy(paidSwitch = null) } }
+
+    /** Another reasoning option for the same model. */
+    fun changeReasoning(option: String) {
+        val o = _view.value ?: return
+        if (!o.canChangeModel || option == o.currentModel.reasoning) return
+        if (option !in CodeModelChoice.options(o.models, o.currentModel.model)) return
+        postModel(o.session.id, null, option)
+    }
+
+    private fun postModel(id: String, model: String?, reasoning: String?) = act(id, "model") {
+        // 409 (working / closed), 422 `code.model`, 402 `code.budget_exceeded`: the error shows, nothing changes
+        val s = backend.setModel(id, model, reasoning)
+        update(id) { it.copy(session = it.session.copy(model = s.model ?: it.session.model, plannerModel = s.plannerModel ?: it.session.plannerModel,
+            modelInfo = s.modelInfo ?: it.session.modelInfo, plannerModelInfo = s.plannerModelInfo ?: it.session.plannerModelInfo)) }
+        refreshSession(id)
+    }
+
+    // ── actions ─────────────────────────────────────────────────────────────
+
+    /** Runs [block] as the one action in flight of the open session; a failure becomes a notice. */
+    private fun act(id: String, name: String, block: suspend () -> Unit) {
+        if (_view.value?.takeIf { it.session.id == id }?.busy != null) return
+        update(id) { it.copy(busy = name) }
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(CodeNotice.Error(e.message?.takeIf { it.isNotBlank() } ?: "error"))
+            } finally {
+                update(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    /** Sends [text] into the open session; while the agent works it is queued as a follow-up. False = nothing to send. */
+    fun send(text: String): Boolean {
+        val o = _view.value?.takeIf { it.canSend } ?: return false
+        val t = text.trim()
+        val files = _pending.value
+        if (t.isEmpty() && files.isEmpty()) return false
+        // a files-only message (SPEC §25.18): the server needs a text
+        val body = t.ifEmpty { "(attachments)" }
+        if (o.session.awaitingFirstMessage) {
+            // the first message is the task (SPEC §28.5): it also titles the session
+            val title = body.lineSequence().first().take(80)
+            update(o.session.id) { it.copy(session = it.session.copy(awaitingFirstMessage = false, title = title)) }
+        }
+        val id = o.session.id
+        val reader = tools
+        act(id, "message") {
+            val names = files.map { it.name }
+            if (files.isNotEmpty()) {
+                val r = reader ?: throw IllegalStateException("no attachments here")
+                files.forEach { f -> backend.uploadFile(id, f.name, r.read(f).bytes) }
+            }
+            backend.message(id, body, if (o.active) "follow_up" else "prompt", names)
+            if (files.isNotEmpty()) clearPending()
+            if (streamJob?.isActive != true && attached) listen(id)
+        }
+        return true
+    }
+
+    fun abort() {
+        val id = _openId.value ?: return
+        act(id, "abort") { backend.abort(id) }
+    }
+
+    fun resume() {
+        val id = _openId.value ?: return
+        act(id, "resume") { backend.resume(id); if (streamJob?.isActive != true && attached) listen(id) }
+    }
+
+    /** «Approve» after the unlock; «Deny» needs none. [remember] = approve for the rest of the session. */
+    fun decide(key: String, approve: Boolean, remember: Boolean = false) {
+        val o = _view.value ?: return
+        val ui = o.approvals[key] as? CodeApprovalUi.CanDecide ?: return
+        val id = o.session.id
+        act(id, "decide") {
+            if (approve) {
+                val g = gate
+                if (g == null) { _notices.tryEmit(CodeNotice.NoLock); return@act }
+                when (g.unlock(ui.text)) {
+                    true -> Unit
+                    false -> { _notices.tryEmit(CodeNotice.UnlockFailed); return@act }
+                    null -> { _notices.tryEmit(CodeNotice.NoLock); return@act }
+                }
+            }
+            backend.decide(id, key, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, ui.nonce, remember && approve)
+            _notices.tryEmit(if (approve) CodeNotice.Approved else CodeNotice.Denied)
+            update(id) { it.copy(approvals = it.approvals + (key to CodeApprovalUi.Decided(if (approve) "approved" else "denied"))) }
+            if (key == CodeApprovals.START) pollUntilStarted(id)
         }
     }
 

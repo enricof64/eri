@@ -14,6 +14,8 @@
 	<!-- The QR scanner of the onboarding (without this key iOS kills the app when it asks for the camera). -->
 	<key>NSCameraUsageDescription</key>
 	<string>ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>ERI Chat uses Face ID to confirm that it is you before approving an action that ERI Code asks about.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.</string>
 </dict>

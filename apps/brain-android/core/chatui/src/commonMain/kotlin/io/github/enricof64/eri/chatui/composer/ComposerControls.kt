@@ -157,7 +157,7 @@ fun ComposerControls(controller: ChatController, s: ConversationState, modifier:
 
 /** A pill like the Android composer's chips: filled when on, outlined otherwise. */
 @Composable
-private fun Chip(
+internal fun Chip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -189,7 +189,7 @@ internal fun plainModelName(m: CodeModelInfo): String =
 
 /** The compact coloured tag of where a model runs: server blue, API lilac. */
 @Composable
-private fun ModelTag(loc: ModelLocation) {
+internal fun ModelTag(loc: ModelLocation) {
     val (fg, bg) = when (loc) {
         ModelLocation.API -> BrainColors.Lilac to BrainColors.LilacContainer
         ModelLocation.SERVER -> Color(0xFF8DBBFF) to Color(0xFF16304F)
@@ -204,7 +204,7 @@ private fun ModelTag(loc: ModelLocation) {
 }
 
 @Composable
-private fun ModelRow(name: String, loc: ModelLocation) {
+internal fun ModelRow(name: String, loc: ModelLocation) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(8.dp))
@@ -255,7 +255,7 @@ private fun levelName(level: String): String = when (level) {
 
 /** «No reasoning», «Reason», «Reasoning · High»: the selector's words (a menu row says the level alone). */
 @Composable
-private fun optionLabel(option: String, short: Boolean = false): String = when (option) {
+internal fun optionLabel(option: String, short: Boolean = false): String = when (option) {
     ModelThinking.OFF -> stringResource(Res.string.chat_reasoning_off)
     ModelThinking.ON -> stringResource(Res.string.chat_reasoning_on)
     else -> if (short) levelName(option) else stringResource(Res.string.chat_reasoning_level, levelName(option))

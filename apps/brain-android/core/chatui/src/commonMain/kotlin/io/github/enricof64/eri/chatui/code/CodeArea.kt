@@ -96,6 +96,8 @@ class CodeArea(val controller: CodeController) : PanelArea {
     override fun Page(ctx: PanelContext) {
         val open by controller.open.collectAsState()
         LaunchedEffect(Unit) { controller.ensureLoaded() }
+        // the same platform pickers as the chat's composer (photos, camera, files); none on a platform without them
+        controller.tools = ctx.controller.tools
         val id = open
         if (id == null) CodeList(controller, ctx.close) else CodeSessionPage(controller, foreground = rememberAppInFront())
     }

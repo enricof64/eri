@@ -85,7 +85,7 @@ object CodeModelChoice {
     fun location(m: CodeModelInfo): ModelLocation = m.location()
 
     /** The model can be changed only between prompts: open, idle, nothing in flight. */
-    fun canChange(o: OpenSession): Boolean =
-        !o.loading && !o.loadFailed && o.busy == null && !o.active && !o.closed &&
-            o.status != CodeStatus.PENDING_APPROVAL && o.status != CodeStatus.STARTING
+    fun canChange(loading: Boolean, loadFailed: Boolean, busy: String?, active: Boolean, closed: Boolean, status: String): Boolean =
+        !loading && !loadFailed && busy == null && !active && !closed &&
+            status != CodeStatus.PENDING_APPROVAL && status != CodeStatus.STARTING
 }

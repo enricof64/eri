@@ -1,8 +1,10 @@
 package io.github.enricof64.eri.chatui.code
 
 import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
+import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
+import io.github.enricof64.eri.shared.model.ApprovalRequest
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -18,7 +20,7 @@ class FixtureCodeBackend : CodeBackend {
         CodeSession(id = "fx-code-1", title = "Add a retry to the sync client", path = "acme-sync", branch = "eri/retry-sync", mode = "worktree",
             status = CodeStatus.RUNNING, updated = now() - 90, model = "qwen-27b", lastText = "Reading the client and its tests."),
         CodeSession(id = "fx-code-2", title = "Fix the date picker on small screens", path = "acme-app", branch = "eri/date-picker", mode = "worktree",
-            status = CodeStatus.WAITING_APPROVAL, updated = now() - 1200, spaceId = "ws_fixture", lastText = "I want to run the test suite."),
+            status = CodeStatus.WAITING_APPROVAL, approvals = mapOf("r1" to "ap-fixture-1"), updated = now() - 1200, spaceId = "ws_fixture", lastText = "I want to run the test suite."),
         CodeSession(id = "fx-code-3", title = "Document the export format", path = "acme-docs", branch = "eri/export-docs", mode = "worktree",
             status = CodeStatus.FINISHED, updated = now() - 90_000, prUrl = "https://example.invalid/pr/12", lastText = "Done: the format is documented."),
         CodeSession(id = "fx-code-4", title = "Speed up the nightly job", path = "acme-jobs", branch = "eri/nightly", mode = "direct",
@@ -33,6 +35,26 @@ class FixtureCodeBackend : CodeBackend {
 
     /** Nothing new ever arrives: the fixture's sessions are frozen at the moment of the screenshot. */
     override fun events(id: String, after: Int): Flow<JsonObject?> = flow { awaitCancellation() }
+
+    /** What the fixture's actions recorded, for tests and screenshots. */
+    val sent = mutableListOf<String>()
+    var decided: String? = null
+
+    override suspend fun message(id: String, text: String, delivery: String, attachments: List<String>) { sent += "$delivery:$text" }
+    override suspend fun uploadFile(id: String, name: String, bytes: ByteArray) {}
+    override suspend fun models(): List<CodeModelInfo> = listOf(
+        CodeModelInfo(id = "qwen-27b", label = "Qwen 27B", kind = "local", codeRoles = listOf("executor"), reasoningOptions = listOf("off", "low", "medium", "high"),
+            startReasoning = "medium"),
+        CodeModelInfo(id = "gemma-31b", label = "Gemma 31B", kind = "local", codeRoles = listOf("executor")),
+        CodeModelInfo(id = "sonnet", label = "Claude Sonnet", kind = "paid", paid = true, cloud = true, vendor = "anthropic", codeRoles = listOf("executor"),
+            reasoningOptions = listOf("off", "low", "high"), startReasoning = "low"),
+    )
+    override suspend fun setModel(id: String, model: String?, reasoning: String?): CodeSession = all.first { it.id == id }.copy(model = model ?: "qwen-27b")
+    override suspend fun abort(id: String) {}
+    override suspend fun resume(id: String) {}
+    override suspend fun approval(approvalId: String): ApprovalRequest =
+        ApprovalRequest(id = approvalId, status = "pending", text = "run the test suite", nonce = "fixture-nonce", expires = now() + 600)
+    override suspend fun decide(id: String, key: String, decision: String, nonce: String, remember: Boolean) { decided = "$key:$decision" }
 
     private fun history(id: String): List<JsonObject> = when (id) {
         "fx-code-1" -> running()
