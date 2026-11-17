@@ -14,33 +14,34 @@ implicit TLS, 143/587 STARTTLS (required, not opportunistic).
 """
 
 import asyncio
-import ipaddress
+from concurrent.futures import ThreadPoolExecutor
 import os
 import re
-import socket
 
+from .. import mail_auth, mail_check, mail_providers
 from .base import Connection, Connector, DocRef, Document, SCOPE_PER_USER, field
 
-# Provider presets: an address on one of these domains needs nothing but the
-# app password. Hosts/ports typed by the person always win.
-PRESETS = {
-    "gmail": {"domains": ("gmail.com", "googlemail.com"),
-              "imap_host": "imap.gmail.com", "imap_port": 993,
-              "smtp_host": "smtp.gmail.com", "smtp_port": 465,
-              "sent_folder": "[Gmail]/Sent Mail", "drafts_folder": "[Gmail]/Drafts"},
-    "icloud": {"domains": ("icloud.com", "me.com", "mac.com"),
-               "imap_host": "imap.mail.me.com", "imap_port": 993,
-               "smtp_host": "smtp.mail.me.com", "smtp_port": 587,
-               "sent_folder": "Sent Messages", "drafts_folder": "Drafts"},
-    "yahoo": {"domains": ("yahoo.com", "yahoo.it", "ymail.com"),
-              "imap_host": "imap.mail.yahoo.com", "imap_port": 993,
-              "smtp_host": "smtp.mail.yahoo.com", "smtp_port": 465,
-              "sent_folder": "Sent", "drafts_folder": "Draft"},
-    "fastmail": {"domains": ("fastmail.com", "fastmail.fm"),
-                 "imap_host": "imap.fastmail.com", "imap_port": 993,
-                 "smtp_host": "smtp.fastmail.com", "smtp_port": 465,
-                 "sent_folder": "Sent", "drafts_folder": "Drafts"},
-}
+# Provider presets come from the ONE catalog (brain_core/mail_providers.py). An
+# address on a known domain needs nothing but the app password; hosts/ports
+# typed by the person always win; an explicit `provider` beats the domain.
+def _presets():
+    out = {}
+    for p in mail_providers.PROVIDERS:
+        if p["id"] == "generic" or not p["available"] or not p["imap"]["host"]:
+            continue
+        out[p["id"]] = {"domains": tuple(p["domains"]),
+                        "imap_host": p["imap"]["host"], "imap_port": p["imap"]["port"],
+                        "smtp_host": p["smtp"]["host"], "smtp_port": p["smtp"]["port"],
+                        "sent_folder": p["sent_folder"], "drafts_folder": p["drafts_folder"],
+                        "available": p["available"]}
+    return out
+
+
+PRESETS = _presets()
+
+# Connection tests run here, not in the loop's shared default executor: a handful
+# of slow mail servers must not starve every other thread job of the service.
+_EXEC = ThreadPoolExecutor(max_workers=4, thread_name_prefix="mail-check")
 
 IMAP_PORTS = {993, 143}
 SMTP_PORTS = {465, 587}
@@ -66,7 +67,9 @@ def allowed_ports(kind: str) -> set:
     return SMTP_PORTS | _extra_ports("MAIL_EXTRA_SMTP_PORTS")
 
 
-def preset_for(address: str):
+def preset_for(address: str, provider: str = ""):
+    if provider and provider in PRESETS:
+        return provider, PRESETS[provider]
     dom = (address or "").rpartition("@")[2].strip().lower()
     for name, p in PRESETS.items():
         if dom in p["domains"]:
@@ -108,6 +111,9 @@ class Email(Connector):
         field("password", "Password per le app", "secret", required=True,
               help="Gmail/iCloud/Yahoo: una password per le app (richiede la verifica in due "
                    "passaggi), mai la password dell'account."),
+        field("provider", "Provider", help="gmail, icloud, yahoo, fastmail, generic (lo imposta la procedura guidata)."),
+        field("auth", "Metodo di accesso", default="app_password",
+              help="app_password (oggi). oauth2 è previsto ma non ancora disponibile."),
         field("login", "Utente IMAP/SMTP",
               help="Lascia vuoto se coincide con l'indirizzo."),
         field("display_name", "Nome del mittente", placeholder="Mario Rossi"),
@@ -140,6 +146,12 @@ class Email(Connector):
             if _int(v, -1) not in allowed_ports(kind):
                 ports = ", ".join(str(p) for p in sorted(allowed_ports(kind)))
                 out.append(f"{k}: porta non ammessa (ammesse: {ports})")
+        prov = str(cfg.get("provider") or "").strip().lower()
+        if prov and (prov not in mail_providers.BY_ID or not mail_providers.BY_ID[prov]["available"]):
+            out.append("provider: non disponibile")
+        auth = str(cfg.get("auth") or "").strip().lower()
+        if auth and auth not in mail_auth.IMPLEMENTED:
+            out.append("auth: metodo non disponibile")
         lab = str(cfg.get("label") or "")
         if len(lab) > 40 or any(c in lab for c in "\r\n\t"):
             out.append("Nome della casella: massimo 40 caratteri, una riga")
@@ -149,7 +161,7 @@ class Email(Connector):
         """Complete configuration for a mail client (brain-assist, an agent)."""
         cfg = dict(cfg or {})
         address = str(cfg.get("address") or "").strip()
-        provider, p = preset_for(address)
+        provider, p = preset_for(address, str(cfg.get("provider") or "").strip().lower())
         imap_port = _int(cfg.get("imap_port"), p.get("imap_port", 993))
         smtp_port = _int(cfg.get("smtp_port"), p.get("smtp_port", 465))
         return {
@@ -158,7 +170,8 @@ class Email(Connector):
             "login": str(cfg.get("login") or "").strip() or address,
             "password": str(cfg.get("password") or ""),
             "display_name": str(cfg.get("display_name") or "").strip(),
-            "provider": provider,
+            "provider": provider or str(cfg.get("provider") or "").strip().lower(),
+            "auth": str(cfg.get("auth") or "").strip().lower() or mail_auth.DEFAULT_METHOD,
             "imap_host": str(cfg.get("imap_host") or "").strip() or p.get("imap_host", ""),
             "imap_port": imap_port,
             "imap_security": "starttls" if imap_port in STARTTLS_PORTS else "tls",
@@ -171,103 +184,13 @@ class Email(Connector):
         }
 
     async def check(self, cfg: dict):
-        """Log in to IMAP and SMTP with the saved credentials, then log out.
-        Nothing is read, nothing is sent. Only the outcome comes back."""
+        """Log in to IMAP and SMTP with the credentials, then log out. Nothing
+        is read, nothing is sent; only short codes come back (mail_check.py)."""
         r = self.resolve(cfg)
-        if not r["address"] or not r["password"]:
-            return {"ok": False, "reason": "incomplete"}
-        if not r["imap_host"] or not r["smtp_host"]:
-            return {"ok": False, "reason": "incomplete", "missing": "host"}
-        if self.problems({k: r[k] for k in ("imap_host", "smtp_host", "imap_port", "smtp_port")}):
-            return {"ok": False, "reason": "bad_config"}
-        imap, smtp = await asyncio.gather(
-            asyncio.to_thread(_try_imap, r), asyncio.to_thread(_try_smtp, r))
-        ok = imap == "ok" and smtp == "ok"
-        reason = "ok" if ok else ("rejected" if "rejected" in (imap, smtp)
-                                  else "blocked" if "blocked" in (imap, smtp) else "unreachable")
-        return {"ok": ok, "reason": reason, "imap": imap, "smtp": smtp}
+        return await asyncio.get_running_loop().run_in_executor(_EXEC, mail_check.run, r)
 
     async def list(self, conn: Connection) -> list:
         raise NotImplementedError("email: nessun ingestore, solo credenziali per gli strumenti")
 
     async def fetch(self, conn: Connection, ref: DocRef) -> Document:
         raise NotImplementedError("email: nessun ingestore, solo credenziali per gli strumenti")
-
-
-# ── prova di collegamento (sincrona, in un thread) ──────────────────────────
-
-def _host_ok(host: str, port: int) -> bool:
-    """No loopback / link-local / unspecified targets: the test runs inside
-    the server's network and must not become a way to poke at it."""
-    try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except (OSError, UnicodeError):
-        return True        # unresolvable: the connection attempt says so
-    for info in infos:
-        try:
-            ip = ipaddress.ip_address(info[4][0])
-        except ValueError:
-            continue
-        if ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast:
-            return False
-    return True
-
-
-def _try_imap(r: dict) -> str:
-    import imaplib
-    import ssl
-    host, port = r["imap_host"], int(r["imap_port"])
-    if not _host_ok(host, port):
-        return "blocked"
-    ctx = ssl.create_default_context()
-    try:
-        if r["imap_security"] == "starttls":
-            c = imaplib.IMAP4(host, port, timeout=CHECK_TIMEOUT_S)
-            c.starttls(ssl_context=ctx)
-        else:
-            c = imaplib.IMAP4_SSL(host, port, ssl_context=ctx, timeout=CHECK_TIMEOUT_S)
-    except (OSError, imaplib.IMAP4.error):
-        return "unreachable"
-    try:
-        c.login(r["login"], r["password"])
-    except imaplib.IMAP4.error:
-        return "rejected"
-    except OSError:
-        return "unreachable"
-    finally:
-        try:
-            c.logout()
-        except Exception:  # noqa: BLE001
-            pass
-    return "ok"
-
-
-def _try_smtp(r: dict) -> str:
-    import smtplib
-    import ssl
-    host, port = r["smtp_host"], int(r["smtp_port"])
-    if not _host_ok(host, port):
-        return "blocked"
-    ctx = ssl.create_default_context()
-    try:
-        if r["smtp_security"] == "starttls":
-            c = smtplib.SMTP(host, port, timeout=CHECK_TIMEOUT_S)
-            c.ehlo()
-            c.starttls(context=ctx)
-            c.ehlo()
-        else:
-            c = smtplib.SMTP_SSL(host, port, context=ctx, timeout=CHECK_TIMEOUT_S)
-    except (OSError, smtplib.SMTPException):
-        return "unreachable"
-    try:
-        c.login(r["login"], r["password"])
-    except smtplib.SMTPAuthenticationError:
-        return "rejected"
-    except (OSError, smtplib.SMTPException):
-        return "unreachable"
-    finally:
-        try:
-            c.quit()
-        except Exception:  # noqa: BLE001
-            pass
-    return "ok"

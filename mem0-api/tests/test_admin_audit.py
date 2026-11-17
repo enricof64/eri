@@ -53,12 +53,12 @@ ALICE, BOB = CALLERS["oidc-alice"], CALLERS["oidc-bob"]
 def test_admin_configuring_a_member_is_recorded_without_values(client, aw):
     assert client.patch(URL.format(u="bob", i="personale"), headers=ALICE,
                         json={"config": GMAIL}).status_code == 200
-    assert client.post(URL.format(u="bob", i="personale") + "/test", headers=ALICE).status_code in (200, 422)
+    # a test logs in with the person's own mailbox credentials: owner only, even for an admin
+    assert client.post(URL.format(u="bob", i="personale") + "/test", headers=ALICE).status_code == 403
     assert client.patch("/v1/users/bob/services/mealie", headers=ALICE,
                         json={"config": {"token": "mealie-SECRET"}}).status_code == 200
     acts = [(r["actor"], r["target"], r["action"]) for r in aw.audit]
     assert ("alice", "bob", "instance.update") in acts
-    assert ("alice", "bob", "instance.test") in acts
     assert ("alice", "bob", "service.update") in acts
     dump = json.dumps([r["detail"] for r in aw.audit])
     assert GMAIL["password"] not in dump and "mealie-SECRET" not in dump

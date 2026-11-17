@@ -70,7 +70,7 @@ def test_owner_adds_two_accounts_masked(client, world):
     assert ("bob", "email:personale") in world.services
     r = client.get("/v1/users/bob/services", headers=h).json()["services"]["email"]
     assert r["multi"] and set(r["instances"]) == {"lavoro", "personale"}
-    assert r["instances"]["personale"]["config"]["password"] == "abcd…"
+    assert r["instances"]["personale"]["config"]["password"] == "…"      # no leading characters of an app password
     assert "pw-secret-1" not in json.dumps(r)
     # instances never show up as orphan rows
     assert not any(k.startswith("email:") for k in
@@ -178,7 +178,7 @@ def test_check_refuses_bad_ports_and_incomplete():
     inst = registry.instance("email")
     assert asyncio.run(inst.check({"address": "a@b.example"}))["reason"] == "incomplete"
     r = asyncio.run(inst.check({"address": "a@b.example", "password": "p"}))
-    assert r == {"ok": False, "reason": "incomplete", "missing": "host"}
+    assert r == {"ok": False, "reason": "incomplete", "missing": "host", "hint": "incomplete"}
     r = asyncio.run(inst.check({"address": "a@b.example", "password": "p", "imap_host": "h.example",
                                 "smtp_host": "h.example", "imap_port": 25}))
     assert r["reason"] == "bad_config"

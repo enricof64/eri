@@ -4,8 +4,11 @@ import asyncio
 import httpx
 import json
 import os
-from brain_core.auth.deps import self_or_admin as self_or_admin_dep
-from fastapi import APIRouter, Depends, HTTPException
+import time
+from collections import defaultdict, deque
+from brain_core import mail_providers
+from brain_core.auth.deps import require_actor, self_or_admin as self_or_admin_dep
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from typing import Any, Dict, Optional
 from .config import conn_catalog
@@ -41,7 +44,7 @@ def list_user_services(user_id: str, act = Depends(self_or_admin_dep())):
     out = {}
     for key, c in conn_catalog.catalog(conn_catalog.SCOPE_PER_USER).items():
         if c.get("multi"):
-            out[key] = _instances_view(reg, uid, key)
+            out[key] = _instances_view(reg, uid, key, act.user_id == uid)
             continue
         cfg = reg["services"].get((uid, key), {})
         primary = uid == reg["primary"]
@@ -187,11 +190,35 @@ def _instances_of(reg: Dict[str, Any], uid: str, service: str) -> Dict[str, Dict
             out[iid] = dict(cfg)
     return dict(sorted(out.items()))
 
-def _instances_view(reg: Dict[str, Any], uid: str, service: str) -> Dict[str, Any]:
+# Connectors whose rows are somebody's PRIVATE mailbox: the secret never shows
+# even as a stub, the address is shown to its owner only (an administrator who
+# looks at the profile sees a redacted one), and the test button is the owner's.
+_PRIVATE_MAILBOX = {"email"}
+
+
+def _redact_address(a: str) -> str:
+    return (str(a)[:1] + "…@…") if "@" in str(a or "") else "…"
+
+
+def _view_cfg(service: str, cfg: Dict[str, Any], owner_view: bool) -> Dict[str, Any]:
+    out = conn_catalog.mask(service, cfg)
+    if service in _PRIVATE_MAILBOX:
+        for k in list(out):
+            if conn_catalog.is_secret(service, k) and out[k]:
+                out[k] = "…"                     # no leading characters of an app password
+        if not owner_view:
+            if out.get("address"):
+                out["address"] = _redact_address(out["address"])
+            for k in ("login", "display_name"):
+                out.pop(k, None)
+    return out
+
+
+def _instances_view(reg: Dict[str, Any], uid: str, service: str, owner_view: bool = False) -> Dict[str, Any]:
     inst = _instances_of(reg, uid, service)
     return {"multi": True, "configured": bool(inst), "from_env": [], "missing": [],
             "config": {},
-            "instances": {iid: {"config": conn_catalog.mask(service, cfg),
+            "instances": {iid: {"config": _view_cfg(service, cfg, owner_view),
                                 "missing": conn_catalog.missing_required(service, cfg)}
                           for iid, cfg in inst.items()}}
 
@@ -232,7 +259,8 @@ def list_service_instances(user_id: str, service: str, act = Depends(self_or_adm
     uid = norm_user(user_id)
     _multi_or_404(service)
     _audit_view(act, uid, f"services/{service}")
-    return {"user_id": uid, "service": service, **_instances_view(registry(force=True), uid, service)}
+    return {"user_id": uid, "service": service,
+            **_instances_view(registry(force=True), uid, service, act.user_id == uid)}
 
 @router.patch("/v1/users/{user_id}/services/{service}/instances/{instance}")
 def patch_service_instance(user_id: str, service: str, instance: str, req: ServicePut,
@@ -283,6 +311,48 @@ def delete_service_instance(user_id: str, service: str, instance: str,
     _audit(act, uid, "instance.delete", service=service, instance=iid)
     return {"status": "deleted", "user_id": uid, "service": service, "instance": iid}
 
+# Rate limit of the mailbox test (per actor and target person): every test is a
+# real login at somebody's provider. In-process, like the rest of this service
+# (one uvicorn process, see the Dockerfile CMD).
+_TEST_WINDOW_S, _TEST_MAX = 600.0, 8
+_test_log: Dict[Any, deque] = defaultdict(deque)
+
+
+def _rate_limit_tests(act, uid: str) -> None:
+    key = (act.user_id, uid)
+    now, q = time.monotonic(), _test_log[key]
+    while q and now - q[0] > _TEST_WINDOW_S:
+        q.popleft()
+    if len(q) >= _TEST_MAX:
+        raise HTTPException(429, "too many connection tests, try again in a few minutes",
+                            headers={"X-Error-Code": "mail.rate_limited",
+                                     "Retry-After": str(int(_TEST_WINDOW_S - (now - q[0])) + 1)})
+    q.append(now)
+
+
+def _owner_only_for_private(act, uid: str, service: str) -> None:
+    """A test logs in with somebody's mailbox credentials: only the owner runs it."""
+    if service in _PRIVATE_MAILBOX and act.user_id != uid:
+        raise HTTPException(403, "only the owner of a mailbox can test it",
+                            headers={"X-Error-Code": "mail.owner_only"})
+
+
+_TEST_KEYS = {"ok", "reason", "imap", "smtp", "missing", "status", "hint"}
+
+
+async def _run_check(inst, cfg) -> Dict[str, Any]:
+    try:
+        res = await asyncio.wait_for(inst.check(cfg), timeout=30) if inst else None
+    except asyncio.TimeoutError:
+        res = {"ok": False, "reason": "timeout", "imap": "timeout", "smtp": "timeout", "hint": "timeout"}
+    except Exception:  # noqa: BLE001 - never let a client library's text escape
+        res = {"ok": False, "reason": "unreachable", "hint": "unreachable"}
+    if res is None:
+        raise HTTPException(422, "this connector cannot be tested",
+                            headers={"X-Error-Code": "connector.not_testable"})
+    return {k: v for k, v in dict(res).items() if k in _TEST_KEYS}
+
+
 @router.post("/v1/users/{user_id}/services/{service}/instances/{instance}/test")
 async def test_service_instance(user_id: str, service: str, instance: str,
                                 act = Depends(self_or_admin_dep())):
@@ -292,21 +362,64 @@ async def test_service_instance(user_id: str, service: str, instance: str,
     uid = norm_user(user_id)
     _multi_or_404(service)
     iid = _instance_or_422(instance)
+    _owner_only_for_private(act, uid, service)
     cfg = _instances_of(registry(), uid, service).get(iid)
     if cfg is None:
         raise HTTPException(404, f"no {service} account '{iid}'")
+    _rate_limit_tests(act, uid)
     inst = conn_catalog.instance(service)
-    try:
-        res = await asyncio.wait_for(inst.check(cfg), timeout=30) if inst else None
-    except asyncio.TimeoutError:
-        res = {"ok": False, "reason": "unreachable"}
-    if res is None:
-        raise HTTPException(422, f"'{service}' cannot be tested",
-                            headers={"X-Error-Code": "connector.not_testable"})
-    allowed = {"ok", "reason", "imap", "smtp", "missing", "status"}
-    out = {k: v for k, v in dict(res).items() if k in allowed}
+    out = await _run_check(inst, cfg)
     _audit(act, uid, "instance.test", service=service, instance=iid, ok=bool(out.get("ok")))
+    if service in _PRIVATE_MAILBOX:
+        _remember_test(uid, service, iid, out)
     return out
+
+
+def _remember_test(uid: str, service: str, iid: str, out: Dict[str, Any]) -> None:
+    """Server-written status (never settable through PATCH: unknown keys are
+    rejected there). Best effort: a failure here never hides the result."""
+    try:
+        cur = _instances_of(registry(force=True), uid, service).get(iid)
+        if cur is None:
+            return
+        cur = {**cur, "last_test_at": str(int(time.time())),
+               "last_test_ok": "true" if out.get("ok") else "false",
+               "last_test_reason": str(out.get("hint") or out.get("reason") or "")}
+        _write_service_rows(uid, {conn_catalog.instance_key(service, iid): cur})
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@router.post("/v1/users/{user_id}/services/{service}/check")
+async def check_draft_service(user_id: str, service: str, request: Request,
+                              act = Depends(self_or_admin_dep())):
+    """«Prova» PRIMA di salvare (la procedura guidata): la configurazione sta nel
+    corpo, non viene salvata né registrata. Il corpo si legge a mano: un 422 di
+    validazione di FastAPI rimanda indietro l'input, password compresa."""
+    uid = norm_user(user_id)
+    _multi_or_404(service)
+    _owner_only_for_private(act, uid, service)
+    try:
+        body = await request.json()
+        cfg = body.get("config") if isinstance(body, dict) else None
+    except Exception:  # noqa: BLE001
+        cfg = None
+    if not isinstance(cfg, dict) or len(cfg) > 40:
+        raise HTTPException(422, "expected {\"config\": {...}}")
+    problems = conn_catalog.validate(service, cfg)
+    if problems:
+        raise HTTPException(422, "; ".join(problems))
+    _rate_limit_tests(act, uid)
+    out = await _run_check(conn_catalog.instance(service), cfg)
+    _audit(act, uid, "instance.check", service=service, ok=bool(out.get("ok")))
+    return out
+
+
+@router.get("/v1/mail/providers")
+def mail_provider_catalog(act = Depends(require_actor)):
+    """The provider catalog for the wizard (guidance in it/en, links, failure
+    hints). No secret and nothing personal in it."""
+    return {"providers": mail_providers.public()}
 
 def _sources_that_ran() -> set:
     """Sorgenti che hanno scritto almeno uno stato di ingest: la prova che il
