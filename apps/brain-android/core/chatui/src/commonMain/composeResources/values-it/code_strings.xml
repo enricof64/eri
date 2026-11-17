@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="codeui_sub">L'agente lavora su un ramo di un progetto del server; tu controlli le modifiche.</string>
+    <string name="codeui_sessions">Sessioni</string>
+    <string name="codeui_empty">Ancora nessuna sessione Code. Avviane una su un progetto del server: l'agente lavora su un ramo, tu controlli le modifiche e decidi cosa tenere.</string>
+    <string name="codeui_refresh">Aggiorna</string>
+    <string name="codeui_forbidden">ERI Code non è abilitato per il tuo account. Chiedi all'amministratore.</string>
+    <string name="codeui_not_configured">ERI Code non è configurato su questo server.</string>
+    <string name="codeui_work">Lavoro</string>
+    <string name="codeui_ago_now">adesso</string>
+    <string name="codeui_ago_min">%1$d min fa</string>
+    <string name="codeui_ago_h">%1$d h fa</string>
+    <string name="codeui_ago_d">%1$d g fa</string>
+    <string name="codeui_status_running">In corso</string>
+    <string name="codeui_status_queued">In coda</string>
+    <string name="codeui_status_waiting">In attesa di approvazione</string>
+    <string name="codeui_status_idle">In pausa</string>
+    <string name="codeui_status_done">Conclusa</string>
+    <string name="codeui_status_discarded">Scartata</string>
+    <string name="codeui_status_denied">Negata</string>
+    <string name="codeui_status_error">Errore</string>
+    <string name="codeui_field_project">Progetto</string>
+    <string name="codeui_field_branch">Ramo</string>
+    <string name="codeui_field_model">Modello</string>
+    <string name="codeui_field_pr">Pull request</string>
+    <string name="codeui_last_message">Ultimo messaggio</string>
+    <string name="codeui_session_error">L'ultima esecuzione è fallita.</string>
+</resources>

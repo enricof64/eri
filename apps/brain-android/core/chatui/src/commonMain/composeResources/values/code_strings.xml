@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="codeui_sub">The agent works on a branch of a project of the server; you check the changes.</string>
+    <string name="codeui_sessions">Sessions</string>
+    <string name="codeui_empty">No Code sessions yet. Start one on a project of the server: the agent works on a branch, you review the changes and decide what to keep.</string>
+    <string name="codeui_refresh">Refresh</string>
+    <string name="codeui_forbidden">ERI Code is not enabled for your account. Ask the administrator.</string>
+    <string name="codeui_not_configured">ERI Code is not set up on this server.</string>
+    <string name="codeui_work">Work</string>
+    <string name="codeui_ago_now">just now</string>
+    <string name="codeui_ago_min">%1$d min ago</string>
+    <string name="codeui_ago_h">%1$d h ago</string>
+    <string name="codeui_ago_d">%1$d d ago</string>
+    <string name="codeui_status_running">Running</string>
+    <string name="codeui_status_queued">Queued</string>
+    <string name="codeui_status_waiting">Waiting for approval</string>
+    <string name="codeui_status_idle">Idle</string>
+    <string name="codeui_status_done">Done</string>
+    <string name="codeui_status_discarded">Discarded</string>
+    <string name="codeui_status_denied">Denied</string>
+    <string name="codeui_status_error">Error</string>
+    <string name="codeui_field_project">Project</string>
+    <string name="codeui_field_branch">Branch</string>
+    <string name="codeui_field_model">Model</string>
+    <string name="codeui_field_pr">Pull request</string>
+    <string name="codeui_last_message">Last message</string>
+    <string name="codeui_session_error">The last run failed.</string>
+</resources>

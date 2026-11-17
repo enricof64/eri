@@ -219,14 +219,14 @@ class ChatController(
 
     /**
      * ERI Code sessions open in the Code area, not as a chat: the app that has one sets this (null = every row opens as a chat).
-     * Called with the conversation's id.
+     * Called with the id of the ERI Code session behind the row (`HistoryConversation.code.sessionId`), else the conversation's id.
      */
     var codeHook: ((String) -> Unit)? = null
 
     /** A tap on a list row: a Code session goes to the Code area when there is one, anything else opens the chat. */
     fun openRow(cv: HistoryConversation) {
         val code = codeHook
-        if (code != null && cv.effectiveCategory == io.github.enricof64.eri.shared.history.ChatCategory.CODE) code(cv.id) else open(cv.id)
+        if (code != null && cv.effectiveCategory == io.github.enricof64.eri.shared.history.ChatCategory.CODE) code(cv.code?.sessionId?.ifBlank { null } ?: cv.id) else open(cv.id)
     }
 
     fun refreshList() {

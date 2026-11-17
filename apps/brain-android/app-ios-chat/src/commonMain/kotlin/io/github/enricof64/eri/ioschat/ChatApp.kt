@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import io.github.enricof64.eri.chatui.ChatBackend
 import io.github.enricof64.eri.chatui.ChatListFilter
@@ -85,6 +86,8 @@ class ChatAppEnv(
      * (`PanelRegistry.CODE`, `PanelRegistry.ARTIFACTS`).
      */
     val panelAreas: List<PanelArea> = emptyList(),
+    /** DEBUG SEAM: open this ERI Code session in the Code area at start (`fx-code-1` in the fixture). */
+    val devCodeSession: String? = null,
 )
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
@@ -137,10 +140,19 @@ fun ChatApp(env: ChatAppEnv) {
             kotlinx.coroutines.delay(1500)
             controller.pick(kind)
         }
-        val panel = remember(controller, backend) {
-            backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(env.panelAreas)) }
+        val codeScope = rememberCoroutineScope()
+        val codeArea = remember(backend, env.devFixture) { codeArea(env.repository, env.devFixture, codeScope) }
+        val panel = remember(controller, backend, codeArea) {
+            backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas)) }
+        }
+        // a Code row of the list opens its session in the Code area
+        LaunchedEffect(controller, panel, codeArea) {
+            if (panel != null) controller.codeHook = { sid -> codeArea.controller.openSession(sid); panel.open(PanelRegistry.CODE) }
         }
         LaunchedEffect(panel) { env.devPanel?.let { panel?.open(it) } }
+        LaunchedEffect(panel, codeArea) {
+            env.devCodeSession?.let { codeArea.controller.openSession(it); panel?.open(PanelRegistry.CODE) }
+        }
         ChatRoot(controller, panel = panel)
         val voice = env.voice
         if (voice != null) {

@@ -45,6 +45,7 @@ fun MainViewController(): UIViewController {
         devPick = dev?.pick,
         devFilter = dev?.filter,
         devPanel = dev?.panel,
+        devCodeSession = dev?.codeSession,
     )
     return ComposeUIViewController { ChatApp(env) }
 }

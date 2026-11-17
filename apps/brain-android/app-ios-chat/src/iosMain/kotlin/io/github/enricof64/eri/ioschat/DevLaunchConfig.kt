@@ -23,6 +23,7 @@ import kotlin.native.Platform
  *   ... -eriDevDictate recording|done start a dictation at launch (`recording` stays recording; `done` also stops it)
  *   ... -eriDevFilter all|chat|voice|code     the list's filter segment at start
  *   ... -eriDevPanel projects|agents|scheduled|studio|artifacts|code   open that side-panel area at start
+ *   ... -eriDevCodeSession <id>      open that ERI Code session in the Code area at start (`fx-code-1` in the fixture)
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
@@ -42,6 +43,7 @@ internal class DevLaunchConfig(
     val pick: String? = null,
     val filter: String? = null,
     val panel: String? = null,
+    val codeSession: String? = null,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -81,8 +83,9 @@ internal class DevLaunchConfig(
                 pick = d.stringForKey("eriDevPick")?.takeIf { it in setOf("photos", "camera", "files") },
                 filter = d.stringForKey("eriDevFilter")?.takeIf { it.isNotBlank() },
                 panel = d.stringForKey("eriDevPanel")?.takeIf { it.isNotBlank() },
+                codeSession = d.stringForKey("eriDevCodeSession")?.takeIf { it.isNotBlank() },
             )
-            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null }
+            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.codeSession != null }
         }
     }
 }
