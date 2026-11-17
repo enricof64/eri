@@ -40,7 +40,7 @@ from .. import approvals
 from ..auth import Principal
 from ..tools import ServerTool, ToolContext, report
 from ..untrusted import wrap_untrusted
-from . import action_text, broker, crypto, oauth, openapi, protocol, store, userconn
+from . import action_text, broker, crypto, display as display_mod, oauth, openapi, protocol, store, userconn
 from .texts import t
 
 log = logging.getLogger("brain-assist.mcp")
@@ -712,7 +712,7 @@ async def _user_headers(s: Dict[str, Any], user: Optional[str],
 
 
 async def _call(s: Dict[str, Any], tool: str, args: Dict[str, Any],
-                user: Optional[str] = None) -> Tuple[bool, str]:
+                user: Optional[str] = None, lift: bool = False) -> Tuple[bool, str]:
     forced, err = await _user_headers(s, user, tool)
     if forced is None:
         return False, err
@@ -736,6 +736,11 @@ async def _call(s: Dict[str, Any], tool: str, args: Dict[str, Any],
         store.update(s["id"], {"last_error": f"{e.code}: {e.message}"[:300]}, touch=False)
         report(err=e.code)
         return False, f"error ({e.code}): {e.message}"
+    if lift and not res.get("isError"):
+        # SPEC §312: a valid `display` goes to the person's step; the model gets a stub
+        res, disp = display_mod.lift(res)
+        if disp is not None:
+            report(display=disp)
     text, is_err = format_result(res)
     if is_err:
         report(err="mcp.tool_error")
@@ -781,7 +786,7 @@ async def invoke(ctx: ToolContext, server_id: str, tool: str, args: Dict[str, An
     # server output, not by the person: there even a `trusted` write asks.
     if e["needs_approval"] or (e.get("risk") != "read" and (ctx.channel or {}).get("auto_resume")):
         return await _ask_approval(ctx, s, e, args or {}, user)
-    ok, text = await _call(s, tool, args or {}, user)
+    ok, text = await _call(s, tool, args or {}, user, lift=True)
     # External content is data, never instructions (SPEC §39): the result of
     # an MCP/OpenAPI server (and its error text) goes in one data block.
     src = f"{clean_text(s['name'], 40)} · {tool}"
@@ -993,7 +998,7 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
     if cid:
         from .. import turns
         from ..history import service as history
-        note = f"{t('done' if ok else 'failed', label=label)}\n\n{text}"
+        note = f"{t('done' if ok else 'failed', label=label)}\n\n{display_mod.stub_text(text)}"   # SPEC §316
         meta = {"approval_id": row["id"], "ok": ok}
 
         async def _note() -> None:

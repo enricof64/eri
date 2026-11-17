@@ -76,6 +76,31 @@ def set_tags(tags: List[str]):
     return {"tags": tags}
 
 
+def _pl(items, **kw):
+    return {"type": "progress_list", "title": "Books", "items": items, **kw}
+
+
+@app.get("/show", operation_id="show", summary="Per-item result with a display (SPEC 312)")
+def show(kind: str = "ok"):
+    rows = [{"id": "a", "esito": "imported"}, {"id": "b", "esito": "downloading"}]
+    disp: Any = {
+        "ok": _pl([{"id": "a", "label": "Dune", "sublabel": "Herbert", "status": "done"},
+                   {"id": "b", "label": "Emma", "status": "downloading", "progress": 0.4},
+                   {"id": "c", "label": "Odd", "status": "weird"}], summary="1 of 3 done"),
+        "html": _pl([{"id": "a", "label": "<img src=x onerror=1>Dune<script>x</script>", "status": "done"}]),
+        "bad": {"type": "progress_list", "items": "nope"},
+        "empty": _pl([]),
+        "many": _pl([{"id": str(i), "label": "x" * 500, "status": "queued"} for i in range(150)]),
+    }[kind]
+    return {"results": rows, "display": disp}
+
+
+@app.get("/showbig", operation_id="showbig", summary="A display inside a result bigger than the cap")
+def showbig():
+    return {"results": [{"id": str(i), "riepilogo": "r" * 80} for i in range(40)],
+            "display": _pl([{"id": "a", "label": "Dune", "status": "done"}])}
+
+
 @app.get("/big", operation_id="big", summary="A long answer", response_class=PlainTextResponse)
 def big():
     return "x" * 20000

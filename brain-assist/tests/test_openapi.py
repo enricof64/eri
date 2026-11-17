@@ -166,7 +166,7 @@ def test_register_list_and_classify(client, env):
     assert s["type"] == "openapi" and s["spec_url"] == env["url"] + "/openapi.json"
     assert s["server_info"]["name"] == "Fake Pantry" and s["detected_transport"] == "openapi"
     tools = {t["name"]: t for t in client.get(f"/v1/mcp/servers/{sid}/tools", headers=H()).json()["tools"]}
-    assert set(tools) == {"list_items", "get_item", "add_item", "remove_item", "set_tags", "big", "fail"}
+    assert set(tools) == {"list_items", "get_item", "add_item", "remove_item", "set_tags", "big", "fail", "show", "showbig"}
     li = tools["list_items"]
     assert li["exposed_name"] == "oapi__pantry__list_items" and li["selector"] == "oapi:pantry:list_items"
     assert li["risk"] == "read" and li["risk_source"] == "method" and li["available"]
@@ -302,3 +302,78 @@ def test_ssrf_guard_applies_to_base_and_document(client, env, monkeypatch):
     monkeypatch.delenv("MCP_ALLOWED_NETWORKS")
     r = client.post("/v1/mcp/servers", headers=H(), json={"name": "x", "type": "openapi", "url": env["url"]})
     assert r.status_code == 422 and r.json()["error"]["code"] == "mcp.url_blocked"
+
+
+# ── SPEC §312: a tool result's `display` is lifted onto the step ───────────────
+
+def _run_lift(t, name, args=None):
+    from assist.tools import open_report, close_report
+    rep, tok = open_report("c1")
+    try:
+        out = asyncio.run(t[name].handler(ToolContext(principal=ALICE), args or {}))
+    finally:
+        close_report(tok)
+    return out, rep
+
+
+def test_valid_display_is_lifted_and_the_model_sees_a_stub(client, env):
+    add_api(client, env["url"])
+    t = tools_of()
+    out, rep = _run_lift(t, "oapi__pantry__show", {"kind": "ok"})
+    d = rep["display"]
+    assert d["type"] == "progress_list" and [i["status"] for i in d["items"]] == ["done", "downloading", "queued"]
+    assert d["items"][1]["progress"] == 0.4 and d["summary"] == "1 of 3 done"
+    assert "shown_to_person" in out and "Dune" not in out and "esito" in out      # per-item fields kept
+    # persisted in the history through the step log
+    import asyncio as aio
+    from assist.steps import StepLog
+    log = StepLog(None, "t1")
+    aio.run(log.tool_start("c1", "show", {}))
+    aio.run(log.tool_end("c1", "show", {}, True, 5, display=rep["display"]))
+    assert log.stored()[-1]["display"]["items"][0]["label"] == "Dune"
+
+
+def test_invalid_display_is_ignored_and_never_fails(client, env):
+    add_api(client, env["url"])
+    t = tools_of()
+    for kind in ("bad", "empty"):
+        out, rep = _run_lift(t, "oapi__pantry__show", {"kind": kind})
+        assert "display" not in rep and "reported an error" not in out and "imported" in out
+    out, rep = _run_lift(t, "oapi__pantry__show", {"kind": "html"})
+    lab = rep["display"]["items"][0]["label"]
+    assert "<" not in lab and ">" not in lab
+    out, rep = _run_lift(t, "oapi__pantry__show", {"kind": "many"})
+    assert len(rep["display"]["items"]) == 100 and all(len(i["label"]) == 120 for i in rep["display"]["items"])
+
+
+def test_display_lifts_even_when_the_result_exceeds_the_model_cap(client, env, monkeypatch):
+    add_api(client, env["url"])
+    t = tools_of()
+    monkeypatch.setenv("MCP_RESULT_MAX_CHARS", "500")
+    out, rep = _run_lift(t, "oapi__pantry__showbig")
+    assert rep["display"]["items"][0]["label"] == "Dune" and "Dune" not in out
+
+
+def test_lift_unit_model_text_is_not_larger_than_before():
+    from assist.mcp_client import display as dm
+    import json as js
+    disp = {"type": "progress_list", "items": [{"id": str(i), "label": "L" * 100, "status": "done"} for i in range(50)]}
+    res = {"content": [{"type": "text", "text": js.dumps({"x": 1, "display": disp})}]}
+    new, pl = dm.lift(res)
+    assert pl and len(new["content"][0]["text"]) < len(res["content"][0]["text"]) / 10 + 200
+    sc, pl2 = dm.lift({"structuredContent": {"display": disp}})
+    assert pl2 and sc["structuredContent"]["display"]["shown_to_person"] is True
+    assert dm.lift({"content": [{"type": "text", "text": "not json"}]})[1] is None
+
+
+def test_structured_and_text_both_get_the_stub_and_note_text_is_stubbed():
+    from assist.mcp_client import display as dm
+    import json as js
+    disp = {"type": "progress_list", "items": [{"id": "a", "label": "SecretTitle", "status": "done"}]}
+    body = {"rows": [1], "display": disp}
+    res = {"structuredContent": body, "content": [{"type": "text", "text": js.dumps(body)}]}
+    new, pl = dm.lift(res)
+    assert pl and "shown_to_person" in new["content"][0]["text"] and "SecretTitle" not in new["content"][0]["text"]
+    assert "SecretTitle" not in js.dumps(new["structuredContent"]) and new["content"][0]["text"].index("display") < 5
+    assert "SecretTitle" not in dm.stub_text(js.dumps(body)) and dm.stub_text("plain") == "plain"
+    assert dm.clean({"type": "progress_list", "items": [{"id": "a", "label": "Rock <3", "status": "done"}]})["items"][0]["label"] == "Rock <3"
