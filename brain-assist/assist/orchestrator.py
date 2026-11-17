@@ -1597,6 +1597,12 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
     confirm_before = ctx.confirm
     card_before = ctx.mail_card
     rep, token = open_report(call.get("id") or "")
+    if getattr(ctx, "progress_cb", None) is not None and call.get("id"):
+        _cb, _cid = ctx.progress_cb, call["id"]
+
+        async def _progress(display, _cb=_cb, _cid=_cid):
+            await _cb(_cid, display)
+        rep["_progress"] = _progress
     err = None
     outcome = idempotency.DONE
     if tool is None:
@@ -1649,7 +1655,7 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
         err = f"{err}/{rep['err']}"
     if plan.key:
         _settle_idempotency(plan.key, ctx, confirm_before, outcome, err, name, card_before)
-    if tool is not None and outcome and undo_log.enabled():
+    if tool is not None and outcome and undo_log.enabled() and not rep.get("no_undo"):
         # SPEC §235 (undo log P0): one counts-only row per effectful call; a draft is not an effect
         if not ((ctx.confirm is not confirm_before and ctx.confirm is not None
                  and ctx.confirm.get("tool") in ("", None, name)) or _prepared_card(ctx, card_before)):
@@ -1660,6 +1666,8 @@ async def _exec_tool(ctx: ToolContext, call: dict) -> tuple:
                          args, rep.get("results"), ms, ok, err)
     if rep.get("detail"):
         entry["detail"] = rep["detail"]         # SPEC §153.2: «parte 2/3» on the step
+    if rep.get("display"):
+        entry["display"] = rep["display"]       # SPEC «turn timeline»: a progress_list
     return call.get("id") or "", name, out, ok, ms, entry
 
 
@@ -2060,6 +2068,7 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             shown = {c["id"]: _shown(c) for c in calls}
             args_of = {cid_: a for cid_, (_n, a) in shown.items()}
             relays_before = len(st.ctx.relays)
+            st.ctx.progress_cb = lambda cid_, d_, _st=st: _st.steps.tool_progress(f"s{_st.step}-{cid_}", d_)
             for c in server:
                 await st.steps.tool_start(f"s{st.step}-{c['id']}", shown[c["id"]][0], args_of[c["id"]])
             for cid, name, out, ok, ms, entry in await asyncio.gather(*(
@@ -2069,10 +2078,11 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
                                                    and c["function"]["name"] not in sess.device_tools
                                                    and _agent_ok(st, c["function"]["name"], sess))
                     else _refuse(st.ctx, c) for c in server)):
+                disp = entry.pop("display", None)      # item labels go on the step only, never in timings/logs
                 st.timings["tools"].append(entry)
                 await st.steps.tool_end(f"s{st.step}-{cid}", name, args_of.get(cid), ok, ms,
                                         entry.get("results"), entry.get("err"),
-                                        detail=entry.get("detail"))
+                                        detail=entry.get("detail"), display=disp)
                 if ok or entry.get("source") != "refused":
                     n = st.guard.observe(name, args_of.get(cid), out,
                                          failed=not ok or bool(entry.get("err")))

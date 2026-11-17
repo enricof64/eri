@@ -919,7 +919,9 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
         f"{s['slug']}.{e['name']}", label, payload,
         t("approval_title_short", assistant=agent),
         t("approval_body_summary", summary=label, server=s["name"], mins=mins), "mcp",
-        params=merged_params, expires_in=expires_in)
+        params=merged_params, expires_in=expires_in,
+        batch={"title": clean_text(e.get("title") or e["name"], 120),
+               "destructive": bool((e.get("annotations") or {}).get("destructiveHint"))})
     st = res["status"]
     name = e["exposed_name"]
     if st == "duplicate":
@@ -937,6 +939,13 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
         report(err="mcp.approval_undelivered")
         return (f"{name}: the approval request could not reach the owner's phone, so it was "
                 "cancelled. Nothing was executed: say so.")
+    if st in ("created", "duplicate"):
+        report(no_undo=True)      # SPEC §235: the effect is recorded when the approved call RUNS
+    if res.get("grouped"):
+        return (f"{name}: this tool changes data, so this request was added to the approval card that is "
+                "already waiting for the owner (one card for the group). NOTHING has been executed yet. "
+                "Tell the user in one sentence; do not repeat the request and do not say it is done. "
+                "A «yes» in chat does not approve: only the card's button does.")
     if res.get("inline"):
         return (f"{name}: this tool changes data, so an approval card (Approve/Deny) is now shown "
                 f"in this conversation. NOTHING has been executed yet; it expires in {mins} min. "

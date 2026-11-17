@@ -5,7 +5,9 @@ A turn is a sequence of steps the chat clients show as a condensed timeline:
 - `reasoning` — the model thought (`ms`, `text` when the backend streams it);
 - `tool`      — one tool call (`name`, `args` summary as in the tool log,
   `status` running|ok|error, `ms`, `results` count, `error`). Tool RESULTS are
-  never sent nor stored (same rule as the history: only names and counts);
+  never sent nor stored (same rule as the history: only names and counts) with ONE declared
+  exception (SPEC §312): the `display` of a `progress_list` (item labels and statuses a tool
+  chose to show the person), sent and stored on the step, never in `timings` or the logs;
 - `text`      — interim assistant text written before a tool call (the text
   streamed so far moves from the bubble into the timeline);
 - `loop_detected` — the loop guard stopped a repeated tool (`tool`, `count`).
@@ -63,10 +65,16 @@ from . import toollog, user_texts
 MAX_STEPS = 40
 ARGS_CHARS = 160
 TEXT_CHARS = 600
+# SPEC «turn timeline»: an interim assistant text (written before a tool call) is shown to
+# the person as normal message text, so it keeps its line breaks and a longer cap, and has
+# its own budget: a long run of tool calls (40 steps) must not push the findings out.
+TEXT_STEP_CHARS = 2000
+MAX_TEXT_STEPS = 30
 REASONING_CHARS = 8000          # SPEC §37.2: the «Ragionamento» block
 DETAIL_CHARS = 60               # SPEC §153.2: a tool's own words on its step («parte 2/3»)
 
 REASONING_EVERY_S = 0.15        # coalescing of `reasoning_delta`
+PROGRESS_EVERY_S = 0.4          # coalescing of a tool's live `progress_list`
 
 SAME_ARGS_LIMIT = 3
 SAME_TOOL_LIMIT = 5
@@ -116,6 +124,35 @@ def loop_end(tool: str, count: int, last_result: str = "", failed: bool = False)
                                                                                       "loop_hint")
     parts.append(user_texts.t(hint))
     return " ".join(parts)
+
+
+def _multi_line(s: Any, n: int) -> str:
+    """Text with its line breaks (lists, paragraphs) kept: spaces collapsed inside each
+    line, at most one blank line in a row, trimmed, capped."""
+    lines = [" ".join(x.split()) for x in str(s if s is not None else "").replace("\r", "").split("\n")]
+    out: List[str] = []
+    for ln in lines:
+        if ln or (out and out[-1]):
+            out.append(ln)
+    t = "\n".join(out).strip()
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
+def _budget(steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The steps kept: at most MAX_STEPS of any other kind and MAX_TEXT_STEPS interim
+    texts, in order of occurrence."""
+    out, other, texts = [], 0, 0
+    for s in steps:
+        if s.get("kind") == "text":
+            if texts >= MAX_TEXT_STEPS:
+                continue
+            texts += 1
+        else:
+            if other >= MAX_STEPS:
+                continue
+            other += 1
+        out.append(s)
+    return out
 
 
 def _one_line(s: Any, n: int) -> str:
@@ -232,13 +269,18 @@ class StepLog:
     # SPEC §37.2: reasoning text not yet sent (`reasoning_delta`, coalesced)
     _pending: Dict[str, str] = field(default_factory=dict)
     _sent_at: float = 0.0
+    _prog_at: Dict[str, float] = field(default_factory=dict)
 
     async def put(self, step: Dict[str, Any]) -> None:
         sid = step.get("id")
         i = next((j for j, s in enumerate(self.steps) if sid and s.get("id") == sid), -1)
         if i >= 0:
             self.steps[i] = step
-        elif len(self.steps) < MAX_STEPS:
+        elif step.get("kind") == "text":
+            if sum(1 for x in self.steps if x.get("kind") == "text") >= MAX_TEXT_STEPS:
+                return
+            self.steps.append(step)
+        elif sum(1 for x in self.steps if x.get("kind") != "text") < MAX_STEPS:
             self.steps.append(step)
         else:
             return
@@ -286,15 +328,41 @@ class StepLog:
 
     async def text(self, sid: str, text: str) -> None:
         if text.strip():
-            await self.put({"id": sid, "kind": "text", "text": _one_line(text, TEXT_CHARS)})
+            # `phase: "interim"` is set by POSITION (a tool call follows in the same turn), never
+            # by what the text says; `seg` = its index among the turn's interim texts
+            seg = sum(1 for x in self.steps if x.get("kind") == "text" and x.get("id") != sid)
+            await self.put({"id": sid, "kind": "text", "text": _multi_line(text, TEXT_STEP_CHARS),
+                            "phase": "interim", "seg": seg})
 
     async def tool_start(self, cid: str, name: str, args: Optional[Dict[str, Any]]) -> None:
         await self.put({"id": cid, "kind": "tool", "name": name,
                         "args": args_summary(name, args), "status": "running"})
 
+    async def tool_progress(self, cid: str, display: Any) -> None:
+        """SPEC «turn timeline»: a live `progress_list` of a running tool. Same `step` event
+        (replaces the step by id), coalesced to one every PROGRESS_EVERY_S; the last display is
+        what `stored()` keeps, so a reload shows the final state."""
+        from . import approval_batch
+        d = approval_batch.clean_progress(display)
+        st = next((x for x in self.steps if x.get("id") == cid and x.get("kind") == "tool"), None)
+        if d is None or st is None:
+            return
+        st = {**st, "display": d}
+        self.steps[next(i for i, x in enumerate(self.steps) if x is not None and x.get("id") == cid)] = st
+        now = time.monotonic()
+        if now - self._prog_at.get(cid, 0.0) < PROGRESS_EVERY_S:
+            return
+        self._prog_at[cid] = now
+        if self.emit is not None:
+            try:
+                await self.emit({"type": "step", "turn_id": self.turn_id, "step": dict(st)})
+            except Exception:  # noqa: BLE001 — the timeline never fails a turn
+                pass
+
     async def tool_end(self, cid: str, name: str, args: Optional[Dict[str, Any]], ok: bool,
                        ms: Optional[float], results: Optional[int] = None,
-                       error: Optional[str] = None, detail: Optional[str] = None) -> None:
+                       error: Optional[str] = None, detail: Optional[str] = None,
+                       display: Any = None) -> None:
         st: Dict[str, Any] = {"id": cid, "kind": "tool", "name": name,
                               "args": args_summary(name, args), "status": "ok" if ok else "error"}
         if detail:
@@ -310,6 +378,10 @@ class StepLog:
         for k in ("agent", "sub"):
             if prev is not None and prev.get(k):
                 st[k] = prev[k]
+        from . import approval_batch
+        disp = approval_batch.clean_progress(display) or (prev or {}).get("display")
+        if disp:
+            st["display"] = disp          # the FINAL state is always sent (never throttled)
         await self.put(st)
 
     async def loop(self, name: str, count: int) -> None:
@@ -320,7 +392,7 @@ class StepLog:
         """What goes on the assistant message: finished steps only (a tool
         still `running` when the turn ended is stored as an error)."""
         out = []
-        for s in self.steps[:MAX_STEPS]:
+        for s in _budget(self.steps):
             s = dict(s)
             if s.get("status") == "running":
                 s["status"] = "ok" if s.get("kind") == "reasoning" else "error"
@@ -333,7 +405,7 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
     if not isinstance(steps, list):
         return []
     keep = ("id", "kind", "name", "args", "results", "status", "ms", "error", "text", "tool", "count",
-            "reason", "before", "after", "error_code", "readonly", "note", "mode", "state", "detail")
+            "reason", "before", "after", "error_code", "readonly", "note", "mode", "state", "detail", "phase", "seg")
     caps = {"args": ARGS_CHARS, "error": 120, "text": REASONING_CHARS, "detail": DETAIL_CHARS}
     out = []
     shared = 0
@@ -354,7 +426,11 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
                 shared += 1
                 out.append(d)
             continue
-        if len(out) - shared >= MAX_STEPS:
+        n_text = sum(1 for x in out if x.get("kind") == "text")
+        if s.get("kind") == "text":
+            if n_text >= MAX_TEXT_STEPS:
+                continue
+        elif len(out) - shared - n_text >= MAX_STEPS:
             continue
         if s.get("kind") not in (
                 "reasoning", "tool", "text", "loop_detected", "task", "auto_approved", "compaction",
@@ -364,7 +440,15 @@ def sanitize(steps: Any) -> List[Dict[str, Any]]:
         for k, n in caps.items():
             if isinstance(d.get(k), str):
                 d[k] = d[k][:n]
+        if s.get("kind") == "text":
+            d["phase"] = "interim"
+            if not isinstance(d.get("seg"), int) or isinstance(d.get("seg"), bool):
+                d["seg"] = n_text
         if s.get("kind") == "tool":
+            from . import approval_batch
+            disp = approval_batch.clean_progress(s.get("display"))
+            if disp:
+                d["display"] = disp
             # SPEC §117: the consulted agent and its own tool calls (no results)
             if isinstance(s.get("agent"), str) and s["agent"].strip():
                 d["agent"] = s["agent"][:80]

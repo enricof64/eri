@@ -19,7 +19,7 @@ def test_defaults_have_all_ten(client, users):
     assert client.get(URL, headers=A).json() == {
         "show_thinking": True, "ironic_tone": False, "reasoning_default": False,
         "reasoning_level": None, "default_model": None, "projects_space": None, "work_mode": False,
-        "feedback_project": None, "sampling_chat": None, "sampling_code": None}
+        "feedback_project": None, "sampling_chat": None, "sampling_code": None, "animations": "playful"}
 
 
 def test_sampling_prefs_set_clear_and_reject(client, users):
@@ -80,3 +80,11 @@ def test_invalid_values_422(client, users, body):
 def test_per_person(client, users):
     client.put(URL, json={"reasoning_level": "high"}, headers=A)
     assert client.get(URL, headers=B).json()["reasoning_level"] is None
+
+
+def test_animations_pref_is_validated_and_per_person(client, users):
+    assert client.get(URL, headers=A).json()["animations"] == "playful"
+    assert client.put(URL, json={"animations": "calm"}, headers=A).json()["animations"] == "calm"
+    assert client.put(URL, json={"animations": "wild"}, headers=A).status_code == 422
+    assert client.get(URL, headers=B).json()["animations"] == "playful"
+    assert client.put(URL, json={"animations": ""}, headers=A).json()["animations"] == "playful"

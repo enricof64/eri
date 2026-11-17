@@ -73,7 +73,38 @@ def test_sanitize_caps_and_drops_unknown_kinds():
     raw = [{"kind": "tool", "name": "t", "args": "a" * 999, "result": "x"}, {"kind": "weird"}, "x"]
     out = steps.sanitize(raw + [{"kind": "text", "text": "a"}] * 60)
     assert out[0] == {"kind": "tool", "name": "t", "args": "a" * steps.ARGS_CHARS}
-    assert len(out) == steps.MAX_STEPS and all(s["kind"] in ("tool", "text") for s in out)
+    # interim texts have their own budget: they do not push tool steps out (and vice versa)
+    assert len(out) == 1 + steps.MAX_TEXT_STEPS and all(s["kind"] in ("tool", "text") for s in out)
+    assert all(s["phase"] == "interim" for s in out[1:])
+
+
+def test_interim_text_keeps_its_lines_and_is_marked_by_position():
+    import asyncio
+    sent = []
+
+    async def emit(m):
+        sent.append(m)
+    log = steps.StepLog("t1", emit)
+    asyncio.run(log.text("t1", "Found 2 of 3:\n1. A  Book\n2. B Book\n\n\n\nRetrying the last one."))
+    asyncio.run(log.text("t2", "Second"))
+    s0, s1 = log.stored()
+    assert s0["text"] == "Found 2 of 3:\n1. A Book\n2. B Book\n\nRetrying the last one."
+    assert (s0["phase"], s0["seg"], s1["seg"]) == ("interim", 0, 1)
+    assert sent[0]["step"]["phase"] == "interim"
+
+
+def test_long_run_keeps_the_findings_past_the_tool_cap():
+    import asyncio
+    log = steps.StepLog("t1", None)
+
+    async def run():
+        for i in range(steps.MAX_STEPS + 5):
+            await log.tool_start(f"c{i}", "search", {"q": str(i)})
+        await log.text("late", "Found 14 of 15 books.")
+    asyncio.run(run())
+    st = log.stored()
+    assert sum(1 for x in st if x["kind"] == "tool") == steps.MAX_STEPS
+    assert st[-1]["kind"] == "text" and st[-1]["text"].startswith("Found 14")
 
 
 # ── orchestrator ────────────────────────────────────────────────────────────
@@ -347,3 +378,27 @@ def test_step_budget_warns_then_wraps_up(client, alice, monkeypatch):
     assert "One step with tools is left" in last_line[2] and reqs[2].get("tools")
     assert "Step limit of this turn reached" in last_line[3] and not reqs[3].get("tools")
     assert "loop_stopped" not in d["timings"]
+
+
+def test_progress_list_live_and_final_state_is_stored():
+    import asyncio
+    sent = []
+
+    async def emit(m):
+        sent.append(m)
+    log = steps.StepLog("t1", emit)
+    pl = lambda st: {"type": "progress_list", "title": "Books", "items": [
+        {"id": "a", "label": "A", "status": st, "progress": 7}, {"id": "a", "label": "dup", "status": "x"},
+        {"id": "b", "label": "B", "status": "bogus"}]}
+
+    async def run():
+        await log.tool_start("c1", "search", {})
+        await log.tool_progress("c1", pl("searching"))
+        await log.tool_progress("c1", pl("found"))              # throttled: not sent, but kept
+        await log.tool_end("c1", "search", {}, True, 5, display=pl("done"))
+    asyncio.run(run())
+    sent_steps = [m["step"] for m in sent if m["type"] == "step"]
+    assert [s.get("display", {}).get("items", [{}])[0].get("status") for s in sent_steps] == [None, "searching", "done"]
+    d = log.stored()[0]["display"]
+    assert [(i["id"], i["status"], i.get("progress")) for i in d["items"]] == [("a", "done", 1.0), ("b", "queued", None)]
+    assert steps.sanitize(log.stored())[0]["display"] == d

@@ -53,6 +53,9 @@ def fx(monkeypatch):
         if m == "card":
             ctx.mail_card = {"id": "mc_" + "0" * 32, "state": "draft"}
             return "CARD PREPARED, NOT SENT"
+        if m == "asked":
+            report(no_undo=True)
+            return "an approval card is shown; nothing executed"
         if m == "refuse":
             return "Not created: missing title"
         report(source=CANARY + "-src", detail=CANARY + "-detail", results=3)
@@ -302,3 +305,15 @@ def test_a_prepared_email_card_is_not_an_effect(on, fx, _store):
     ctx2 = _ctx()
     _call(ctx2, "mail_send", {"title": "x"})
     assert ctx2.mail_card and rows() == []
+
+
+def test_a_call_that_only_asked_for_an_approval_is_not_an_effect(on, fx, _store):
+    """SPEC §312: the effect of an approved MCP write is recorded when it RUNS
+    (`record_approved`), not when the call that asked for the approval returns."""
+    fx["mode"] = "asked"
+    _call(_ctx(), "task_add", {"title": "x"})
+    import os
+    assert not os.path.exists(_store) or _rows(_store) == []
+    fx["mode"] = "ok"
+    _call(_ctx(), "task_add", {"title": "y"}, cid="c2")
+    assert len(_rows(_store)) == 1

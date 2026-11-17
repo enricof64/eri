@@ -82,7 +82,8 @@ def test_a_viewer_sees_brief_searches_reads_and_the_report(client, fake, pushes)
     tid = "research-" + row["id"]
     assert sent[0] == {"type": "turn_started", "turn_id": tid, "conversation_id": cid}
     steps = [m["step"] for m in sent if m["type"] == "step"]
-    assert steps[0] == {"id": "brief", "kind": "text", "text": "Cerco: storia del faro di Capo Esempio"}
+    assert steps[0] == {"id": "brief", "kind": "text", "text": "Cerco: storia del faro di Capo Esempio",
+                       "phase": "interim", "seg": 0}
     searches = [s for s in steps if s.get("name") == "web_search"]
     assert [s["status"] for s in searches[:2]] == ["running", "ok"]
     reads = {s["id"]: s for s in steps if s.get("name") == "read_url"}       # last version of each

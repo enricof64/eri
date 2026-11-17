@@ -262,6 +262,13 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS approvals (
   finished REAL, rc INTEGER, result TEXT, notification_id TEXT)"""
 
 
+# One row per item of a batch decision (counts-only: no argument, no result text).
+_AUDIT_SCHEMA = """CREATE TABLE IF NOT EXISTS approval_audit (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, batch_id TEXT NOT NULL, group_id TEXT,
+  approval_id TEXT NOT NULL, person TEXT NOT NULL, token_name TEXT, decision TEXT NOT NULL,
+  result TEXT NOT NULL, code TEXT, kind TEXT, class TEXT)"""
+
+
 def _store() -> str:
     return os.getenv("OPS_APPROVALS_STORE", "/data/ops_approvals.sqlite")
 
@@ -274,6 +281,7 @@ def _db() -> sqlite3.Connection:
     c.execute(_SCHEMA)
     # Approvals of other kinds (MCP write tools, SPEC §19): `kind`, the
     # human-readable `label` and the JSON `payload` the executor needs.
+    c.execute(_AUDIT_SCHEMA)
     cols = {r[1] for r in c.execute("PRAGMA table_info(approvals)")}
     # Routing and in-chat display (2026-10-08): the app it belongs to, where it
     # was asked (conversation), who asked (agent), the parameters to show, the
@@ -289,7 +297,13 @@ def _db() -> sqlite3.Connection:
                      ("settled", "INTEGER NOT NULL DEFAULT 1"),
                      # SPEC §54.5: the WORK space of a request (NULL = personal)
                      # and the member who asked (its `owner` is the work scope)
-                     ("space_id", "TEXT"), ("requested_by", "TEXT")):
+                     ("space_id", "TEXT"), ("requested_by", "TEXT"),
+                     # batch approvals: the group a request belongs to (NULL = never
+                     # grouped), the key it was grouped under, its risk flag, the
+                     # short fingerprint of the frozen action, and the client's
+                     # batch decision id that decided it
+                     ("group_id", "TEXT"), ("batch_key", "TEXT"), ("risk", "TEXT"),
+                     ("fp", "TEXT"), ("batch_id", "TEXT")):
         if col not in cols:
             c.execute(f"ALTER TABLE approvals ADD COLUMN {col} {ddl}")
     return c
@@ -382,10 +396,19 @@ def public(r: Dict[str, Any], with_nonce: bool = False) -> Dict[str, Any]:
     if r.get("result"):
         # human outcome; the raw `result` stays for «Dettagli tecnici»
         d["summary"] = r.get("summary") or summarize(r.get("result"))
+        if r["status"] in ("executed", "failed"):
+            # compact outcome row (SPEC «batch approvals»): status, one sentence, readable fields
+            from . import approval_batch
+            d["display"] = approval_batch.display_of(r.get("result"), r["status"] == "executed", d["summary"])
+    if r.get("group_id"):
+        d["group_id"] = r["group_id"]
+        d["risk"] = r.get("risk") or "normal"
     if str(r.get("decided_by") or "").startswith("policy:"):
         d["auto_rule"] = str(r["decided_by"])[7:]      # SPEC §225: approved by the policy, not by a person
     if with_nonce and r["status"] == "pending":
         d["nonce"] = r["nonce"]
+        if r.get("fp"):
+            d["fingerprint"] = r["fp"]
     return d
 
 
@@ -696,7 +719,7 @@ async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optio
                         body: str, source: str, open_link: Optional[str] = None,
                         params: Optional[Dict[str, Any]] = None,
                         expires_in: Optional[float] = None, image: Optional[bytes] = None,
-                        remember: str = "") -> Dict[str, Any]:
+                        remember: str = "", batch: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """An approval of another kind (e.g. an MCP write tool): same store,
     nonce, phone flow, limits and endpoint as the server actions; on
     approval `EXECUTORS[kind](row)` runs instead of the broker. `payload` is
@@ -717,7 +740,7 @@ async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optio
     return await _create(p, channel, session_id, verb[:40], arg[:120], kind, label[:200],
                          json.dumps(payload, ensure_ascii=False, sort_keys=True), title, body, source,
                          open_link=open_link, params=params, expires_in=expires_in, image=image,
-                         remember=remember[:120])
+                         remember=remember[:120], batch=batch)
 
 
 def _fast_approved(r: Dict[str, Any]) -> bool:
@@ -730,8 +753,18 @@ def window_limit(who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any
     with `limit: "window"`, `max`, `window_s` and `retry_after_s` (when the
     oldest request that counts leaves the window). SPEC §171."""
     # approved by the policy (SPEC §225) = not a question: never counts
-    rows = _rows(f"SELECT created, status, decided_at FROM approvals WHERE {who_w} AND created>? "
+    rows = _rows(f"SELECT created, status, decided_at, group_id FROM approvals WHERE {who_w} AND created>? "
                  "AND COALESCE(decided_by,'') NOT LIKE 'policy:%' ORDER BY created", (*who_a, now - WINDOW_S))
+    seen_groups: set = set()
+    kept = []
+    for r in rows:                         # a group is one question: its first row only
+        g = r.get("group_id")
+        if g:
+            if g in seen_groups:
+                continue
+            seen_groups.add(g)
+        kept.append(r)
+    rows = kept
     counted = [r for r in rows if not _fast_approved(r)]
     if len(counted) >= MAX_PER_WINDOW:
         oldest = float(counted[len(counted) - MAX_PER_WINDOW]["created"])
@@ -743,12 +776,69 @@ def window_limit(who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any
             "retry_after_s": max(1.0, oldest + WINDOW_S - now)}
 
 
+def _fp(kind: str, verb: str, arg: str, payload: Optional[str], label: Optional[str]) -> str:
+    from . import approval_batch
+    return approval_batch.fingerprint(kind, verb, arg, payload, label or "")
+
+
+def _payload_dict(payload: Optional[str]) -> Dict[str, Any]:
+    try:
+        d = json.loads(payload or "{}")
+        return d if isinstance(d, dict) else {}
+    except ValueError:
+        return {}
+
+
+def batchable_row(r: Dict[str, Any]) -> bool:
+    """True when this request may be decided inside a batch (SPEC «batch approvals»)."""
+    from . import approval_batch
+    pl = _payload_dict(r.get("payload"))
+    return not approval_batch.no_batch_reason(r.get("kind") or "ops", r["verb"], r["arg"],
+                                              bool(_meta(r).get("destructive")), pl)
+
+
+def _grouping(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str, verb: str,
+              arg: str, payload: Optional[str], label: Optional[str], params: Optional[Dict[str, Any]],
+              batch: Optional[Dict[str, Any]], who_w: str, who_a: tuple, now: float) -> Optional[Dict[str, Any]]:
+    """The group a new request belongs to: `{group_id, batch_key, risk, joined}`,
+    None when it is never grouped (`no_batch` kinds/classes, no conversation or
+    session to scope it), or a `too_many` result when the group is full."""
+    from . import approval_batch as ab, spaces
+    batch = batch or {}
+    pl = _payload_dict(payload)
+    if ab.no_batch_reason(kind, verb, arg, bool(batch.get("destructive")), pl):
+        return None
+    channel = channel or {}
+    scope = (str(channel.get("conversation_id") or "")[:64] or str(session_id or "")
+             or str(pl.get("session_id") or ""))
+    if not scope:
+        return None
+    agent = str(channel.get("agent") or "").strip()[:60]
+    bkey = str(batch.get("key") or arg)[:120]
+    key = ab.group_key(p.user_id, spaces.space_id(p) or "", scope, agent, kind, bkey)
+    open_rows = _rows("SELECT id, group_id, arg FROM approvals WHERE batch_key=? AND status='pending' "
+                      "AND expires>? AND created>? ORDER BY created",
+                      (key, now, now - ab.GROUP_JOIN_WINDOW_S))
+    if open_rows:
+        if len(open_rows) >= ab.BATCH_MAX:
+            return {"status": "too_many", "limit": "batch", "max": ab.BATCH_MAX}
+        used = _rows(f"SELECT COUNT(*) AS n FROM approvals WHERE {who_w} AND created>? AND group_id IS NOT NULL",
+                     (*who_a, now - WINDOW_S))
+        if used and used[0]["n"] >= ab.GROUP_ROWS_PER_WINDOW:
+            return {"status": "too_many", "limit": "window", "max": ab.GROUP_ROWS_PER_WINDOW,
+                    "window_s": WINDOW_S, "retry_after_s": WINDOW_S}
+        return {"group_id": open_rows[0]["group_id"], "batch_key": key, "joined": True,
+                "risk": ab.risk_of(params, arg, open_rows[0]["arg"])}
+    return {"group_id": uuid.uuid4().hex, "batch_key": key, "joined": False,
+            "risk": ab.risk_of(params, arg, None)}
+
+
 async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[str], verb: str,
                   arg: str, kind: str, label: Optional[str], payload: Optional[str], title: str,
                   body: str, source: str, open_link: Optional[str] = None,
                   params: Optional[Dict[str, Any]] = None,
                   expires_in: Optional[float] = None, image: Optional[bytes] = None,
-                  remember: str = "") -> Dict[str, Any]:
+                  remember: str = "", batch: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     now = time.time()
     expire_old(now)
     from . import spaces
@@ -781,10 +871,16 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
             if kind == "mcp" or _fingerprint(row["kind"], row["verb"], row["arg"], row.get("payload")) == fp:
                 log.warning("APPROVAZIONI: richiesta simile negata/scaduta 30 min fa, rifiutata")
                 return {"status": "recently_refused", "row": row}
-    n = _rows(f"SELECT COUNT(*) AS n FROM approvals WHERE {who_w} AND status='pending'", who_a)
-    if n and n[0]["n"] >= MAX_PENDING:
+    grp = _grouping(p, channel, session_id, kind, verb, arg, payload, label, params, batch, who_w, who_a, now)
+    if grp and grp.get("status"):
+        return grp                       # the group is full / the grouped-rows window is used up
+    joined = bool(grp and grp.get("joined"))
+    # a group is ONE question: it counts once toward the pending and window limits
+    n = _rows(f"SELECT COUNT(DISTINCT COALESCE(group_id, id)) AS n FROM approvals WHERE {who_w} "
+              "AND status='pending'", who_a)
+    if not joined and n and n[0]["n"] >= MAX_PENDING:
         return {"status": "too_many", "limit": "pending", "max": MAX_PENDING}
-    lim = window_limit(who_w, who_a, now)
+    lim = None if joined else window_limit(who_w, who_a, now)
     if lim is not None:
         log.warning("APPROVAZIONI: troppe richieste per %s in %d s", p.user_id, int(WINDOW_S))
         return lim
@@ -812,14 +908,18 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
         meta["image"] = True
     if remember:
         meta["remember"] = remember
+    if grp and batch and batch.get("title"):
+        meta["batch_title"] = str(batch["title"])[:120]
     _write("INSERT INTO approvals (id, owner, token_name, requester, channel, session_id, verb, arg,"
            " nonce, created, expires, status, kind, label, payload, app, conversation_id, agent,"
-           " params, title, body, settled)"
-           " VALUES (?,?,?,?,?,?,?,?,?,?,?, 'pending',?,?,?,?,?,?,?,?,?, 0)",
+           " params, title, body, settled, group_id, batch_key, risk, fp)"
+           " VALUES (?,?,?,?,?,?,?,?,?,?,?, 'pending',?,?,?,?,?,?,?,?,?, 0,?,?,?,?)",
            (aid, p.user_id, p.token_name, requester, ch, session_id, verb, arg, nonce, now, exp,
             kind, label, payload, app, conv, agent,
             json.dumps({"params": redact_params(params or {}), **meta}, ensure_ascii=False),
-            title[:200], body[:1000]))
+            title[:200], body[:1000],
+            (grp or {}).get("group_id"), (grp or {}).get("batch_key"), (grp or {}).get("risk"),
+            _fp(kind, verb, arg, payload, label)))
     if sid is not None:
         _write("UPDATE approvals SET space_id=?, requested_by=? WHERE id=?",
                (sid, spaces.person(p), aid))
@@ -833,6 +933,13 @@ async def _create(p: Principal, channel: Dict[str, Any], session_id: Optional[st
         _write("UPDATE approvals SET inline=1 WHERE id=?", (aid,))
         log.info("APPROVAZIONE %s creata in linea: %s %s per %s", aid, verb, arg, p.user_id)
         return {"status": "created", "row": get(aid), "inline": True}
+    if joined and _rows("SELECT 1 FROM approvals WHERE group_id=? AND pushed=1 AND status='pending' LIMIT 1",
+                        ((grp or {}).get("group_id"),)):
+        # a member of a group whose push already went out: no push of its own (one per group)
+        _write("UPDATE approvals SET pushed=1 WHERE id=?", (aid,))
+        log.info("APPROVAZIONE %s creata nel gruppo %s: %s %s per %s", aid, (grp or {}).get("group_id"), verb, arg, p.user_id)
+        return {"status": "created", "row": get(aid), "inline": False, "grouped": True,
+                "in_conversation": bool(conv)}
     res = await _push_request(row, source)
     if not res.delivered:
         _write("UPDATE approvals SET status='cancelled', result=? WHERE id=?",
@@ -965,6 +1072,9 @@ async def _push_request(row: Dict[str, Any], source: str) -> "notify.DeliveryRes
                               source=source, app=app, **_sp_kw(row))
     if res.delivered:
         _write("UPDATE approvals SET notification_id=?, pushed=1 WHERE id=?", (res.notification_id, aid))
+        if row.get("group_id"):
+            # one push for the whole group (also for the members that join later)
+            _write("UPDATE approvals SET pushed=1 WHERE group_id=? AND status='pending'", (row["group_id"],))
     return res
 
 
@@ -997,6 +1107,10 @@ def card(row: Dict[str, Any], p: Optional[Principal] = None) -> Dict[str, Any]:
     if row["status"] == "pending" and viewer_can_approve(row, p):
         d["can_approve"] = True
         d["nonce"] = row["nonce"]
+        if row.get("fp"):
+            d["fingerprint"] = row["fp"]
+    if row.get("group_id"):
+        d["group_title"] = str(meta.get("batch_title") or "")[:120]
     return d
 
 
@@ -1145,6 +1259,9 @@ def _session_note(r: Dict[str, Any], text: str) -> None:
 # ERI Code follows its own session: its approvals never start a chat turn; a
 # code task started from the chat writes its own notes there (SPEC §144).
 NO_RESUME_KINDS = ("code", "code_task")
+_BATCH_HELD: Dict[str, List[Tuple[float, Dict[str, Any], str, str, str]]] = {}
+_BATCH_OPEN: set = set()          # batch ids whose decision call is still being applied
+HOLD_MAX_S = 330.0                # longest an outcome is held (a little over the longest executor timeout)
 SETTLE_WINDOW_S = 1800.0      # an expiry found later than this is just recorded
 
 
@@ -1180,7 +1297,9 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
         shown = True               # the Code screen on view updates its card itself
     # Asked and seen in the chat, never pushed, and the chat is still open:
     # the outcome shows there, no push.
-    if push and not (shown and r.get("inline") and not r.get("pushed")):
+    # A batch decision (one call from a screen the person is using) never sends
+    # one push per item: the cards update in place and the continuation is one.
+    if push and not r.get("batch_id") and not (shown and r.get("inline") and not r.get("pushed")):
         payload = {"type": "approval_result", "title": title, "body": summary or body,
                    "deep_link": f"brain://approvals/{r['id']}",
                    "approval": {"id": r["id"], "status": r["status"]}}
@@ -1211,14 +1330,55 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
         return
     # executed/failed/denied: enqueue for debounced turn
     from . import autoresume
-    try:
-        how = await autoresume.after_approval(r, title, summary, body)
-    except Exception:  # noqa: BLE001 - never lose the outcome for the model
-        log.exception("APPROVAZIONE %s: automatic continuation failed", r["id"])
-        how = "error"
+    batch_rows = [(r, title, summary, body)]
+    bid = r.get("batch_id")
+    if bid:
+        # A batch: its outcomes are held until the whole decision call is applied AND the last
+        # item has finished, then released together, so ONE continuation answers all of them
+        # (the 3 s debounce alone would split a batch whose items take longer than that).
+        if bid in _BATCH_OPEN or any(x["id"] != r["id"] for x in _rows(
+                "SELECT id FROM approvals WHERE batch_id=? AND status='approved'", (bid,))):
+            _BATCH_HELD.setdefault(bid, []).append((time.time(), r, title, summary, body))
+            log.info("APPROVAZIONE %s: esito trattenuto (batch %s ancora in corso)", r["id"], bid)
+            return
+        batch_rows = [(x[1], x[2], x[3], x[4]) for x in _BATCH_HELD.pop(bid, [])] + batch_rows
+    how = await _resume_all(batch_rows, r)
     if how in ("skipped", "error"):
         _session_note(r, f"{title}. {summary or body}".strip())
     log.info("APPROVAZIONE %s: esito %s nella conversazione: %s", r["id"], r["status"], how)
+
+
+async def _resume_all(batch_rows: list, r: Optional[Dict[str, Any]] = None) -> str:
+    """Hand the outcomes to the auto-resume together (one debounce -> one continuation)."""
+    from . import autoresume
+    how = "error"
+    for br, bt, bs, bb in batch_rows:
+        try:
+            how = await autoresume.after_approval(br, bt, bs, bb)
+        except Exception:  # noqa: BLE001 - never lose the outcome for the model
+            log.exception("APPROVAZIONE %s: automatic continuation failed", br["id"])
+            how = "error"
+        if br is not r and how in ("skipped", "error"):
+            _session_note(br, f"{bt}. {bs or bb}".strip())
+    return how
+
+
+async def release_held(now: Optional[float] = None, force_batch: str = "") -> int:
+    """Release the held outcomes of batches that are done (no item still `approved`, decision
+    call over) or held longer than HOLD_MAX_S (a hung executor must not swallow them)."""
+    now = time.time() if now is None else now
+    n = 0
+    for bid in list(_BATCH_HELD):
+        if bid in _BATCH_OPEN and bid != force_batch:
+            continue
+        held = _BATCH_HELD.get(bid) or []
+        running = _rows("SELECT id FROM approvals WHERE batch_id=? AND status='approved'", (bid,))
+        if running and held and now - min(h[0] for h in held) < HOLD_MAX_S:
+            continue
+        _BATCH_HELD.pop(bid, None)
+        n += len(held)
+        await _resume_all([(h[1], h[2], h[3], h[4]) for h in held])
+    return n
 
 
 async def sweep(now: Optional[float] = None) -> int:
@@ -1227,6 +1387,10 @@ async def sweep(now: Optional[float] = None) -> int:
     seconds by `start_sweeper`; returns how many were settled."""
     now = now if now is not None else time.time()
     expire_old(now)
+    try:
+        await release_held(now)
+    except Exception:  # noqa: BLE001
+        log.exception("APPROVAZIONI: release of held batch outcomes failed")
     try:
         await remind(now)
     except Exception:  # noqa: BLE001
@@ -1387,6 +1551,14 @@ async def _execute_custom(r: Dict[str, Any]) -> Dict[str, Any]:
            ("executed" if ok else "failed", time.time(), 0 if ok else 1, str(body)[:4000],
             summarize(body), r["id"]))
     log.info("APPROVAZIONE %s eseguita: %s %s ok=%s", r["id"], r["kind"], r["arg"], ok)
+    if r["kind"] == "mcp":
+        # SPEC §235: an approved MCP write is an effect too (same counts-only row, flag-gated);
+        # one place for the single and the batch path
+        try:
+            from . import undo_log
+            undo_log.record_approved(r, ok)
+        except Exception:  # noqa: BLE001 - the log never fails an execution
+            log.exception("APPROVAZIONE %s: undo log not recorded", r["id"])
     r = get(r["id"]) or r
     await _outcome(r, title, str(body)[:600])
     return r
@@ -1408,7 +1580,8 @@ def is_approver_token(p: Optional[Principal]) -> bool:
     return p is not None and not p.unrestricted and ops_devices.has(p, "approve")
 
 
-async def decide(p: Principal, aid: str, decision: str, nonce: str, remember: bool = False) -> Dict[str, Any]:
+async def decide(p: Principal, aid: str, decision: str, nonce: str, remember: bool = False,
+                 batch_id: str = "") -> Dict[str, Any]:
     _guard(p)
     r = get(aid)
     # Richiesta di un altro proprietario = inesistente (nessun indizio).
@@ -1446,9 +1619,9 @@ async def decide(p: Principal, aid: str, decision: str, nonce: str, remember: bo
     new = "approved" if decision == "approve" else "denied"
     # Transizione ATOMICA: due «Approva» in parallelo (notifica + app aperta),
     # uno solo passa. Uso singolo anche qui, prima della firma del broker.
-    n = _write("UPDATE approvals SET status=?, decided_at=?, decided_by=? "
+    n = _write("UPDATE approvals SET status=?, decided_at=?, decided_by=?, batch_id=? "
                "WHERE id=? AND status='pending' AND expires>=?",
-               (new, now, p.token_name, aid, now))
+               (new, now, p.token_name, batch_id or None, aid, now))
     if n != 1:
         cur = get(aid) or r
         if cur["status"] == "expired" or now > cur["expires"]:
@@ -1524,6 +1697,121 @@ def _public_row(r: Dict[str, Any]) -> Dict[str, Any]:
     if r.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out["space_id"] = r["space_id"]
     return out
+
+
+
+# ── batch decision (SPEC «batch approvals») ─────────────────────────────────
+
+class BatchItemIn(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    nonce: str = Field(min_length=1, max_length=64)
+    decision: Literal["approve", "deny"]
+    # echo of the card's `fingerprint`: required to approve (what the person saw is what runs)
+    fingerprint: str = Field(default="", max_length=32)
+    # explicit yes for an item flagged `risk: higher` (it is never approved by «select all»)
+    confirm_higher: bool = False
+
+
+class BatchIn(BaseModel):
+    group_id: str = Field(min_length=1, max_length=64)
+    # client-generated id of THIS decision: a retry with the same id never executes twice
+    batch_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    items: List[BatchItemIn] = Field(min_length=1)
+
+
+_BATCH_CALLS: Dict[str, List[float]] = {}
+_ERR_RESULT = {"approvals.expired": "expired", "approvals.decided": "already_decided"}
+
+
+def _batch_rate(who: str, now: float) -> None:
+    from . import approval_batch as ab
+    calls = [t for t in _BATCH_CALLS.get(who, []) if t > now - 60.0]
+    if len(calls) >= ab.BATCH_CALLS_PER_MIN:
+        _BATCH_CALLS[who] = calls
+        raise ApiError(429, "approvals.batch_rate", "too many batch decisions: wait a minute")
+    calls.append(now)
+    _BATCH_CALLS[who] = calls
+
+
+def _audit(batch_id: str, group_id: str, aid: str, p: Principal, decision: str, result: str,
+           code: str, row: Optional[Dict[str, Any]]) -> None:
+    _write("INSERT INTO approval_audit (ts, batch_id, group_id, approval_id, person, token_name, decision,"
+           " result, code, kind, class) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+           (time.time(), batch_id, group_id, aid, p.user_id, p.token_name, decision, result, code or None,
+            (row or {}).get("kind"), ((row or {}).get("arg") or "")[:120] if row else None))
+
+
+async def decide_batch(p: Principal, req: BatchIn) -> Dict[str, Any]:
+    """Decide the items of ONE group in one call. Every item is verified and applied on
+    its own (`decide`: owner, nonce, expiry, atomic pending->decided); the result says what
+    happened to each, never a single yes/no for the batch."""
+    from . import approval_batch as ab
+    _guard(p)
+    if len(req.items) > ab.BATCH_MAX:
+        raise ApiError(422, "approvals.batch_too_big", f"at most {ab.BATCH_MAX} items per batch")
+    ids = [i.id for i in req.items]
+    if len(set(ids)) != len(ids):
+        raise ApiError(422, "approvals.batch_duplicate", "an item is listed twice")
+    _batch_rate(p.user_id, time.time())
+    expire_old()
+    results: List[Dict[str, Any]] = []
+    _BATCH_OPEN.add(req.batch_id)
+    try:
+        await _apply_batch(p, req, results)
+    finally:
+        _BATCH_OPEN.discard(req.batch_id)
+    await release_held()        # everything already finished: one continuation now
+    counts: Dict[str, int] = {}
+    for x in results:
+        counts[x["result"]] = counts.get(x["result"], 0) + 1
+    log.info("APPROVAZIONI batch %s: %s", req.batch_id, counts)
+    return {"batch_id": req.batch_id, "group_id": req.group_id, "results": results, "counts": counts}
+
+
+async def _apply_batch(p: Principal, req: BatchIn, results: List[Dict[str, Any]]) -> None:
+    for it in req.items:
+        r = get(it.id)
+        res: Dict[str, Any] = {"id": it.id}
+        code = ""
+        if r is None or not mine(r, p):
+            res.update(result="error", code="not_found")
+        elif r.get("group_id") != req.group_id or not r.get("group_id"):
+            res.update(result="error", code="not_in_group")
+        elif r["status"] != "pending" and r.get("batch_id") == req.batch_id:
+            # a retry of the same decision: report what it did, execute nothing
+            res.update(result="approved" if r["status"] in ("approved", "executed", "failed") else
+                       "denied" if r["status"] == "denied" else "already_decided",
+                       status=r["status"], replayed=True)
+        elif not batchable_row(r):
+            res.update(result="error", code="no_batch")
+        elif it.decision == "approve" and r["status"] == "pending" and (
+                not it.fingerprint or not r.get("fp")
+                or not hmac.compare_digest(str(r["fp"]), it.fingerprint)
+                or _fp(r.get("kind") or "ops", r["verb"], r["arg"], r.get("payload"), r.get("label")) != r["fp"]):
+            res.update(result="error", code="changed")
+        elif it.decision == "approve" and (r.get("risk") or "normal") == "higher" and not it.confirm_higher:
+            res.update(result="error", code="individual_confirmation_required")
+        else:
+            try:
+                out = await decide(p, it.id, it.decision, it.nonce, batch_id=req.batch_id)
+                res.update(result="approved" if it.decision == "approve" else "denied", status=out["status"])
+            except ApiError as e:
+                kind = _ERR_RESULT.get(e.code)
+                if kind:
+                    cur = get(it.id) or {}
+                    res.update(result=kind, status=cur.get("status"))
+                else:
+                    res.update(result="error", code=e.code.split(".")[-1])
+            except Exception:  # noqa: BLE001 - reported per item, never swallowed
+                log.exception("APPROVAZIONE %s: batch item failed", it.id)
+                res.update(result="error", code="internal")
+        _audit(req.batch_id, req.group_id, it.id, p, it.decision, res["result"], res.get("code", ""), r)
+        results.append(res)
+
+
+@router.post("/batch")
+async def post_batch(req: BatchIn, p: Principal = Depends(require_principal)):
+    return await decide_batch(p, req)
 
 
 @router.get("/{aid}")

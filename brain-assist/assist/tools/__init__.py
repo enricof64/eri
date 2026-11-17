@@ -52,6 +52,9 @@ class ToolContext:
     # chi lo imposta deve APPENDERE al valore già presente, non sovrascrivere,
     # altrimenti due chiamate concorrenti nello stesso passo ne perdono una.
     image_hint: Optional[str] = None
+    # Live `progress_list` updates of the running tool call: `async fn(call_id, display)`, set by
+    # the orchestrator per step (SPEC «turn timeline»); tools call `tools.progress(display)`.
+    progress_cb: Any = None
     # The image the PERSON sent with this turn (vision.TurnImage), for tools
     # that work on it later (the Deep Research brief, 2026-10-25). Memory only.
     user_image: Any = None
@@ -265,7 +268,8 @@ _REPORT: ContextVar[Optional[Dict[str, Any]]] = ContextVar("tool_report", defaul
 
 
 def report(source: Optional[str] = None, results: Optional[int] = None,
-           err: Optional[str] = None, detail: Optional[str] = None) -> None:
+           err: Optional[str] = None, detail: Optional[str] = None,
+           display: Optional[Dict[str, Any]] = None, no_undo: bool = False) -> None:
     """Annota fonte, numero di risultati ed eventuale errore "morbido" (lo
     strumento ha risposto al modello, ma la fonte ha fallito). `detail`
     (SPEC §153.2): a few words for the person on the step, e.g. «parte 2/3»."""
@@ -274,12 +278,30 @@ def report(source: Optional[str] = None, results: Optional[int] = None,
         return
     if detail:
         d["detail"] = " ".join(str(detail).split())[:60]
+    if no_undo:
+        d["no_undo"] = True           # the call only ASKED for an approval: the effect is not this call
+    if display is not None:
+        d["display"] = display        # a `progress_list` (SPEC «turn timeline»): the final state
     if source is not None:
         d["source"] = source
     if results is not None:
         d["results"] = int(results)
     if err is not None:
         d["err"] = err
+
+
+async def progress(display: Dict[str, Any]) -> None:
+    """A running tool updates its live `progress_list` (items by id, closed status vocabulary).
+    Coalesced by the step log; the last one is kept for the history. No-op outside a turn."""
+    d = _REPORT.get()
+    cb = (d or {}).get("_progress")
+    if d is not None:
+        d["display"] = display
+    if cb is not None:
+        try:
+            await cb(display)
+        except Exception:  # noqa: BLE001 — a progress line never fails a tool
+            pass
 
 
 def open_report(call_id: str = "") -> tuple:

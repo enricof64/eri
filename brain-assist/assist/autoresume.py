@@ -142,8 +142,16 @@ async def _respawn(cid: str, owner: str) -> None:
 
 
 def _event(row: Dict[str, Any], title: str, summary: str) -> Dict[str, Any]:
-    return {"type": "approval", "approval_id": row["id"], "status": row.get("status"),
-            "title": title, "summary": summary, "result": row.get("result") or ""}
+    ev = {"type": "approval", "approval_id": row["id"], "status": row.get("status"),
+          "title": title, "summary": summary, "result": row.get("result") or ""}
+    if row.get("status") in ("executed", "failed") and row.get("result"):
+        # SPEC §312.4: the compact outcome row (summary, status, readable fields); `result` stays
+        # for «Technical details»
+        from . import approval_batch
+        ev["display"] = approval_batch.display_of(row["result"], row["status"] == "executed", summary or "")
+    if row.get("group_id"):
+        ev["group_id"] = row["group_id"]
+    return ev
 
 
 async def _flush(cid: str, owner: str) -> None:

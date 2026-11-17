@@ -293,6 +293,17 @@ def record(ctx: Any, name: str, args: Dict[str, Any], status: str, tool: Any = N
         log.exception("undo_log: not recorded")
 
 
+def record_approved(row: Dict[str, Any], ok: bool) -> None:
+    """An approved MCP write that just ran (single or batch decision): the same
+    counts-only row as a dispatched call. Class `unknown` (an MCP write the server
+    does not mark reversible); the tool is `mcp.<server>.<tool>`, no argument, no
+    result. A no-op when the flag is off."""
+    if not enabled():
+        return
+    insert(row.get("owner") or "", row.get("space_id") or "", f"mcp.{str(row.get('arg') or '')[:100]}",
+           UNKNOWN, DONE if ok else FAILED)
+
+
 def status_for(outcome: str, refused: bool) -> str:
     """Map the dispatcher's idempotency outcome ('done'/'failed'/'unknown'/'') to a status."""
     if refused:

@@ -38,7 +38,9 @@ DEFAULTS: Dict[str, Any] = {
     "feedback_project": None,
     "sampling_chat": None,     # SPEC §199: profile of the local model in ERI Chat (None = bilanciato)
     "sampling_code": None,     # … and in ERI Code (None = preciso)
+    "animations": "playful",   # SPEC §312: progress-list animations: playful | calm | off
 }
+ANIMATIONS = ("playful", "calm", "off")
 
 _LOCK = asyncio.Lock()
 
@@ -91,6 +93,8 @@ def get(user_id: str) -> Dict[str, Any]:
     for k in ("sampling_chat", "sampling_code"):
         if sampling.valid(raw.get(k)):
             out[k] = raw[k]
+    if raw.get("animations") in ANIMATIONS:
+        out["animations"] = raw["animations"]
     return out
 
 
@@ -106,6 +110,7 @@ async def put(
     feedback_project: Optional[str] = None,
     sampling_chat: Optional[str] = None,
     sampling_code: Optional[str] = None,
+    animations: Optional[str] = None,
 ) -> Dict[str, Any]:
     async with _LOCK:
         data = _load()
@@ -145,6 +150,11 @@ async def put(
                     mine.pop(k, None)
                 else:
                     mine[k] = v
+        if animations is not None:
+            if animations == "":
+                mine.pop("animations", None)
+            else:
+                mine["animations"] = animations
         _save(data)
     return get(user_id)
 
@@ -165,6 +175,7 @@ class PrefsIn(BaseModel):
                                             pattern=r"^(|ws_[0-9A-HJKMNP-TV-Z]{26}/[A-Za-z0-9_.:-]{1,80})$")
     sampling_chat: Optional[str] = Field(None, max_length=20, pattern=r"^(|preciso|bilanciato|creativo)$")
     sampling_code: Optional[str] = Field(None, max_length=20, pattern=r"^(|preciso|bilanciato|creativo)$")
+    animations: Optional[str] = Field(None, max_length=10, pattern=r"^(|playful|calm|off)$")
 
 
 @router.get("/prefs")
@@ -186,6 +197,7 @@ async def put_prefs(req: PrefsIn, p: Principal = Depends(require_principal)):
         req.feedback_project,
         req.sampling_chat,
         req.sampling_code,
+        req.animations,
     )
 
 
