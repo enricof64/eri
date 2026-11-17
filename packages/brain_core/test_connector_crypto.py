@@ -161,7 +161,9 @@ class FakeCursor:
 
     def execute(self, sql, args=()):
         users, shared = self._work()
-        if sql.startswith("SELECT user_id"):
+        if sql.startswith("SELECT to_regclass"):
+            self.rows = [(None,)]                       # no Google table in this double
+        elif sql.startswith("SELECT user_id"):
             self.rows = [(u, s, json.dumps(c)) for (u, s), c in sorted(users.items())]
         elif sql.startswith("SELECT %s"):
             self.rows = [(args[0], s, c) for s, c in sorted(shared.items())]
@@ -174,6 +176,9 @@ class FakeCursor:
 
     def fetchall(self):
         return self.rows
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
 
     def close(self):
         pass

@@ -309,6 +309,11 @@ TABLES = (
      "UPDATE brain_user_services SET config=%s WHERE user_id=%s AND service=%s"),
     ("shared", "SELECT %s, service, config FROM brain_service_config ORDER BY service",
      "UPDATE brain_service_config SET config=%s WHERE service=%s"),
+    # Linked Google accounts: `secrets` = {refresh_token, email_secret}; the row key is
+    # `google:<account id>`, the owner the person. Same (owner, key, field) AAD as the
+    # connector rows, so rotation/migrate/status cover them.
+    ("google", "SELECT user_id, 'google:' || id, secrets FROM brain_google_accounts ORDER BY user_id, id",
+     "UPDATE brain_google_accounts SET secrets=%s WHERE user_id=%s AND ('google:' || id)=%s"),
 )
 
 
@@ -334,6 +339,13 @@ def _iter_rows(cur, lock: bool = False) -> Iterable[Tuple[str, str, str, str, di
     the rows FOR UPDATE (migration): a dashboard save racing the migration
     waits instead of being overwritten with stale data."""
     for label, sel, upd in TABLES:
+        if label == "google":
+            # The table arrives with migration 0015: absent = nothing to do (and a
+            # failed SELECT would abort the whole transaction).
+            cur.execute("SELECT to_regclass('brain_google_accounts')")
+            found = cur.fetchone()
+            if not found or not found[0]:
+                continue
         if lock:
             sel += " FOR UPDATE"
         if label == "shared":
@@ -397,7 +409,7 @@ def migrate(conn, ring: Optional[Keyring], *, commit: bool = False, rotate: bool
             if new != cfg:
                 rep.rows_changed += 1
                 if commit:
-                    args = (json.dumps(new), owner, key) if label == "user" else (json.dumps(new), key)
+                    args = (json.dumps(new), owner, key) if label in ("user", "google") else (json.dumps(new), key)
                     cur.execute(upd, args)
         if commit:
             conn.commit()

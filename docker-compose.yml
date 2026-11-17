@@ -209,6 +209,14 @@ services:
       # Fidarsi di X-Forwarded-Email ha senso SOLO dietro un proxy che autentica
       # (profilo `auth` qui sotto). Su una rete aperta chiunque può scriverselo.
       BRAIN_TRUST_IDENTITY_HEADER: ${BRAIN_TRUST_IDENTITY_HEADER:-0}
+      # «Connect Google» (calendar mirror, docs/operate/google-calendar-mirror.md). Off until the
+      # operator creates a Google OAuth client of type "Web application". The secret goes in a
+      # FILE next to the connector key (secrets/connectors/google-client-secret, 600), never in
+      # the repository. WEB_PUBLIC_URL is the dashboard's public https address; the redirect
+      # URI to register in Google Cloud is that address plus "/".
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET_FILE: ${GOOGLE_OAUTH_CLIENT_SECRET_FILE:-}
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-}
       # Il browser chiama la dashboard, che fa da proxy: l'origine da ammettere
       # è quella della dashboard, non quella dell'API.
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8769}

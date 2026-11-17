@@ -24,3 +24,9 @@ description = "eri-pi CLI tests: fake ecs1 bearer tokens for a loopback endpoint
 condition = "AND"
 paths = ['''(^|/)eri-pi/cli/test/(unit|e2e)\.test\.ts$''']
 regexes = ['''^ecs1\.eyJzaWQiOiJ[A-Za-z0-9]{1,8}In0\.c2lnbmF0dXJl$''']
+
+[[rules.allowlists]]
+description = "Google store: an SQL assignment (`is_primary=EXCLUDED.is_primary`) in one early commit of the Google mirror"
+condition = "AND"
+paths = ['''(^|/)mem0-api/mem0api/google_store\.py$''']
+regexes = ['''^is_primary=EXCLUDED\.is_primary$''']
