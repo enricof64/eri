@@ -14,7 +14,7 @@ const ACTIVE = /^(text\/html|text\/xml|application\/(xml|xhtml\+xml)|image\/svg\
 export const kindOf = a => (a && KINDS.includes(a.kind) ? a.kind : 'other');
 
 /** Can it be opened? Server copies need `available`; local files always. */
-export const canOpen = a => !!a && (a.local ? !!a.file : a.available === true && /^[0-9a-f]{32}$/.test(a.id || ''));
+export const canOpen = a => !!a && (a.local ? (typeof Blob !== 'undefined' && a.file instanceof Blob) : a.available === true && /^[0-9a-f]{32}$/.test(a.id || ''));
 
 /** URL on the server (never built from the name). `variant`: original | thumb. */
 export function urlOf(a, { variant = 'original', disposition = '' } = {}) {

@@ -213,8 +213,8 @@ def test_purge_removes_files_and_sweep_orphans(client, users, tmp_path):
     assert af.open_fd(aid) is None
     orphan = af.new_id()
     assert af.put(orphan, b"x")
-    assert af.sweep([], grace_s=3600) == 0                       # inside the grace period
-    assert af.sweep([], grace_s=0, now=time.time() + 10) == 1 and af.open_fd(orphan) is None
+    assert af.sweep([]) == 0                                      # inside the 24 h grace period
+    assert af.sweep([], now=time.time() + 86400 + 10) == 1 and af.open_fd(orphan) is None
 
 
 def test_old_rows_are_not_available(client, users):

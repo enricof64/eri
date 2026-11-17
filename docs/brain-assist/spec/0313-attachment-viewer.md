@@ -9,12 +9,13 @@ chat turn, one plain file under `ATTACH_FILES_DIR` (default `attachment-files/` 
 database), named by the history row id, mode 0600. `ATTACH_STORE=0` turns it off; files above
 `ATTACH_STORE_MAX_BYTES` (25 MB, below the 50 MB upload cap) are not kept. Bytes never go in the
 history database, the logs or the prompt. They die with their conversation (purge, trash
-emptying) and a daily orphan sweep (in the trash purge) removes files with no row after 1 h.
+emptying) and a daily orphan sweep (in the trash purge) removes files with no row after 24 h (the file is written at upload, the row only when the turn is recorded: suspended and background turns can take hours).
 Attachments of chats sent **before** this section have no copy: they stay as today (`available:false`).
 What this does NOT cover: offline turns appended by the phone (`POST …/offline-turns` carries no bytes: metadata only), imported
 chats (an import can never claim a stored copy: `add_attachments` honours `att_id`/`stored` only from the turn recorder), the
 files of ERI Code sessions (their rows are references to the session's shared files, `code/service.py _code_att`: `available:false`;
 they open through the Code session's own `…/shared/{file_id}` route), ticket attachments (§61/§84, served by their own route).
+ERI Code session files are NOT openable here: their rows carry only a name (`available:false`), the bytes stay in the session's `.uploads`; the chips show but do not open.
 A photo sent through the `image` field (not as a file) is stored as the REDUCED copy the model saw (≤ 896 px): the original is not kept.
 
 ### 313.1 Contract (server, shared by web, Android and iOS)
@@ -90,7 +91,7 @@ app's private storage; a 404 on open means «no longer available» (card with a 
 (nosniff, disposition, CSP), the client label ignored (HTML labelled `image/png`), SVG never as
 SVG, PDF inline and without `sandbox`, binary as download, cross-person 404 on every variant and on
 the link route, trashed chat, Range 206/416, WebP thumbnail, signed link (variant bound, expiry,
-dead with the chat), size cap and `ATTACH_STORE=0`, rate limit, HEIC without a decoder, purge and
+dead with the chat), the isolation matrix in `test_attachment_matrix.py` (own chat, shared account incl. a non-member whose token lists it, work space: personal reach, stranger, project-scoped member of another project, a private chat; fetch AND link), size cap and `ATTACH_STORE=0`, rate limit, HEIC without a decoder, purge and
 orphan sweep, old rows `available:false`. Full brain-assist suite green.
 Not done on purpose: HEIC conversion (needs `pillow-heif`, not in the lock: used only if present; an iPhone client should send JPEG, which the system picker does by default when asked for «most compatible»),
 no server-side PDF thumbnails, no antivirus, no backfill of old attachments.

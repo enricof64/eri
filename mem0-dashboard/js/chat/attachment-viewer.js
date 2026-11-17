@@ -64,6 +64,10 @@ export function bindOpen(root, getList) {
 // ── the dialog ──────────────────────────────────────────────────────────────
 
 let current = null;
+// literal keys (the i18n linter cannot see a key built from a template)
+const ZOOM_LABEL = { 'zoom-in': () => t('tab.chat.att.zoom_in'), 'zoom-out': () => t('tab.chat.att.zoom_out'),
+  'zoom-reset': () => t('tab.chat.att.zoom_reset') };
+const NAV_LABEL = { prev: () => t('tab.chat.att.prev'), next: () => t('tab.chat.att.next') };
 
 export function openViewer(a, list, opener) {
   const action = M.openAction(a);
@@ -92,6 +96,8 @@ export function openViewer(a, list, opener) {
     else if (k === 'zoom-reset') zoom(st, 0);
   });
   dlg.addEventListener('keydown', ev => {
+    // arrows and zoom keys belong to the lightbox; a player or a text pane keeps its own
+    if (M.openAction(st.items[st.index]) !== 'lightbox') return;
     if (ev.key === 'ArrowLeft') { go(st, -1); ev.preventDefault(); }
     else if (ev.key === 'ArrowRight') { go(st, 1); ev.preventDefault(); }
     else if (ev.key === '+' || ev.key === '=') zoom(st, 1.5);
@@ -168,7 +174,7 @@ function zoomButtons() {
   return [['zoom-out', 'zoom_out'], ['zoom-reset', 'zoom_in_map'], ['zoom-in', 'zoom_in']].map(([k, ic]) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'att-btn'; b.dataset.att = k;
-    b.setAttribute('aria-label', t(`tab.chat.att.${k.replace('-', '_')}`));
+    b.setAttribute('aria-label', ZOOM_LABEL[k]());
     b.innerHTML = icon(ic, { size: 20 });
     return b;
   });
@@ -177,7 +183,7 @@ function zoomButtons() {
 function navBtn(k, disabled) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = `att-nav att-nav--${k}`; b.dataset.att = k; b.disabled = disabled;
-  b.setAttribute('aria-label', t(`tab.chat.att.${k}`));
+  b.setAttribute('aria-label', NAV_LABEL[k]());
   b.innerHTML = icon(k === 'prev' ? 'chevron_left' : 'chevron_right', { size: 28 });
   return b;
 }

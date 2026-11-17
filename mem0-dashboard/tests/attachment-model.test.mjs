@@ -10,7 +10,8 @@ test('only available server copies with a 32-hex id can open', () => {
   assert.equal(canOpen(img('a', { available: false })), false);
   assert.equal(canOpen({ ...img('a'), id: '../etc/passwd' }), false);
   assert.equal(canOpen(null), false);
-  assert.equal(canOpen({ local: true, file: {} }), true);
+  assert.equal(canOpen({ local: true, file: new Blob(['x']) }), true);
+  assert.equal(canOpen({ local: true, file: {} }), false);      // a serialised File is {}
 });
 
 test('urlOf builds from the id only and whitelists parameters', () => {
@@ -30,8 +31,8 @@ test('openAction by kind', () => {
   assert.equal(openAction({ ...img('a'), kind: 'other' }), 'card');
   assert.equal(openAction({ ...img('a'), kind: 'weird' }), 'card');
   assert.equal(openAction(img('a', { available: false })), 'none');
-  assert.equal(openAction(localAtt({ name: 'x.svg', type: 'image/svg+xml', size: 1 })), 'card');
-  assert.equal(openAction(localAtt({ name: 'x.png', type: 'image/png', size: 1 })), 'lightbox');
+  assert.equal(openAction(localAtt(new File(['x'], 'x.svg', { type: 'image/svg+xml' }))), 'card');
+  assert.equal(openAction(localAtt(new File(['x'], 'x.png', { type: 'image/png' }))), 'lightbox');
 });
 
 test('active types are flagged, never rendered', () => {

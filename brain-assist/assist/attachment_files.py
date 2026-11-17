@@ -16,7 +16,8 @@ change of the old «never on disk», with these limits:
   applied; HEIC only when the optional `pillow_heif` is installed;
 - the files go with their conversation: deleted at purge, and an orphan sweep
   (`sweep`, run by the daily trash purge) removes any file with no history row
-  after a grace period (a turn that failed after the upload);
+  after a grace period of 24 h (the file is written at upload but its row only when the
+  turn is recorded, and suspended or background turns can take hours; a turn that failed after the upload);
 - never logged: only ids and sizes.
 """
 from __future__ import annotations
@@ -269,7 +270,7 @@ def delete(aids: Iterable[str]) -> int:
     return n
 
 
-def sweep(known: Iterable[str], grace_s: float = 3600.0, now: Optional[float] = None) -> int:
+def sweep(known: Iterable[str], grace_s: float = 86400.0, now: Optional[float] = None) -> int:
     """Remove files no history row references (older than `grace_s`)."""
     root = files_dir()
     if not os.path.isdir(root):
