@@ -27,6 +27,8 @@ import io.github.enricof64.eri.phone.domain.Mime
  * Nextcloud and Monica. Rows of other mimetypes are never touched. WRITE_CONTACTS is asked
  * the first time the editor saves.
  */
+private data class Raw(val id: Long, val type: String?, val name: String?, val readOnly: Boolean)
+
 class ContactsWriter(context: Context) {
     private val app = context.applicationContext
     private val resolver: ContentResolver = app.contentResolver
@@ -62,19 +64,23 @@ class ContactsWriter(context: Context) {
 
     /** The contact's first editable raw contact, as rows of the known mimetypes (with their ids). */
     fun load(contactId: Long): ContactDraft? = runCatching {
-        val raws = ArrayList<Triple<Long, String?, String?>>()
+        val raws = ArrayList<Raw>()
         var ringtone: String? = null
-        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME, RawContacts.CUSTOM_RINGTONE),
+        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME, RawContacts.CUSTOM_RINGTONE, RawContacts.RAW_CONTACT_IS_READ_ONLY),
             "${RawContacts.CONTACT_ID} = ? AND ${RawContacts.DELETED} = 0", arrayOf(contactId.toString()), null)?.use { c ->
-            while (c.moveToNext()) { raws += Triple(c.getLong(0), c.getString(1), c.getString(2)); if (ringtone == null) ringtone = c.getString(3) }
+            while (c.moveToNext()) { raws += Raw(c.getLong(0), c.getString(1), c.getString(2), c.getInt(4) == 1); if (ringtone == null) ringtone = c.getString(3) }
         }
         // prefer a raw contact that WhatsApp & co. did not write (theirs are read-only)
-        val pick = raws.firstOrNull { it.second?.startsWith("com.whatsapp") != true } ?: raws.firstOrNull() ?: return null
+        // and one that is not read-only (a read-only DAVx⁵ book, say): the first WRITABLE raw contact of a multi-account contact
+        val writable = accounts().toSet()
+        val pick = raws.firstOrNull { !it.readOnly && ContactAccount(it.type, it.name) in writable && it.type?.startsWith("com.whatsapp") != true }
+            ?: raws.firstOrNull { !it.readOnly && it.type?.startsWith("com.whatsapp") != true }
+            ?: raws.firstOrNull { it.type?.startsWith("com.whatsapp") != true } ?: raws.firstOrNull() ?: return null
         val rows = ArrayList<DataRow>()
         var hasPhoto = false
         var preview: ByteArray? = null
         resolver.query(Data.CONTENT_URI, arrayOf(Data._ID, Data.MIMETYPE) + cols.toTypedArray() + arrayOf(Photo.PHOTO),
-            "${Data.RAW_CONTACT_ID} = ?", arrayOf(pick.first.toString()), null)?.use { c ->
+            "${Data.RAW_CONTACT_ID} = ?", arrayOf(pick.id.toString()), null)?.use { c ->
             while (c.moveToNext()) {
                 val mime = c.getString(1)
                 if (mime == Photo.CONTENT_ITEM_TYPE) { hasPhoto = true; preview = runCatching { c.getBlob(2 + cols.size) }.getOrNull(); continue }
@@ -84,7 +90,7 @@ class ContactsWriter(context: Context) {
             }
         }
         if (rows.none { it.mime == Mime.NAME }) rows.add(0, DataRow(Mime.NAME))
-        ContactDraft(rows, rawId = pick.first, contactId = contactId, account = ContactAccount(pick.second, pick.third),
+        ContactDraft(rows, rawId = pick.id, contactId = contactId, account = ContactAccount(pick.type, pick.name),
             hasPhoto = hasPhoto, photoPreview = preview, ringtone = ringtone)
     }.getOrNull()
 

@@ -134,4 +134,43 @@ class Round3Test {
         assertTrue(m.contains("android.content.SyncAdapter"))
         assertFalse(m.contains("QUERY_ALL_PACKAGES"))
     }
+
+    private fun loaded() = ContactDraft(rows = listOf(
+        DataRow(Mime.NAME, mapOf("data2" to "Alice", "data3" to "Example"), rowId = 1),
+        DataRow(Mime.PHONE, mapOf("data1" to "+1 555 0101", "data2" to "1"), rowId = 2),
+        DataRow(Mime.EMAIL, mapOf("data1" to "alice@example.com", "data2" to "2"), rowId = 3),
+        DataRow(Mime.NOTE, mapOf("data1" to "a note"), rowId = 4)), rawId = 7, contactId = 9, account = ContactAccount("at.bitfire.davdroid.address_book", "Contacts (alice nc)"))
+
+    @Test fun addNumberInsertsExactlyOneRow() {
+        val before = loaded()
+        val after = before.withNumber("+1 555 0199")
+        val plan = ContactDiff.plan(before, after)
+        assertEquals(1, plan.size)
+        val ins = plan.single() as Change.Insert
+        assertEquals(Mime.PHONE, ins.mime)
+        assertEquals("+1 555 0199", ins.values["data1"])
+        assertEquals("2", ins.values["data2"]) // mobile
+        assertEquals(before.rawId, after.rawId)
+        assertEquals(before.account, after.account)
+    }
+
+    @Test fun addNumberSkipsOnesTheContactHasAndAddsABlankRow() {
+        val before = loaded()
+        assertEquals(before, before.withNumber("+15550101"))
+        assertTrue(ContactDiff.plan(before, before.withNumber("+15550101")).isEmpty())
+        val blank = before.withNumber("")
+        assertEquals(2, blank.of(Mime.PHONE).size)
+        assertTrue(ContactDiff.plan(before, blank).isEmpty()) // an empty row is not saved
+        assertEquals(blank, blank.withNumber(""))
+    }
+
+    @Test fun pickerSearchesNameAndNumber() {
+        val cs = listOf(io.github.enricof64.eri.phone.domain.PhoneContact(1, "Beatrice", listOf("+1 555 0103")),
+            io.github.enricof64.eri.phone.domain.PhoneContact(2, "alba", listOf("+1 555 0102")))
+        val f = io.github.enricof64.eri.phone.domain.ContactPicker::filter
+        assertEquals(listOf("alba", "Beatrice"), f(cs, "").map { it.name })
+        assertEquals(listOf("Beatrice"), f(cs, "BEA").map { it.name })
+        assertEquals(listOf("alba"), f(cs, "5550102").map { it.name })
+        assertTrue(f(cs, "zzz").isEmpty())
+    }
 }

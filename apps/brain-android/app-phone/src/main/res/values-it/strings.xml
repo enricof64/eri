@@ -108,6 +108,11 @@
     <string name="recording_failed">Registrazione non inviata: resta sul telefono e si riprova la prossima volta.</string>
     <string name="recording_failed_start">Questo telefono ha rifiutato di registrare la chiamata.</string>
     <string name="add_contact">Aggiungi ai contatti</string>
+    <string name="add_to_existing">Aggiungi a contatto esistente</string>
+    <string name="pick_contact">Scegli un contatto</string>
+    <string name="pick_contact_search">Cerca per nome o numero</string>
+    <string name="pick_contact_none">Nessun contatto trovato</string>
+    <string name="add_number">Aggiungi numero</string>
     <string name="answer">Rispondi</string>
     <string name="decline">Rifiuta</string>
     <string name="ask_eri">Chiedi a ERI</string>

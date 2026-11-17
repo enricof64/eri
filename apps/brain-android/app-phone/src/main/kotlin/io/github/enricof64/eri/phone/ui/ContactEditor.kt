@@ -85,10 +85,12 @@ fun ContactEditor(
     groupsOf: (ContactAccount?) -> List<Pair<Long, String>>,
     onSave: (ContactDraft) -> Unit,
     onCancel: () -> Unit,
+    /** «Add to existing contact» / «Add number» (SPEC §319): a new phone row appended to [initial] (blank = an empty one). */
+    addNumber: String? = null,
 ) {
     val c = BrainTheme.colors
     val ctx = LocalContext.current
-    var d by remember(initial) { mutableStateOf(initial) }
+    var d by remember(initial, addNumber) { mutableStateOf(addNumber?.let { initial.withNumber(it) } ?: initial) }
     val moreRows = setOf(Mime.NICKNAME, Mime.POSTAL, Mime.EVENT, Mime.WEBSITE, Mime.RELATION, Mime.NOTE, Mime.GROUP)
     var more by rememberSaveable { mutableStateOf(initial.rows.any { it.mime in moreRows && !Mime.empty(it) } ||
         listOf("data4", "data5", "data6", "data7", "data8", "data9").any { initial.name[it].isNotBlank() }) }

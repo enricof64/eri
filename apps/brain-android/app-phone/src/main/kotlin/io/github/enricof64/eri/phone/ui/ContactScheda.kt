@@ -110,6 +110,8 @@ fun ContactSchedaScreen(
     onCall: (number: String, channel: CallChannel?) -> Unit,
     onVideo: (String) -> Unit,
     onAddContact: (() -> Unit)?,
+    onAddToExisting: (() -> Unit)? = null,
+    onAddNumber: (() -> Unit)? = null,
     onPill: () -> Unit,
     onLinked: (LinkedApp, Long) -> Unit,
     onCloneChat: () -> Unit,
@@ -188,6 +190,12 @@ fun ContactSchedaScreen(
 
         onAddContact?.let { add ->
             BrainButton(stringResource(R.string.add_contact), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
+        }
+        onAddToExisting?.let { add ->
+            BrainButton(stringResource(R.string.add_to_existing), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
+        }
+        onAddNumber?.let { add ->
+            BrainButton(stringResource(R.string.add_number), add, filled = false, icon = Icons.Rounded.PersonAdd, modifier = Modifier.fillMaxWidth())
         }
 
         // 4. «Cosa sa ERI»: HIGH on the screen on purpose — DESIGN.md §3 calls it «ciò che

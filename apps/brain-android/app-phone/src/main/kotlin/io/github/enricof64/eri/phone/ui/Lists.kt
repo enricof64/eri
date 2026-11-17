@@ -147,6 +147,7 @@ fun RecentsScreen(
     onOpen: (RecentCall) -> Unit,
     onDelete: (List<Long>) -> Unit = {},
     onAddContact: (String) -> Unit = {},
+    onAddToExisting: ((String) -> Unit)? = null,
     verdictOf: (String) -> String? = { null },
     /** Rows swiped away and waiting for the undo snackbar to go. */
     hidden: Set<Long> = emptySet(),
@@ -221,6 +222,7 @@ fun RecentsScreen(
                                 onSelect = { onSelect(g.first.id); onOpen(g.first) },
                                 onOpen = { onOpen(g.first) }, onDelete = { onDelete(g.ids) },
                                 onAddContact = { onAddContact(g.first.number) },
+                                onAddToExisting = onAddToExisting?.let { f -> { f(g.first.number) } },
                                 onSwipeDelete = { onSwipeDelete(g.ids) },
                                 blocked = blocked, onBlock = onBlock,
                             )
@@ -249,6 +251,7 @@ private fun RecentRow(
     onOpen: () -> Unit,
     onDelete: () -> Unit,
     onAddContact: () -> Unit,
+    onAddToExisting: (() -> Unit)?,
     onSwipeDelete: () -> Unit,
     blocked: ((String) -> Boolean)?,
     onBlock: (String, Boolean) -> Unit,
@@ -275,6 +278,8 @@ private fun RecentRow(
                 DropdownMenuItem(text = { Text(stringResource(R.string.delete_call)) }, onClick = { menu = false; onDelete() })
                 if (g.first.name == null) DropdownMenuItem(text = { Text(stringResource(R.string.add_contact)) },
                     onClick = { menu = false; onAddContact() })
+                if (g.first.name == null && onAddToExisting != null) DropdownMenuItem(text = { Text(stringResource(R.string.add_to_existing)) },
+                    onClick = { menu = false; onAddToExisting() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.details)) }, onClick = { menu = false; onOpen() })
                 blocked?.let { isB ->
                     val b = isB(g.first.number)

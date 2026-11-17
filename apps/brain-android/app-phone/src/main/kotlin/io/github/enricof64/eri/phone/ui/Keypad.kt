@@ -137,6 +137,7 @@ fun KeypadScreen(
     sim: String?,
     onSim: (String?) -> Unit,
     onAddContact: (String) -> Unit,
+    onAddToExisting: ((String) -> Unit)? = null,
     onOrbLongPress: () -> Unit,
     modifier: Modifier = Modifier,
     /** Long press on 1: voicemail. */
@@ -212,6 +213,7 @@ fun KeypadScreen(
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically) {
                     SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_contact)) { onAddContact(number) }
+                    onAddToExisting?.let { add -> SmallChip(Icons.Rounded.PersonAdd, stringResource(R.string.add_to_existing)) { add(number) } }
                     if (hasWhatsApp) SmallChip(Icons.AutoMirrored.Rounded.Chat, stringResource(R.string.channel_wa)) {
                         onCall(number, null, CallChannel.WHATSAPP_ASK)
                     }

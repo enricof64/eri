@@ -108,6 +108,11 @@
     <string name="recording_failed">Recording not sent: it stays on the phone and is retried next time.</string>
     <string name="recording_failed_start">This phone refused to record the call.</string>
     <string name="add_contact">Add to contacts</string>
+    <string name="add_to_existing">Add to existing contact</string>
+    <string name="pick_contact">Choose a contact</string>
+    <string name="pick_contact_search">Search by name or number</string>
+    <string name="pick_contact_none">No contact found</string>
+    <string name="add_number">Add number</string>
     <string name="answer">Answer</string>
     <string name="decline">Decline</string>
     <string name="ask_eri">Ask ERI</string>

@@ -130,6 +130,9 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     var hasClone by remember { mutableStateOf(false) }
     // contact editor (§189.18): (the loaded contact or a blank one, its contact id)
     var editing by remember { mutableStateOf<Pair<ContactDraft, Long?>?>(null) }
+    // SPEC §319: the number being added to an existing contact («Add number»: blank), and the picker's number
+    var addingNumber by remember { mutableStateOf<String?>(null) }
+    var pickingFor by remember { mutableStateOf<String?>(null) }
     var accounts by remember { mutableStateOf(emptyList<ContactAccount>()) }
     var pendingSave by remember { mutableStateOf<ContactDraft?>(null) }
     var confirmDeleteContact by remember { mutableStateOf<PhoneContact?>(null) }
@@ -172,7 +175,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     fun saveContact(d: ContactDraft) {
         val before = editing?.first?.takeIf { it.rawId != null }
         val ok = writer.save(before, d)
-        if (ok) { editing = null; vm.reload() } else Toast.makeText(ctx, saveFailed, Toast.LENGTH_SHORT).show()
+        if (ok) { editing = null; addingNumber = null; vm.reload() } else Toast.makeText(ctx, saveFailed, Toast.LENGTH_SHORT).show()
     }
     val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         val d = pendingSave; pendingSave = null
@@ -206,6 +209,10 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
     fun pill(n: String? = null) {
         val i = EriPill.intent(ctx, BuildConfig.SECOND_BRAIN_PACKAGE, n)
         if (i == null) Toast.makeText(ctx, noPill, Toast.LENGTH_SHORT).show() else runCatching { ctx.startActivity(i) }
+    }
+    fun editToAdd(contactId: Long, number: String) {
+        val d = writer.load(contactId)
+        if (d != null) { accounts = writer.accounts(); addingNumber = number; editing = d to contactId } else Toast.makeText(ctx, saveFailed, Toast.LENGTH_SHORT).show()
     }
     fun addContact(n: String) {
         accounts = writer.accounts()
@@ -258,10 +265,15 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
         return
     }
     editing?.let { (draft, _) ->
-        BackHandler { editing = null }
+        BackHandler { editing = null; addingNumber = null }
         ContactEditor(draft, accounts, groupsOf = { writer.groups(it) }, onSave = { d ->
             if (writer.canWrite()) saveContact(d) else { pendingSave = d; askContacts.launch(Manifest.permission.WRITE_CONTACTS) }
-        }, onCancel = { editing = null })
+        }, onCancel = { editing = null; addingNumber = null }, addNumber = addingNumber)
+        return
+    }
+    pickingFor?.let { n ->
+        BackHandler { pickingFor = null }
+        ContactPickerScreen(n, ui.contacts, onPick = { ct -> pickingFor = null; editToAdd(ct.id, n) }, onCancel = { pickingFor = null })
         return
     }
     preview?.let { (name, n) ->
@@ -320,6 +332,8 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
             onCall = { n, ch -> if (!wideP) open = null; call(n, ctP.name, ch, ctP.numbers) },
             onVideo = { n -> if (!app.calls.video(n, vm.simFor(ctP.numbers))) Toast.makeText(ctx, R.string.video_failed, Toast.LENGTH_SHORT).show() },
             onAddContact = if (ctP.id < 0) ({ open = null; addContact(ctP.numbers.first()) }) else null,
+            onAddToExisting = if (ctP.id < 0) ({ open = null; pickingFor = ctP.numbers.first() }) else null,
+            onAddNumber = if (ctP.id >= 0) ({ open = null; editToAdd(ctP.id, "") }) else null,
             onPill = { pill(ctP.numbers.first()) },
             onLinked = { a, row -> app.contactReader.linkedIntent(a, row)?.let { runCatching { ctx.startActivity(it) } } },
             onCloneChat = { if (!wideP) open = null; call(ctP.numbers.first(), ctP.name, CallChannel.WHATSAPP_CLONE, ctP.numbers) },
@@ -384,7 +398,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                         onOpenHit = { open = it.contact },
                                         brainLine = brainLine, hasWhatsApp = installed.isNotEmpty(),
                                         sims = sims, sim = simOverride, onSim = { simOverride = it },
-                                        onAddContact = { addContact(it) }, onOrbLongPress = { pill(number) },
+                                        onAddContact = { addContact(it) }, onAddToExisting = { pickingFor = it }, onOrbLongPress = { pill(number) },
                                         onVoicemail = { if (vm.voicemail() is PhoneCalls.Outcome.Failed) Toast.makeText(ctx, noVoicemail, Toast.LENGTH_SHORT).show() },
                                         compact = wideDetailTab,
                                         // The Fold's list pane has no floating pill under it any more (PhoneNavRail
@@ -419,7 +433,7 @@ fun PhoneApp(app: PhoneContainer, vm: PhoneViewModel, dialRequest: String?, onDi
                                                 else delete { vm.deleteCalls(ids).also { ok -> if (!ok) hidden = hidden - ids.toSet() } }
                                             }
                                         },
-                                        onAddContact = { addContact(it) },
+                                        onAddContact = { addContact(it) }, onAddToExisting = { pickingFor = it },
                                         verdictOf = { n -> ChannelChoices.keyOf(n)?.let { lookups[it] } },
                                         blocked = if (vm.canBlock()) ({ n -> blockTick.let { vm.isBlocked(n) } }) else null,
                                         onBlock = { n, b -> setBlocked(n, b) },

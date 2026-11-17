@@ -92,6 +92,25 @@ data class ContactDraft(
 
     fun add(row: DataRow) = copy(rows = rows + row)
 
+    /**
+     * «Add to existing contact» (SPEC §319): the same contact with [number] as a NEW phone row (typed mobile).
+     * Nothing else changes, so [ContactDiff.plan] against the loaded draft is exactly one insert. A number the
+     * contact already has is not added twice; a blank [number] adds an empty mobile row ready to type in.
+     */
+    fun withNumber(number: String): ContactDraft {
+        val digits = number.filter(Char::isDigit)
+        if (digits.isNotEmpty() && of(Mime.PHONE).any { sameNumber(it["data1"], digits) }) return this
+        if (digits.isEmpty() && of(Mime.PHONE).any { it["data1"].isBlank() }) return this
+        return add(DataRow(Mime.PHONE, mapOf("data1" to number.trim(), "data2" to "2")))
+    }
+
+    private fun sameNumber(a: String, digits: String): Boolean {
+        val x = a.filter(Char::isDigit)
+        if (x.isEmpty()) return false
+        val n = minOf(9, x.length, digits.length)
+        return n >= 6 && x.takeLast(n) == digits.takeLast(n)
+    }
+
     fun remove(mime: String, i: Int): ContactDraft {
         var k = -1
         return copy(rows = rows.filterNot { it.mime == mime && ++k == i })
