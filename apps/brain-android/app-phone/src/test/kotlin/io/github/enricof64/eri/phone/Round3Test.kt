@@ -103,6 +103,35 @@ class Round3Test {
         // a new contact goes to the last account used, else the DAVx⁵ address book
         assertEquals("at.bitfire.davdroid.address_book", ContactAccounts.default(w, null)?.type)
         assertEquals("com.google", ContactAccounts.default(w, ContactAccount("com.google", "alice@example.com"))?.type)
-        assertEquals("Contacts (alice nc)", ContactAccounts.label(ContactAccount("at.bitfire.davdroid.address_book", "Contacts (alice nc)")))
+        assertEquals("Contacts · alice nc", ContactAccounts.label(ContactAccount("at.bitfire.davdroid.address_book", "Contacts (alice nc) #11")))
+        assertEquals("Plain", ContactAccounts.label(ContactAccount("at.bitfire.davdroid.address_book", "Plain")))
+    }
+
+    private val davx = "at.bitfire.davdroid.address_book"
+
+    @Test fun davxBookIsOfferedEvenWhenItsAdapterIsHidden() {
+        // Android 11+ package visibility: getSyncAdapterTypes() returns only Google's adapter
+        val seen = listOf(ContactAccounts.Seen(ContactAccount("com.google", "a@example.com"), 3),
+            ContactAccounts.Seen(ContactAccount(davx, "Contacts (alice nc) #11"), 626))
+        val r = ContactAccounts.collect(seen, emptyList(), setOf("com.google"))
+        assertTrue(ContactAccounts.hasDavx(r))
+        assertEquals(davx, ContactAccounts.default(r, null)?.type)
+    }
+
+    @Test fun emptyAndReadOnlyBooks() {
+        val empty = ContactAccount(davx, "Contacts (alice nc) #12")
+        val ro = ContactAccount(davx, "Shared (alice nc) #13")
+        val r = ContactAccounts.collect(listOf(ContactAccounts.Seen(ro, 5, 5)), listOf(empty, ro), emptySet())
+        assertTrue(empty in r)
+        assertFalse(ro in r)
+        // partly read-only is still writable
+        assertTrue(ro in ContactAccounts.collect(listOf(ContactAccounts.Seen(ro, 5, 4)), emptyList(), emptySet()))
+        assertFalse(ContactAccounts.hasDavx(ContactAccounts.collect(emptyList(), emptyList(), emptySet())))
+    }
+
+    @Test fun manifestQueriesSyncAdapters() {
+        val m = java.io.File("src/main/AndroidManifest.xml").readText()
+        assertTrue(m.contains("android.content.SyncAdapter"))
+        assertFalse(m.contains("QUERY_ALL_PACKAGES"))
     }
 }

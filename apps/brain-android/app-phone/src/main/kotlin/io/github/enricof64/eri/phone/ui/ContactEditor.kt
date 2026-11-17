@@ -138,6 +138,9 @@ fun ContactEditor(
             } else d.account?.let { a ->
                 Text(accountName(a), style = BrainType.meta, color = c.t3, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
+            if (initial.rawId == null && !ContactAccounts.hasDavx(accounts)) {
+                Text(stringResource(R.string.save_in_davx_hint), style = BrainType.meta, color = c.t3)
+            }
 
             // name
             val n = d.name

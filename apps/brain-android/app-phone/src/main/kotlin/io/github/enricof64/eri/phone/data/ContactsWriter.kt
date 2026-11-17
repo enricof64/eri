@@ -36,20 +36,9 @@ class ContactsWriter(context: Context) {
     fun canWrite() = app.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /** Accounts that hold contacts and accept new ones (local first). */
-    fun accounts(): List<ContactAccount> {
-        val found = LinkedHashSet<ContactAccount>()
-        runCatching {
-            resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME),
-                "${RawContacts.DELETED} = 0", null, null)?.use { c ->
-                while (c.moveToNext()) found += ContactAccount(c.getString(0), c.getString(1))
-            }
-        }
-        val upload = runCatching {
-            ContentResolver.getSyncAdapterTypes().filter { it.authority == ContactsContract.AUTHORITY && it.supportsUploading() }
-                .map { it.accountType }.toSet()
-        }.getOrDefault(emptySet())
-        return ContactAccounts.writable(found.toList(), upload)
-    }
+    fun accounts(): List<ContactAccount> = collectAccounts(resolver, syncAdapters = {
+        ContentResolver.getSyncAdapterTypes().filter { it.authority == ContactsContract.AUTHORITY && it.supportsUploading() }.map { it.accountType }
+    })
 
     /** The account a new contact starts in: the last used, else DAVx⁵ (§189.24). */
     fun defaultAccount(accounts: List<ContactAccount>): ContactAccount? {
@@ -146,4 +135,33 @@ class ContactsWriter(context: Context) {
     private fun values(v: Map<String, String>) = ContentValues().apply {
         v.forEach { (k, x) -> if (x.isEmpty()) putNull(k) else put(k, x) }
     }
+}
+
+/** Gathers the provider's account facts (no permission beyond READ_CONTACTS) and hands them to [ContactAccounts.collect]. */
+internal fun collectAccounts(resolver: ContentResolver, syncAdapters: () -> List<String>): List<ContactAccount> {
+    val seen = LinkedHashMap<ContactAccount, IntArray>()
+    runCatching {
+        resolver.query(RawContacts.CONTENT_URI, arrayOf(RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME, RawContacts.RAW_CONTACT_IS_READ_ONLY),
+            "${RawContacts.DELETED} = 0", null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val n = seen.getOrPut(ContactAccount(c.getString(0), c.getString(1))) { IntArray(2) }
+                n[0]++; if (c.getInt(2) == 1) n[1]++
+            }
+        }
+    }
+    // an empty address book has no raw contact yet, but it has settings and/or groups
+    val known = LinkedHashSet<ContactAccount>()
+    runCatching {
+        resolver.query(ContactsContract.Settings.CONTENT_URI, arrayOf(ContactsContract.Settings.ACCOUNT_TYPE, ContactsContract.Settings.ACCOUNT_NAME), null, null, null)?.use { c ->
+            while (c.moveToNext()) c.getString(0)?.let { known += ContactAccount(it, c.getString(1)) }
+        }
+    }
+    runCatching {
+        resolver.query(ContactsContract.Groups.CONTENT_URI, arrayOf(ContactsContract.Groups.ACCOUNT_TYPE, ContactsContract.Groups.ACCOUNT_NAME),
+            "${ContactsContract.Groups.DELETED} = 0", null, null)?.use { c ->
+            while (c.moveToNext()) c.getString(0)?.let { known += ContactAccount(it, c.getString(1)) }
+        }
+    }
+    val upload = runCatching { syncAdapters().toSet() }.getOrDefault(emptySet())
+    return ContactAccounts.collect(seen.map { (a, n) -> ContactAccounts.Seen(a, n[0], n[1]) }, known, upload)
 }

@@ -44,6 +44,12 @@
         <package android:name="com.whatsapp.w4b" />
         <!-- experimental recording: Shizuku (SPEC §189.8) -->
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- «Save in»: sync adapters of other apps (DAVx⁵, Exchange, DecSync…) are only listed by
+             ContentResolver.getSyncAdapterTypes() when visible on Android 11+; every adapter
+             service declares this action, so no blanket package query is needed -->
+        <intent>
+            <action android:name="android.content.SyncAdapter" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" android:host="wa.me" />

@@ -173,6 +173,7 @@
     <string name="delete_contact_body">Il contatto viene eliminato da questo telefono e dall\'account con cui si sincronizza (Google, Nextcloud…).</string>
     <string name="save">Salva</string>
     <string name="save_in">Salva in</string>
+    <string name="save_in_davx_hint">Non vedi la tua rubrica Nextcloud? Apri DAVx⁵ e controlla che non sia in sola lettura</string>
     <string name="first_name">Nome</string>
     <string name="last_name">Cognome</string>
     <string name="phones">Numeri</string>

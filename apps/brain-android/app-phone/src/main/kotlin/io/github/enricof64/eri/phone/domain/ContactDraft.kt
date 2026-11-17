@@ -146,11 +146,44 @@ object ContactAccounts {
     private val LOCAL_TYPES = setOf("vnd.sec.contact.phone", "com.android.localphone", "local")
     private val DAVX = setOf("at.bitfire.davdroid.address_book", "bitfire.at.davdroid", "at.bitfire.davdroid")
 
+    /** DAVx⁵'s address-book account type is `at.bitfire.davdroid.address_book` (davx5-ose `account_type_address_book`). */
+    fun isDavx(type: String?) = type != null && type in DAVX
+
+    /**
+     * [uploadTypes] comes from `ContentResolver.getSyncAdapterTypes()`, which on Android 11+ only
+     * lists adapters of packages this app can see: a DAVx⁵ book is therefore kept by its own type
+     * even when its adapter is hidden (it always uploads), so the list never depends on visibility.
+     */
     fun writable(found: List<ContactAccount>, uploadTypes: Set<String>): List<ContactAccount> {
         val local = found.firstOrNull { it.type in LOCAL_TYPES } ?: ContactAccount(null, null)
-        val others = found.filter { it.type != null && it.type !in LOCAL_TYPES && it.type in uploadTypes }.distinct()
+        val others = found.filter { it.type != null && it.type !in LOCAL_TYPES && (it.type in uploadTypes || it.type in DAVX) }.distinct()
         return listOf(local) + others.sortedBy { it.name.orEmpty().lowercase() }
     }
+
+    /** What the provider says about one account: how many live raw contacts, and how many are read-only. */
+    data class Seen(val account: ContactAccount, val raw: Int = 0, val readOnly: Int = 0)
+
+    /**
+     * The accounts to offer in «Save in»: those seen through raw contacts, plus the ones only
+     * known from [ContactsContract.Settings]/Groups (an EMPTY address book has no raw contact yet),
+     * minus the read-only ones (every raw contact flagged read-only, as DAVx⁵ marks a read-only
+     * book). An empty book cannot be judged, so it is offered.
+     */
+    fun collect(seen: List<Seen>, known: Collection<ContactAccount>, uploadTypes: Set<String>): List<ContactAccount> {
+        val merged = LinkedHashMap<ContactAccount, Seen>()
+        known.forEach { merged.putIfAbsent(it, Seen(it)) }
+        seen.forEach { s -> merged[s.account] = merged[s.account]?.let { Seen(s.account, it.raw + s.raw, it.readOnly + s.readOnly) } ?: s }
+        val ok = merged.values.filter { !(it.raw > 0 && it.readOnly >= it.raw) }.map { it.account }
+        return writable(ok, uploadTypes)
+    }
+
+    /** Whether the list offers a DAVx⁵ address book (the hint «Don't see your Nextcloud book?» shows when not). */
+    fun hasDavx(accounts: List<ContactAccount>) = accounts.any { isDavx(it.type) }
+
+    private val DAVX_NAME = Regex("^(.+) \\((.+)\\)(?: #\\d+)?$")
+
+    /** «Contacts (alice nc) #11» → («Contacts», «alice nc»); null when the name is not in DAVx⁵'s format. */
+    fun davxParts(name: String?): Pair<String, String>? = name?.let { DAVX_NAME.matchEntire(it.trim()) }?.let { it.groupValues[1] to it.groupValues[2] }
 
     /**
      * The account a new contact goes to (§189.24): the last one used, else the first DAVx⁵
@@ -164,7 +197,7 @@ object ContactAccounts {
     fun label(a: ContactAccount): String = when (a.type) {
         null, in LOCAL_TYPES -> "local"
         "com.google" -> "Google · ${a.name.orEmpty()}"
-        in DAVX -> a.name ?: "DAVx⁵"
+        in DAVX -> davxParts(a.name)?.let { (book, acct) -> "$book · $acct" } ?: a.name ?: "DAVx⁵"
         else -> a.name ?: a.type
     }
 }

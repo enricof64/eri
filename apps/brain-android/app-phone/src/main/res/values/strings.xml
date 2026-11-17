@@ -172,6 +172,7 @@
     <string name="delete_contact_body">The contact is deleted from this phone and from the account it syncs with (Google, Nextcloud…).</string>
     <string name="save">Save</string>
     <string name="save_in">Save in</string>
+    <string name="save_in_davx_hint">Don\'t see your Nextcloud address book? Open DAVx⁵ and check it is not read-only</string>
     <string name="first_name">First name</string>
     <string name="last_name">Last name</string>
     <string name="phones">Phone numbers</string>
