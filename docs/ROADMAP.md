@@ -8,6 +8,7 @@ What is parked or next, in rough order. Dated entries say who decided and why. T
 
 ## Next, when there is room
 
+- **Conversational setup** (the installer only sets up the base stack and a local model; everything else is configured in a Settings chat that saves no transcript, with pasted API keys captured server-side before the model sees them). Design: `docs/design/2026-11-17-conversational-setup.md`. Proposed 2026-11-17, not started: phase 0 is a benchmark of the local model on tool calls, then the ephemeral chat with 3-4 connectors, the installer's local-model profile, model providers, diagnostics, invites. Open questions for the owner are in §6.4.
 - **Local DAG planning, second benchmark**: the first result was negative (`docs/design/2026-11-15-local-dag-planning.md`, §7). Repeat with a history filled to 14-40k tokens and tasks of 30+ steps; build «arm D» (prune old tool results) only if the plain loop degrades there and D recovers it.
 - **Event funnel**: turn on the mail shadow mode for 14 days, then decide on the promotion path (`docs/design/2026-11-15-event-funnel-triage.md`).
 - **Undo log**: turn on `UNDO_LOG` for a week, then apply the decision rule in `docs/design/2026-11-15-action-undo-log.md`.
