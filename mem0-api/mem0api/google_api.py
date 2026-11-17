@@ -31,9 +31,14 @@ ISSUERS = ("https://accounts.google.com", "accounts.google.com")
 BASE_SCOPES = ("openid", "email")
 # feature -> the scopes it needs. A new feature (e.g. "mail") adds a row here and asks
 # for its scopes by incremental authorization; accounts are keyed by Google `sub`.
+CAL_READ = "https://www.googleapis.com/auth/calendar.readonly"
+CAL_FULL = "https://www.googleapis.com/auth/calendar"
 FEATURES: Dict[str, Tuple[str, ...]] = {
     # read-only is enough for a one-way mirror (Google is the source of truth)
-    "calendar_mirror": ("https://www.googleapis.com/auth/calendar.readonly",),
+    "calendar_mirror": (CAL_READ,),
+    # «Allow changes from ERI»: the full calendar scope, asked on top of the read-only one by
+    # incremental authorization. Until it is granted the account keeps working read-only.
+    "calendar_twoway": (CAL_FULL,),
 }
 STATE_PREFIX = "gg1."
 
@@ -56,6 +61,31 @@ class RateLimited(GoogleError):
     def __init__(self, retry_after: float = 60.0):
         super().__init__("google.rate_limited", "Google asked to slow down", 429)
         self.retry_after = retry_after
+
+
+class NotEditable(GoogleError):
+    def __init__(self):
+        super().__init__("google.not_editable", "Google does not allow changing this event", 403)
+
+
+class ScopeMissing(GoogleError):
+    def __init__(self):
+        super().__init__("google.scope_missing", "this Google connection may not change calendars", 403)
+
+
+class Precondition(GoogleError):
+    def __init__(self):
+        super().__init__("google.precondition", "the event changed in Google meanwhile", 412)
+
+
+class Exists(GoogleError):
+    def __init__(self):
+        super().__init__("google.exists", "event already exists", 409)
+
+
+class Gone(GoogleError):
+    def __init__(self):
+        super().__init__("google.gone", "event no longer exists", 404)
 
 
 class SyncTokenGone(GoogleError):
@@ -252,9 +282,19 @@ def _reason(r: httpx.Response) -> str:
         return ""
 
 
+_NOT_EDITABLE = {"forbiddenForNonOrganizer", "requiredAccessLevel", "forbidden", "notACalendarUser",
+                 "cannotChangeOrganizer"}
+
+
 async def api_get(account_id: str, refresh_token: str, path: str, params: Optional[Dict[str, Any]] = None,
                   attempts: int = 4) -> Dict[str, Any]:
-    """GET with exponential backoff on 429 and on 403 rate-limit reasons. A 403 for any
+    return await api_call(account_id, refresh_token, "GET", path, params, attempts=attempts)
+
+
+async def api_call(account_id: str, refresh_token: str, method: str, path: str,
+                   params: Optional[Dict[str, Any]] = None, body: Optional[Dict[str, Any]] = None,
+                   if_match: str = "", attempts: int = 4) -> Dict[str, Any]:
+    """GET/POST/PATCH/DELETE with exponential backoff on 429 and on 403 rate-limit reasons. A 403 for any
     other reason is a real access problem (GoogleError 403), not retried. 410 raises
     SyncTokenGone; 401 refreshes once, then NeedsReauth."""
     delay, refreshed = 1.0, False
@@ -262,7 +302,11 @@ async def api_get(account_id: str, refresh_token: str, path: str, params: Option
         tok = await access_token(account_id, refresh_token)
         async with http_client() as cl:
             try:
-                r = await cl.get(API_BASE + path, params=params, headers={"Authorization": f"Bearer {tok}"})
+                headers = {"Authorization": f"Bearer {tok}"}
+                if if_match:
+                    headers["If-Match"] = if_match
+                r = await cl.request(method, API_BASE + path, params=params, headers=headers,
+                                     **({"json": body} if body is not None else {}))
             except httpx.HTTPError as e:
                 if i == attempts - 1:
                     raise GoogleError("google.unreachable", f"Google could not be reached ({type(e).__name__})")
@@ -271,6 +315,15 @@ async def api_get(account_id: str, refresh_token: str, path: str, params: Option
                 continue
         if r.status_code == 200:
             return r.json()
+        if r.status_code == 204:
+            return {}
+        if method != "GET":
+            if r.status_code == 412:
+                raise Precondition()
+            if r.status_code == 409:
+                raise Exists()
+            if r.status_code in (404, 410):
+                raise Gone()
         if r.status_code == 410:
             raise SyncTokenGone()
         if r.status_code == 401:
@@ -291,12 +344,26 @@ async def api_get(account_id: str, refresh_token: str, path: str, params: Option
             await asyncio.sleep(max(wait, delay))
             delay *= 2
             continue
+        if r.status_code == 403 and method != "GET":
+            reason = _reason(r)
+            if reason == "insufficientPermissions":
+                raise ScopeMissing()
+            raise NotEditable()
         if r.status_code == 403:
             raise GoogleError("google.forbidden", "Google does not allow reading this calendar", 403)
+        if r.status_code == 400 and method != "GET":
+            raise GoogleError("google.bad_request", "Google refused this change", 400)
         if r.status_code == 404:
             raise GoogleError("google.not_found", "Google calendar not found", 404)
         raise GoogleError("google.http", f"Google answered {r.status_code}")
     raise GoogleError("google.unavailable", "Google is unavailable")
+
+
+async def calendar_tz(account_id: str, refresh_token: str, gcal_id: str) -> str:
+    """The calendar's own time zone (floating Nextcloud times are interpreted in it)."""
+    from urllib.parse import quote
+    d = await api_get(account_id, refresh_token, f"/calendars/{quote(gcal_id, safe='')}")
+    return str(d.get("timeZone") or "")
 
 
 async def list_calendars(account_id: str, refresh_token: str) -> List[Dict[str, Any]]:
@@ -311,7 +378,8 @@ async def list_calendars(account_id: str, refresh_token: str) -> List[Dict[str, 
         for it in d.get("items") or []:
             if it.get("id"):
                 out.append({"id": str(it["id"]), "summary": str(it.get("summaryOverride") or it.get("summary") or it["id"])[:200],
-                            "access_role": str(it.get("accessRole") or ""), "primary": bool(it.get("primary"))})
+                            "access_role": str(it.get("accessRole") or ""), "primary": bool(it.get("primary")),
+                            "tz": str(it.get("timeZone") or "")})
         token = d.get("nextPageToken") or ""
         if not token:
             return out

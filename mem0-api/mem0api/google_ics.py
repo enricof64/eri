@@ -23,6 +23,10 @@ from zoneinfo import ZoneInfo
 from icalendar import Alarm, Calendar, Event
 
 PRODID = "-//ERI//Google calendar mirror//EN"
+# Two-way pairs: everything we append to DESCRIPTION (organiser, attendees, links) comes after this
+# line, so the canonical form (google_canon) can cut it off and a person's own text is never
+# confused with it.
+FOOTER_MARK = "\u2014 Google (ERI) \u2014"
 
 
 def series_id_of(ev: Dict[str, Any]) -> str:
@@ -73,7 +77,7 @@ def _plain(text: str) -> str:
     return html.unescape(_TAG.sub("", text)).strip()
 
 
-def _description(ev: Dict[str, Any]) -> str:
+def _description(ev: Dict[str, Any], marked: bool = False) -> str:
     parts = [_plain(str(ev.get("description") or ""))]
     extra = []
     org = ev.get("organizer") or {}
@@ -91,6 +95,8 @@ def _description(ev: Dict[str, Any]) -> str:
             extra.append("Video call: " + str(ep["uri"]))
     if ev.get("htmlLink"):
         extra.append("Google Calendar: " + str(ev["htmlLink"]))
+    if marked and extra:
+        extra.insert(0, FOOTER_MARK)
     return "\n\n".join(p for p in (parts[0], "\n".join(extra)) if p)
 
 
@@ -109,7 +115,7 @@ def _alarms(ev: Dict[str, Any]) -> List[Alarm]:
     return out
 
 
-def _vevent(ev: Dict[str, Any], uid: str, recurrence_id=None) -> Optional[Event]:
+def _vevent(ev: Dict[str, Any], uid: str, recurrence_id=None, marked: bool = False) -> Optional[Event]:
     start, end = _when(ev.get("start")), _when(ev.get("end"))
     if start is None:
         return None
@@ -124,7 +130,9 @@ def _vevent(ev: Dict[str, Any], uid: str, recurrence_id=None) -> Optional[Event]
         e.add("dtend", start + timedelta(days=1))
     if recurrence_id is not None:
         e.add("recurrence-id", recurrence_id)
-    desc = _description(ev)
+    desc = _description(ev, marked)
+    if marked:
+        e.add("x-eri-google-id", str(ev.get("id") or ""))
     if desc:
         e.add("description", desc)
     if ev.get("location"):
@@ -156,10 +164,12 @@ def _recurrence(e: Event, lines: Iterable[str]) -> None:
         e[name] = comp[name]
 
 
-def series_events(events: List[Dict[str, Any]]) -> List[Event]:
-    """VEVENTs for ONE series (all rows sharing `series_id_of`)."""
+def series_events(events: List[Dict[str, Any]], marked: bool = False, uid: str = "") -> List[Event]:
+    """VEVENTs for ONE series (all rows sharing `series_id_of`). `marked` (two-way pairs) adds
+    the footer mark and `X-ERI-GOOGLE-ID`; `uid` keeps the UID of an object that started life in
+    Nextcloud (a UID is never rewritten on an existing object)."""
     master = next((x for x in events if x.get("recurrence") and not x.get("recurringEventId")), None)
-    uid = str(master.get("iCalUID") or f"{master['id']}@google.com") if master else ""
+    uid_master = uid or (str(master.get("iCalUID") or f"{master['id']}@google.com") if master else "")
     out: List[Event] = []
     cancelled: List[Any] = []
     exceptions: List[Tuple[Dict[str, Any], Any]] = []
@@ -176,28 +186,28 @@ def series_events(events: List[Dict[str, Any]]) -> List[Event]:
             continue
         if ev.get("status") == "cancelled":
             continue
-        uid_ev = f"{ev['id']}@google.com" if ev.get("recurringEventId") else \
-            str(ev.get("iCalUID") or f"{ev['id']}@google.com")
-        v = _vevent(ev, uid_ev)
+        uid_ev = uid or (f"{ev['id']}@google.com" if ev.get("recurringEventId") else
+                         str(ev.get("iCalUID") or f"{ev['id']}@google.com"))
+        v = _vevent(ev, uid_ev, marked=marked)
         if v is not None:
             out.append(v)
     if master and master.get("status") != "cancelled":
-        m = _vevent(master, uid)
+        m = _vevent(master, uid_master, marked=marked)
         if m is not None:
             _recurrence(m, master.get("recurrence") or [])
             for c in cancelled:
                 m.add("exdate", c)
             out.insert(0, m)
             for ev, orig in exceptions:
-                x = _vevent(ev, uid, recurrence_id=orig)
+                x = _vevent(ev, uid_master, recurrence_id=orig, marked=marked)
                 if x is not None:
                     out.append(x)
     return out
 
 
-def build_series(events: List[Dict[str, Any]]) -> Optional[str]:
+def build_series(events: List[Dict[str, Any]], marked: bool = False, uid: str = "") -> Optional[str]:
     """The .ics text for one series, or None when nothing live is left (delete it)."""
-    vevents = series_events(events)
+    vevents = series_events(events, marked, uid)
     if not vevents:
         return None
     cal = Calendar()

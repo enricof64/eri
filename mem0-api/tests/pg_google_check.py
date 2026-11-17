@@ -3,7 +3,7 @@
 
     DSN=postgresql://user:pw@host:port/rehearsal python mem0-api/tests/pg_google_check.py
 
-Applies migration 0015 itself when the tables are absent (twice: idempotent), refuses to
+Applies migrations 0015-0017 itself when the tables are absent (twice: idempotent), refuses to
 run unless the database is called `rehearsal`. Fictional data only."""
 from __future__ import annotations
 
@@ -36,7 +36,8 @@ def must(cond, what):
 c = gst.get_pg_conn()
 must(c.get_dsn_parameters()["dbname"] == "rehearsal", "database is the rehearsal copy")
 sql = (ROOT / "packages/brain_core/db/migrations/0015_google_connect.sql").read_text() + \
-    (ROOT / "packages/brain_core/db/migrations/0016_google_sync_state.sql").read_text()
+    (ROOT / "packages/brain_core/db/migrations/0016_google_sync_state.sql").read_text() + \
+    (ROOT / "packages/brain_core/db/migrations/0017_google_twoway.sql").read_text()
 with c, c.cursor() as cur:
     cur.execute(sql)
     cur.execute(sql)
@@ -151,6 +152,67 @@ c.close()
 must(gst.open_secrets(gst.account("bob", aid), ring2)["refresh_token"] == "1//rt", "readable after rotation")
 
 must(not gst.sub_in_use("sub1", aid) and gst.sub_in_use("sub1", "other"), "sub_in_use")
+
+# ── two-way: pair state, identity map, conflict log, feature scopes (migration 0017) ──
+gst.merge_calendars("bob", aid, [{"id": "w", "summary": "W", "access_role": "owner", "primary": False, "tz": "Europe/Rome"}])
+gst.select_calendar("bob", aid, "w", True, None)
+
+
+def cw():
+    return {x["id"]: x for x in gst.calendars_of("bob", aid)}["w"]
+
+
+must(cw()["sync_mode"] == "readonly" and not cw()["write_enabled"], "a pair starts as a one-way mirror")
+must(not gst.pair_mode("alice", aid, "w", "twoway") and cw()["sync_mode"] == "readonly", "pair mode is scoped by person")
+must(gst.pair_mode("bob", aid, "w", "twoway") and cw()["sync_mode"] == "twoway" and cw()["dry_run"]
+     and cw()["write_enabled"], "twoway starts as a dry run")
+gst.upsert_account("bob", aid, "sub1", gst.sealed_for("bob", aid, {"refresh_token": "1//rt", "email_secret": "b@x.example.test"}, ring2),
+                   "openid", ["calendar_mirror", "calendar_twoway"], {"calendar_twoway": "https://www.googleapis.com/auth/calendar"})
+must(gst.feature_scopes(aid).get("calendar_twoway") == "https://www.googleapis.com/auth/calendar", "granted scope set recorded per feature")
+must(not gst.disable_feature("alice", aid, "calendar_twoway") and "calendar_twoway" in gst.features_of(aid), "kill switch is scoped by person")
+got = None
+for _ in range(6):
+    r = gst.claim_next(600)
+    if r and r["gcal_id"] == "w":
+        got = r
+        break
+must(got and got["sync_mode"] == "twoway" and got["cal_role"] == "owner" and got["cal_tz"] == "Europe/Rome"
+     and got["dry_run"] and got["write_enabled"] and not got["approve_once"], "claim carries the pair state")
+link = {"series_id": "s1", "filename": "a.ics", "uid": "u1", "origin": "eri", "g_etag": '"1"', "g_updated": "t",
+        "nc_etag": "e1", "base_hash": "h", "base": {"summary": "x", "_extra": {"a": 1}}, "last_dir": "n2g",
+        "flip_count": 1, "fail_count": 0, "quarantined": False}
+gst.put_link(aid, "w", link)
+gst.put_link(aid, "w", dict(link, nc_etag="e2", base={"summary": "y"}, fail_count=2, quarantined=True))
+lk = gst.links_of(aid, "w")
+must(list(lk) == ["s1"] and lk["s1"]["nc_etag"] == "e2" and lk["s1"]["base"] == {"summary": "y"} and lk["s1"]["quarantined"]
+     and lk["s1"]["fail_count"] == 2, "identity map upsert + jsonb round trip")
+gst.set_link_etags(aid, "w", {"a.ics": "e3"})
+must(gst.links_of(aid, "w")["s1"]["nc_etag"] == "e3", "set_link_etags")
+gst.add_conflicts(aid, "w", [(f"s{i}", "conflict_google_won") for i in range(55)])
+must(len(gst.conflicts_of("bob", aid, "w")) == gst.CONFLICT_KEEP, "conflict log trimmed to the newest 50")
+must(gst.conflicts_of("alice", aid, "w") == [], "conflict log is scoped by person")
+gst.set_pair(got, last_plan={"create_g": 2, "update_g": 0}, review_state="needs_review", approve_once=False)
+must(cw()["last_plan"] == {"create_g": 2, "update_g": 0} and cw()["review_state"] == "needs_review", "set_pair writes jsonb")
+try:
+    gst.set_pair(got, summary="nope")
+    must(False, "set_pair refuses a column that is not pair state")
+except ValueError:
+    must(True, "set_pair refuses a column that is not pair state")
+must(not gst.apply_pair("alice", aid, "w") and gst.apply_pair("bob", aid, "w") and not cw()["dry_run"], "apply is scoped and ends the dry run")
+must(gst.pair_mode("bob", aid, "w", "readonly") and not cw()["write_enabled"] and cw()["sync_mode"] == "twoway",
+     "read-only on a two-way pair only switches writes off")
+gst.apply_events(aid, "w", [{"id": "x1", "status": "confirmed"}, {"id": "x2", "status": "confirmed"}], True, gics.series_id_of)
+must(set(gst.events_by_series(aid, "w")) == {"x1", "x2"}, "events_by_series")
+gst.drop_series(aid, "w", "x1")
+must(set(gst.events_by_series(aid, "w")) == {"x2"}, "drop_series")
+gst.delete_link(aid, "w")
+must(gst.links_of(aid, "w") == {}, "delete_link clears the map")
+gst.delete_calendar_rows({"user_id": "bob", "account_id": aid, "gcal_id": "w"})
+with psycopg2.connect(DSN) as c8, c8.cursor() as cur:
+    cur.execute("SELECT (SELECT count(*) FROM brain_google_links WHERE account_id=%s) + "
+                "(SELECT count(*) FROM brain_google_conflicts WHERE account_id=%s)", (aid, aid))
+    must(cur.fetchone()[0] == 0, "calendar delete cascades to links and conflicts")
+
 gst.delete_calendar_rows({"user_id": "bob", "account_id": aid, "gcal_id": "h"})
 gst.merge_calendars("bob", aid, [{"id": "h", "summary": "H", "access_role": "reader", "primary": False}])
 gst.delete_account("bob", aid, keep_mirrors=False)

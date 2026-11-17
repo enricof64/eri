@@ -131,7 +131,7 @@ def sub_in_use(sub: str, except_account_id: str = "") -> bool:
 
 
 def upsert_account(user_id: str, account_id: str, sub: str, sealed: Dict[str, str], scopes: str,
-                   features: List[str]) -> None:
+                   features: List[str], feature_scopes: Optional[Dict[str, str]] = None) -> None:
     def go(cur):
         # reconnecting: the account's calendars were parked after `needs_reauth`; run them now
         cur.execute("UPDATE brain_google_calendars SET next_sync=now(), fail_count=0, last_error='' "
@@ -142,8 +142,9 @@ def upsert_account(user_id: str, account_id: str, sub: str, sealed: Dict[str, st
                     "WHERE brain_google_accounts.user_id=EXCLUDED.user_id",
                     (account_id, user_id, sub, json.dumps(sealed), scopes))
         for f in features:
-            cur.execute("INSERT INTO brain_google_features(account_id,feature,enabled) VALUES (%s,%s,true) "
-                        "ON CONFLICT (account_id,feature) DO UPDATE SET enabled=true", (account_id, f))
+            cur.execute("INSERT INTO brain_google_features(account_id,feature,enabled,scopes) VALUES (%s,%s,true,%s) "
+                        "ON CONFLICT (account_id,feature) DO UPDATE SET enabled=true, scopes=EXCLUDED.scopes",
+                        (account_id, f, (feature_scopes or {}).get(f, "")))
     _run(go)
 
 
@@ -152,6 +153,25 @@ def features_of(account_id: str) -> List[str]:
         cur.execute("SELECT feature FROM brain_google_features WHERE account_id=%s AND enabled ORDER BY feature",
                     (account_id,))
         return [r[0] for r in cur.fetchall()]
+    return _run(go)
+
+
+def feature_scopes(account_id: str) -> Dict[str, str]:
+    """{feature: the scope set Google granted for it}, enabled features only."""
+    def go(cur):
+        cur.execute("SELECT feature, scopes FROM brain_google_features WHERE account_id=%s AND enabled", (account_id,))
+        return {r[0]: r[1] for r in cur.fetchall()}
+    return _run(go)
+
+
+def disable_feature(user_id: str, account_id: str, feature: str) -> bool:
+    """Switch a feature off for ONE account (the per-account kill switch). The row stays, so the
+    state is visible; every pair of the account stops writing (the engine re-checks each run)."""
+    def go(cur):
+        cur.execute("UPDATE brain_google_features f SET enabled=false FROM brain_google_accounts a "
+                    "WHERE f.account_id=a.id AND a.id=%s AND a.user_id=%s AND f.feature=%s RETURNING 1",
+                    (account_id, user_id, feature))
+        return cur.fetchone() is not None
     return _run(go)
 
 
@@ -194,14 +214,22 @@ def delete_account(user_id: str, account_id: str, keep_mirrors: bool) -> None:
 # ── calendars ────────────────────────────────────────────────────────────────
 
 _CAL_COLS = ("gcal_id, summary, cal_role, is_primary, selected, nc_name, nc_href, last_sync, next_sync, "
-             "last_error, event_count, sync_requested, removing")
+             "last_error, event_count, sync_requested, removing, sync_mode, write_enabled, dry_run, review_state, "
+             "last_plan, last_stats")
 
 
 def _cal(r) -> Dict[str, Any]:
     return {"id": r[0], "summary": r[1], "access_role": r[2], "primary": bool(r[3]), "selected": bool(r[4]),
             "nc_name": r[5], "mirrored": bool(r[6]), "last_sync": r[7].isoformat() if r[7] else None,
             "next_sync": r[8].isoformat() if r[8] else None, "last_error": r[9], "event_count": int(r[10]),
-            "sync_requested": bool(r[11]), "removing": bool(r[12])}
+            "sync_requested": bool(r[11]), "removing": bool(r[12]), "sync_mode": r[13], "write_enabled": bool(r[14]),
+            "dry_run": bool(r[15]), "review_state": r[16], "last_plan": _j(r[17]), "last_stats": _j(r[18])}
+
+
+def _j(v) -> Dict[str, Any]:
+    if isinstance(v, str):
+        v = json.loads(v or "{}")
+    return dict(v or {})
 
 
 def calendars_of(user_id: str, account_id: str) -> List[Dict[str, Any]]:
@@ -218,12 +246,12 @@ def merge_calendars(user_id: str, account_id: str, items: List[Dict[str, Any]]) 
     def go(cur):
         for it in items:
             cur.execute("INSERT INTO brain_google_calendars(user_id,account_id,gcal_id,summary,cal_role,"
-                        "is_primary,selected,nc_name) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+                        "is_primary,selected,nc_name,cal_tz) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                         "ON CONFLICT (account_id,gcal_id) DO UPDATE SET summary=EXCLUDED.summary, "
-                        "cal_role=EXCLUDED.cal_role, is_primary=EXCLUDED.is_primary "
+                        "cal_role=EXCLUDED.cal_role, is_primary=EXCLUDED.is_primary, cal_tz=EXCLUDED.cal_tz "
                         "WHERE brain_google_calendars.user_id=EXCLUDED.user_id",
                         (user_id, account_id, it["id"], it["summary"], it["access_role"], it["primary"],
-                         bool(it["primary"]), it["summary"]))
+                         bool(it["primary"]), it["summary"], it.get("tz", "")))
     _run(go)
 
 
@@ -260,9 +288,11 @@ def open_secrets(acc: Dict[str, Any], ring) -> Dict[str, str]:
 # ── sync worker ──────────────────────────────────────────────────────────────
 
 _CLAIM_COLS = ("user_id, account_id, gcal_id, summary, nc_name, nc_href, sync_token, removing, "
-               "last_reconcile, fail_count, nc_applied, sync_requested")
+               "last_reconcile, fail_count, nc_applied, sync_requested, cal_role, cal_tz, sync_mode, "
+               "write_enabled, dry_run, review_state, approve_once")
 _CLAIM_KEYS = ("user_id account_id gcal_id summary nc_name nc_href sync_token removing last_reconcile "
-               "fail_count nc_applied sync_requested").split()
+               "fail_count nc_applied sync_requested cal_role cal_tz sync_mode write_enabled dry_run "
+               "review_state approve_once").split()
 
 
 def claim_next(lease_s: int) -> Optional[Dict[str, Any]]:
@@ -350,6 +380,33 @@ def series_events(account_id: str, gcal_id: str, series_id: str) -> List[Dict[st
     return _run(go)
 
 
+def events_by_series(account_id: str, gcal_id: str) -> Dict[str, List[Dict[str, Any]]]:
+    """Every cached Google event of the calendar, grouped by series."""
+    def go(cur):
+        cur.execute("SELECT series_id, data FROM brain_google_events WHERE account_id=%s AND gcal_id=%s",
+                    (account_id, gcal_id))
+        out: Dict[str, List[Dict[str, Any]]] = {}
+        for sid, data in cur.fetchall():
+            out.setdefault(sid, []).append(data if isinstance(data, dict) else json.loads(data))
+        return out
+    return _run(go)
+
+
+def drop_series(account_id: str, gcal_id: str, series_id: str) -> None:
+    """Forget the cached events of a series we just deleted in Google (the next pull reports it)."""
+    _run(lambda cur: cur.execute("DELETE FROM brain_google_events WHERE account_id=%s AND gcal_id=%s AND series_id=%s",
+                                 (account_id, gcal_id, series_id)))
+
+
+def set_link_etags(account_id: str, gcal_id: str, etags: Dict[str, str]) -> None:
+    """{filename: etag} as Nextcloud reports it after our writes (the map's `nc_etag`)."""
+    def go(cur):
+        for fn, et in etags.items():
+            cur.execute("UPDATE brain_google_links SET nc_etag=%s WHERE account_id=%s AND gcal_id=%s AND nc_filename=%s",
+                        (et, account_id, gcal_id, fn))
+    _run(go)
+
+
 def all_series(account_id: str, gcal_id: str) -> set:
     def go(cur):
         cur.execute("SELECT DISTINCT series_id FROM brain_google_events WHERE account_id=%s AND gcal_id=%s",
@@ -401,6 +458,128 @@ def set_etags(account_id: str, gcal_id: str, etags: Dict[str, str]) -> None:
     _run(go)
 
 
+# ── two-way: pair state, identity map, conflict log ──────────────────────────
+
+LINK_COLS = ("series_id, nc_filename, nc_uid, origin, g_etag, g_updated, nc_etag, base_hash, base, last_dir, "
+             "flip_count, fail_count, quarantined")
+LINK_KEYS = ("series_id filename uid origin g_etag g_updated nc_etag base_hash base last_dir flip_count "
+             "fail_count quarantined").split()
+
+
+def links_of(account_id: str, gcal_id: str) -> Dict[str, Dict[str, Any]]:
+    def go(cur):
+        cur.execute(f"SELECT {LINK_COLS} FROM brain_google_links WHERE account_id=%s AND gcal_id=%s",
+                    (account_id, gcal_id))
+        out = {}
+        for r in cur.fetchall():
+            d = dict(zip(LINK_KEYS, r))
+            d["base"] = _j(d["base"])
+            out[d["series_id"]] = d
+        return out
+    return _run(go)
+
+
+def put_link(account_id: str, gcal_id: str, link: Dict[str, Any]) -> None:
+    def go(cur):
+        cur.execute(
+            "INSERT INTO brain_google_links(account_id,gcal_id,series_id,nc_filename,nc_uid,origin,g_etag,g_updated,"
+            "nc_etag,base_hash,base,last_dir,flip_count,fail_count,quarantined,synced) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now()) "
+            "ON CONFLICT (account_id,gcal_id,series_id) DO UPDATE SET nc_filename=EXCLUDED.nc_filename, "
+            "nc_uid=EXCLUDED.nc_uid, origin=EXCLUDED.origin, g_etag=EXCLUDED.g_etag, g_updated=EXCLUDED.g_updated, "
+            "nc_etag=EXCLUDED.nc_etag, base_hash=EXCLUDED.base_hash, base=EXCLUDED.base, last_dir=EXCLUDED.last_dir, "
+            "flip_count=EXCLUDED.flip_count, fail_count=EXCLUDED.fail_count, quarantined=EXCLUDED.quarantined, "
+            "synced=now()",
+            (account_id, gcal_id, link["series_id"], link["filename"], link["uid"], link["origin"], link["g_etag"],
+             link["g_updated"], link["nc_etag"], link["base_hash"], json.dumps(link["base"]), link["last_dir"],
+             link["flip_count"], link["fail_count"], link["quarantined"]))
+    _run(go)
+
+
+def delete_link(account_id: str, gcal_id: str, series_id: str = "") -> None:
+    """One link, or (empty `series_id`) the whole map of the pair."""
+    if series_id:
+        _run(lambda cur: cur.execute("DELETE FROM brain_google_links WHERE account_id=%s AND gcal_id=%s "
+                                     "AND series_id=%s", (account_id, gcal_id, series_id)))
+    else:
+        _run(lambda cur: cur.execute("DELETE FROM brain_google_links WHERE account_id=%s AND gcal_id=%s",
+                                     (account_id, gcal_id)))
+
+
+CONFLICT_KEEP = 50
+
+
+def add_conflicts(account_id: str, gcal_id: str, items: List[tuple]) -> None:
+    """[(series_id, kind)]: ids and kinds only, never event text. Keeps the newest 50."""
+    if not items:
+        return
+    def go(cur):
+        for sid, kind in items:
+            cur.execute("INSERT INTO brain_google_conflicts(account_id,gcal_id,series_id,kind) VALUES (%s,%s,%s,%s)",
+                        (account_id, gcal_id, sid, kind))
+        cur.execute("DELETE FROM brain_google_conflicts WHERE account_id=%s AND gcal_id=%s AND id NOT IN "
+                    "(SELECT id FROM brain_google_conflicts WHERE account_id=%s AND gcal_id=%s ORDER BY at DESC, id DESC LIMIT %s)",
+                    (account_id, gcal_id, account_id, gcal_id, CONFLICT_KEEP))
+    _run(go)
+
+
+def conflicts_of(user_id: str, account_id: str, gcal_id: str, limit: int = CONFLICT_KEEP) -> List[Dict[str, Any]]:
+    def go(cur):
+        cur.execute("SELECT k.series_id, k.kind, k.at FROM brain_google_conflicts k "
+                    "JOIN brain_google_calendars c ON c.account_id=k.account_id AND c.gcal_id=k.gcal_id "
+                    "WHERE k.account_id=%s AND k.gcal_id=%s AND c.user_id=%s ORDER BY k.at DESC, k.id DESC LIMIT %s",
+                    (account_id, gcal_id, user_id, limit))
+        return [{"id": r[0], "kind": r[1], "at": r[2].isoformat()} for r in cur.fetchall()]
+    return _run(go)
+
+
+_PAIR_SET = {"sync_mode", "write_enabled", "dry_run", "review_state", "approve_once", "last_plan", "last_stats"}
+
+
+def set_pair(row: Dict[str, Any], **fields) -> None:
+    """Worker-side update of the pair state (whitelisted columns; jsonb columns take a dict)."""
+    bad = set(fields) - _PAIR_SET
+    if bad:
+        raise ValueError("not a pair column")
+    sets = ", ".join(f"{k}=%s" for k in fields)
+    vals = [json.dumps(v) if isinstance(v, dict) else v for v in fields.values()]
+    _run(lambda cur: cur.execute(f"UPDATE brain_google_calendars SET {sets} WHERE account_id=%s AND gcal_id=%s "
+                                 "AND user_id=%s", (*vals, row["account_id"], row["gcal_id"], row["user_id"])))
+
+
+def pair_mode(user_id: str, account_id: str, gcal_id: str, mode: str) -> bool:
+    """The person's choice. `twoway`: a fresh pair (empty map, dry run first, a sync now).
+    `readonly` on a pair that is two-way only switches writes OFF (the map, and anything created
+    in Nextcloud and not yet sent, stay untouched); on a pair that never was two-way it is a no-op."""
+    def go(cur):
+        if mode == "twoway":
+            cur.execute("UPDATE brain_google_calendars SET sync_mode='twoway', write_enabled=true, dry_run=true, "
+                        "review_state='', approve_once=false, last_plan='{}'::jsonb, next_sync=now(), "
+                        "sync_requested=true WHERE user_id=%s AND account_id=%s AND gcal_id=%s AND selected "
+                        "AND (sync_mode<>'twoway') RETURNING 1", (user_id, account_id, gcal_id))
+            done = cur.fetchone() is not None
+            if not done:                       # already two-way: just make sure writes are on again
+                cur.execute("UPDATE brain_google_calendars SET write_enabled=true, next_sync=now() WHERE user_id=%s "
+                            "AND account_id=%s AND gcal_id=%s AND sync_mode='twoway' RETURNING 1",
+                            (user_id, account_id, gcal_id))
+                done = cur.fetchone() is not None
+            return done
+        cur.execute("UPDATE brain_google_calendars SET write_enabled=false WHERE user_id=%s AND account_id=%s "
+                    "AND gcal_id=%s RETURNING 1", (user_id, account_id, gcal_id))
+        return cur.fetchone() is not None
+    return _run(go)
+
+
+def apply_pair(user_id: str, account_id: str, gcal_id: str) -> bool:
+    """«Apply» after a dry run or a needs-review pause: the next run executes the plan, once."""
+    def go(cur):
+        cur.execute("UPDATE brain_google_calendars SET dry_run=false, approve_once=true, sync_requested=true, "
+                    "next_sync=now() WHERE user_id=%s AND account_id=%s AND gcal_id=%s AND sync_mode='twoway' "
+                    "AND write_enabled RETURNING 1", (user_id, account_id, gcal_id))
+        return cur.fetchone() is not None
+    return _run(go)
+
+
 def sync_overview(user_id: str) -> Dict[str, Any]:
     """For the metric/notification path: how many of the person's accounts need attention."""
     def go(cur):
@@ -408,7 +587,7 @@ def sync_overview(user_id: str) -> Dict[str, Any]:
                     (user_id,))
         r = cur.fetchone()
         cur.execute("SELECT count(*) FROM brain_google_calendars WHERE user_id=%s AND selected AND last_error<>'' "
-                    "AND last_error NOT IN ('dav.partial','google.needs_reauth')", (user_id,))
+                    "AND last_error NOT IN ('dav.partial','sync.partial','google.needs_reauth')", (user_id,))
         return {"needs_reauth": int(r[0]), "accounts": int(r[1]), "errors": int(cur.fetchone()[0])}
     return _run(go)
 

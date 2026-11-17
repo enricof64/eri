@@ -6,8 +6,9 @@ when WE created it); nothing here can address any other calendar of the person.
 No redirects are followed; credentials never appear in an exception message.
 """
 import re
+from email.utils import parsedate_to_datetime
 import xml.etree.ElementTree as ET
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
 import httpx
@@ -70,28 +71,54 @@ class Dav:
         if r.status_code not in (200, 207):
             raise DavError("dav.proppatch", r.status_code)
 
-    async def put(self, slug: str, filename: str, ics: str) -> None:
-        r = await self._req("PUT", self.url(slug, filename), content=ics.encode("utf-8"),
-                            headers={"Content-Type": "text/calendar; charset=utf-8"})
+    async def put(self, slug: str, filename: str, ics: str, if_match: str = "", create_only: bool = False) -> str:
+        """Write one object. `if_match` (an ETag) makes it conditional: somebody edited the object
+        since we read it -> DavError `dav.conflict` instead of overwriting. `create_only` refuses to
+        replace an existing object. Returns the new ETag when the server sends one."""
+        headers = {"Content-Type": "text/calendar; charset=utf-8"}
+        if if_match:
+            headers["If-Match"] = '"' + if_match.strip('"') + '"'
+        elif create_only:
+            headers["If-None-Match"] = "*"
+        r = await self._req("PUT", self.url(slug, filename), content=ics.encode("utf-8"), headers=headers)
         if r.status_code == 404:
             raise DavError("dav.calendar_missing", 404)
+        if r.status_code == 412:
+            raise DavError("dav.conflict", 412)
         if r.status_code not in (200, 201, 204):
             raise DavError("dav.put", r.status_code)
+        return (r.headers.get("ETag") or "").strip().strip('"')
 
-    async def delete(self, slug: str, filename: str = "") -> None:
-        r = await self._req("DELETE", self.url(slug, filename))
+    async def get(self, slug: str, filename: str) -> Tuple[str, str]:
+        """(ics text, etag) of one object; DavError `dav.not_found` when it is gone."""
+        r = await self._req("GET", self.url(slug, filename))
+        if r.status_code == 404:
+            raise DavError("dav.not_found", 404)
+        if r.status_code != 200:
+            raise DavError("dav.get", r.status_code)
+        return r.text, (r.headers.get("ETag") or "").strip().strip('"')
+
+    async def delete(self, slug: str, filename: str = "", if_match: str = "") -> None:
+        headers = {"If-Match": '"' + if_match.strip('"') + '"'} if (if_match and filename) else {}
+        r = await self._req("DELETE", self.url(slug, filename), headers=headers)
+        if r.status_code == 412:
+            raise DavError("dav.conflict", 412)
         if r.status_code not in (200, 204, 404):
             raise DavError("dav.delete", r.status_code)
 
     async def etags(self, slug: str) -> Dict[str, str]:
         """{filename: etag} of every object in the calendar."""
+        return {fn: et for fn, (et, _lm) in (await self.listing(slug)).items()}
+
+    async def listing(self, slug: str) -> Dict[str, Tuple[str, float]]:
+        """{filename: (etag, last-modified epoch)} of every object in the calendar."""
         r = await self._req("PROPFIND", self.url(slug), headers={"Depth": "1", "Content-Type": "application/xml"},
-                            content='<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/></d:prop></d:propfind>')
+                            content='<d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:getlastmodified/></d:prop></d:propfind>')
         if r.status_code == 404:
             raise DavError("dav.calendar_missing", 404)
         if r.status_code != 207:
             raise DavError("dav.propfind", r.status_code)
-        out: Dict[str, str] = {}
+        out: Dict[str, Tuple[str, float]] = {}
         try:
             root = ET.fromstring(r.content)
         except ET.ParseError:
@@ -102,7 +129,14 @@ class Dav:
             if href.rstrip("/") == unquote(base) or not href.endswith(".ics"):
                 continue
             et = (resp.findtext(".//d:getetag", "", NS) or "").strip().strip('"')
-            out[href.rsplit("/", 1)[-1]] = et
+            lm = 0.0
+            raw = (resp.findtext(".//d:getlastmodified", "", NS) or "").strip()
+            if raw:
+                try:
+                    lm = parsedate_to_datetime(raw).timestamp()
+                except (TypeError, ValueError):
+                    lm = 0.0
+            out[href.rsplit("/", 1)[-1]] = (et, lm)
         return out
 
 

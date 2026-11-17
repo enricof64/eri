@@ -37,3 +37,4 @@ olefile>=0.46
 beautifulsoup4>=4.12
 compressed-rtf>=1.0.6
 striprtf>=0.0.26
+icalendar>=5.0
