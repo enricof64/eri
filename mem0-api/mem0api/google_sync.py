@@ -132,6 +132,9 @@ class Engine:
     # ── sync ─────────────────────────────────────────────────────────────────
 
     async def _sync(self, row: Dict[str, Any], acc: Dict[str, Any]) -> str:
+        if row.get("sync_mode") == "twoway":
+            from .google_twoway import run_pair                 # late: it imports nothing from here
+            return await run_pair(self, row, acc)
         uid, aid, gid = row["user_id"], row["account_id"], row["gcal_id"]
         refresh = self.refresh_for(acc)
         if not refresh:

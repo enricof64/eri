@@ -198,7 +198,14 @@ try:
     must(False, "set_pair refuses a column that is not pair state")
 except ValueError:
     must(True, "set_pair refuses a column that is not pair state")
+gst.set_pair(got, last_plan={"delete_n": 2, "delete_g": 1, "create_n": 9})
 must(not gst.apply_pair("alice", aid, "w") and gst.apply_pair("bob", aid, "w") and not cw()["dry_run"], "apply is scoped and ends the dry run")
+must(cw()["last_plan"]["approved_deletes"] == 3 and cw()["last_plan"]["create_n"] == 9, "apply binds the approval to the deletions shown")
+gst.pair_mode("bob", aid, "w", "readonly")
+must(gst.pair_mode("bob", aid, "w", "twoway") and cw()["dry_run"] and cw()["last_plan"] == {} and cw()["write_enabled"],
+     "switching writing back on starts a new preview")
+must(gst.disable_twoway("bob", aid) and cw()["last_plan"] == {} and cw()["dry_run"], "stop-changes drops the old plan")
+gst.apply_pair("bob", aid, "w")
 must(gst.pair_mode("bob", aid, "w", "readonly") and not cw()["write_enabled"] and cw()["sync_mode"] == "twoway",
      "read-only on a two-way pair only switches writes off")
 gst.apply_events(aid, "w", [{"id": "x1", "status": "confirmed"}, {"id": "x2", "status": "confirmed"}], True, gics.series_id_of)

@@ -289,10 +289,10 @@ def open_secrets(acc: Dict[str, Any], ring) -> Dict[str, str]:
 
 _CLAIM_COLS = ("user_id, account_id, gcal_id, summary, nc_name, nc_href, sync_token, removing, "
                "last_reconcile, fail_count, nc_applied, sync_requested, cal_role, cal_tz, sync_mode, "
-               "write_enabled, dry_run, review_state, approve_once")
+               "write_enabled, dry_run, review_state, approve_once, last_plan")
 _CLAIM_KEYS = ("user_id account_id gcal_id summary nc_name nc_href sync_token removing last_reconcile "
                "fail_count nc_applied sync_requested cal_role cal_tz sync_mode write_enabled dry_run "
-               "review_state approve_once").split()
+               "review_state approve_once last_plan").split()
 
 
 def claim_next(lease_s: int) -> Optional[Dict[str, Any]]:
@@ -310,7 +310,11 @@ def claim_next(lease_s: int) -> Optional[Dict[str, Any]]:
             " ORDER BY c2.next_sync LIMIT 1 FOR UPDATE OF c2 SKIP LOCKED) "
             f"RETURNING {_CLAIM_COLS}", (lease_s,))
         r = cur.fetchone()
-        return dict(zip(_CLAIM_KEYS, r)) if r else None
+        if not r:
+            return None
+        d = dict(zip(_CLAIM_KEYS, r))
+        d["last_plan"] = _j(d["last_plan"])
+        return d
     return _run(go)
 
 
@@ -547,6 +551,20 @@ def set_pair(row: Dict[str, Any], **fields) -> None:
                                  "AND user_id=%s", (*vals, row["account_id"], row["gcal_id"], row["user_id"])))
 
 
+def disable_twoway(user_id: str, account_id: str) -> bool:
+    """«Stop allowing changes» (or Google refused the scope): the feature goes off and every two-way pair of
+    the account goes back behind a NEW preview. The old plan is dropped, so nobody can «Apply» a stale one."""
+    def go(cur):
+        cur.execute("UPDATE brain_google_features f SET enabled=false FROM brain_google_accounts a "
+                    "WHERE f.account_id=a.id AND a.id=%s AND a.user_id=%s AND f.feature='calendar_twoway' RETURNING 1",
+                    (account_id, user_id))
+        done = cur.fetchone() is not None
+        cur.execute("UPDATE brain_google_calendars SET dry_run=true, approve_once=false, last_plan='{}'::jsonb, "
+                    "review_state='' WHERE account_id=%s AND user_id=%s AND sync_mode='twoway'", (account_id, user_id))
+        return done
+    return _run(go)
+
+
 def pair_mode(user_id: str, account_id: str, gcal_id: str, mode: str) -> bool:
     """The person's choice. `twoway`: a fresh pair (empty map, dry run first, a sync now).
     `readonly` on a pair that is two-way only switches writes OFF (the map, and anything created
@@ -558,8 +576,11 @@ def pair_mode(user_id: str, account_id: str, gcal_id: str, mode: str) -> bool:
                         "sync_requested=true WHERE user_id=%s AND account_id=%s AND gcal_id=%s AND selected "
                         "AND (sync_mode<>'twoway') RETURNING 1", (user_id, account_id, gcal_id))
             done = cur.fetchone() is not None
-            if not done:                       # already two-way: just make sure writes are on again
-                cur.execute("UPDATE brain_google_calendars SET write_enabled=true, next_sync=now() WHERE user_id=%s "
+            if not done:                       # already two-way: writes on again, behind a NEW preview
+                cur.execute("UPDATE brain_google_calendars SET write_enabled=true, next_sync=now(), "
+                            "dry_run=CASE WHEN write_enabled THEN dry_run ELSE true END, "
+                            "last_plan=CASE WHEN write_enabled THEN last_plan ELSE '{}'::jsonb END, "
+                            "approve_once=false WHERE user_id=%s "
                             "AND account_id=%s AND gcal_id=%s AND sync_mode='twoway' RETURNING 1",
                             (user_id, account_id, gcal_id))
                 done = cur.fetchone() is not None
@@ -571,10 +592,14 @@ def pair_mode(user_id: str, account_id: str, gcal_id: str, mode: str) -> bool:
 
 
 def apply_pair(user_id: str, account_id: str, gcal_id: str) -> bool:
-    """«Apply» after a dry run or a needs-review pause: the next run executes the plan, once."""
+    """«Apply» after a dry run or a needs-review pause: the next run executes, once. The approval is
+    bound to what the person SAW: the number of deletions in the shown plan (`approved_deletes`). A run
+    that finds more than that goes back to review instead of executing a plan nobody looked at."""
     def go(cur):
         cur.execute("UPDATE brain_google_calendars SET dry_run=false, approve_once=true, sync_requested=true, "
-                    "next_sync=now() WHERE user_id=%s AND account_id=%s AND gcal_id=%s AND sync_mode='twoway' "
+                    "next_sync=now(), last_plan = last_plan || jsonb_build_object('approved_deletes', "
+                    "COALESCE((last_plan->>'delete_n')::int,0) + COALESCE((last_plan->>'delete_g')::int,0)) "
+                    "WHERE user_id=%s AND account_id=%s AND gcal_id=%s AND sync_mode='twoway' "
                     "AND write_enabled RETURNING 1", (user_id, account_id, gcal_id))
         return cur.fetchone() is not None
     return _run(go)
