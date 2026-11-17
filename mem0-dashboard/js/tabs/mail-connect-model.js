@@ -1,0 +1,121 @@
+/** Pure helpers for the «Mail» card in Settings → Connections (SPEC §311). No DOM: unit-tested under node.
+ *
+ * Server (the signed-in person's OWN mailboxes only):
+ *   GET  /v1/mail/providers → {providers: [{id, name, auth, available, imap, smtp, link, help_url,
+ *        steps: {it: [...], en: [...]}, hints: {code: {it, en}}}]}
+ *   POST /v1/users/<me>/services/email/check {config}        → {ok, reason, imap, smtp, hint}   (nothing saved)
+ *   PATCH /v1/users/<me>/services/email/instances/<id> {config}
+ *   POST  …/instances/<id>/test   DELETE …/instances/<id>
+ *   GET  /v1/users/<me>/services → services.email.instances[id].config (password is always «…»)
+ */
+
+export const ID_RX = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+export function pickLang(code) { return String(code || '').toLowerCase().startsWith('it') ? 'it' : 'en'; }
+
+/** A short unique id (`personale`, `work-2`) from the name the person typed. */
+export function slugify(label, taken = []) {
+  let base = String(label || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28) || 'mail';
+  if (!/^[a-z0-9]/.test(base)) base = 'mail';
+  let id = base, n = 2;
+  while (taken.includes(id)) id = `${base}-${n++}`.slice(0, 32);
+  return id;
+}
+
+/** Only providers a person can link today (`available`); order as the catalog gives them, generic last. */
+export function choosable(providers) {
+  const list = (providers || []).filter(p => p && p.available);
+  return [...list.filter(p => p.id !== 'generic'), ...list.filter(p => p.id === 'generic')];
+}
+
+/** The unavailable ones, to show as «coming later». */
+export function later(providers) { return (providers || []).filter(p => p && !p.available); }
+
+/** Guide steps of a provider in `lang`, each as parts [{text} | {link}], so the view can build an
+ * anchor without ever interpolating raw HTML. `{link}` in the text marks where the deep link goes. */
+export function guide(provider, lang) {
+  const steps = (provider?.steps || {})[lang] || (provider?.steps || {}).en || [];
+  return steps.map(s => {
+    const parts = [];
+    String(s).split('{link}').forEach((chunk, i, all) => {
+      if (chunk) parts.push({ text: chunk });
+      if (i < all.length - 1 && provider.link) parts.push({ link: provider.link });
+    });
+    return parts;
+  });
+}
+
+/** Plain-language fix for a failure code, provider-specific when the catalog has one. */
+export function hintText(provider, code, lang) {
+  const h = (provider?.hints || {})[code];
+  return h ? (h[lang] || h.en || '') : '';
+}
+
+/** The provider of a SAVED mailbox: its stored `provider`, else the catalog's domain match (rows made by the
+ * older raw form have none), else `generic`. */
+export function providerFor(cfg, providers) {
+  const list = (providers || []).filter(p => p && p.available);
+  const stored = list.find(p => p.id === (cfg || {}).provider);
+  if (stored) return stored;
+  const dom = String((cfg || {}).address || '').split('@')[1]?.toLowerCase() || '';
+  return list.find(p => dom && (p.domains || []).includes(dom)) || list.find(p => p.id === 'generic') || null;
+}
+
+/** The advanced settings of a mailbox as the PATCH sends them: empty text = removed (server default). */
+export function advancedPatch(form) {
+  return { default: form.default ? 'true' : 'false', display_name: String(form.display_name || '').trim(),
+    sent_folder: String(form.sent_folder || '').trim(), login: String(form.login || '').trim() };
+}
+
+const SERVER_FIELDS = ['imap_host', 'imap_port', 'smtp_host', 'smtp_port'];
+
+/** What is missing before the Test button may run. */
+export function missing(provider, form) {
+  const out = [];
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(String(form.address || '').trim())) out.push('address');
+  if (!String(form.password || '').trim()) out.push('password');
+  if (provider?.id === 'generic') {
+    for (const k of SERVER_FIELDS) if (!String(form[k] || '').trim()) out.push(k);
+  }
+  return out;
+}
+
+/** The `config` sent to the server (test and save). The password is trimmed of the spaces Google
+ * shows between groups of four. Servers are sent only for `generic`: the others come from the catalog. */
+export function buildConfig(provider, form, extra = {}) {
+  const cfg = {
+    address: String(form.address || '').trim(),
+    password: String(form.password || '').replace(/\s+/g, ''),
+    provider: provider.id, auth: 'app_password',
+  };
+  if (String(form.login || '').trim()) cfg.login = String(form.login).trim();
+  if (provider.id === 'generic') {
+    cfg.imap_host = String(form.imap_host).trim(); cfg.imap_port = Number(form.imap_port);
+    cfg.smtp_host = String(form.smtp_host).trim(); cfg.smtp_port = Number(form.smtp_port);
+  }
+  return { ...cfg, ...extra };
+}
+
+/** One saved mailbox's status line: a translation key (+ hint code when it failed) and its time. */
+export function statusOf(cfg) {
+  const c = cfg || {};
+  if (c.last_test_ok === 'true') return { key: 'tab.sistema.mail.status_ok', ok: true, hint: '', at: Number(c.last_test_at) || 0 };
+  if (c.last_test_ok === 'false') return { key: 'tab.sistema.mail.status_failed', ok: false, hint: c.last_test_reason || 'unreachable', at: Number(c.last_test_at) || 0 };
+  return { key: 'tab.sistema.mail.status_untested', ok: null, hint: '', at: 0 };
+}
+
+/** Result of a test call → translation key of the headline and the hint code (or ''). */
+export function testOutcome(res) {
+  if (res && res.ok) return { key: 'tab.sistema.mail.test_ok', hint: '' };
+  const hint = (res && (res.hint || res.reason)) || 'unreachable';
+  return { key: 'tab.sistema.mail.test_failed', hint };
+}
+
+/** Status for HTTP failures of the test routes. */
+export function httpFailure(err) {
+  const code = String(err?.code || err?.headers?.['x-error-code'] || '');
+  if (err?.status === 429 || code === 'mail.rate_limited') return 'rate_limited';
+  if (err?.status === 403) return 'forbidden';
+  return 'unreachable';
+}

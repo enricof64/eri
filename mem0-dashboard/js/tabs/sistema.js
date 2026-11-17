@@ -919,7 +919,10 @@ async function renderConnectorForms(uid, container) {
     return;
   }
   const ints = integrationsById(intData);
-  const cards = connectorsByScope('per_user').map(([key, c]) =>
+  // her own page: the guided «Mail» card replaces the raw multi-account form (an administrator
+  // looking at somebody else's modules keeps the generic one, with redacted addresses)
+  const ownPage = container.id === 'my-connectors';
+  const cards = connectorsByScope('per_user').filter(([key]) => !(ownPage && key === 'email')).map(([key, c]) =>
     (c.multi ? multiConnectorCard : connectorCard)(key, c, services[key], ints[key]));
   const orphans = Object.entries(services).filter(([k, v]) => v.unknown)
     .map(([k, v]) => `<div class="settings-note settings-warn">
@@ -1358,6 +1361,9 @@ async function renderCollegamenti(body) {
     await renderGithubConnect(body.querySelector('#github-connect'));
     // «Connect Google» (SPEC §310): her OWN Google accounts, not the admin's view of anybody's
     await renderGoogleConnect(body.querySelector('#google-connect'), who);
+    // «Mail» (SPEC §311): her OWN mailboxes, guided; replaces the raw e-mail form below for her
+    body.querySelector('#google-connect').insertAdjacentHTML('afterend', '<div id="mail-connect" data-int="email"></div>');
+    await renderMailConnect(body.querySelector('#mail-connect'), who);
   }
   await renderConnectorForms(target, body.querySelector('#my-connectors'));
   if (target === who.user_id) await renderAudit(body.querySelector('#my-audit'), who.user_id);

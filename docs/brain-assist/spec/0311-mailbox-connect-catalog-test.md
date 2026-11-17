@@ -61,3 +61,16 @@ Fastmail login; the provider host/port values and help-page steps are from their
 (Google, Apple, Yahoo, Fastmail checked 2026-11-17; Google's page does not mention an IMAP
 toggle, unverified). Deploy: nothing to migrate; redeploy mem0-api (and, with the next change,
 brain-assist and the dashboard).
+
+### 311.3 Dashboard card
+
+*Settings → Connections → Mail* (`mem0-dashboard/js/tabs/mail-connect.js`, pure helpers and tests
+beside it): «Add mailbox» = provider → the provider's steps from the catalog with its deep link →
+masked address/password (generic: servers and ports) → «Test connection» (the draft route, nothing
+saved) → a name → done. The list shows each mailbox's last test with the catalog's plain-language
+hint, «Test again», rename (label only: the id the model uses never changes), replace password
+(the password is never shown again; editing means entering a new one) and remove (inline
+confirmation, deletes the stored secret, says to revoke the app password at the provider too).
+it/en; non-admin persons use it for their own mailboxes only. An administrator looking at somebody
+else's modules keeps the generic form with the redacted address. Not verified: a real browser
+session against a real provider (the pure logic and routes are tested, the DOM is not).
