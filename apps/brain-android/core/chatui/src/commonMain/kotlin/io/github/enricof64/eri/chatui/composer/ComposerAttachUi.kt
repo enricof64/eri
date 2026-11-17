@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -53,6 +54,8 @@ import io.github.enricof64.eri.chatui.resources.chat_attach_photos
 import io.github.enricof64.eri.chatui.resources.chat_attach_remove
 import io.github.enricof64.eri.chatui.resources.chat_attach_too_big
 import io.github.enricof64.eri.chatui.resources.chat_attach_too_many
+import io.github.enricof64.eri.chatui.resources.chat_folder_link
+import io.github.enricof64.eri.chatui.resources.chat_folders_failed
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -83,6 +86,10 @@ fun AttachButton(controller: io.github.enricof64.eri.chatui.ChatController, tool
             if (tools.canPickFiles) DropdownMenuItem(
                 text = { Text(stringResource(Res.string.chat_attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
                 onClick = { open = false; controller.pick(PickKind.FILES) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(Res.string.chat_folder_link)) }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                onClick = { open = false; controller.openFolderPicker() },
             )
         }
     }
@@ -133,6 +140,7 @@ fun AttachmentNoticeLine(controller: io.github.enricof64.eri.chatui.ChatControll
                 AttachmentNotice.TOO_BIG -> Res.string.chat_attach_too_big
                 AttachmentNotice.CAMERA_DENIED -> Res.string.chat_attach_camera_denied
                 AttachmentNotice.FAILED -> Res.string.chat_attach_failed
+                AttachmentNotice.FOLDERS_FAILED -> Res.string.chat_folders_failed
             },
         ),
         style = BrainType.bodySmall, color = BrainTheme.colors.rose,

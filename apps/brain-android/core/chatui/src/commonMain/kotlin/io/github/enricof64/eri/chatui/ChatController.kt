@@ -136,6 +136,39 @@ class ChatController(
         }
     }
 
+    // ── linked folders («Link folder») ──
+    private val _newChatFolders = MutableStateFlow<List<io.github.enricof64.eri.shared.history.KnowledgeFolder>>(emptyList())
+    /** Folders picked before the first message of a new chat (applied when the chat is created). */
+    val newChatFolders: StateFlow<List<io.github.enricof64.eri.shared.history.KnowledgeFolder>> = _newChatFolders.asStateFlow()
+
+    /** The picker of «Link folder»; its result is [setFolders]. */
+    val folderLink = io.github.enricof64.eri.chatui.composer.FolderLink(scope, load = backend::folders, describe = describe, onDone = ::setFolders)
+
+    /** The chat's own folders: those of the open conversation, or the ones picked for the new chat. */
+    fun linkedFolders(s: ChatScreenState, pending: List<io.github.enricof64.eri.shared.history.KnowledgeFolder>) =
+        s.conversation.conversation?.knowledgeFolders ?: pending
+
+    fun openFolderPicker() {
+        val s = _state.value.conversation
+        folderLink.open(s.conversation?.owner, s.conversation?.knowledgeFolders ?: _newChatFolders.value)
+    }
+
+    /** Sets the folders of this chat: on the server for an open conversation, kept for the first message of a new one. */
+    fun setFolders(folders: List<io.github.enricof64.eri.shared.history.KnowledgeFolder>) {
+        val cv = _state.value.conversation.conversation
+        if (cv == null) { _newChatFolders.value = folders; return }
+        scope.launch {
+            try {
+                val updated = backend.patch(cv.id, io.github.enricof64.eri.shared.history.ConversationPatch(knowledgeFolders = folders))
+                _state.update { st -> st.copy(conversation = st.conversation.copy(conversation = st.conversation.conversation?.copy(knowledgeFolders = updated.knowledgeFolders))) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.FOLDERS_FAILED)
+            }
+        }
+    }
+
     /** Voice into the text field; null when the platform has no microphone for it. */
     val dictation: io.github.enricof64.eri.chatui.composer.ComposerDictation? = tools?.takeIf { it.canDictate }?.let { t ->
         io.github.enricof64.eri.chatui.composer.ComposerDictation(scope, t, transcribe = backend::transcribe, isOffline = ::isNetwork)
@@ -270,6 +303,7 @@ class ChatController(
 
     fun open(id: String) {
         openJob?.cancel()
+        _newChatFolders.value = emptyList()
         pendingCreate = null
         _state.update { it.copy(open = true, openOffline = false, handBack = null, newIn = null, conversation = ConversationState(loading = true)) }
         openJob = scope.launch { load(id) }
@@ -433,6 +467,7 @@ class ChatController(
     fun close() {
         reader?.cancel(); reattach?.cancel(); listJob?.cancel(); openJob?.cancel()
         dictation?.cancel()
+        folderLink.close()
         val c = connection
         connection = null
         if (c != null) scope.launch { runCatching { c.close() } }
@@ -442,9 +477,13 @@ class ChatController(
 
     private suspend fun ensureConversation(): String {
         _state.value.conversation.conversation?.let { return it.id }
-        val created = pendingCreate?.let { backend.create(it) } ?: backend.create()
+        // folders picked before the first message are linked at creation, so the first answer can already use them
+        val folders = _newChatFolders.value.takeIf { it.isNotEmpty() }
+        val request = if (folders == null) pendingCreate else (pendingCreate ?: ConversationCreate()).copy(knowledgeFolders = folders)
+        val created = request?.let { backend.create(it) } ?: backend.create()
         pendingCreate = null
         composer?.adopt(created.id)
+        _newChatFolders.value = emptyList()
         _state.update { it.copy(conversation = it.conversation.copy(conversation = created)) }
         return created.id
     }

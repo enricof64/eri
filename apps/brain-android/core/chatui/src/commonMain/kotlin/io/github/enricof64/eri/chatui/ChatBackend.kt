@@ -58,6 +58,10 @@ interface ChatBackend {
     /** Dictation: the server's speech-to-text for a WAV (`POST /v1/app/transcribe`); [lang] null = the server's default. */
     suspend fun transcribe(wav: ByteArray, lang: String?): String = throw IllegalStateException("this backend cannot transcribe")
 
+    /** The sub-folders of [path] (or a search by [query]) in [owner]'s Nextcloud or the server folders ([provider]), for «Link folder». */
+    suspend fun folders(owner: String?, path: String?, query: String?, provider: String?): io.github.enricof64.eri.shared.history.FolderListing =
+        throw IllegalStateException("this backend cannot browse folders")
+
     /** The email composer card's calls (SPEC §281); the real backend uses the active profile, never a work space. */
     suspend fun mailCards(): MailCardApi = throw IllegalStateException("this backend has no mail cards")
 
@@ -128,6 +132,9 @@ class RepositoryChatBackend(
         repository.history().regenerate(id, model, thinking, reasoningLevel)
     }
     override suspend fun transcribe(wav: ByteArray, lang: String?): String = repository.transcribe().transcribe(wav, lang)
+
+    override suspend fun folders(owner: String?, path: String?, query: String?, provider: String?) =
+        repository.projectFolders().folders(owner, path, query, provider)
 }
 
 /**

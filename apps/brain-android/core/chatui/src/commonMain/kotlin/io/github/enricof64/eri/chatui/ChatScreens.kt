@@ -476,6 +476,10 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
     if (tools != null) {
         io.github.enricof64.eri.chatui.composer.AttachmentNoticeLine(controller)
         io.github.enricof64.eri.chatui.composer.AttachmentChips(attachments, controller::removeAttachment)
+        val pendingFolders by controller.newChatFolders.collectAsState()
+        val linked = s.conversation?.knowledgeFolders ?: pendingFolders
+        io.github.enricof64.eri.chatui.composer.LinkedFolderChips(linked) { f -> controller.setFolders(linked.filterNot { it == f }) }
+        io.github.enricof64.eri.chatui.composer.FolderPickerSheet(controller.folderLink)
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
         if (tools != null && (tools.canPickPhotos || tools.canTakePhoto || tools.canPickFiles) && canSend) {

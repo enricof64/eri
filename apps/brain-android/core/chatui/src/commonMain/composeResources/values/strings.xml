@@ -120,4 +120,24 @@ Connect a profile to start.</string>
     <string name="chat_attach_too_big">That file is over 50 MB, too big to send.</string>
     <string name="chat_attach_camera_denied">The camera is off for ERI Chat. Allow it in Settings, ERI Chat, Camera.</string>
     <string name="chat_attach_failed">I could not read that file. Try another one.</string>
+    <string name="chat_folder_link">Link folders</string>
+    <string name="chat_folder_title">Choose folders</string>
+    <string name="chat_folder_done">Done</string>
+    <string name="chat_folder_off">not connected</string>
+    <string name="chat_folder_search">Search folders</string>
+    <string name="chat_folder_up">Up one level</string>
+    <string name="chat_folder_root">Home</string>
+    <string name="chat_folder_no_match">No folder with this name.</string>
+    <string name="chat_folder_no_sub">No sub-folders here.</string>
+    <string name="chat_folder_chosen">Chosen</string>
+    <string name="chat_folder_choose">Choose</string>
+    <string name="chat_folder_choose_this">Choose this folder</string>
+    <string name="chat_folder_selected">Linked folders (%1$d/%2$d)</string>
+    <string name="chat_folder_remove">Unlink folder</string>
+    <string name="chat_folder_nc">Nextcloud</string>
+    <string name="chat_folder_local">Server: projects</string>
+    <string name="chat_folder_nc_off">Nextcloud is not connected for this account.</string>
+    <string name="chat_folder_nc_setup">To use it, connect your Nextcloud in ERI Brain: Settings, My connections, Nextcloud (address, user and app password). Then come back here and pick the folder.</string>
+    <string name="chat_folder_local_setup">Server folders are available only to the people the administrator enabled.</string>
+    <string name="chat_folders_failed">I could not link the folders. Try again.</string>
 </resources>

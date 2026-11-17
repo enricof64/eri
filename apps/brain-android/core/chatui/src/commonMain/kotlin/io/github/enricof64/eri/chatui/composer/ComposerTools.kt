@@ -64,4 +64,4 @@ interface ComposerTools {
 enum class PickKind { PHOTOS, CAMERA, FILES }
 
 /** Short, localised-by-the-UI notices about picking. */
-enum class AttachmentNotice { TOO_MANY, TOO_BIG, CAMERA_DENIED, FAILED }
+enum class AttachmentNotice { TOO_MANY, TOO_BIG, CAMERA_DENIED, FAILED, FOLDERS_FAILED }

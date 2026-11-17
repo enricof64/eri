@@ -120,4 +120,24 @@ Collega un profilo per iniziare.</string>
     <string name="chat_attach_too_big">Il file supera i 50 MB, è troppo grande per essere inviato.</string>
     <string name="chat_attach_camera_denied">La fotocamera è spenta per ERI Chat. Consentila in Impostazioni, ERI Chat, Fotocamera.</string>
     <string name="chat_attach_failed">Non sono riuscito a leggere quel file. Provane un altro.</string>
+    <string name="chat_folder_link">Collega cartelle</string>
+    <string name="chat_folder_title">Scegli le cartelle</string>
+    <string name="chat_folder_done">Fatto</string>
+    <string name="chat_folder_off">non collegato</string>
+    <string name="chat_folder_search">Cerca cartelle</string>
+    <string name="chat_folder_up">Livello superiore</string>
+    <string name="chat_folder_root">Home</string>
+    <string name="chat_folder_no_match">Nessuna cartella con questo nome.</string>
+    <string name="chat_folder_no_sub">Nessuna sottocartella qui.</string>
+    <string name="chat_folder_chosen">Scelta</string>
+    <string name="chat_folder_choose">Scegli</string>
+    <string name="chat_folder_choose_this">Scegli questa cartella</string>
+    <string name="chat_folder_selected">Cartelle collegate (%1$d/%2$d)</string>
+    <string name="chat_folder_remove">Scollega la cartella</string>
+    <string name="chat_folder_nc">Nextcloud</string>
+    <string name="chat_folder_local">Server: progetti</string>
+    <string name="chat_folder_nc_off">Nextcloud non è collegato per questo account.</string>
+    <string name="chat_folder_nc_setup">Per usarlo, collega il tuo Nextcloud in ERI Brain: Impostazioni, I miei collegamenti, Nextcloud (indirizzo, utente e password per app). Poi torna qui e scegli la cartella.</string>
+    <string name="chat_folder_local_setup">Le cartelle del server sono disponibili solo per le persone abilitate dall'amministratore.</string>
+    <string name="chat_folders_failed">Non sono riuscito a collegare le cartelle. Riprova.</string>
 </resources>

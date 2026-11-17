@@ -44,6 +44,25 @@ class FixtureChatBackend(
     private val mail = FixtureMailApi(mailState)
     override suspend fun mailCards(): MailCardApi = mail
 
+    /** «Link folder» in a screenshot run: a small Nextcloud tree. */
+    override suspend fun folders(owner: String?, path: String?, query: String?, provider: String?): io.github.enricof64.eri.shared.history.FolderListing {
+        val tree = mapOf(
+            "/" to listOf("Documents", "Photos", "Work"),
+            "/Documents" to listOf("Contracts", "Invoices", "Taxes"),
+            "/Work" to listOf("Clients", "Notes"),
+        )
+        val providers = listOf(io.github.enricof64.eri.shared.history.FolderProvider(io.github.enricof64.eri.shared.history.KnowledgeFolder.PROVIDER_NEXTCLOUD, true))
+        val p = io.github.enricof64.eri.shared.history.FolderPicker.normalize(path)
+        val names = if (!query.isNullOrBlank()) tree.flatMap { (parent, kids) -> kids.map { (if (parent == "/") "" else parent) + "/" + it } }
+            .filter { it.substringAfterLast('/').contains(query, ignoreCase = true) }.map { it.substringAfterLast('/') to it }
+        else (tree[p] ?: emptyList()).map { it to (if (p == "/") "" else p) + "/" + it }
+        return io.github.enricof64.eri.shared.history.FolderListing(
+            provider = provider ?: io.github.enricof64.eri.shared.history.KnowledgeFolder.PROVIDER_NEXTCLOUD, configured = true, path = p,
+            parent = io.github.enricof64.eri.shared.history.FolderPicker.parentOf(p),
+            folders = names.map { (n, full) -> io.github.enricof64.eri.shared.history.FolderItem(n, full) }, providers = providers,
+        )
+    }
+
     /** Dictation in a screenshot run: the words «said» into the (canned) microphone, in the phone's language. */
     override suspend fun transcribe(wav: ByteArray, lang: String?): String =
         if (lang == "it") "Ricordami di prenotare il dentista per giovedì mattina." else "Remind me to book the dentist for Thursday morning."
@@ -60,7 +79,8 @@ class FixtureChatBackend(
     override suspend fun patch(id: String, patch: io.github.enricof64.eri.shared.history.ConversationPatch): HistoryConversation {
         val all = created + chats
         val cv = all.firstOrNull { it.id == id } ?: throw IllegalStateException("no such chat")
-        val n = cv.copy(title = patch.title ?: cv.title, pinned = patch.pinned ?: cv.pinned, archived = patch.archived ?: cv.archived)
+        val n = cv.copy(title = patch.title ?: cv.title, pinned = patch.pinned ?: cv.pinned, archived = patch.archived ?: cv.archived,
+            knowledgeFolders = patch.knowledgeFolders ?: cv.knowledgeFolders)
         created.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { created[it] = n }
         chats.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { chats[it] = n }
         if (n.archived) { created.removeAll { it.id == id }; chats.removeAll { it.id == id } }
@@ -108,6 +128,12 @@ class FixtureChatBackend(
 
     override suspend fun create(): HistoryConversation =
         HistoryConversation(id = "fx-new-${created.size + 1}", title = "").also { created.add(0, it) }
+
+    override suspend fun create(body: io.github.enricof64.eri.shared.history.ConversationCreate): HistoryConversation {
+        val c = create().copy(knowledgeFolders = body.knowledgeFolders.orEmpty())
+        created[0] = c
+        return c
+    }
 
     override suspend fun connect(hello: ClientMessage.Hello): AssistTransport = FixtureTransport()
 
