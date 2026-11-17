@@ -19,6 +19,7 @@ import kotlin.native.Platform
  *   ... -eriDevNewChat YES            open an empty new chat at start
  *   ... -eriDevMailState draft|sending|sent   the email card of the fixture chat `fx-mail` starts in that state
  *   ... -eriDevCanned YES             no real camera/microphone/pickers: dictation "hears" a fixed sentence (the fixture's)
+ *   ... -eriDevPick photos|camera|files   run that pick at launch (with -eriDevCanned: no picker, canned items)
  *   ... -eriDevDictate recording|done start a dictation at launch (`recording` stays recording; `done` also stops it)
  *   ... -eriDevFilter all|chat|voice|code     the list's filter segment at start
  *   ... -eriDevPanel projects|agents|scheduled|studio|artifacts|code   open that side-panel area at start
@@ -38,6 +39,7 @@ internal class DevLaunchConfig(
     val mailState: String? = null,
     val canned: Boolean = false,
     val dictate: String? = null,
+    val pick: String? = null,
     val filter: String? = null,
     val panel: String? = null,
 ) {
@@ -76,6 +78,7 @@ internal class DevLaunchConfig(
                 mailState = d.stringForKey("eriDevMailState")?.takeIf { it in setOf("draft", "sending", "sent") },
                 canned = d.boolForKey("eriDevCanned"),
                 dictate = d.stringForKey("eriDevDictate")?.takeIf { it in setOf("recording", "done") },
+                pick = d.stringForKey("eriDevPick")?.takeIf { it in setOf("photos", "camera", "files") },
                 filter = d.stringForKey("eriDevFilter")?.takeIf { it.isNotBlank() },
                 panel = d.stringForKey("eriDevPanel")?.takeIf { it.isNotBlank() },
             )

@@ -111,4 +111,13 @@ Collega un profilo per iniziare.</string>
     <string name="chat_dictation_failed">La dettatura non ha funzionato. Riprova.</string>
     <string name="chat_dictation_offline">La dettatura ha bisogno del server e ora non è raggiungibile.</string>
     <string name="chat_dictation_mic_denied">Il microfono è spento per ERI Chat. Consentilo in Impostazioni, ERI Chat, Microfono.</string>
+    <string name="chat_attach">Allega</string>
+    <string name="chat_attach_photos">Libreria foto</string>
+    <string name="chat_attach_camera">Scatta una foto</string>
+    <string name="chat_attach_files">Scegli un file</string>
+    <string name="chat_attach_remove">Rimuovi l'allegato</string>
+    <string name="chat_attach_too_many">Al massimo 5 file per messaggio.</string>
+    <string name="chat_attach_too_big">Il file supera i 50 MB, è troppo grande per essere inviato.</string>
+    <string name="chat_attach_camera_denied">La fotocamera è spenta per ERI Chat. Consentila in Impostazioni, ERI Chat, Fotocamera.</string>
+    <string name="chat_attach_failed">Non sono riuscito a leggere quel file. Provane un altro.</string>
 </resources>

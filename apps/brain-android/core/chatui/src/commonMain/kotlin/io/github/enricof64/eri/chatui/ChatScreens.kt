@@ -389,8 +389,9 @@ private fun MessageList(controller: ChatController, s: ConversationState) {
 @Composable
 private fun UserBubble(m: UiMessage) {
     val c = BrainTheme.colors
-    Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), contentAlignment = Alignment.CenterEnd) {
-        Text(
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        m.attachments.forEach { io.github.enricof64.eri.chatui.composer.SentAttachmentChip(it) }
+        if (m.text.isNotBlank()) Text(
             m.text, style = BrainType.body, color = c.t1,
             modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(20.dp)).background(c.s2).padding(horizontal = 14.dp, vertical = 10.dp),
         )
@@ -464,13 +465,23 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
     }
     val running = ConversationReducer.running(s)
     val canSend = s.canSend && !s.loading
+    val attachments by controller.attachments.collectAsState()
     val sendNow = { if (controller.send(text)) text = "" }
     // dictation: the recognised text goes INTO the field, never sent by itself
     val dictation = controller.dictation
     LaunchedEffect(dictation) { dictation?.texts?.collect { said -> text = io.github.enricof64.eri.chatui.composer.ComposerDictation.insert(text, said) } }
     Column {
     if (dictation != null) io.github.enricof64.eri.chatui.composer.DictationStatus(dictation)
+    val tools = controller.tools
+    if (tools != null) {
+        io.github.enricof64.eri.chatui.composer.AttachmentNoticeLine(controller)
+        io.github.enricof64.eri.chatui.composer.AttachmentChips(attachments, controller::removeAttachment)
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
+        if (tools != null && (tools.canPickPhotos || tools.canTakePhoto || tools.canPickFiles) && canSend) {
+            io.github.enricof64.eri.chatui.composer.AttachButton(controller, tools, enabled = !running && attachments.size < io.github.enricof64.eri.chat.data.AttachmentRules.MAX_FILES)
+            Spacer(Modifier.size(Space.sm))
+        }
         Box(
             Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(c.s2).border(BorderStroke(1.dp, c.line), RoundedCornerShape(24.dp))
                 .padding(horizontal = 16.dp, vertical = 11.dp),
@@ -492,7 +503,7 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
             io.github.enricof64.eri.chatui.composer.DictationMicButton(dictation)
         }
         val voice = controller.voice
-        if (voice != null && !running && text.isBlank() && canSend) {
+        if (voice != null && !running && text.isBlank() && attachments.isEmpty() && canSend) {
             Spacer(Modifier.size(Space.sm))
             // with a dictation mic next to it, the voice conversation wears the waveform so the two are told apart
             RoundButton(if (dictation != null) Icons.Rounded.GraphicEq else Icons.Rounded.Mic, stringResource(Res.string.chat_voice), filled = false) { voice.start(s.conversation?.id) }
@@ -501,7 +512,7 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
             RoundButton(Icons.Rounded.Stop, stringResource(Res.string.chat_stop), filled = true, onClick = controller::stop)
         } else if (canSend) {
             Spacer(Modifier.size(Space.sm))
-            RoundButton(Icons.Rounded.ArrowUpward, stringResource(Res.string.chat_send), filled = true, enabled = text.isNotBlank(), onClick = sendNow)
+            RoundButton(Icons.Rounded.ArrowUpward, stringResource(Res.string.chat_send), filled = true, enabled = text.isNotBlank() || attachments.isNotEmpty(), onClick = sendNow)
         }
     }
     }

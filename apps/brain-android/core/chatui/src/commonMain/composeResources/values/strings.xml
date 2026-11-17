@@ -111,4 +111,13 @@ Connect a profile to start.</string>
     <string name="chat_dictation_failed">Dictation did not work. Try again.</string>
     <string name="chat_dictation_offline">Dictation needs the server and it is not reachable right now.</string>
     <string name="chat_dictation_mic_denied">The microphone is off for ERI Chat. Allow it in Settings, ERI Chat, Microphone.</string>
+    <string name="chat_attach">Attach</string>
+    <string name="chat_attach_photos">Photo library</string>
+    <string name="chat_attach_camera">Take a photo</string>
+    <string name="chat_attach_files">Choose a file</string>
+    <string name="chat_attach_remove">Remove the attachment</string>
+    <string name="chat_attach_too_many">At most 5 files per message.</string>
+    <string name="chat_attach_too_big">That file is over 50 MB, too big to send.</string>
+    <string name="chat_attach_camera_denied">The camera is off for ERI Chat. Allow it in Settings, ERI Chat, Camera.</string>
+    <string name="chat_attach_failed">I could not read that file. Try another one.</string>
 </resources>

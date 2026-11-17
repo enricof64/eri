@@ -74,6 +74,8 @@ class ChatAppEnv(
     val tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
     /** DEBUG SEAM: start a dictation at launch (`recording` stays recording, `done` also stops it). */
     val devDictate: String? = null,
+    /** DEBUG SEAM: run this pick (`photos`, `camera`, `files`) at launch. */
+    val devPick: String? = null,
     /** DEBUG SEAM: the list's filter segment at start (`all`, `chat`, `voice`, `code`). */
     val devFilter: String? = null,
     /** DEBUG SEAM: open this side-panel area at start (`projects`, `agents`, ...). */
@@ -124,6 +126,16 @@ fun ChatApp(env: ChatAppEnv) {
             kotlinx.coroutines.delay(1500)
             controller.dictation?.toggle()
             if (mode == "done") { kotlinx.coroutines.delay(1200); controller.dictation?.toggle() }
+        }
+        LaunchedEffect(controller, env.devPick) {
+            val kind = when (env.devPick) {
+                "photos" -> io.github.enricof64.eri.chatui.composer.PickKind.PHOTOS
+                "camera" -> io.github.enricof64.eri.chatui.composer.PickKind.CAMERA
+                "files" -> io.github.enricof64.eri.chatui.composer.PickKind.FILES
+                else -> return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(1500)
+            controller.pick(kind)
         }
         val panel = remember(controller, backend) {
             backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(env.panelAreas)) }

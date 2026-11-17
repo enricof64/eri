@@ -42,6 +42,7 @@ fun MainViewController(): UIViewController {
         devConnect = dev?.connect,
         tools = IosComposerTools(canned = dev?.canned == true),
         devDictate = dev?.dictate,
+        devPick = dev?.pick,
         devFilter = dev?.filter,
         devPanel = dev?.panel,
     )

@@ -94,6 +94,48 @@ class ChatController(
     private val _state = MutableStateFlow(ChatScreenState())
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
 
+    // ── attachments (photos, files, camera) ──
+    private val _attachments = MutableStateFlow<List<io.github.enricof64.eri.chat.data.PendingAttachment>>(emptyList())
+    /** What goes with the next message. */
+    val attachments: StateFlow<List<io.github.enricof64.eri.chat.data.PendingAttachment>> = _attachments.asStateFlow()
+    private val _notices = kotlinx.coroutines.flow.MutableSharedFlow<io.github.enricof64.eri.chatui.composer.AttachmentNotice>(extraBufferCapacity = 4)
+    /** Things the person should hear about picking (too many, too big, camera off): shown once by the composer. */
+    val attachmentNotices: kotlinx.coroutines.flow.SharedFlow<io.github.enricof64.eri.chatui.composer.AttachmentNotice> = _notices
+
+    fun addAttachments(items: List<io.github.enricof64.eri.chat.data.PendingAttachment>) {
+        val r = io.github.enricof64.eri.chat.data.AttachmentRules.add(_attachments.value, items)
+        _attachments.value = r.list
+        val dropped = items.filter { n -> r.list.none { it.uri == n.uri } }
+        if (dropped.isNotEmpty()) tools?.release(dropped)
+        r.issues.forEach { _notices.tryEmit(if (it == io.github.enricof64.eri.chat.data.AttachmentRules.Issue.TOO_BIG) io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_BIG else io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_MANY) }
+    }
+
+    fun removeAttachment(id: String) {
+        val gone = _attachments.value.filter { it.id == id }
+        _attachments.update { l -> l.filterNot { it.id == id } }
+        tools?.release(gone)
+    }
+
+    /** The «+» menu: [kind] asks the platform for the picker and adds what comes back. */
+    fun pick(kind: io.github.enricof64.eri.chatui.composer.PickKind) {
+        val t = tools ?: return
+        val room = io.github.enricof64.eri.chat.data.AttachmentRules.MAX_FILES - _attachments.value.size
+        if (room <= 0) { _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.TOO_MANY); return }
+        val done: (io.github.enricof64.eri.chatui.composer.PickResult) -> Unit = { r ->
+            when (r) {
+                is io.github.enricof64.eri.chatui.composer.PickResult.Picked -> addAttachments(r.items)
+                io.github.enricof64.eri.chatui.composer.PickResult.CameraDenied -> _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.CAMERA_DENIED)
+                io.github.enricof64.eri.chatui.composer.PickResult.Failed -> _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.FAILED)
+                io.github.enricof64.eri.chatui.composer.PickResult.Cancelled -> Unit
+            }
+        }
+        when (kind) {
+            io.github.enricof64.eri.chatui.composer.PickKind.PHOTOS -> t.pickPhotos(room, done)
+            io.github.enricof64.eri.chatui.composer.PickKind.CAMERA -> t.takePhoto(done)
+            io.github.enricof64.eri.chatui.composer.PickKind.FILES -> t.pickFiles(room, done)
+        }
+    }
+
     /** Voice into the text field; null when the platform has no microphone for it. */
     val dictation: io.github.enricof64.eri.chatui.composer.ComposerDictation? = tools?.takeIf { it.canDictate }?.let { t ->
         io.github.enricof64.eri.chatui.composer.ComposerDictation(scope, t, transcribe = backend::transcribe, isOffline = ::isNetwork)
@@ -268,7 +310,7 @@ class ChatController(
     fun send(text: String): Boolean {
         val clean = text.trim()
         val s = _state.value.conversation
-        if (clean.isEmpty() || ConversationReducer.running(s) || !s.canSend || s.loading) return false
+        if ((clean.isEmpty() && _attachments.value.isEmpty()) || ConversationReducer.running(s) || !s.canSend || s.loading) return false
         // a paid model answering for the first time in this chat: the person says yes first (the text stays in the field)
         composer?.paidToConfirm()?.let { m -> composer.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(m, text = clean)); return false }
         return sendTurn(clean)
@@ -277,21 +319,30 @@ class ChatController(
     private fun sendTurn(clean: String): Boolean {
         val turn = composer?.turn() ?: io.github.enricof64.eri.chatui.composer.TurnChoice()
         val turnId = newTurnId()
+        val files = _attachments.value
         sentText = clean
         _state.update {
             it.copy(
-                conversation = ConversationReducer.userTurn(it.conversation, turnId, clean, deepResearch = turn.deepResearch, reasoning = turn.thinking == true),
+                conversation = ConversationReducer.userTurn(it.conversation, turnId, clean, files.map { f -> f.toHistory() }, deepResearch = turn.deepResearch, reasoning = turn.thinking == true),
                 handBack = null,
             )
         }
+        _attachments.value = emptyList()
         composer?.sent()
         scope.launch {
             try {
                 val cid = ensureConversation()
-                connected().send(ClientMessage.Text(
+                val conn = connected()
+                // the files first, then the text that closes the turn (SPEC §13.1)
+                for (f in files) {
+                    val bytes = tools?.read(f) ?: throw IllegalStateException("cannot read ${f.name}")
+                    for (m in io.github.enricof64.eri.chat.data.AttachmentRules.messages(turnId, bytes)) conn.send(m)
+                }
+                conn.send(ClientMessage.Text(
                     turnId = turnId, text = clean, conversationId = cid, model = turn.model,
                     mode = turn.mode, thinking = turn.thinking, reasoningLevel = turn.reasoningLevel,
                 ))
+                tools?.release(files)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

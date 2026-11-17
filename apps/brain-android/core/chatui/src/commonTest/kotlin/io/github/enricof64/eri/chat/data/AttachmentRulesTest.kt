@@ -1,0 +1,57 @@
+package io.github.enricof64.eri.chat.data
+
+import io.github.enricof64.eri.shared.model.ClientMessage
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class AttachmentRulesTest {
+    private fun att(uri: String, size: Long? = 10, name: String = uri) = PendingAttachment(uri, uri, name, "text/plain", size)
+
+    @Test fun smallFileIsOneMessageWithStandardBase64() {
+        val m = AttachmentRules.messages("t", AttachmentBytes("a.txt", "text/plain", "hello!?".encodeToByteArray())).single()
+        assertIs<ClientMessage.File>(m)
+        // the same text java.util.Base64 gives (standard alphabet, padded): Android sends this exact string
+        assertEquals("aGVsbG8hPw==", m.dataB64)
+    }
+
+    @Test fun bigFileIsStartChunksEnd() {
+        val bytes = ByteArray(AttachmentRules.CHUNK_BYTES * 2 + 5) { it.toByte() }
+        val ms = AttachmentRules.messages("t", AttachmentBytes("big.bin", "application/octet-stream", bytes))
+        assertIs<ClientMessage.FileStart>(ms.first())
+        assertEquals(bytes.size.toLong(), (ms.first() as ClientMessage.FileStart).size)
+        assertEquals(3, ms.filterIsInstance<ClientMessage.FileChunk>().size)
+        assertIs<ClientMessage.FileEnd>(ms.last())
+        @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+        val back = ms.filterIsInstance<ClientMessage.FileChunk>().flatMap { kotlin.io.encoding.Base64.Default.decode(it.dataB64).toList() }
+        assertContentEquals(bytes, back.toByteArray())
+    }
+
+    @Test fun exactlyAtTheSingleMessageLimitStaysOneMessage() {
+        assertEquals(1, AttachmentRules.messages("t", AttachmentBytes("a", "x/y", ByteArray(AttachmentRules.SINGLE_MESSAGE_BYTES))).size)
+        assertTrue(AttachmentRules.messages("t", AttachmentBytes("a", "x/y", ByteArray(AttachmentRules.SINGLE_MESSAGE_BYTES + 1))).size > 1)
+    }
+
+    @Test fun addKeepsAtMostFiveSkipsDuplicatesAndTooBig() {
+        var cur = emptyList<PendingAttachment>()
+        val r1 = AttachmentRules.add(cur, listOf(att("1"), att("1"), att("2"), att("big", AttachmentRules.MAX_BYTES + 1)))
+        assertEquals(listOf("1", "2"), r1.list.map { it.id })
+        assertEquals(setOf(AttachmentRules.Issue.TOO_BIG), r1.issues)
+        cur = r1.list
+        val r2 = AttachmentRules.add(cur, listOf(att("3"), att("4"), att("5"), att("6")))
+        assertEquals(5, r2.list.size)
+        assertEquals(setOf(AttachmentRules.Issue.TOO_MANY), r2.issues)
+        assertEquals(AttachmentRules.Added(r2.list, emptySet()), AttachmentRules.add(r2.list, emptyList()))
+    }
+
+    @Test fun exactlyFiftyMegabytesIsAccepted() {
+        assertTrue(AttachmentRules.add(emptyList(), listOf(att("x", AttachmentRules.MAX_BYTES))).issues.isEmpty())
+    }
+
+    @Test fun imagesAreToldFromFilesInHistory() {
+        assertEquals("image", PendingAttachment("i", "u", "p.jpg", "image/jpeg", 1).toHistory().kind)
+        assertEquals("file", att("f").toHistory().kind)
+    }
+}

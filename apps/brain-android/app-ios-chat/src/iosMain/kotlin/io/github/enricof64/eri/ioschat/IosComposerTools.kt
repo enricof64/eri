@@ -1,6 +1,10 @@
 package io.github.enricof64.eri.ioschat
 
+import io.github.enricof64.eri.chat.data.AttachmentBytes
+import io.github.enricof64.eri.chat.data.AttachmentRules
+import io.github.enricof64.eri.chat.data.PendingAttachment
 import io.github.enricof64.eri.chatui.composer.ComposerTools
+import io.github.enricof64.eri.chatui.composer.PickResult
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCObjectVar
@@ -40,6 +44,36 @@ import platform.posix.memcpy
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 internal class IosComposerTools(private val canned: Boolean = false) : ComposerTools {
+    private val photos = PhotoPicker()
+    private val camera = CameraPicker()
+    private val files = FilePicker()
+
+    init { AttachStore.reset() }
+
+    override val canPickPhotos: Boolean get() = true
+    override val canTakePhoto: Boolean get() = canned || camera.available
+    override val canPickFiles: Boolean get() = true
+
+    override fun pickPhotos(max: Int, onResult: (PickResult) -> Unit) {
+        if (canned) onResult(PickResult.Picked(CannedAttachments.photos(max))) else photos.pick(max, onResult)
+    }
+
+    override fun takePhoto(onResult: (PickResult) -> Unit) {
+        if (canned) onResult(PickResult.Picked(CannedAttachments.photos(1, "photo.jpg"))) else camera.take(onResult)
+    }
+
+    override fun pickFiles(max: Int, onResult: (PickResult) -> Unit) {
+        if (canned) onResult(PickResult.Picked(CannedAttachments.files(max))) else files.pick(max, onResult)
+    }
+
+    override suspend fun read(a: PendingAttachment): AttachmentBytes {
+        val bytes = AttachStore.read(a.uri) ?: throw IllegalStateException("cannot read ${a.name}")
+        if (bytes.size > AttachmentRules.MAX_BYTES) throw IllegalStateException("file too large: ${a.name}")
+        return AttachmentBytes(a.name, a.mime, bytes)
+    }
+
+    override fun release(items: List<PendingAttachment>) { items.forEach { AttachStore.delete(it.uri) } }
+
     override val canDictate: Boolean get() = true
 
     override val language: String? get() = (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-")
