@@ -313,7 +313,16 @@ def internal_integrations(user_id: str, act = Depends(require_service)):
             "ingest": ingest
         })
 
-    return {"user_id": uid, "primary": reg["primary"], "connectors": connectors}
+    # «Connect Google» (SPEC §310): counts only, never an account, e-mail or token
+    google = {"available": False, "accounts": 0, "needs_reauth": 0, "errors": 0}
+    try:
+        from . import google_api, google_store
+        google["available"] = google_api.available()
+        ov = google_store.sync_overview(uid)
+        google.update(accounts=ov["accounts"], needs_reauth=ov["needs_reauth"], errors=ov.get("errors", 0))
+    except Exception:
+        pass
+    return {"user_id": uid, "primary": reg["primary"], "connectors": connectors, "google": google}
 
 
 class DistilledPurgeRequest(BaseModel):

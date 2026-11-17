@@ -8,10 +8,11 @@ nothing is ever written to Google. The scope requested is
 `https://www.googleapis.com/auth/calendar.readonly` (plus `openid email` to tell
 accounts apart).
 
-> **Rollout.** Linking and the sync worker are in. The dashboard card (Settings → Connected modules →
-> Google) lands in the next change; until then the accounts API (SPEC §310.2) is what drives them.
-> `GOOGLE_SYNC=0` switches the worker off; it also stays off until Google and the connector key are configured.
-> The «needs reconnect» push uses `ASSIST_INTERNAL_TOKEN` (already needed for tasks).
+> Everything described here is in: linking, the sync worker and the dashboard card (Settings → Connected
+> modules → Google, for every person, about their own accounts). `GOOGLE_SYNC=0` switches the worker off;
+> it also stays off until Google and the connector key are configured. The «needs reconnect» push uses
+> `ASSIST_INTERNAL_TOKEN` (already needed for tasks). Administrators see a «Google setup» note on the card
+> with the exact redirect URI and what is still missing.
 
 ## What you need
 

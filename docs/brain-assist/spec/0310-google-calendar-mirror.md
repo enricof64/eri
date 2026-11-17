@@ -62,3 +62,36 @@ The worker runs whenever `GOOGLE_SYNC` is not `0` and Google + the connector key
 «reconnect» push is retried hourly (`reauth_notified`); `GET /v1/google/setup` shows `notify_ready`/`sync_enabled`. Reconnecting reschedules the
 account's parked calendars at once. Google descriptions that are HTML are reduced to text.
 Migration `0016_google_sync_state`: three columns on a 0015 table.
+
+### 310.8 The dashboard card (`js/tabs/google-connect.js`, `google-connect-model.js`, `google-return.js`)
+
+Settings → I miei collegamenti → «Google calendars», for **every** person, about their OWN accounts only (the card is not drawn when an
+administrator looks at somebody else; the server would refuse anyway, §310.2). Calls mem0-api through `/api/v1/users/<me>/google…`.
+
+- **Connect / reconnect**: `POST …/connect` → the browser goes to Google; the state is also kept in this tab's `sessionStorage`, so a return whose
+  state this tab did not start is refused before any request (a second, client-side binding on top of the server's). The return lands on the
+  dashboard root with `?code=&state=gg1.…`; `google-return.js` is the only handler that claims `gg1.` (GitHub's `gh1.` and the MCP sources' `mo1.`
+  keep theirs), moves it to `sessionStorage`, removes `code state scope authuser prompt error hd` from the address and the history, opens the section.
+- **Per account**: the e-mail (its owner only), a plain-language state (mirroring / first sync pending / pick calendars / some calendars failed /
+  «Google no longer lets ERI read this account»), one checkbox per Google calendar (the primary one is on by default; Holidays, Birthdays and the
+  like are offered, off), an editable name per calendar (shown in Nextcloud as «Google – <name>»; an existing Nextcloud calendar cannot be picked),
+  «Save choices», «Sync now», «Reload calendar list», «Reconnect» (when it needs it), «Disconnect» with the choice to keep or remove the mirrored
+  calendars. Each calendar line shows the last sync («3 min ago»), the event count and, when something failed, a sentence for the stable code
+  (`google.forbidden`, `nextcloud.shared_account`, `dav.partial`…); an unknown code degrades to a generic sentence, never to the raw code.
+- **States of the card itself**: not set up on this server, no connector key, no accounts yet (empty state with the button), and on the LAN admin port
+  `google.web_only` explained in words. Administrators get a collapsible «Google setup» note: the exact redirect URI and whether client, secret,
+  notifications and sync are all on.
+- **A11y / layout**: labels tied to inputs, `role="status"` on every state line, `aria-expanded` on Disconnect, disabled (not hidden) name inputs for
+  unticked calendars so rows do not jump; the section reserves its height while loading. it/en strings under `tab.sistema.google.*` and
+  `error.google.*` (the `account_limit` / `pending_limit` codes avoid the linter's plural suffixes).
+- **Tests**: `mem0-dashboard/tests/google-connect.test.mjs` (return parsing and cleaning, other providers' states not claimed, state/error wording,
+  choices body), `assist-allowlist.test.mjs` (the card's calls), `ui-lint` and `i18n-lint` clean. A node smoke render with a fake API was checked for
+  escaping (a calendar named `<script>` is shown as text). NOT verified in a real browser against a real Google.
+
+### 310.9 Mobile and the integrations list
+
+Settings are edited on the web only (§107), so the apps need no editor. `GET /v1/integrations` now carries a `google` row («Calendari Google»,
+`settings.links`, focus `google`, web link `/?settings=collegamenti&focus=google`, which opens the card): mem0-api's `/v1/internal/integrations` adds
+`google: {available, accounts, needs_reauth, errors}` (counts only), brain-assist turns it into `off` / `connected` / `needs_action`
+(`needs_reauth`, `sync_errors`); no row at all where Google is not offered. The «needs reconnect» push carries the same link as `deep_link`.
+Connecting itself happens in a browser (Google's consent screen, then the dashboard's address); no in-app web view is needed.

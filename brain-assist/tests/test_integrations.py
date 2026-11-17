@@ -670,3 +670,28 @@ def test_addon_no_secrets_leak_with_ocr(client, fake, monkeypatch):
     assert "ocr.example" not in response_text
     assert ":9091" not in response_text
     assert "http://ocr" not in response_text
+
+
+# ── Google calendars row (SPEC §310): counts only, deep link to the card ───
+@pytest.mark.parametrize("g,state,reason", [
+    ({"available": True, "accounts": 0, "needs_reauth": 0, "errors": 0}, "off", "not_set"),
+    ({"available": True, "accounts": 2, "needs_reauth": 0, "errors": 0}, "connected", "registry"),
+    ({"available": True, "accounts": 2, "needs_reauth": 1, "errors": 0}, "needs_action", "needs_reauth"),
+    ({"available": True, "accounts": 1, "needs_reauth": 0, "errors": 2}, "needs_action", "sync_errors"),
+])
+def test_google_row(client, fake, g, state, reason):
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": [], "google": g})
+    d = client.get("/v1/integrations", headers=h).json()
+    it = next(i for i in d["items"] if i["id"] == "google")
+    assert (it["state"], it["reason"]) == (state, reason)
+    assert it["configure_at"]["web"] == "/?settings=collegamenti&focus=google"
+
+
+def test_google_row_absent_when_not_offered(client, fake):
+    h = _tok(fake, "alice")
+    fake.routes["GET mem0/v1/internal/integrations"] = lambda r: httpx.Response(200, json={
+        "user_id": "alice", "primary": "alice", "connectors": [], "google": {"available": False}})
+    d = client.get("/v1/integrations", headers=h).json()
+    assert not any(i["id"] == "google" for i in d["items"])

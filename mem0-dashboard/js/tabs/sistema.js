@@ -21,6 +21,7 @@ import { renderCollegaApp } from './collega-app.js';
 import { renderCodeForges } from './code-forges.js';
 import { renderGithubApp } from './github-app.js';
 import { renderGithubConnect } from './github-connect.js';
+import { renderGoogleConnect } from './google-connect.js';
 import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderFeatures } from './features.js';
@@ -1353,8 +1354,10 @@ async function renderCollegamenti(body) {
     ${target === who.user_id ? sect(t('tab.gestisci.my_audit_title'), '<div id="my-audit"></div>') : ''}`;
   // «Connetti GitHub» (SPEC §89): everyone's, first — Chat, Lavoro and ERI Code use it
   if (target === who.user_id) {
-    body.insertAdjacentHTML('afterbegin', '<div id="github-connect"></div>');
+    body.insertAdjacentHTML('afterbegin', '<div id="github-connect"></div><div id="google-connect" data-int="google"></div>');
     await renderGithubConnect(body.querySelector('#github-connect'));
+    // «Connect Google» (SPEC §310): her OWN Google accounts, not the admin's view of anybody's
+    await renderGoogleConnect(body.querySelector('#google-connect'), who);
   }
   await renderConnectorForms(target, body.querySelector('#my-connectors'));
   if (target === who.user_id) await renderAudit(body.querySelector('#my-audit'), who.user_id);

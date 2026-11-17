@@ -407,7 +407,9 @@ def sync_overview(user_id: str) -> Dict[str, Any]:
         cur.execute("SELECT count(*) FILTER (WHERE needs_reauth), count(*) FROM brain_google_accounts WHERE user_id=%s",
                     (user_id,))
         r = cur.fetchone()
-        return {"needs_reauth": int(r[0]), "accounts": int(r[1])}
+        cur.execute("SELECT count(*) FROM brain_google_calendars WHERE user_id=%s AND selected AND last_error<>'' "
+                    "AND last_error NOT IN ('dav.partial','google.needs_reauth')", (user_id,))
+        return {"needs_reauth": int(r[0]), "accounts": int(r[1]), "errors": int(cur.fetchone()[0])}
     return _run(go)
 
 

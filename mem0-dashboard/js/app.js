@@ -8,6 +8,7 @@ import * as M from './work/model.js';
 import { isWikiHash } from './tabs/wiki-model.js';
 import { takeGithubReturn } from './github-return.js';
 import { takeMcpOauthReturn } from './mcp-oauth-return.js';
+import { takeGoogleReturn } from './google-return.js';
 import { takeSettingsLink, takeStudioLink } from './settings-link.js';
 // Registers <eri-orb> (DESIGN.md §3). A side-effect import: no exports.
 import './orb.js';
@@ -728,7 +729,7 @@ document.addEventListener('keydown', e => {
 applyStatic();                                   // etichette statiche di index.html
 // SPEC §89: back from GitHub («Connetti GitHub»): open Impostazioni → I miei
 // collegamenti, whose GitHub card finishes it with the person's session.
-if (takeGithubReturn() || takeSettingsLink()) state.tab = 'sistema';
+if (takeGithubReturn() || takeGoogleReturn() || takeSettingsLink()) state.tab = 'sistema';
 else if (takeMcpOauthReturn() || takeStudioLink()) state.tab = 'chat';
 else if (SM.tabFromSearch(location.search)) {
   // `/?tab=note|task`: land there once; the parameter is not kept, so a reload does not force the section again.

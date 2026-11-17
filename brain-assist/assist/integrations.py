@@ -156,6 +156,23 @@ def _github(uid: str) -> List[Dict[str, Any]]:
     return [app, me]
 
 
+# ── B2. Google calendars (SPEC §310): counts from mem0-api, never an account ─
+def _google(data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    g = (data or {}).get("google") or {}
+    if not g.get("available"):
+        return []                               # not offered here: no row, no noise
+    if g.get("needs_reauth"):
+        st = ("needs_action", "needs_reauth", "Da ricollegare: Google non lascia più leggere un account")
+    elif g.get("errors"):
+        st = ("needs_action", "sync_errors", "Alcuni calendari Google non si sincronizzano")
+    elif g.get("accounts"):
+        st = ("connected", "registry", "Collegato")
+    else:
+        st = OFF
+    return [_item("google", "Calendari Google", "personal", st, "settings.links", focus="google",
+                  provided_by="registry", used_by=("mem0-api",))]
+
+
 # ── C. forge tokens (ERI Code, Lavoro) ──────────────────────────────────────
 def _forge(r: Dict[str, Any], prefix: str, kind: str, route: str, focus: str) -> Dict[str, Any]:
     github = r.get("provider") == "github"
@@ -260,6 +277,7 @@ async def list_integrations(user_id: Optional[str] = None, p: Principal = Depend
     try:
         data = await brain._req("GET", brain._m("/v1/internal/integrations"), params={"user_id": uid}, timeout=10)
         items += _connectors(data if isinstance(data, dict) else {}, uid)
+        items += _google(data if isinstance(data, dict) else {})
     except ApiError:
         errors.append("registry")
     for name, part in (("github", lambda: _github(uid)), ("forges", lambda: _forges(uid, p)),
