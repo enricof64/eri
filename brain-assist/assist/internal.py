@@ -305,6 +305,33 @@ async def push_compat(route: str, request: Request):
     return JSONResponse(out)
 
 
+# ── POST /v1/internal/notify ────────────────────────────────────────────────
+
+@router.post("/notify")
+async def notify_person(request: Request):
+    """One notification to ONE person, from a server-side caller with the internal token
+    (mem0-api: «your Google account needs reconnecting», SPEC §310). The person's own
+    notification preferences decide the channel; there is no way to pick a webhook route."""
+    require_internal(request)
+    try:
+        body = await request.json()
+    except ValueError:
+        raise ApiError(422, "request.invalid", "body must be JSON")
+    if not isinstance(body, dict):
+        raise ApiError(422, "request.invalid", "body must be a JSON object")
+    uid = str(body.get("user_id") or "").strip().lower()
+    text = str(body.get("body") or "").strip()
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", uid) or not text:
+        raise ApiError(422, "request.invalid", "user_id and body are required")
+    link = str(body.get("deep_link") or "")
+    if link and not link.startswith("/"):
+        link = ""                                   # relative dashboard links only
+    res = await notify.notify(uid, {"title": str(body.get("title") or "ERI")[:120], "body": text[:1000],
+                                    "deep_link": link or None}, category="alert", source="internal:notify")
+    out = {"status": "delivered" if res.delivered else "undelivered", "delivered": res.delivered_count}
+    return JSONResponse(out, status_code=200 if res.delivered else 502)
+
+
 # ── POST /v1/internal/jobs/{nome} ───────────────────────────────────────────
 
 @router.post("/jobs/{name}")

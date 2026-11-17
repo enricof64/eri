@@ -59,6 +59,7 @@ os.environ.update({
     "BRAIN_DEFAULT_USER": "alice",
     "INSIGHTS_ENABLED": "0",
     "BRAIN_WARMUP": "0",
+    "GOOGLE_SYNC": "0",           # the Google mirror worker never runs in the offline suite
 })
 
 ALICE_MAIL = "alice@example.test"

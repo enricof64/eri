@@ -8,6 +8,7 @@ account is therefore shown to its owner and to nobody else.
 Nothing here returns a token, a code, a verifier or a sealed value.
 """
 import logging
+import os
 import re
 from typing import Any, Dict, List, Optional
 
@@ -77,7 +78,9 @@ def google_setup(act=Depends(require_actor)):
     """Administrators: is Google configured on this install, and the exact redirect URI
     to register in Google Cloud. No secret, ever."""
     act.ensure_admin()
-    return gapi.setup_state()
+    from .tasks import _assist_internal_token
+    return {**gapi.setup_state(), "notify_ready": bool(_assist_internal_token()),
+            "sync_enabled": os.getenv("GOOGLE_SYNC", "1") != "0"}
 
 
 @router.get("/v1/users/{user_id}/google")

@@ -8,10 +8,10 @@ nothing is ever written to Google. The scope requested is
 `https://www.googleapis.com/auth/calendar.readonly` (plus `openid email` to tell
 accounts apart).
 
-> **Rollout.** The linking side (OAuth, encrypted tokens, calendar choice, disconnect) ships first.
-> The sync worker (what actually copies events, reconcile, the «needs reconnect» notification) and
-> the dashboard card (Settings → Connected modules → Google) follow in later changes; sections
-> below describe the finished feature and say so where it matters.
+> **Rollout.** Linking and the sync worker are in. The dashboard card (Settings → Connected modules →
+> Google) lands in the next change; until then the accounts API (SPEC §310.2) is what drives them.
+> `GOOGLE_SYNC=0` switches the worker off; it also stays off until Google and the connector key are configured.
+> The «needs reconnect» push uses `ASSIST_INTERNAL_TOKEN` (already needed for tasks).
 
 ## What you need
 
@@ -85,6 +85,22 @@ the chosen calendars and the mirrored calendars. Mirrored events stay in Nextclo
 3. stop the old container (`gcal-sync-<person>`), and delete the old calendar in Nextcloud
    when satisfied. Remove the old OAuth client's Desktop credentials in Google Cloud if no
    longer used.
+
+## Which Nextcloud account the mirror writes to
+
+Only the person's **own** connection. The mirror refuses (`nextcloud.shared_account`, shown on the card)
+when the connection is flagged `shared_account`, when the person is listed in `NC_SHARED_ACCOUNTS`, or
+when it resolves to the install's environment account (`NEXTCLOUD_*`) and that person is not
+`CALDAV_OWNER`: the ingest files that account's calendar under the shared scope, so mirrored events
+would become visible to the whole household. The environment account is used only for `CALDAV_OWNER`
+itself, and only when `CALDAV_OWNER` is a person, not the shared scope.
+
+## Not verified against real systems
+
+A real Google account and a real Nextcloud were not available while this was written. Known open points:
+Nextcloud's calendar **trashbin** may block `MKCALENDAR` on a slug whose calendar the person deleted (the
+card would show `dav.mkcalendar`; empty the trashbin to recover); Sabre's behaviour on the generated
+`RECURRENCE-ID` / `EXDATE` output was modelled, not observed; Google's default reminders are not copied.
 
 ## Privacy and security notes
 

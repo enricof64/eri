@@ -60,6 +60,16 @@ async def _warm_home_caches():
         from mem0api import warm
         warm.start()
 
+@app.on_event("startup")
+async def _google_mirror_worker():
+    # Opt-in: only when Google is configured (GOOGLE_OAUTH_*, WEB_PUBLIC_URL) and a connector key exists.
+    try:
+        from mem0api import google_worker
+        google_worker.quiet_http_logs()
+        google_worker.start()
+    except Exception as e:      # an optional feature never stops the API from starting
+        print(f"google mirror worker not started: {type(e).__name__}")
+
 # REST bearer auth (same sbmcp_* tokens as the MCP layer). Mode via
 # REST_AUTH_MODE: off | log | enforce. /v1/mcp-tokens/verify stays public —
 # the MCP verifiers call it with only a hash, before any auth exists.

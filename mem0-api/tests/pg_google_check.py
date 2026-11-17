@@ -35,7 +35,8 @@ def must(cond, what):
 
 c = gst.get_pg_conn()
 must(c.get_dsn_parameters()["dbname"] == "rehearsal", "database is the rehearsal copy")
-sql = (ROOT / "packages/brain_core/db/migrations/0015_google_connect.sql").read_text()
+sql = (ROOT / "packages/brain_core/db/migrations/0015_google_connect.sql").read_text() + \
+    (ROOT / "packages/brain_core/db/migrations/0016_google_sync_state.sql").read_text()
 with c, c.cursor() as cur:
     cur.execute(sql)
     cur.execute(sql)
@@ -79,6 +80,66 @@ must(gst.request_sync("bob", aid) == 2 and gst.request_sync("alice", aid) == 0, 
 must(gst.set_reauth("bob", aid, "invalid_grant") is True and gst.set_reauth("bob", aid, "invalid_grant") is False,
      "reauth flagged once")
 
+# ── sync worker SQL ──
+from mem0api import google_ics as gics  # noqa: E402
+
+with psycopg2.connect(DSN) as c0, c0.cursor() as cur:
+    cur.execute("UPDATE brain_google_accounts SET needs_reauth=false WHERE id=%s", (aid,))
+row = gst.claim_next(600)
+must(row is not None and row["account_id"] == aid and row["gcal_id"] in ("p", "h"), "claim_next leases a due calendar")
+row2 = gst.claim_next(600)
+must(row2 is not None and row2["gcal_id"] != row["gcal_id"], "second claim gets the other one (SKIP LOCKED / lease)")
+must(gst.claim_next(600) is None, "nothing else due while leased")
+ev1 = {"id": "e1", "status": "confirmed"}
+ev2 = {"id": "r1", "status": "confirmed", "recurrence": ["RRULE:FREQ=DAILY"]}
+exc = {"id": "r1_x", "status": "confirmed", "recurringEventId": "r1"}
+d = gst.apply_events(aid, "p", [ev1, ev2, exc], True, gics.series_id_of)
+must(d == {"e1", "r1"}, "full apply returns dirty series")
+must(len(gst.series_events(aid, "p", "r1")) == 2 and gst.count_series_events(aid, "p") == 2, "series grouping")
+d = gst.apply_events(aid, "p", [{"id": "e1", "status": "cancelled"},
+                                {"id": "r1_x", "status": "cancelled", "recurringEventId": "r1"}], False, gics.series_id_of)
+must(gst.all_series(aid, "p") == {"r1"} and len(gst.series_events(aid, "p", "r1")) == 2, "cancelled single deleted, cancelled instance kept")
+gst.upsert_pushed(aid, "p", "r1", "g-1.ics", "", "h1")
+gst.set_etags(aid, "p", {"g-1.ics": "etag9"})
+must(gst.pushed_map(aid, "p")["r1"] == {"filename": "g-1.ics", "etag": "etag9", "hash": "h1"}, "pushed + etag")
+gst.set_nc_slug(row if row["gcal_id"] == "p" else row2, "google-" + aid + "-deadbeef")
+gst.finish_calendar(row if row["gcal_id"] == "p" else row2, error="", delay_s=900, sync_token="st1", event_count=1,
+                    ok=True, reconcile="now", applied_name="Google – P")
+cp = {x["id"]: x for x in gst.calendars_of("bob", aid)}["p"]
+must(cp["last_error"] == "" and cp["event_count"] == 1 and cp["mirrored"] and cp["last_sync"] and not cp["sync_requested"], "finish ok")
+gst.finish_calendar(row2 if row["gcal_id"] == "p" else row, error="google.forbidden", delay_s=60)
+must(not gst.claim_next(600), "scheduled in the future, not due")
+gst.delete_pushed(aid, "p")
+must(gst.pushed_map(aid, "p") == {}, "clear pushed")
+gst.delete_calendar_rows(row if row["gcal_id"] == "p" else row2)
+with psycopg2.connect(DSN) as c3, c3.cursor() as cur:
+    cur.execute("SELECT count(*) FROM brain_google_events WHERE account_id=%s AND gcal_id='p'", (aid,))
+    must(cur.fetchone()[0] == 0, "calendar delete cascades to events")
+# a needs-reauth account's calendars are skipped, a `removing` one is served
+with psycopg2.connect(DSN) as c4, c4.cursor() as cur:
+    cur.execute("UPDATE brain_google_calendars SET next_sync=now() - interval '1 minute', lease_until=NULL WHERE account_id=%s", (aid,))
+    cur.execute("UPDATE brain_google_accounts SET needs_reauth=true WHERE id=%s", (aid,))
+must(gst.claim_next(600) is None, "needs_reauth account skipped")
+with psycopg2.connect(DSN) as c5, c5.cursor() as cur:
+    cur.execute("UPDATE brain_google_calendars SET removing=true WHERE account_id=%s", (aid,))
+must(gst.claim_next(600) is not None, "removal served although the account needs reauth")
+with psycopg2.connect(DSN) as c6, c6.cursor() as cur:
+    cur.execute("UPDATE brain_google_calendars SET removing=false, lease_until=NULL WHERE account_id=%s", (aid,))
+    cur.execute("UPDATE brain_google_accounts SET needs_reauth=false WHERE id=%s", (aid,))
+
+# reconnect reschedules the parked calendars; unnotified accounts are listed
+gst.merge_calendars("bob", aid, [{"id": "q", "summary": "Q", "access_role": "owner", "primary": True}])
+with psycopg2.connect(DSN) as c7, c7.cursor() as cur:
+    cur.execute("UPDATE brain_google_calendars SET last_error='google.needs_reauth', fail_count=3, "
+                "next_sync=now() + interval '1 hour' WHERE account_id=%s AND gcal_id='q'", (aid,))
+    cur.execute("UPDATE brain_google_accounts SET needs_reauth=true, reauth_notified=false WHERE id=%s", (aid,))
+must(("bob", aid) in gst.unnotified_reauth(), "unnotified_reauth lists it")
+gst.upsert_account("bob", aid, "sub1", gst.sealed_for("bob", aid, {"refresh_token": "1//rt", "email_secret": "b@x.example.test"}, ring), "openid", ["calendar_mirror"])
+cq = {x["id"]: x for x in gst.calendars_of("bob", aid)}["q"]
+must(cq["last_error"] == "" and gst.account("bob", aid)["needs_reauth"] is False, "reconnect clears the park")
+must(gst.claim_next(600) is not None, "reconnected calendar is due now")
+gst.delete_calendar_rows({"user_id": "bob", "account_id": aid, "gcal_id": "q"})
+
 # rotation / migrate cover the accounts table
 rep = cc.migrate(c := psycopg2.connect(DSN), ring, commit=False)
 must(rep.rows >= 1 and rep.plaintext_left == 0 and rep.unreadable == 0, "crypto migrate sees sealed google row")
@@ -90,9 +151,11 @@ c.close()
 must(gst.open_secrets(gst.account("bob", aid), ring2)["refresh_token"] == "1//rt", "readable after rotation")
 
 must(not gst.sub_in_use("sub1", aid) and gst.sub_in_use("sub1", "other"), "sub_in_use")
+gst.delete_calendar_rows({"user_id": "bob", "account_id": aid, "gcal_id": "h"})
+gst.merge_calendars("bob", aid, [{"id": "h", "summary": "H", "access_role": "reader", "primary": False}])
 gst.delete_account("bob", aid, keep_mirrors=False)
 must(gst.account("bob", aid) is None, "account gone")
 with psycopg2.connect(DSN) as c2, c2.cursor() as cur:
     cur.execute("SELECT count(*) FROM brain_google_calendars WHERE account_id=%s AND removing", (aid,))
-    must(cur.fetchone()[0] == 2, "mirrors flagged for removal survive the account")
+    must(cur.fetchone()[0] >= 1, "mirrors flagged for removal survive the account")
 print("ALL OK")

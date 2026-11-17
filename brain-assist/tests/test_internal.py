@@ -259,3 +259,28 @@ def test_token_header_is_refused_on_other_routes(client, fake, tmp_path):
     r = client.post("/v1/internal/push/push-erin", content=json.dumps({"message": "x"}).encode(),
                     headers={"Content-Type": "application/json", "X-Gitlab-Token": SECRET})
     assert r.status_code == 401
+
+
+# ── POST /v1/internal/notify (one person; Google mirror, SPEC §310) ─────────
+
+def test_notify_person_needs_the_internal_token(client, fake, tmp_path):
+    body = {"user_id": "erin", "title": "t", "body": "Google needs to be reconnected"}
+    assert client.post("/v1/internal/notify", json=body).status_code == 401
+    fake.add_token("sbmcp_e", "erin+family", ["erin", "family"])
+    assert client.post("/v1/internal/notify", json=body,
+                       headers={"Authorization": "Bearer sbmcp_e"}).status_code == 401
+
+
+def test_notify_person_delivers_to_that_person_only(client, fake, tmp_path):
+    _register(tmp_path)
+    seen = _ntfy(fake)
+    h = {"Authorization": "Bearer int-tok"}
+    r = client.post("/v1/internal/notify", headers=h, json={
+        "user_id": "erin", "title": "Google", "body": "Reconnect your Google account", "deep_link": "/?settings=x"})
+    assert r.status_code == 200 and r.json()["delivered"] == 1
+    assert json.loads(seen[0].content)["body"] == "Reconnect your Google account"
+    # nobody else's registration is used, and bad input is refused
+    assert client.post("/v1/internal/notify", headers=h, json={"user_id": "../x", "body": "b"}).status_code == 422
+    assert client.post("/v1/internal/notify", headers=h, json={"user_id": "erin", "body": ""}).status_code == 422
+    r = client.post("/v1/internal/notify", headers=h, json={"user_id": "mallory", "body": "b"})
+    assert r.status_code == 502 and len(seen) == 1
