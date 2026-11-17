@@ -73,6 +73,8 @@ import * as pl from '../chat/progress.js';
 import { progressListHtml } from '../chat/progress-ui.js';
 import * as browserUi from '../chat/browser-ui.js';
 import * as tmr from '../chat/timers.js';
+import * as attUi from '../chat/attachment-viewer.js';
+import { localAtt } from '../chat/attachment-model.js';
 import * as cctx from '../chat/chat-context.js';
 import {
   groupSteps, thoughtSeconds, fmtMs, prettyTool, sharedFileUrl, fmtBytes,
@@ -1332,7 +1334,7 @@ async function send(text, { edit = null, kind = 'send', askAnswer = null } = {})
   const optimistic = {
     id: 'local-' + turnId, role: 'user', content: text, local: true,
     ask_answer: askAnswer || undefined,
-    attachments: files.map(f => ({ name: f.name, size: f.size, mime: f.type })),
+    attachments: files.map(f => localAtt(f)),
   };
   if (kind === 'edit') {
     const i = S.current.messages.findIndex(m => m.id === edit.editedId);
@@ -2214,12 +2216,7 @@ function renderPage() {
   }
 }
 
-function attachmentsHtml(list) {
-  if (!list || !list.length) return '';
-  return '<div class="chat-atts">' + list.map(a =>
-    `<span class="chat-att" title="${escHtml(a.mime || '')}">⎙ ${escHtml(a.name || '?')}${a.size ? ` <small>${escHtml(fmtSize(a.size))}</small>` : ''}</span>`
-  ).join('') + '</div>';
-}
+const attachmentsHtml = list => attUi.attachmentsHtml(list);   // SPEC §313: thumbnails + the viewer
 
 function branchHtml(m) {
   if (!m.siblings || m.siblings.ids.length < 2) return '';
@@ -3363,10 +3360,7 @@ function renderComposer() {
   const ready = hasDraft(draft, !!S.files.length);
   const dictating = S.dictation === 'recording';
   form.innerHTML = `
-    ${S.files.length ? '<div class="chat-atts chat-atts--pending">' + S.files.map((f, i) =>
-      `<span class="chat-att">${icon('attach_file', { size: 15 })} ${escHtml(f.name)} <small>${escHtml(fmtSize(f.size))}</small>
-        <button type="button" class="chat-att-x" data-file-x="${escHtml(String(i))}"
-          aria-label="${escHtml(t('tab.chat.files.remove', { name: f.name }))}">${icon('close', { size: 14 })}</button></span>`).join('') + '</div>' : ''}
+    ${S.files.length ? attUi.attachmentsHtml(S.files.map(f => localAtt(f)), { pending: true }) : ''}
     ${ro ? `<div class="chat-muted chat-muted--s">${escHtml(t('tab.chat.read_only'))}</div>` : ''}
     <div class="chat-compose-row">
       <textarea class="chat-input" rows="1" placeholder="${escHtml(ph)}"
@@ -3507,6 +3501,11 @@ const boundRoots = new WeakSet();
 function bind() {
   if (boundRoots.has(root)) return;
   boundRoots.add(root);
+  attUi.bindOpen(root, el => {                       // SPEC §313: open a sent or pending attachment
+    if (el.closest('.chat-atts--pending')) return S.files.map(f => localAtt(f));
+    const id = el.closest('[data-id]')?.dataset.id;
+    return (findMessage(id)?.attachments) || [];
+  });
   root.addEventListener('click', async e => {
     const x = e.target;
     // popovers close on any click outside them

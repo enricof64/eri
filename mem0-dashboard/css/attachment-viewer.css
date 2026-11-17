@@ -1,0 +1,45 @@
+/* Attachment viewer (SPEC §313): thumbnails in the bubble and the dialog. */
+.chat-att--open, .chat-att-open { cursor: pointer; background: none; font: inherit; color: inherit; }
+.chat-att-open { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; }
+.chat-att--open:hover, .chat-att:has(.chat-att-open):hover { border-color: var(--accent, var(--text-2)); }
+.chat-att:focus-visible, .chat-att-open:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.chat-att-name { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-att--thumb { padding: 0; overflow: hidden; border-radius: var(--radius-m, 10px); background: var(--surface, transparent);
+  display: block; flex: none; }
+.chat-att--thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+.att-viewer { border: 0; padding: 0; margin: 0; width: 100vw; height: 100vh; max-width: none; max-height: none;
+  background: rgba(8, 8, 10, .94); color: #f2f2f4; }
+.att-viewer::backdrop { background: rgba(0, 0, 0, .6); }
+.att-viewer[open] { display: flex; flex-direction: column; }
+.att-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex: none; }
+.att-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.att-count { color: #b9b9c2; font-family: var(--font-mono, monospace); font-size: 13px; }
+.att-tools { display: flex; align-items: center; gap: 6px; }
+.att-btn { display: inline-flex; align-items: center; gap: 6px; min-width: 40px; min-height: 40px; justify-content: center;
+  border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; background: transparent; color: inherit;
+  cursor: pointer; text-decoration: none; font: inherit; padding: 0 10px; }
+.att-btn:hover { background: rgba(255, 255, 255, .12); }
+.att-btn:focus-visible, .att-nav:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.att-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; }
+.att-stage--img { touch-action: none; }   /* the image stage handles swipe, pan and pinch itself */
+.att-img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; transform-origin: center;
+  transition: transform .15s ease-out; }
+.att-img--zoomed { cursor: grab; transition: none; }
+.att-frame { width: 100%; height: 100%; border: 0; background: #fff; }
+.att-text { margin: 0; width: min(100%, 980px); height: 100%; overflow: auto; padding: 16px; box-sizing: border-box;
+  background: #15151a; color: #e8e8ee; font-family: var(--font-mono, monospace); font-size: 13px; line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.att-note { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; color: #b9b9c2; font-size: 13px; margin: 0; }
+.att-media { max-width: min(100%, 980px); max-height: 100%; }
+.att-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 24px; max-width: 420px; }
+.att-card-name { overflow-wrap: anywhere; }
+.att-card-meta { color: #b9b9c2; font-size: 13px; }
+.att-card-msg { color: #b9b9c2; font-size: 13px; margin: 0; }
+.att-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 64px; border: 0; border-radius: 12px;
+  background: rgba(255, 255, 255, .1); color: #fff; cursor: pointer; display: grid; place-items: center; }
+.att-nav:disabled { opacity: .25; cursor: default; }
+.att-nav--prev { left: 8px; } .att-nav--next { right: 8px; }
+@media (hover: none) { .att-nav { display: none; } }          /* touch: swipe */
+@media (prefers-reduced-motion: reduce) { .att-img { transition: none; } }

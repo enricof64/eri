@@ -5296,6 +5296,21 @@
           "skipped_many": "{n} saltati",
           "skipped_other": "{n} saltati"
         }
+      },
+      "att": {
+        "open": "Apri {name}",
+        "viewer": "Visualizzatore allegati",
+        "close": "Chiudi",
+        "prev": "Immagine precedente",
+        "next": "Immagine successiva",
+        "zoom_in": "Ingrandisci",
+        "zoom_out": "Riduci",
+        "zoom_reset": "Ripristina zoom",
+        "download": "Scarica",
+        "loading": "Caricamento…",
+        "truncated": "Sono mostrati solo i primi {size}. Scarica il file per leggere il resto.",
+        "failed": "Non è stato possibile aprire il file. Potrebbe non essere più sul server.",
+        "active_note": "Pagine web e immagini vettoriali non vengono mai mostrate, solo il sorgente o il download."
       }
     },
     "accessi": {

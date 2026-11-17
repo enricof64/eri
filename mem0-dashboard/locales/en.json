@@ -5173,6 +5173,21 @@
           "toomany": "Too many recipients."
         }
       },
+      "att": {
+        "open": "Open {name}",
+        "viewer": "Attachment viewer",
+        "close": "Close",
+        "prev": "Previous image",
+        "next": "Next image",
+        "zoom_in": "Zoom in",
+        "zoom_out": "Zoom out",
+        "zoom_reset": "Reset zoom",
+        "download": "Download",
+        "loading": "Loading…",
+        "truncated": "Only the first {size} are shown. Download the file to read the rest.",
+        "failed": "This file could not be opened. It may no longer be on the server.",
+        "active_note": "Web pages and vector images are never displayed, only their source or a download."
+      },
       "progress": {
         "label": "Progress",
         "tech": "Technical details",
