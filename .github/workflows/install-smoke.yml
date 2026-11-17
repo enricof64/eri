@@ -53,6 +53,13 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
+      # I job di questo repo possono girare insieme sullo stesso daemon Docker (dind dei runner): la porta
+      # 127.0.0.1:8050 dell'API pubblicata dal compose è unica per daemon, e il secondo job fallisce con
+      # «Bind for 127.0.0.1:8050 failed: port is already allocated» prima ancora del nostro codice.
+      # Ogni esecuzione usa una porta derivata dal suo run id (le chiamate interne restano sulla rete compose).
+      - name: Porta dell'API propria di questa esecuzione
+        run: echo "SB_API_PORT=$((20000 + (GITHUB_RUN_ID % 20000)))" >> "$GITHUB_ENV"
+
       # Il Docker dei runner può essere remoto (dind): niente bind mount del
       # checkout, i file entrano nel container via stdin.
       - name: bash 3.2 (macOS)
