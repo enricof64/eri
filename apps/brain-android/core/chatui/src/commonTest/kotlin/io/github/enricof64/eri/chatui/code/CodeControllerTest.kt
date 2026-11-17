@@ -34,6 +34,22 @@ class CodeControllerTest {
         val decided = mutableListOf<String>()
         var aborted = 0
         var approval = ApprovalRequest(id = "ap1", status = "pending", text = "run tests", nonce = "n1", expires = 4_000_000_000.0)
+        var diffResult: () -> io.github.enricof64.eri.shared.history.CodeDiff = { io.github.enricof64.eri.shared.history.CodeDiff() }
+        override suspend fun diff(id: String) = diffResult()
+        val browsed = mutableListOf<String>()
+        override suspend fun files(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String): io.github.enricof64.eri.shared.history.CodeFileList {
+            browsed += path
+            return io.github.enricof64.eri.shared.history.CodeFileList(path = path)
+        }
+        var preview: () -> ByteArray = { "x".encodeToByteArray() }
+        override suspend fun filePreview(src: io.github.enricof64.eri.shared.history.CodeFileSource, path: String) = preview()
+        var catalogResult: () -> io.github.enricof64.eri.shared.history.CodeCatalog = { io.github.enricof64.eri.shared.history.CodeCatalog() }
+        override suspend fun catalog() = catalogResult()
+        val created = mutableListOf<io.github.enricof64.eri.shared.history.CodeCreateRequest>()
+        override suspend fun create(body: io.github.enricof64.eri.shared.history.CodeCreateRequest): CodeSession {
+            created += body
+            return CodeSession(id = "new1", mode = body.mode, path = body.path, status = CodeStatus.IDLE, awaitingFirstMessage = true)
+        }
         val uploaded = mutableListOf<String>()
         val attached = mutableListOf<List<String>>()
         var models: List<CodeModelInfo> = emptyList()
@@ -332,5 +348,105 @@ class CodeControllerTest {
         assertEquals(listOf("prompt:(attachments)"), b.sent)
         assertTrue(c.pending.value.isEmpty())
         assertEquals(1, tools.released)
+    }
+
+    @Test
+    fun theChangesTabParsesTheDiffAndFollowsTheRun() {
+        val sc = scope()
+        var diff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,2 @@\n keep\n+new\n"
+        val b = Fake { listOf(CodeSession(id = "a", status = CodeStatus.IDLE)) }
+        b.diffResult = { io.github.enricof64.eri.shared.history.CodeDiff(diff = diff) }
+        val c = CodeController(b, sc)
+        c.openSession("a")
+        c.selectTab(CodeTab.CHANGES)
+        val d = c.view.value!!.diff
+        assertTrue(d.loaded)
+        assertEquals(listOf("a.txt"), d.files.map { it.path })
+        assertEquals(1, d.files[0].added)
+        b.diffResult = { throw BrainApiException(0, "network", "down") }
+        c.loadDiff()
+        assertTrue(c.view.value!!.diff.error)
+    }
+
+    @Test
+    fun theFileBrowserListsFoldersFirstAndPreviewsOnlyWhatIsSafe() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "a", status = CodeStatus.IDLE)) }
+        val c = CodeController(b, sc)
+        c.openSession("a")
+        c.selectTab(CodeTab.FILES)
+        assertEquals(listOf(""), b.browsed)
+        val locked = io.github.enricof64.eri.shared.history.CodeFileEntry("k.pem", "k.pem", "file", 10, 1, "text/plain", locked = true)
+        c.open(locked)
+        assertEquals("locked", (c.view.value!!.files.preview as FilePreview.Unavailable).why)
+        val big = io.github.enricof64.eri.shared.history.CodeFileEntry("big", "big", "file", 5_000_000, 1, "text/plain")
+        c.open(big)
+        assertEquals("large", (c.view.value!!.files.preview as FilePreview.Unavailable).why)
+        val md = io.github.enricof64.eri.shared.history.CodeFileEntry("r.md", "r.md", "file", 10, 1, "text/markdown")
+        b.preview = { "# hi".encodeToByteArray() }
+        c.open(md)
+        assertTrue((c.view.value!!.files.preview as FilePreview.Text).markdown)
+        c.closePreview()
+        assertEquals(null, c.view.value!!.files.preview)
+        b.preview = { throw BrainApiException(415, "browse.binary", "no") }
+        c.open(io.github.enricof64.eri.shared.history.CodeFileEntry("x.bin", "x.bin", "file", 10, 1, "application/octet-stream"))
+        assertEquals("binary", (c.view.value!!.files.preview as FilePreview.Unavailable).why)
+        c.open(io.github.enricof64.eri.shared.history.CodeFileEntry("sub", "sub", "dir"))
+        assertEquals(listOf("", "sub"), b.browsed)
+    }
+
+    private fun proj(path: String, git: Boolean = true, projectId: String? = null) =
+        io.github.enricof64.eri.shared.history.CodeProject(path = path, git = git, projectId = projectId)
+
+    @Test
+    fun aNewPersonalSessionOnARepositoryIsAnEmptyWorktree() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "new1", status = CodeStatus.IDLE, awaitingFirstMessage = true)) }
+        b.catalogResult = { io.github.enricof64.eri.shared.history.CodeCatalog(projects = listOf(proj("acme"), proj("notes", git = false))) }
+        val c = CodeController(b, sc)
+        c.openNew()
+        assertEquals(2, c.newSession.value!!.projects.size)
+        assertFalse(c.newSession.value!!.work)
+        c.startOn(proj("acme"))
+        val req = b.created.single()
+        assertEquals("worktree", req.mode); assertEquals("acme", req.path); assertEquals("", req.task); assertEquals(null, req.projectId); assertEquals(null, req.visibility)
+        assertEquals(null, c.newSession.value)
+        assertEquals("new1", c.open.value)
+        assertEquals("new1", c.list.value.sessions.first().id)
+    }
+
+    @Test
+    fun aPlainFolderStartsDirectInThePersonalSpaceButNotInAWorkSpace() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "new1", status = CodeStatus.IDLE)) }
+        b.catalogResult = { io.github.enricof64.eri.shared.history.CodeCatalog(projects = listOf(proj("notes", git = false))) }
+        val c = CodeController(b, sc)
+        c.openNew(); c.startOn(proj("notes", git = false))
+        assertEquals("direct", b.created.single().mode)
+
+        val w = Fake { listOf(CodeSession(id = "new1", status = CodeStatus.IDLE)) }
+        w.catalogResult = { io.github.enricof64.eri.shared.history.CodeCatalog(projects = listOf(proj("acme", projectId = "pr_1"), proj("notes", git = false))) }
+        val cw = CodeController(w, sc)
+        cw.openNew()
+        assertTrue(cw.newSession.value!!.work)
+        cw.startOn(proj("notes", git = false))          // refused: no git in a work space
+        assertTrue(w.created.isEmpty())
+        cw.setPrivate(true)
+        cw.startOn(proj("acme", projectId = "pr_1"))
+        val req = w.created.single()
+        assertEquals("pr_1", req.projectId); assertEquals("private", req.visibility); assertEquals("worktree", req.mode)
+    }
+
+    @Test
+    fun aRefusedStartKeepsThePageAndShowsTheReason() {
+        val sc = scope()
+        val b = object : CodeBackend by Fake({ emptyList() }) {
+            override suspend fun catalog() = io.github.enricof64.eri.shared.history.CodeCatalog(projects = listOf(proj("acme")))
+            override suspend fun create(body: io.github.enricof64.eri.shared.history.CodeCreateRequest): CodeSession = throw BrainApiException(409, "code.state", "disk is full")
+        }
+        val c = CodeController(b, sc)
+        c.openNew(); c.startOn(proj("acme"))
+        assertEquals("disk is full", c.newSession.value!!.createError)
+        assertFalse(c.newSession.value!!.creating)
     }
 }

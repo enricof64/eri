@@ -1,6 +1,14 @@
 package io.github.enricof64.eri.chatui.code
 
+import io.github.enricof64.eri.shared.history.CodeCatalog
+import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeDiff
+import io.github.enricof64.eri.shared.history.CodeProject
 import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
+import io.github.enricof64.eri.shared.history.CodeFileEntry
+import io.github.enricof64.eri.shared.history.CodeFileList
+import io.github.enricof64.eri.shared.history.CodeFileSource
+import io.github.enricof64.eri.shared.history.CodeFileStat
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
@@ -28,13 +36,54 @@ class FixtureCodeBackend : CodeBackend {
     )
 
     override suspend fun sessions(): List<CodeSession> = all
-    override suspend fun session(id: String): CodeSession = all.first { it.id == id }
+    override suspend fun session(id: String): CodeSession =
+        if (id == "fx-code-new") CodeSession(id = id, mode = created?.mode ?: "worktree", path = created?.path, status = CodeStatus.IDLE, awaitingFirstMessage = true, updated = now())
+        else all.first { it.id == id }
 
     override suspend fun snapshot(id: String, after: Int): CodeEventsSnapshot =
         CodeEventsSnapshot(seq = history(id).size, events = history(id).filter { (it["seq"].toString().toIntOrNull() ?: 0) > after })
 
     /** Nothing new ever arrives: the fixture's sessions are frozen at the moment of the screenshot. */
     override fun events(id: String, after: Int): Flow<JsonObject?> = flow { awaitCancellation() }
+
+    override suspend fun catalog(): CodeCatalog = CodeCatalog(projects = listOf(
+        CodeProject(path = "acme-sync", git = true, kind = "repo", branch = "main", dirty = false),
+        CodeProject(path = "acme-app", git = true, kind = "repo", branch = "main", dirty = true, projectId = "pr_FIXTURE"),
+        CodeProject(path = "scratch-notes", git = false, kind = "folder"),
+    ))
+
+    /** What the last create asked for (tests and screenshots). */
+    var created: CodeCreateRequest? = null
+
+    override suspend fun create(body: CodeCreateRequest): CodeSession {
+        created = body
+        return CodeSession(id = "fx-code-new", mode = body.mode, path = body.path, status = CodeStatus.IDLE, awaitingFirstMessage = true, updated = now())
+    }
+
+    override suspend fun diff(id: String): CodeDiff = CodeDiff(
+        base = "main",
+        files = listOf(CodeFileStat("docs/export.md", 4, 1, "modified"), CodeFileStat("docs/example.json", 3, 0, "added")),
+        diff = FIXTURE_DIFF,
+    )
+
+    override suspend fun files(src: CodeFileSource, path: String): CodeFileList = CodeFileList(
+        path = path,
+        entries = if (path.isEmpty()) listOf(
+            CodeFileEntry("docs", "docs", "dir", modified = 1),
+            CodeFileEntry("src", "src", "dir", modified = 1),
+            CodeFileEntry("README.md", "README.md", "file", 312, 1, "text/markdown"),
+            CodeFileEntry("build.gradle", "build.gradle", "file", 1800, 1, "text/plain"),
+            CodeFileEntry(".gitignore", ".gitignore", "file", 40, 1, "text/plain", ignored = true),
+        ) else listOf(
+            CodeFileEntry("export.md", "$path/export.md", "file", 700, 1, "text/markdown"),
+            CodeFileEntry("example.json", "$path/example.json", "file", 120, 1, "application/json"),
+        ),
+    )
+
+    override suspend fun filePreview(src: CodeFileSource, path: String): ByteArray = when {
+        path.endsWith(".md") -> "# Export format\n\nOne **JSON** document per day:\n\n```json\n{ \"day\": \"2026-01-01\", \"items\": [] }\n```\n".encodeToByteArray()
+        else -> "plugins {\n    id 'java'\n}\n\nrepositories {\n    mavenCentral()\n}\n".encodeToByteArray()
+    }
 
     /** What the fixture's actions recorded, for tests and screenshots. */
     val sent = mutableListOf<String>()
@@ -60,6 +109,7 @@ class FixtureCodeBackend : CodeBackend {
         "fx-code-1" -> running()
         "fx-code-2" -> waiting()
         "fx-code-3" -> finished()
+        "fx-code-new" -> emptyList()
         else -> emptyList()
     }
 
@@ -96,3 +146,26 @@ class FixtureCodeBackend : CodeBackend {
         ev(6, "finished") { put("action", "pr"); put("branch", "eri/export-docs"); put("pr_url", "https://example.invalid/pr/12") },
     )
 }
+
+private val FIXTURE_DIFF = """diff --git a/docs/export.md b/docs/export.md
+index 1111111..2222222 100644
+--- a/docs/export.md
++++ b/docs/export.md
+@@ -1,4 +1,7 @@
+ # Export format
+-Describes the export.
++Describes the export: one JSON document per day.
++
++Every field is optional unless it says otherwise.
++See `example.json`.
+ 
+ ## Fields
+diff --git a/docs/example.json b/docs/example.json
+new file mode 100644
+--- /dev/null
++++ b/docs/example.json
+@@ -0,0 +1,3 @@
++{
++  "day": "2026-01-01"
++}
+"""

@@ -46,6 +46,8 @@ fun MainViewController(): UIViewController {
         devFilter = dev?.filter,
         devPanel = dev?.panel,
         devCodeSession = dev?.codeSession,
+        devCodeTab = dev?.codeTab,
+        devCodeNew = dev?.codeNew == true,
         approvalGate = IosApprovalGate(),
     )
     return ComposeUIViewController { ChatApp(env) }

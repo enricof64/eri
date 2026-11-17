@@ -97,6 +97,9 @@ private fun SessionBody(controller: CodeController, v: OpenCode) {
         )
         if (!v.connected && CodeRules.isLive(v.status)) Text(stringResource(Res.string.codeui_reconnecting), style = BrainType.meta, color = c.t3)
     }
+    CodeTabs(controller, v)
+    if (v.tab == CodeTab.CHANGES) { Box(Modifier.weight(1f).fillMaxWidth()) { ChangesPane(controller, v) }; return@Column }
+    if (v.tab == CodeTab.FILES) { Box(Modifier.weight(1f).fillMaxWidth()) { FilesPane(controller, v) }; return@Column }
     val turns = v.live.turns
     // newest at the bottom: a reversed list stays anchored there while the last answer grows
     val rows = remember(turns) { turns.mapIndexed { i, t -> i to t }.asReversed() }
@@ -204,6 +207,21 @@ private fun SessionTail(controller: CodeController, v: OpenCode) {
                 f.branch?.let { stringResource(Res.string.codeui_finished_branch, it) } ?: stringResource(Res.string.codeui_finished),
                 style = BrainType.bodySmall, color = c.t2,
             )
+        }
+    }
+}
+
+/** Activity | Changes | Files. */
+@Composable
+private fun CodeTabs(controller: CodeController, v: OpenCode) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CodeTab.entries.forEach { t ->
+            val label = stringResource(when (t) {
+                CodeTab.ACTIVITY -> Res.string.codeui_tab_activity
+                CodeTab.CHANGES -> Res.string.codeui_tab_changes
+                CodeTab.FILES -> Res.string.codeui_tab_files
+            })
+            io.github.enricof64.eri.chatui.composer.Chip(label, selected = v.tab == t, onClick = { controller.selectTab(t) }, description = label)
         }
     }
 }

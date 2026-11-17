@@ -1,7 +1,12 @@
 package io.github.enricof64.eri.chatui.code
 
 import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.history.CodeCatalog
+import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeDiff
 import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
+import io.github.enricof64.eri.shared.history.CodeFileList
+import io.github.enricof64.eri.shared.history.CodeFileSource
 import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.CodeSession
@@ -44,6 +49,21 @@ interface CodeBackend {
     /** Changes the executor and / or its reasoning option between prompts; the answer is the session as it is now. */
     suspend fun setModel(id: String, model: String?, reasoning: String?): CodeSession
 
+    /** The folders a session can start on (`GET /v1/code/catalog`; an older server has only `/v1/code/projects`, which `CodeApi` falls back to). */
+    suspend fun catalog(): CodeCatalog
+
+    /** Starts a session (`POST /v1/code/sessions`); without a task it opens EMPTY and the first message is the task (SPEC §28.5). */
+    suspend fun create(body: CodeCreateRequest): CodeSession
+
+    /** The changes of the session against its base (unified diff + per-file stats). */
+    suspend fun diff(id: String): CodeDiff
+
+    /** One folder of the session's workspace ([path] relative, "" = root): the read-only file browser. */
+    suspend fun files(src: CodeFileSource, path: String): CodeFileList
+
+    /** A file's preview bytes (the server caps them: 413 `browse.too_large`, 415 `browse.binary`). */
+    suspend fun filePreview(src: CodeFileSource, path: String): ByteArray
+
     /** Stops the run in flight. */
     suspend fun abort(id: String)
 
@@ -77,6 +97,16 @@ class RepositoryCodeBackend(private val repository: BrainRepository) : CodeBacke
 
     override suspend fun setModel(id: String, model: String?, reasoning: String?): CodeSession =
         repository.code().setModel(id, CodeModelChangeRequest(model = model, reasoning = reasoning))
+
+    override suspend fun catalog(): CodeCatalog = repository.code().catalog()
+
+    override suspend fun create(body: CodeCreateRequest): CodeSession = repository.code().create(body)
+
+    override suspend fun diff(id: String): CodeDiff = repository.code().diff(id)
+
+    override suspend fun files(src: CodeFileSource, path: String): CodeFileList = repository.code().files(src, path)
+
+    override suspend fun filePreview(src: CodeFileSource, path: String): ByteArray = repository.code().filePreview(src, path)
 
     override suspend fun abort(id: String) { repository.code().abort(id) }
 

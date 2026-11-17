@@ -88,6 +88,10 @@ class ChatAppEnv(
     val panelAreas: List<PanelArea> = emptyList(),
     /** DEBUG SEAM: open this ERI Code session in the Code area at start (`fx-code-1` in the fixture). */
     val devCodeSession: String? = null,
+    /** DEBUG SEAM: select this tab of the open Code session (`changes`, `files`). */
+    val devCodeTab: String? = null,
+    /** DEBUG SEAM: open the «New session» page of the Code area at start. */
+    val devCodeNew: Boolean = false,
     /** The device-owner check before an ERI Code approval (Face ID, Touch ID or the passcode); null = «Approve» is not offered here. */
     val approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
 )
@@ -154,6 +158,13 @@ fun ChatApp(env: ChatAppEnv) {
         LaunchedEffect(panel) { env.devPanel?.let { panel?.open(it) } }
         LaunchedEffect(panel, codeArea) {
             env.devCodeSession?.let { codeArea.controller.openSession(it); panel?.open(PanelRegistry.CODE) }
+            if (env.devCodeNew) { codeArea.controller.openNew(); panel?.open(PanelRegistry.CODE) }
+            env.devCodeTab?.let { t ->
+                io.github.enricof64.eri.chatui.code.CodeTab.entries.firstOrNull { it.name.equals(t, true) }?.let { tab ->
+                    kotlinx.coroutines.delay(1500)
+                    codeArea.controller.selectTab(tab)
+                }
+            }
         }
         ChatRoot(controller, panel = panel)
         val voice = env.voice

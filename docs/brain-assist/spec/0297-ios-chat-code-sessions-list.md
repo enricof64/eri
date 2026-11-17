@@ -16,19 +16,6 @@ ERI Code in ERI Chat on iOS, in common Kotlin (`core/chatui`, package `chatui.co
   model, PR, last message); the live view is the next PR.
 - `-eriDevCodeSession <id>` (debug build) opens a session at launch; the fixture has `fx-code-1..4` with invented data.
 
-### 297.1b The session view (PR 2)
-
-- Opening a session: `GET /v1/code/sessions/{id}`, then the history `GET …/events?after=0&wait=0`, then the live SSE stream
-  `GET …/events?after=<last seq>&view=1`. Reconnect with a back-off (1 s doubling to 15 s) from the last seq; a replayed seq is never applied
-  twice (`CodeReducer`). A runner that does not answer in 20 s shows «Retry», never a spinner forever; a 404 goes back to the list.
-- `view=1` tells the server this screen shows the session's approvals, so it does NOT push them: the stream is closed when the page leaves the
-  screen or the app leaves the front (`attach()` / `detach()`, driven by the host's lifecycle), and re-opened from the last seq.
-- A direct session `pending_approval` (waiting for the phone) is polled every 3 s, not streamed, until it runs.
-- What it shows: the turns (what was asked, the steps: tools, thoughts, plan tasks, auto-approvals, compaction, loops, shared files; the markdown
-  answer with copyable code blocks), the outcome of a stopped / failed run, the changed-files summary, how it ended.
-- `CodeModel.kt` (`CodeReducer`, `DiffParser`, approvals, formats) and `CodeActivity.kt` moved from `app-chat` to `core/chatui` commonMain with the
-  same package: Android's imports are unchanged. Android keeps `CodeViewModel`; there is no second copy of the rules.
-
 ### 297.1c Send, stop, approvals (PR 3)
 
 - `POST …/message {text, delivery}`: `prompt` when idle, `follow_up` while the agent works (queued behind the run); Stop (`POST …/abort`) is the round
@@ -46,7 +33,23 @@ ERI Code in ERI Chat on iOS, in common Kotlin (`core/chatui`, package `chatui.co
 - The branch / direct / new-project label is read-only. The «+» uses the chat's platform pickers (photos, camera, files): each file is uploaded with
   `POST …/files` (`X-File-Name`) into the session workspace and named in the message (`attachments`); a files-only message sends the text `(attachments)`.
 
+### 297.1e Changes and files, read-only (PR 5)
+
+- Tabs Activity / Changes / Files. Changes: `GET …/diff` parsed with the shared `DiffParser`: a card per file (status, path, +/-), the lines with numbers,
+  `truncated` said; it reloads on `done` when it was open. Files: `GET …/files?path=` of the session's workspace (`CodeFileSource`, same routes as
+  Android's browser), breadcrumb, folders first, `GET …/file?mode=preview` for text, Markdown and images; a locked file, one over the 1 MB cap (413) or a
+  binary (415) says why it is not shown. Nothing here writes or downloads. Keep / discard / pull request stay on web and Android.
+
+### 297.1f New session (PR 6)
+
+- «New session» on the Code page: `GET /v1/code/catalog` (an older server falls back to `/v1/code/projects`), ONE list of folders; a project linked to a
+  work space (`project_id`) carries the Work marker. A tap starts an EMPTY session (`POST /v1/code/sessions {mode, path, code_mode: classic}`): `worktree`
+  on a repository, `direct` in a folder that is not one; the first message written in it is the task (§28.5). In a work space the request carries
+  `project_id` and `visibility` (`project` | `private`, a switch «Only me») and a folder that is not a git repository cannot start one.
+- Not on iOS yet (Android and the web have them): clone from a forge, new project, refresh from a remote, the planner model, plan / semi-auto / full-auto
+  modes, the check command, forks, keep / discard / pull request, the context ring and the terminal pane, `!` host commands, shared-file downloads.
+
 ### 297.2 Tests and what is verified
 
-`CodeControllerTest` (list order, Work marker, forbidden / not configured, offline keeps the old rows, open / close).
+`CodeControllerTest`: list order, Work marker, forbidden / not configured, offline keeps the old rows, open / close, history + stream, detach / attach resumes from the last seq, pending direct session does not stream, 404, retry, send as follow-up, stop, resume, approvals (unlock, no gate, expired, deny without unlock), model change (paid asks first, not while running), attachments, diff, file previews, new session (personal, work, refused).
 iOS simulator screenshots of the list and the summary (en, it, light, dark). Not verified: a real server's list.

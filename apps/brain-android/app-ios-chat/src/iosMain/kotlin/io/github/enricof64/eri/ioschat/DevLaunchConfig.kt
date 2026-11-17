@@ -24,6 +24,8 @@ import kotlin.native.Platform
  *   ... -eriDevFilter all|chat|voice|code     the list's filter segment at start
  *   ... -eriDevPanel projects|agents|scheduled|studio|artifacts|code   open that side-panel area at start
  *   ... -eriDevCodeSession <id>      open that ERI Code session in the Code area at start (`fx-code-1` in the fixture)
+ *   ... -eriDevCodeTab changes|files  select that tab of the open Code session (with -eriDevCodeSession)
+ *   ... -eriDevCodeNew YES            open the Code area's «New session» page at start
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
@@ -44,6 +46,8 @@ internal class DevLaunchConfig(
     val filter: String? = null,
     val panel: String? = null,
     val codeSession: String? = null,
+    val codeTab: String? = null,
+    val codeNew: Boolean = false,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -84,8 +88,10 @@ internal class DevLaunchConfig(
                 filter = d.stringForKey("eriDevFilter")?.takeIf { it.isNotBlank() },
                 panel = d.stringForKey("eriDevPanel")?.takeIf { it.isNotBlank() },
                 codeSession = d.stringForKey("eriDevCodeSession")?.takeIf { it.isNotBlank() },
+                codeTab = d.stringForKey("eriDevCodeTab")?.takeIf { it in setOf("changes", "files") },
+                codeNew = d.boolForKey("eriDevCodeNew"),
             )
-            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.codeSession != null }
+            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.codeSession != null || it.codeNew }
         }
     }
 }

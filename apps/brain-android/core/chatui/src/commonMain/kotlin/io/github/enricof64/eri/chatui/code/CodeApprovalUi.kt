@@ -45,6 +45,7 @@ internal fun ApprovalCard(controller: CodeController, o: OpenCode, key: String) 
         CodeApprovals.START -> stringResource(Res.string.codeui_approval_start, o.session.path ?: "")
         else -> stringResource(Res.string.codeui_approval_tool, p?.reason?.ifBlank { null } ?: p?.tool ?: "?")
     }
+    val unlock = stringResource(Res.string.codeui_unlock_title, title)
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(c.amberDeep).border(BorderStroke(1.dp, c.amberContainer), shape).padding(14.dp),
@@ -67,12 +68,12 @@ internal fun ApprovalCard(controller: CodeController, o: OpenCode, key: String) 
                 } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BrainButton(
                         stringResource(if (p?.netSession == true) Res.string.codeui_net_only_this else Res.string.codeui_approve),
-                        onClick = { controller.decide(key, approve = true) }, height = 40.dp, enabled = o.busy == null, modifier = Modifier.weight(1f),
+                        onClick = { controller.decide(key, approve = true, reason = unlock) }, height = 40.dp, enabled = o.busy == null, modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { controller.decide(key, approve = false) }, enabled = o.busy == null) { Text(stringResource(Res.string.codeui_deny), color = c.t1) }
                 }
                 if (controller.canApprove && p?.remember == true) TextButton(
-                    onClick = { controller.decide(key, approve = true, remember = true) }, enabled = o.busy == null, modifier = Modifier.fillMaxWidth(),
+                    onClick = { controller.decide(key, approve = true, remember = true, reason = unlock) }, enabled = o.busy == null, modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(if (p.netSession) Res.string.codeui_net_session else Res.string.codeui_approve_session), color = c.t1) }
             }
         }

@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.chatui.code
 
+import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeProject
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -24,6 +26,23 @@ object CodeRules {
 
     /** The row's title: the title, else the folder, else the first characters of the id. */
     fun title(s: CodeSession): String = s.title?.takeIf { it.isNotBlank() } ?: s.path?.takeIf { it.isNotBlank() } ?: s.id.take(8)
+
+    /** A work-space session needs a git repository (`direct` and `new` are refused there); a personal one may start in a plain folder. */
+    fun canStart(p: CodeProject, work: Boolean): Boolean = p.git || !work
+
+    /** The name of a folder for a row: the last part of its path. */
+    fun folderName(p: CodeProject): String = p.project?.name?.takeIf { it.isNotBlank() } ?: p.path.trimEnd('/').substringAfterLast('/').ifBlank { p.path }
+
+    /**
+     * The body of `POST /v1/code/sessions` for a session on a local folder, as Android's `NewSessionForm.request`: a `worktree` on a
+     * repository (a branch to throw away), `direct` in a folder that is not one; no task (the session opens empty), the server's default
+     * model and the classic mode. A work space's project carries `project_id` and the visibility (`project` | `private`).
+     */
+    fun newRequest(p: CodeProject, work: Boolean, private: Boolean): CodeCreateRequest = CodeCreateRequest(
+        mode = if (p.git) "worktree" else "direct", task = "", path = p.path, codeMode = "classic",
+        projectId = if (work) p.projectId else null,
+        visibility = if (work) (if (private) "private" else "project") else null,
+    )
 
     /** The agent is working or waiting: the stream is expected to be connected. */
     fun isLive(status: String): Boolean = CodeStatus.isActive(status) || status == CodeStatus.IDLE

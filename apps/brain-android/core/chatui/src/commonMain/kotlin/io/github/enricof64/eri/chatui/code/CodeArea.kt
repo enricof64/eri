@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
@@ -51,15 +52,11 @@ import io.github.enricof64.eri.chatui.resources.codeui_ago_h
 import io.github.enricof64.eri.chatui.resources.codeui_ago_min
 import io.github.enricof64.eri.chatui.resources.codeui_ago_now
 import io.github.enricof64.eri.chatui.resources.codeui_empty
-import io.github.enricof64.eri.chatui.resources.codeui_field_branch
-import io.github.enricof64.eri.chatui.resources.codeui_field_model
-import io.github.enricof64.eri.chatui.resources.codeui_field_pr
-import io.github.enricof64.eri.chatui.resources.codeui_field_project
 import io.github.enricof64.eri.chatui.resources.codeui_forbidden
-import io.github.enricof64.eri.chatui.resources.codeui_last_message
+import io.github.enricof64.eri.chatui.resources.codeui_new_session
+import io.github.enricof64.eri.chatui.resources.codeui_not_found
 import io.github.enricof64.eri.chatui.resources.codeui_not_configured
 import io.github.enricof64.eri.chatui.resources.codeui_refresh
-import io.github.enricof64.eri.chatui.resources.codeui_session_error
 import io.github.enricof64.eri.chatui.resources.codeui_sessions
 import io.github.enricof64.eri.chatui.resources.codeui_status_denied
 import io.github.enricof64.eri.chatui.resources.codeui_status_discarded
@@ -74,6 +71,7 @@ import io.github.enricof64.eri.chatui.resources.codeui_work
 import io.github.enricof64.eri.chatui.resources.panel_nav_code
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
+import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -99,7 +97,12 @@ class CodeArea(val controller: CodeController) : PanelArea {
         // the same platform pickers as the chat's composer (photos, camera, files); none on a platform without them
         controller.tools = ctx.controller.tools
         val id = open
-        if (id == null) CodeList(controller, ctx.close) else CodeSessionPage(controller, foreground = rememberAppInFront())
+        val form by controller.newSession.collectAsState()
+        when {
+            id != null -> CodeSessionPage(controller, foreground = rememberAppInFront())
+            form != null -> CodeNewPage(controller, form!!)
+            else -> CodeList(controller, ctx.close)
+        }
     }
 }
 
@@ -114,7 +117,9 @@ private fun CodeList(controller: CodeController, onClose: () -> Unit) {
                 IconButton(onClick = controller::refresh) { Icon(Icons.Rounded.Refresh, stringResource(Res.string.codeui_refresh), tint = c.t1) }
             },
         )
-        when {
+        val gone by controller.notFound.collectAsState()
+        if (gone) Text(stringResource(Res.string.codeui_not_found), style = BrainType.bodySmall, color = c.amber, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+        Column(Modifier.weight(1f)) { when {
             s.access == CodeAccess.FORBIDDEN -> Notice(stringResource(Res.string.codeui_forbidden))
             s.access == CodeAccess.NOT_CONFIGURED -> Notice(stringResource(Res.string.codeui_not_configured))
             s.sessions.isEmpty() && (s.loading || !s.loaded) -> Box(Modifier.fillMaxSize())
@@ -126,6 +131,11 @@ private fun CodeList(controller: CodeController, onClose: () -> Unit) {
             ) {
                 item("h") { Overline(stringResource(Res.string.codeui_sessions), Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp)) }
                 items(s.sessions, key = { it.id }) { row -> SessionRow(row) { controller.openSession(row.id) } }
+            }
+        } }
+        if (s.access == CodeAccess.OK || s.access == CodeAccess.UNKNOWN) {
+            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp)) {
+                BrainButton(stringResource(Res.string.codeui_new_session), onClick = controller::openNew, icon = Icons.Rounded.Add, height = 50.dp, modifier = Modifier.fillMaxWidth())
             }
         }
     }

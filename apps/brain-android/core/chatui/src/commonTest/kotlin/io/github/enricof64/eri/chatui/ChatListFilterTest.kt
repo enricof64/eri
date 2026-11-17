@@ -45,4 +45,17 @@ class ChatListFilterTest {
         assertEquals(listOf("fx-voice"), b.conversations(ChatListFilter.VOICE).map { it.id })
         assertTrue(b.conversations(ChatListFilter.ALL).size > b.conversations(ChatListFilter.CHAT).size)
     }
+
+    @Test fun aCodeRowOpensItsSessionNotTheConversation() = kotlinx.coroutines.test.runTest {
+        val row = FixtureChatBackend(pieceDelayMs = 0, filters = true).conversations(ChatListFilter.CODE).single()
+        assertEquals("fx-code-1", row.code?.sessionId)
+        val opened = mutableListOf<String>()
+        val c = ChatController(
+            FixtureChatBackend(pieceDelayMs = 0, filters = true), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)),
+            { io.github.enricof64.eri.shared.model.ClientMessage.Hello(deviceId = "d", appVersion = "1") }, { "e" }, "lost")
+        c.codeHook = { opened += it }
+        c.openRow(row)
+        assertEquals(listOf("fx-code-1"), opened)
+        c.codeHook = null
+    }
 }

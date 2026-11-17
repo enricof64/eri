@@ -212,7 +212,8 @@ class FixtureChatBackend(
         val FIXTURE_FILTER_CHATS = listOf(
             HistoryConversation(id = "fx-voice", title = "Quick question while driving", preview = "What is the weather like tomorrow?", updatedAt = ago(3000),
                 channel = "assistant", voice = true),
-            HistoryConversation(id = "fx-code", title = "Fix the login redirect", preview = "Session in the web repository.", updatedAt = ago(5400), channel = "code"),
+            HistoryConversation(id = "fx-code", title = "Fix the login redirect", preview = "Session in the web repository.", updatedAt = ago(5400), channel = "code",
+                code = io.github.enricof64.eri.shared.history.CodeLink(sessionId = "fx-code-1", path = "acme-sync", mode = "worktree")),
         )
 
         private fun ago(seconds: Long): Double = (kotlin.time.Clock.System.now().epochSeconds - seconds).toDouble()

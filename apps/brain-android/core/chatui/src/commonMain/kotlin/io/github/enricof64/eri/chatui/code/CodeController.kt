@@ -6,13 +6,20 @@ import io.github.enricof64.eri.chat.code.CodeApprovals
 import io.github.enricof64.eri.chat.code.CodeModelChoice
 import io.github.enricof64.eri.chat.code.CodeModelPick
 import io.github.enricof64.eri.chat.code.CodeReducer
+import io.github.enricof64.eri.chat.code.DiffFile
+import io.github.enricof64.eri.chat.code.DiffParser
 import io.github.enricof64.eri.chat.data.AttachmentRules
 import io.github.enricof64.eri.chat.data.PendingAttachment
 import io.github.enricof64.eri.chatui.composer.AttachmentNotice
 import io.github.enricof64.eri.chatui.composer.ComposerTools
 import io.github.enricof64.eri.chatui.composer.PickKind
 import io.github.enricof64.eri.chatui.composer.PickResult
+import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeFileEntry
+import io.github.enricof64.eri.shared.history.CodeFileSource
+import io.github.enricof64.eri.shared.history.CodeFiles
 import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.CodeProject
 import io.github.enricof64.eri.shared.model.ApprovalDecision
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.history.CodeStatus
@@ -62,6 +69,9 @@ data class OpenCode(
     val models: List<CodeModelInfo> = emptyList(),
     /** A switch to this paid (API) model waits for the person's confirmation. */
     val paidSwitch: CodeModelInfo? = null,
+    val tab: CodeTab = CodeTab.ACTIVITY,
+    val diff: DiffState = DiffState(),
+    val files: FilesState = FilesState(),
 ) {
     /** The executor now (base row + reasoning). */
     val currentModel: CodeModelPick get() = CodeModelChoice.current(session, models)
@@ -104,6 +114,54 @@ data class OpenCode(
         val SERVER_ONLY = setOf(CodeStatus.PENDING_APPROVAL, CodeStatus.DENIED, CodeStatus.FINISHED, CodeStatus.DISCARDED)
     }
 }
+
+/** «New session»: the folders of the server a session can start on. */
+data class NewCode(
+    val projects: List<CodeProject> = emptyList(),
+    val loading: Boolean = true,
+    val error: Boolean = false,
+    val creating: Boolean = false,
+    /** The server's reason a start was refused (it names what to fix), or null. */
+    val createError: String? = null,
+    /** Work spaces only: the session is visible to its author only. */
+    val private: Boolean = false,
+) {
+    /** The catalog is a work space's: sessions belong to a project, a folder that is not a repository cannot start one. */
+    val work: Boolean get() = projects.any { it.projectId != null }
+}
+
+/** The tabs of an open session. */
+enum class CodeTab { ACTIVITY, CHANGES, FILES }
+
+/** The changes of the session against its base. */
+data class DiffState(
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val files: List<DiffFile> = emptyList(),
+    val truncated: Boolean = false,
+    val error: Boolean = false,
+)
+
+/** What the file preview shows. */
+sealed interface FilePreview {
+    val entry: CodeFileEntry
+    data class Loading(override val entry: CodeFileEntry) : FilePreview
+    data class Text(override val entry: CodeFileEntry, val text: String, val markdown: Boolean) : FilePreview
+    data class Image(override val entry: CodeFileEntry, val bytes: ByteArray) : FilePreview
+    /** Not shown: [why] is `locked` | `large` | `binary` | `error`. */
+    data class Unavailable(override val entry: CodeFileEntry, val why: String) : FilePreview
+}
+
+/** The read-only file browser of the session's workspace. */
+data class FilesState(
+    val path: String = "",
+    val entries: List<CodeFileEntry> = emptyList(),
+    val truncated: Boolean = false,
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: Boolean = false,
+    val preview: FilePreview? = null,
+)
 
 /** What happened that the page tells in a line (a toast on Android). Never carries a token or a nonce. */
 sealed interface CodeNotice {
@@ -189,6 +247,50 @@ class CodeController(
 
     /** Loads the list the first time the page shows. */
     fun ensureLoaded() { if (!_list.value.loaded && !_list.value.loading) refresh() }
+
+    // ── a new session (SPEC §28.5) ──────────────────────────────────────────
+
+    private val _new = MutableStateFlow<NewCode?>(null)
+
+    /** The «New session» page, or null. */
+    val newSession: StateFlow<NewCode?> = _new.asStateFlow()
+
+    fun openNew() {
+        _new.value = NewCode()
+        scope.launch {
+            try {
+                val c = backend.catalog()
+                _new.update { it?.copy(projects = c.projects, loading = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _new.update { it?.copy(loading = false, error = true) }
+            }
+        }
+    }
+
+    fun closeNew() { _new.value = null }
+
+    fun setPrivate(on: Boolean) { _new.update { it?.copy(private = on) } }
+
+    /** Starts an EMPTY session on [project] (the environment is made ready; the first message written in it is the task) and opens it. */
+    fun startOn(project: CodeProject) {
+        val f = _new.value ?: return
+        if (f.creating || !CodeRules.canStart(project, f.work)) return
+        _new.update { it?.copy(creating = true, createError = null) }
+        scope.launch {
+            try {
+                val s = backend.create(CodeRules.newRequest(project, f.work, f.private))
+                _list.update { it.copy(sessions = listOf(s) + it.sessions.filterNot { x -> x.id == s.id }) }
+                _new.value = null
+                openSession(s.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _new.update { it?.copy(creating = false, createError = e.message?.takeIf { m -> m.isNotBlank() } ?: "error") }
+            }
+        }
+    }
 
     // ── one session ─────────────────────────────────────────────────────────
 
@@ -329,7 +431,8 @@ class CodeController(
         when ((ev["type"] as? JsonPrimitive)?.contentOrNull) {
             "approval_pending", "approval_resolved" -> refreshApprovals(id)
             // the session's own fields (status, branch, PR, model, mode) changed: read them again
-            "done", "finished", "mode", "model", "pr_status", "merged", "extended", "host_access", "net_access" ->
+            "done" -> { scope.launch { refreshSession(id) }; if (_view.value?.diff?.loaded == true) loadDiff() }
+            "finished", "mode", "model", "pr_status", "merged", "extended", "host_access", "net_access" ->
                 scope.launch { refreshSession(id) }
         }
     }
@@ -363,6 +466,84 @@ class CodeController(
             }
         }
     }
+
+    // ── changes and files, read-only (SPEC §147) ────────────────────────────
+
+    fun selectTab(tab: CodeTab) {
+        val o = _view.value ?: return
+        _view.update { it?.copy(tab = tab) }
+        if (tab == CodeTab.CHANGES) loadDiff()
+        if (tab == CodeTab.FILES && !o.files.loaded) browse("")
+    }
+
+    fun loadDiff() {
+        val id = _openId.value ?: return
+        update(id) { it.copy(diff = it.diff.copy(loading = true, error = false)) }
+        scope.launch {
+            try {
+                val d = backend.diff(id)
+                val files = DiffParser.parse(d.diff)
+                update(id) { it.copy(diff = DiffState(loaded = true, files = files, truncated = d.truncated)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                update(id) { it.copy(diff = it.diff.copy(loading = false, loaded = true, error = true)) }
+            }
+        }
+    }
+
+    private fun source(o: OpenCode): CodeFileSource =
+        CodeFiles.session(o.session.id, o.session.spaceId) ?: CodeFileSource(CodeFileSource.Kind.SESSION, o.session.id)
+
+    fun browse(path: String) {
+        val o = _view.value ?: return
+        val id = o.session.id
+        update(id) { it.copy(files = it.files.copy(loading = true, error = false, preview = null)) }
+        scope.launch {
+            try {
+                val l = backend.files(source(o), path)
+                update(id) { it.copy(files = FilesState(path = l.path.ifEmpty { path }, entries = CodeFiles.sorted(l.entries), truncated = l.truncated, loaded = true)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                update(id) { it.copy(files = it.files.copy(loading = false, loaded = true, error = true)) }
+            }
+        }
+    }
+
+    fun up() { _view.value?.files?.path?.let { browse(CodeFiles.parent(it)) } }
+
+    /** A tap on a row: a folder opens, a file previews (never downloads: this browser is read-only). */
+    fun open(e: CodeFileEntry) {
+        if (e.isDir) { browse(e.path); return }
+        val o = _view.value ?: return
+        val id = o.session.id
+        val kind = CodeFiles.preview(e)
+        fun show(p: FilePreview) = update(id) { it.copy(files = it.files.copy(preview = p)) }
+        when (kind) {
+            CodeFiles.Preview.NONE -> return
+            CodeFiles.Preview.LOCKED -> show(FilePreview.Unavailable(e, "locked"))
+            CodeFiles.Preview.LARGE -> show(FilePreview.Unavailable(e, "large"))
+            else -> {
+                show(FilePreview.Loading(e))
+                scope.launch {
+                    try {
+                        val b = backend.filePreview(source(o), e.path)
+                        show(when (kind) {
+                            CodeFiles.Preview.IMAGE -> FilePreview.Image(e, b)
+                            else -> FilePreview.Text(e, b.decodeToString(), markdown = kind == CodeFiles.Preview.MARKDOWN)
+                        })
+                    } catch (x: CancellationException) {
+                        throw x
+                    } catch (x: Exception) {
+                        show(FilePreview.Unavailable(e, if (x is BrainApiException && x.status == 415) "binary" else if (x is BrainApiException && x.status == 413) "large" else "error"))
+                    }
+                }
+            }
+        }
+    }
+
+    fun closePreview() { _view.update { it?.copy(files = it.files.copy(preview = null)) } }
 
     // ── attachments (SPEC §25.18) ───────────────────────────────────────────
 
@@ -503,8 +684,8 @@ class CodeController(
         act(id, "resume") { backend.resume(id); if (streamJob?.isActive != true && attached) listen(id) }
     }
 
-    /** «Approve» after the unlock; «Deny» needs none. [remember] = approve for the rest of the session. */
-    fun decide(key: String, approve: Boolean, remember: Boolean = false) {
+    /** «Approve» after the unlock (its prompt says [reason], localised by the page); «Deny» needs none. [remember] = approve for the rest of the session. */
+    fun decide(key: String, approve: Boolean, remember: Boolean = false, reason: String? = null) {
         val o = _view.value ?: return
         val ui = o.approvals[key] as? CodeApprovalUi.CanDecide ?: return
         val id = o.session.id
@@ -512,7 +693,7 @@ class CodeController(
             if (approve) {
                 val g = gate
                 if (g == null) { _notices.tryEmit(CodeNotice.NoLock); return@act }
-                when (g.unlock(ui.text)) {
+                when (g.unlock(reason ?: ui.text)) {
                     true -> Unit
                     false -> { _notices.tryEmit(CodeNotice.UnlockFailed); return@act }
                     null -> { _notices.tryEmit(CodeNotice.NoLock); return@act }
