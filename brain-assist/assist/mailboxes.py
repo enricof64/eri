@@ -87,6 +87,22 @@ async def _connector_rows(user: str) -> Dict[str, Dict[str, Any]]:
     return {k: v for k, v in (inst or {}).items() if _NAME.match(str(k)) and isinstance(v, dict)}
 
 
+# The auth strategy (mirror of packages/brain_core/mail_auth.py: the brain-assist
+# image carries no brain_core beyond instance.py, SPEC §85). ONE place decides how a
+# stored mailbox authenticates; callers below never read `password` themselves.
+PASSWORD_METHODS = ("app_password", "password")
+
+
+def credential_for(c: Dict[str, Any]) -> str:
+    """The secret to hand to himalaya for this mailbox, or "" when the mailbox
+    cannot be used (oauth2 is declared but not built; incomplete rows)."""
+    method = str(c.get("auth") or "app_password").strip().lower()
+    if method not in PASSWORD_METHODS:
+        log.info("mail: a mailbox uses auth method %r, not available yet", method)
+        return ""
+    return str(c.get("password") or "")
+
+
 def _toml(v: Any) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -163,14 +179,15 @@ async def for_user(user: str) -> List[himalaya.Account]:
     boxes: List[himalaya.Account] = []
     triples = []
     for i, (iid, c) in enumerate(sorted(rows.items())):
-        if not (c.get("address") and c.get("password") and c.get("imap_host") and c.get("smtp_host")):
-            continue                         # incomplete: the settings page says what is missing
+        secret = credential_for(c)
+        if not (c.get("address") and secret and c.get("imap_host") and c.get("smtp_host")):
+            continue                         # incomplete or not usable: the settings page says why
         var = f"SB_MAIL_PW_{i}"
         triples.append((iid, c, var))
         boxes.append(himalaya.Account(name=iid, email=str(c.get("address") or ""),
                                       default=bool(c.get("default")), source="connector",
                                       label=str(c.get("label") or ""), owner=user,
-                                      env={var: str(c.get("password") or "")}))
+                                      env={var: secret}))
     if triples:
         path = _write_config(user, render(triples))
         for b in boxes:

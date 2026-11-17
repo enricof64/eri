@@ -169,3 +169,40 @@ def test_render_has_tls_and_no_secret():
     evil = {**CLEO_WORK, "display_name": 'x"\nbackend.auth.cmd = "cat /etc/passwd'}
     d = tomllib.loads(mailboxes.render([("a", evil, "V")]))["accounts"]["a"]
     assert d["backend"]["auth"]["cmd"] == "printenv V"
+
+
+# ── mailbox connect (SPEC §311): auth strategy and secrets in every output ──
+
+def test_oauth2_mailbox_is_declared_but_never_used(boxes, mbox):  # noqa: F811
+    boxes["users"]["cleo"]["instances"]["ms"] = {**CLEO_WORK, "label": "ms", "auth": "oauth2",
+                                                 "password": "", "address": "cleo@outlook.example"}
+    userconn.reset()
+    mailboxes.reset()
+    names = {a.name for a in run(mailboxes.for_user("cleo"))}
+    assert "ms" not in names and {"personale", "lavoro"} <= names
+    assert mailboxes.credential_for({"auth": "oauth2", "password": "x"}) == ""
+    assert mailboxes.credential_for({"password": "pw"}) == "pw"
+    assert mailboxes.credential_for({"auth": "password", "password": "pw"}) == "pw"
+
+
+def test_no_secret_in_tool_results_cards_reprs_or_logs(boxes, mbox, caplog):  # noqa: F811
+    import json
+    import logging
+    caplog.set_level(logging.DEBUG)
+    secrets = ("app-pass-CLEO", "pw-WORK", "pw-J")
+    accs = run(mailboxes.for_user("cleo"))
+    assert all(s not in repr(a) for a in accs for s in secrets)        # env is repr=False
+    out = run(mail._mail_accounts(_ctx("cleo"), {}))
+    sess = Session(id="sc2", user_id="cleo", token_name="tok")
+    sess.cards = ("mail",)
+    ctx = _ctx("cleo", "manda ad Anna una mail", session=sess)
+    ctx.conversation = {"id": "c2", "owner": "cleo"}
+    out2 = run(mail._mail_send(ctx, {"to": "anna@x.it", "subject": "Cena", "body": "ciao"}))
+    search = run(mail._mail_search(_ctx("cleo"), {"query": "cena"}))
+    blob = "\n".join([out, out2, search, json.dumps(ctx.mail_card, default=str), caplog.text])
+    for s in secrets:
+        assert s not in blob
+    # and the generated himalaya config on disk has none either
+    for f in os.listdir(os.environ["MAIL_RUNTIME_DIR"]):
+        text = open(os.path.join(os.environ["MAIL_RUNTIME_DIR"], f)).read()
+        assert not any(s in text for s in secrets)

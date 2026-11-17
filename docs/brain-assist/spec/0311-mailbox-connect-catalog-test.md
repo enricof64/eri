@@ -44,6 +44,10 @@ extra keys of the same row, written only by the server (the PATCH rejects unknow
 - **Isolation**: the list shows the password as `…` (no leading characters) and the address to its
   owner only; an administrator sees `u…@…`. Admin PATCH/DELETE of a member's mailbox from §32.6
   stay (audited, key names only).
+- **Mail tools**: `mailboxes.for_user` (the one accessor, scoped to the caller, behind `mail_*` and the
+  §263 card's From list) asks `credential_for` how a mailbox authenticates; an `oauth2` row is skipped
+  until built. The model still never sends from a personal mailbox. Tests assert no mailbox secret in
+  tool results, card payloads, reprs, logs or the generated himalaya config.
 
 ### 311.2 Tests and what is verified
 
