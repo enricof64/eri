@@ -40,6 +40,7 @@ import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomMatcher
 import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.messaggi.ui.sms.LocalSmsSettingsCard
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -374,6 +375,7 @@ fun MessaggiApp(
                             eriConnected = eriConnected,
                             onConnectEri = onConnectEri,
                             onDisconnectEri = vm::disconnectEri,
+                            extraContent = { LocalSmsSettingsCard(app) },
                         )
                         openRoom == null -> ChatListScreen(
                             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
@@ -609,6 +611,7 @@ private fun WideLayout(
                     eriConnected = eriConnected,
                     onConnectEri = onConnectEri,
                     onDisconnectEri = onDisconnectEri,
+                    extraContent = { LocalSmsSettingsCard(app) },
                 )
                 isFoldWidth -> {
                     // DESIGN.md §4 "Never 'Seleziona una chat'": this branch replaces the plain

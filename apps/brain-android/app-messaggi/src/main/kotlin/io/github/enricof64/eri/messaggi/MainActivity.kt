@@ -127,10 +127,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         applicationContext.messaggiContainer.engine.start()
+        // «Read SMS from this phone»: catch-up read + re-check of the permission (it can be revoked
+        // from system settings at any time) — a no-op while the switch is off.
+        applicationContext.messaggiContainer.localSms.reevaluate()
     }
 
     override fun onStop() {
         applicationContext.messaggiContainer.engine.stop()
+        applicationContext.messaggiContainer.localSms.pause()
         super.onStop()
     }
 }

@@ -49,6 +49,15 @@
          to explain it with). -->
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- «Read SMS from this phone» (local SMS source, OFF until the person turns it on in
+         Settings): READ_SMS only, requested at runtime AFTER an in-app rationale screen. It lets
+         the app read the Telephony provider (`content://sms`, the text of `content://mms`) that
+         the default SMS app writes into, so SMS show up with no internet / while the bridge is
+         down. Deliberately NOT declared: RECEIVE_SMS (a ContentObserver + a catch-up read cover
+         new messages, and receiving is the default SMS app's job), WRITE_SMS/default-SMS-app
+         role (this app never writes to the provider), READ_PHONE_NUMBERS (not needed). Nothing
+         read through it is uploaded, logged or backed up (see LocalSmsRepository). -->
+    <uses-permission android:name="android.permission.READ_SMS" />
     <!-- This is not a dialer/SMS-default app and has no telephony requirement of its own beyond
          the native-SMS bypass above — without this, SEND_SMS/READ_PHONE_STATE would otherwise
          make the Play Store imply a hard `android.hardware.telephony` requirement, which would

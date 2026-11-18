@@ -197,6 +197,20 @@
     <string name="inbox_assist_suggestions_title">Suggerimenti</string>
     <string name="inbox_assist_suggestions_empty">Niente in attesa al momento.</string>
     <string name="inbox_assist_ask_title">Chiedi a ERI</string>
+    <!-- «Leggi gli SMS da questo telefono» (sorgente SMS locale): scheda Impostazioni + spiegazione prima del permesso READ_SMS. -->
+    <string name="sms_local_title">Leggi gli SMS da questo telefono</string>
+    <string name="sms_local_status_off">Spento. Non si legge nulla da questo telefono.</string>
+    <string name="sms_local_status_on">Acceso. Gli SMS si leggono da questo telefono e non vengono mai caricati.</string>
+    <string name="sms_local_status_revoked">Il permesso SMS è stato revocato dalle impostazioni di sistema.</string>
+    <string name="sms_local_status_denied">Permesso negato. Puoi consentirlo dalle impostazioni di sistema.</string>
+    <string name="sms_local_open_settings">Apri le impostazioni dell\'app</string>
+    <string name="sms_rationale_title">Leggi gli SMS da questo telefono</string>
+    <string name="sms_rationale_why">ERI Messaggi può mostrare gli SMS salvati su questo telefono accanto alle altre chat. Funziona anche senza internet (solo GSM) e mentre il collegamento a Google Messages è giù.</string>
+    <string name="sms_rationale_does">Cosa fa: con l\'app aperta legge gli SMS che la tua app di SMS tiene sul telefono e mostra ogni conversazione una volta sola, unita a quella del ponte, senza doppioni.</string>
+    <string name="sms_rationale_never">Cosa non fa mai: caricare, registrare o copiare i tuoi SMS da qualche parte, scriverli o cancellarli, né leggere niente finché l\'interruttore è spento. Nulla di questa funzione esce dal telefono.</string>
+    <string name="sms_rationale_permission">Android ora chiederà il permesso di leggere gli SMS. Puoi spegnere la funzione, e revocare il permesso, quando vuoi.</string>
+    <string name="sms_rationale_continue">Continua</string>
+    <string name="sms_rationale_not_now">Non ora</string>
     <string name="summarize_too_short">Troppo breve per riassumere</string>
     <string name="audio_speed_cd">Velocità di riproduzione %1$s</string>
 </resources>

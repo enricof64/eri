@@ -77,6 +77,8 @@ fun SettingsScreen(
     eriConnected: Boolean,
     onConnectEri: () -> Unit,
     onDisconnectEri: () -> Unit,
+    /** Extra cards (e.g. «Read SMS from this phone»), shown below the ERI card. */
+    extraContent: @Composable () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     Column(
@@ -135,6 +137,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(16.dp))
+        extraContent()
 
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),

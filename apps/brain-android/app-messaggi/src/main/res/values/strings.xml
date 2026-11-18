@@ -203,6 +203,20 @@
     <string name="inbox_assist_suggestions_title">Suggestions</string>
     <string name="inbox_assist_suggestions_empty">Nothing waiting right now.</string>
     <string name="inbox_assist_ask_title">Ask ERI</string>
+    <!-- «Read SMS from this phone» (local SMS source): Settings card + the rationale shown before the READ_SMS prompt. -->
+    <string name="sms_local_title">Read SMS from this phone</string>
+    <string name="sms_local_status_off">Off. Nothing is read from this phone.</string>
+    <string name="sms_local_status_on">On. SMS are read from this phone, never uploaded.</string>
+    <string name="sms_local_status_revoked">The SMS permission was revoked in system settings.</string>
+    <string name="sms_local_status_denied">Permission denied. You can allow it in system settings.</string>
+    <string name="sms_local_open_settings">Open app settings</string>
+    <string name="sms_rationale_title">Read SMS from this phone</string>
+    <string name="sms_rationale_why">ERI Messaggi can show the SMS stored on this phone next to your other chats. It keeps working with no internet (GSM only) and while the Google Messages link is down.</string>
+    <string name="sms_rationale_does">What it does: while the app is open it reads the SMS that your SMS app keeps on the phone, and shows each conversation once, merged with the bridged one, with no duplicates.</string>
+    <string name="sms_rationale_never">What it never does: upload, log or copy your SMS anywhere, write or delete them, or read anything while the switch is off. Nothing from this feature leaves the phone.</string>
+    <string name="sms_rationale_permission">Android will now ask for the permission to read SMS. You can turn this off, and revoke the permission, at any time.</string>
+    <string name="sms_rationale_continue">Continue</string>
+    <string name="sms_rationale_not_now">Not now</string>
     <string name="summarize_too_short">Too short to summarize</string>
     <string name="audio_speed_cd">Playback speed %1$s</string>
 </resources>

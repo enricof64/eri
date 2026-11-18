@@ -1,7 +1,9 @@
 package io.github.enricof64.eri.messaggi
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
 import io.github.enricof64.eri.core.push.AppNotifications
 import io.github.enricof64.eri.messaggi.data.AndroidContactNameResolver
 import io.github.enricof64.eri.messaggi.data.AvatarLoader
@@ -16,6 +18,11 @@ import io.github.enricof64.eri.messaggi.data.MessaggiDatabase
 import io.github.enricof64.eri.messaggi.data.MessaggiLocalStore
 import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.PendingSmsStore
+import io.github.enricof64.eri.messaggi.data.sms.ContentObserverChangeSource
+import io.github.enricof64.eri.messaggi.data.sms.ContentResolverSmsReader
+import io.github.enricof64.eri.messaggi.data.sms.DeviceRegion
+import io.github.enricof64.eri.messaggi.data.sms.LocalSmsRepository
+import io.github.enricof64.eri.messaggi.data.sms.PrefsLocalSmsSettings
 import io.github.enricof64.eri.messaggi.data.RoomLocalPrefs
 import io.github.enricof64.eri.messaggi.data.StaticMapLoader
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
@@ -84,6 +91,17 @@ class MessaggiContainer(context: Context) {
      * auth involved at all). */
     val staticMaps = StaticMapLoader()
     val composerPrefs = ComposerPrefs(context)
+
+    /** «Read SMS from this phone»: the local, read-only mirror of the Telephony provider (OFF until
+     * the person turns it on in Settings). Never persisted, never uploaded — see
+     * [LocalSmsRepository]'s own doc. */
+    val localSms = LocalSmsRepository(
+        scope = scope, ioDispatcher = Dispatchers.IO,
+        reader = ContentResolverSmsReader(context) { DeviceRegion.callingCode(appContext) },
+        changes = ContentObserverChangeSource(context),
+        settings = PrefsLocalSmsSettings(context),
+        hasPermission = { appContext.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED },
+    )
 
     /** Native-SMS bubble overlay (Obj 2) — see [PendingSmsStore]'s own doc. */
     val pendingSms = PendingSmsStore()
