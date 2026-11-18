@@ -52,6 +52,21 @@
   "lang": {
     "label": "Language"
   },
+  "impersonation": {
+    "banner": {
+      "label": "“Configure as” session",
+      "text": "You are {name}: your actions are recorded and {name} can see them.",
+      "exit": "Click here to exit"
+    },
+    "chat_unavailable": "The chat is not available while you configure as {name}: it would answer as you, not as her. Exit the session to use it.",
+    "err": {
+      "hard_limit_mail": "Mailboxes can only be connected, edited or tested by their owner. Sit with her and do it in her own session.",
+      "hard_limit_oauth": "External accounts (Google, GitHub…) are connected by the person herself. Sit with her and do it in her own session.",
+      "hard_limit_secrets": "Tokens, passwords, sign-in methods, devices and exports are not available while you configure as her. Sit with her and do it in her own session.",
+      "read_only": "While you configure as her this is read-only: sending, approving, deleting and editing her data are not allowed. Sit with her and do it in her own session.",
+      "nested": "Exit the current session before configuring as somebody else."
+    }
+  },
   "user": {
     "kind": {
       "human": "person",
@@ -5349,6 +5364,18 @@
       "enter_confirm_admin": "{user} is an administrator. Open their configuration anyway? The access is recorded and they see it too.",
       "acting_as": "You are configuring as: {user} ({id})",
       "acting_as_note": "every action is recorded and visible to this person",
+      "limits_title": "While you configure as her, for safety you can NOT:",
+      "limits_sit": "For these, sit with her: she does them in her own session. The session lasts at most 60 minutes without activity (4 hours overall) and she sees everything you do.",
+      "limits": {
+        "mail": "connect, edit or test her mailboxes",
+        "oauth": "connect her external accounts (Google, GitHub…)",
+        "secrets": "see or export tokens, passwords, sign-in methods, devices",
+        "send": "send messages or mail as her, or approve her pending requests",
+        "delete": "delete her data or account",
+        "readonly": "edit her memories and chats (read-only); you can still edit connectors other than mail/external accounts, and her tasks"
+      },
+      "start_failed": "Could not start the session: {message}",
+      "no_cookie": "the browser did not accept the session cookie (https is required)",
       "audit_title": "Administrators' action log",
       "my_audit_title": "Changes an administrator made to your profile",
       "my_audit_note": "Here you see when an administrator opened or changed your configuration (connected modules, profile, visibility). Field names only, never values.",
@@ -5356,6 +5383,10 @@
       "audit_empty": "No recorded actions.",
       "audit_keys": "fields: {keys}",
       "action": {
+        "impersonation_start": "started a “Configure as” session on the profile",
+        "impersonation_end": "ended the session",
+        "impersonation_action": "made a change in the session",
+        "impersonation_denied": "tried a disallowed action in the session",
         "view": "opened",
         "service_update": "changed a connection",
         "service_replace": "replaced a connection",

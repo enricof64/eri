@@ -774,6 +774,8 @@ async function startLens(linked) {
 }
 
 let linkedProject = false;
+// «Configure as» (SPEC 321): the banner is drawn before anything else, from the server's word.
+import('./impersonation.js').then(m => m.initImpersonation()).catch(() => {});
 loadUsers()
   // Gli spazi prima della prima scheda: «Modalità Lavoro» decide le voci del
   // menu. Con gli spazi spenti non cambia nulla (SPEC §56).

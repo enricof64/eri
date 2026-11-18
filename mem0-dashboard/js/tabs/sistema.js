@@ -25,6 +25,8 @@ import { renderGoogleConnect } from './google-connect.js';
 import { renderMailConnect } from './mail-connect.js';
 import { renderInterview } from './interview.js';
 import { adminMailboxRows } from './mail-connect-model.js';
+import { startSession, sessionStatus } from '../impersonation.js';
+import { HARD_LIMIT_KEYS } from '../impersonation-model.js';
 import { defaultTarget, enterableUsers, needsConfirm, sharedSpaces } from './gestisci-model.js';
 import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
@@ -964,7 +966,8 @@ async function renderConnectorForms(uid, container) {
 // ── Registro «per conto di» ─────────────────────────────────────────────────
 const AUDIT_ACTIONS = ['view', 'service.update', 'service.replace', 'service.unlink', 'service.test',
   'instance.update', 'instance.delete', 'instance.test', 'user.create', 'user.update',
-  'user.deactivate', 'grant.add', 'grant.revoke'];
+  'user.deactivate', 'grant.add', 'grant.revoke',
+  'impersonation.start', 'impersonation.end', 'impersonation.action', 'impersonation.denied'];
 
 function auditWhat(e) {
   const d = e.detail || {};
@@ -974,6 +977,8 @@ function auditWhat(e) {
   if (d.keys?.length) bits.push(t('tab.gestisci.audit_keys', { keys: d.keys.join(', ') }));
   if (d.fields?.length) bits.push(t('tab.gestisci.audit_keys', { keys: d.fields.join(', ') }));
   if (d.object) bits.push(`${d.subject} → ${d.object} (${d.mode})`);
+  if (d.method && d.path) bits.push(`${d.method} ${d.path}`);
+  if (d.reason) bits.push(d.reason);
   if (d.ok !== undefined) bits.push(d.ok ? '✓' : '✗');
   return bits.join(' · ');
 }
@@ -993,7 +998,7 @@ async function renderAudit(container, uid) {
     return;
   }
   container.innerHTML = events.map(e => {
-    const action = AUDIT_ACTIONS.includes(e.action) ? t(`tab.gestisci.action.${e.action.replace('.', '_')}`) : e.action;
+    const action = AUDIT_ACTIONS.includes(e.action) ? t(`tab.gestisci.action.${e.action.replace(/\./g, '_')}`) : e.action;
     return `<div class="settings-row">
       <span class="settings-key">${escHtml(fmtDt(e.at))}</span>
       <span class="settings-val"><b>${escHtml(e.actor)}</b> — ${escHtml(action)}
@@ -1045,14 +1050,26 @@ async function drawManage(body, uid) {
     renderAudit(body.querySelector('#mg-audit'), uid)]);
 }
 
-// «Configure as <person>»: the explicit act that opens somebody else's
-// configuration. The server records it; the person sees it.
+// «Configure as <person>» (SPEC 321): the explicit act that opens a recorded,
+// time-limited session on somebody else's profile. The hard limits are read
+// first, in plain language; the server enforces them whatever this page does.
 async function enterAs(uid, isAdminTarget) {
   const u = (state.users || []).find(x => x.user_id === uid);
   const name = u?.display_name || uid;
-  if (!confirm(t(isAdminTarget ? 'tab.gestisci.enter_confirm_admin' : 'tab.gestisci.enter_confirm', { user: name }))) return;
-  const body = root?.querySelector('#mg-body');
-  if (body) await drawManage(body, uid);
+  const limits = HARD_LIMIT_KEYS.map(k => '• ' + t(`tab.gestisci.limits.${k}`)).join('\n');
+  const intro = t(isAdminTarget ? 'tab.gestisci.enter_confirm_admin' : 'tab.gestisci.enter_confirm', { user: name });
+  if (!confirm(`${intro}\n\n${t('tab.gestisci.limits_title')}\n${limits}\n\n${t('tab.gestisci.limits_sit')}`)) return;
+  try {
+    await startSession(uid, isAdminTarget);
+  } catch (e) {
+    toast(t('tab.gestisci.start_failed', { message: e.message }));
+    return;
+  }
+  // The cookie must really be there (a Secure cookie is dropped on plain http): ask the server.
+  const st = await sessionStatus();
+  if (!st.active) { toast(t('tab.gestisci.start_failed', { message: t('tab.gestisci.no_cookie') })); return; }
+  try { localStorage.setItem('sb-tab', 'sistema'); localStorage.setItem('sb-set-section', 'collegamenti'); localStorage.removeItem('sb-user'); } catch { /* private mode */ }
+  location.assign('/');
 }
 
 let manageTarget = '';
@@ -1490,10 +1507,14 @@ async function initServiceEditor() {
   // quella lista è vuota, il selettore resta senza valore e la lista gira a vuoto.
   let users = [];
   try {
-    users = ((await api('/v1/users/?active=true')).results || []).filter(u => u.kind !== 'shared');
+    users = (await api('/v1/users/?active=true')).results || [];
   } catch {
-    users = (state.users || []).filter(u => u.kind !== 'shared');
+    users = state.users || [];
   }
+  // Another person's modules are reached only through «Configura come» (recorded session).
+  const selfId = (await getMe()).user_id;
+  // the person herself and the assistant agents (not people: nobody to configure as)
+  users = users.filter(u => u.user_id === selfId || u.kind === 'agent');
   const list = root?.querySelector('#svc-list');
   if (!users.length) {
     sel.innerHTML = `<option value="">${escHtml(t('tab.sistema.users.none'))}</option>`;

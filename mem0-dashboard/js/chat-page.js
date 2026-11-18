@@ -96,6 +96,11 @@ document.addEventListener('click', e => {
 });
 
 applyStatic();
+import('./impersonation.js').then(m => m.initImpersonation().then(s => {
+  // the assistant would answer as the administrator under her banner: not offered
+  if (s.visible) document.querySelector('main, #chat-root, body')?.insertAdjacentHTML('afterbegin',
+    `<p class="settings-note" role="status">${escHtml(t('impersonation.chat_unavailable', { name: s.name }))}</p>`);
+})).catch(() => {});
 renderApps();
 renderThemeToggle();
 

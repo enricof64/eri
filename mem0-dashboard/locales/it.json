@@ -52,6 +52,21 @@
   "lang": {
     "label": "Lingua"
   },
+  "impersonation": {
+    "banner": {
+      "label": "Sessione «Configura come»",
+      "text": "Sei {name}: le tue azioni sono registrate e {name} le può vedere.",
+      "exit": "Clicca qui per uscire"
+    },
+    "chat_unavailable": "Mentre configuri come {name} la chat non è disponibile: risponderebbe come te, non come lei. Esci dalla sessione per usarla.",
+    "err": {
+      "hard_limit_mail": "Le caselle di posta le collega, modifica e prova solo la proprietaria. Siediti con lei e fatelo nella sua sessione.",
+      "hard_limit_oauth": "Gli account esterni (Google, GitHub…) li collega la persona stessa. Siediti con lei e fatelo nella sua sessione.",
+      "hard_limit_secrets": "Token, password, metodi di accesso, dispositivi ed esportazioni non sono disponibili mentre configuri come lei. Siediti con lei e fatelo nella sua sessione.",
+      "read_only": "Mentre configuri come lei questo è in sola lettura: inviare, approvare, cancellare e modificare i suoi dati non è consentito. Siediti con lei e fatelo nella sua sessione.",
+      "nested": "Esci dalla sessione in corso prima di configurare come un'altra persona."
+    }
+  },
   "user": {
     "kind": {
       "human": "persona",
@@ -5436,6 +5451,18 @@
       "enter_confirm_admin": "{user} è un amministratore. Aprire comunque la sua configurazione? L'accesso viene registrato e lo vede anche lei.",
       "acting_as": "Stai configurando come: {user} ({id})",
       "acting_as_note": "ogni azione è registrata e visibile a questa persona",
+      "limits_title": "Mentre configuri come lei, per sicurezza NON puoi:",
+      "limits_sit": "Per queste cose siediti con lei: le fa nella sua sessione. La sessione dura al massimo 60 minuti senza attività (4 ore in tutto) e lei vede tutto ciò che fai.",
+      "limits": {
+        "mail": "collegare, modificare o provare le sue caselle di posta",
+        "oauth": "collegare i suoi account esterni (Google, GitHub…)",
+        "secrets": "vedere o esportare token, password, metodi di accesso, dispositivi",
+        "send": "inviare messaggi o posta come lei, né approvare le sue richieste in sospeso",
+        "delete": "cancellare i suoi dati o il suo account",
+        "readonly": "modificare le sue memorie e le sue chat (solo lettura); puoi invece modificare i collegamenti diversi da posta/account esterni e i suoi task"
+      },
+      "start_failed": "Impossibile iniziare la sessione: {message}",
+      "no_cookie": "il browser non ha accettato il cookie di sessione (serve https)",
       "audit_title": "Registro delle azioni degli amministratori",
       "my_audit_title": "Modifiche fatte da un amministratore sul tuo profilo",
       "my_audit_note": "Qui vedi quando un amministratore ha aperto o modificato la tua configurazione (moduli collegati, profilo, visibilità). Solo i nomi dei campi, mai i valori.",
@@ -5443,6 +5470,10 @@
       "audit_empty": "Nessuna azione registrata.",
       "audit_keys": "campi: {keys}",
       "action": {
+        "impersonation_start": "ha iniziato una sessione «Configura come» sul profilo",
+        "impersonation_end": "ha chiuso la sessione",
+        "impersonation_action": "ha fatto una modifica nella sessione",
+        "impersonation_denied": "ha tentato un'azione non consentita nella sessione",
         "view": "ha aperto",
         "service_update": "ha modificato un collegamento",
         "service_replace": "ha sostituito un collegamento",

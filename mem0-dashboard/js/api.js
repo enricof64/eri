@@ -1,4 +1,5 @@
-import { t } from './i18n.js';
+import { t, has } from './i18n.js';
+import { errorKind, refusalKey } from './impersonation-model.js';
 import { scopeHeaders, requestArchive } from './space-state.js';
 
 const BASE = '/api';
@@ -52,6 +53,14 @@ export async function api(path, { method, body, abortKey, space = true, archive 
     // la frase inglese, che è esattamente ciò che rendeva impossibile
     // agganciarsi al testo del `detail`.
     err.code = res.headers.get('X-Error-Code') || '';
+    // «Configure as» (SPEC 321): a dead session reloads the page as the
+    // administrator; a hard limit says why, in the user's language.
+    const kind = errorKind(err.code);
+    if (kind === 'expired') {
+      location.reload();
+    } else if (kind === 'refused' && has(refusalKey(err.code))) {
+      err.message = t(refusalKey(err.code));
+    }
     throw err;
   }
   return res.status === 204 ? null : res.json();

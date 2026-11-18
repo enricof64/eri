@@ -425,6 +425,8 @@ def _actor_dict(act) -> Dict[str, Any]:
          "via": act.via, "email": act.email}
     if act.space is not None:       # additive: personal requests unchanged
         d["space"] = act.space.as_dict()
+    if getattr(act, "impersonator", ""):    # additive: only inside a «configura come» session
+        d["impersonator"] = act.impersonator
     return d
 
 def _token_scopes(part: str) -> List[str]:

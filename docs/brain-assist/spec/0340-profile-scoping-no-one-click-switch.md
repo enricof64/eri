@@ -22,3 +22,18 @@ dashboard offered `enrico | chiara | family | jarvis` chips that switch the data
 
 `mem0-dashboard/tests/gestisci.test.mjs` (default target, enterable people, chips, stored-profile reset, source
 guards); shell tests; i18n-lint and ui-lint clean.
+
+### 320.3 «Configure as» in the dashboard (client of SPEC 321)
+
+- Gestisci utenti: «Configura come <persona>» lists the hard limits in plain language, asks for confirmation (a
+  second wording for another administrator), calls `POST /v1/impersonation/start`, checks `status` (a dropped
+  Secure cookie is reported), then reloads the dashboard as that person. The household stays a separate
+  «(spazio condiviso)» entry opened as shared configuration.
+- A persistent top banner (`role="region"`, labelled, a real button reachable by keyboard) on the dashboard and on
+  the chat page, driven only by `GET /v1/impersonation/status`: «Sei <nome>: … Clicca qui per uscire». Exit ends the
+  session on the server and lands on Gestisci utenti. The dock and the chat are not offered meanwhile (nginx
+  closes the assistant: it would answer as the administrator).
+- `api.js`: `impersonation.expired` reloads as the administrator; refusals show the localized «sit with her» text.
+- The admin service editor lists the signed-in person and the assistant agents (no other people); another person's modules are reached only through
+  the session. The server's direct admin API (`self_or_admin`) still exists for scripts: audited, mail owner-only.
+- The audit list knows the four new actions (it/en).
