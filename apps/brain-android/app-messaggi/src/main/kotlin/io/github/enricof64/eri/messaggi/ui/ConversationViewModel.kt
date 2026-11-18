@@ -3,7 +3,9 @@ package io.github.enricof64.eri.messaggi.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.messaggi.MessaggiContainer
+import io.github.enricof64.eri.messaggi.data.MessageAiStore
 import io.github.enricof64.eri.messaggi.data.NativeSmsSender
+import io.github.enricof64.eri.messaggi.data.StoredAiResult
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
@@ -49,13 +51,24 @@ data class ConversationUi(
 sealed interface MessageAiState {
     data object Idle : MessageAiState
     data object Loading : MessageAiState
-    data class Done(val transcript: String? = null, val summary: String? = null) : MessageAiState
+    /** [busy]/[failure]: a new action running or failing on a message that ALREADY has a result must not
+     * erase it (before, [Loading]/[Failed] replaced [Done], so the transcript — and the «Riassumi» chip —
+     * vanished while summarising, or for good after one failure). */
+    data class Done(
+        val transcript: String? = null,
+        val summary: String? = null,
+        val busy: Boolean = false,
+        val failure: AiFailure? = null,
+    ) : MessageAiState
     /** [code] is the server's own `error.code` (or `"error"`/`"no_profile"` for a local failure)
      * — never a human string: [ConversationScreen] maps it to copy via `stringResource`, the same
      * "no raw message in a ViewModel" rule this screen's own `LocalContextGetResourceValueCall`
      * doc already follows for every other error path. */
     data class Failed(val code: String) : MessageAiState
 }
+
+/** The last failed action on a message that keeps its earlier result ([MessageAiState.Done.failure]). */
+data class AiFailure(val code: String, val forTranscript: Boolean)
 
 /** The "ERI on this chat" assist panel (Riassunto/Chiedi a ERI/Bozza di risposta, DESIGN.md §3's
  * header orb) — ONE slot for whichever of the three actions is currently running, not keyed per
@@ -529,7 +542,12 @@ class ConversationViewModel(
 
     // ── on-demand transcription + summaries (roadmap item 5) ─────────────────
 
-    private val _messageAi = MutableStateFlow<Map<String, MessageAiState>>(emptyMap())
+    private val aiStore = MessageAiStore(app.appContext)
+
+    // Starts from what was transcribed/summarised in earlier visits to this chat (see [MessageAiStore]).
+    private val _messageAi = MutableStateFlow<Map<String, MessageAiState>>(
+        aiStore.loadAll().mapValues { MessageAiState.Done(transcript = it.value.transcript, summary = it.value.summary) },
+    )
 
     /** Transcript/summary state per message `event_id` — cached client-side for the lifetime of
      * this screen/ViewModel (see [MessageAiState]'s own doc), same "ViewModel-held, not re-fetched
@@ -538,6 +556,27 @@ class ConversationViewModel(
 
     private fun setMessageAi(eventId: String, state: MessageAiState) {
         _messageAi.update { it + (eventId to state) }
+        if (state is MessageAiState.Done && !state.busy && state.failure == null) {
+            aiStore.save(eventId, StoredAiResult(state.transcript, state.summary))
+        }
+    }
+
+    private fun isBusy(eventId: String): Boolean = when (val st = _messageAi.value[eventId]) {
+        is MessageAiState.Loading -> true
+        is MessageAiState.Done -> st.busy
+        else -> false
+    }
+
+    /** Marks an action as running, keeping any result the message already has. */
+    private fun beginAi(eventId: String) {
+        val prev = doneOf(eventId)
+        setMessageAi(eventId, prev?.copy(busy = true, failure = null) ?: MessageAiState.Loading)
+    }
+
+    /** Marks an action as failed, keeping any result the message already has. */
+    private fun failAi(eventId: String, code: String, forTranscript: Boolean) {
+        val prev = doneOf(eventId)
+        setMessageAi(eventId, prev?.copy(busy = false, failure = AiFailure(code, forTranscript)) ?: MessageAiState.Failed(code))
     }
 
     /** "Trascrivi" on a voice-note bubble (roadmap item 5): [msg]'s own cached local file (already
@@ -549,16 +588,16 @@ class ConversationViewModel(
      * tap, never automatically. */
     fun transcribe(msg: ChatMessage) {
         val mxcUrl = msg.mediaUrl ?: return
-        if (_messageAi.value[msg.eventId] is MessageAiState.Loading) return
-        setMessageAi(msg.eventId, MessageAiState.Loading)
+        if (isBusy(msg.eventId)) return
+        beginAi(msg.eventId)
         viewModelScope.launch {
             try {
                 val transcript = fetchTranscript(msg, mxcUrl)
                 setMessageAi(msg.eventId, MessageAiState.Done(transcript = transcript, summary = doneOf(msg.eventId)?.summary))
             } catch (e: BrainApiException) {
-                setMessageAi(msg.eventId, MessageAiState.Failed(e.code))
+                failAi(msg.eventId, e.code, true)
             } catch (e: Exception) {
-                setMessageAi(msg.eventId, MessageAiState.Failed("error"))
+                failAi(msg.eventId, "error", true)
             }
         }
     }
@@ -567,16 +606,16 @@ class ConversationViewModel(
      * [eventId] its `event_id` — a one-line wrapper over `POST /v1/messaging/summarize`, same
      * debounce/caching rules as [transcribe]. */
     fun summarizeText(eventId: String, text: String) {
-        if (text.isBlank() || _messageAi.value[eventId] is MessageAiState.Loading) return
-        setMessageAi(eventId, MessageAiState.Loading)
+        if (text.isBlank() || isBusy(eventId)) return
+        beginAi(eventId)
         viewModelScope.launch {
             try {
                 val summary = app.repository.api().summarizeMessage(eventId, text.take(MAX_SUMMARIZE_INPUT_CHARS))
                 setMessageAi(eventId, MessageAiState.Done(transcript = doneOf(eventId)?.transcript, summary = summary))
             } catch (e: BrainApiException) {
-                setMessageAi(eventId, MessageAiState.Failed(e.code))
+                failAi(eventId, e.code, false)
             } catch (e: Exception) {
-                setMessageAi(eventId, MessageAiState.Failed("error"))
+                failAi(eventId, "error", false)
             }
         }
     }
@@ -589,23 +628,23 @@ class ConversationViewModel(
      * transcribed anyway, so a single combined action reads as "Riassumi" doing the one sensible
      * thing, not two separate steps bolted together. */
     fun summarizeVoiceNote(msg: ChatMessage) {
-        if (_messageAi.value[msg.eventId] is MessageAiState.Loading) return
+        if (isBusy(msg.eventId)) return
         val existingTranscript = doneOf(msg.eventId)?.transcript
         if (existingTranscript != null) {
             summarizeText(msg.eventId, existingTranscript)
             return
         }
         val mxcUrl = msg.mediaUrl ?: return
-        setMessageAi(msg.eventId, MessageAiState.Loading)
+        beginAi(msg.eventId)
         viewModelScope.launch {
             try {
                 val transcript = fetchTranscript(msg, mxcUrl)
                 val summary = app.repository.api().summarizeMessage(msg.eventId, transcript.take(MAX_SUMMARIZE_INPUT_CHARS))
                 setMessageAi(msg.eventId, MessageAiState.Done(transcript = transcript, summary = summary))
             } catch (e: BrainApiException) {
-                setMessageAi(msg.eventId, MessageAiState.Failed(e.code))
+                failAi(msg.eventId, e.code, false)
             } catch (e: Exception) {
-                setMessageAi(msg.eventId, MessageAiState.Failed("error"))
+                failAi(msg.eventId, "error", false)
             }
         }
     }

@@ -197,4 +197,6 @@
     <string name="inbox_assist_suggestions_title">Suggerimenti</string>
     <string name="inbox_assist_suggestions_empty">Niente in attesa al momento.</string>
     <string name="inbox_assist_ask_title">Chiedi a ERI</string>
+    <string name="summarize_too_short">Troppo breve per riassumere</string>
+    <string name="audio_speed_cd">Velocità di riproduzione %1$s</string>
 </resources>

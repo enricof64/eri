@@ -251,7 +251,7 @@ internal fun nextPlaybackSpeed(current: Float): Float = when (current) {
 /** Display label for [nextPlaybackSpeed]'s three values — plain digits, matching the bubble's
  * existing mono duration [androidx.compose.material3.Text] rather than a new visual convention. */
 internal fun speedLabel(speed: Float): String = when (speed) {
-    1.5f -> "1.5x"
-    2.0f -> "2x"
-    else -> "1x"
+    1.5f -> "1.5×"
+    2.0f -> "2×"
+    else -> "1×"
 }

@@ -1967,6 +1967,7 @@ private fun MessageBubble(
                                     fg = fg, onClick = onSummarizeText,
                                 )
                             }
+                            AiFailureLine(aiState, stringResource(R.string.summarize_failed), fg, Modifier.padding(top = 2.dp))
                             val summary = (aiState as? MessageAiState.Done)?.summary
                             if (summary != null) {
                                 AiResultBlock(transcript = null, summary = summary, fg = fg, modifier = Modifier.padding(top = 4.dp))

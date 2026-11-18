@@ -203,4 +203,6 @@
     <string name="inbox_assist_suggestions_title">Suggestions</string>
     <string name="inbox_assist_suggestions_empty">Nothing waiting right now.</string>
     <string name="inbox_assist_ask_title">Ask ERI</string>
+    <string name="summarize_too_short">Too short to summarize</string>
+    <string name="audio_speed_cd">Playback speed %1$s</string>
 </resources>

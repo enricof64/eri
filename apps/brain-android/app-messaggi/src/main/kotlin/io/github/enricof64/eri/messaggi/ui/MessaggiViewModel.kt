@@ -226,6 +226,8 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
             // MessaggiPushManager.forget's own doc on why the order matters.
             MessaggiPushManager.forget(app.appContext)
             app.engine.logout()
+            // Transcripts/summaries of this account's voice notes go with the rest of its cached content.
+            runCatching { io.github.enricof64.eri.messaggi.data.MessageAiStore(app.appContext).clear() }
         }
     }
 

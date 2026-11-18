@@ -34,18 +34,18 @@ class AudioPlaybackControllerTest {
     // --- speedLabel ---
 
     @Test fun oneXLabel() {
-        assertEquals("1x", speedLabel(1.0f))
+        assertEquals("1×", speedLabel(1.0f))
     }
 
     @Test fun onePointFiveXLabel() {
-        assertEquals("1.5x", speedLabel(1.5f))
+        assertEquals("1.5×", speedLabel(1.5f))
     }
 
     @Test fun twoXLabel() {
-        assertEquals("2x", speedLabel(2.0f))
+        assertEquals("2×", speedLabel(2.0f))
     }
 
     @Test fun anUnrecognisedSpeedLabelsAsOneXRatherThanShowingAWrongNumber() {
-        assertEquals("1x", speedLabel(3.0f))
+        assertEquals("1×", speedLabel(3.0f))
     }
 }
