@@ -25,6 +25,7 @@ import { renderGoogleConnect } from './google-connect.js';
 import { renderMailConnect } from './mail-connect.js';
 import { renderInterview } from './interview.js';
 import { adminMailboxRows } from './mail-connect-model.js';
+import { defaultTarget, enterableUsers, needsConfirm, sharedSpaces } from './gestisci-model.js';
 import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
 import { renderFeatures } from './features.js';
@@ -1018,29 +1019,40 @@ async function renderGestisci(body) {
   }
   let users = [];
   try {
-    users = ((await api('/v1/users/?active=true')).results || []).filter(u => u.kind !== 'agent');
-  } catch { users = (state.users || []).filter(u => u.kind !== 'agent'); }
-  const pick = users.some(u => u.user_id === manageTarget) ? manageTarget
-    : (users.find(u => u.user_id !== who.user_id)?.user_id || who.user_id);
-  manageTarget = pick;
+    users = (await api('/v1/users/?active=true')).results || [];
+  } catch { users = state.users || []; }
+  // Opens on the signed-in person and loads ONLY her own forms: another
+  // person's configuration is read after an explicit «Configure as» (audited).
+  manageTarget = defaultTarget(who);
+  const others = enterableUsers(users, who);
+  const shared = sharedSpaces(users);
   body.innerHTML = `
     ${sect(t('tab.gestisci.title'), `
       <p class="settings-note">${escHtml(t('tab.gestisci.note'))}</p>
-      <div class="set-form-row set-form-row--top">
-        <label class="settings-dim" for="mg-user">${escHtml(t('tab.gestisci.pick'))}</label>
-        <select class="search-input set-w-user" id="mg-user">${users.map(u =>
-          `<option value="${escHtml(u.user_id)}">${escHtml(u.display_name || u.user_id)} (${escHtml(u.user_id)})</option>`).join('')}</select>
-      </div>
+      <div class="set-form-row set-form-row--top"><span class="settings-dim">${escHtml(t('tab.gestisci.configuring_self', { user: who.display_name || who.user_id }))}</span></div>
+      ${others.length || shared.length ? `<ul class="settings-list" aria-label="${escHtml(t('tab.gestisci.people'))}">${others.map(u => `
+        <li class="settings-row"><span class="settings-key">${escHtml(u.display_name || u.user_id)} <span class="settings-dim">(${escHtml(u.user_id)})</span></span>
+        <button type="button" class="btn" data-action="mg-enter" data-user="${escHtml(u.user_id)}" data-admin="${needsConfirm(u) ? '1' : ''}">${escHtml(t('tab.gestisci.enter_as', { user: u.display_name || u.user_id }))}</button></li>`).join('')}${shared.map(u => `
+        <li class="settings-row"><span class="settings-key">${escHtml(t('tab.gestisci.shared_row', { name: u.display_name || u.user_id }))}</span>
+        <button type="button" class="btn" data-action="mg-shared" data-user="${escHtml(u.user_id)}">${escHtml(t('tab.gestisci.configure_shared'))}</button></li>`).join('')}</ul>` : ''}
       <div id="mg-connectors"></div>`)}` + sect(t('tab.gestisci.audit_title'), '<div id="mg-audit"></div>');
-  const sel = body.querySelector('#mg-user');
-  sel.value = pick;
-  const draw = async () => {
-    manageTarget = sel.value;
-    await Promise.all([renderConnectorForms(sel.value, body.querySelector('#mg-connectors')),
-      renderAudit(body.querySelector('#mg-audit'), sel.value)]);
-  };
-  sel.addEventListener('change', draw);
-  await draw();
+  await drawManage(body, manageTarget);
+}
+
+async function drawManage(body, uid) {
+  manageTarget = uid;
+  await Promise.all([renderConnectorForms(uid, body.querySelector('#mg-connectors')),
+    renderAudit(body.querySelector('#mg-audit'), uid)]);
+}
+
+// «Configure as <person>»: the explicit act that opens somebody else's
+// configuration. The server records it; the person sees it.
+async function enterAs(uid, isAdminTarget) {
+  const u = (state.users || []).find(x => x.user_id === uid);
+  const name = u?.display_name || uid;
+  if (!confirm(t(isAdminTarget ? 'tab.gestisci.enter_confirm_admin' : 'tab.gestisci.enter_confirm', { user: name }))) return;
+  const body = root?.querySelector('#mg-body');
+  if (body) await drawManage(body, uid);
 }
 
 let manageTarget = '';
@@ -1374,7 +1386,7 @@ async function renderCollegamenti(body) {
   // selettore utente in alto: su un'installazione di casa, senza autenticazione
   // davanti, l'attore sarebbe sempre l'utente primario e la pagina mostrerebbe
   // sempre gli stessi collegamenti. Chi non amministra resta vincolato a sé.
-  const target = who.is_admin && state.user ? state.user : who.user_id;
+  const target = who.user_id;   // never another person: «Configura come» is the only way (Gestisci utenti)
   const label = target === who.user_id ? (who.display_name || who.user_id) : target;
   body.innerHTML = `
     ${sect(t('tab.sistema.links.title', { user: label }), `
@@ -1490,7 +1502,8 @@ async function initServiceEditor() {
   }
   sel.innerHTML = users.map(u =>
     `<option value="${escHtml(u.user_id)}">${escHtml(u.user_id)} — ${escHtml(u.display_name)}</option>`).join('');
-  sel.value = users.some(u => u.user_id === state.user) ? state.user : users[0].user_id;
+  const self = (await getMe()).user_id;
+  sel.value = users.some(u => u.user_id === self) ? self : users[0].user_id;   // opens on the signed-in person
   sel.addEventListener('change', () => renderConnectorForms(sel.value, list));
   await renderConnectorForms(sel.value, list);
 }
@@ -2485,6 +2498,8 @@ function handleClick(e) {
       // cima a una sezione diversa, a chiedersi cosa sia cambiato.
       renderSection().then(() => focusService(btn.dataset.focus));
       break;
+    case 'mg-shared': { const b = root?.querySelector('#mg-body'); if (b) drawManage(b, btn.dataset.user); break; }
+    case 'mg-enter': enterAs(btn.dataset.user, btn.dataset.admin === '1'); break;
     case 'asp-theme':  setTheme(btn.dataset.value); markPressed('asp-theme', btn.dataset.value); break;
     case 'asp-accent':
       window.sbAppearance?.set({ accent: btn.dataset.value });

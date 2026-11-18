@@ -73,46 +73,31 @@ export async function loadUsers() {
   // amministrativa: se punta a un utente che oggi non è più visibile, ogni tab
   // interrogherebbe l'API per quell'utente e riceverebbe 403. Lo correggiamo
   // subito, prima che showTab() faccia partire il primo caricamento.
-  const visible = new Set(state.users.map(u => u.user_id));
+  // Un profilo altrui o un agente non sono mai un archivio selezionabile (2026-11-18):
+  // un `sb-user` rimasto da una vecchia chip torna alla persona. Resta valido
+  // solo lo scope condiviso (Family), e solo dove si mostrano dati condivisi.
   // Mentre una sezione legge l'archivio di uno spazio di lavoro, quello è lo
   // scope dello spazio, che la lista delle persone non elenca mai (SPEC
   // §49.3): non è un archivio sparito.
-  if (!personalUser && (!state.user || !visible.has(state.user))) {
-    const stale = state.user;
-    state.user = visible.has(state.primary) ? state.primary
-               : (state.users[0]?.user_id || 'owner');
-    localStorage.setItem('sb-user', state.user);
-    // Nessuna fuga di informazioni: `stale` era già nel localStorage di chi guarda.
-    if (stale && stale !== state.user)
-      toast(t('app.user_gone', { user: stale, fallback: state.user }));
+  if (!personalUser) {
+    const keep = SM.allowedScopeUser(state.user, state.users, selfId());
+    if (state.user !== keep) {
+      state.user = keep;
+      try { localStorage.setItem('sb-user', keep); } catch { /* private mode */ }
+    }
   }
   renderUserSwitch();
   renderIdentity();
 }
 
-// Ordine di visualizzazione delle chip: prima le persone (sé stessi in testa),
-// poi i gruppi condivisi, infine gli agenti. NON riordiniamo `state.users`, che
-// altri moduli (sistema.js) leggono nell'ordine dell'API.
-function chipOrder() {
-  const rank = { human: 0, shared: 1, agent: 2 };
-  return state.users
-    .map((u, i) => ({ u, i }))
-    .sort((a, b) =>
-      (rank[a.u.kind] ?? 3) - (rank[b.u.kind] ?? 3) ||
-      (isSelf(b.u) - isSelf(a.u)) ||
-      a.i - b.i)
-    .map(x => x.u);
-}
+/** The signed-in person: `is_self` in a filtered list, else the primary. */
+const selfId = () => state.users.find(u => u.is_self)?.user_id || state.primary;
 
-const isSelf = u => (u.is_self === true) || u.user_id === state.primary;
-
-// Un gruppo (`shared`, es. family) e un agente (`agent`, es. assistant) NON sono
-// persone che "usano" la dashboard: sono archivi di memoria consultabili.
-// Restano commutabili — è il modo con cui si leggono quelle memorie, e toglierli
-// sarebbe una regressione per l'amministratore — ma li separiamo dalle persone
-// con un divisore e li rendiamo in tono minore (bordo tratteggiato, opacità).
-// Così la chip attiva "assistant" si legge come "sto guardando un archivio", non
-// come "sono loggato come ERI".
+// Una persona non è mai una chip (2026-11-18): chi amministra entra nel profilo
+// di un'altra persona da Impostazioni → Gestisci utenti («Configura come»). Qui
+// resta solo lo scope condiviso (`shared`, es. family), offerto nelle sezioni
+// che mostrano dati condivisi e reso come «Family (condivisa)»: è un archivio,
+// non un profilo. Gli agenti non sono selezionabili (diagnostica: Impostazioni).
 // L'etichetta viene da `user.kind_hint.<kind>` — chiave derivata, non scritta a
 // mano: il linter la riconosce dal prefisso e un `kind` nuovo lato API si
 // traduce aggiungendo una riga ai file di lingua, senza toccare questo file.
@@ -132,7 +117,7 @@ const KIND_META = {
 const archiveSpaces = () => (SM.ARCHIVE_TABS.includes(state.tab) ? SS.workSpaces().filter(s => s.scope_id) : []);
 
 function renderUserSwitch() {
-  const list = chipOrder();
+  const list = SM.scopeChoices(state.users, selfId(), state.tab);
   const works = archiveSpaces();
   // Un selettore con una sola posizione non è un selettore. Se resta un solo
   // utente selezionabile lo nascondiamo del tutto: è anche il segnale visivo
@@ -149,6 +134,8 @@ function renderUserSwitch() {
     const active = u.user_id === state.user;
     const label = u.display_name || u.user_id;
     const title = meta.hint ? `${label} — ${t(`user.kind_hint.${u.kind}`)}` : label;
+    // «Family (shared)»: a shared scope is data, not a profile — it reads as such.
+    const chipText = u.kind === 'shared' ? t('user.shared_label', { name: label }) : u.user_id;
     // Il bordo tratteggiato degli archivi era `style="border-style:dashed"`
     // inline. Ora è una classe: il bordo cambia colore col tema e con lo stato
     // attivo, e un valore che dipende dal tema non può stare inline
@@ -156,7 +143,7 @@ function renderUserSwitch() {
     html += `<button class="user-chip${active ? ' active' : ''}${human ? '' : ' user-chip--archive'}"
       data-user="${escHtml(u.user_id)}" data-kind="${escHtml(u.kind || 'human')}"
       title="${escHtml(title)}" aria-pressed="${active}"
-      >${meta.icon}${escHtml(u.user_id)}</button>`;
+      >${meta.icon}${escHtml(chipText)}</button>`;
   }
   // The work spaces' archives, in the sections that read them (SPEC §131): the
   // space's name only with two or more work spaces (SPEC §95.10).
@@ -307,6 +294,14 @@ export async function showTab(id) {
   }
   // A new page says again which space it shows (SPEC §131).
   SS.setPageSpace('');
+  // A shared scope («Family») is offered only where shared data is shown: leaving
+  // those sections goes back to the person's own archive.
+  const sharedNow = state.users.find(u => u.user_id === state.user && u.kind === 'shared');
+  if (sharedNow && !SM.SHARED_SCOPE_TABS.includes(id)) {
+    state.user = selfId();
+    try { localStorage.setItem('sb-user', state.user); } catch { /* private mode */ }
+    statsCache = null; statsSnapshot = null;
+  }
   // The archive follows the section: a work space's only where it was chosen.
   applyArchive(id);
   renderUserSwitch();

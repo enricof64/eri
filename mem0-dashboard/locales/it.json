@@ -58,6 +58,7 @@
       "shared": "gruppo condiviso",
       "agent": "assistente AI"
     },
+    "shared_label": "{name} (condivisa)",
     "kind_hint": {
       "shared": "archivio condiviso",
       "agent": "memoria di un agente AI"
@@ -5424,8 +5425,15 @@
     },
     "gestisci": {
       "title": "Gestisci la configurazione di un utente",
-      "note": "Scegli una persona per vedere e modificare i suoi moduli collegati come farebbe lei. Ogni lettura e modifica viene registrata e la persona la vede nelle sue impostazioni.",
+      "note": "Qui vedi la tua configurazione. Per aiutare un'altra persona premi «Configura come»: solo allora la sua configurazione viene aperta. Ogni accesso e modifica viene registrato e la persona lo vede nelle sue impostazioni.",
       "pick": "Persona",
+      "people": "Persone",
+      "configuring_self": "Stai configurando il tuo profilo: {user}",
+      "enter_as": "Configura come {user}",
+      "shared_row": "{name} (spazio condiviso)",
+      "configure_shared": "Configura",
+      "enter_confirm": "Aprire la configurazione di {user}? L'accesso viene registrato e {user} lo vede nelle sue impostazioni.",
+      "enter_confirm_admin": "{user} è un amministratore. Aprire comunque la sua configurazione? L'accesso viene registrato e lo vede anche lei.",
       "acting_as": "Stai configurando come: {user} ({id})",
       "acting_as_note": "ogni azione è registrata e visibile a questa persona",
       "audit_title": "Registro delle azioni degli amministratori",

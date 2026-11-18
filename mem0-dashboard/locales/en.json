@@ -58,6 +58,7 @@
       "shared": "shared group",
       "agent": "AI assistant"
     },
+    "shared_label": "{name} (shared)",
     "kind_hint": {
       "shared": "shared archive",
       "agent": "memory of an AI agent"
@@ -5337,8 +5338,15 @@
     },
     "gestisci": {
       "title": "Manage a user's configuration",
-      "note": "Pick a person to see and edit their connected modules as they would. Every read and change is recorded and the person sees it in their settings.",
+      "note": "Here you see your own configuration. To help another person press «Configure as»: only then is their configuration opened. Every access and change is recorded and the person sees it in their settings.",
       "pick": "Person",
+      "people": "People",
+      "configuring_self": "You are configuring your own profile: {user}",
+      "enter_as": "Configure as {user}",
+      "shared_row": "{name} (shared space)",
+      "configure_shared": "Configure",
+      "enter_confirm": "Open {user}'s configuration? The access is recorded and {user} sees it in their settings.",
+      "enter_confirm_admin": "{user} is an administrator. Open their configuration anyway? The access is recorded and they see it too.",
       "acting_as": "You are configuring as: {user} ({id})",
       "acting_as_note": "every action is recorded and visible to this person",
       "audit_title": "Administrators' action log",

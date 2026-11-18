@@ -105,6 +105,36 @@ export function userSwitchShown(choices, tab) {
 }
 
 /**
+ * The only sections where a shared scope («Family») is offered as a toggle:
+ * the ones that show shared data. A person's profile is never a chip: nobody
+ * switches to another person with one click (2026-11-18); an administrator who
+ * needs to see as somebody else uses «Configure as» in Gestisci utenti.
+ */
+export const SHARED_SCOPE_TABS = ['memorie', 'rag', 'cerca'];
+
+/**
+ * The scopes the header toggle offers: the signed-in person, plus the shared
+ * scopes (kind `shared`) in the sections that show shared data. Other people
+ * and agents are never listed; agents are admin diagnostics only (Impostazioni).
+ */
+export function scopeChoices(users, selfId, tab) {
+  const list = users || [];
+  const mine = list.filter(u => u.user_id === selfId);
+  if (!SHARED_SCOPE_TABS.includes(tab)) return mine;
+  return [...mine, ...list.filter(u => u.kind === 'shared')];
+}
+
+/**
+ * The archive to use from a remembered value (`sb-user`): the person herself
+ * or a shared scope; anything else (another person, an agent, a stale name)
+ * falls back to the person.
+ */
+export function allowedScopeUser(stored, users, selfId) {
+  const u = (users || []).find(x => x.user_id === stored);
+  return u && (u.user_id === selfId || u.kind === 'shared') ? stored : selfId;
+}
+
+/**
  * The sections that can read a work space's archive instead of the person's
  * (SPEC §56.2): there the archive chips also offer the work spaces, an
  * explicit choice inside the section (SPEC §131).
