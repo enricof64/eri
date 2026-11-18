@@ -34,6 +34,8 @@ export const NAV = [
   ]},
   { group: 'persone', items: [
     { id: 'crm',        icon: 'group' },
+    // The SMS an ERI Messaggi app copied from its phone (SPEC §360.7).
+    { id: 'messaggi',   icon: 'chat' },
     { id: 'mappa',      icon: 'map' },
   ]},
   // Finanza and Salute say what they miss (a connector) instead of appearing

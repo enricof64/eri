@@ -97,6 +97,7 @@
       "note": "Notes",
       "news": "News",
       "crm": "Contacts",
+      "messaggi": "Messages",
       "mappa": "Map",
       "agentmem": "AgentMem",
       "sistema": "Settings",
@@ -2687,6 +2688,18 @@
       "fact_role": "Role",
       "fact_birthday": "Birthday",
       "fact_nickname": "Nickname"
+    },
+    "messaggi": {
+      "search": "Search your SMS",
+      "erase_everything": "Delete all my SMS copies",
+      "erase_thread": "Delete this conversation's copy",
+      "empty": "No SMS copied yet. Turn on the SMS sync in the ERI Messaggi app settings.",
+      "pick": "Pick a conversation",
+      "confirm_everything": "Delete every SMS copy the server holds for you? The phone keeps its own.",
+      "confirm_thread": "Delete the server copy of this conversation? The phone keeps its own.",
+      "deleted": "Deleted",
+      "no_hits": "Nothing found",
+      "unavailable": "Messages are not available right now."
     },
     "memorie": {
       "region": "Memories",
@@ -5988,6 +6001,10 @@
     "crm": {
       "title": "Contacts",
       "subtitle": "Monica · the people, and what you know about them"
+    },
+    "messaggi": {
+      "title": "Messages",
+      "subtitle": "SMS copied from your phone to your private server"
     },
     "mappa": {
       "title": "Map",

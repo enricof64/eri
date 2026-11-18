@@ -10,7 +10,7 @@ import * as SM from '../js/shell-model.js';
 const PERSONAL = {
   giornata: ['oggi', 'chat', 'calendario', 'task', 'note', 'news', 'journal', 'timeline'],
   conoscenza: ['cerca', 'memorie', 'rag', 'wiki', 'grafo', 'sessioni'],
-  persone: ['crm', 'mappa'],
+  persone: ['crm', 'messaggi', 'mappa'],
   vita: ['finanza', 'salute'],
   // Accessi and Gestisci utenti moved into Impostazioni (DESIGN.md §4).
   sistema: ['agentmem', 'sistema'],

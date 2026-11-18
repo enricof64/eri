@@ -1314,6 +1314,47 @@ def test_preferred_login_room_id_is_required(client, fake, monkeypatch):
     assert r.status_code == 422
 
 
+# ── phone SMS server copy (SPEC §360.7) ─────────────────────────────────────
+
+def _spy_req(monkeypatch):
+    seen = []
+
+    async def fake_req(method, url, **kw):
+        seen.append((method, url, kw))
+        return {"received": 1, "stored": 1, "inserted": 1, "count": 0, "deleted": 0}
+    monkeypatch.setattr(messaging.brain, "_req", fake_req)
+    return seen
+
+
+def test_phone_sms_requires_auth(client):
+    assert client.post("/v1/messaging/phone-sms", json={"messages": []}).status_code == 401
+
+
+def test_phone_sms_batch_goes_to_the_callers_own_person_only(client, fake, monkeypatch):
+    seen = _spy_req(monkeypatch)
+    msg = {"key": "600000001", "address": "+33600000001", "direction": "in", "body": "synthetic text", "ts_ms": 1_700_000_000_000}
+    # a client-supplied user_id in the body is ignored: the model has no such field
+    r = client.post("/v1/messaging/phone-sms", json={"messages": [msg], "user_id": "someone-else"}, headers=_tok(fake, "erin"))
+    assert r.status_code == 200 and r.json()["inserted"] == 1
+    method, url, kw = [c for c in seen if c[1].endswith('/v1/phone-sms/batch')][0]
+    assert (method, url.endswith("/v1/phone-sms/batch"), kw["json"]["user_id"]) == ("POST", True, "erin")
+    assert kw["json"]["messages"][0]["body"] == "synthetic text"
+
+
+def test_phone_sms_validation_and_limits(client, fake, monkeypatch):
+    _spy_req(monkeypatch)
+    ok = {"key": "k", "direction": "in", "body": "x", "ts_ms": 1}
+    assert client.post("/v1/messaging/phone-sms", json={"messages": [{**ok, "direction": "up"}]}, headers=_tok(fake)).status_code == 422
+    assert client.post("/v1/messaging/phone-sms", json={"messages": [ok] * 201}, headers=_tok(fake)).status_code == 422
+
+
+def test_phone_sms_status_and_erase_are_the_callers_own(client, fake, monkeypatch):
+    seen = _spy_req(monkeypatch)
+    h = _tok(fake, "erin")
+    assert client.get("/v1/messaging/phone-sms/status", headers=h).status_code == 200
+    assert client.delete("/v1/messaging/phone-sms", headers=h).status_code == 200
+    assert [kw["params"]["user_id"] for _m_, u, kw in seen if "/v1/phone-sms" in u] == ["erin", "erin"]
+
 # ── GET /v1/messaging/bridge-status (Google Messages bridge health) ──────────
 # The bridge's provisioning API is faked like every other internal call here. Invented ids only.
 

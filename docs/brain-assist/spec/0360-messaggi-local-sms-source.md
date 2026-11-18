@@ -111,13 +111,34 @@ Rolled out in three PRs: (1) reader + permission + switch, (2) unified conversat
 - Not verified here: the WorkManager job and the notification on a device, `SEND_SMS` at send time, airplane mode.
 
 
-### 360.7 Owner decision: the server keeps a copy (follow-up PR, NOT in 360.1-360.6)
+### 360.7 Owner decision: the server keeps a copy (PR 4A server, PR 4B app)
 
 The owner wants the server to hold a copy of everything the app shows, so the online dashboard sees it too. This
-reverses the «never uploaded» stance of 360.1/360.3 for the SMS read from the phone. PRs 1-3 do NOT upload anything
-(that is why the rationale screen still says so); the sync lands in a follow-up PR which must also change that text.
-Design to implement: per person (the signed-in profile), an idempotent upsert keyed by (person, conversation key,
-direction, hash of normalised body, timestamp bucket) so a message already delivered by the gmessages bridge is
-stored once; the client keeps a local queue and a «synced up to» watermark so a period offline resumes where it
-stopped; the server never writes back to the provider or to the app's read state, so there is no loop. No personal
-data in tests or fixtures.
+reverses the «never uploaded» stance of 360.1/360.3 for the SMS read from the phone: PRs 1-3 upload nothing; the
+app sync (4B) is a separate, clearly labelled switch and changes the rationale text.
+
+**Server (4A).**
+- Table `brain_phone_sms` (migration `0018_phone_sms.sql`, rollback `rollback/0018_phone_sms.sql`): one row per message,
+  `PRIMARY KEY (user_id, msg_id)`, `msg_id = sha256(conversation key | direction | normalised body | second of the
+  provider timestamp)`. The migration is NOT applied automatically in production. Operator: `python3
+  packages/brain_core/db/migrate.py --dry-run` (prints the plan, writes nothing), then `python3 .../migrate.py`; undo
+  with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f packages/brain_core/db/rollback/0018_phone_sms.sql`.
+  Before it runs the routes answer 503 `phone_sms.not_migrated`.
+- mem0-api `/v1/phone-sms`: `POST /batch` (<= 200 messages, idempotent upsert, `inserted` counts only new rows),
+  `GET /status`, `GET /conversations`, `GET /conversations/{key}/messages`, `GET /search?q=`, `DELETE /conversations/{key}`,
+  `DELETE /` (right to erasure). Every route resolves the person with `norm_user` / `require_writable_user`: the actor
+  behind the request, so a member cannot name another person and the dashboard (service token + signed-in e-mail) gets
+  the signed-in person's copy only; shared scopes (family) are refused. Optional retention
+  `PHONE_SMS_RETENTION_DAYS` (0 = keep) trims the sender's old rows on each batch. No message text in logs or errors.
+- brain-assist `/v1/messaging/phone-sms` (POST batch, GET status, DELETE): what the app calls; forwards to mem0-api for
+  the caller's OWN profile (the body has no user field).
+- De-duplication against the bridge: the server never sees Matrix, so its copy is the phone's complete set of SMS
+  (the ones the bridge also delivered included): one row per message whatever the app re-sends. If the server ever
+  ingests the bridge, the same hash key applies. Two identical texts in different seconds are two messages; the same
+  text re-read within one second is one (known weak case).
+- Dashboard: a «Messaggi» tab (conversations, thread, search, delete one / all) shows the signed-in person's copy.
+- Tests: mem0-api `tests/test_phone_sms.py` (isolation between people, idempotence, search, erasure, retention, no text
+  in logs), brain-assist `tests/test_messaging.py`, migration static + dry-run plan test. Fixtures are synthetic.
+
+**App (4B).** A local queue with a «synced up to» watermark, batch upload with resume after offline, no loop (the
+server never writes to the phone), a clear switch and status in Settings.

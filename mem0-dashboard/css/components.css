@@ -2643,3 +2643,17 @@ html[data-theme="dark"] .mappa-canvas .leaflet-tile { filter: invert(1) hue-rota
   border: 2px solid currentColor; border-radius: 8px; padding: 4px 12px; text-decoration: underline; }
 .imp-banner-exit:focus-visible { outline: 3px solid #1a1405; outline-offset: 2px; }
 html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: none !important; }
+
+/* Messaggi tab (SMS copied from the phone, SPEC §360.7) */
+.sms-bar { display: flex; gap: 8px; margin: 0 0 12px; }
+.sms-bar input { flex: 1; }
+.sms-cols { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 12px; min-height: 50vh; }
+.sms-list, .sms-thread { overflow-y: auto; max-height: 70vh; }
+.sms-conv { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--border-2, #8884); background: none; color: inherit; cursor: pointer; }
+.sms-conv.active { background: var(--surface-2, #8882); }
+.sms-conv .sms-when { float: right; font-size: 11px; opacity: .6; }
+.sms-conv .sms-last { display: block; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sms-msg { max-width: 80%; margin: 4px 0; padding: 6px 10px; border-radius: 12px; background: var(--surface-2, #8882); white-space: pre-wrap; }
+.sms-msg.out { margin-left: auto; }
+.sms-msg small { display: block; font-size: 10px; opacity: .55; }
+@media (max-width: 700px) { .sms-cols { grid-template-columns: 1fr; } }

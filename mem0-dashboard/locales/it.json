@@ -97,6 +97,7 @@
       "note": "Note",
       "news": "Notizie",
       "crm": "Contatti",
+      "messaggi": "Messaggi",
       "mappa": "Mappa",
       "agentmem": "AgentMem",
       "sistema": "Impostazioni",
@@ -2728,6 +2729,18 @@
       "fact_role": "Ruolo",
       "fact_birthday": "Compleanno",
       "fact_nickname": "Soprannome"
+    },
+    "messaggi": {
+      "search": "Cerca nei tuoi SMS",
+      "erase_everything": "Cancella tutte le mie copie SMS",
+      "erase_thread": "Cancella la copia di questa conversazione",
+      "empty": "Nessun SMS copiato. Attiva la sincronizzazione SMS nelle impostazioni dell'app ERI Messaggi.",
+      "pick": "Scegli una conversazione",
+      "confirm_everything": "Cancellare ogni copia SMS che il server ha di te? Il telefono tiene i suoi.",
+      "confirm_thread": "Cancellare la copia sul server di questa conversazione? Il telefono tiene i suoi.",
+      "deleted": "Cancellato",
+      "no_hits": "Nessun risultato",
+      "unavailable": "I messaggi non sono disponibili in questo momento."
     },
     "memorie": {
       "region": "Memorie",
@@ -6205,6 +6218,10 @@
     "crm": {
       "title": "Contatti",
       "subtitle": "Monica · le persone e le cose che sai su di loro"
+    },
+    "messaggi": {
+      "title": "Messaggi",
+      "subtitle": "SMS copiati dal tuo telefono sul tuo server privato"
     },
     "mappa": {
       "title": "Mappa",
