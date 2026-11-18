@@ -106,6 +106,14 @@ class ChatAppEnv(
     val accounts: io.github.enricof64.eri.shared.profile.AccountManager? = null,
     /** DEBUG SEAM: open this page of the list menu at start (`settings`, `archived`, `trash`). */
     val devPage: String? = null,
+    /** The offline copy and the queue of waiting messages, per profile (SPEC §392); null = none. */
+    val offline: ((profileId: String) -> io.github.enricof64.eri.chatui.offline.OfflineStores)? = null,
+    /** Drops the offline data of profiles that no longer exist. */
+    val offlineRetain: ((profileIds: Collection<String>) -> Unit)? = null,
+    /** DEBUG SEAM (with the fixture): the fixture server is unreachable, as in airplane mode. */
+    val devAirplane: Boolean = false,
+    /** DEBUG SEAM: the fixture server answers again this many seconds after launch. */
+    val devAirplaneBackAfter: Int? = null,
 )
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
@@ -117,9 +125,19 @@ fun ChatApp(env: ChatAppEnv) {
         if (!ready) return@BrainTheme
         val profiles by env.repository.profiles.state.collectAsState()
         val active = profiles.active
-        val backend: ChatBackend? = remember(active?.id, env.devFixture, env.devMailState) {
+        // a profile that is gone takes its offline copy and queue with it (never in a fixture run: it has no profile)
+        val profileIds = profiles.profiles.map { it.id }
+        LaunchedEffect(profileIds) { if (!env.devFixture) env.offlineRetain?.invoke(profileIds) }
+        val airplane = remember(env.devAirplane, env.devAirplaneBackAfter) {
+            io.github.enricof64.eri.chatui.offline.Airplane(on = env.devFixture && env.devAirplane)
+        }
+        LaunchedEffect(airplane, env.devAirplaneBackAfter) {
+            env.devAirplaneBackAfter?.let { kotlinx.coroutines.delay(it * 1000L); airplane.on.value = false }
+        }
+        val backend: ChatBackend? = remember(active?.id, env.devFixture, env.devMailState, airplane) {
             when {
                 env.devFixture -> FixtureChatBackend(mailState = env.devMailState ?: "draft", filters = true)
+                    .let { if (env.devAirplane) io.github.enricof64.eri.chatui.offline.AirplaneBackend(it, airplane.on) else it }
                 active != null -> RepositoryChatBackend(env.repository, filters = true)
                 else -> null
             }
@@ -128,8 +146,11 @@ fun ChatApp(env: ChatAppEnv) {
             Pairing(env.repository, env.devConnect)
             return@BrainTheme
         }
+        val offlineStores = remember(active?.id, env.devFixture) {
+            env.offline?.invoke(if (env.devFixture) "fixture" else active?.id ?: return@remember null)
+        }
         val controller = rememberChatController(
-            backend, env.hello, env.voice, tools = env.tools, approvalGate = env.approvalGate,
+            backend, env.hello, env.voice, tools = env.tools, approvalGate = env.approvalGate, offlineStores = offlineStores,
             // the fixture's recent chats start unread so a screenshot shows the dots
             seenStore = if (env.devFixture) io.github.enricof64.eri.chatui.MemoryChatSeenStore(baseline = kotlin.time.Clock.System.now().epochSeconds - 3500.0) else env.seenStore,
             composerPrefs = if (env.devFixture) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs()

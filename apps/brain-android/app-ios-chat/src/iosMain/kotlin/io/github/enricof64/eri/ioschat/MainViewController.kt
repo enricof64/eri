@@ -30,6 +30,7 @@ fun MainViewController(): UIViewController {
     val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
     val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe))
     val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    val offlineStorage = IosOfflineStorage(UserDefaultsKeyValueStorage())
     val env = ChatAppEnv(
         repository = repository,
         hello = ::iosHello,
@@ -62,6 +63,10 @@ fun MainViewController(): UIViewController {
         approvalGate = IosApprovalGate(),
         accounts = accounts,
         devPage = dev?.page,
+        offline = offlineStorage::forProfile,
+        offlineRetain = offlineStorage::retain,
+        devAirplane = dev?.airplane == true,
+        devAirplaneBackAfter = dev?.airplaneBackAfter,
     )
     return ComposeUIViewController { ChatApp(env) }
 }

@@ -30,6 +30,12 @@ class ChatErrorTexts(
         return if (info.kind == ChatErrorKind.UNKNOWN) null else sentence(info, at)
     }
 
+    /** The sentence for a stored failure ([kind] is a [ChatErrorKind] name, [code] what to quote); null = nothing stored. [at] null = only the cause. */
+    fun stored(kind: String?, code: String, at: ChatErrorWhat? = ChatErrorWhat.SEND): String? {
+        val k = ChatErrorKind.entries.firstOrNull { it.name == kind } ?: return null
+        return sentence(ChatErrorInfo(k, code, retry = false, relogin = false), at)
+    }
+
     private fun sentence(info: ChatErrorInfo, at: ChatErrorWhat?): String {
         val c = cause[info.kind].orEmpty()
         val body = if (at == null) c

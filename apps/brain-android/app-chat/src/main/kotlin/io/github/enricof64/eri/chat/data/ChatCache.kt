@@ -8,19 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/**
- * Read-only offline copy of the last conversations: the list and the last page
- * of each recently opened conversation. Shown when the server cannot be reached;
- * never written to while offline, never used to send anything.
- */
-interface ChatCache {
-    suspend fun saveList(key: String, page: ConversationListPage)
-    suspend fun loadList(key: String): ConversationListPage?
-    suspend fun savePage(page: ConversationPage)
-    suspend fun loadPage(conversationId: String): ConversationPage?
-    suspend fun remove(conversationId: String)
-    suspend fun clear()
-}
+// The ChatCache interface and InMemoryChatCache moved to :core:chatui (same package) so ERI Chat on iOS shares them.
 
 /**
  * Plain JSON files in the app's private storage, one directory per profile,
@@ -71,16 +59,4 @@ class FileChatCache(
     private fun read(f: File): String? = if (f.isFile) runCatching { f.readText() }.getOrNull() else null
 
     private fun safe(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
-}
-
-/** For tests and previews. */
-class InMemoryChatCache : ChatCache {
-    val lists = mutableMapOf<String, ConversationListPage>()
-    val pages = mutableMapOf<String, ConversationPage>()
-    override suspend fun saveList(key: String, page: ConversationListPage) { lists[key] = page }
-    override suspend fun loadList(key: String) = lists[key]
-    override suspend fun savePage(page: ConversationPage) { pages[page.conversation.id] = page }
-    override suspend fun loadPage(conversationId: String) = pages[conversationId]
-    override suspend fun remove(conversationId: String) { pages.remove(conversationId) }
-    override suspend fun clear() { lists.clear(); pages.clear() }
 }

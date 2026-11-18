@@ -71,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.launch
 import io.github.enricof64.eri.chatui.approval.approvalItems
+import io.github.enricof64.eri.chatui.offline.pendingItems
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,6 +122,8 @@ fun rememberChatController(
     tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
     /** The unlock in front of an approve in the chat (Face ID / passcode on iOS); null = «Deny» only. */
     approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
+    /** The offline queue and copy of the active profile (SPEC §392); null = none (ERI Brain's Chat tab). */
+    offlineStores: io.github.enricof64.eri.chatui.offline.OfflineStores? = null,
     /** Last-seen times for the list's «unread» dots (the device's storage on iOS); null = kept in memory only. */
     seenStore: ChatSeenStore? = null,
 ): ChatController {
@@ -146,6 +149,9 @@ fun rememberChatController(
             composerPrefs = composerPrefs,
             tools = tools,
             approvalGate = approvalGate,
+            offline = offlineStores?.let { o ->
+                io.github.enricof64.eri.chatui.offline.OfflineModel(backend, io.github.enricof64.eri.chatui.offline.PendingStore(o.kv, o.profileId), o.cache, scope, hello)
+            },
             mailCards = io.github.enricof64.eri.chatui.mailcard.MailCardRegistry(
                 api = { backend.mailCards() },
                 now = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
@@ -184,6 +190,10 @@ fun ChatRoot(
     val state by controller.state.collectAsState()
     var page by remember { mutableStateOf(startPage.takeIf { controller.more != null }) }
     LaunchedEffect(controller) { controller.refreshList() }
+    // SPEC §392: back in front = send what waits, look again at an offline copy (only where the host has the offline queue)
+    val front = io.github.enricof64.eri.chatui.code.rememberAppInFront()
+    var wasFront by remember { mutableStateOf(front) }
+    LaunchedEffect(front) { if (front && !wasFront) controller.onForeground(); wasFront = front }
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides controller.mailCards) {
         Surface(modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -234,6 +244,8 @@ fun ChatListScreen(
             }
         }
         panel?.Tiles()
+        if (list.fromCache) io.github.enricof64.eri.chatui.offline.OfflineBanner(stringResource(Res.string.offline_banner_list))
+        io.github.enricof64.eri.chatui.offline.PendingListSection(controller.offlinePending.collectAsState().value, rememberChatErrorTexts(), controller)
         if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
         if (controller.supportsFilters) {
             ChatListFilterBar(if (list.category == null) list.filter else null, controller::setFilter)
@@ -398,8 +410,10 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
     // a tap on a quote that could not be found even after paging back (another branch, or removed)
     var notShown by remember { mutableStateOf(false) }
     LaunchedEffect(notShown) { if (notShown) { delay(6000); notShown = false } }
+    val waiting = controller.pendingHere(controller.offlinePending.collectAsState().value, s)
     Column(Modifier.fillMaxSize()) {
         ConversationHeader(s, onBack = controller::back, subtitle = { ConversationSubtitle(controller, s) }, trailing = { io.github.enricof64.eri.chatui.extras.ExportChatButton(controller, s) })
+        if (s.offlineCopy && controller.offline != null) io.github.enricof64.eri.chatui.offline.OfflineBanner(stringResource(Res.string.offline_banner_chat))
         if (s.conversation == null && screen.newIn != null) Text(
             screen.newIn, style = BrainType.meta, color = c.t3,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs),
@@ -414,12 +428,12 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
                     modifier = Modifier.padding(top = Space.xxl),
                 )
                 s.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EriOrb(size = 96.dp, mode = OrbMode.THINKING) }
-                s.messages.isEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                s.messages.isEmpty() && waiting.isEmpty() -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     EriOrb(size = 200.dp, style = OrbStyle.Hero)
                     Spacer(Modifier.height(Space.lg))
                     Text(stringResource(Res.string.chat_greeting), style = BrainType.display, color = c.t1)
                 }
-                else -> MessageList(controller, s) { notShown = true }
+                else -> MessageList(controller, s, waiting) { notShown = true }
             }
         }
         // a failure with messages on screen (a branch switch, a regenerate) has no error page: one line above the composer
@@ -452,7 +466,8 @@ private fun ConversationHeader(s: ConversationState, onBack: () -> Unit, subtitl
 }
 
 @Composable
-private fun MessageList(controller: ChatController, s: ConversationState, onNotShown: () -> Unit) {
+private fun MessageList(controller: ChatController, s: ConversationState, waiting: List<io.github.enricof64.eri.chatui.offline.PendingMessage>, onNotShown: () -> Unit) {
+    val errs = rememberChatErrorTexts()
     val labels = ChatMarkdownLabels(
         copyCode = stringResource(Res.string.chat_copy_code),
         copied = stringResource(Res.string.chat_copied),
@@ -478,7 +493,7 @@ private fun MessageList(controller: ChatController, s: ConversationState, onNotS
                 is io.github.enricof64.eri.chat.conversation.ReplyQuote.Where.Found -> {
                     // the list is reversed and the approval cards come first; read the messages again, paging may have added some
                     val count = controller.state.value.conversation.messages.size
-                    listState.animateScrollToItem(approvalRows.size + (count - 1 - w.index))
+                    listState.animateScrollToItem(waiting.size + approvalRows.size + (count - 1 - w.index))
                     highlightId = id; delay(HIGHLIGHT_MS); if (highlightId == id) highlightId = null
                 }
                 else -> onNotShown()
@@ -487,6 +502,7 @@ private fun MessageList(controller: ChatController, s: ConversationState, onNotS
     } else null
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides animations) {
     LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Space.md)) {
+        pendingItems(waiting, errs, controller)
         approvalItems(approvals, approvalRows, controller, approvalStrings, approvalNow)
         items(rows, key = { it.listKey }) { m ->
             when (m.role) {
@@ -627,7 +643,9 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
         if (handBack != null) { text = handBack; controller.handBackConsumed() }
     }
     val running = ConversationReducer.running(s)
-    val canSend = s.canSend && !s.loading
+    // online = the server can answer this chat now (files, dictation and voice need it); canSend also holds for the offline copy, where a message waits in the queue
+    val online = s.canSend && !s.loading
+    val canSend = (s.canSend || controller.canQueue(s)) && !s.loading
     val attachments by controller.attachments.collectAsState()
     val sendNow = { if (controller.send(text)) text = "" }
     // SPEC §381: the question being edited (its text goes into the field) or the message being replied to
@@ -651,7 +669,7 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
         io.github.enricof64.eri.chatui.composer.FolderPickerSheet(controller.folderLink)
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.Bottom) {
-        if (tools != null && (tools.canPickPhotos || tools.canTakePhoto || tools.canPickFiles) && canSend) {
+        if (tools != null && (tools.canPickPhotos || tools.canTakePhoto || tools.canPickFiles) && online) {
             io.github.enricof64.eri.chatui.composer.AttachButton(controller, tools, enabled = !running && attachments.size < io.github.enricof64.eri.chat.data.AttachmentRules.MAX_FILES)
             Spacer(Modifier.size(Space.sm))
         }
@@ -662,7 +680,7 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
             if (!canSend) {
                 Text(stringResource(Res.string.chat_read_only), style = BrainType.body, color = c.t3)
             } else {
-                if (text.isEmpty()) Text(stringResource(Res.string.chat_composer_hint), style = BrainType.body, color = c.t3)
+                if (text.isEmpty()) Text(stringResource(if (online) Res.string.chat_composer_hint else Res.string.offline_composer_hint), style = BrainType.body, color = c.t3)
                 BasicTextField(
                     value = text, onValueChange = { text = it },
                     textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1), maxLines = 6,
@@ -671,12 +689,12 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
                 )
             }
         }
-        if (dictation != null && canSend && !running) {
+        if (dictation != null && online && !running) {
             Spacer(Modifier.size(Space.sm))
             io.github.enricof64.eri.chatui.composer.DictationMicButton(dictation)
         }
         val voice = controller.voice
-        if (voice != null && !running && text.isBlank() && attachments.isEmpty() && canSend) {
+        if (voice != null && !running && text.isBlank() && attachments.isEmpty() && online) {
             Spacer(Modifier.size(Space.sm))
             // with a dictation mic next to it, the voice conversation wears the waveform so the two are told apart
             RoundButton(if (dictation != null) Icons.Rounded.GraphicEq else Icons.Rounded.Mic, stringResource(Res.string.chat_voice), filled = false) { voice.start(s.conversation?.id) }

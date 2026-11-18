@@ -30,6 +30,8 @@ import kotlin.native.Platform
  *   ... -eriDevArtifactMode code|preview        the viewer's mode at start
  *   ... -eriDevPage settings|archived|trash    open that page of the list's ⋮ menu at start
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
+ *   ... -eriDevAirplane YES           with -eriDevFixture: the fixture server is unreachable (airplane mode); see SPEC §392
+ *   ... -eriDevAirplaneBackAfter 20   with the above: the fixture server answers again after 20 seconds
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
  */
@@ -54,6 +56,8 @@ internal class DevLaunchConfig(
     val codeTab: String? = null,
     val codeNew: Boolean = false,
     val page: String? = null,
+    val airplane: Boolean = false,
+    val airplaneBackAfter: Int? = null,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -99,6 +103,8 @@ internal class DevLaunchConfig(
                 codeTab = d.stringForKey("eriDevCodeTab")?.takeIf { it in setOf("changes", "files") },
                 codeNew = d.boolForKey("eriDevCodeNew"),
                 page = d.stringForKey("eriDevPage")?.takeIf { it in setOf("settings", "archived", "trash") },
+                airplane = d.boolForKey("eriDevAirplane"),
+                airplaneBackAfter = d.stringForKey("eriDevAirplaneBackAfter")?.toIntOrNull(),
             )
             return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew || it.page != null }
         }

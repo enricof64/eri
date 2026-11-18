@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_banner_list">Offline: queste sono le chat salvate. I nuovi messaggi partono quando torna la connessione.</string>
+    <string name="offline_banner_chat">Offline: questa è la copia salvata della chat. Un messaggio scritto ora parte quando torna la connessione.</string>
+    <string name="offline_composer_hint">Scrivi un messaggio: parte quando torna la connessione</string>
+    <string name="offline_attach_blocked">I file non possono restare in attesa. Toglili per scrivere offline, oppure aspetta che torni la connessione e che i messaggi in attesa siano partiti.</string>
+    <string name="offline_waiting">In attesa di invio</string>
+    <string name="offline_sending">Invio in corso…</string>
+    <string name="offline_failed">Non inviato</string>
+    <string name="offline_retry">Riprova</string>
+    <string name="offline_send_now">Invia ora</string>
+    <string name="offline_cancel">Annulla</string>
+    <string name="offline_cancel_note">Il testo torna nel campo del messaggio.</string>
+    <string name="offline_list_title">In attesa di invio</string>
+    <string name="offline_list_new_chat">Nuova chat</string>
+    <string name="offline_failed_lead">Non inviato: %1$s</string>
+    <string name="offline_last_try">Ultimo tentativo: %1$s</string>
+    <string name="offline_list_more">+%1$d in attesa</string>
+</resources>

@@ -56,6 +56,7 @@ import io.github.enricof64.eri.chatui.resources.chat_attach_too_big
 import io.github.enricof64.eri.chatui.resources.chat_attach_too_many
 import io.github.enricof64.eri.chatui.resources.chat_folder_link
 import io.github.enricof64.eri.chatui.resources.chat_folders_failed
+import io.github.enricof64.eri.chatui.resources.offline_attach_blocked
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Space
@@ -141,6 +142,7 @@ fun AttachmentNoticeLine(controller: io.github.enricof64.eri.chatui.ChatControll
                 AttachmentNotice.CAMERA_DENIED -> Res.string.chat_attach_camera_denied
                 AttachmentNotice.FAILED -> Res.string.chat_attach_failed
                 AttachmentNotice.FOLDERS_FAILED -> Res.string.chat_folders_failed
+                AttachmentNotice.OFFLINE -> Res.string.offline_attach_blocked
             },
         ),
         style = BrainType.bodySmall, color = BrainTheme.colors.rose,

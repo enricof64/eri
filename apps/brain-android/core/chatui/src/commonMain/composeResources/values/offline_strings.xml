@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_banner_list">Offline: these are your saved chats. New messages are sent when the connection is back.</string>
+    <string name="offline_banner_chat">Offline: this is the saved copy of the chat. A message you write now is sent when the connection is back.</string>
+    <string name="offline_composer_hint">Write a message: it is sent when the connection is back</string>
+    <string name="offline_attach_blocked">Files cannot wait to be sent. Remove them to write while offline, or wait until the connection is back and the waiting messages are sent.</string>
+    <string name="offline_waiting">Waiting to send</string>
+    <string name="offline_sending">Sending…</string>
+    <string name="offline_failed">Not sent</string>
+    <string name="offline_retry">Try again</string>
+    <string name="offline_send_now">Send now</string>
+    <string name="offline_cancel">Cancel</string>
+    <string name="offline_cancel_note">The text goes back to the message field.</string>
+    <string name="offline_list_title">Waiting to send</string>
+    <string name="offline_list_new_chat">New chat</string>
+    <string name="offline_failed_lead">Not sent: %1$s</string>
+    <string name="offline_last_try">Last try: %1$s</string>
+    <string name="offline_list_more">+%1$d more waiting</string>
+</resources>

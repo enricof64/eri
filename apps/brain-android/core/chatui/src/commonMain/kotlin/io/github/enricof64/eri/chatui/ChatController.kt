@@ -58,6 +58,8 @@ data class ChatListState(
     val scope: io.github.enricof64.eri.shared.history.ConversationScope = io.github.enricof64.eri.shared.history.ConversationScope.ALL,
     /** One of the categories the segment has no room for (WhatsApp, secretary, API, imported); null = none. */
     val category: io.github.enricof64.eri.shared.history.ChatCategory? = null,
+    /** The rows are the offline copy (the server could not be reached): the screen says so and they are not edited. */
+    val fromCache: Boolean = false,
 ) {
     /** The segment, the scope and the extra category as one value. */
     val view: ChatListView get() = ChatListView(filter, scope, category)
@@ -109,12 +111,18 @@ class ChatController(
     private val describeFrame: ((String) -> String?)? = null,
     /** The sentence for a quoted message the server no longer finds (SPEC §350.2); blank = the server's note. */
     private val replyNotFound: String = "",
+    /** Offline copy and the queue of messages written without a connection (ERI Chat on iOS, SPEC §392); null = none, nothing changes. */
+    val offline: io.github.enricof64.eri.chatui.offline.OfflineModel? = null,
     /** Last-seen times of the chats, for the «unread» dot (the device's storage on iOS); memory-only by default. */
     private val seenStore: ChatSeenStore = MemoryChatSeenStore(),
     /** The device clock in seconds, for «seen» marks. */
     private val nowSeconds: () -> Double = { kotlin.time.Clock.System.now().epochSeconds.toDouble() },
 ) {
     private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
+
+    /** The messages waiting to be sent, all chats (empty on a host without [offline]). */
+    val offlinePending: StateFlow<List<io.github.enricof64.eri.chatui.offline.PendingMessage>> =
+        offline?.pending ?: MutableStateFlow(emptyList<io.github.enricof64.eri.chatui.offline.PendingMessage>()).asStateFlow()
 
     /** Null = the host has no composer controls. */
     val composer: io.github.enricof64.eri.chatui.composer.ComposerModel? =
@@ -248,6 +256,18 @@ class ChatController(
     private var openJob: Job? = null
     /** The text of the turn in flight, handed back if the server refuses it. */
     private var sentText: String? = null
+    /** Groups the messages written in the new chat on screen while it does not exist yet (SPEC §392). */
+    private var newChatKey: String = newTurnId()
+
+    // after every property above exists: a dispatcher that runs at once must find them
+    init {
+        offline?.let { o ->
+            o.listener = io.github.enricof64.eri.chatui.offline.OfflineListener { cid, key -> offlineSettled(cid, key) }
+            o.start()
+            // the server answers again: the offline copy on screen becomes the real one
+            scope.launch { o.reachable.collect { ok -> if (ok == true) backOnline() } }
+        }
+    }
 
     // ── list ────────────────────────────────────────────────────────────────
 
@@ -268,7 +288,13 @@ class ChatController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(list = it.list.copy(searching = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD), offline = isNetwork(e))) }
+                val cached = if (isNetwork(e)) cachedList(query.trim()) else null
+                if (cached != null) {
+                    offline?.noteReachable(false)
+                    _state.update { it.copy(list = it.list.copy(items = cached, loaded = true, searching = false, fromCache = true, error = null, offline = true)) }
+                } else {
+                    _state.update { it.copy(list = it.list.copy(searching = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD), offline = isNetwork(e))) }
+                }
             }
         }
     }
@@ -336,12 +362,34 @@ class ChatController(
             try {
                 val items = backend.conversations(q, view)
                 _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError, filter = view.filter, scope = view.scope, category = view.category)) }
+                offline?.let { o ->
+                    if (q.isBlank()) runCatching { o.cache?.saveList(listKey(view), io.github.enricof64.eri.shared.history.ConversationListPage(items)) }
+                    o.noteReachable(true)
+                    if (o.pending.value.isNotEmpty()) o.flushNow()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(list = it.list.copy(loading = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD), offline = isNetwork(e))) }
+                val cached = if (isNetwork(e)) cachedList(q.trim()) else null
+                if (cached != null) {
+                    offline?.noteReachable(false)
+                    _state.update { it.copy(list = it.list.copy(items = cached, loaded = true, loading = false, fromCache = true, error = null, offline = true)) }
+                } else {
+                    _state.update { it.copy(list = it.list.copy(loading = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD), offline = isNetwork(e))) }
+                }
             }
         }
+    }
+
+    /** The key the list of one view (segment, scope, extra category) is saved under. */
+    private fun listKey(v: ChatListView) = io.github.enricof64.eri.chat.data.ChatCacheKeys.list("${v.filter.name}-${v.scope.name}-${v.category?.name.orEmpty()}")
+
+    /** The offline copy of the list for the current filter ([query] filters it by title and preview); null = none saved. */
+    private suspend fun cachedList(query: String): List<HistoryConversation>? {
+        val c = offline?.cache ?: return null
+        val page = runCatching { c.loadList(listKey(_state.value.list.view)) }.getOrNull() ?: return null
+        return if (query.isBlank()) page.results
+        else page.results.filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
     }
 
     // ── list actions (SPEC §16.4: pin, rename, archive, delete) ─────────────
@@ -374,7 +422,16 @@ class ChatController(
         edit(cv, ConversationPatch(project = target)) { it.copy(projectId = projectId) }
     }
 
+    /** The list is the offline copy: a change needs the server, so it is refused with the same precise sentence a failed call gives (no row moves, nothing is sent). */
+    private fun listOffline(): Boolean {
+        if (!_state.value.list.fromCache) return false
+        val msg = say(io.github.enricof64.eri.shared.net.BrainApiException(0, "network", "offline"), io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE)
+        _state.update { it.copy(list = it.list.copy(actionError = msg)) }
+        return true
+    }
+
     fun delete(cv: HistoryConversation) {
+        if (listOffline()) return
         removeLocally(cv.id)
         scope.launch {
             try { backend.delete(cv.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
@@ -383,6 +440,7 @@ class ChatController(
 
     /** Shows the change at once and sends it; a failure puts the list back as the server has it, with a short message. */
     private fun edit(cv: HistoryConversation, patch: ConversationPatch, remove: Boolean = false, local: (HistoryConversation) -> HistoryConversation) {
+        if (listOffline()) return
         if (remove) removeLocally(cv.id)
         else _state.update { s -> s.copy(list = s.list.copy(items = s.list.items.map { if (it.id == cv.id) local(it) else it }.sortedByDescending { it.pinned }, actionError = null)) }
         scope.launch {
@@ -412,6 +470,7 @@ class ChatController(
     fun newChat(projectId: String?, agentId: String?, label: String?) {
         openJob?.cancel()
         pendingCreate = if (projectId == null && agentId == null) null else ConversationCreate(projectId = projectId, agentId = agentId)
+        newChatKey = newTurnId()
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         drafts.clear()
         _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(newChatAgentId = agentId), handBack = null, newIn = label) }
@@ -443,10 +502,18 @@ class ChatController(
         try {
             val page = backend.page(id)
             _state.update { it.copy(conversation = ConversationReducer.loaded(ConversationState(), page)) }
+            pageLoaded(page)
             refreshApprovals(id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val cached = if (isNetwork(e)) offline?.cache?.let { c -> runCatching { c.loadPage(id) }.getOrNull() } else null
+            if (cached != null) {
+                // no connection: the last copy of this chat, read-only (a message written now waits in the queue)
+                offline?.noteReachable(false)
+                _state.update { it.copy(openOffline = false, conversation = ConversationReducer.loaded(ConversationState(), cached, offline = true)) }
+                return
+            }
             _state.update { it.copy(openOffline = isNetwork(e), conversation = it.conversation.copy(loading = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.OPEN))) }
         }
     }
@@ -475,7 +542,12 @@ class ChatController(
     fun send(text: String): Boolean {
         val clean = text.trim()
         val s = _state.value.conversation
-        if ((clean.isEmpty() && _attachments.value.isEmpty()) || ConversationReducer.running(s) || !s.canSend || s.loading) return false
+        if ((clean.isEmpty() && _attachments.value.isEmpty()) || ConversationReducer.running(s) || !(s.canSend || canQueue(s)) || s.loading) return false
+        // files cannot wait in the queue: say so, keep them in the composer (SPEC §392.3)
+        if (offline != null && _attachments.value.isNotEmpty() && (s.offlineCopy || offline.reachable.value == false || offline.hasWaiting(s.conversation?.id, newChatKey))) {
+            _notices.tryEmit(io.github.enricof64.eri.chatui.composer.AttachmentNotice.OFFLINE)
+            return false
+        }
         // a paid model answering for the first time in this chat: the person says yes first (the text stays in the field)
         composer?.paidToConfirm()?.let { m -> composer.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(m, text = clean)); return false }
         return sendTurn(clean)
@@ -488,6 +560,25 @@ class ChatController(
         sentText = clean
         // read here, not in send(): the drafts survive the paid-model confirmation detour
         val out = if (askAnswer != null) { drafts.cancelEdit(); drafts.take(null) } else drafts.take(_state.value.conversation.conversation?.id)
+        val before = _state.value.conversation
+        // SPEC §392: a message that can wait (no files, not an edit) is kept on disk from now on
+        // (an answer to a question card carries a structured answer the queue does not keep: it is not queued)
+        val queueable = offline != null && files.isEmpty() && out.edit == null && askAnswer == null
+        val record = if (queueable) io.github.enricof64.eri.chatui.offline.PendingMessage(
+            turnId = turnId, conversationId = before.conversation?.id, draftKey = if (before.conversation == null) newChatKey else null,
+            create = if (before.conversation == null) createRequest() else null, text = clean, model = turn.model, mode = turn.mode,
+            thinking = turn.thinking, reasoningLevel = turn.reasoningLevel, parentId = out.parentId, replyTo = out.replyTo,
+            afterSeq = ConversationReducer.shownSeq(before),
+        ) else null
+        if (record != null && offline != null &&
+            (before.offlineCopy || offline.reachable.value == false || offline.hasWaiting(before.conversation?.id, newChatKey))) {
+            // the server is known to be unreachable (or earlier messages of this chat still wait): to the back of the queue, no attempt
+            offline.queue(record)
+            composer?.sent()
+            sentText = null
+            return true
+        }
+        if (record != null) offline?.live(record)
         _state.update {
             it.copy(
                 conversation = ConversationReducer.userTurn(it.conversation, turnId, clean, files.map { f -> f.toHistory() }, editOf = out.edit?.id,
@@ -498,14 +589,19 @@ class ChatController(
         if (withFiles) _attachments.value = emptyList()
         composer?.sent()
         scope.launch {
+            var textSent = false
+            var chatId: String? = before.conversation?.id
             try {
                 val cid = ensureConversation()
+                chatId = cid
+                offline?.adopt(turnId, cid)
                 val conn = connected()
                 // the files first, then the text that closes the turn (SPEC §13.1)
                 for (f in files) {
                     val bytes = tools?.read(f) ?: throw IllegalStateException("cannot read ${f.name}")
                     for (m in io.github.enricof64.eri.chat.data.AttachmentRules.messages(turnId, bytes)) conn.send(m)
                 }
+                textSent = true
                 conn.send(ClientMessage.Text(
                     turnId = turnId, text = clean, conversationId = cid, model = turn.model,
                     mode = turn.mode, thinking = turn.thinking, reasoningLevel = turn.reasoningLevel,
@@ -516,10 +612,29 @@ class ChatController(
                 throw e
             } catch (e: Exception) {
                 dropConnection()
+                if (record != null && offline != null && isNetwork(e)) {
+                    // SPEC §392: the connection is gone. The text is kept and sent when it is back; if it may already have gone out, it is looked up first
+                    offline.noteReachable(false)
+                    offline.queue(record.copy(conversationId = chatId, draftKey = if (chatId == null) record.draftKey else null, create = if (chatId == null) record.create else null), sent = textSent, cause = e)
+                    _state.update { it.copy(conversation = it.conversation.copy(messages = before.messages, busy = false, turnId = null, status = null, reattaching = false, error = null)) }
+                    return@launch
+                }
+                offline?.settled(turnId)
+                if (offline != null && files.isNotEmpty() && isNetwork(e)) {
+                    // the files stay in the composer: they are not kept anywhere else
+                    offline.noteReachable(false)
+                    _attachments.value = files
+                }
                 _state.update { it.copy(conversation = ConversationReducer.fail(it.conversation, turnId, say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SEND)), handBack = clean) }
             }
         }
         return true
+    }
+
+    /** What creates the chat of the first message: the project/agent and the folders picked for it (shared by the send and the queue). */
+    private fun createRequest(): ConversationCreate? {
+        val folders = _newChatFolders.value.takeIf { it.isNotEmpty() }
+        return if (folders == null) pendingCreate else (pendingCreate ?: ConversationCreate()).copy(knowledgeFolders = folders)
     }
 
     /** The person accepted the paid model: the pending message goes (true = a message was sent, so the field is emptied). */
@@ -752,7 +867,7 @@ class ChatController(
     /** «Not right» is offered under the answers of a chat the person owns (the host has message actions, the chat is stored). */
     fun canReport(m: UiMessage): Boolean {
         val s = _state.value.conversation
-        return messageActions && !m.local && !m.streaming && !m.isError && s.conversation != null &&
+        return messageActions && !s.offlineCopy && !m.local && !m.streaming && !m.isError && s.conversation != null &&
             io.github.enricof64.eri.shared.history.ChatFeedbacks.canReport(s.conversation, null)
     }
 
@@ -788,13 +903,13 @@ class ChatController(
     }
 
     /** The chat can be exported: message actions on, a stored chat with at least one message. */
-    val canExport: Boolean get() = messageActions && _state.value.conversation.let { it.conversation != null && it.messages.isNotEmpty() && !it.loading }
+    val canExport: Boolean get() = messageActions && _state.value.conversation.let { !it.offlineCopy && it.conversation != null && it.messages.isNotEmpty() && !it.loading }
 
     /** The API models another opinion can come from: paid and available, and only in a stored chat of a host with message actions. */
     fun secondOpinionModels(): List<io.github.enricof64.eri.shared.history.CodeModelInfo> {
         val c = composer ?: return emptyList()
         val s = _state.value.conversation
-        if (!messageActions || s.conversation == null || s.messages.isEmpty() || ConversationReducer.running(s)) return emptyList()
+        if (!messageActions || s.offlineCopy || s.conversation == null || s.messages.isEmpty() || ConversationReducer.running(s)) return emptyList()
         return c.state.value.models.filter { it.paid && it.available }
     }
 
@@ -848,7 +963,64 @@ class ChatController(
         }
     }
 
+    /**
+     * The app came to the front (ERI Chat on iOS): send what waits in the queue, look again at an offline copy, and do what [resume] does.
+     * Does nothing on a host without [offline] (ERI Brain's Chat tab).
+     */
+    fun onForeground() {
+        val o = offline ?: return
+        o.flushNow()
+        if (_state.value.conversation.offlineCopy) reload()
+        if (_state.value.list.fromCache && _state.value.list.query.isBlank()) refreshList()
+        resume()
+    }
+
+    // ── offline (SPEC §392) ──
+
+    /** A new message may be written here although the chat is the offline copy: it waits in the queue. */
+    fun canQueue(s: ConversationState): Boolean =
+        offline != null && s.offlineCopy && !s.loading && s.conversation?.readOnly != true &&
+            (s.conversation == null || s.conversation.effectiveCategory in ConversationState.CONTINUABLE)
+
+    /** Of [all] (the queue), the messages waiting to go in the chat on screen: the open conversation, or the new chat not shown as created yet. */
+    fun pendingHere(all: List<io.github.enricof64.eri.chatui.offline.PendingMessage>, s: ConversationState): List<io.github.enricof64.eri.chatui.offline.PendingMessage> =
+        all.filter { m -> if (s.conversation != null) m.conversationId == s.conversation.id else m.draftKey != null && m.draftKey == newChatKey }
+
+    /** «Cancel» on a waiting message: it leaves the queue and its text goes back to the composer. */
+    fun cancelPending(turnId: String) {
+        val text = offline?.cancel(turnId) ?: return
+        _state.update { it.copy(handBack = text) }
+    }
+
+    fun retryPending(turnId: String) { offline?.retry(turnId) }
+
+    /** A queued message is on the server: its chat shows it (and the answer), the list shows the chat. */
+    private fun offlineSettled(conversationId: String, draftKey: String?) {
+        val s = _state.value.conversation
+        val here = s.conversation?.id == conversationId || (s.conversation == null && draftKey != null && draftKey == newChatKey)
+        if (here && !s.busy) {
+            if (s.conversation == null) open(conversationId) else reload()
+        }
+        refreshList()
+    }
+
+    /** The server answers again after not answering. */
+    private fun backOnline() {
+        offline?.flushNow()
+        if (_state.value.conversation.offlineCopy) reload()
+        if (_state.value.list.fromCache && _state.value.list.query.isBlank()) refreshList()
+    }
+
+    /** A freshly loaded page of an open conversation: keep it as the offline copy, and forget the live messages it already holds. */
+    private suspend fun pageLoaded(page: io.github.enricof64.eri.shared.history.ConversationPage) {
+        val o = offline ?: return
+        runCatching { o.cache?.savePage(page) }
+        o.noteReachable(true)
+        o.reconcile(page.conversation.id, page.messages.map(ConversationReducer::fromArchive))
+    }
+
     fun close() {
+        offline?.close()
         reader?.cancel(); reattach?.cancel(); listJob?.cancel(); openJob?.cancel()
         dictation?.cancel()
         folderLink.close()
@@ -940,13 +1112,16 @@ class ChatController(
         _state.update { it.copy(conversation = ConversationReducer.onServer(it.conversation, m)) }
         if (m is ServerMessage.Error && !WsProtocol.isRestart(m.code) && before.busy && (m.turnId == null || m.turnId == before.turnId)) {
             sentText?.let { t -> _state.update { it.copy(handBack = t) } }
+            before.turnId?.let { offline?.settled(it) } // the text is back in the composer: not a message to look up later
         }
         if (m is ServerMessage.Done && m.turnId == before.turnId) {
             sentText = null
+            offline?.settled(m.turnId)
             val cid = m.conversationId ?: _state.value.conversation.conversation?.id ?: return
             composer?.refreshTotal(cid)
             // the stored version replaces the live one (ids, sources, the title of a new chat)
             runCatching { backend.page(cid) }.getOrNull()?.let { page ->
+                pageLoaded(page)
                 if (_state.value.conversation.conversation?.id == cid && !_state.value.conversation.busy) {
                     _state.update { it.copy(conversation = ConversationReducer.loadedKeepingLive(it.conversation, page)) }
                 }
@@ -963,6 +1138,7 @@ class ChatController(
             _state.update { it.copy(conversation = ConversationReducer.attached(it.conversation, st)) }
         } else {
             runCatching { backend.page(cid) }.getOrNull()?.let { page ->
+                pageLoaded(page)
                 _state.update { it.copy(conversation = ConversationReducer.loaded(it.conversation, page).copy(busy = false, turnId = null, reattaching = false)) }
             }
         }

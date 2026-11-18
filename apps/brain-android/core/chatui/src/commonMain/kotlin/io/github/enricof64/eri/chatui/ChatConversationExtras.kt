@@ -170,7 +170,8 @@ private fun PickerRow(glyph: String, color: String?, name: String, description: 
 @Composable
 internal fun ReadOnlyBar(controller: ChatController, s: ConversationState) {
     val c = BrainTheme.colors
-    if (s.conversation == null || s.loading || s.canSend) return
+    // the saved copy of a chat the person can write in is not read-only: the offline banner and the queue composer say what holds
+    if (s.conversation == null || s.loading || s.canSend || controller.canQueue(s)) return
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs).clip(RoundedCornerShape(14.dp)).background(c.s2)
             .border(BorderStroke(1.dp, c.line), RoundedCornerShape(14.dp)).padding(horizontal = Space.md, vertical = Space.sm),
