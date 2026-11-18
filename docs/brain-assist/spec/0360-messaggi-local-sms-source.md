@@ -142,3 +142,26 @@ app sync (4B) is a separate, clearly labelled switch and changes the rationale t
 
 **App (4B).** A local queue with a «synced up to» watermark, batch upload with resume after offline, no loop (the
 server never writes to the phone), a clear switch and status in Settings.
+
+### 360.8 App side of the server copy (PR 4B)
+
+- Settings, inside the «Read SMS from this phone» card (visible only while that is on): the switch «Copy my SMS to my
+  private server» (OFF by default), an explanation (copied to your own private server so the web dashboard shows
+  them too; only you read your copy; deletable), a calm status line (last copy time, or «waiting for a connection»,
+  «link ERI», «the server will retry»: a code, never a text) and «Delete my SMS copy on the server» (with confirmation;
+  it erases the server copy and switches the copy off, so nothing is copied back). The rationale screen and the card
+  status no longer say «never uploaded»: they say nothing leaves the phone unless this switch is turned on.
+- Queue and resume (`PhoneSmsSync`): the queue is the provider rows newer than a persisted «synced up to» watermark;
+  batches of 200, oldest first; the watermark advances only after a batch was accepted, so an interruption (offline,
+  server down, app killed) resumes at the first unsent batch. Each pass also re-sends the 24 h before the watermark
+  (the server upserts by a content hash, so it is harmless). Only the window the app already read (3000 SMS + 300
+  MMS texts, plus threads the person opened) is copied; older history stays on the phone.
+- When it runs: the switch, «Read SMS from this phone» and a linked ERI profile must all be on. Foreground: after
+  a change of the phone's SMS (debounced 5 s). Background: a WorkManager job every hour, needs a network and a battery
+  not low, enqueued only while everything is on and cancelled otherwise. No linked profile = no network call, status
+  «link ERI».
+- No loop: the sync only uploads. Nothing the server returns is written to the provider, the conversation list or
+  the read marks.
+- Tests: JVM tests of the queue (batching, order, watermark only after acceptance, resume after an interruption,
+  nothing new = nothing sent, overlap window, blank bodies, direction), error classification, and the three API
+  calls' request shapes. Not verified: the real upload from a phone, WorkManager, the Settings screens on a device.

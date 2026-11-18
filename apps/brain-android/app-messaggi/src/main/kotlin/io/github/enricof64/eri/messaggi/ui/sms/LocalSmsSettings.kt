@@ -45,9 +45,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.messaggi.data.sms.PhoneSmsSyncStatus
+import io.github.enricof64.eri.messaggi.data.sms.PhoneSmsSyncWork
 import io.github.enricof64.eri.messaggi.data.sms.SmsLocalNotifications
+import io.github.enricof64.eri.messaggi.data.sms.SyncError
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -82,6 +86,11 @@ fun LocalSmsSettingsCard(app: MessaggiContainer) {
         else -> LocalSmsStatus.OFF
     }
     var notifyOn by remember { mutableStateOf(app.localSmsSettings.notifyEnabled) }
+    val copyOn by app.phoneSmsSyncStore.enabled.collectAsStateWithLifecycle()
+    val copyStatus by app.phoneSmsSyncStore.status.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var confirmErase by remember { mutableStateOf(false) }
+    var eraseFailed by remember { mutableStateOf(false) }
     LocalSmsSettingsCardContent(
         checked = state.active,
         status = status,
@@ -92,6 +101,13 @@ fun LocalSmsSettingsCard(app: MessaggiContainer) {
                 else -> showRationale = true
             }
         },
+        copyChecked = copyOn && state.active,
+        copyStatusText = copyStatusLine(copyStatus, copyOn && state.active),
+        onCopyToggle = { on ->
+            app.phoneSmsSyncStore.setEnabled(on)
+            PhoneSmsSyncWork.sync(context)
+        },
+        onEraseServerCopy = { confirmErase = true },
         notifyChecked = notifyOn && state.active,
         onNotifyToggle = { on ->
             app.localSmsSettings.notifyEnabled = on
@@ -105,6 +121,32 @@ fun LocalSmsSettingsCard(app: MessaggiContainer) {
             )
         },
     )
+    if (confirmErase) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmErase = false },
+            title = { Text(stringResource(R.string.sms_copy_erase_title)) },
+            text = { Text(stringResource(if (eraseFailed) R.string.sms_copy_erase_failed else R.string.sms_copy_erase_body)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    scope.launch {
+                        runCatching { app.repository.api().phoneSmsErase() }
+                            .onSuccess {
+                                // Off as well: left on, the next pass would copy everything back.
+                                app.phoneSmsSyncStore.setEnabled(false)
+                                app.phoneSmsSyncStore.resetProgress()
+                                PhoneSmsSyncWork.sync(context)
+                                eraseFailed = false
+                                confirmErase = false
+                            }
+                            .onFailure { eraseFailed = true }
+                    }
+                }) { Text(stringResource(R.string.sms_copy_erase_confirm)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmErase = false; eraseFailed = false }) { Text(stringResource(R.string.sms_rationale_not_now)) }
+            },
+        )
+    }
     if (showRationale) {
         Dialog(onDismissRequest = { showRationale = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             SmsRationaleScreen(
@@ -123,6 +165,10 @@ fun LocalSmsSettingsCardContent(
     onOpenSystemSettings: () -> Unit,
     notifyChecked: Boolean = false,
     onNotifyToggle: (Boolean) -> Unit = {},
+    copyChecked: Boolean = false,
+    copyStatusText: String = "",
+    onCopyToggle: (Boolean) -> Unit = {},
+    onEraseServerCopy: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(22.dp)
@@ -164,6 +210,23 @@ fun LocalSmsSettingsCardContent(
                 }
                 Switch(checked = notifyChecked, onCheckedChange = onNotifyToggle)
             }
+        }
+        if (checked) {
+            // Copy to the person's own private server, so the web dashboard shows the SMS too: OFF by default.
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        stringResource(R.string.sms_copy_title),
+                        style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1,
+                    )
+                    Text(stringResource(R.string.sms_copy_explain), style = BrainType.meta, color = c.t3)
+                    if (copyChecked && copyStatusText.isNotBlank()) Text(copyStatusText, style = BrainType.meta, color = c.t2)
+                }
+                Switch(checked = copyChecked, onCheckedChange = onCopyToggle)
+            }
+            Spacer(Modifier.height(8.dp))
+            BrainButton(stringResource(R.string.sms_copy_erase), onEraseServerCopy, filled = false)
         }
         if (status == LocalSmsStatus.PERMISSION_DENIED || status == LocalSmsStatus.PERMISSION_REVOKED) {
             Spacer(Modifier.height(10.dp))
@@ -222,4 +285,24 @@ private fun LocalSmsSettingsOnPreview() {
     BrainTheme(ThemeMode.LIGHT) {
         LocalSmsSettingsCardContent(checked = true, status = LocalSmsStatus.ON, onToggle = {}, onOpenSystemSettings = {}, notifyChecked = true)
     }
+}
+
+/** One calm line: the last successful copy, or why it is waiting. Never a message text. */
+@Composable
+private fun copyStatusLine(s: PhoneSmsSyncStatus, on: Boolean): String {
+    if (!on) return ""
+    s.lastError?.let { err ->
+        return stringResource(
+            when (err) {
+                SyncError.OFFLINE -> R.string.sms_copy_err_offline
+                SyncError.NOT_LINKED -> R.string.sms_copy_err_not_linked
+                SyncError.REFUSED -> R.string.sms_copy_err_refused
+                SyncError.SERVER_NOT_READY -> R.string.sms_copy_err_not_ready
+                SyncError.SERVER -> R.string.sms_copy_err_server
+            },
+        )
+    }
+    if (s.lastSyncMillis <= 0) return stringResource(R.string.sms_copy_waiting)
+    val ago = android.text.format.DateUtils.getRelativeTimeSpanString(s.lastSyncMillis, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)
+    return stringResource(R.string.sms_copy_last, ago.toString())
 }

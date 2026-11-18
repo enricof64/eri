@@ -2,6 +2,7 @@ package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.model.AssistRequest
 import io.github.enricof64.eri.shared.model.ChatAssistMessage
+import io.github.enricof64.eri.shared.model.PhoneSmsItem
 import io.github.enricof64.eri.shared.model.TaskUpdate
 import io.github.enricof64.eri.shared.net.BrainApi
 import io.github.enricof64.eri.shared.net.BrainApiException
@@ -168,6 +169,26 @@ class BrainApiTest {
         val r = seen.single()
         assertEquals(HttpMethod.Get, r.method)
         assertEquals("/v1/messaging/pending-replies", r.url.encodedPath)
+    }
+
+    @Test fun phoneSmsBatchPostsTheMessagesAndDecodesTheCounts() = runTest {
+        val a = api { respond("""{"received":2,"stored":2,"inserted":1}""", headers = json) }
+        val r = a.phoneSmsBatch(listOf(
+            PhoneSmsItem("600000001", "+33600000001", "in", "synthetic", 1_700_000_000_000),
+            PhoneSmsItem("600000001", "+33600000001", "out", "synthetic reply", 1_700_000_001_000),
+        ))
+        assertEquals(1, r.inserted)
+        val req = seen.single()
+        assertEquals(HttpMethod.Post, req.method)
+        assertEquals("/v1/messaging/phone-sms", req.url.encodedPath)
+    }
+
+    @Test fun phoneSmsStatusAndEraseUseTheirOwnRoutes() = runTest {
+        val a = api { respond("""{"count":3,"last_message_ms":5,"last_sync_ms":9,"deleted":3}""", headers = json) }
+        assertEquals(3, a.phoneSmsStatus().count)
+        assertEquals(3, a.phoneSmsErase().deleted)
+        assertEquals(listOf(HttpMethod.Get, HttpMethod.Delete), seen.map { it.method })
+        assertEquals(listOf("/v1/messaging/phone-sms/status", "/v1/messaging/phone-sms"), seen.map { it.url.encodedPath })
     }
 
     @Test fun pendingRepliesEmptyArrayIsNotAnError() = runTest {

@@ -115,6 +115,37 @@ data class PreferredLoginResult(
     @SerialName("login_id") val loginId: String? = null,
 )
 
+// ── SMS read from the phone, copied to the person's own server (SPEC §360.7) ──
+
+/** One SMS of the phone's own provider, as uploaded to `POST /v1/messaging/phone-sms`. */
+@Serializable
+data class PhoneSmsItem(
+    val key: String,
+    val address: String = "",
+    /** `in` or `out`. */
+    val direction: String,
+    val body: String,
+    @SerialName("ts_ms") val tsMs: Long,
+    @SerialName("is_mms") val isMms: Boolean = false,
+)
+
+@Serializable
+data class PhoneSmsBatchRequest(val messages: List<PhoneSmsItem>)
+
+/** `received` = sent, `stored` = kept (blank bodies are dropped), `inserted` = new on the server (a re-sent batch: 0). */
+@Serializable
+data class PhoneSmsBatchResult(val received: Int = 0, val stored: Int = 0, val inserted: Int = 0)
+
+@Serializable
+data class PhoneSmsStatus(
+    val count: Int = 0,
+    @SerialName("last_message_ms") val lastMessageMs: Long = 0,
+    @SerialName("last_sync_ms") val lastSyncMs: Long = 0,
+)
+
+@Serializable
+data class PhoneSmsErased(val deleted: Int = 0)
+
 // ── Google Messages (SMS/RCS) bridge health ─────────────────────────────────
 // `GET /v1/messaging/bridge-status`: mautrix-gmessages is paired with the owner's Google account
 // and Google unpairs it every few weeks; the messages then silently stop arriving. The server

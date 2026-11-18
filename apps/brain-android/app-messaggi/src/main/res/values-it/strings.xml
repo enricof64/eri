@@ -241,14 +241,14 @@
     <!-- «Leggi gli SMS da questo telefono» (sorgente SMS locale): scheda Impostazioni + spiegazione prima del permesso READ_SMS. -->
     <string name="sms_local_title">Leggi gli SMS da questo telefono</string>
     <string name="sms_local_status_off">Spento. Non si legge nulla da questo telefono.</string>
-    <string name="sms_local_status_on">Acceso. Gli SMS si leggono da questo telefono e non vengono mai caricati.</string>
+    <string name="sms_local_status_on">Acceso. Gli SMS si leggono da questo telefono. Non si carica nulla a meno che tu non attivi la copia sul server qui sotto.</string>
     <string name="sms_local_status_revoked">Il permesso SMS è stato revocato dalle impostazioni di sistema.</string>
     <string name="sms_local_status_denied">Permesso negato. Puoi consentirlo dalle impostazioni di sistema.</string>
     <string name="sms_local_open_settings">Apri le impostazioni dell\'app</string>
     <string name="sms_rationale_title">Leggi gli SMS da questo telefono</string>
     <string name="sms_rationale_why">ERI Messaggi può mostrare gli SMS salvati su questo telefono accanto alle altre chat. Funziona anche senza internet (solo GSM) e mentre il collegamento a Google Messages è giù.</string>
     <string name="sms_rationale_does">Cosa fa: con l\'app aperta legge gli SMS che la tua app di SMS tiene sul telefono e mostra ogni conversazione una volta sola, unita a quella del ponte, senza doppioni.</string>
-    <string name="sms_rationale_never">Cosa non fa mai: caricare, registrare o copiare i tuoi SMS da qualche parte, scriverli o cancellarli, né leggere niente finché l\'interruttore è spento. Nulla di questa funzione esce dal telefono.</string>
+    <string name="sms_rationale_never">Cosa non fa mai: scrivere o cancellare i tuoi SMS, registrarli, né leggere niente finché l\'interruttore è spento. Di base nulla esce dal telefono. Solo se attivi poi «Copia i miei SMS sul mio server privato» vengono copiati sul tuo server, così li vedi anche dal dashboard web.</string>
     <string name="sms_rationale_permission">Android ora chiederà il permesso di leggere gli SMS. Puoi spegnere la funzione, e revocare il permesso, quando vuoi.</string>
     <string name="sms_rationale_continue">Continua</string>
     <string name="sms_rationale_not_now">Non ora</string>
@@ -256,6 +256,20 @@
     <string name="sms_note_rcs">Le chat RCS richiedono il collegamento a Google Messages; gli SMS funzionano da questo telefono.</string>
     <string name="sms_notify_title">Notifica gli SMS letti da questo telefono</string>
     <string name="sms_notify_status">Spento di base. Google Messages notifica già; questo serve quando guarda solo questa app. Solo SMS nuovi e non letti, mai due volte.</string>
+    <string name="sms_copy_title">Copia i miei SMS sul mio server privato</string>
+    <string name="sms_copy_explain">Copia gli SMS letti da questo telefono sul tuo server privato, così li vedi anche dal dashboard web. Spento di base; solo tu leggi la tua copia e puoi cancellarla da qui quando vuoi.</string>
+    <string name="sms_copy_waiting">In attesa della prima copia.</string>
+    <string name="sms_copy_last">Ultima copia: %1$s</string>
+    <string name="sms_copy_err_offline">In attesa di connessione. Riprende da solo.</string>
+    <string name="sms_copy_err_not_linked">Collega ERI nelle Impostazioni per copiare gli SMS.</string>
+    <string name="sms_copy_err_refused">Il server non ha accettato questo profilo. Riproverà.</string>
+    <string name="sms_copy_err_not_ready">Il server non è ancora pronto per le copie SMS. Riproverà.</string>
+    <string name="sms_copy_err_server">Il server non ha risposto. Riproverà.</string>
+    <string name="sms_copy_erase">Cancella la mia copia SMS sul server</string>
+    <string name="sms_copy_erase_title">Cancellare la copia sul server?</string>
+    <string name="sms_copy_erase_body">Ogni copia degli SMS sul tuo server privato viene cancellata e la copia si spegne. Gli SMS su questo telefono non si toccano.</string>
+    <string name="sms_copy_erase_failed">Server non raggiungibile. Non è stato cancellato nulla; riprova.</string>
+    <string name="sms_copy_erase_confirm">Cancella</string>
     <string name="sms_from_phone_marker">da questo telefono</string>
     <string name="sms_mms_placeholder">MMS (i contenuti si vedono con il collegamento a Google Messages)</string>
     <string name="sms_phone_only_unsupported">Questa conversazione esiste solo su questo telefono: qui puoi mandare SMS di testo, non foto, note vocali o file (servono il collegamento a Google Messages).</string>

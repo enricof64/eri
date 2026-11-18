@@ -32,6 +32,12 @@ import io.github.enricof64.eri.shared.model.MemoryCreate
 import io.github.enricof64.eri.shared.model.MessageSummaryRequest
 import io.github.enricof64.eri.shared.model.MessageSummaryResponse
 import io.github.enricof64.eri.shared.model.PendingReply
+import io.github.enricof64.eri.shared.model.PhoneSmsBatchRequest
+import io.github.enricof64.eri.shared.model.PhoneSmsBatchResult
+import io.github.enricof64.eri.shared.model.PhoneSmsErased
+import io.github.enricof64.eri.shared.model.PhoneSmsItem
+import io.github.enricof64.eri.shared.model.PhoneSmsStatus
+
 import io.github.enricof64.eri.shared.model.BridgeRelinkRequest
 import io.github.enricof64.eri.shared.model.BridgeRelinkStep
 import io.github.enricof64.eri.shared.model.BridgeStatus
@@ -351,6 +357,19 @@ class BrainApi(
      */
     suspend fun preferredLogin(roomId: String): PreferredLoginResult =
         getJson("/v1/messaging/preferred-login", PreferredLoginResult.serializer()) { parameter("room_id", roomId) }
+
+    // ── SMS read from the phone, copied to the person's own server (SPEC §360.7) ──
+
+    /** `POST /v1/messaging/phone-sms`: at most 200 messages per call; idempotent, so a batch that
+     * was interrupted can simply be sent again. */
+    suspend fun phoneSmsBatch(messages: List<PhoneSmsItem>): PhoneSmsBatchResult =
+        postJson("/v1/messaging/phone-sms", PhoneSmsBatchRequest(messages), PhoneSmsBatchRequest.serializer(), PhoneSmsBatchResult.serializer())
+
+    suspend fun phoneSmsStatus(): PhoneSmsStatus = getJson("/v1/messaging/phone-sms/status", PhoneSmsStatus.serializer())
+
+    /** Right to erasure: deletes every phone SMS the server holds for this profile. */
+    suspend fun phoneSmsErase(): PhoneSmsErased =
+        decode(call { http.delete("$baseUrl/v1/messaging/phone-sms") { auth() } }, PhoneSmsErased.serializer())
 
     // ── calendar card (SPEC §361) ───────────────────────────────────────────
 

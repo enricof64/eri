@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.enricof64.eri.messaggi.data.sms.PhoneSmsSyncWork
 import io.github.enricof64.eri.messaggi.data.sms.SmsLocalNotifications
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.ui.MessaggiApp
@@ -132,6 +133,8 @@ class MainActivity : ComponentActivity() {
         // from system settings at any time) — a no-op while the switch is off.
         applicationContext.messaggiContainer.localSms.reevaluate()
         SmsLocalNotifications.sync(applicationContext)
+        applicationContext.messaggiContainer.phoneSmsSyncCoordinator.start()
+        PhoneSmsSyncWork.sync(applicationContext)
     }
 
     override fun onStop() {

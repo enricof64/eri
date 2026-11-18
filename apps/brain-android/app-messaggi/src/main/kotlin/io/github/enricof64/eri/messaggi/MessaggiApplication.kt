@@ -24,7 +24,9 @@ import io.github.enricof64.eri.messaggi.data.sms.DeviceRegion
 import io.github.enricof64.eri.messaggi.data.sms.LocalSmsReadState
 import io.github.enricof64.eri.messaggi.data.sms.LocalSmsRepository
 import io.github.enricof64.eri.messaggi.data.sms.PrefsReadMarkStorage
+import io.github.enricof64.eri.messaggi.data.sms.PhoneSmsSyncCoordinator
 import io.github.enricof64.eri.messaggi.data.sms.PrefsLocalSmsSettings
+import io.github.enricof64.eri.messaggi.data.sms.PrefsPhoneSmsSyncStore
 import io.github.enricof64.eri.messaggi.data.sms.PrefsSmsNotifyLedger
 import io.github.enricof64.eri.messaggi.data.sms.SmsPushGate
 import io.github.enricof64.eri.messaggi.data.RelinkPrefs
@@ -115,6 +117,10 @@ class MessaggiContainer(context: Context) {
         settings = localSmsSettings,
         hasPermission = ::hasReadSms,
     )
+
+    /** The copy of the phone's SMS to the person's own server (SPEC §360.7): OFF until switched on. */
+    val phoneSmsSyncStore = PrefsPhoneSmsSyncStore(context)
+    val phoneSmsSyncCoordinator by lazy { PhoneSmsSyncCoordinator(this) }
 
     /** Hashes+timestamps of the notifications already raised (by this app's local notifier and by the
      * bridge push), so the same SMS never notifies twice — see `SmsNotifyPolicy`. */
