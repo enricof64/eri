@@ -23,7 +23,7 @@ import re
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional
 
-from .texts import lang
+from .texts import lang, t
 
 log = logging.getLogger("brain-assist.mcp")
 
@@ -97,7 +97,9 @@ def from_preview(entry: Dict[str, Any], title: str) -> str:
         clean_title = _clean_title(title) or "Azione"
         out = f"{clean_title} — {to_confirm}"
     else:
-        out = _clean_title(title) or "Azione"
+        # §394: the preview names no target. Never guess one (no model, no
+        # conversation): marker + generic tool label + the frozen preview parameters.
+        out = t("approval_unnamed", label=fallback(title, entry.get("preview_args") or {}))
 
     return out[:MAX_CHARS]
 

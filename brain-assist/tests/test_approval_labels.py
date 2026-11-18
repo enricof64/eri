@@ -196,3 +196,73 @@ def test_write_tool_with_a_code_argument_is_not_a_confirm_step(client, fake, env
     assert not registry._is_confirm_step(s, e)
     c = next(x for x in registry.entries(s) if x["name"] == "conferma_rimozione")
     assert registry._is_confirm_step(s, c)
+
+
+# ── §394: a confirm step's label comes only from its stored preview ──────────
+
+def _stored(result: dict, args=None):
+    registry.reset_previews()
+    assert registry._remember_preview("alice", "srv", json.dumps(result), args or {"id": 1}, "proponi")
+    return list(registry._PREVIEWS.values())[0]
+
+
+INCIDENT = {"codice_conferma": "bc71155c", "scade_tra_secondi": 300, "istruzioni": "chiama conferma",
+            "verra_cancellato": {"titolo": "The Lord of the Rings: The Return of the King", "anno": 2003,
+                                 "percorso": "/media/x", "dimensione_gb": 12.1}}
+
+
+def test_nested_title_becomes_label():
+    entry = _stored(INCIDENT)
+    assert entry["da_confermare"] == "The Lord of the Rings: The Return of the King"
+    label = action_text.from_preview(entry, "Passo 2 — conferma_cancellazione")
+    assert "Return of the King" in label
+    assert "Compagnia" not in label
+
+
+def test_nested_effect_and_label_found():
+    entry = _stored({"token": "tk-12345", "dettagli": {"effetto": "Cancella", "etichetta": "Cancella Dune"}})
+    assert entry["effetto"] == "Cancella"
+    assert action_text.from_preview(entry, "x") == "Cancella Dune"
+
+
+def test_flat_fields_keep_priority_over_nested():
+    entry = _stored({**INCIDENT, "nome": "Flat Name",
+                     "verra_cancellato": {"titolo": "Nested Title", "effetto": "Nested effect"},
+                     "effetto": "Flat effect"})
+    assert entry["da_confermare"] == "Flat Name"
+    assert entry["effetto"] == "Flat effect"
+    assert action_text.from_preview(entry, "x") == "Flat effect: Flat Name"
+
+
+def test_nested_non_scalar_is_not_dumped():
+    entry = _stored({"codice_conferma": "bc71155c", "x": {"titolo": ["a", "b"]}})
+    assert entry["da_confermare"] == ""
+
+
+def test_unnamed_preview_gets_marked_generic_label_with_params():
+    entry = _stored({"codice_conferma": "bc71155c", "scade_tra_secondi": 300}, args={"id": "42"})
+    label = action_text.from_preview(entry, "Passo 2 — conferma_cancellazione")
+    assert label.startswith(("Bersaglio non indicato", "The preview did not name", "L'aperçu ne nomme"))
+    assert "id: 42" in label or "42" in label
+    assert "bc71155c" not in label
+
+
+def test_confirm_without_title_never_calls_summarize(client, fake, env, phone, monkeypatch):  # noqa: F811
+    add_api(client, env["url"] + "/twostep", name="Queue")
+    _run("oapi__queue__proponi_rimozione", {"item_id": "7"})
+    for entry in registry._PREVIEWS.values():
+        entry.update({"da_confermare": "", "effetto": "", "etichetta": ""})
+
+    async def boom(*a, **k):
+        raise AssertionError("summarize must not be called for a confirm step with a stored preview")
+    monkeypatch.setattr(action_text, "summarize", boom)
+    _run("oapi__queue__conferma_rimozione", {"token": "tok-7"})
+    text = phone.sent[-1]["payload"]["approval"]["text"]
+    assert text.startswith(("Bersaglio non indicato", "The preview did not name", "L'aperçu ne nomme"))
+
+
+def test_codice_conferma_is_a_token_key_but_a_confirm_flag_is_not():
+    for k in ("codice_conferma", "confirmation_code", "token_confirm", "conferma_codice"):
+        assert approvals.is_secret_key(k), k
+    for k in ("confirm", "conferma", "confirmed", "confirm_delete"):
+        assert not approvals.is_secret_key(k), k

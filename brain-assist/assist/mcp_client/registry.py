@@ -134,18 +134,32 @@ def _remember_preview(user_id: str, server_id: str, result_text: str,
     if not token_val:
         return False
 
-    # Extract fields with fallback names
-    to_confirm = (payload.get("da_confermare") or payload.get("to_confirm")
-                  or payload.get("oggetto") or payload.get("item")
-                  or payload.get("titolo") or payload.get("title")
-                  or payload.get("nome") or payload.get("name"))
+    # Extract fields with fallback names. Sources in priority order: the flat
+    # payload first, then every nested dict (any key, one level) of the payload
+    # and of the whole result, e.g. {"verra_cancellato": {"titolo": ...}} (§394).
+    nested: List[Dict[str, Any]] = []
+    for holder in (payload, data):
+        for v in holder.values():
+            if isinstance(v, dict) and not any(v is n for n in nested):
+                nested.append(v)
 
-    effect = (payload.get("effetto") or payload.get("effect")
-              or payload.get("azione") or payload.get("action")
-              or payload.get("descrizione") or payload.get("description"))
+    def first(keys: Tuple[str, ...]) -> Any:
+        for src_i, src in enumerate([payload] + nested):
+            for k in keys:
+                v = src.get(k)
+                if not v:
+                    continue
+                if src_i and not isinstance(v, (str, int, float)):
+                    continue            # nested: names only, never a dumped sub-structure
+                if isinstance(v, str) and v == token_val:
+                    continue
+                return v
+        return None
 
-    label = (payload.get("etichetta") or payload.get("label")
-             or payload.get("riepilogo") or payload.get("summary"))
+    to_confirm = first(("da_confermare", "to_confirm", "oggetto", "item", "titolo", "title",
+                        "nome", "name"))
+    effect = first(("effetto", "effect", "azione", "action", "descrizione", "description"))
+    label = first(("etichetta", "label", "riepilogo", "summary"))
 
     # Expiry: an absolute time (epoch seconds or ISO) or seconds from now
     exp = now + 600

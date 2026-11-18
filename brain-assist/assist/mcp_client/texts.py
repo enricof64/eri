@@ -29,6 +29,10 @@ TEXTS = {
     "approval_body_summary": {"it": "{summary}\n{server} · scade fra {mins} min. Se non l'hai chiesto tu, nega.",
                               "en": "{summary}\n{server} · expires in {mins} min. If you did not ask for it, deny.",
                               "fr": "{summary}\n{server} · expire dans {mins} min. Si ce n'est pas vous, refusez."},
+    # §394: the preview did not name its target; shown before the generic tool label
+    "approval_unnamed": {"it": "Bersaglio non indicato dall'anteprima, controlla i parametri: {label}",
+                         "en": "The preview did not name the target, check the parameters: {label}",
+                         "fr": "L'aperçu ne nomme pas la cible, vérifiez les paramètres : {label}"},
     "done": {"it": "Fatto: {label}", "en": "Done: {label}", "fr": "Fait : {label}"},
     "failed": {"it": "Non riuscito: {label}", "en": "Failed: {label}", "fr": "Échec : {label}"},
     "unavailable": {"it": "lo strumento non è più disponibile: nulla eseguito",

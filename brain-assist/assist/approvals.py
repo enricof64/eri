@@ -524,7 +524,12 @@ def origin_app(kind: str, channel: Dict[str, Any]) -> str:
 # never reach an approval text, a notification or a card (2026-10-24: the
 # fallback label printed a preview's «gettone»).
 SECRET_KEY_RX = re.compile(r"(^|_)(token|tokens|gettone|gettoni|codice|code|nonce|secret|segreto|"
-                           r"password|passwd|api_?key|otp)$", re.I)
+                           r"password|passwd|api_?key|otp|"
+                           # §394: «codice_conferma» (media server) ended in «conferma», not in a
+                           # secret word: its preview was never stored and the confirm was
+                           # labelled by the model. Only the compounds, never a bare «confirm» flag.
+                           r"(codice|code|token|gettone)_(conferma|confirm|confirmation)|"
+                           r"(conferma|confirm|confirmation)_(codice|code|token|gettone))$", re.I)
 
 
 def is_secret_key(key: Any) -> bool:
