@@ -90,7 +90,7 @@ private fun openSession(repository: BrainRepository, profileId: String, fixture:
     val sync = SyncCoordinator(store, engine, reachability, scope)
     return NotesSession(
         env = NotesEnv(
-            store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote,
+            store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote, reachability = reachability,
             tools = IosNoteTools(cannedImage = if (fixture && canned) fixturePng() else null),
             eri = if (fixture) FixtureEriBackend() else RepositoryEriBackend(repository) { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-") ?: "en" },
         ),

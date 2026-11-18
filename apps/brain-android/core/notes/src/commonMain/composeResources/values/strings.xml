@@ -53,6 +53,10 @@
     <string name="menu">Menu</string>
     <string name="clear_search">Clear search</string>
     <string name="badge_unsynced">Not synced</string>
+    <plurals name="conflicts_made">
+        <item quantity="one">A note changed in two places: your version was saved as a separate note.</item>
+        <item quantity="other">%1$d notes changed in two places: your versions were saved as separate notes.</item>
+    </plurals>
     <plurals name="notes_count">
         <item quantity="one">%1$d note</item>
         <item quantity="other">%1$d notes</item>

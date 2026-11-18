@@ -77,7 +77,7 @@ fun NoteApp(env: NoteAppEnv) {
                 store = s.env.store, sync = s.env.sync, scope = s.env.scope, clock = s.env.clock, newId = s.env.newId,
                 devOpen = env.devOpen, devSearch = env.devSearch, devNewText = env.devNewText, dates = env.dates,
                 devDrawer = env.devDrawer, share = env.share, devPreview = env.devPreview, remote = s.env.remote,
-                settings = env.settings, devScreen = env.devScreen, eri = s.env.eri, devEri = env.devEri, tools = s.env.tools,
+                settings = env.settings, devScreen = env.devScreen, eri = s.env.eri, devEri = env.devEri, tools = s.env.tools, reachability = s.env.reachability,
             )
         }
         NotesApp(notes)

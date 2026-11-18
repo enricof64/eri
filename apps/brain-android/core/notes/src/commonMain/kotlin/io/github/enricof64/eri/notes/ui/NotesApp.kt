@@ -150,6 +150,8 @@ class NotesEnv(
     val devEri: Boolean = false,
     /** What only the platform can do (photo picker, microphone); null = no such tools in the pill. */
     val tools: NoteTools? = null,
+    /** The family's «can we reach the server?» rule: when it flips back to online, the notes sync again (SPEC §402). */
+    val reachability: io.github.enricof64.eri.shared.net.ServerReachability? = null,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
@@ -158,11 +160,9 @@ fun NotesApp(env: NotesEnv) {
     var openId by remember { mutableStateOf<String?>(null) }
     var screen by remember { mutableStateOf(env.devScreen) }
     val onChange = remember(env) { { env.sync?.requestSoon(); Unit } }
-    LaunchedEffect(env) {
-        val sync = env.sync ?: return@LaunchedEffect
-        sync.refresh()
-        sync.syncNow()
-    }
+    var notice by remember { mutableStateOf<ConflictNotice?>(null) }
+    // Sync at launch, whenever the app comes back to the foreground and when the server is back; say when a sync made conflict copies.
+    NotesSyncEffects(env) { notice = it }
     LaunchedEffect(env.devOpen) {
         val want = env.devOpen ?: return@LaunchedEffect
         // the first sync fills the store: look until the note is there
@@ -191,6 +191,7 @@ fun NotesApp(env: NotesEnv) {
             }
             else -> NotesListScreen(env, onOpen = { openId = it }, onChange = onChange, onScreen = { screen = it })
         }
+        notice?.let { ConflictNoticeBar(it, Modifier.align(Alignment.BottomCenter)) { notice = null } }
     }
     }
 }
@@ -272,6 +273,7 @@ private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: (
             state = st, status = sync, now = env.clock(), dates = env.dates,
             onSearch = { search = it }, onOpen = onOpen, onNew = { creating = true },
             onMenu = { scope.launch { drawer.open() } },
+            onSettings = if (env.settings != null) ({ onScreen("settings") }) else null,
         )
     }
     if (newFolder) {
