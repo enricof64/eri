@@ -26,7 +26,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
-from . import agents, attachments, brain, egress, idempotency, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, undo_log, vision, warmcache
+from . import reply_quote, agents, attachments, brain, egress, idempotency, lifecycle, llm, longjob, memory_end, project_folders, prompt, research_brief, steps, thinking, toollog, undo_log, vision, warmcache
 from .history import service as history
 from .auth import Principal, is_shared_account, shared_principal
 from . import spaces as spaces_mod
@@ -98,6 +98,8 @@ class TurnState:
     # (SPEC §16.8.2) unless it is a background client (outbox, §16.8.1).
     client: str = ""
     user_compact: str = ""
+    reply_quote: Optional[Dict[str, Any]] = None   # SPEC §350: the message this turn answers
+    reply_ext: Optional[Dict[str, Any]] = None     # SPEC §350.4: a quote WhatsApp sent us (display only)
     user_image: Optional["vision.TurnImage"] = None
     user_index: int = 0
     paused_at: float = 0.0
@@ -456,8 +458,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                      deep: bool = False,
                      thinking: Optional[bool] = None,
                      reasoning_level: Optional[str] = None,
-                     consult: bool = False) -> TurnResult:
-    """Un turno. I parametri P9 (canali):
+                     consult: bool = False,
+                     reply_to: Optional[str] = None) -> TurnResult:
+    """Un turno. `reply_to` (SPEC §350): id of the earlier message of this
+    conversation the user answers (reply_quote.py). I parametri P9 (canali):
 
     - `allowed_tools`: insieme CHIUSO di strumenti server per il profilo del
       canale (None = tutti, come l'app). Gli strumenti canonici restano
@@ -560,6 +564,23 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
     # SPEC §16.8.2: a cancel can land ANYWHERE in the turn, from the
     # first prefetch to the last LLM step: the request is recorded no
     # matter which await it hits (st is None until the state exists).
+    quote, quote_ext = None, None
+    if binding is not None:
+        rid = reply_to
+        if binding.reuse_user_id:       # regeneration: the original message's quote again
+            um0 = history.store().get_message(binding.reuse_user_id) or {}
+            rid = ((um0.get("meta") or {}).get("reply_to") or {}).get("id")
+        if rid:
+            try:
+                quote = reply_quote.resolve(history.store(), binding.conversation_id, binding.new, rid)
+            except ApiError:
+                if reply_to:            # the client asked for it: tell it
+                    raise
+        ext = (channel or {}).get("reply_quote")
+        if isinstance(ext, dict) and ext.get("excerpt"):
+            quote_ext = {"role": "user", "name": "", "external": True,
+                         "excerpt": reply_quote._clip(str(ext["excerpt"]), reply_quote.EXCERPT_CHARS),
+                         "_prefix": str(ext.get("prefix") or "")}
     st: Optional[TurnState] = None
     try:
         # Updates that arrived since the last turn (§26.5). After a reload from the
@@ -944,6 +965,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             file_block = attachments.held_line(held)
         asked = "\n".join(x for x in (file_line, img_line, text) if x)
         hist_block = binding.context_block if binding else ""
+        quote_block = reply_quote.model_block(quote)
         if ctx.conversation and artifact_tool.NAME in r.server_tools:
             hist_block = "\n".join(x for x in (hist_block, artifact_tool.context_line(
                 ctx.conversation["id"])) if x)
@@ -961,7 +983,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
         # SPEC §180.5: the preloaded packs' text FIRST, so the compacted history
         # (which keeps it) and this message share their bytes up to its end;
         # §180.15: LAST with TOOL_PACKS_PLACEMENT=tail (experiment)
-        body = "\n".join(x for x in (ctx_block, agent_block, hist_block, brain_block, file_block,
+        body = "\n".join(x for x in (ctx_block, agent_block, hist_block, brain_block, file_block, quote_block,
                                      "\n".join(x for x in (img_line, said) if x)) if x)
         user_msg = packs_mod.place(body, pinned, pin_at)
         # Una sola immagine nel prompt: se ne arriva una nuova (videochiamata a
@@ -1005,7 +1027,7 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
                        agent=agent, ask_answer=answer, mode=DEEP_RESEARCH_MODE if deep else None,
                        template_kwargs=tkw, steps=step_log, ctx_window=window,
                        ctx_est=budget.estimate(messages, tools), ctx_condensed=condensed,
-                       user_pinned=pinned, user_pinned_at=pin_at)
+                       user_pinned=pinned, user_pinned_at=pin_at, reply_quote=quote, reply_ext=quote_ext)
         ctx.may_call = lambda n: _callable(st, n) and _agent_ok(st, n, sess)
         from . import chat_prefs, model_registry, sampling
         st.sampling = sampling.profile_for(chat_prefs.get(model_registry.caller(speaker)[0]), "chat")
@@ -1769,8 +1791,10 @@ def note_interrupted(st: Optional[TurnState], client: str = "",
             turn_id = ""
             turn = [{"role": "user", "content": _user_content(text, None)},
                     {"role": "assistant", "content": note}]
-        rec = history.record_interrupted(binding, sess, text, input_kind, note, turn_id=turn_id,
-                                         attachments=(st.attachments_meta if st is not None and turn_id else None))
+        rec = history.record_interrupted(binding, sess, reply_quote.stored_text(text, st.reply_ext if st else None),
+                                         input_kind, note, turn_id=turn_id,
+                                         attachments=(st.attachments_meta if st is not None and turn_id else None),
+                                         reply_to=(reply_quote.snapshot(st.reply_quote) or reply_quote.snapshot(st.reply_ext)) if st else None)
         if rec:
             # stored ids (SPEC §34): where a later condensation's summary ends
             turn[0]["_mid"], turn[-1]["_mid"] = rec["user_id"], rec["note_id"]
@@ -1805,9 +1829,10 @@ def note_failed(st: TurnState, exc: Exception) -> None:
         sess = st.ctx.session
         turn = _close_dangling(_compact_turn(st, note_text))
         error_str = f"{getattr(exc, 'code', '')}: {str(exc)[:100]}" if isinstance(exc, ApiError) else str(type(exc).__name__)
-        rec = history.record_interrupted(binding, sess, text, input_kind, note_text,
-                                        attachments=st.attachments_meta, turn_id=st.turn_id,
-                                        error=error_str)
+        rec = history.record_interrupted(binding, sess, reply_quote.stored_text(text, st.reply_ext), input_kind,
+                                        note_text, attachments=st.attachments_meta, turn_id=st.turn_id,
+                                        error=error_str,
+                                        reply_to=reply_quote.snapshot(st.reply_quote) or reply_quote.snapshot(st.reply_ext))
         if rec:
             turn[0]["_mid"], turn[-1]["_mid"] = rec["user_id"], rec["note_id"]
         sess.history += turn
@@ -2194,13 +2219,14 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
     # Conversation history (SPEC §16): the one transcript store, read later
     # by the end-of-conversation memory (§14). Neither call ever raises.
     citations = project_folders.final_citations(st.ctx.project, text)
-    rec = history.record_turn(st.binding, sess, st.user_compact, text,
+    rec = history.record_turn(st.binding, sess, reply_quote.stored_text(st.user_compact, st.reply_ext), text,
                               st.messages[st.user_index + 1:], model=st.model,
                               timings=st.timings, attachments=st.attachments_meta,
                               input_kind=st.input_kind, artifacts=st.ctx.artifacts,
                               citations=citations, ask=st.ctx.ask, ask_answer=st.ask_answer,
                               steps=st.steps.stored(), mode=st.mode, timers=st.ctx.timers,
-                              sources=cited, turn_id=st.turn_id, mail_card=st.ctx.mail_card)
+                              sources=cited, turn_id=st.turn_id, mail_card=st.ctx.mail_card,
+                              reply_to=reply_quote.snapshot(st.reply_quote) or reply_quote.snapshot(st.reply_ext))
     st.recorded = rec is not None
     if rec and turn:
         # stored ids (SPEC §34): where a later condensation's summary ends
@@ -2462,7 +2488,8 @@ def _compact_turn(st: TurnState, final: str) -> List[dict]:
     la cronologia, e il timer non partiva."""
     # SPEC §180.5: the pinned pack block stays at the head (the stored message has none);
     # §180.15: at the tail with TOOL_PACKS_PLACEMENT=tail
-    asked = packs_mod.place(st.user_compact, st.user_pinned, st.user_pinned_at)
+    asked = packs_mod.place(reply_quote.history_prefix(st.reply_quote) + st.user_compact,
+                            st.user_pinned, st.user_pinned_at)
     first: Dict[str, Any] = {"role": "user", "content": _user_content(asked, st.user_image)}
     if st.user_image is not None:
         first["_image_source"] = st.user_image.source

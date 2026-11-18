@@ -260,7 +260,7 @@ def test_the_record_holds_whitelisted_fields_and_no_secret(client, on):
     cid, act = _suspend(client, on)
     raw = _rows()[0][2]
     rec = json.loads(raw)
-    assert set(rec) <= {"v", "turn_id", "model", "step", "client", "messages", "tools", "user_compact",
+    assert set(rec) <= {"v", "turn_id", "model", "step", "client", "messages", "tools", "user_compact", "reply_quote", "reply_ext",
                         "user_index", "input_kind", "awaiting", "results", "executed", "device_keys",
                         "route", "binding", "template_kwargs", "sampling", "ctx_window", "ctx_est",
                         "attachments_meta", "steps", "timings", "idem_scope", "sources_on"}

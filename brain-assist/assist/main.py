@@ -422,6 +422,8 @@ class AssistIn(BaseModel):
     # `parent_id` the new message branches off an earlier one (edit & resend).
     conversation_id: Optional[str] = Field(None, max_length=64)
     parent_id: Optional[str] = Field(None, max_length=64)
+    # SPEC §350: id of the earlier message of `conversation_id` this one replies to
+    reply_to: Optional[str] = Field(None, max_length=64)
     # Declared client (`chat`, `assist`, `voice`, `quick`...): the channel,
     # hence the category, of a conversation this session creates (SPEC §16.5).
     # Default: `app` (category `chat`).
@@ -536,6 +538,7 @@ async def assist(request: Request, p: Principal = Depends(require_principal)):
             extra_timings={k: v for k, v in extra.items() if k == "stt"},
             image=extra.get("image"), files=extra.get("files"),
             conversation_id=req.conversation_id, parent_id=req.parent_id, agent_id=req.agent_id,
+            reply_to=req.reply_to,
             input_kind="voice" if "stt" in extra else "text", ask_answer=req.ask_answer,
             mode=req.mode, agent_draft=req.agent_draft, client="api", thinking=req.thinking,
             reasoning_level=req.reasoning_level)

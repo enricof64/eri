@@ -528,7 +528,8 @@ class Conn:
                             agent_draft: Optional[dict] = None,
                             thinking: Optional[bool] = None,
                             reasoning_level: Optional[str] = None,
-                            share: Optional[dict] = None) -> None:
+                            share: Optional[dict] = None,
+                            reply_to: Optional[str] = None) -> None:
         assert self.p and self.sess
         # SPEC §165: the share mark is THIS turn's, never the connection's context
         turn_ctx = {**self.context, "share": share} if share is not None else (self.context or None)
@@ -555,7 +556,7 @@ class Conn:
                 input_kind="voice" if stt_ms is not None else "text", agent_id=agent_id,
                 client=run.client,
                 on_event=run.emit, ask_answer=ask_answer, mode=mode, agent_draft=agent_draft,
-                thinking=thinking, reasoning_level=reasoning_level)
+                thinking=thinking, reasoning_level=reasoning_level, reply_to=reply_to)
         await self._after(run, res, sp, on_delta, on_status)
 
     async def _after(self, run: "turns.TurnRun", res, sp: Speaker, on_delta, on_status) -> None:
@@ -931,6 +932,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
         draft = msg.get("agent_draft") if isinstance(msg.get("agent_draft"), dict) else None
         thinking, reasoning_level = _turn_thinking(msg)
         shared = share_mod.mark(msg.get("share"))
+        reply = str(msg["reply_to"])[:64] if isinstance(msg.get("reply_to"), str) else None
         if conn.p is not None:
             suspended.discard(suspended.scope_of(conn.p), turn_id, cid or None)   # SPEC §219: a re-send supersedes it
         conn.start(turn_id, lambda run: conn.run_text_turn(run, turn_id, text, t0, image=img,
@@ -939,7 +941,7 @@ async def dispatch(conn: Conn, msg: dict) -> None:
                                                            ask_answer=answer, mode=mode,
                                                            agent_draft=draft, thinking=thinking,
                                                            reasoning_level=reasoning_level,
-                                                           share=shared),
+                                                           share=shared, reply_to=reply),
                    user_text=text)
     elif t == "audio_start":
         conn.cancel_turn()          # parlare sopra ERI = barge-in implicito

@@ -331,8 +331,12 @@ class WhatsAppChannel:
         # «/pensa …»: stripped HERE, before the quote / writer prefixes below
         # push it off the start of the text, and passed on as `deep`.
         text, deep = think_command(text)
+        wa_quote = None
         if msg.get("quoted_text") and dec.role != "secretary":
-            text = f"(replying to: «{str(msg['quoted_text'])[:300]}»)\n{text}"
+            q = str(msg["quoted_text"])[:300]
+            prefix = f"(replying to: «{q}»)\n"
+            text = prefix + text
+            wa_quote = {"excerpt": q, "prefix": prefix}     # SPEC §350.4: stored as meta.reply_to
 
         ctx: Dict[str, Any] = {}
         if dec.role in ("owner", "partner"):
@@ -362,7 +366,7 @@ class WhatsAppChannel:
             ctx["untrusted_note"] = SECRETARY_DATA_NOTE
         channel = {"channel": "whatsapp", "chat": chat, "sender": msg.get("sender", ""),
                    "push_name": msg.get("push_name", ""), "role": dec.role,
-                   "trusted": dec.trusted,
+                   "trusted": dec.trusted, "reply_quote": wa_quote,
                    # Conversation history (SPEC §16): who is writing, and whose
                    # account stores the secretary's conversations.
                    "sender_name": dec.name or msg.get("push_name", ""),

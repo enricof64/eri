@@ -413,6 +413,12 @@ def context_messages(cid: str, upto: Optional[str], turns: int,
                 if isinstance(block, str) and block:
                     c = c.replace(block, "[sezione di lavoro omessa]")
             m = {**m, "content": c}
+        if m["role"] == "user":
+            # SPEC §350: a reply keeps its «in reply to» line when the context is reloaded
+            from ..reply_quote import history_prefix
+            pre = history_prefix((m.get("meta") or {}).get("reply_to"))
+            if pre:
+                m = {**m, "content": pre + (m.get("content") or "")}
         cut = (m.get("meta") or {}).get("interrupted") if m["role"] == "assistant" else None
         if isinstance(cut, dict) and cut.get("not_heard"):
             # SPEC §161: a spoken answer the user talked over
@@ -710,7 +716,8 @@ def record_turn(b: Optional[Binding], sess: Any, user_text: str, answer: str,
                 mode: Optional[str] = None,
                 timers: Optional[List[Dict[str, Any]]] = None,
                 sources: Optional[List[Dict[str, Any]]] = None,
-                turn_id: str = "", mail_card: Optional[Dict[str, Any]] = None) -> Optional[Recorded]:
+                turn_id: str = "", mail_card: Optional[Dict[str, Any]] = None,
+                reply_to: Optional[Dict[str, Any]] = None) -> Optional[Recorded]:
     """Store the turn's question and answer. Never raises into the turn: the
     history must not be able to fail an answer already given. 2026-10-25 (A3):
     `turn_id` deduplicates retransmissions (phone outbox re-sending after failure)."""
@@ -719,7 +726,8 @@ def record_turn(b: Optional[Binding], sess: Any, user_text: str, answer: str,
     try:
         return _record(b, sess, user_text, answer, turn_messages, model, timings or {},
                        attachments or [], input_kind, artifacts or [], citations or [],
-                       ask, ask_answer, steps, mode, timers, sources, turn_id=turn_id, mail_card=mail_card)
+                       ask, ask_answer, steps, mode, timers, sources, turn_id=turn_id, mail_card=mail_card,
+                       reply_to=reply_to)
     except Exception:  # noqa: BLE001
         log.exception("HISTORY: turn not recorded (conversation %s)", b.conversation_id)
         return None
@@ -737,7 +745,8 @@ def mark_interrupted(mid: str, heard: str, rest: str, played_ms: int) -> bool:
 def record_interrupted(b: Optional[Binding], sess: Any, user_text: str,
                        input_kind: str, note: str,
                        attachments: Optional[List[Dict[str, Any]]] = None,
-                       turn_id: str = "", error: str = "") -> Optional[Dict[str, Any]]:
+                       turn_id: str = "", error: str = "",
+                       reply_to: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """SPEC §16.8: a cancelled turn (barge-in, app closed) still records the
     request — the user message plus a short assistant note — so the next turn
     knows it was never executed. 2026-10-25 (A2): now also records LLM errors
@@ -775,6 +784,8 @@ def record_interrupted(b: Optional[Binding], sess: Any, user_text: str,
                 umeta["input"] = input_kind
             if turn_id:
                 umeta["turn_id"] = turn_id
+            if reply_to:
+                umeta["reply_to"] = reply_to
             um = st.add_message(conv["id"], "user", user_text,
                                 None if b.as_root else (b.parent_id or conv.get("current_leaf_id")),
                                 channel=b.channel, sender=b.sender, meta=umeta)
@@ -809,7 +820,8 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
             mode: Optional[str] = None,
             timers: Optional[List[Dict[str, Any]]] = None,
             sources: Optional[List[Dict[str, Any]]] = None,
-            turn_id: str = "", mail_card: Optional[Dict[str, Any]] = None) -> Optional[Recorded]:
+            turn_id: str = "", mail_card: Optional[Dict[str, Any]] = None,
+            reply_to: Optional[Dict[str, Any]] = None) -> Optional[Recorded]:
     st = store()
     _maybe_purge()
     conv = st.get_conversation(b.conversation_id)
@@ -852,6 +864,8 @@ def _record(b: Binding, sess: Any, user_text: str, answer: str, turn_messages: L
                 umeta["mode"] = mode
             if turn_id:
                 umeta["turn_id"] = turn_id
+            if reply_to:            # SPEC §350: the message this one answers (a snapshot)
+                umeta["reply_to"] = reply_to
             um = st.add_message(conv["id"], "user", user_text, parent, channel=b.channel,
                                 sender=b.sender, meta=umeta)
             if input_kind == "voice" and not (conv.get("meta") or {}).get("voice"):
@@ -1346,6 +1360,9 @@ def public_message(m: Dict[str, Any], siblings: Optional[List[str]] = None,
     if meta.get("timers"):              # SPEC §33: live state (time left, finished…)
         from ..timers import for_message
         out["timers"] = for_message(meta["timers"])
+    if isinstance(meta.get("reply_to"), dict):   # SPEC §350: the message this one answers
+        out["reply_to"] = {k: meta["reply_to"][k] for k in ("id", "role", "name", "excerpt", "external")
+                           if k in meta["reply_to"]}
     if meta.get("mode"):
         out["mode"] = meta["mode"]
     if meta.get("steps"):

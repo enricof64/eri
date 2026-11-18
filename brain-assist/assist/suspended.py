@@ -138,6 +138,7 @@ def to_record(st: Any) -> Dict[str, Any]:
         "v": 1,
         "turn_id": st.turn_id, "model": st.model, "step": st.step, "client": st.client,
         "messages": st.messages, "tools": st.tools, "user_compact": st.user_compact,
+        "reply_quote": getattr(st, "reply_quote", None), "reply_ext": getattr(st, "reply_ext", None),
         "user_index": st.user_index, "input_kind": st.input_kind,
         "awaiting": {cid: {k: c.get(k) for k in CALL_FIELDS if c.get(k) is not None}
                      for cid, c in st.awaiting.items()},
@@ -281,9 +282,12 @@ def _expired_note(rec: Dict[str, Any]) -> None:
                 if done else orchestrator.RESTART_NOTE)
         sess = types.SimpleNamespace(conversation_id=None, conversation_new=False, device_tools={},
                                      history=[])
-        history.record_interrupted(b, sess, rec.get("user_compact") or "", rec.get("input_kind") or "text",
+        from . import reply_quote
+        history.record_interrupted(b, sess, reply_quote.stored_text(rec.get("user_compact") or "", rec.get("reply_ext")),
+                                   rec.get("input_kind") or "text",
                                    note, turn_id=rec.get("turn_id") or "",
-                                   attachments=rec.get("attachments_meta") or None)
+                                   attachments=rec.get("attachments_meta") or None,
+                                   reply_to=reply_quote.snapshot(rec.get("reply_quote")) or reply_quote.snapshot(rec.get("reply_ext")))
     except Exception:  # noqa: BLE001
         log.exception("suspended turn: expiry note not written")
 
@@ -395,6 +399,7 @@ def rebuild(rec: Dict[str, Any], p: Any, sess: Any, emit: Any) -> Any:
         awaiting={k: dict(v) for k, v in (rec.get("awaiting") or {}).items()},
         results=dict(rec.get("results") or {}), executed=dict(rec.get("executed") or {}),
         client=rec.get("client") or "chat", user_compact=rec.get("user_compact") or "",
+        reply_quote=rec.get("reply_quote"), reply_ext=rec.get("reply_ext"),
         user_index=int(rec.get("user_index") or 0), paused_at=time.perf_counter(), timings=timings,
         binding=b, input_kind=rec.get("input_kind") or "text",
         attachments_meta=list(rec.get("attachments_meta") or []),
