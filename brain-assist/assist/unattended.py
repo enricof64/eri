@@ -45,6 +45,10 @@ async def run(ctx: Any, messages: List[Dict[str, Any]], tools: List[Dict[str, An
                 usage.setdefault("ms", 0)
                 usage["prompt_tokens"] += u.get("prompt_tokens", 0)
                 usage["completion_tokens"] += u.get("completion_tokens", 0)
+                from .paid_models import split_usage           # SPEC §373: the prompt-cache part of the prompt
+                sp = split_usage(u)
+                usage["cache_read_input_tokens"] = usage.get("cache_read_input_tokens", 0) + sp["cache_read"]
+                usage["cache_creation_input_tokens"] = usage.get("cache_creation_input_tokens", 0) + sp["cache_write"]
                 usage["ms"] += r.get("ms", 0)
             msg = r.get("message") or {}
             calls = [c for c in (msg.get("tool_calls") or []) if (c.get("function") or {}).get("name")]

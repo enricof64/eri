@@ -144,6 +144,9 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
             p["messages"] = _with_system_line(messages, str(line))
         if kw:
             p["chat_template_kwargs"] = kw
+    if cloud:
+        from . import prompt_cache
+        p = prompt_cache.apply(p, model)          # SPEC §373: markers for the providers that cache on one
     return p
 
 

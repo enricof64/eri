@@ -79,8 +79,9 @@ async def second_opinion(p: Any, conv: Dict[str, Any], model_id: str, question: 
         raise ApiError(502, "advisor.empty_answer", "the model returned no answer")
     usage = out.get("usage") or {}
     person, _scope = model_registry.caller(p)
-    cost = paid_models.record(person, model_id, "second_opinion", conv["id"],
-                              int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0))
+    u = paid_models.split_usage(usage)
+    cost = paid_models.record(person, model_id, "second_opinion", conv["id"], u["input"], u["output"],
+                              u["cache_read"], u["cache_write"])
     label = m.label or model_id
     content = f"**{TITLE.get(lang(), TITLE['en'])} · {label}**\n\n{text}"
     mid = svc.append_note(conv["id"], conv["owner"], content, "second_opinion",

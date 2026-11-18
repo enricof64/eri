@@ -592,11 +592,14 @@ def record_paid(r: Dict[str, Any], usage_by_model: Dict[str, Dict[str, Any]]) ->
             continue
         tin = int(u.get("input") or 0) + int(u.get("cache_read") or 0)
         tout = int(u.get("output") or 0)
+        crd = int(u.get("cache_read") or 0)
         prev = done.get(model) or {}
         d_in, d_out = tin - int(prev.get("input") or 0), tout - int(prev.get("output") or 0)
+        d_cr = crd - int(prev.get("cache_read") or 0)          # SPEC §373: the runner reports the cache reads
         if d_in > 0 or d_out > 0:
-            paid_models.record(payer(r), model, "code", r["id"], max(0, d_in), max(0, d_out))
-        done[model] = {"input": tin, "output": tout}
+            paid_models.record(payer(r), model, "code", r["id"], max(0, d_in), max(0, d_out),
+                               cache_read=min(max(0, d_cr), max(0, d_in)))
+        done[model] = {"input": tin, "output": tout, "cache_read": crd}
     update(r["id"], paid_recorded=json.dumps(done))
 
 

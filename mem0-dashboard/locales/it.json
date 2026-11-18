@@ -907,6 +907,27 @@
           "planner": "Code: pianificatore"
         },
         "cost_mtok": "{input} in / {output} out per Mtok",
+        "price": {
+          "line": "Prezzo: {info}",
+          "src_openrouter": "catalogo OpenRouter (in tempo reale)",
+          "src_litellm_file": "file prezzi di LiteLLM (non pubblicato dal provider)",
+          "src_manual": "impostato da te",
+          "src_confirmed": "confermato da te",
+          "src_typed": "scritto all'aggiunta, non ancora aggiornato",
+          "cache": "cache lettura {read} / scrittura {write} per Mtok",
+          "auto": "Usa il prezzo in tempo reale",
+          "seen": "La fonte dice {input} in / {output} out per Mtok ({source}); il tuo prezzo resta.",
+          "pending": "La fonte ora dice {input} in / {output} out per Mtok, uno scarto di oltre 10 volte: non applicato.",
+          "confirm": "Applicalo",
+          "reject": "Tieni il mio",
+          "done": "Prezzo aggiornato."
+        },
+        "cache": {
+          "label": "Cache del prompt",
+          "hint": "Manda i segnaposto di cache a questo provider (Anthropic e i modelli Anthropic di OpenRouter), così la parte fissa di ogni richiesta è fatturata al prezzo della cache. I modelli locali non sono mai toccati.",
+          "on": "Cache del prompt attiva per questa chiave",
+          "off": "Cache del prompt spenta per questa chiave"
+        },
         "reasoning": {
           "label": "Ragionamento",
           "hint": "Il modello sa ragionare: la chat offre i livelli di ragionamento (spento, basso, medio, alto). I token di ragionamento sono fatturati come output.",

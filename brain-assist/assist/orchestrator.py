@@ -2019,6 +2019,10 @@ async def _run(sess: Session, st: TurnState, on_delta: DeltaCb, on_status: Statu
             cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
             if cached is not None:
                 entry["cached_tokens"] = cached
+            from . import paid_models as _pm            # SPEC §373: what a paid call wrote to the cache
+            cw = _pm.split_usage(u)["cache_write"]
+            if cw:
+                entry["cache_write_tokens"] = cw
             st.timings["llm"].append(entry)
             livebus.cache(st.ctx, entry, (st.model, st.template_kwargs))   # SPEC §221
             if st.step == 1 and st.ctx_est:
@@ -2598,14 +2602,18 @@ def _record_paid(st: TurnState) -> None:
             return
         tin = sum(int(x.get("prompt_tokens") or 0) for x in new)
         tout = sum(int(x.get("completion_tokens") or 0) for x in new)
+        crd = sum(int(x.get("cached_tokens") or 0) for x in new)           # SPEC §373: prompt-cache read / write
+        cwr = sum(int(x.get("cache_write_tokens") or 0) for x in new)
         conv = (st.ctx.conversation or {}).get("id") if st.ctx.conversation else None
         who = st.ctx.principal.speaker or st.ctx.principal.user_id   # the person, not the group
-        rec = paid_models.record(who, st.model, "chat", conv, tin, tout)
+        rec = paid_models.record(who, st.model, "chat", conv, tin, tout, crd, cwr)
         if rec is None:
             return
         st.timings["paid"] = {"model": st.model, "calls": len(llm),
                               "input": int(prev.get("input") or 0) + tin,
                               "output": int(prev.get("output") or 0) + tout,
+                              "cache_read": int(prev.get("cache_read") or 0) + rec["cache_read"],
+                              "cache_write": int(prev.get("cache_write") or 0) + rec["cache_write"],
                               "cost": round(float(prev.get("cost") or 0) + rec["cost"], 6),
                               "currency": rec["currency"], "estimated": True}
     except Exception:  # noqa: BLE001 - accounting never breaks a turn

@@ -57,7 +57,7 @@ import sqlite3
 import time
 import uuid
 import weakref
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -162,7 +162,20 @@ _COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by
             ("paid_providers", "shared_with", "TEXT"), ("paid_providers", "per_user_budget", "REAL"),
             # SPEC §286: the model can think (reasoning levels in the chat selector). NULL = not decided: the
             # name/catalogue guess; 0/1 = the owner's (or the catalogue's definite) answer
-            ("paid_models", "reasoning", "INTEGER"))
+            ("paid_models", "reasoning", "INTEGER"),
+            # SPEC §373: where the price comes from. `price_source` = the source of the stored price (NULL =
+            # typed/prefilled at creation), `price_updated` = when a source last confirmed it, `price_manual` =
+            # the owner set it by hand (the worker never overwrites it), `price_pending` = a change the sanity
+            # check held back (JSON, waits for a confirmation), `price_seen` = what the source says now
+            # (JSON; shown next to a manual price)
+            ("paid_models", "price_source", "TEXT"), ("paid_models", "price_updated", "REAL"),
+            ("paid_models", "price_manual", "INTEGER"), ("paid_models", "price_pending", "TEXT"),
+            ("paid_models", "price_seen", "TEXT"),
+            # SPEC §373: prompt caching switch of the key (NULL = on, 0 = off)
+            ("paid_providers", "prompt_cache", "INTEGER"),
+            # SPEC §373: the cached part of `input` (read: ~0.1x, write: ~1.25x on Anthropic)
+            ("paid_usage", "cache_read", "INTEGER NOT NULL DEFAULT 0"),
+            ("paid_usage", "cache_write", "INTEGER NOT NULL DEFAULT 0"))
 _VERSION = {"n": 0}
 
 
@@ -518,6 +531,16 @@ def litellm_status() -> Dict[str, Any]:
     return {"manageable": True, "problem": None}
 
 
+def litellm_cache_costs(cost: Dict[str, Any]) -> Dict[str, float]:
+    """LiteLLM's names for the cache prices (only the ones the price carries)."""
+    out: Dict[str, float] = {}
+    if cost.get("cache_read_per_mtok") is not None:
+        out["cache_read_input_token_cost"] = float(cost["cache_read_per_mtok"]) / 1e6
+    if cost.get("cache_write_per_mtok") is not None:
+        out["cache_creation_input_token_cost"] = float(cost["cache_write_per_mtok"]) / 1e6
+    return out
+
+
 async def litellm_add(m: Dict[str, Any], p: Dict[str, Any]) -> str:
     """Register the model in LiteLLM; its deployment id."""
     url, admin = litellm_admin()
@@ -530,7 +553,8 @@ async def litellm_add(m: Dict[str, Any], p: Dict[str, Any]) -> str:
                                # LiteLLM's own budget gate (per deployment, rolling 30 days)
                                "max_budget": float(p["monthly_budget"]), "budget_duration": "30d",
                                "input_cost_per_token": float(cost["input_per_mtok"]) / 1e6,
-                               "output_cost_per_token": float(cost["output_per_mtok"]) / 1e6},
+                               "output_cost_per_token": float(cost["output_per_mtok"]) / 1e6,
+                               **litellm_cache_costs(cost)},
             # the access group is what lets brain-assist's own key use the model without listing each id
             "model_info": {"id": lid, "eri_paid": True, "eri_provider": p["id"],
                            "access_groups": [ACCESS_GROUP]}}
@@ -762,6 +786,11 @@ async def _loop() -> None:
 def start() -> None:
     if _state.get("task") is None:
         _state["task"] = asyncio.get_event_loop().create_task(_loop())
+    from . import paid_prices
+    try:
+        paid_prices.start()                       # SPEC §373: live prices, every PAID_PRICES_REFRESH_S
+    except RuntimeError:
+        pass
 
 
 async def _chat_key_sees() -> Optional[set]:
@@ -800,7 +829,8 @@ async def health(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             "registered": None if registered is None else m["id"] in registered,
             "key_allowed": None if sees is None else m["id"] in sees,
             "last_error": m.get("last_error"),
-            "last_call_error": ce and {"status": ce["status"], "ts": ce["ts"]}})
+            "last_call_error": ce and {"status": ce["status"], "ts": ce["ts"]},
+            "cache": cache_stats().get(m["id"])})
     return out
 
 
@@ -811,10 +841,77 @@ def month_start(now: Optional[float] = None) -> float:
     return time.mktime((t.tm_year, t.tm_mon, 1, 0, 0, 0, 0, 0, -1))
 
 
-def cost_of(cost: Dict[str, Any], input_tokens: int, output_tokens: int) -> float:
-    """Estimated cost from the registry price (cache discounts ignored: an upper bound)."""
-    return round((max(0, input_tokens) * float(cost.get("input_per_mtok") or 0)
+# Providers whose caching needs a marker from us (Anthropic; OpenRouter only for its `anthropic/` models). The
+# others cache by themselves (Gemini direct, OpenAI, DeepSeek/Google/xAI on OpenRouter): nothing to send, and
+# nothing to switch. Env kill switch for the whole feature: PAID_PROMPT_CACHE=off.
+CACHE_KINDS = ("anthropic", "openrouter")
+
+
+def prompt_cache_on(p: Dict[str, Any]) -> bool:
+    """The key's switch (default on) AND the global switch."""
+    if (os.getenv("PAID_PROMPT_CACHE", "on") or "on").strip().lower() in ("0", "off", "false", "no"):
+        return False
+    return p.get("prompt_cache") is None or bool(p.get("prompt_cache"))
+
+
+def cache_markers_for(model_id: Optional[str]) -> bool:
+    """Should `cache_control` be sent for this model? Only a paid model of a provider that needs it, whose key has
+    caching on; OpenRouter only for the Anthropic models (LiteLLM strips the flag from the others anyway)."""
+    if not model_id:
+        return False
+    m = model(model_id)
+    if m is None:
+        return False
+    p = provider(m["provider_id"])
+    if p is None or p["kind"] not in CACHE_KINDS or not prompt_cache_on(p):
+        return False
+    return p["kind"] == "anthropic" or str(m["upstream"]).lower().startswith("anthropic/")
+
+
+def cache_prices(cost: Dict[str, Any]) -> Tuple[float, float]:
+    """(read, write) USD/currency per million tokens of the prompt cache. The provider's own figures when the
+    price carries them; otherwise a deliberate upper bound: a read costs as much as plain input (the price of
+    no cache) and a write 1.25x input (the dearest write of the providers with an explicit cache)."""
+    inp = float(cost.get("input_per_mtok") or 0)
+    rd, wr = cost.get("cache_read_per_mtok"), cost.get("cache_write_per_mtok")
+    return (float(rd) if rd is not None else inp, float(wr) if wr is not None else inp * 1.25)
+
+
+def cost_of(cost: Dict[str, Any], input_tokens: int, output_tokens: int,
+            cache_read: int = 0, cache_write: int = 0) -> float:
+    """Cost from the model's price. `input_tokens` is the WHOLE prompt (what LiteLLM's `prompt_tokens`
+    reports: it includes the cached tokens); `cache_read`/`cache_write` are the cached part of it, billed at
+    the cache prices (`cache_prices`). No cache tokens = the plain formula, as before."""
+    total = max(0, int(input_tokens))
+    rd = min(max(0, int(cache_read)), total)
+    wr = min(max(0, int(cache_write)), total - rd)
+    pr, pw = cache_prices(cost)
+    return round(((total - rd - wr) * float(cost.get("input_per_mtok") or 0) + rd * pr + wr * pw
                   + max(0, output_tokens) * float(cost.get("output_per_mtok") or 0)) / 1e6, 6)
+
+
+def split_usage(u: Any) -> Dict[str, int]:
+    """The usage object of an answer (LiteLLM, OpenAI shape; Anthropic and OpenRouter through it) as
+    `{input, output, cache_read, cache_write}` where `input` is the whole prompt. LiteLLM adds the cache
+    tokens of Anthropic to `prompt_tokens` (verified in 1.104 `llms/anthropic/chat/transformation.py`), and
+    OpenRouter's `prompt_tokens` includes them too; the cached part is in `prompt_tokens_details`
+    (`cached_tokens` = read, `cache_creation_tokens` / `cache_write_tokens` = write) or in the top-level
+    `cache_read_input_tokens` / `cache_creation_input_tokens`."""
+    u = u if isinstance(u, dict) else {}
+
+    def n(v: Any) -> int:
+        try:
+            return max(0, int(v or 0))
+        except (TypeError, ValueError):
+            return 0
+    det = u.get("prompt_tokens_details") if isinstance(u.get("prompt_tokens_details"), dict) else {}
+    rd = max(n(det.get("cached_tokens")), n(u.get("cache_read_input_tokens")))
+    wr = max(n(det.get("cache_creation_tokens")), n(det.get("cache_write_tokens")),
+             n(u.get("cache_creation_input_tokens")))
+    tin = n(u.get("prompt_tokens") if u.get("prompt_tokens") is not None else u.get("input_tokens"))
+    return {"input": max(tin, rd + wr), "output": n(u.get("completion_tokens") if u.get("completion_tokens")
+                                                    is not None else u.get("output_tokens")),
+            "cache_read": rd, "cache_write": wr}
 
 
 def spent_month(provider_id: str) -> float:
@@ -845,20 +942,46 @@ def ensure_budget(model_id: str, person: Optional[str]) -> None:
 
 
 def record(user_id: str, model_id: str, source: str, ref: Optional[str], input_tokens: int,
-           output_tokens: int) -> Optional[Dict[str, Any]]:
-    """Store the usage of a paid model; {model, input, output, cost, currency} or None."""
+           output_tokens: int, cache_read: int = 0, cache_write: int = 0) -> Optional[Dict[str, Any]]:
+    """Store the usage of a paid model; {model, input, output, cache_read, cache_write, cost, currency} or
+    None. `input_tokens` is the whole prompt, the cache tokens are part of it (see `cost_of`)."""
     m = model(model_id)
     if m is None:
         return None
     p = provider(m["provider_id"]) or {}
     cost = json.loads(m["cost"])
-    amount = cost_of(cost, input_tokens, output_tokens)
+    amount = cost_of(cost, input_tokens, output_tokens, cache_read, cache_write)
     cur = cost.get("currency") or p.get("currency") or "USD"
-    _q("INSERT INTO paid_usage (ts, user_id, model, provider_id, source, ref, input, output, amount, currency) "
-       "VALUES (?,?,?,?,?,?,?,?,?,?)", (time.time(), user_id, model_id, m["provider_id"], source, ref,
-                                         int(input_tokens), int(output_tokens), amount, cur))
-    return {"model": model_id, "input": int(input_tokens), "output": int(output_tokens), "cost": amount,
+    total = max(int(input_tokens), int(cache_read) + int(cache_write))
+    _q("INSERT INTO paid_usage (ts, user_id, model, provider_id, source, ref, input, output, amount, currency,"
+       " cache_read, cache_write) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+       (time.time(), user_id, model_id, m["provider_id"], source, ref, int(input_tokens), int(output_tokens),
+        amount, cur, max(0, int(cache_read)), max(0, int(cache_write))))
+    _note_cache(model_id, total, int(cache_read), int(cache_write))
+    return {"model": model_id, "input": int(input_tokens), "output": int(output_tokens),
+            "cache_read": max(0, int(cache_read)), "cache_write": max(0, int(cache_write)), "cost": amount,
             "currency": cur, "estimated": True}
+
+
+# Cache-hit rate of this process, per model (metric only: the ledger has the real figures). Logged on every call.
+_CACHE_STATS: Dict[str, Dict[str, int]] = {}
+
+
+def _note_cache(model_id: str, total: int, rd: int, wr: int) -> None:
+    st = _CACHE_STATS.setdefault(model_id, {"calls": 0, "input": 0, "read": 0, "write": 0})
+    st["calls"] += 1
+    st["input"] += total
+    st["read"] += max(0, rd)
+    st["write"] += max(0, wr)
+    if rd or wr:
+        log.info("prompt cache %s: read=%d write=%d of %d input tokens (hit %.0f%%; process total %.0f%%)",
+                 model_id, rd, wr, total, 100.0 * rd / max(1, total), 100.0 * st["read"] / max(1, st["input"]))
+
+
+def cache_stats() -> Dict[str, Dict[str, Any]]:
+    """Per model, since the process started: calls, input, cache read/write tokens and the hit rate."""
+    return {m: {**v, "hit_rate": round(v["read"] / v["input"], 4) if v["input"] else 0.0}
+            for m, v in _CACHE_STATS.items()}
 
 
 def recorded(source: str, ref: str) -> bool:
@@ -873,16 +996,17 @@ def is_paid(model_id: Optional[str]) -> bool:
 def usage(owner: str, ref: Optional[str] = None, days: int = 30) -> Dict[str, Any]:
     since = time.time() - days * 86400
     if ref:
-        rows = _q("SELECT model, SUM(input) i, SUM(output) o, SUM(amount) a, MAX(currency) c FROM paid_usage "
-                  "WHERE user_id=? AND ref=? GROUP BY model", (owner, ref))
+        rows = _q("SELECT model, SUM(input) i, SUM(output) o, SUM(amount) a, MAX(currency) c, SUM(cache_read) cr, "
+                  "SUM(cache_write) cw FROM paid_usage WHERE user_id=? AND ref=? GROUP BY model", (owner, ref))
     else:
-        rows = _q("SELECT model, SUM(input) i, SUM(output) o, SUM(amount) a, MAX(currency) c FROM paid_usage "
-                  "WHERE user_id=? AND ts>=? GROUP BY model", (owner, since))
+        rows = _q("SELECT model, SUM(input) i, SUM(output) o, SUM(amount) a, MAX(currency) c, SUM(cache_read) cr, "
+                  "SUM(cache_write) cw FROM paid_usage WHERE user_id=? AND ts>=? GROUP BY model", (owner, since))
     cur = next((r["c"] for r in rows if r["c"]), "USD")
     month = _q("SELECT COALESCE(SUM(amount),0) s FROM paid_usage WHERE user_id=? AND ts>=?",
                (owner, month_start()))
     return {"total": {"amount": round(sum(r["a"] or 0 for r in rows), 6), "currency": cur},
-            "by_model": [{"model": r["model"], "input": r["i"], "output": r["o"], "amount": round(r["a"] or 0, 6)}
+            "by_model": [{"model": r["model"], "input": r["i"], "output": r["o"], "amount": round(r["a"] or 0, 6),
+                          "cache_read": r["cr"] or 0, "cache_write": r["cw"] or 0}
                          for r in rows],
             "month": {"amount": round(float(month[0]["s"]) if month else 0.0, 6), "currency": cur}}
 
@@ -896,6 +1020,8 @@ def public_provider(p: Dict[str, Any]) -> Dict[str, Any]:
     sh = shared_list(p)
     out["shared_with"] = "all" if ALL in sh else list(sh)
     out["per_user_monthly_budget"] = p.get("per_user_budget")
+    out["prompt_cache"] = prompt_cache_on(p)
+    out["prompt_cache_supported"] = p["kind"] in CACHE_KINDS
     out["spent_by_person"] = spent_by_person(p["id"]) if sh or p.get("per_user_budget") is not None else []
     return out
 
@@ -903,9 +1029,10 @@ def public_provider(p: Dict[str, Any]) -> Dict[str, Any]:
 def public_model(m: Dict[str, Any]) -> Dict[str, Any]:
     out = {k: m.get(k) for k in ("id", "provider_id", "upstream", "label", "context_window", "max_tokens",
                                  "note", "last_error")}
+    from . import paid_prices
     out.update(uses=json.loads(m["uses"]), code_roles=json.loads(m["code_roles"]), cost=json.loads(m["cost"]),
                enabled=bool(m["enabled"]), synced=bool(m["synced"]), reasoning=reasoning_of(m),
-               reasoning_decided=m.get("reasoning") is not None)
+               reasoning_decided=m.get("reasoning") is not None, price=paid_prices.public(m))
     return out
 
 
@@ -1166,6 +1293,9 @@ async def provider_catalog(pid: str, p: Principal = Depends(require_principal)):
 class CostIn(BaseModel):
     input_per_mtok: float = Field(ge=0, le=10000)
     output_per_mtok: float = Field(ge=0, le=10000)
+    # SPEC §373: optional; absent = the upper bound of `cache_prices` (read = input, write = 1.25x input)
+    cache_read_per_mtok: Optional[float] = Field(None, ge=0, le=10000)
+    cache_write_per_mtok: Optional[float] = Field(None, ge=0, le=10000)
 
 
 class ModelIn(BaseModel):
@@ -1203,7 +1333,7 @@ async def add_model(req: ModelIn, p: Principal = Depends(require_principal)):
         raise ApiError(409, "models.too_many", f"at most {MAX_MODELS_PER_PROVIDER} models per key")
     return public_model(await _register_model(
         prov, p.user_id, mid, req.upstream, req.label.strip() or req.upstream, req.uses, req.code_roles,
-        req.cost.model_dump(), req.context_window, req.max_tokens, req.note.strip(), req.reasoning))
+        req.cost.model_dump(exclude_none=True), req.context_window, req.max_tokens, req.note.strip(), req.reasoning))
 
 
 async def _register_model(prov: Dict[str, Any], owner: str, mid: str, upstream: str, label: str,
@@ -1260,6 +1390,9 @@ class ModelPatch(BaseModel):
     reasoning: Optional[bool] = None            # SPEC §286: the owner says the model can (not) think
     label: Optional[str] = Field(None, max_length=60)
     cost: Optional[CostIn] = None
+    # SPEC §373: `auto` = back to the live price (drops the manual one); `confirm` / `reject` = the answer to a
+    # price change the sanity check held back
+    price_action: Optional[Literal["auto", "confirm", "reject"]] = None
 
 
 @router.patch("/models/{mid:path}")
@@ -1281,7 +1414,10 @@ async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_
     if req.reasoning is not None:
         _q("UPDATE paid_models SET reasoning=? WHERE id=?", (1 if req.reasoning else 0, mid))
     if req.cost is not None:
-        cost = {**req.cost.model_dump(), "currency": prov["currency"]}
+        cost = {**req.cost.model_dump(exclude_none=True), "currency": prov["currency"]}
+        # SPEC §373: the owner's price wins over the live one until `price_action: auto`
+        _q("UPDATE paid_models SET price_manual=1, price_source='manual', price_updated=?, price_pending=NULL "
+           "WHERE id=?", (time.time(), mid))
         # the price is also LiteLLM's: re-register the deployment with it
         await litellm_delete(m.get("litellm_id"))
         try:
@@ -1291,7 +1427,38 @@ async def patch_model(mid: str, req: ModelPatch, p: Principal = Depends(require_
         except ApiError as e:
             _q("UPDATE paid_models SET cost=?, synced=0, last_error=? WHERE id=?", (json.dumps(cost), e.message, mid))
             raise
+    if req.price_action is not None and req.cost is None:
+        from . import paid_prices
+        if req.price_action == "auto":
+            _q("UPDATE paid_models SET price_manual=0, price_source=NULL WHERE id=?", (mid,))
+            await paid_prices.refresh(only=mid, trusted=True)
+        else:
+            new = paid_prices.confirm_pending(model(mid) or m, req.price_action == "confirm")
+            if new is not None:
+                await paid_prices.push_litellm(model(mid) or m, new)
     return public_model(model(mid) or {})
+
+
+class CacheIn(BaseModel):
+    prompt_cache: bool
+
+
+@router.patch("/providers/{pid}/cache")
+async def set_prompt_cache(pid: str, req: CacheIn, p: Principal = Depends(require_principal)):
+    """SPEC §373: the prompt-cache switch of one key (owner / space manager, web only)."""
+    _web_only(p)
+    prov = _own_provider(p, pid)
+    _q("UPDATE paid_providers SET prompt_cache=? WHERE id=?", (1 if req.prompt_cache else 0, prov["id"]))
+    return public_provider(provider(pid) or prov)
+
+
+@router.post("/prices/refresh")
+async def refresh_prices(p: Principal = Depends(require_principal)):
+    """SPEC §373: refresh the live prices now (the worker does it every `PAID_PRICES_REFRESH_S`)."""
+    _web_only(p)
+    from . import paid_prices
+    res = await paid_prices.refresh()
+    return {"counts": res["counts"], "errors": res["errors"]}
 
 
 @router.delete("/models/{mid:path}")

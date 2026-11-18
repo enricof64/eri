@@ -135,6 +135,13 @@ def usage_of(d: Any) -> Optional[Tuple[int, int]]:
     return (tin, tout) if (tin or tout) else None
 
 
+def cache_of(d: Any) -> Tuple[int, int]:
+    """(cache read, cache write) tokens of an OpenAI `usage` object (SPEC §373), (0, 0) when it has none."""
+    from .. import paid_models
+    sp = paid_models.split_usage(d.get("usage") if isinstance(d, dict) else None)
+    return sp["cache_read"], sp["cache_write"]
+
+
 def _sweep() -> None:
     """Drop the reservations of calls that never finished. It only FORGETS them: whoever holds the call
     (the stream's `finally`, Starlette's background task) records it, and a stream that legitimately runs past
@@ -191,6 +198,7 @@ class Meter:
     def __init__(self, model_id: str, person: str, ref: str, est_in: int, rid: int) -> None:
         self.model_id, self.person, self.ref, self.est_in, self.rid = model_id, person, ref, est_in, rid
         self.usage: Optional[Tuple[int, int]] = None
+        self.cache: Tuple[int, int] = (0, 0)       # (read, write) tokens, part of the input figure
         self.out_chars = 0
         self.complete = False         # [DONE] or a finish_reason was seen
         self.done = False
@@ -213,6 +221,7 @@ class Meter:
         u = usage_of(d)
         if u is not None:
             self.usage = u
+            self.cache = cache_of(d)
         for ch in (d.get("choices") or []) if isinstance(d, dict) else []:
             if (ch or {}).get("finish_reason"):
                 self.complete = True
@@ -238,6 +247,7 @@ class Meter:
         except ValueError:
             return
         self.usage = usage_of(d)
+        self.cache = cache_of(d) if self.usage is not None else (0, 0)
         self.complete = True
         if self.usage is None and isinstance(d, dict):
             for ch in d.get("choices") or []:
@@ -253,6 +263,7 @@ class Meter:
         try:
             self._event(self._buf)               # a last line without a newline
             est_out = self.out_chars // CHARS_PER_TOKEN + 1 if self.out_chars else 0
+            crd, cwr = (self.cache if self.usage is not None else (0, 0))
             if self.usage is not None and self.complete:
                 tin, tout, src = self.usage[0], self.usage[1], SRC_EXACT
             elif self.usage is not None:
@@ -260,7 +271,7 @@ class Meter:
                 tin, tout, src = self.usage[0], max(self.usage[1], est_out), SRC_ESTIMATED
             else:
                 tin, tout, src = self.est_in, est_out, SRC_ESTIMATED
-            rec = paid_models.record(self.person, self.model_id, src, self.ref, tin, tout)
+            rec = paid_models.record(self.person, self.model_id, src, self.ref, tin, tout, crd, cwr)
             try:
                 paid_models.ensure_budget(self.model_id, self.person)     # the budget AFTER the call
             except ApiError:

@@ -83,7 +83,7 @@ def _db() -> sqlite3.Connection:
 
 def record(space_id: str, project_id: str, source: str, ref: str, model: str,
            input_tokens: int, output_tokens: int, seconds: float = 0.0,
-           person: Optional[str] = None) -> None:
+           person: Optional[str] = None, cache_read: int = 0, cache_write: int = 0) -> None:
     """Record token/cost usage for a project.
 
     source: "code" | "routine" | "schedule" | "maps"
@@ -104,7 +104,7 @@ def record(space_id: str, project_id: str, source: str, ref: str, model: str,
             paid = 0
         else:
             cost_obj = json.loads(m.get("cost") or "{}") or {}
-            amount = paid_models.cost_of(cost_obj, input_tokens, output_tokens)
+            amount = paid_models.cost_of(cost_obj, input_tokens, output_tokens, cache_read, cache_write)
             currency = cost_obj.get("currency") or m.get("currency") or "USD"
             paid = 1
 

@@ -11,11 +11,11 @@
  * `can_manage` is false, so the card is read-only. The API key is sent once
  * and never shown again: the API returns only its last 4 characters.
  */
-import { escHtml, toast } from '../ui.js';
+import { escHtml, toast, fmtDate } from '../ui.js';
 import { t, lang as uiLang } from '../i18n.js';
 import { assist } from '../chat/client.js';
 import { costPerMtok } from '../chat/models.js';
-import { healthLine, healthById, KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
+import { healthLine, healthById, priceInfo, KINDS, CURRENCIES, errorKey, budgetLine, groupModels, modelState, providerBody, prefillCost,
   modelBody, filterCatalog, keyScopes, recommendedSet, pickGroups, pickSummary, rowFacts, fmtCtx,
   shareMode, sharingBody, personLine, personName } from './paid-models-model.js';
 import { spaces as spaceList, spacesEnabled } from '../space-state.js';
@@ -85,6 +85,8 @@ export async function renderPaidModels(el) {
   el.onchange = e => {
     const th = e.target.closest('[data-paid-reasoning]');
     if (th) { setReasoning(el, th); return; }
+    const pc = e.target.closest('[data-paid-cache]');
+    if (pc) { setPromptCache(pc); return; }
     const sel = e.target.closest('[data-paid-scope]');
     if (sel) { ui.scope = sel.value; ui.adding = {}; ui.picking = {}; renderPaidModels(el); return; }
     if (onShareChange(el, e)) return;
@@ -109,6 +111,18 @@ async function paintHealth(el) {
   const bad = Object.values(h).some(m => { const l = healthLine(m); return l && l.tone === 'bad'; });
   const fix = el.querySelector('[data-paid-repair]');
   if (fix) fix.hidden = !bad;
+}
+
+/** SPEC §373: the prompt-cache switch of one key. */
+async function setPromptCache(box) {
+  box.disabled = true;
+  try {
+    await call(`/v1/models/paid/providers/${encodeURIComponent(box.dataset.id)}/cache`, { method: 'PATCH', body: { prompt_cache: box.checked } });
+    toast(t(box.checked ? 'tab.sistema.paid.cache.on' : 'tab.sistema.paid.cache.off'));
+  } catch (e) {
+    box.checked = !box.checked;
+    toast(errText(e));
+  } finally { box.disabled = false; }
 }
 
 /** The owner says whether a model can think: the chat then offers its Thinking levels (SPEC §286). */
@@ -144,12 +158,41 @@ function providerHtml(p, manage) {
       <span class="set-chip ${b.over ? 'set-chip--bad' : 'set-chip--ok'}">${escHtml(b.budget
         ? t('tab.sistema.paid.spent_of', { spent: b.spent, budget: b.budget })
         : t('tab.sistema.paid.spent', { spent: b.spent }))}</span>
+      ${manage && p.prompt_cache_supported ? `<label class="settings-note" title="${escHtml(t('tab.sistema.paid.cache.hint'))}">
+        <input type="checkbox" data-paid-cache data-id="${escHtml(p.id)}"${p.prompt_cache ? ' checked' : ''}> ${escHtml(t('tab.sistema.paid.cache.label'))}</label>` : ''}
       ${manage ? `<button class="btn btn-sm" data-paid="remove-provider" data-id="${escHtml(p.id)}"
           data-name="${escHtml(name)}">${escHtml(t('tab.sistema.paid.remove'))}</button>` : ''}
     </div>`
     + (b.pct !== null ? `<div class="paid-bar${b.over ? ' paid-bar--over' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100"
         aria-valuenow="${escHtml(String(b.pct))}" aria-label="${escHtml(t('tab.sistema.paid.budget_used'))}"><span style="width:${escHtml(String(b.pct))}%"></span></div>` : '')
     + (p.last_error ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.last_error', { error: p.last_error }))}</div>` : '');
+}
+
+/** SPEC §373: price source and date, the cache prices, a held-back change (with its buttons), the manual lock. */
+function priceHtml(m, manage) {
+  const pi = priceInfo(m);
+  const cur = (m.cost && m.cost.currency) || 'USD';
+  const money = v => (v == null ? '—' : costPerMtok({ input_per_mtok: v, output_per_mtok: v, currency: cur }, lang()).input);
+  const parts = [t(pi.sourceKey)];
+  if (pi.when) parts.push(fmtDate(new Date(pi.when * 1000)));
+  if (pi.cache) parts.push(t('tab.sistema.paid.price.cache', { read: money(pi.cache.read), write: money(pi.cache.write) }));
+  let html = `<div class="settings-note paid-price">${escHtml(t('tab.sistema.paid.price.line', { info: parts.join(' · ') }))}`;
+  if (pi.manual && manage) {
+    html += ` <button class="btn btn-sm" data-paid="price-auto" data-id="${escHtml(m.id)}">${escHtml(t('tab.sistema.paid.price.auto'))}</button>`;
+  }
+  html += '</div>';
+  if (pi.manual && pi.seen && pi.seen.price) {
+    html += `<div class="settings-note">${escHtml(t('tab.sistema.paid.price.seen', {
+      input: money(pi.seen.price.input_per_mtok), output: money(pi.seen.price.output_per_mtok),
+      source: t(`tab.sistema.paid.price.src_${String(pi.seen.source || 'typed').replace('-', '_')}`) }))}</div>`;
+  }
+  if (pi.pending && pi.pending.price) {
+    html += `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.price.pending', {
+      input: money(pi.pending.price.input_per_mtok), output: money(pi.pending.price.output_per_mtok) }))}
+      ${manage ? `<button class="btn btn-sm" data-paid="price-confirm" data-id="${escHtml(m.id)}">${escHtml(t('tab.sistema.paid.price.confirm'))}</button>
+      <button class="btn btn-sm" data-paid="price-reject" data-id="${escHtml(m.id)}">${escHtml(t('tab.sistema.paid.price.reject'))}</button>` : ''}</div>`;
+  }
+  return html;
 }
 
 function modelHtml(m, manage) {
@@ -169,6 +212,7 @@ function modelHtml(m, manage) {
         <button class="btn btn-sm" data-paid="remove-model" data-id="${escHtml(m.id)}"
           data-name="${escHtml(m.label || m.id)}">${escHtml(t('tab.sistema.paid.remove'))}</button>` : ''}
     </div>`
+    + priceHtml(m, manage)
     + (m.last_error ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.last_error', { error: m.last_error }))}</div>` : '');
 }
 
@@ -433,6 +477,11 @@ async function onAction(el, e) {
       if (out.skipped && out.skipped.length) {
         toast(t('tab.sistema.paid.pick.skipped', { n: out.skipped.length, list: out.skipped.map(s => s.upstream).slice(0, 4).join(', ') }));
       }
+    }
+    else if (act === 'price-auto' || act === 'price-confirm' || act === 'price-reject') {
+      await call(`/v1/models/paid/models/${encodeURIComponent(id)}`,
+        { method: 'PATCH', body: { price_action: act.slice('price-'.length) } });
+      toast(t('tab.sistema.paid.price.done'));
     }
     else if (act === 'repair') {
       const r = await call('/v1/models/paid/reconcile', { method: 'POST' });

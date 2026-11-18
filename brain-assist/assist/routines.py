@@ -236,6 +236,8 @@ async def execute(rid: str, sch: Dict[str, Any], now: float) -> Dict[str, Any]:
     if usage:
         work_budget.record(space_id, project_id, "routine", rid, model or c["model"],
                            int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0),
+                           cache_read=int(usage.get("cache_read_input_tokens") or 0),
+                           cache_write=int(usage.get("cache_creation_input_tokens") or 0),
                            seconds=float(usage.get("ms") or 0) / 1000, person=who)
     # the ticket exists either way: the run is ok, an agent failure is its error
     return _finish(rid, sch, "ok", ticket=key, error=error, model=model, cid=cid)

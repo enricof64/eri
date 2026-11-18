@@ -211,8 +211,9 @@ def budget_block(agent: Dict[str, Any], model: Optional[str], person: str) -> Op
 def record_usage(agent_id: str, person: str, model: Optional[str], usage: Dict[str, Any], run_id: str) -> None:
     from .. import paid_models
     if model and paid_models.is_paid(model):
-        paid_models.record(person, model, "agent_run", agent_id, int(usage.get("prompt_tokens", 0)),
-                           int(usage.get("completion_tokens", 0)))
+        u = paid_models.split_usage(usage)
+        paid_models.record(person, model, "agent_run", agent_id, u["input"], u["output"],
+                           u["cache_read"], u["cache_write"])
 
 
 # ── proposals ───────────────────────────────────────────────────────────────

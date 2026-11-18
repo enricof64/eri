@@ -69,6 +69,23 @@ export function groupModels(data) {
   return out;
 }
 
+/**
+ * What the owner sees of a model's price (SPEC §373): where it comes from, when a source last confirmed it, the
+ * cache prices, a change held back by the sanity check, and the source's figure beside a manual price.
+ * `{sourceKey, when (epoch s or null), cache: {read, write} | null, manual, pending, seen}`; money is formatted by
+ * the caller (it knows the language). Sources: openrouter | litellm-file | manual | null (typed when added).
+ */
+export function priceInfo(m) {
+  const pr = (m && m.price) || {};
+  const c = (m && m.cost) || {};
+  const known = ['openrouter', 'litellm-file', 'manual', 'confirmed'];
+  const src = known.includes(pr.source) ? pr.source : 'typed';
+  const cache = c.cache_read_per_mtok != null || c.cache_write_per_mtok != null
+    ? { read: c.cache_read_per_mtok ?? null, write: c.cache_write_per_mtok ?? null } : null;
+  return { sourceKey: `tab.sistema.paid.price.src_${src.replace('-', '_')}`, when: pr.updated || null, cache,
+    manual: !!pr.manual, pending: pr.pending || null, seen: pr.seen || null };
+}
+
 /** The state chip of a model: error > disabled > not synced > ok. */
 export function modelState(m) {
   if (m && m.last_error) return { key: 'tab.sistema.paid.state.error', tone: 'bad' };

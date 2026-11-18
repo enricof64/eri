@@ -24,7 +24,7 @@ Versione inglese: [configuration.md](configuration.md). La colonna *Predefinito 
 mostra il valore in `.env.example`; `(vuoto)` significa che il file lo lascia in bianco.
 Ogni descrizione è su una riga; i commenti in `.env.example` hanno il dettaglio.
 
-Variabili totali: **294** (103 righe attive, 191 esempi commentati).
+Variabili totali: **300** (103 righe attive, 197 esempi commentati).
 
 
 ## Nucleo (obbligatorio)
@@ -127,6 +127,12 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `STT_PARTIALS_MS` | no | `1000` | Testo provvisorio del parlato ogni N ms; 0 = solo il testo finale |
 | `MODEL_BYOK` | no | `all` | Chi può aggiungere una propria chiave di modelli cloud: all, owners o off |
 | `PAID_GEMINI_API` | no | (vuoto) | URL base Gemini alternativo, per i test o un proxy |
+| `PAID_PROMPT_CACHE` | no | `on` | Cache del prompt dei modelli a pagamento (Anthropic diretto, modelli `anthropic/` di OpenRouter); `off` la spegne per ogni chiave (ogni chiave ha anche un interruttore in Modelli) |
+| `PAID_PRICES_AUTO` | no | `on` | Aggiorna i prezzi dei modelli a pagamento dalle fonti (catalogo OpenRouter, file prezzi di LiteLLM); `off` = solo i prezzi scritti a mano |
+| `PAID_PRICES_REFRESH_S` | no | `21600` | Secondi tra due aggiornamenti dei prezzi (minimo 600) |
+| `PAID_PRICES_SANITY_X` | no | `10` | Una variazione di prezzo oltre N volte (su o giù) resta in attesa finché il proprietario non la conferma |
+| `PAID_PRICES_OPENROUTER_URL` | no | (vuoto) | URL alternativo del catalogo OpenRouter, per i test o un proxy |
+| `PAID_PRICES_LITELLM_URL` | no | (vuoto) | URL alternativo del file prezzi LiteLLM, per i test o un proxy |
 | `BRAIN_SHARED_SCOPE` | no | `family` | Cassetto dei dati condivisi da più persone (es. il mutuo); va scelto al primo avvio |
 | `BRAIN_PRIMARY_USER` | no | (vuoto) | Solo al primo avvio: id dell'amministratore inserito nel registro vuoto |
 | `BRAIN_PRIMARY_NAME` | no | (vuoto) | Solo al primo avvio: nome dell'amministratore |

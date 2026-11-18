@@ -148,3 +148,20 @@ test('health line: denied key, unregistered, refused at the last try, ready, not
   assert.deepEqual(Object.keys(P.healthById({ models: [{ id: 'x' }, { id: 'y' }] })), ['x', 'y']);
   assert.equal(P.errorKey('models.litellm_admin'), 'tab.sistema.paid.err.litellm_admin');
 });
+
+test('price info: source, cache prices, held-back change, manual lock (SPEC 372)', () => {
+  const live = P.priceInfo({ cost: { input_per_mtok: 1, output_per_mtok: 2, cache_read_per_mtok: 0.1, cache_write_per_mtok: 1.25 },
+    price: { source: 'openrouter', updated: 1700000000, manual: false, pending: null } });
+  assert.equal(live.sourceKey, 'tab.sistema.paid.price.src_openrouter');
+  assert.deepEqual(live.cache, { read: 0.1, write: 1.25 });
+  assert.equal(live.when, 1700000000);
+  assert.equal(P.priceInfo({ cost: { input_per_mtok: 1, output_per_mtok: 2 }, price: { source: 'litellm-file' } }).sourceKey,
+    'tab.sistema.paid.price.src_litellm_file');
+  const typed = P.priceInfo({ cost: { input_per_mtok: 1, output_per_mtok: 2 }, price: { source: null } });
+  assert.equal(typed.sourceKey, 'tab.sistema.paid.price.src_typed');
+  assert.equal(typed.cache, null);
+  const held = P.priceInfo({ cost: {}, price: { source: 'manual', manual: true,
+    pending: { price: { input_per_mtok: 40, output_per_mtok: 2 } }, seen: { price: { input_per_mtok: 3 } } } });
+  assert.ok(held.manual && held.pending.price.input_per_mtok === 40 && held.seen.price.input_per_mtok === 3);
+  assert.equal(P.priceInfo({}).sourceKey, 'tab.sistema.paid.price.src_typed');          // an old server: no `price`
+});

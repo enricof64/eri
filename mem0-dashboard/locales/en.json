@@ -897,6 +897,27 @@
           "planner": "Code: planner"
         },
         "cost_mtok": "{input} in / {output} out per Mtok",
+        "price": {
+          "line": "Price: {info}",
+          "src_openrouter": "OpenRouter catalogue (live)",
+          "src_litellm_file": "LiteLLM price file (not published by the provider)",
+          "src_manual": "set by you",
+          "src_confirmed": "confirmed by you",
+          "src_typed": "typed when added, not refreshed yet",
+          "cache": "cache read {read} / write {write} per Mtok",
+          "auto": "Use the live price",
+          "seen": "The source says {input} in / {output} out per Mtok ({source}); your price stays.",
+          "pending": "The source now says {input} in / {output} out per Mtok, a jump of more than 10 times: not applied.",
+          "confirm": "Apply it",
+          "reject": "Keep mine",
+          "done": "Price updated."
+        },
+        "cache": {
+          "label": "Prompt cache",
+          "hint": "Sends cache markers to this provider (Anthropic, and OpenRouter's Anthropic models) so the fixed part of each request is billed at the cache price. Local models are never touched.",
+          "on": "Prompt cache on for this key",
+          "off": "Prompt cache off for this key"
+        },
         "reasoning": {
           "label": "Thinking",
           "hint": "The model can think: the chat offers the Thinking levels (off, low, medium, high). Thinking tokens are billed as output.",
