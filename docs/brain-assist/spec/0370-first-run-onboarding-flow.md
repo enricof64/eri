@@ -1,8 +1,8 @@
-## 351. First run onboarding flow (2026-11-18, branch `settings-onboarding`)
+## 370. First run onboarding flow (2026-11-18, branch `settings-onboarding`)
 
 «Conosciamoci» (§233) and the memory import (§220, §234) stop being Settings items and become a **first-run flow of the web dashboard**: full screen, skippable, resumable, shown once per person at their own first sign-in (every new person of the same server). Design: `docs/design/2026-11-18-settings-information-architecture.md` §9.
 
-### 351.1 Contract
+### 370.1 Contract
 
 - **State, per person, server side:** the row that already exists (`brain_settings` key `onboarding:<user_id>`, `GET/PUT /v1/me/onboarding`, §220), with its OWN sub-object `flow = {status, step}`. The row's top-level `status` is not used: the interview writes `done` there (brain-assist) and the welcome card writes `dismissed`, and neither means the flow is finished. `flow.status`: absent/`new` or `running` = due; `dismissed` = skipped; `done` = finished (both hide it for good); `flow.step` (`intro | memories | connect`) is where to resume, returned only while `running`. No new table and **no migration**, so nothing has to be applied by hand before deploy.
 - **Identity** is the verified caller (`any_actor`); the body never names a person. Two people never share state. An administrator **acting as** a person («Configure as», §321) gets 403 on PUT, and the dashboard does not open the flow while a session is active: they never fill it in for the person.
@@ -10,7 +10,7 @@
 - **Dashboard** (`js/onboarding-model.js`, `js/onboarding.js`, `js/onboarding-boot.js`, `css/onboarding.css`): after load, `GET /v1/me/onboarding`; if `known` and the flow is due, a full-screen dialog opens at the saved step. Steps: (a) the interview (`renderInterview`), (b) bring your memories: the existing importers (`renderImportChats` for export files, `renderImportAi` for a pasted answer), which are server-side jobs with their own progress, so going on or closing never stops or blocks them; (c) the three most useful connections (calendar, mailbox, phone app) as links to the real settings pages. Reaching (c) marks it `done`. **Skip** = `flow.status dismissed`; **Later** (or Escape) only hides it for this session.
 - **Redo:** `/?onboarding=1` opens it even when finished (the web link the apps use; Settings › Profile › «Redo the introduction» in the consolidation PRs). Until then the old sections stay where they are.
 
-### 351.2 Tests and what is verified
+### 370.2 Tests and what is verified
 
 `mem0-api/tests/test_onboarding.py` (own `flow` state, step kept and closed, the interview finishing or the welcome dismissal leave the flow due, per-person isolation, idempotent PUT, acting-as refused, admin reset keeps the interview, touches only the target, member refused, unknown and malformed ids); `mem0-dashboard/tests/onboarding-model.test.mjs` (due rules, resume, done on the last step, `?onboarding=1`, links known to the redirect map, locale parity). Rendered in headless Chromium with a mocked API, phone and web, en and it: opens, steps, closes, no horizontal scroll, no page error.
 
