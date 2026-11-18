@@ -62,6 +62,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -317,6 +318,9 @@ fun ChatListScreen(
                 ExtendedFloatingActionButton(
                     onClick = onNewChat,
                     containerColor = c.t1, contentColor = c.bg,
+                    // A calm pill (the design system's button shape) with a soft shadow, not the default rounded square.
+                    shape = CircleShape,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 4.dp),
                     icon = { Icon(Icons.Rounded.Create, contentDescription = null) },
                     text = { Text(stringResource(R.string.fab_new_label)) },
                     modifier = Modifier.navigationBarsPadding(),
@@ -818,26 +822,16 @@ private fun AccountFilterChipsRow(
  * on a bare chip. */
 @Composable
 private fun AccountChip(label: String, selected: Boolean, unread: Int, app: MessagingApp?, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    val bg = if (selected) c.t1 else Color.Transparent
-    val fg = if (selected) c.bg else c.t2
-    Row(
-        Modifier.height(32.dp).clip(CircleShape).background(bg)
-            .border(1.dp, if (selected) c.t1 else c.line2, CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { this.selected = selected }
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (app != null) {
-            Box(Modifier.size(22.dp).clip(CircleShape).background(app.color), contentAlignment = Alignment.Center) {
-                Icon(app.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+    MessaggiChip(
+        label = label, selected = selected, onClick = onClick, count = unread,
+        leading = app?.let { badge ->
+            {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(badge.color), contentAlignment = Alignment.Center) {
+                    Icon(badge.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                }
             }
-        }
-        Text(label, style = BrainType.label, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (unread > 0) Text(if (unread > 99) "99+" else unread.toString(), style = BrainType.mono.copy(fontSize = 11.sp), color = fg)
-    }
+        },
+    )
 }
 
 @Composable

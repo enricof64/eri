@@ -1001,8 +1001,10 @@ fun ConversationScreen(
             // messaggio si sta registrando... da quanto tempo") — same pill, same position, never
             // a second one bolted on beside it.
             Box(
-                Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(c.s2)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                // The camera button inside the pill is a full 48 dp target now, so the pill's own vertical
+                // padding moves to the text box and the start padding shrinks by the button's inner margin.
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.s2)
+                    .padding(start = if (isRecording) 14.dp else 2.dp, end = 14.dp, top = if (isRecording) 10.dp else 0.dp, bottom = if (isRecording) 10.dp else 0.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (isRecording) {
@@ -1019,11 +1021,11 @@ fun ConversationScreen(
                         },
                     )
                 } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(onClick = { launchCamera() }, enabled = !busy && attachmentsEnabled, modifier = Modifier.size(22.dp)) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.attach_camera), tint = c.t3)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                        IconButton(onClick = { launchCamera() }, enabled = !busy && attachmentsEnabled, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.attach_camera), tint = c.t3, modifier = Modifier.size(22.dp))
                         }
-                        Box(Modifier.weight(1f)) {
+                        Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
                             if (draft.isEmpty()) Text(stringResource(R.string.message_hint), color = c.t3, style = BrainType.body)
                             BasicTextField(
                                 value = draft, onValueChange = { draft = it },
@@ -1041,7 +1043,7 @@ fun ConversationScreen(
             // photo with no caption is a perfectly normal send, same as WhatsApp — see
             // [canSendComposer]'s own doc (pulled out as a plain function for that reason).
             if (!canSendComposer(draft, stagedAttachment)) {
-                IconButton(
+                ComposerCircleButton(
                     onClick = {
                         if (isRecording) {
                             isRecording = false
@@ -1054,7 +1056,6 @@ fun ConversationScreen(
                         }
                     },
                     enabled = !sending && !uploadingMedia,
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(c.t1),
                 ) {
                     if (isRecording) {
                         Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.recording_stop), tint = c.rose)
@@ -1063,9 +1064,9 @@ fun ConversationScreen(
                     }
                 }
             } else {
-                IconButton(
+                ComposerCircleButton(
                     onClick = {
-                        if (sending || uploadingMedia) return@IconButton
+                        if (sending || uploadingMedia) return@ComposerCircleButton
                         val editing = editingMessage
                         val nativeChannel = nativeSmsChannel
                         when {
@@ -1089,7 +1090,6 @@ fun ConversationScreen(
                         draft = ""
                     },
                     enabled = canSendComposer(draft, stagedAttachment) && !sending && !uploadingMedia,
-                    modifier = Modifier.size(44.dp).clip(CircleShape).background(c.t1),
                 ) {
                     Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
                 }
@@ -1747,7 +1747,7 @@ private fun VoiceNoteReviewRow(
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconButton(
             onClick = onDiscard,
-            modifier = Modifier.size(44.dp).clip(CircleShape).background(c.s2),
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(c.s2),
         ) {
             Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.discard_voice_note_cd), tint = c.rose)
         }
@@ -1778,9 +1778,8 @@ private fun VoiceNoteReviewRow(
                 )
             }
         }
-        IconButton(
+        ComposerCircleButton(
             onClick = onSend,
-            modifier = Modifier.size(44.dp).clip(CircleShape).background(c.t1),
         ) {
             Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
         }
@@ -1801,16 +1800,38 @@ private fun SendWithRow(
     onSelect: (String) -> Unit,
 ) {
     val c = BrainTheme.colors
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(stringResource(R.string.composer_send_with_label), color = c.t3, style = BrainType.meta)
-        SendWithChip(roomLabel, roomBadge, selected = selectedId == null || selectedId == ROOM_CHANNEL_ID) { onSelect(ROOM_CHANNEL_ID) }
-        if (nativeSms != null) {
-            SendWithChip(nativeSms.label, app = null, selected = selectedId == nativeSms.id) { onSelect(nativeSms.id) }
+    if (nativeSms == null) {
+        // No real choice (the common case): a quiet one-line caption saying which account sends, not a row of
+        // chips with a lone chip in it — it takes a third of the height and nothing to tap.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp).semantics(mergeDescendants = true) {},
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (roomBadge != null) SendWithBadge(roomBadge, size = 14.dp)
+            Text(stringResource(R.string.composer_send_with_label), color = c.t3, style = BrainType.meta)
+            Text(roomLabel, color = c.t2, style = BrainType.meta.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        return
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(stringResource(R.string.composer_send_with_label), color = c.t3, style = BrainType.meta, modifier = Modifier.padding(end = 4.dp))
+        MessaggiChip(
+            label = roomLabel, selected = selectedId == null || selectedId == ROOM_CHANNEL_ID, compact = true,
+            onClick = { onSelect(ROOM_CHANNEL_ID) }, leading = roomBadge?.let { badge -> { SendWithBadge(badge, size = 16.dp) } },
+        )
+        MessaggiChip(label = nativeSms.label, selected = selectedId == nativeSms.id, compact = true, onClick = { onSelect(nativeSms.id) })
+    }
+}
+
+@Composable
+private fun SendWithBadge(app: MessagingApp, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(app.color), contentAlignment = Alignment.Center) {
+        Icon(app.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.6f))
     }
 }
 
@@ -1818,28 +1839,6 @@ private fun SendWithRow(
  * [io.github.enricof64.eri.messaggi.data.ComposerPrefs.channelIdFor]'s doc: it is keyed by
  * roomId, this constant is only ever compared within one already-selected room). */
 internal const val ROOM_CHANNEL_ID = "this-room"
-
-@Composable
-private fun SendWithChip(label: String, app: MessagingApp?, selected: Boolean, onClick: () -> Unit) {
-    val c = BrainTheme.colors
-    val bg = if (selected) c.t1 else Color.Transparent
-    val fg = if (selected) c.bg else c.t2
-    Row(
-        Modifier.clip(CircleShape).background(bg)
-            .border(BorderStroke(1.dp, if (selected) c.t1 else c.line2), CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (app != null) {
-            Box(Modifier.size(18.dp).clip(CircleShape).background(app.color), contentAlignment = Alignment.Center) {
-                Icon(app.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
-            }
-        }
-        Text(label, style = BrainType.label, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
