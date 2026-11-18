@@ -104,6 +104,46 @@ fun routeFor(near: Boolean, externalRouteActive: Boolean): EarpieceRoute = when 
 fun shouldHoldScreenOffLock(route: EarpieceRoute, levelSupported: Boolean): Boolean =
     levelSupported && route == EarpieceRoute.EARPIECE
 
+/** What a debounced proximity reading means for the playback. */
+sealed interface ProximityAction {
+    /** Move the output to [route] (the router still skips a no-op change). */
+    data class Apply(val route: EarpieceRoute) : ProximityAction
+
+    /** The ear was against the phone and is now away: pause the note and hand back route/screen. */
+    data object PauseAndRelease : ProximityAction
+}
+
+/**
+ * The WhatsApp rule «phone to the ear, then away from it: the note pauses», as a pure state
+ * machine fed with DEBOUNCED readings (so a flapping sensor or the very first FAR event right
+ * after registration can never pause anything). It is armed only once a NEAR was really applied
+ * to the earpiece; with an external output (headset, Bluetooth, hearing aid) proximity is
+ * ignored altogether and never arms.
+ */
+class ProximityGate {
+    private var nearApplied = false
+
+    fun onDebouncedProximity(near: Boolean, externalRouteActive: Boolean): ProximityAction {
+        if (externalRouteActive) {
+            nearApplied = false
+            return ProximityAction.Apply(EarpieceRoute.DEFAULT)
+        }
+        if (near) {
+            nearApplied = true
+            return ProximityAction.Apply(EarpieceRoute.EARPIECE)
+        }
+        if (nearApplied) {
+            nearApplied = false
+            return ProximityAction.PauseAndRelease
+        }
+        return ProximityAction.Apply(EarpieceRoute.SPEAKER)
+    }
+
+    fun reset() {
+        nearApplied = false
+    }
+}
+
 /**
  * WhatsApp-style "bring the phone to your ear and it switches off loudspeaker, and the screen
  * goes dark and ignores touches" for voice-note playback (see
@@ -127,7 +167,8 @@ fun shouldHoldScreenOffLock(route: EarpieceRoute, levelSupported: Boolean): Bool
  * with [AudioManager.clearCommunicationDevice] (nothing like a `MediaPlayer.release()` does that
  * implicitly for us here), or it would keep forcing speaker/earpiece after playback stops.
  */
-class ProximityEarpieceRouter(context: Context) {
+class ProximityEarpieceRouter(context: Context, private val onFarAfterNear: () -> Unit = {}) {
+    private val gate = ProximityGate()
     private val sensorManager = context.getSystemService(SensorManager::class.java)
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val powerManager = context.getSystemService(PowerManager::class.java)
@@ -197,7 +238,8 @@ class ProximityEarpieceRouter(context: Context) {
                 it.mode = AudioManager.MODE_IN_COMMUNICATION
             }
         }
-        applyRoute(near = false, smooth = false)
+        gate.reset()
+        applyRoute(routeFor(near = false, externalRouteActive = false), smooth = false)
         val sensor = proximitySensor ?: return
         val mgr = sensorManager ?: return
         val l = object : SensorEventListener {
@@ -232,6 +274,7 @@ class ProximityEarpieceRouter(context: Context) {
         runCatching { player?.setVolume(1f, 1f) }
         player = null
         currentRoute = null
+        gate.reset()
         runCatching { audioManager?.clearCommunicationDevice() }
         previousAudioMode?.let { mode -> audioManager?.let { it.mode = mode } }
         previousAudioMode = null
@@ -242,7 +285,7 @@ class ProximityEarpieceRouter(context: Context) {
      * the LAST value within [NEAR_DEBOUNCE_MS]/[FAR_DEBOUNCE_MS] is applied. */
     private fun scheduleRoute(near: Boolean) {
         pendingSwitch?.let { handler.removeCallbacks(it) }
-        val task = Runnable { applyRoute(near, smooth = true) }
+        val task = Runnable { onDebouncedProximity(near) }
         pendingSwitch = task
         handler.postDelayed(task, if (near) NEAR_DEBOUNCE_MS else FAR_DEBOUNCE_MS)
     }
@@ -261,14 +304,29 @@ class ProximityEarpieceRouter(context: Context) {
         pendingFade = steps
     }
 
-    private fun applyRoute(near: Boolean, smooth: Boolean) {
+    /** The decision is taken BEFORE any AudioManager call: on [ProximityAction.PauseAndRelease] the
+     * callback pauses the player, which calls [stop] (clears the forced device, restores the mode,
+     * releases the wake lock) — touching the route here as well would leave a forced device behind
+     * with nothing playing. */
+    private fun onDebouncedProximity(near: Boolean) {
+        val manager = audioManager ?: return
+        val external = hasExternalAudioRoute(manager.availableCommunicationDevices.map { it.type })
+        when (val action = gate.onDebouncedProximity(near, external)) {
+            ProximityAction.PauseAndRelease -> onFarAfterNear()
+            is ProximityAction.Apply -> applyRoute(action.route, smooth = true)
+        }
+    }
+
+    /** True while the audio is on the earpiece (the ear is against the phone): the screen may be dark
+     * by the proximity lock, which must not be mistaken for the app going to the background. */
+    fun onEarpiece(): Boolean = currentRoute == EarpieceRoute.EARPIECE
+
+    private fun applyRoute(route: EarpieceRoute, smooth: Boolean) {
         val manager = audioManager ?: return
         // Per setCommunicationDevice()'s own docs, the device passed in must come from
         // getAvailableCommunicationDevices() — not the general output-device list, which can
         // include devices that aren't valid communication-route targets.
         val devices = manager.availableCommunicationDevices
-        val external = hasExternalAudioRoute(devices.map { it.type })
-        val route = routeFor(near, external)
         if (!shouldSwitchRoute(currentRoute, route)) return
         currentRoute = route
         val target = when (route) {

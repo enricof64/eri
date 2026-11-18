@@ -59,7 +59,18 @@ class AudioPlaybackController(private val scope: CoroutineScope, context: Contex
     /** The player is really playing (not just waiting out the start delay): `setPlaybackParams` on a
      * prepared player acts as `start()`, so the speed must never be applied before this is true. */
     private var started = false
-    private val proximityRouter = ProximityEarpieceRouter(context)
+    private val proximityRouter = ProximityEarpieceRouter(context, onFarAfterNear = ::pauseFromProximity)
+
+    /** WhatsApp: ear → away pauses the note (router already armed only after a real NEAR). */
+    private fun pauseFromProximity() {
+        if (isPlaying) pauseCurrent()
+    }
+
+    /** The screen left the foreground (`ON_STOP`): pause, unless the audio is on the earpiece — then the
+     * proximity lock merely turned the display off and the ear is still on the phone. */
+    fun onHostStopped() {
+        if (isPlaying && !proximityRouter.onEarpiece()) pauseCurrent()
+    }
 
     /** Play/pause for [eventId]'s bubble. Switching to a different message's bubble while one is
      * already playing stops that one first. */

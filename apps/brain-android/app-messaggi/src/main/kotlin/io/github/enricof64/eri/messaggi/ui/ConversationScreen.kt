@@ -551,7 +551,7 @@ fun ConversationScreen(
     // already backgrounded, which the check right above this deliberately skips) or is left for
     // good (`onDispose` — back navigation, switching to a different chat).
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) markRead.value() }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) { markRead.value(); audioController.onHostStopped() } }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)

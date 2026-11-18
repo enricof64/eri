@@ -2,6 +2,8 @@ package io.github.enricof64.eri.messaggi
 
 import android.media.AudioDeviceInfo
 import io.github.enricof64.eri.messaggi.data.EarpieceRoute
+import io.github.enricof64.eri.messaggi.data.ProximityAction
+import io.github.enricof64.eri.messaggi.data.ProximityGate
 import io.github.enricof64.eri.messaggi.data.FADE_STEPS
 import io.github.enricof64.eri.messaggi.data.fadeInSteps
 import io.github.enricof64.eri.messaggi.data.playbackUsage
@@ -145,5 +147,50 @@ class ProximityRoutingTest {
         assertTrue(steps.first() > 0f)
         assertEquals(steps, steps.sorted())
         assertEquals(listOf(1.0f), fadeInSteps(0))        // never an empty or divide-by-zero fade
+    }
+
+    // --- ProximityGate: ear -> away pauses (WhatsApp), never on a stray first FAR ---
+
+    @Test fun theFirstFarAfterRegistrationNeverPauses() {
+        val g = ProximityGate()
+        assertEquals(ProximityAction.Apply(EarpieceRoute.SPEAKER), g.onDebouncedProximity(near = false, externalRouteActive = false))
+    }
+
+    @Test fun nearGoesToTheEarpiece() {
+        assertEquals(ProximityAction.Apply(EarpieceRoute.EARPIECE), ProximityGate().onDebouncedProximity(near = true, externalRouteActive = false))
+    }
+
+    @Test fun farAfterNearPausesOnceThenIsDisarmed() {
+        val g = ProximityGate()
+        g.onDebouncedProximity(near = true, externalRouteActive = false)
+        assertEquals(ProximityAction.PauseAndRelease, g.onDebouncedProximity(near = false, externalRouteActive = false))
+        assertEquals(ProximityAction.Apply(EarpieceRoute.SPEAKER), g.onDebouncedProximity(near = false, externalRouteActive = false))
+    }
+
+    @Test fun repeatedNearKeepsItArmed() {
+        val g = ProximityGate()
+        g.onDebouncedProximity(near = true, externalRouteActive = false)
+        g.onDebouncedProximity(near = true, externalRouteActive = false)
+        assertEquals(ProximityAction.PauseAndRelease, g.onDebouncedProximity(near = false, externalRouteActive = false))
+    }
+
+    @Test fun anExternalRouteIgnoresProximityAndNeverArms() {
+        val g = ProximityGate()
+        assertEquals(ProximityAction.Apply(EarpieceRoute.DEFAULT), g.onDebouncedProximity(near = true, externalRouteActive = true))
+        assertEquals(ProximityAction.Apply(EarpieceRoute.DEFAULT), g.onDebouncedProximity(near = false, externalRouteActive = true))
+    }
+
+    @Test fun aHeadsetPluggedWhileNearDisarms() {
+        val g = ProximityGate()
+        g.onDebouncedProximity(near = true, externalRouteActive = false)
+        g.onDebouncedProximity(near = true, externalRouteActive = true)
+        assertEquals(ProximityAction.Apply(EarpieceRoute.SPEAKER), g.onDebouncedProximity(near = false, externalRouteActive = false))
+    }
+
+    @Test fun resetDisarms() {
+        val g = ProximityGate()
+        g.onDebouncedProximity(near = true, externalRouteActive = false)
+        g.reset()
+        assertEquals(ProximityAction.Apply(EarpieceRoute.SPEAKER), g.onDebouncedProximity(near = false, externalRouteActive = false))
     }
 }
