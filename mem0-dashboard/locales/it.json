@@ -6712,8 +6712,8 @@
       "ph": "Cerca nelle impostazioni",
       "none": "Nessun risultato"
     },
-    "old_layout": "Usa il vecchio layout",
-    "try_new": "Prova le nuove impostazioni",
+    "old_layout": "Torna alle impostazioni classiche",
+    "try_new": "Passa alle nuove impostazioni",
     "notice": {
       "unknown": "Link non riconosciuto: ho aperto la prima pagina.",
       "admin_only": "Quella parte è per gli amministratori: ho aperto la pagina più vicina."

@@ -84,7 +84,8 @@ test('search matches titles case-insensitively; empty matches all', () => {
   assert.equal(P.matches('', 'x'), true);
 });
 
-test('the flag: off by default, on only when set to 1', () => {
+test('the flag: on by default (new layout), off only when set to 0', () => {
+  assert.equal(P.V2_DEFAULT, true);
   assert.equal(P.v2Enabled(() => null), P.V2_DEFAULT);
   assert.equal(P.v2Enabled(() => '1'), true);
   assert.equal(P.v2Enabled(() => '0'), false);

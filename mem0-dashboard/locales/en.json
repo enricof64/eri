@@ -6486,8 +6486,8 @@
       "ph": "Search settings",
       "none": "Nothing found"
     },
-    "old_layout": "Use the old layout",
-    "try_new": "Try the new settings",
+    "old_layout": "Back to classic settings",
+    "try_new": "Switch to the new settings",
     "notice": {
       "unknown": "Link not recognised: opened the first page.",
       "admin_only": "That part is for administrators: opened the closest page for you."

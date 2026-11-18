@@ -115,9 +115,9 @@ export function matches(query, ...texts) {
   return texts.some(s => String(s || '').toLowerCase().includes(q));
 }
 
-/** Feature flag: the new layout is opt-in for a day (`localStorage sb-set-v2 = 1`), then the default flips. */
+/** Feature flag: the new layout is the default; `localStorage sb-set-v2 = 0` brings back the classic one (and `1` the new). */
 export const V2_KEY = 'sb-set-v2';
 export function v2Enabled(read) {
   try { const v = read(V2_KEY); return v === null || v === undefined ? V2_DEFAULT : v === '1'; } catch { return V2_DEFAULT; }
 }
-export const V2_DEFAULT = false;
+export const V2_DEFAULT = true;

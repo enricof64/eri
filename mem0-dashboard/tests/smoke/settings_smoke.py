@@ -85,7 +85,7 @@ def check_page(browser, base, label, init, wait_sel, persona, mode, expect_activ
     ctx = browser.new_context(viewport={"width": 1280, "height": 900}, extra_http_headers=HEADERS or None)
     if mode == "fixture":
         install_routes(ctx, persona)
-    ctx.add_init_script(init)
+    ctx.add_init_script("try{localStorage.setItem('sb-set-v2','0')}catch(e){}" + init)  # the classic layout is opt-in now
     page = ctx.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)[:160]))
@@ -179,7 +179,7 @@ def main():
     ap.add_argument("--persona", choices=["admin", "member"], default="admin")
     ap.add_argument("--header", action="append", default=[], help="live mode: 'Name: value' sent with every request (the edge identity)")
     ap.add_argument("--allow-audit-reads", action="store_true")
-    ap.add_argument("--v2", action="store_true", help="also open every deep link in the new layout (sb-set-v2=1)")
+    ap.add_argument("--v2", action="store_true", help="also open every deep link in the new layout (default layout; sb-set-v2=1 is set explicitly)")
     a = ap.parse_args()
     HEADERS.update(dict(h.split(": ", 1) for h in a.header))
     dash = Path(a.dashboard)
@@ -227,7 +227,7 @@ def main():
                 print(("FAIL " if probs else "OK   ") + f"v2 {old:14} -> {page_id}/{card or '-'} {probs if probs else ''}")
         if a.persona == "member":  # the member must never see an admin section in the strip
             ctx = b.new_context(); install_routes(ctx, "member") if a.mode == "fixture" else None
-            ctx.add_init_script("try{localStorage.setItem('sb-tab','sistema')}catch(e){}")
+            ctx.add_init_script("try{localStorage.setItem('sb-tab','sistema');localStorage.setItem('sb-set-v2','0')}catch(e){}")
             pg = ctx.new_page(); pg.goto(base + "/"); pg.wait_for_selector("#set-nav button", timeout=20000)
             shown = set(pg.eval_on_selector_all("#set-nav button", "e=>e.map(x=>x.dataset.section)"))
             leaked = shown & {s for s, adm in sections if adm}

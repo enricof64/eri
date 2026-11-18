@@ -273,7 +273,7 @@ role-independent `legacy` id and the role-dependent step happens inside the sett
 | 2 | headless smoke test in CI (fixture: admin + member) + post-deploy live mode | no | the net for everything below |
 | 3 | onboarding state (server, no migration) + first-run flow (new files, §9) | no | independent of the strip |
 | 4 | after #471 merges and main is merged: split `sistema.js` into per-page modules + the condensed card component | yes | pure refactor under the smoke test |
-| 5 | new Me (6) and Admin (4) pages behind a flag (`localStorage sb-set-v2`, off by default; a «Try the new settings» link in the old layout turns it on), then the default flips. Implemented as `tabs/settings-shell.js` + `settings-pages-model.js`: each card expands into the existing renderer of its old section, nothing is rewritten | yes | old ids alias in |
+| 5 | new Me (6) and Admin (4) pages behind a flag (`localStorage sb-set-v2`); **the new layout is the default since 2026-11-18** (no value stored → new). The classic layout is kept and reachable with «Back to classic settings» in the new one (sets `sb-set-v2=0`) and «Switch to the new settings» in the classic one (sets `1`). Implemented as `tabs/settings-shell.js` + `settings-pages-model.js`: each card expands into the existing renderer of its old section, nothing is rewritten | yes | old ids alias in |
 | 6 | cleanup: remove the legacy strip and the dead alias code; emitters may switch to canonical ids | yes | last |
 
 The onboarding state needs **no migration** (existing row, new `flow` key), so PR 3 has no manual production step.

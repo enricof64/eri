@@ -7,6 +7,7 @@ texts «Errore nel caricamento» / «is not defined» / «Cannot read prop», or
 requested one.
 
 - **CI** (`settings-smoke` job of `tests.yml`): `--mode fixture`, hermetic, administrator and member. The member run also asserts that no admin section is in the strip. Playwright comes from `.github/requirements-ci.lock`.
+- Sections, deep links of the classic strip and the member-strip assertion run with `sb-set-v2=0` (the classic layout, still reachable via «Torna alle impostazioni classiche» in the new one); the new layout is the default since 2026-11-18.
 - `--v2` also opens every deep link of the redirect table in the new layout (`sb-set-v2=1`): the page must be the one the table says for that role, the card expanded and nothing broken. CI passes it.
 - **After a deploy** (read-only, through the authenticated edge so brain-assist sees a verified identity):
 
