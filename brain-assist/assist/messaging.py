@@ -138,13 +138,14 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from . import brain, caller, gmessages_bridge, http, llm, messaging_digest, orchestrator, pill_profiles
@@ -1074,3 +1075,74 @@ async def messaging_bridge_status(p: Principal = Depends(require_principal)) -> 
     if not tasks_allowed(p, primary_uid):
         raise ApiError(403, "scope.primary_only", "bridge status is primary-user only")
     return await gmessages_bridge.status()
+
+
+# ── re-link relay (EXPERIMENT, SPEC §352) ───────────────────────────────────
+# Cookie hygiene: the body is parsed by hand (not a pydantic model) so a malformed request can
+# never echo cookie values into a validation error; nothing here logs a body.
+
+async def _relink_owner(p: Principal) -> None:
+    primary_uid = await caller.primary_user()
+    if not tasks_allowed(p, primary_uid):
+        raise ApiError(403, "scope.primary_only", "bridge re-link is primary-user only")
+
+
+async def _relink_json(request: Request) -> Dict[str, Any]:
+    raw = await request.body()
+    if len(raw) > gmessages_bridge.MAX_BODY:
+        raise ApiError(413, "relink.body_too_large", "request too large")
+    try:
+        obj = json.loads(raw or b"{}")
+    except ValueError:
+        raise ApiError(400, "relink.bad_request", "body is not JSON") from None
+    if not isinstance(obj, dict):
+        raise ApiError(400, "relink.bad_request", "body must be an object")
+    return obj
+
+
+async def _relink_call(coro) -> Dict[str, Any]:
+    try:
+        return await coro
+    except gmessages_bridge.RelinkError as e:
+        raise ApiError(e.status, e.code, e.code) from None
+
+
+@router.post("/bridge-relink/start")
+async def messaging_bridge_relink_start(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """Start (or restart) the Google Messages re-link. `step`: `cookies` (app signs in to Google,
+    then posts the cookies), `emoji` (show it, the owner taps it on the phone), or `done`."""
+    await _relink_owner(p)
+    return await _relink_call(gmessages_bridge.start_relink())
+
+
+@router.post("/bridge-relink/cookies")
+async def messaging_bridge_relink_cookies(request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`{flow, cookies: {name: value}}` or `{flow, raw: "<pasted JSON | cURL | Cookie header>"}`.
+    The values are forwarded to the bridge once and forgotten."""
+    await _relink_owner(p)
+    body = await _relink_json(request)
+    flow = str(body.get("flow") or "")
+    try:
+        if isinstance(body.get("cookies"), dict):
+            pairs = {str(k): v for k, v in body["cookies"].items() if isinstance(v, str)}
+        else:
+            pairs = gmessages_bridge.parse_cookies(str(body.get("raw") or ""))
+    except gmessages_bridge.RelinkError as e:
+        raise ApiError(e.status, e.code, e.code) from None
+    return await _relink_call(gmessages_bridge.submit_cookies(flow, pairs))
+
+
+@router.post("/bridge-relink/wait")
+async def messaging_bridge_relink_wait(request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """Long poll (<= 80 s) until the owner taps the emoji: `done`, or `pending` (ask again)."""
+    await _relink_owner(p)
+    body = await _relink_json(request)
+    return await _relink_call(gmessages_bridge.wait_for_emoji(str(body.get("flow") or "")))
+
+
+@router.post("/bridge-relink/cancel")
+async def messaging_bridge_relink_cancel(request: Request, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    await _relink_owner(p)
+    body = await _relink_json(request)
+    await gmessages_bridge.cancel(str(body.get("flow") or ""))
+    return {"ok": True}

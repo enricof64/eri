@@ -91,6 +91,9 @@ private sealed interface OverlayRoute {
      * deliberate no-op (see [ChatListScreen]'s own doc) — now a real screen, same overlay
      * mechanism as [Composer]/[PendingCompose] above it (no room id, no params to carry). */
     object Settings : OverlayRoute
+
+    /** In-app Google Messages re-link (experiment, SPEC §352), opened from the banner/Settings. */
+    object Relink : OverlayRoute
 }
 
 /** DESIGN.md §4 "Never 'Seleziona una chat'" (restyle stage 5): the Fold chat pane's own default
@@ -220,6 +223,7 @@ fun MessaggiApp(
     val bridgeStatus by vm.bridgeStatus.collectAsStateWithLifecycle()
     val bridgeDisconnected = isBridgeDisconnected(bridgeStatus)
     var relinkInfoOpen by rememberSaveable { mutableStateOf(false) }
+    var relinkEnabled by remember { mutableStateOf(app.relinkPrefs.inAppEnabled) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshBridgeStatus() }
     if (relinkInfoOpen) BridgeRelinkInfoDialog(onDismiss = { relinkInfoOpen = false })
     // Header orb panel (InboxAssistSheet): rendered once at THIS level, not inside
@@ -260,6 +264,12 @@ fun MessaggiApp(
     var archiveMode by rememberSaveable { mutableStateOf(false) }
     val channelOverrides by vm.channelOverrides.collectAsStateWithLifecycle()
     var overlay by remember { mutableStateOf<OverlayRoute?>(null) }
+    // "Ricollega": the in-app flow when the experiment is on, else the plain explanation.
+    val onRelinkBridge: () -> Unit = { if (relinkEnabled) overlay = OverlayRoute.Relink else relinkInfoOpen = true }
+    val relinkHost: @Composable () -> Unit = {
+        val rvm = viewModel(key = "relink") { RelinkViewModel(app) }
+        RelinkScreen(rvm, onClose = { relinked -> overlay = null; if (relinked) vm.refreshBridgeStatus() })
+    }
     // Bug fix (post-v1.0.50): "leaving a chat resets the list scroll to the top". Hoisted HERE,
     // at the same level as `openRoomId`, so `ChatListScreen`'s own `LazyColumn` keeps ONE
     // `LazyListState` across every entry/exit of composition that `openRoomId` toggling
@@ -387,8 +397,11 @@ fun MessaggiApp(
                         onTogglePendingRepliesExpanded = { pendingRepliesExpanded = !pendingRepliesExpanded },
                         onEriSummaryTap = { inboxAssistOpen = true; vm.refreshPendingReplies() },
                         bridgeDisconnected = bridgeDisconnected,
-                        onRelinkBridge = { relinkInfoOpen = true },
+                        onRelinkBridge = onRelinkBridge,
                         bridgeStatus = bridgeStatus,
+                        relinkEnabled = relinkEnabled,
+                        onRelinkEnabledChange = { relinkEnabled = it; app.relinkPrefs.inAppEnabled = it },
+                        relinkHost = relinkHost,
                     )
                 } else {
                     when {
@@ -419,9 +432,12 @@ fun MessaggiApp(
                             onConnectEri = onConnectEri,
                             onDisconnectEri = vm::disconnectEri,
                             bridgeStatus = bridgeStatus,
-                            onRelinkBridge = { relinkInfoOpen = true },
                             extraContent = { LocalSmsSettingsCard(app) },
+                            onRelinkBridge = onRelinkBridge,
+                            relinkEnabled = relinkEnabled,
+                            onRelinkEnabledChange = { relinkEnabled = it; app.relinkPrefs.inAppEnabled = it },
                         )
+                        overlay is OverlayRoute.Relink -> relinkHost()
                         openRoom == null -> ChatListScreen(
                             rooms = rooms, categories = categories, selectedCategory = selectedCategory,
                             onSelectCategory = { selectedCategory = it }, syncError = syncError, hasSyncedOnce = hasSyncedOnce,
@@ -450,7 +466,7 @@ fun MessaggiApp(
                             onOpenRoomId = { id -> openRoomId = id },
                             onEriSummaryTap = { inboxAssistOpen = true; vm.refreshPendingReplies() },
                             bridgeDisconnected = bridgeDisconnected,
-                            onRelinkBridge = { relinkInfoOpen = true },
+                            onRelinkBridge = onRelinkBridge,
                         )
                         else -> key(openRoom.roomId) {
                             ConversationHost(
@@ -556,6 +572,9 @@ private fun WideLayout(
     bridgeStatus: BridgeStatus? = null,
     bridgeDisconnected: Boolean = false,
     onRelinkBridge: () -> Unit = {},
+    relinkEnabled: Boolean = false,
+    onRelinkEnabledChange: (Boolean) -> Unit = {},
+    relinkHost: @Composable () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -666,7 +685,10 @@ private fun WideLayout(
                     bridgeStatus = bridgeStatus,
                     onRelinkBridge = onRelinkBridge,
                     extraContent = { LocalSmsSettingsCard(app) },
+                    relinkEnabled = relinkEnabled,
+                    onRelinkEnabledChange = onRelinkEnabledChange,
                 )
+                overlay is OverlayRoute.Relink -> relinkHost()
                 isFoldWidth -> {
                     // DESIGN.md §4 "Never 'Seleziona una chat'": this branch replaces the plain
                     // wide layout's `openRoom != null` / `else -> select_chat_hint` pair below —

@@ -27,6 +27,7 @@ import io.github.enricof64.eri.messaggi.data.sms.PrefsReadMarkStorage
 import io.github.enricof64.eri.messaggi.data.sms.PrefsLocalSmsSettings
 import io.github.enricof64.eri.messaggi.data.sms.PrefsSmsNotifyLedger
 import io.github.enricof64.eri.messaggi.data.sms.SmsPushGate
+import io.github.enricof64.eri.messaggi.data.RelinkPrefs
 import io.github.enricof64.eri.messaggi.data.RoomLocalPrefs
 import io.github.enricof64.eri.messaggi.data.StaticMapLoader
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
@@ -68,6 +69,8 @@ class MessaggiContainer(context: Context) {
      * vs `MatrixSession`'s `matrix_*`). A dedicated HTTP client, never [http]: that one is
      * Matrix-only and must never pick up brain-assist's auth/response-observer plumbing (or vice
      * versa) when a future PR (items 5/7) adds it. */
+    /** Experimental in-app Google re-link switch (SPEC §352), off by default. */
+    val relinkPrefs = RelinkPrefs(context)
     val profiles = PersistentProfileStore(PrefsKeyValueStorage(context), KeystoreSecretStorage(context))
     private val brainHttp = brainHttpClient()
     val repository = BrainRepository(profiles, brainHttp)

@@ -43,6 +43,7 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.MatrixSession
 import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -82,6 +83,8 @@ fun SettingsScreen(
     onRelinkBridge: () -> Unit = {},
     /** Extra cards (e.g. «Read SMS from this phone»), shown below the ERI card. */
     extraContent: @Composable () -> Unit = {},
+    relinkEnabled: Boolean = false,
+    onRelinkEnabledChange: (Boolean) -> Unit = {},
 ) {
     val c = BrainTheme.colors
     Column(
@@ -174,6 +177,14 @@ fun SettingsScreen(
                 if (disconnected) {
                     Spacer(Modifier.height(10.dp))
                     BrainButton(stringResource(R.string.bridge_relink), onRelinkBridge)
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(stringResource(R.string.relink_toggle_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                        Text(stringResource(R.string.relink_toggle_desc), style = BrainType.meta, color = c.t3)
+                    }
+                    BrainSwitch(relinkEnabled, onRelinkEnabledChange)
                 }
             }
             Spacer(Modifier.height(16.dp))

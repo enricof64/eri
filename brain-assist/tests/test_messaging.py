@@ -1444,3 +1444,151 @@ def test_bridge_status_worst_login_wins_and_no_login_is_disconnected(client, fak
 def test_bridge_status_bridge_down_is_unknown(client, fake, bridge):
     fake.routes["GET gm-bridge/_matrix/provision/v3/whoami"] = lambda r: httpx.Response(502)
     assert client.get("/v1/messaging/bridge-status", headers=_tok(fake)).json()["status"] == "unknown"
+
+
+# ── POST /v1/messaging/bridge-relink/* (re-link relay, EXPERIMENT) ──────────
+# The bridge provisioning login is a fake. COOKIE VALUES below are invented sentinels: the tests
+# assert they reach the bridge exactly once and appear nowhere else (responses, logs, files).
+
+PROV = "gm-bridge/_matrix/provision/v3"
+COOKIE_VALUES = {"SID": "sentinel-sid-A1", "HSID": "sentinel-hsid-B2", "OSID": "sentinel-osid-C3",
+                 "SSID": "sentinel-ssid-D4", "APISID": "sentinel-apisid-E5", "SAPISID": "sentinel-sapisid-F6",
+                 "__Secure-1PSIDTS": "sentinel-psidts-G7"}
+
+
+@pytest.fixture
+def relink(bridge, fake):
+    from assist import gmessages_bridge
+    gmessages_bridge.reset_flows()
+    set_logins, _ = bridge
+    set_logins([_login("BAD_CREDENTIALS", "gm-not-logged-in-can-reauth", "RELOGIN")])
+    sent = {}
+
+    def start(r):
+        sent["start_query"] = str(r.url.query)
+        return httpx.Response(200, json={"login_id": "proc-1", "type": "cookies", "step_id": "fi.mau.gmessages.google_account",
+                                         "cookies": {"url": "https://accounts.google.com/AccountChooser?continue=x",
+                                                     "fields": [{"id": "SID", "required": True}, {"id": "OSID", "required": True}]}})
+
+    def cookies(r):
+        sent["cookies_body"] = json.loads(r.content)
+        return httpx.Response(200, json={"login_id": "proc-1", "type": "display_and_wait", "step_id": "fi.mau.gmessages.emoji",
+                                         "display_and_wait": {"type": "emoji", "data": "\U0001F600"}})
+
+    def wait(r):
+        return httpx.Response(200, json={"login_id": "proc-1", "type": "complete", "step_id": "fi.mau.gmessages.complete",
+                                         "complete": {"user_login_id": "login-1"}})
+    fake.routes[f"POST {PROV}/login/start/google"] = start
+    fake.routes[f"POST {PROV}/login/step/proc-1/fi.mau.gmessages.google_account/cookies"] = cookies
+    fake.routes[f"POST {PROV}/login/step/proc-1/fi.mau.gmessages.emoji/display_and_wait"] = wait
+    fake.routes[f"POST {PROV}/login/cancel/proc-1"] = lambda r: httpx.Response(200, json={})
+    yield sent
+    gmessages_bridge.reset_flows()
+
+
+def test_relink_requires_the_owner(client, fake, relink):
+    h = _tok(fake, uid="cleo", allowed=["cleo", "family"])
+    assert client.post("/v1/messaging/bridge-relink/start", headers=h).status_code == 403
+    assert client.post("/v1/messaging/bridge-relink/cookies", json={}, headers=h).status_code == 403
+
+
+def test_relink_full_flow_overrides_the_broken_login_and_leaks_nothing(client, fake, relink, caplog, tmp_path, monkeypatch):
+    import logging
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    caplog.set_level(logging.DEBUG)
+    h = _tok(fake)
+    r1 = client.post("/v1/messaging/bridge-relink/start", headers=h)
+    assert r1.status_code == 200
+    j1 = r1.json()
+    assert j1["step"] == "cookies" and j1["login_url"].startswith("https://accounts.google.com/")
+    assert "login_id=login-1" in relink["start_query"] and "user_id=%40erin%3Aexample.org" in relink["start_query"]
+    assert "login-1" not in r1.text and "proc-1" not in r1.text      # bridge ids never reach the app
+    flow = j1["flow"]
+
+    # extra Google cookies that the bridge does not use must not be forwarded
+    sent_cookies = dict(COOKIE_VALUES, NID="should-not-go", HSID=COOKIE_VALUES["HSID"])
+    r2 = client.post("/v1/messaging/bridge-relink/cookies", json={"flow": flow, "cookies": sent_cookies}, headers=h)
+    assert r2.status_code == 200 and r2.json()["step"] == "emoji" and r2.json()["emoji"] == "\U0001F600"
+    assert relink["cookies_body"] == COOKIE_VALUES
+    r3 = client.post("/v1/messaging/bridge-relink/wait", json={"flow": flow}, headers=h)
+    assert r3.status_code == 200 and r3.json() == {"flow": flow, "step": "done"}
+
+    everything = r1.text + r2.text + r3.text + caplog.text
+    for v in list(COOKIE_VALUES.values()) + ["should-not-go"]:
+        assert v not in everything
+    assert "login-1" not in caplog.text   # the bridge login id (the owner's address) is not logged either
+    for f in tmp_path.rglob("*"):
+        if f.is_file():
+            assert not any(v in f.read_text(errors="ignore") for v in COOKIE_VALUES.values())
+
+
+def test_relink_missing_cookies_names_them_but_never_echoes_values(client, fake, relink):
+    h = _tok(fake)
+    flow = client.post("/v1/messaging/bridge-relink/start", headers=h).json()["flow"]
+    r = client.post("/v1/messaging/bridge-relink/cookies", json={"flow": flow, "cookies": {"SID": "sentinel-only-sid"}}, headers=h)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "relink.cookies_missing"
+    assert "sentinel-only-sid" not in r.text
+
+
+def test_relink_malformed_body_never_echoes_it(client, fake, relink):
+    h = _tok(fake)
+    r = client.post("/v1/messaging/bridge-relink/cookies", content=b'{"flow": "x", "cookies": sentinel-broken', headers=h)
+    assert r.status_code == 400 and "sentinel-broken" not in r.text
+
+
+def test_relink_pasted_formats(client, fake, relink):
+    from assist import gmessages_bridge as gb
+    want = {"SID": "v1", "HSID": "v2"}
+    assert gb.parse_cookies('{"SID": "v1", "HSID": "v2"}') == want
+    assert gb.parse_cookies("SID=v1; HSID=v2") == want
+    assert gb.parse_cookies("Cookie: SID=v1; HSID=v2") == want
+    assert gb.parse_cookies("curl 'https://messages.google.com/web/config' -H 'cookie: SID=v1; HSID=v2' -H 'accept: */*'") == want
+    assert gb.parse_cookies("curl https://x -b 'SID=v1; HSID=v2'") == want
+    with pytest.raises(gb.RelinkError) as e:
+        gb.parse_cookies("not cookies sentinel-garbage")
+    assert "sentinel-garbage" not in str(e.value)
+
+
+def test_relink_pasted_text_goes_through_the_same_relay(client, fake, relink):
+    h = _tok(fake)
+    flow = client.post("/v1/messaging/bridge-relink/start", headers=h).json()["flow"]
+    raw = "; ".join(f"{k}={v}" for k, v in COOKIE_VALUES.items())
+    r = client.post("/v1/messaging/bridge-relink/cookies", json={"flow": flow, "raw": raw}, headers=h)
+    assert r.status_code == 200 and relink["cookies_body"] == COOKIE_VALUES
+
+
+def test_relink_repair_state_skips_cookies_and_goes_straight_to_the_emoji(client, fake, relink):
+    fake.routes[f"POST {PROV}/login/start/google"] = lambda r: httpx.Response(200, json={
+        "login_id": "proc-1", "type": "display_and_wait", "step_id": "fi.mau.gmessages.emoji",
+        "display_and_wait": {"type": "emoji", "data": "\U0001F680"}})
+    j = client.post("/v1/messaging/bridge-relink/start", headers=_tok(fake)).json()
+    assert j["step"] == "emoji" and j["emoji"] == "\U0001F680"
+
+
+def test_relink_wrong_emoji_and_timeout_are_mapped(client, fake, relink):
+    h = _tok(fake)
+    flow = client.post("/v1/messaging/bridge-relink/start", headers=h).json()["flow"]
+    client.post("/v1/messaging/bridge-relink/cookies", json={"flow": flow, "cookies": COOKIE_VALUES}, headers=h)
+    fake.routes[f"POST {PROV}/login/step/proc-1/fi.mau.gmessages.emoji/display_and_wait"] = lambda r: httpx.Response(
+        400, json={"errcode": "FI.MAU.GMESSAGES.PAIR_INCORRECT_EMOJI", "error": "Incorrect emoji chosen on phone, please try again"})
+    r = client.post("/v1/messaging/bridge-relink/wait", json={"flow": flow}, headers=h)
+    assert r.status_code == 400 and r.json()["error"]["code"] == "relink.wrong_emoji"
+
+
+def test_relink_unknown_bridge_error_hides_the_bridge_text(client, fake, relink):
+    fake.routes[f"POST {PROV}/login/start/google"] = lambda r: httpx.Response(
+        500, json={"errcode": "M_UNKNOWN", "error": "unexpected Google error 401 for erin.invented@example.org"})
+    r = client.post("/v1/messaging/bridge-relink/start", headers=_tok(fake))
+    assert r.status_code == 502 and "invented" not in r.text and r.json()["error"]["code"] == "relink.bridge_error"
+
+
+def test_relink_unknown_flow(client, fake, relink):
+    r = client.post("/v1/messaging/bridge-relink/wait", json={"flow": "nope"}, headers=_tok(fake))
+    assert r.status_code == 404 and r.json()["error"]["code"] == "relink.unknown_flow"
+
+
+def test_relink_cancel_calls_the_bridge(client, fake, relink):
+    h = _tok(fake)
+    flow = client.post("/v1/messaging/bridge-relink/start", headers=h).json()["flow"]
+    assert client.post("/v1/messaging/bridge-relink/cancel", json={"flow": flow}, headers=h).json() == {"ok": True}
+    assert any(c.url.path.endswith("/login/cancel/proc-1") for c in fake.calls)

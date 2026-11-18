@@ -1,4 +1,4 @@
-## 351. ERI Messaggi shows when the Google Messages link has expired (2026-11-18, branch `feat/gmessages-bridge-status`)
+## 363. ERI Messaggi shows when the Google Messages link has expired (2026-11-18, branch `feat/gmessages-bridge-status`)
 
 `mautrix-gmessages` (the SMS/RCS bridge) is paired with the owner's Google account and
 Google unpairs it every few weeks (BAD_CREDENTIALS, `gm-not-logged-in-can-reauth`). In
@@ -6,7 +6,7 @@ November 2026 it stayed unpaired for days and nobody noticed: the messages just 
 arriving. This section makes ERI Messaggi say so. The in-app re-link itself is a separate,
 flagged section (the cookie relay); this one is only "tell the owner".
 
-### 351.1 Contract
+### 363.1 Contract
 
 - `GET /v1/messaging/bridge-status` (owner-only, same gate as `/preferred-login`: a secondary
   profile gets 403 `scope.primary_only`). Answers `{status, reason, can_relink}`:
@@ -32,7 +32,7 @@ flagged section (the cookie relay); this one is only "tell the owner".
   `gmessages-watch` already sends an ntfy alert (two bad checks, then once a day); a second
   notifier would double-alert. A bridge-state push can replace it later.
 
-### 351.2 Tests and what is verified
+### 363.2 Tests and what is verified
 
 - `brain-assist/tests/test_messaging.py`: auth, owner-only, not configured, connected, disconnected
   (no login id in the answer), transient reconnect, worst-login-wins, no login, bridge down.

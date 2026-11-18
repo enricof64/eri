@@ -130,3 +130,30 @@ data class BridgeStatus(
     val reason: String = "",
     @SerialName("can_relink") val canRelink: Boolean = false,
 )
+
+// ── Google Messages re-link relay (EXPERIMENT; SPEC §352) ───────────────────
+// `POST /v1/messaging/bridge-relink/{start,cookies,wait,cancel}`. The cookies go to the server
+// once, over TLS, in the body of the `cookies` call; the server forwards them to the bridge and
+// keeps nothing. Never log, store or put a [BridgeRelinkRequest] in an exception message.
+
+/** One body for all four calls: `start` sends `{}`, `cookies` sends [raw] (a `Cookie:` header
+ * string, a cURL command or a JSON object, parsed server-side) or [cookies], `wait`/`cancel`
+ * send only [flow]. */
+@Serializable
+data class BridgeRelinkRequest(
+    val flow: String? = null,
+    val cookies: Map<String, String>? = null,
+    val raw: String? = null,
+)
+
+/** The server's answer. [step]: `cookies` (sign in to Google at [loginUrl], then send the
+ * cookies), `emoji` (show [emoji] big: the owner taps it in Google Messages on the phone),
+ * `pending` (still waiting for the tap: ask `wait` again) or `done`. */
+@Serializable
+data class BridgeRelinkStep(
+    val flow: String = "",
+    val step: String = "",
+    @SerialName("login_url") val loginUrl: String = "",
+    val fields: List<String> = emptyList(),
+    val emoji: String = "",
+)

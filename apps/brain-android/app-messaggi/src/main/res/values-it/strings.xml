@@ -137,6 +137,34 @@
     <string name="bridge_status_connected">Collegato</string>
     <string name="bridge_status_disconnected">Collegamento scaduto: i messaggi non arrivano</string>
     <string name="bridge_status_unknown">Stato sconosciuto</string>
+    <string name="relink_toggle_title">Ricollegamento nell\'app (sperimentale)</string>
+    <string name="relink_toggle_desc">Accedi a Google dentro l\'app invece che da un computer. Spento di base: Google può rifiutare l\'accesso in una vista incorporata.</string>
+    <string name="relink_title">Ricollega Google Messages</string>
+    <string name="relink_starting">Preparo il collegamento…</string>
+    <string name="relink_sending">Invio al server…</string>
+    <string name="relink_signin_hint">Accedi al tuo account Google qui sotto. Se Google dice che il browser o l\'app potrebbe non essere sicuro, usa \"Incolla i cookie\".</string>
+    <string name="relink_paste_cta">Incolla i cookie</string>
+    <string name="relink_use_google">Accedi con Google</string>
+    <string name="relink_paste_label">Cookie</string>
+    <string name="relink_paste_hint">Incolla i cookie di Google (JSON, un comando cURL o una riga \"nome=valore; …\"). Su Android non si possono copiare dal browser del telefono: serve un computer (strumenti sviluppatore › Rete).</string>
+    <string name="relink_send">Invia</string>
+    <string name="relink_emoji_instruction">Tocca questa faccina in Google Messages sul telefono</string>
+    <string name="relink_emoji_waiting">Aspetto che la tocchi…</string>
+    <string name="relink_done">Collegato. Gli SMS/RCS ripartono tra poco.</string>
+    <string name="relink_close">Fine</string>
+    <string name="relink_retry">Riprova</string>
+    <string name="relink_err_network">Nessun collegamento a ERI. Controlla la rete e riprova.</string>
+    <string name="relink_err_wrong_emoji">Faccina sbagliata sul telefono. Riprova.</string>
+    <string name="relink_err_cancelled">L\'abbinamento è stato annullato sul telefono.</string>
+    <string name="relink_err_timeout">Tempo scaduto. Riprova.</string>
+    <string name="relink_err_phone_not_responding">Il telefono non risponde. Apri Google Messages, controlla la connessione e riprova.</string>
+    <string name="relink_err_no_devices">Google non trova nessun telefono da abbinare. Su Google Messages apri «Abbinamento dispositivi» e riprova.</string>
+    <string name="relink_err_phone_inactive">Google Messages sul telefono non si collega da un po\'. Aprilo e riprova.</string>
+    <string name="relink_err_account">Quell\'account Google non può usare Google Messages per web.</string>
+    <string name="relink_err_cookies_missing">Mancano dei cookie necessari. Accedi di nuovo o incolla il set completo.</string>
+    <string name="relink_err_cookies_unreadable">Non riesco a leggere quei cookie. Usa JSON, un comando cURL o una riga \"nome=valore; …\".</string>
+    <string name="relink_err_bridge">Il ponte SMS non è raggiungibile ora. Riprova più tardi.</string>
+    <string name="relink_err_other">Qualcosa è andato storto. Riprova.</string>
     <plurals name="eri_chat_summary_unread">
         <item quantity="one">%1$d messaggio non letto — tocca per un riassunto rapido.</item>
         <item quantity="other">%1$d messaggi non letti — tocca per un riassunto rapido.</item>

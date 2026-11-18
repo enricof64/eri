@@ -142,6 +142,34 @@
     <string name="bridge_status_connected">Connected</string>
     <string name="bridge_status_disconnected">Link expired: messages are not arriving</string>
     <string name="bridge_status_unknown">Status unknown</string>
+    <string name="relink_toggle_title">In-app re-link (experimental)</string>
+    <string name="relink_toggle_desc">Sign in to Google inside the app instead of using a computer. Off by default: Google may refuse embedded sign-in.</string>
+    <string name="relink_title">Re-link Google Messages</string>
+    <string name="relink_starting">Preparing the link…</string>
+    <string name="relink_sending">Sending to the server…</string>
+    <string name="relink_signin_hint">Sign in to your Google account below. If Google says the browser or app may not be secure, use \"Paste cookies\".</string>
+    <string name="relink_paste_cta">Paste cookies</string>
+    <string name="relink_use_google">Sign in with Google</string>
+    <string name="relink_paste_label">Cookies</string>
+    <string name="relink_paste_hint">Paste the Google cookies (JSON, a cURL command, or a \"name=value; …\" line). Android cannot copy them from the phone\'s browser: this needs a computer (developer tools › Network).</string>
+    <string name="relink_send">Send</string>
+    <string name="relink_emoji_instruction">Tap this emoji in Google Messages on your phone</string>
+    <string name="relink_emoji_waiting">Waiting for you to tap it…</string>
+    <string name="relink_done">Linked. SMS/RCS will resume shortly.</string>
+    <string name="relink_close">Done</string>
+    <string name="relink_retry">Try again</string>
+    <string name="relink_err_network">No connection to ERI. Check the network and try again.</string>
+    <string name="relink_err_wrong_emoji">Wrong emoji chosen on the phone. Try again.</string>
+    <string name="relink_err_cancelled">Pairing was cancelled on the phone.</string>
+    <string name="relink_err_timeout">Pairing timed out. Try again.</string>
+    <string name="relink_err_phone_not_responding">The phone did not respond. Open Google Messages, check the connection and try again.</string>
+    <string name="relink_err_no_devices">Google found no phone to pair. Open Google Messages › Device pairing on the phone and try again.</string>
+    <string name="relink_err_phone_inactive">Google Messages on the phone has not connected recently. Open it and try again.</string>
+    <string name="relink_err_account">That Google account cannot use Google Messages for web.</string>
+    <string name="relink_err_cookies_missing">Some required cookies are missing. Sign in again or paste the full set.</string>
+    <string name="relink_err_cookies_unreadable">Could not read those cookies. Use JSON, a cURL command or a \"name=value; …\" line.</string>
+    <string name="relink_err_bridge">The SMS bridge is not reachable right now. Try again later.</string>
+    <string name="relink_err_other">Something went wrong. Try again.</string>
     <plurals name="eri_chat_summary_unread">
         <item quantity="one">%1$d unread message — tap for a quick summary.</item>
         <item quantity="other">%1$d unread messages — tap for a quick summary.</item>

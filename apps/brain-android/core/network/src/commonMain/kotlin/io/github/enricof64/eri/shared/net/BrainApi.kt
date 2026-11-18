@@ -27,6 +27,8 @@ import io.github.enricof64.eri.shared.model.MemoryCreate
 import io.github.enricof64.eri.shared.model.MessageSummaryRequest
 import io.github.enricof64.eri.shared.model.MessageSummaryResponse
 import io.github.enricof64.eri.shared.model.PendingReply
+import io.github.enricof64.eri.shared.model.BridgeRelinkRequest
+import io.github.enricof64.eri.shared.model.BridgeRelinkStep
 import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.shared.model.PreferredLoginResult
 import io.github.enricof64.eri.shared.model.TaskCreate
@@ -347,6 +349,24 @@ class BrainApi(
      * Primary-profile only (403 `scope.primary_only` otherwise), like [pendingReplies]. */
     suspend fun messagingBridgeStatus(): BridgeStatus =
         getJson("/v1/messaging/bridge-status", BridgeStatus.serializer())
+
+    // Re-link relay (EXPERIMENT, SPEC §352). Same owner-only gate as [messagingBridgeStatus].
+    suspend fun bridgeRelinkStart(): BridgeRelinkStep = relink("start", BridgeRelinkRequest())
+
+    /** Sends the Google cookies ONCE ([raw] = the `Cookie` header the WebView holds, or whatever
+     * the owner pasted). Never log or retain [raw]. */
+    suspend fun bridgeRelinkCookies(flow: String, raw: String): BridgeRelinkStep =
+        relink("cookies", BridgeRelinkRequest(flow = flow, raw = raw))
+
+    /** Long poll (the server waits up to ~80 s for the emoji tap): `done` or `pending` (ask again). */
+    suspend fun bridgeRelinkWait(flow: String): BridgeRelinkStep = relink("wait", BridgeRelinkRequest(flow = flow))
+
+    suspend fun bridgeRelinkCancel(flow: String) {
+        relink("cancel", BridgeRelinkRequest(flow = flow))
+    }
+
+    private suspend fun relink(action: String, body: BridgeRelinkRequest): BridgeRelinkStep =
+        postJson("/v1/messaging/bridge-relink/$action", body, BridgeRelinkRequest.serializer(), BridgeRelinkStep.serializer())
 
     // ── meccanica ───────────────────────────────────────────────────────────
 
