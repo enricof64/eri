@@ -6,34 +6,40 @@
  * Handles /?studio=<tab>&focus=<id> to open Studio on a specific tab with optional focus.
  */
 
-export const LINK_SECTIONS = ['collegamenti', 'servizi', 'connettori', 'modelli', 'sorgenti', 'spazi'];
-export const SECTION_ALIASES = { connettori: 'servizi', sorgenti: 'servizi' };
+import { ROUTES, KNOWN_IDS, resolveSettingsLink } from './settings-routes.js';
+
+// Every id ever emitted is accepted (js/settings-routes.js): before this the list had six entries and the
+// «edit on the web» links of ERI Brain to proattivo, mymodels, memaccess and app were dropped in silence.
+export const LINK_SECTIONS = KNOWN_IDS;
+export const SECTION_ALIASES = Object.fromEntries(
+  Object.entries(ROUTES).filter(([id, r]) => r.legacy !== id).map(([id, r]) => [id, r.legacy]));
 
 const SECTION_KEY = 'sb-set-section';
 const FOCUS_KEY = 'sb-set-focus';
 
 /**
  * Parse /?settings=<section>&focus=<id> from search string.
+ * The role is not known at boot (it comes from /v1/me), so this maps only to the section the current strip
+ * understands; a role-restricted section falls back inside the settings page.
  * @param {string} search - location.search
- * @returns {{section: string, focus?: string} | null}
- *          Only sections in LINK_SECTIONS (or aliased); focus optional, max 80 chars
+ * @returns {{section: string, focus?: string, notice?: string} | null}
+ *          null only when the `settings` param is missing or the focus is longer than 80 chars;
+ *          an unknown id resolves to the first section with `notice: 'unknown'`
  */
 export function parseSettingsLink(search) {
   const params = new URLSearchParams(search);
-  let section = params.get('settings');
-
-  if (!section) return null;
-  // Apply section alias if one exists
-  section = Object.hasOwn(SECTION_ALIASES, section) ? SECTION_ALIASES[section] : section;
-  if (!LINK_SECTIONS.includes(section)) return null;
+  const raw = params.get('settings');
+  if (!raw) return null;
 
   const focus = params.get('focus');
-  // Reject if focus exists but is too long
   if (focus && focus.length > 80) return null;
-  // Only include focus in result if it's non-empty
   const safeFocus = focus && focus.length > 0 ? focus : undefined;
 
-  return safeFocus ? { section, focus: safeFocus } : { section };
+  const r = resolveSettingsLink({ section: raw, focus: safeFocus });
+  const out = { section: r.legacy };
+  if (safeFocus) out.focus = safeFocus;
+  if (r.notice) out.notice = r.notice;
+  return out;
 }
 
 /**
@@ -135,6 +141,8 @@ export function takeSettingsLink() {
     if (link.focus) {
       sessionStorage.setItem(FOCUS_KEY, link.focus);
     }
+    // Read by the settings page (never silent: «link not recognised»).
+    if (link.notice) sessionStorage.setItem('sb-set-notice', link.notice);
   } catch {
     // Private window: ignore storage errors
   }

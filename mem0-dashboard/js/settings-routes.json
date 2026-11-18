@@ -1,0 +1,307 @@
+{
+  "pages": {
+    "me-profile": {
+      "area": "me",
+      "legacy": "aspetto"
+    },
+    "me-connections": {
+      "area": "me",
+      "legacy": "collegamenti"
+    },
+    "me-chat": {
+      "area": "me",
+      "legacy": "chat"
+    },
+    "me-notifications": {
+      "area": "me",
+      "legacy": "proattivo"
+    },
+    "me-devices": {
+      "area": "me",
+      "legacy": "telefono"
+    },
+    "me-memory": {
+      "area": "me",
+      "legacy": "memaccess"
+    },
+    "admin-overview": {
+      "area": "admin",
+      "legacy": "panoramica"
+    },
+    "admin-services": {
+      "area": "admin",
+      "legacy": "servizi"
+    },
+    "admin-models": {
+      "area": "admin",
+      "legacy": "modelli"
+    },
+    "admin-people": {
+      "area": "admin",
+      "legacy": "utenti"
+    }
+  },
+  "routes": {
+    "panoramica": {
+      "legacy": "panoramica",
+      "admin": {
+        "page": "admin-overview"
+      },
+      "member": {
+        "page": "me-profile",
+        "notice": "admin_only"
+      }
+    },
+    "aggiornamenti": {
+      "legacy": "aggiornamenti",
+      "admin": {
+        "page": "admin-overview",
+        "card": "updates"
+      },
+      "member": {
+        "page": "me-profile",
+        "notice": "admin_only"
+      }
+    },
+    "istanza": {
+      "legacy": "istanza",
+      "admin": {
+        "page": "admin-models",
+        "card": "instance"
+      },
+      "member": {
+        "page": "me-profile",
+        "notice": "admin_only"
+      }
+    },
+    "modelli": {
+      "legacy": "modelli",
+      "admin": {
+        "page": "admin-models"
+      },
+      "member": {
+        "page": "me-chat",
+        "notice": "admin_only"
+      }
+    },
+    "servizi": {
+      "legacy": "servizi",
+      "admin": {
+        "page": "admin-services"
+      },
+      "member": {
+        "page": "me-connections",
+        "notice": "admin_only"
+      }
+    },
+    "connettori": {
+      "legacy": "servizi",
+      "admin": {
+        "page": "admin-services"
+      },
+      "member": {
+        "page": "me-connections",
+        "notice": "admin_only"
+      }
+    },
+    "sorgenti": {
+      "legacy": "servizi",
+      "admin": {
+        "page": "admin-services"
+      },
+      "member": {
+        "page": "me-connections",
+        "notice": "admin_only"
+      }
+    },
+    "automazioni": {
+      "legacy": "automazioni",
+      "admin": {
+        "page": "admin-services",
+        "card": "automations"
+      },
+      "member": {
+        "page": "me-profile",
+        "notice": "admin_only"
+      }
+    },
+    "utenti": {
+      "legacy": "utenti",
+      "admin": {
+        "page": "admin-people"
+      },
+      "member": {
+        "page": "me-profile",
+        "notice": "admin_only"
+      }
+    },
+    "visibilita": {
+      "legacy": "visibilita",
+      "admin": {
+        "page": "admin-people",
+        "card": "visibility"
+      },
+      "member": {
+        "page": "me-memory",
+        "notice": "admin_only"
+      }
+    },
+    "accessi": {
+      "legacy": "accessi",
+      "admin": {
+        "page": "admin-people",
+        "card": "visibility"
+      },
+      "member": {
+        "page": "me-memory",
+        "notice": "admin_only"
+      }
+    },
+    "gestisci": {
+      "legacy": "gestisci",
+      "admin": {
+        "page": "admin-people",
+        "card": "actas"
+      },
+      "member": {
+        "page": "me-profile",
+        "card": "audit"
+      }
+    },
+    "collegamenti": {
+      "legacy": "collegamenti",
+      "admin": {
+        "page": "me-connections"
+      },
+      "member": {
+        "page": "me-connections"
+      }
+    },
+    "funzioni": {
+      "legacy": "funzioni",
+      "admin": {
+        "page": "me-connections",
+        "card": "status"
+      },
+      "member": {
+        "page": "me-connections",
+        "card": "status"
+      }
+    },
+    "chat": {
+      "legacy": "chat",
+      "admin": {
+        "page": "me-chat"
+      },
+      "member": {
+        "page": "me-chat"
+      }
+    },
+    "mymodels": {
+      "legacy": "mymodels",
+      "admin": {
+        "page": "me-chat",
+        "card": "keys"
+      },
+      "member": {
+        "page": "me-chat",
+        "card": "keys"
+      }
+    },
+    "proattivo": {
+      "legacy": "proattivo",
+      "admin": {
+        "page": "me-notifications"
+      },
+      "member": {
+        "page": "me-notifications"
+      }
+    },
+    "telefono": {
+      "legacy": "telefono",
+      "admin": {
+        "page": "me-devices",
+        "card": "appset"
+      },
+      "member": {
+        "page": "me-devices",
+        "card": "appset"
+      }
+    },
+    "app": {
+      "legacy": "app",
+      "admin": {
+        "page": "me-devices",
+        "card": "app"
+      },
+      "member": {
+        "page": "me-devices",
+        "card": "app"
+      }
+    },
+    "memaccess": {
+      "legacy": "memaccess",
+      "admin": {
+        "page": "me-memory"
+      },
+      "member": {
+        "page": "me-memory"
+      }
+    },
+    "importai": {
+      "legacy": "importai",
+      "admin": {
+        "page": "me-profile",
+        "card": "introduction"
+      },
+      "member": {
+        "page": "me-profile",
+        "card": "introduction"
+      }
+    },
+    "importchats": {
+      "legacy": "importchats",
+      "admin": {
+        "page": "me-profile",
+        "card": "introduction"
+      },
+      "member": {
+        "page": "me-profile",
+        "card": "introduction"
+      }
+    },
+    "interview": {
+      "legacy": "interview",
+      "admin": {
+        "page": "me-profile",
+        "card": "introduction"
+      },
+      "member": {
+        "page": "me-profile",
+        "card": "introduction"
+      }
+    },
+    "spazi": {
+      "legacy": "spazi",
+      "admin": {
+        "page": "me-memory",
+        "card": "spaces"
+      },
+      "member": {
+        "page": "me-memory",
+        "card": "spaces"
+      }
+    },
+    "aspetto": {
+      "legacy": "aspetto",
+      "admin": {
+        "page": "me-profile",
+        "card": "appearance"
+      },
+      "member": {
+        "page": "me-profile",
+        "card": "appearance"
+      }
+    }
+  }
+}

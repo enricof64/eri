@@ -11,8 +11,12 @@ import {
   cleanStudioLink,
 } from '../js/settings-link.js';
 
-test('LINK_SECTIONS contains expected values', () => {
-  assert.deepEqual(LINK_SECTIONS, ['collegamenti', 'servizi', 'connettori', 'modelli', 'sorgenti', 'spazi']);
+test('LINK_SECTIONS accepts every id ever emitted (the four ERI Brain links used to be dropped)', () => {
+  for (const id of ['collegamenti', 'servizi', 'connettori', 'modelli', 'sorgenti', 'spazi',
+    'proattivo', 'mymodels', 'memaccess', 'app', 'chat', 'telefono', 'gestisci', 'funzioni', 'utenti', 'me-profile', 'admin-people']) {
+    assert.ok(LINK_SECTIONS.includes(id), id);
+    assert.ok(parseSettingsLink(`?settings=${id}`), id);
+  }
 });
 
 test('parseSettingsLink: valid section with focus', () => {
@@ -25,9 +29,21 @@ test('parseSettingsLink: valid section without focus', () => {
   assert.deepEqual(result, { section: 'servizi' });
 });
 
-test('parseSettingsLink: returns null for invalid section', () => {
+test('parseSettingsLink: unknown id is never silent (first section + notice)', () => {
   const result = parseSettingsLink('?settings=invalid&focus=test');
-  assert.equal(result, null);
+  assert.deepEqual(result, { section: 'collegamenti', focus: 'test', notice: 'unknown' });
+});
+
+test('parseSettingsLink: the four dropped ERI Brain links now land on their own section', () => {
+  assert.deepEqual(parseSettingsLink('?settings=proattivo'), { section: 'proattivo' });
+  assert.deepEqual(parseSettingsLink('?settings=mymodels'), { section: 'mymodels' });
+  assert.deepEqual(parseSettingsLink('?settings=memaccess'), { section: 'memaccess' });
+  assert.deepEqual(parseSettingsLink('?settings=app'), { section: 'app' });
+});
+
+test('parseSettingsLink: canonical ids map to the section that shows them today', () => {
+  assert.deepEqual(parseSettingsLink('?settings=me-notifications'), { section: 'proattivo' });
+  assert.deepEqual(parseSettingsLink('?settings=admin-people'), { section: 'utenti' });
 });
 
 test('parseSettingsLink: returns null when settings param missing', () => {
