@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.messaggi.BuildConfig
@@ -47,6 +49,7 @@ import io.github.enricof64.eri.messaggi.domain.sms.localRoomKey
 import io.github.enricof64.eri.messaggi.ui.sms.LocalSmsListNote
 import io.github.enricof64.eri.messaggi.ui.sms.LocalSmsSettingsCard
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
+import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.ui.theme.BrainTheme
 
@@ -213,6 +216,12 @@ fun MessaggiApp(
     // its own doc on [MessaggiViewModel.pendingReplies] for why.
     val pendingRepliesUi by vm.pendingReplies.collectAsStateWithLifecycle()
     val pendingRepliesDismissed by vm.pendingRepliesDismissed.collectAsStateWithLifecycle()
+    // Google Messages bridge health: re-checked on every resume (see MessaggiViewModel.refreshBridgeStatus).
+    val bridgeStatus by vm.bridgeStatus.collectAsStateWithLifecycle()
+    val bridgeDisconnected = isBridgeDisconnected(bridgeStatus)
+    var relinkInfoOpen by rememberSaveable { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshBridgeStatus() }
+    if (relinkInfoOpen) BridgeRelinkInfoDialog(onDismiss = { relinkInfoOpen = false })
     // Header orb panel (InboxAssistSheet): rendered once at THIS level, not inside
     // `ChatListScreen` (which unmounts on every chat open/close on the narrow layout — same
     // reasoning as `unreadOnly`/`pendingRepliesExpanded` below). `inboxAsk` is `MessaggiViewModel`'s
@@ -377,6 +386,9 @@ fun MessaggiApp(
                         pendingRepliesExpanded = pendingRepliesExpanded,
                         onTogglePendingRepliesExpanded = { pendingRepliesExpanded = !pendingRepliesExpanded },
                         onEriSummaryTap = { inboxAssistOpen = true; vm.refreshPendingReplies() },
+                        bridgeDisconnected = bridgeDisconnected,
+                        onRelinkBridge = { relinkInfoOpen = true },
+                        bridgeStatus = bridgeStatus,
                     )
                 } else {
                     when {
@@ -406,6 +418,8 @@ fun MessaggiApp(
                             eriConnected = eriConnected,
                             onConnectEri = onConnectEri,
                             onDisconnectEri = vm::disconnectEri,
+                            bridgeStatus = bridgeStatus,
+                            onRelinkBridge = { relinkInfoOpen = true },
                             extraContent = { LocalSmsSettingsCard(app) },
                         )
                         openRoom == null -> ChatListScreen(
@@ -435,6 +449,8 @@ fun MessaggiApp(
                             onTogglePendingRepliesExpanded = { pendingRepliesExpanded = !pendingRepliesExpanded },
                             onOpenRoomId = { id -> openRoomId = id },
                             onEriSummaryTap = { inboxAssistOpen = true; vm.refreshPendingReplies() },
+                            bridgeDisconnected = bridgeDisconnected,
+                            onRelinkBridge = { relinkInfoOpen = true },
                         )
                         else -> key(openRoom.roomId) {
                             ConversationHost(
@@ -537,6 +553,9 @@ private fun WideLayout(
      * pattern as [eriConnected]/[onConnectEri] above it. Opens [InboxAssistSheet], which
      * [MessaggiApp] renders itself (see that composable's own doc), not this layout. */
     onEriSummaryTap: () -> Unit = {},
+    bridgeStatus: BridgeStatus? = null,
+    bridgeDisconnected: Boolean = false,
+    onRelinkBridge: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     // DESIGN.md §4: at Fold width, [openRoom] (an explicit tap — see [MessaggiApp]'s own doc on
@@ -610,6 +629,7 @@ private fun WideLayout(
                 pendingRepliesDismissed = pendingRepliesDismissed, onDismissPendingReplies = onDismissPendingReplies,
                 pendingRepliesExpanded = pendingRepliesExpanded, onTogglePendingRepliesExpanded = onTogglePendingRepliesExpanded,
                 onOpenRoomId = onOpenRoom, onEriSummaryTap = onEriSummaryTap,
+                bridgeDisconnected = bridgeDisconnected, onRelinkBridge = onRelinkBridge,
                 // DESIGN.md §4: the selected row (s2 background) tracks whichever room the pane next
                 // to it is showing — `openRoom` when Enrico tapped one explicitly, `foldRoom` (which
                 // folds in the auto-pick) otherwise. `openRoom?.roomId` alone at the plain wide width,
@@ -643,6 +663,8 @@ private fun WideLayout(
                     eriConnected = eriConnected,
                     onConnectEri = onConnectEri,
                     onDisconnectEri = onDisconnectEri,
+                    bridgeStatus = bridgeStatus,
+                    onRelinkBridge = onRelinkBridge,
                     extraContent = { LocalSmsSettingsCard(app) },
                 )
                 isFoldWidth -> {

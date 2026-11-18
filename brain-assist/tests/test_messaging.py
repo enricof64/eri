@@ -1312,3 +1312,94 @@ def test_preferred_login_room_id_is_required(client, fake, monkeypatch):
     _configure_login_proxy(monkeypatch)
     r = client.get("/v1/messaging/preferred-login", headers=_tok(fake))
     assert r.status_code == 422
+
+
+# ── GET /v1/messaging/bridge-status (Google Messages bridge health) ──────────
+# The bridge's provisioning API is faked like every other internal call here. Invented ids only.
+
+BRIDGE = "http://gm-bridge:29336"
+
+
+@pytest.fixture
+def bridge(monkeypatch, fake):
+    from assist import gmessages_bridge
+    gmessages_bridge.reset_cache()
+    monkeypatch.setenv("GMESSAGES_PROVISIONING_URL", BRIDGE)
+    monkeypatch.setenv("GMESSAGES_PROVISIONING_SECRET", "s3cret-test-value")
+    monkeypatch.setenv("MATRIX_MONICA_OWNER_MXID", "@erin:example.org")
+    seen = []
+
+    def set_logins(logins):
+        def h(r):
+            seen.append(r)
+            return httpx.Response(200, json={"logins": logins})
+        fake.routes["GET gm-bridge/_matrix/provision/v3/whoami"] = h
+    yield set_logins, seen
+    gmessages_bridge.reset_cache()
+
+
+def _login(event, error="", action=""):
+    st = {"state_event": event}
+    if error:
+        st["error"] = error
+    if action:
+        st["user_action"] = action
+    return {"id": "login-1", "name": "erin.invented@example.org", "state": st}
+
+
+def test_bridge_status_requires_auth(client):
+    assert client.get("/v1/messaging/bridge-status").status_code == 401
+
+
+def test_bridge_status_rejects_a_non_primary_profile(client, fake, bridge):
+    r = client.get("/v1/messaging/bridge-status", headers=_tok(fake, uid="cleo", allowed=["cleo", "family"]))
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "scope.primary_only"
+
+
+def test_bridge_status_not_configured_is_unknown(client, fake, monkeypatch):
+    from assist import gmessages_bridge
+    gmessages_bridge.reset_cache()
+    for k in ("GMESSAGES_PROVISIONING_URL", "GMESSAGES_PROVISIONING_SECRET", "GMESSAGES_PROVISIONING_SECRET_FILE"):
+        monkeypatch.delenv(k, raising=False)
+    r = client.get("/v1/messaging/bridge-status", headers=_tok(fake))
+    assert r.status_code == 200 and r.json()["status"] == "unknown"
+
+
+def test_bridge_status_connected(client, fake, bridge):
+    set_logins, seen = bridge
+    set_logins([_login("CONNECTED")])
+    r = client.get("/v1/messaging/bridge-status", headers=_tok(fake))
+    assert r.json() == {"status": "connected", "reason": "", "can_relink": False}
+    assert seen[0].headers["authorization"] == "Bearer s3cret-test-value"
+    assert "%40erin%3Aexample.org" in str(seen[0].url)
+
+
+def test_bridge_status_disconnected_never_leaks_the_login(client, fake, bridge):
+    set_logins, _ = bridge
+    set_logins([_login("BAD_CREDENTIALS", "gm-not-logged-in-can-reauth", "RELOGIN")])
+    r = client.get("/v1/messaging/bridge-status", headers=_tok(fake))
+    assert r.json() == {"status": "disconnected", "reason": "gm-not-logged-in-can-reauth", "can_relink": True}
+    assert "erin.invented" not in r.text and "login-1" not in r.text
+
+
+def test_bridge_status_transient_reconnect_is_not_an_alarm(client, fake, bridge):
+    set_logins, _ = bridge
+    set_logins([_login("TRANSIENT_DISCONNECT", "gm-ping-failed")])
+    assert client.get("/v1/messaging/bridge-status", headers=_tok(fake)).json()["status"] == "connected"
+
+
+def test_bridge_status_worst_login_wins_and_no_login_is_disconnected(client, fake, bridge):
+    set_logins, _ = bridge
+    set_logins([_login("CONNECTED"), _login("BAD_CREDENTIALS")])
+    assert client.get("/v1/messaging/bridge-status", headers=_tok(fake)).json()["status"] == "disconnected"
+    from assist import gmessages_bridge
+    gmessages_bridge.reset_cache()
+    set_logins([])
+    r = client.get("/v1/messaging/bridge-status", headers=_tok(fake)).json()
+    assert r["status"] == "disconnected" and r["reason"] == "no_login"
+
+
+def test_bridge_status_bridge_down_is_unknown(client, fake, bridge):
+    fake.routes["GET gm-bridge/_matrix/provision/v3/whoami"] = lambda r: httpx.Response(502)
+    assert client.get("/v1/messaging/bridge-status", headers=_tok(fake)).json()["status"] == "unknown"

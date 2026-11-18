@@ -128,6 +128,15 @@
     <string name="eri_not_connected">Non collegato. ERI Messaggi funziona comunque; collegandolo sblocchi le funzioni di ERI.</string>
     <string name="eri_connect">Collega ERI</string>
     <string name="eri_disconnect">Scollega ERI</string>
+    <!-- Salute del ponte Google Messages (banner in Lista + Impostazioni «Collegamenti») -->
+    <string name="bridge_banner_text">Il collegamento a Google Messages è scaduto: gli SMS/RCS non arrivano.</string>
+    <string name="bridge_relink">Ricollega</string>
+    <string name="bridge_relink_not_yet">Il ricollegamento dall\'app non è ancora disponibile. Per ora si fa da un computer con mautrix-manager; il banner sparisce da solo appena il collegamento torna.</string>
+    <string name="settings_links_title">Collegamenti</string>
+    <string name="bridge_gmessages_title">Google Messages (SMS/RCS)</string>
+    <string name="bridge_status_connected">Collegato</string>
+    <string name="bridge_status_disconnected">Collegamento scaduto: i messaggi non arrivano</string>
+    <string name="bridge_status_unknown">Stato sconosciuto</string>
     <plurals name="eri_chat_summary_unread">
         <item quantity="one">%1$d messaggio non letto — tocca per un riassunto rapido.</item>
         <item quantity="other">%1$d messaggi non letti — tocca per un riassunto rapido.</item>

@@ -27,6 +27,7 @@ import io.github.enricof64.eri.shared.model.MemoryCreate
 import io.github.enricof64.eri.shared.model.MessageSummaryRequest
 import io.github.enricof64.eri.shared.model.MessageSummaryResponse
 import io.github.enricof64.eri.shared.model.PendingReply
+import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.shared.model.PreferredLoginResult
 import io.github.enricof64.eri.shared.model.TaskCreate
 import io.github.enricof64.eri.shared.model.TaskUpdate
@@ -341,6 +342,11 @@ class BrainApi(
      */
     suspend fun preferredLogin(roomId: String): PreferredLoginResult =
         getJson("/v1/messaging/preferred-login", PreferredLoginResult.serializer()) { parameter("room_id", roomId) }
+
+    /** `GET /v1/messaging/bridge-status`: is the Google Messages (SMS/RCS) bridge still paired?
+     * Primary-profile only (403 `scope.primary_only` otherwise), like [pendingReplies]. */
+    suspend fun messagingBridgeStatus(): BridgeStatus =
+        getJson("/v1/messaging/bridge-status", BridgeStatus.serializer())
 
     // ── meccanica ───────────────────────────────────────────────────────────
 

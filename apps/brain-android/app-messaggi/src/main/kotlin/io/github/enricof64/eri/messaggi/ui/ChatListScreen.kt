@@ -260,6 +260,9 @@ fun ChatListScreen(
      * id (a room the server named that this phone has not synced, or no longer has) is this
      * screen's own job, never the caller's — see [resolvablePendingReplies]'s own doc. */
     onOpenRoomId: (String) -> Unit = {},
+    /** Google Messages bridge unpaired: a non-dismissable [BridgeBanner] under the header. */
+    bridgeDisconnected: Boolean = false,
+    onRelinkBridge: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     var query by remember { mutableStateOf("") }
@@ -335,6 +338,9 @@ fun ChatListScreen(
                 ArchiveListHeader(onBack = onCloseArchive)
             } else {
                 MessaggiListHeader(isFoldWidth, onNewChat, onEriSummaryTap, onOpenSettings, onSignOut, archivedCount, onOpenArchive)
+            }
+            if (bridgeDisconnected && !archiveMode) {
+                BridgeBanner(onRelink = onRelinkBridge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             }
             BrainSearchField(
                 value = query, onValueChange = { query = it },

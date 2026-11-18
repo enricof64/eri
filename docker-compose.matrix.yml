@@ -72,6 +72,12 @@ services:
     environment:
       MATRIX_LOGIN_PROXY_URL: http://matrix-login-proxy:8000
       MATRIX_LOGIN_PROXY_TOKEN: ${MATRIX_LOGIN_PROXY_TOKEN:?genera con openssl rand -hex 32}
+      # Google Messages bridge health (GET /v1/messaging/bridge-status, SPEC below). Optional:
+      # empty = "unknown" and the app shows nothing. The bridge container must ALSO be on
+      # `eri-bus` (add it to the bridge's own networks in the Matrix compose project) and the
+      # secret file (the bridge's `provisioning.shared_secret`, 600) mounted into brain-assist.
+      GMESSAGES_PROVISIONING_URL: ${GMESSAGES_PROVISIONING_URL:-}
+      GMESSAGES_PROVISIONING_SECRET_FILE: ${GMESSAGES_PROVISIONING_SECRET_FILE:-}
 
 networks:
   matrix_default:

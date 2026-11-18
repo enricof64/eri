@@ -15,6 +15,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
+import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.CancellationException
@@ -125,6 +126,16 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
      * can't be dismissed" without any extra storage. */
     val pendingRepliesDismissed: StateFlow<Boolean> = _pendingRepliesDismissed.asStateFlow()
 
+    // ── Google Messages bridge health (banner + Settings row) ──
+
+    private val _bridgeStatus = MutableStateFlow<BridgeStatus?>(null)
+
+    /** `null` until fetched, and again whenever nothing trustworthy is known (no ERI profile, a
+     * secondary profile's 403, a network error): [isBridgeDisconnected] is the only thing the UI
+     * reads, and only a confirmed `disconnected` shows anything. */
+    val bridgeStatus: StateFlow<BridgeStatus?> = _bridgeStatus.asStateFlow()
+    private var bridgeJob: Job? = null
+
     // ── inbox-wide "Chiedi a ERI" (header orb panel, `InboxAssistSheet`) ─────
     // Declared ABOVE `init`: the init block below calls `resetInboxAsk()` synchronously (the
     // first `collect` of `app.profiles.state` runs inline on `Dispatchers.Main.immediate`, with
@@ -157,6 +168,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
             app.profiles.state.map { it.activeId to it.tokenRevision }.distinctUntilChanged().collect {
                 _pendingRepliesDismissed.value = false
                 refreshPendingReplies()
+                refreshBridgeStatus()
                 // An inbox-ask answer (or one still in flight) was built from THIS profile's own
                 // pending conversations — it must never survive onto a DIFFERENT profile's screen
                 // (Chiara's, say), even for one frame. Same reasoning as the re-dismiss right
@@ -191,6 +203,30 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
                 }
             } catch (e: Exception) {
                 PendingRepliesUi.Hidden
+            }
+        }
+    }
+
+    /** `GET /v1/messaging/bridge-status`, called at start (with the profile) and on every resume:
+     * the whole point is that an expired link is noticed the next time the owner opens the app,
+     * not weeks later. An in-flight call is never stacked; the server caches for ~45 s. */
+    fun refreshBridgeStatus() {
+        if (app.profiles.state.value.active == null) {
+            _bridgeStatus.value = null
+            return
+        }
+        if (bridgeJob?.isActive == true) return
+        bridgeJob = viewModelScope.launch {
+            _bridgeStatus.value = try {
+                app.repository.api().messagingBridgeStatus()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BrainApiException) {
+                // A network blip keeps what was known; any other answer (403 on a secondary
+                // profile, 503, a stale link) means "nothing trustworthy": no banner.
+                if (e.isNetwork) _bridgeStatus.value else null
+            } catch (e: Exception) {
+                _bridgeStatus.value
             }
         }
     }
@@ -283,6 +319,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
         // `distinctUntilChanged` catches up (it will, on the next emission, but there is no reason
         // to show stale data for even one frame). `resetInboxAsk()` for the identical reason.
         _pendingReplies.value = PendingRepliesUi.Hidden
+        _bridgeStatus.value = null
         resetInboxAsk()
         viewModelScope.launch { app.profiles.remove(id) }
     }

@@ -133,6 +133,15 @@
     <string name="eri_not_connected">Not connected. ERI Messaggi works anyway; connecting unlocks ERI-powered features.</string>
     <string name="eri_connect">Connect ERI</string>
     <string name="eri_disconnect">Disconnect ERI</string>
+    <!-- Google Messages bridge health (Lista banner + Settings "Links") -->
+    <string name="bridge_banner_text">The Google Messages link has expired: SMS/RCS are not arriving.</string>
+    <string name="bridge_relink">Re-link</string>
+    <string name="bridge_relink_not_yet">Re-linking from the app is not available yet. For now it is done from a computer with mautrix-manager; the banner disappears by itself once the link is back.</string>
+    <string name="settings_links_title">Links</string>
+    <string name="bridge_gmessages_title">Google Messages (SMS/RCS)</string>
+    <string name="bridge_status_connected">Connected</string>
+    <string name="bridge_status_disconnected">Link expired: messages are not arriving</string>
+    <string name="bridge_status_unknown">Status unknown</string>
     <plurals name="eri_chat_summary_unread">
         <item quantity="one">%1$d unread message — tap for a quick summary.</item>
         <item quantity="other">%1$d unread messages — tap for a quick summary.</item>

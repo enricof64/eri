@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.messaggi.BuildConfig
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.MatrixSession
+import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -77,6 +78,8 @@ fun SettingsScreen(
     eriConnected: Boolean,
     onConnectEri: () -> Unit,
     onDisconnectEri: () -> Unit,
+    bridgeStatus: BridgeStatus? = null,
+    onRelinkBridge: () -> Unit = {},
     /** Extra cards (e.g. «Read SMS from this phone»), shown below the ERI card. */
     extraContent: @Composable () -> Unit = {},
 ) {
@@ -138,6 +141,43 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(16.dp))
         extraContent()
+
+        // "Collegamenti": status of the Google Messages (SMS/RCS) bridge. Shown only with an ERI
+        // profile linked (the status comes from brain-assist).
+        if (eriConnected && bridgeStatus != null) {
+            Column(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                val disconnected = isBridgeDisconnected(bridgeStatus)
+                Text(stringResource(R.string.settings_links_title), style = BrainType.meta, color = c.t3)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Rounded.Hub, null, tint = c.t2, modifier = Modifier.size(20.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(stringResource(R.string.bridge_gmessages_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DataDot(if (disconnected) c.rose else if (bridgeStatus?.status == "connected") c.aqua else c.t3)
+                            Text(
+                                stringResource(
+                                    when {
+                                        disconnected -> R.string.bridge_status_disconnected
+                                        bridgeStatus?.status == "connected" -> R.string.bridge_status_connected
+                                        else -> R.string.bridge_status_unknown
+                                    },
+                                ),
+                                style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (disconnected) {
+                    Spacer(Modifier.height(10.dp))
+                    BrainButton(stringResource(R.string.bridge_relink), onRelinkBridge)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
 
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),

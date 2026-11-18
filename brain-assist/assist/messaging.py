@@ -147,7 +147,7 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from . import brain, caller, http, llm, messaging_digest, orchestrator, pill_profiles
+from . import brain, caller, gmessages_bridge, http, llm, messaging_digest, orchestrator, pill_profiles
 from .auth import Principal, require_principal, tasks_allowed
 from .errors import ApiError
 from .matrix import client as mx
@@ -1024,3 +1024,16 @@ async def messaging_preferred_login(room_id: str = Query(..., min_length=1, max_
     if not tasks_allowed(p, primary_uid):
         raise ApiError(403, "scope.primary_only", "preferred login is primary-user only")
     return await preferred_login_for_room(room_id)
+
+
+@router.get("/bridge-status")
+async def messaging_bridge_status(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`GET /v1/messaging/bridge-status`: is the Google Messages (SMS/RCS) bridge still paired?
+    `{status: connected|disconnected|unknown, reason, can_relink}`. Owner-only like
+    `/preferred-login` (one bridge per install; a secondary profile gets 403). `unknown` covers
+    "not configured / bridge unreachable / reconnecting": the app shows nothing for it.
+    See `gmessages_bridge.py`."""
+    primary_uid = await caller.primary_user()
+    if not tasks_allowed(p, primary_uid):
+        raise ApiError(403, "scope.primary_only", "bridge status is primary-user only")
+    return await gmessages_bridge.status()

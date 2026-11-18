@@ -114,3 +114,19 @@ data class PreferredLoginResult(
     val status: String = "unknown",
     @SerialName("login_id") val loginId: String? = null,
 )
+
+// ── Google Messages (SMS/RCS) bridge health ─────────────────────────────────
+// `GET /v1/messaging/bridge-status`: mautrix-gmessages is paired with the owner's Google account
+// and Google unpairs it every few weeks; the messages then silently stop arriving. The server
+// reads the bridge's provisioning API (the app never sees its secret or any login id).
+
+/** `GET /v1/messaging/bridge-status` response. [status]: `"connected"`, `"disconnected"` (the
+ * owner has to re-link: [canRelink]) or `"unknown"` (not configured, unreachable, reconnecting:
+ * the app shows nothing). [reason] is the bridge's own coarse error code, never personal data.
+ * Every field defaulted so an unrecognised future value decodes instead of throwing. */
+@Serializable
+data class BridgeStatus(
+    val status: String = "unknown",
+    val reason: String = "",
+    @SerialName("can_relink") val canRelink: Boolean = false,
+)
