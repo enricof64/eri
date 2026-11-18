@@ -152,6 +152,12 @@ object MessaggiNotifier {
         val selfPerson = Person.Builder().setName(SELF_NAME).build()
         val timestampMs = event?.originServerTs?.takeIf { it > 0 } ?: System.currentTimeMillis()
 
+        // When this phone already notified for the same message, or already holds it as seen/read (the
+        // bridge's backfill after a long gap), do not notify a second time. Does nothing unless «Read SMS
+        // from this phone» is on; matches on contact title + text + time, so it is safe for any room kind.
+        // See SmsNotifyPolicy.
+        if (event?.sender != account.userId && container.smsPushGate.isRedundant(identity.title, body, timestampMs)) return
+
         // The read-active-notification -> extend-style -> post sequence is the critical section
         // this room's lock protects (see [postLockFor]'s own doc) — everything above is network
         // I/O that unrelated concurrent pushes (this room or another) should never be serialized
@@ -169,6 +175,7 @@ object MessaggiNotifier {
             )
             AppNotifications.post(context, notificationIdFor(roomId), builder, TAG)
         }
+        container.smsPushGate.recordPosted(identity.title, body, timestampMs)
     }
 
     /** Shared with [cancelFor] (bug fix below) — a plain `roomId.hashCode()`, pulled out so the

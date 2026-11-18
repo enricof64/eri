@@ -29,6 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,6 +47,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.messaggi.data.sms.SmsLocalNotifications
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -79,15 +81,22 @@ fun LocalSmsSettingsCard(app: MessaggiContainer) {
         state.enabled && !state.permissionGranted -> LocalSmsStatus.PERMISSION_REVOKED
         else -> LocalSmsStatus.OFF
     }
+    var notifyOn by remember { mutableStateOf(app.localSmsSettings.notifyEnabled) }
     LocalSmsSettingsCardContent(
         checked = state.active,
         status = status,
         onToggle = { on ->
             when {
-                !on -> app.localSms.setEnabled(false)
+                !on -> { app.localSms.setEnabled(false); SmsLocalNotifications.sync(context) }
                 state.permissionGranted -> app.localSms.setEnabled(true)
                 else -> showRationale = true
             }
+        },
+        notifyChecked = notifyOn && state.active,
+        onNotifyToggle = { on ->
+            app.localSmsSettings.notifyEnabled = on
+            notifyOn = on
+            SmsLocalNotifications.sync(context)
         },
         onOpenSystemSettings = {
             context.startActivity(
@@ -107,7 +116,14 @@ fun LocalSmsSettingsCard(app: MessaggiContainer) {
 }
 
 @Composable
-fun LocalSmsSettingsCardContent(checked: Boolean, status: LocalSmsStatus, onToggle: (Boolean) -> Unit, onOpenSystemSettings: () -> Unit) {
+fun LocalSmsSettingsCardContent(
+    checked: Boolean,
+    status: LocalSmsStatus,
+    onToggle: (Boolean) -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    notifyChecked: Boolean = false,
+    onNotifyToggle: (Boolean) -> Unit = {},
+) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(22.dp)
     Column(
@@ -134,6 +150,20 @@ fun LocalSmsSettingsCardContent(checked: Boolean, status: LocalSmsStatus, onTogg
                 )
             }
             Switch(checked = checked, onCheckedChange = onToggle)
+        }
+        if (checked) {
+            // Opt-in notifications for SMS only this phone has: OFF by default (see SmsNotifyPolicy).
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        stringResource(R.string.sms_notify_title),
+                        style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1,
+                    )
+                    Text(stringResource(R.string.sms_notify_status), style = BrainType.meta, color = c.t3)
+                }
+                Switch(checked = notifyChecked, onCheckedChange = onNotifyToggle)
+            }
         }
         if (status == LocalSmsStatus.PERMISSION_DENIED || status == LocalSmsStatus.PERMISSION_REVOKED) {
             Spacer(Modifier.height(10.dp))
@@ -190,6 +220,6 @@ private fun LocalSmsSettingsDeniedPreview() {
 @Composable
 private fun LocalSmsSettingsOnPreview() {
     BrainTheme(ThemeMode.LIGHT) {
-        LocalSmsSettingsCardContent(checked = true, status = LocalSmsStatus.ON, onToggle = {}, onOpenSystemSettings = {})
+        LocalSmsSettingsCardContent(checked = true, status = LocalSmsStatus.ON, onToggle = {}, onOpenSystemSettings = {}, notifyChecked = true)
     }
 }

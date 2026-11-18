@@ -41,7 +41,10 @@ import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomMatcher
 import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.messaggi.domain.sms.SmsBridgeHealth
 import io.github.enricof64.eri.messaggi.domain.sms.isLocalRoomId
+import io.github.enricof64.eri.messaggi.domain.sms.localRoomKey
+import io.github.enricof64.eri.messaggi.ui.sms.LocalSmsListNote
 import io.github.enricof64.eri.messaggi.ui.sms.LocalSmsSettingsCard
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.shared.model.PendingReply
@@ -176,7 +179,24 @@ fun MessaggiApp(
     val login by vm.login.collectAsStateWithLifecycle()
     val rooms by vm.rooms.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
-    val syncError by vm.syncError.collectAsStateWithLifecycle()
+    val rawSyncError by vm.syncError.collectAsStateWithLifecycle()
+    // With the phone's SMS shown, "the bridge is not answering" is not an alarm: a calm note instead
+    // of the red sync error (see SmsListNote).
+    val smsState by app.localSms.state.collectAsStateWithLifecycle()
+    val bridgeSmsMissing by vm.bridgeSmsMissing.collectAsStateWithLifecycle()
+    val syncError = if (smsState.active) null else rawSyncError
+    // Matrix can be healthy while the Google Messages link is dead: then the newest message of the
+    // matched SMS rooms exists only on the phone (see SmsBridgeHealth).
+    val bridgeNotDelivering = remember(rooms) {
+        val now = System.currentTimeMillis()
+        rooms.any { it.smsKey != null && !isLocalRoomId(it.roomId) && SmsBridgeHealth.lastMessageLooksStale(it.lastMessage, now) }
+    }
+    val smsNote = when {
+        !smsState.active -> null
+        rawSyncError != null -> stringResource(R.string.sms_note_offline)
+        bridgeSmsMissing || bridgeNotDelivering -> stringResource(R.string.sms_note_rcs)
+        else -> null
+    }
     val hasSyncedOnce by vm.hasSyncedOnce.collectAsStateWithLifecycle()
     // Routing decisions (open/compose a number) wait for the MATRIX side only: `hasSyncedOnce`
     // above is also true when just this phone's SMS are loaded (no internet), which is enough to
@@ -276,8 +296,12 @@ fun MessaggiApp(
         if (signIn != SignInState.SignedIn) return@LaunchedEffect
         when (target) {
             is LaunchTarget.OpenRoom -> {
-                if (rooms.any { it.roomId == target.roomId }) {
-                    openRoomId = target.roomId
+                // A local-SMS notification names `local-sms:<key>`; when that thread was merged into a
+                // bridge room, the room that carries the same SMS key is the one to open.
+                val resolved = rooms.firstOrNull { it.roomId == target.roomId }
+                    ?: localRoomKey(target.roomId)?.let { key -> rooms.firstOrNull { it.smsKey == key } }
+                if (resolved != null) {
+                    openRoomId = resolved.roomId
                     overlay = null
                     vm.clearPendingLaunch()
                 }
@@ -294,6 +318,7 @@ fun MessaggiApp(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalSmsListNote provides smsNote) {
     when (signIn) {
         SignInState.SignedOut, SignInState.Expired -> {
             LoginScreen(
@@ -433,6 +458,7 @@ fun MessaggiApp(
                 )
             }
         }
+    }
     }
 }
 
@@ -736,7 +762,10 @@ private fun ConversationHost(
     }
     // The ViewModel outlives the room list: keep its local-SMS key current (the phone's SMS can
     // finish loading, or be switched on, after this conversation was first opened).
-    LaunchedEffect(room.smsKey) { vm.setSmsKey(room.smsKey) }
+    LaunchedEffect(room.smsKey, room.contactPhoneCandidate, contactMatchKey) {
+        vm.setSmsKey(room.smsKey)
+        vm.setSendTarget(room.contactPhoneCandidate, contactMatchKey)
+    }
     // Native SMS can be chosen automatically here (phone-only room, bridge down), so SEND_SMS is
     // requested at send time, not only when the composer chip is tapped.
     var pendingNative by remember { mutableStateOf<Pair<ComposerChannel.NativeSms, String>?>(null) }
@@ -814,13 +843,15 @@ private fun ConversationHost(
         else NativeSmsSims.channelForThread(context, app.localSms.state.value.messages.lastOrNull { it.key == room.smsKey }?.subscriptionId)
     }
     val isPhoneOnlyRoom = isLocalRoomId(room.roomId)
-    // With the bridge not answering (offline, unpaired) a conversation that also exists on the phone
-    // defaults to sending as a native SMS, unless the person chose a channel for it before.
+    // With the bridge not delivering (offline, or Matrix healthy but the Google Messages link
+    // unpaired: its newest incoming SMS exists only on the phone) a conversation that also exists on
+    // the phone defaults to sending as a native SMS, unless the person chose a channel for it before.
     val matrixSyncError by app.engine.syncError.collectAsStateWithLifecycle()
+    val bridgeLooksStale by vm.bridgeLooksStale.collectAsStateWithLifecycle()
     var selectedSendChannelId by rememberSaveable(room.roomId) { mutableStateOf(app.composerPrefs.channelIdFor(room.roomId) ?: ROOM_CHANNEL_ID) }
     val effectiveSendChannelId = when {
         nativeSmsChannel != null && isPhoneOnlyRoom -> nativeSmsChannel.id
-        nativeSmsChannel != null && room.smsKey != null && matrixSyncError != null && selectedSendChannelId == ROOM_CHANNEL_ID -> nativeSmsChannel.id
+        nativeSmsChannel != null && room.smsKey != null && (matrixSyncError != null || bridgeLooksStale) && selectedSendChannelId == ROOM_CHANNEL_ID -> nativeSmsChannel.id
         else -> selectedSendChannelId
     }
     // The `Box` is what keeps `ConversationScreen` mounted while Participants is showing (see

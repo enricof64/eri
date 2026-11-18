@@ -7,12 +7,14 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.MessageAiStore
 import io.github.enricof64.eri.messaggi.data.NativeSmsSender
 import io.github.enricof64.eri.messaggi.data.StoredAiResult
+import io.github.enricof64.eri.messaggi.data.sms.SmsLocalNotifications
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.ReplyTarget
 import io.github.enricof64.eri.messaggi.domain.PendingSms
 import io.github.enricof64.eri.messaggi.domain.RoomMention
+import io.github.enricof64.eri.messaggi.domain.sms.SmsBridgeHealth
 import io.github.enricof64.eri.messaggi.domain.sms.SmsMerge
 import io.github.enricof64.eri.messaggi.domain.sms.isLocalRoomId
 import io.github.enricof64.eri.messaggi.domain.sms.localRoomKey
@@ -166,14 +168,14 @@ class ConversationViewModel(
      * `ConversationHost` (see its own doc). `null` whenever the bridge exposed nothing
      * phone-shaped for this room's other party: there is then simply no native-SMS overlay to
      * merge in (Obj 2), same "nothing to guess" rule as everywhere else this candidate is used. */
-    private val contactMatchKey: String? = null,
+    contactMatchKey: String? = null,
     /** The room's other party RAW phone candidate (restyle stage 3, Part B wiring of the
      * composer's "INVIA CON" row inside an already-open room — see [sendNative]'s own doc) —
      * distinct from [contactMatchKey] (a normalized matching key, not necessarily a dial-able
      * number): [io.github.enricof64.eri.shared.calls.PhoneNumbers.toE164] is applied to THIS at
      * send time, the same way [PendingComposeViewModel.send] already does for the "no room yet"
      * lane. `null` whenever [contactMatchKey] is (same "nothing to guess" source). */
-    private val contactPhoneCandidate: String? = null,
+    contactPhoneCandidate: String? = null,
     /** The local SMS conversation key merged into this room ([ChatRoom.smsKey]); `null` when the
      * phone's SMS are not part of this conversation. */
     smsKey: String? = null,
@@ -186,6 +188,14 @@ class ConversationViewModel(
      * outlives the room list: it can be created before the phone's SMS finished loading (or before
      * the switch was turned on), and the host updates it via [setSmsKey]. A phone-only room's key
      * is fixed by its id. */
+    /** Who a native reply goes to: (raw phone candidate, match key). Reactive like [smsKeyFlow]: a bridge
+     * room that only gets its candidate from the phone thread (joined by name) has none when this
+     * ViewModel is created. */
+    private val sendTarget = MutableStateFlow(contactPhoneCandidate to contactMatchKey)
+    fun setSendTarget(candidate: String?, matchKey: String?) {
+        sendTarget.value = candidate to matchKey
+    }
+
     private val smsKeyFlow = MutableStateFlow(smsKey ?: localRoomKey(roomId))
     private val currentSmsKey: String? get() = smsKeyFlow.value
     fun setSmsKey(key: String?) {
@@ -231,11 +241,12 @@ class ConversationViewModel(
             app.engine.messages.map { it[roomId] ?: emptyList() },
             app.pendingSms.byKey,
             app.localSms.state.combine(smsKeyFlow) { st, key -> if (key == null || !st.active) emptyList() else st.messages.filter { it.key == key } }.distinctUntilChanged(),
-        ) { matrix, pendingByKey, local ->
+            sendTarget,
+        ) { matrix, pendingByKey, local, target ->
             // This phone's SMS merged read-only into the bridge's timeline: a message in both shows
             // once (the Matrix event), a phone-only one is marked `fromPhone`.
             val real = if (local.isEmpty()) matrix else SmsMerge.mergeConversation(roomId, matrix, local, mmsPlaceholder)
-            val pending = contactMatchKey?.let { pendingByKey[it] }.orEmpty()
+            val pending = target.second?.let { pendingByKey[it] }.orEmpty()
                 .filterNot { p ->
                     // Also drops the overlay once the system has stored the sent SMS in the provider
                     // (a non-default app's send is recorded there within seconds); a failed provider
@@ -280,12 +291,23 @@ class ConversationViewModel(
         MessaggiNotifier.cancelFor(app.appContext, roomId)
     }
 
+    /** The bridge is not delivering this conversation's SMS (see [SmsBridgeHealth]): the default
+     * reply channel becomes native SMS. Re-evaluated once a minute while the screen is shown, since
+     * "older than a few minutes" is about time passing, not only about new messages. */
+    val bridgeLooksStale: StateFlow<Boolean> = combine(
+        messages,
+        kotlinx.coroutines.flow.flow { while (true) { emit(Unit); kotlinx.coroutines.delay(60_000) } },
+    ) { msgs, _ -> currentSmsKey != null && SmsBridgeHealth.conversationLooksStale(msgs, System.currentTimeMillis()) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     /** The phone's SMS of this conversation count as read (local mark only: the provider's own
      * `read` flag belongs to the default SMS app and this app never writes it). */
     private fun markLocalRead() {
         val key = currentSmsKey ?: return
         val latest = app.localSms.state.value.messages.filter { it.key == key }.maxOfOrNull { it.timestampMillis } ?: return
         app.localSmsRead.markRead(key, latest)
+        SmsLocalNotifications.cancelFor(app.appContext, key)
     }
 
     // ── preferred login for an ambiguous portal (#268 follow-up) ────────────
@@ -575,9 +597,13 @@ class ConversationViewModel(
      * "pending lane" screen is needed here, unlike the no-room-yet case. */
     fun sendNative(channel: ComposerChannel.NativeSms, body: String) {
         val text = body.trim()
-        val candidate = contactPhoneCandidate
-        val matchKey = contactMatchKey
-        if (text.isEmpty() || candidate == null || matchKey == null) return
+        val (candidate, matchKey) = sendTarget.value
+        if (text.isEmpty()) return
+        if (candidate == null || matchKey == null) {
+            // Never lose a typed message silently: the composer already cleared the draft.
+            showError(app.appContext.getString(R.string.sms_no_number_to_reply))
+            return
+        }
         val e164 = PhoneNumbers.toE164(candidate) ?: candidate
         val localId = app.pendingSms.add(matchKey, text)
         NativeSmsSender.send(app.appContext, channel.subscriptionId, e164, text) { success ->

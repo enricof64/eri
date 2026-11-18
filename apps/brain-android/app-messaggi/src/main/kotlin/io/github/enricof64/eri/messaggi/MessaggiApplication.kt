@@ -25,6 +25,8 @@ import io.github.enricof64.eri.messaggi.data.sms.LocalSmsReadState
 import io.github.enricof64.eri.messaggi.data.sms.LocalSmsRepository
 import io.github.enricof64.eri.messaggi.data.sms.PrefsReadMarkStorage
 import io.github.enricof64.eri.messaggi.data.sms.PrefsLocalSmsSettings
+import io.github.enricof64.eri.messaggi.data.sms.PrefsSmsNotifyLedger
+import io.github.enricof64.eri.messaggi.data.sms.SmsPushGate
 import io.github.enricof64.eri.messaggi.data.RoomLocalPrefs
 import io.github.enricof64.eri.messaggi.data.StaticMapLoader
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
@@ -97,16 +99,26 @@ class MessaggiContainer(context: Context) {
     /** «Read SMS from this phone»: the local, read-only mirror of the Telephony provider (OFF until
      * the person turns it on in Settings). Never persisted, never uploaded — see
      * [LocalSmsRepository]'s own doc. */
-    val localSms = LocalSmsRepository(
-        scope = scope, ioDispatcher = Dispatchers.IO,
-        reader = ContentResolverSmsReader(context) { DeviceRegion.callingCode(appContext) },
-        changes = ContentObserverChangeSource(context),
-        settings = PrefsLocalSmsSettings(context),
-        hasPermission = { appContext.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED },
-    )
-
     /** Per-conversation «read up to» marks of the local SMS (hashed keys, no text). */
     val localSmsRead = LocalSmsReadState(PrefsReadMarkStorage(context))
+
+    val localSmsSettings = PrefsLocalSmsSettings(context)
+    val smsReader = ContentResolverSmsReader(context) { DeviceRegion.callingCode(appContext) }
+    private fun hasReadSms() = appContext.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+    val localSms = LocalSmsRepository(
+        scope = scope, ioDispatcher = Dispatchers.IO,
+        reader = smsReader,
+        changes = ContentObserverChangeSource(context),
+        settings = localSmsSettings,
+        hasPermission = ::hasReadSms,
+    )
+
+    /** Hashes+timestamps of the notifications already raised (by this app's local notifier and by the
+     * bridge push), so the same SMS never notifies twice — see `SmsNotifyPolicy`. */
+    val smsNotifyLedger = PrefsSmsNotifyLedger(context)
+
+    /** Drops the bridge's push for an SMS this phone already holds and has seen or notified. */
+    val smsPushGate = SmsPushGate(localSmsSettings, ::hasReadSms, smsReader, smsNotifyLedger, localSmsRead, contactResolver::nameFor)
 
     /** Native-SMS bubble overlay (Obj 2) — see [PendingSmsStore]'s own doc. */
     val pendingSms = PendingSmsStore()

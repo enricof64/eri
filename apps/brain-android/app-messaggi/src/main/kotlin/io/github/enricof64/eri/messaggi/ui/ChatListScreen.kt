@@ -111,6 +111,8 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.domain.isChannelByPowerLevel
+import io.github.enricof64.eri.messaggi.ui.sms.LocalSmsListNote
+import io.github.enricof64.eri.messaggi.ui.sms.SmsListNote
 import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.shared.profile.InMemoryKeyValueStorage
 import io.github.enricof64.eri.shared.profile.InMemorySecretStorage
@@ -351,6 +353,7 @@ fun ChatListScreen(
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
             }
+            LocalSmsListNote.current?.let { SmsListNote(it) }
             if (syncError != null) {
                 Text(
                     stringResource(R.string.sync_error, syncError), color = c.rose, style = BrainType.meta,

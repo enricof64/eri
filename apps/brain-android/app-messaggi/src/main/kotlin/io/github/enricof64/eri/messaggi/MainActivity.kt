@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.enricof64.eri.messaggi.data.sms.SmsLocalNotifications
 import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.ui.MessaggiApp
 import io.github.enricof64.eri.profileshare.ImportSharedProfile
@@ -130,6 +131,7 @@ class MainActivity : ComponentActivity() {
         // «Read SMS from this phone»: catch-up read + re-check of the permission (it can be revoked
         // from system settings at any time) — a no-op while the switch is off.
         applicationContext.messaggiContainer.localSms.reevaluate()
+        SmsLocalNotifications.sync(applicationContext)
     }
 
     override fun onStop() {

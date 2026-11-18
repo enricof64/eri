@@ -62,7 +62,8 @@ class ContentResolverSmsReader(context: Context, private val regionCc: () -> Str
             arrayOf("_id", THREAD_ID, "address", "body", "date", "date_sent", TYPE, "read", "sub_id"),
             selection, args, "date DESC", limit,
         )?.use { c ->
-            while (c.moveToNext()) {
+            // Newest first; the cap is repeated here in case the provider ignores QUERY_ARG_LIMIT.
+            while (c.moveToNext() && (limit == null || out.size < limit)) {
                 val address = c.getString(2)?.trim().orEmpty()
                 val key = SmsAddress.key(address, cc) ?: continue
                 val type = c.getInt(6)
@@ -87,7 +88,7 @@ class ContentResolverSmsReader(context: Context, private val regionCc: () -> Str
             Telephony.Mms.CONTENT_URI, arrayOf("_id", THREAD_ID, MSG_BOX, "date", "read", "sub_id", "date_sent"),
             selection, args, "date DESC", limit,
         )?.use { c ->
-            while (c.moveToNext()) rows += longArrayOf(c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3), c.getLong(4), c.getLong(5), c.getLong(6))
+            while (c.moveToNext() && (limit == null || rows.size < limit)) rows += longArrayOf(c.getLong(0), c.getLong(1), c.getLong(2), c.getLong(3), c.getLong(4), c.getLong(5), c.getLong(6))
         }
         for (r in rows) {
             val id = r[0]
@@ -141,7 +142,7 @@ class ContentResolverSmsReader(context: Context, private val regionCc: () -> Str
     }
 }
 
-/** `ContentObserver` on the whole `content://mms-sms/` tree (one registration covers SMS and MMS). */
+/** `ContentObserver` on `content://mms-sms/` (SMS and MMS) and `content://sms`. */
 class ContentObserverChangeSource(context: Context) : ProviderChangeSource {
     private val resolver = context.applicationContext.contentResolver
 
@@ -149,7 +150,10 @@ class ContentObserverChangeSource(context: Context) : ProviderChangeSource {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) = onChange()
         }
+        // Both trees: providers differ in which one they notify for an incoming SMS; the debounce in
+        // LocalSmsRepository turns the double signal into one read.
         resolver.registerContentObserver(Telephony.MmsSms.CONTENT_URI, true, observer)
+        resolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
         return { runCatching { resolver.unregisterContentObserver(observer) } }
     }
 }

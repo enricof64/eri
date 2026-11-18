@@ -221,10 +221,15 @@
     <string name="sms_rationale_permission">Android will now ask for the permission to read SMS. You can turn this off, and revoke the permission, at any time.</string>
     <string name="sms_rationale_continue">Continue</string>
     <string name="sms_rationale_not_now">Not now</string>
+    <string name="sms_note_offline">Offline: showing SMS from this phone. RCS chats need the Google Messages link.</string>
+    <string name="sms_note_rcs">RCS chats need the Google Messages link; SMS works from this phone.</string>
+    <string name="sms_notify_title">Notify for SMS read from this phone</string>
+    <string name="sms_notify_status">Off by default. Google Messages already notifies; this is for when only this app is looking. Only new, unread SMS, never twice.</string>
     <string name="sms_from_phone_marker">from this phone</string>
     <string name="sms_mms_placeholder">MMS (media shows when the Google Messages link is on)</string>
     <string name="sms_phone_only_unsupported">This conversation exists only on this phone: you can send text SMS here, but not photos, voice notes or files (they need the Google Messages link).</string>
     <string name="sms_send_permission_denied">SMS not sent: the permission to send SMS was refused.</string>
+    <string name="sms_no_number_to_reply">SMS not sent: this conversation has no phone number to reply to.</string>
     <string name="summarize_too_short">Too short to summarize</string>
     <string name="audio_speed_cd">Playback speed %1$s</string>
 </resources>

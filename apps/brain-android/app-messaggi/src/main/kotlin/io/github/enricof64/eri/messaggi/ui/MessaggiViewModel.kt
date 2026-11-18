@@ -81,6 +81,10 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, app.engine.categories.value)
     val syncError = app.engine.syncError
 
+    /** The bridge has no SMS/RCS account space (unpaired, or never set up): RCS-only chats are missing. */
+    val bridgeSmsMissing: StateFlow<Boolean> = app.engine.categories.map { cats -> cats.none { it.id == smsCategory.id } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, app.engine.categories.value.none { it.id == smsCategory.id })
+
     /** Whether the Matrix side has synced at least once (or restored its cache): what routing decisions need. */
     val matrixSyncedOnce: StateFlow<Boolean> = app.engine.hasSyncedOnce
 

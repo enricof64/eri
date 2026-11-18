@@ -62,6 +62,9 @@ object UnifiedRooms {
                     lastMessage = merged.lastOrNull { it.msgtype != "m.notice" } ?: room.lastMessage,
                     unreadCount = room.unreadCount + unreadLocal,
                     smsKey = key,
+                    // A room joined by name has no phone candidate of its own: the thread's address is the one
+                    // to reply to, so native SMS keeps working when the bridge is not delivering.
+                    contactPhoneCandidate = room.contactPhoneCandidate ?: replyAddress(address, regionCc),
                     searchBodies = thread.takeLast(SEARCH_BODIES).map { it.body },
                 )
             } else {
@@ -75,7 +78,7 @@ object UnifiedRooms {
                     lastMessage = msgs.last(),
                     unreadCount = unread,
                     categories = setOf(smsCategory),
-                    contactPhoneCandidate = SmsAddress.toE164(address, regionCc) ?: address.takeIf { SmsAddress.kind(it, regionCc) == SmsAddress.Kind.SHORT_CODE },
+                    contactPhoneCandidate = replyAddress(address, regionCc),
                     smsKey = key,
                     searchBodies = thread.takeLast(SEARCH_BODIES).map { it.body },
                 )
@@ -86,6 +89,10 @@ object UnifiedRooms {
     }
 
     private const val SEARCH_BODIES = 200
+
+    /** What a native reply is sent to: the E.164 number, or the exact short code; `null` for an alphanumeric sender. */
+    private fun replyAddress(address: String, regionCc: String): String? =
+        SmsAddress.toE164(address, regionCc) ?: address.takeIf { SmsAddress.kind(it, regionCc) == SmsAddress.Kind.SHORT_CODE }
 
     /** More than one distinct non-own sender: a group (the same reading the conversation screen uses). */
     private fun isGroup(messages: List<ChatMessage>?): Boolean =

@@ -163,10 +163,23 @@ class SmsMergeTest {
         assertEquals("a:LA POSTE", out.first { it.roomId == "!a" }.smsKey)
     }
 
-    @Test fun roomWithoutCandidateMatchesByContactName() {
+    @Test fun roomWithoutCandidateMatchesByContactNameAndGetsTheThreadAddressToReplyTo() {
         val r = room(ROOM, "Alice Martin", null, T0)
         val out = unify(listOf(r), emptyMap(), listOf(loc(1, "yo", T0)), names = mapOf("+33612345678" to "alice martin"))
         assertEquals(listOf(ROOM), out.map { it.roomId })
+        // Without this the room would have no native-SMS channel and replies would go to a dead bridge.
+        assertEquals("+33612345678", out.single().contactPhoneCandidate)
+    }
+
+    @Test fun anExistingCandidateIsNeverOverwritten() {
+        val r = room(ROOM, "Alice", "+33 6 12 34 56 78", T0)
+        assertEquals("+33 6 12 34 56 78", unify(listOf(r), emptyMap(), listOf(loc(1, "yo", T0))).single().contactPhoneCandidate)
+    }
+
+    @Test fun alphanumericThreadsGetNoReplyAddress() {
+        val a = room("!a", "LA POSTE", null, T0)
+        val out = unify(listOf(a), emptyMap(), listOf(loc(1, "colis", T0, address = "LA POSTE", key = "a:LA POSTE")))
+        assertEquals(null, out.single().contactPhoneCandidate)
     }
 
     @Test fun whatsAppAndGroupRoomsNeverAbsorbASmsThread() {

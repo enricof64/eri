@@ -14,7 +14,28 @@ class PrefsLocalSmsSettings(context: Context) : LocalSmsSettings {
         get() = prefs.getBoolean(KEY_ENABLED, false)
         set(value) { prefs.edit { putBoolean(KEY_ENABLED, value) } }
 
-    private companion object { const val KEY_ENABLED = "enabled" }
+    /** Opt-in notifications for SMS that only this phone has (OFF by default). Google Messages already
+     * notifies for every SMS, so this is for the days the app is the only thing looking. */
+    var notifyEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY, false)
+        set(value) {
+            prefs.edit {
+                putBoolean(KEY_NOTIFY, value)
+                // Turning it on never notifies for what is already in the provider.
+                if (value) putLong(KEY_NOTIFIED_UP_TO, System.currentTimeMillis())
+            }
+        }
+
+    /** Messages up to this instant were already considered by the local notifier. */
+    var notifiedUpToMillis: Long
+        get() = prefs.getLong(KEY_NOTIFIED_UP_TO, 0L)
+        set(value) { prefs.edit { putLong(KEY_NOTIFIED_UP_TO, value) } }
+
+    private companion object {
+        const val KEY_ENABLED = "enabled"
+        const val KEY_NOTIFY = "notify"
+        const val KEY_NOTIFIED_UP_TO = "notified_up_to"
+    }
 }
 
 /** The device's own region (SIM country, else network, else locale) as a calling code. */

@@ -99,6 +99,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.client.core)
     implementation(libs.androidx.core.ktx)
+    // Optional local-SMS notifications: one cheap periodic job, only enqueued while the person has
+    // turned both «Read SMS from this phone» and its notifications on.
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

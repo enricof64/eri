@@ -75,3 +75,49 @@ Rolled out in three PRs: (1) reader + permission + switch, (2) unified conversat
   same body twice, opposite directions, edits, `date_sent`, media-only MMS, pinned-first ordering.
 - Not verified here: the screens on a device (no emulator run), the real Google Messages/bridge overlap, and
   scroll position when a local row is replaced by its Matrix event.
+
+### 360.5 Contract (PR 3: offline, notifications, notes)
+
+- Offline / bridge down: the chat list never waits on Matrix when the phone's SMS are loaded («Syncing…» is
+  skipped); the red «Sync problem» line is replaced by a calm note «Offline: showing SMS from this phone. RCS chats
+  need the Google Messages link.»; when the bridge has no SMS/RCS account at all, the note is «RCS chats need the
+  Google Messages link; SMS works from this phone.». Search covers the phone's SMS text (last 200 messages per
+  conversation). A conversation that also exists on the phone defaults to sending as a native SMS while the bridge
+  is not delivering, unless the person picked a channel for it. «Not delivering» is NOT only a Matrix sync error:
+  with the homeserver healthy and the Google Messages link dead, the signal is that the newest incoming message of
+  the conversation exists only on the phone and is older than 5 minutes (`SmsBridgeHealth`); a dedupe miss can
+  falsely flip a room to native, which is harmless (SMS still reaches the recipient). The same signal (or no SMS/RCS
+  account space at all) shows the RCS note. `SEND_SMS` is requested at send time when needed.
+- Read state: opening a conversation (or «mark as read» in the list) records a per-conversation «read up to» mark
+  in this app only (hashed key). The provider's `read` flag is NOT written: this app cannot be the default SMS app.
+  A phone-only incoming SMS counts as unread when the provider says unread AND it is newer than the mark.
+- Notifications (opt-in, OFF by default, a second switch inside the card; Google Messages as the default SMS app
+  already notifies for every SMS): a periodic job (30 min, battery not low) enqueued ONLY while both switches are on
+  and the permission is held, cancelled otherwise; it notifies once per conversation for unread phone SMS newer
+  than the moment the switch was turned on, with a private lock-screen version.
+- No second notification for the same message, in either direction: a ledger of `hash(contact + normalised text)` +
+  timestamp (no text), one entry per notification, written by both notifiers and checked by the other; the local one
+  waits 2 minutes so a bridge push about to arrive goes first. A bridge push (matched on contact title, text and time, any room kind; a no-op while the
+  feature is off) for a message the phone already holds as read/seen (provider flag or in-app mark) is dropped, so the bridge's backfill of the gap does not
+  re-notify messages read days ago (it can still raise the bridge rooms' own unread counters: those are the server's).
+- Known limits: the two notifiers match on the contact title and the text, so a contact whose name the bridge and the
+  address book spell differently is not recognised as the same; a notification for a message only Google Messages
+  holds is not suppressed (that one is Google's).
+
+### 360.6 Tests and what is verified (PR 3)
+
+- Unit tests: notification policy and ledger semantics (grace period, one-to-one consumption, read/seen suppression,
+  two identical messages), read marks (monotonic, hashed, restart). `@Preview`s of the offline and RCS notes.
+- Not verified here: the WorkManager job and the notification on a device, `SEND_SMS` at send time, airplane mode.
+
+
+### 360.7 Owner decision: the server keeps a copy (follow-up PR, NOT in 360.1-360.6)
+
+The owner wants the server to hold a copy of everything the app shows, so the online dashboard sees it too. This
+reverses the «never uploaded» stance of 360.1/360.3 for the SMS read from the phone. PRs 1-3 do NOT upload anything
+(that is why the rationale screen still says so); the sync lands in a follow-up PR which must also change that text.
+Design to implement: per person (the signed-in profile), an idempotent upsert keyed by (person, conversation key,
+direction, hash of normalised body, timestamp bucket) so a message already delivered by the gmessages bridge is
+stored once; the client keeps a local queue and a «synced up to» watermark so a period offline resumes where it
+stopped; the server never writes back to the provider or to the app's read state, so there is no loop. No personal
+data in tests or fixtures.

@@ -215,10 +215,15 @@
     <string name="sms_rationale_permission">Android ora chiederà il permesso di leggere gli SMS. Puoi spegnere la funzione, e revocare il permesso, quando vuoi.</string>
     <string name="sms_rationale_continue">Continua</string>
     <string name="sms_rationale_not_now">Non ora</string>
+    <string name="sms_note_offline">Offline: mostro gli SMS di questo telefono. Le chat RCS richiedono il collegamento a Google Messages.</string>
+    <string name="sms_note_rcs">Le chat RCS richiedono il collegamento a Google Messages; gli SMS funzionano da questo telefono.</string>
+    <string name="sms_notify_title">Notifica gli SMS letti da questo telefono</string>
+    <string name="sms_notify_status">Spento di base. Google Messages notifica già; questo serve quando guarda solo questa app. Solo SMS nuovi e non letti, mai due volte.</string>
     <string name="sms_from_phone_marker">da questo telefono</string>
     <string name="sms_mms_placeholder">MMS (i contenuti si vedono con il collegamento a Google Messages)</string>
     <string name="sms_phone_only_unsupported">Questa conversazione esiste solo su questo telefono: qui puoi mandare SMS di testo, non foto, note vocali o file (servono il collegamento a Google Messages).</string>
     <string name="sms_send_permission_denied">SMS non inviato: il permesso di inviare SMS è stato rifiutato.</string>
+    <string name="sms_no_number_to_reply">SMS non inviato: questa conversazione non ha un numero a cui rispondere.</string>
     <string name="summarize_too_short">Troppo breve per riassumere</string>
     <string name="audio_speed_cd">Velocità di riproduzione %1$s</string>
 </resources>
