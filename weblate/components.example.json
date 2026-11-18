@@ -1,0 +1,34 @@
+{
+  "$comment": "Example payloads for POST /api/projects/eri/components/ . Not used by CI. Replace nothing secret here: tokens are passed as environment variables by apply.example.sh. Verify field names against the Weblate version you activate.",
+  "project": "eri",
+  "defaults": {
+    "repo": "https://github.com/enricof64/eri.git",
+    "vcs": "github",
+    "branch": "main",
+    "push_branch": "weblate/i18n",
+    "source_language": "en",
+    "file_format": "json",
+    "new_lang": "add",
+    "license": "AGPL-3.0-only",
+    "check_flags": "icu-message-format",
+    "enforced_checks": ["placeholders", "icu_message_format", "icu_message_format_syntax", "plurals"],
+    "commit_pending_age": 24
+  },
+  "components": [
+    {
+      "name": "Web and ERI Chat",
+      "slug": "web",
+      "filemask": "i18n/src/*/web.json",
+      "template": "i18n/src/en/web.json",
+      "new_base": "i18n/src/en/web.json"
+    },
+    {
+      "name": "Errors (shared)",
+      "slug": "errors",
+      "filemask": "i18n/src/*/errors.json",
+      "template": "i18n/src/en/errors.json",
+      "new_base": "i18n/src/en/errors.json",
+      "$comment": "Safety domain: 100% reviewed required before a language is published. Share the repository of the first component with repo=weblate://eri/web."
+    }
+  ]
+}

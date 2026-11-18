@@ -27,8 +27,38 @@ inglese).
   [`packages/brain_core/connectors/CONTRIBUTING.md`](packages/brain_core/connectors/CONTRIBUTING.md)
   (in inglese): contiene un template commentato e le trappole da conoscere.
 - **Traduzione e i18n.** Gran parte dell'interfaccia e della documentazione
-  inline è in italiano.
+  inline è in italiano. Nuove lingue benvenute: vedi [Traduzioni](#traduzioni).
 - **Test.** Vedi sotto.
+
+## Traduzioni
+
+Per tradurre ERI non serve Git. Quando il repository sarà pubblico il
+programma di traduzione (Weblate) verrà collegato qui; fino ad allora si
+modificano direttamente i file. In breve:
+
+- **Dove stanno le stringhe.** `i18n/src/<lingua>/<dominio>.json` (vedi
+  [`i18n/README.md`](i18n/README.md), in inglese). Oggi la dashboard web legge
+  ancora `mem0-dashboard/locales/*.json`, tenuti allineati.
+- **Aggiungere una lingua.** Apri una issue «language: xx» (o chiedilo in
+  Weblate); un maintainer la registra come `draft` in `i18n/config.json`. Poi si
+  traduce; passo per passo: [`docs/translating.it.md`](docs/translating.it.md).
+- **Regole.** Lascia i segnaposto (`{name}`, `#`) identici; leggi la nota di
+  contesto; non tradurre le chiavi. **Non si traduce mai:** prompt di sistema e
+  descrizioni degli strumenti, ID degli strumenti, codici di errore, nomi di
+  prodotto (ERI, Brain, Chat, Note, Task), nomi dei campi API, contenuti
+  dell'utente.
+- **Soglia di pubblicazione.** Una lingua è mostrata agli utenti al **90%
+  tradotta e revisionata**, e al **100%** delle stringhe di sicurezza (errori,
+  onboarding, approvazioni). Sotto resta nascosta e ricade sull'inglese.
+- **Revisione.** Ogni traduzione è rivista da un secondo madrelingua.
+- **Traduzione automatica** ammessa solo come **bozza**, con revisione umana
+  prima della pubblicazione.
+- **Licenza delle traduzioni.** Inviando una traduzione, da Weblate o con una
+  pull request, la contribuisci alle stesse condizioni di ogni altro
+  contributo: DCO e **AGPL-3.0-only** (vedi sotto), e confermi che è lavoro tuo.
+  I commit di Weblate non hanno `Signed-off-by`: questa frase fa da firma.
+- **Controlli prima di una pull request:** `node scripts/i18n-check.mjs` e
+  `node scripts/i18n-lint.mjs`.
 
 ## Regole di base
 

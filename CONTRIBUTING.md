@@ -25,8 +25,37 @@ dashboard, testing, security — are in [`docs/dev/`](docs/dev/README.md).
   first — it has a fully commented template and the traps that are worth knowing
   before you start.
 - **Translation and i18n.** Much of the UI and the inline documentation is in
-  Italian.
+  Italian. New languages are welcome: see [Translations](#translations).
 - **Tests.** See below.
+
+## Translations
+
+You do not need Git to translate ERI. Once the repository is public, the
+translation tool (Weblate) will be linked here; until then, edit the files
+directly. How it works, in short:
+
+- **Where the strings live.** `i18n/src/<lang>/<domain>.json` (see
+  [`i18n/README.md`](i18n/README.md)). Today the web dashboard still reads
+  `mem0-dashboard/locales/*.json`, which stay in sync with it.
+- **Add a language.** Open an issue "language: xx" (or ask in Weblate); a
+  maintainer registers it as `draft` in `i18n/config.json`. Then translate;
+  step-by-step: [`docs/translating.md`](docs/translating.md).
+- **Rules.** Keep placeholders (`{name}`, `#`) exactly; read the context note;
+  do not translate keys. **Never translate:** system prompts and tool
+  descriptions, tool IDs, error codes, product names (ERI, Brain, Chat, Note,
+  Task), API field names or user content.
+- **Publication threshold.** A language is shown to users at **90% translated
+  and reviewed**, and **100%** of the safety strings (errors, onboarding,
+  approvals). Below that it stays hidden and falls back to English.
+- **Review.** A second native speaker reviews every translation.
+- **Machine translation** is allowed only as a **draft** and must be reviewed by a
+  human before it is published.
+- **Licence of translations.** By submitting a translation, through Weblate or a
+  pull request, you contribute it under the same terms as any other contribution:
+  the DCO and **AGPL-3.0-only** (see below), and you confirm it is your own work.
+  Weblate commits carry no `Signed-off-by`; this sentence is the sign-off for them.
+- **Check before a pull request:** `node scripts/i18n-check.mjs` and
+  `node scripts/i18n-lint.mjs`.
 
 ## Ground rules
 

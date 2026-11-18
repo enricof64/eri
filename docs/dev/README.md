@@ -26,5 +26,6 @@ The sources of truth these guides point to:
 - [`docs/adr/`](../adr/): architecture decision records.
 - [`packages/brain_core/connectors/CONTRIBUTING.md`](../../packages/brain_core/connectors/CONTRIBUTING.md): the connector template.
 - [`docs/i18n.md`](../i18n.md): dashboard translations.
+- [`docs/translating.md`](../translating.md) and [`i18n/README.md`](../../i18n/README.md): add a language, central i18n source; [`weblate/README.md`](../../weblate/README.md): Weblate setup (inactive until the repository is public).
 - [`apps/brain-android/README.md`](../../apps/brain-android/README.md): the Android build in depth.
 - [`docs/deploy/`](../deploy/README.md): reverse proxy, OIDC, backups.
