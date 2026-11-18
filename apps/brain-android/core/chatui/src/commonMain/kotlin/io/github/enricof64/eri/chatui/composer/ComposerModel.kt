@@ -22,6 +22,10 @@ data class PaidAsk(
     /** The text to send once confirmed; null = a regeneration of [regenerate]. */
     val text: String? = null,
     val regenerate: UiMessage? = null,
+    /** An answer card's reply sent with [text]: the structured answer goes with it (SPEC 391). */
+    val askAnswer: io.github.enricof64.eri.shared.history.AskAnswer? = null,
+    /** The paid model is asked for a second opinion, not to answer this chat (SPEC 391): nothing is remembered as «this chat uses it». */
+    val secondOpinion: Boolean = false,
 )
 
 /** What the composer's controls hold. Reasoning is [chosen] (`off`, `on`, a level, or null = no choice yet) and resolved against the model answering. */

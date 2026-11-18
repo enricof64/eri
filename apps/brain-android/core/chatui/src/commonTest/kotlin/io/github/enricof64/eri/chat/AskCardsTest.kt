@@ -85,11 +85,11 @@ class AskCardsTest {
 
     @Test fun onlyTheLastMessageOfASendableChatIsAnswerable() {
         val card = UiMessage("a1", Role.ASSISTANT, "Two questions", ask = ask)
-        val state = ConversationState(conversation = conv("c1"), messages = listOf(UiMessage("u1", Role.USER, "plan"), card))
+        val state = ConversationState(conversation = io.github.enricof64.eri.shared.history.HistoryConversation(id = "c1", title = "Chat"), messages = listOf(UiMessage("u1", Role.USER, "plan"), card))
         assertTrue(AskCards.answerable(state, card))
         assertFalse(AskCards.answerable(state.copy(busy = true), card))
         assertFalse(AskCards.answerable(state.copy(offlineCopy = true), card))
-        assertFalse(AskCards.answerable(state.copy(conversation = conv("c1", readOnly = true)), card))
+        assertFalse(AskCards.answerable(state.copy(conversation = io.github.enricof64.eri.shared.history.HistoryConversation(id = "c1", title = "Chat", readOnly = true)), card))
         val later = state.copy(messages = state.messages + UiMessage("u2", Role.USER, "never mind"))
         assertFalse(AskCards.answerable(later, card), "a message typed instead makes it read-only")
         assertFalse(AskCards.answerable(state, card.copy(ask = null)))

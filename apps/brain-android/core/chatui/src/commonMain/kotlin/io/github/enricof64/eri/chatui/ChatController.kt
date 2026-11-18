@@ -432,13 +432,13 @@ class ChatController(
         return sendTurn(clean)
     }
 
-    private fun sendTurn(clean: String): Boolean {
+    private fun sendTurn(clean: String, askAnswer: io.github.enricof64.eri.shared.history.AskAnswer? = null, withFiles: Boolean = true): Boolean {
         val turn = composer?.turn() ?: io.github.enricof64.eri.chatui.composer.TurnChoice()
         val turnId = newTurnId()
-        val files = _attachments.value
+        val files = if (withFiles) _attachments.value else emptyList()
         sentText = clean
         // read here, not in send(): the drafts survive the paid-model confirmation detour
-        val out = drafts.take(_state.value.conversation.conversation?.id)
+        val out = if (askAnswer != null) { drafts.cancelEdit(); drafts.take(null) } else drafts.take(_state.value.conversation.conversation?.id)
         _state.update {
             it.copy(
                 conversation = ConversationReducer.userTurn(it.conversation, turnId, clean, files.map { f -> f.toHistory() }, editOf = out.edit?.id,
@@ -446,7 +446,7 @@ class ChatController(
                 handBack = null,
             )
         }
-        _attachments.value = emptyList()
+        if (withFiles) _attachments.value = emptyList()
         composer?.sent()
         scope.launch {
             try {
@@ -460,7 +460,7 @@ class ChatController(
                 conn.send(ClientMessage.Text(
                     turnId = turnId, text = clean, conversationId = cid, model = turn.model,
                     mode = turn.mode, thinking = turn.thinking, reasoningLevel = turn.reasoningLevel,
-                    parentId = out.parentId, replyTo = out.replyTo,
+                    parentId = out.parentId, replyTo = out.replyTo, askAnswer = askAnswer,
                 ))
                 tools?.release(files)
             } catch (e: CancellationException) {
@@ -475,8 +475,16 @@ class ChatController(
 
     /** The person accepted the paid model: the pending message goes (true = a message was sent, so the field is emptied). */
     fun confirmPaid(): Boolean {
+        if (composer?.state?.value?.confirm?.secondOpinion == true) {
+            // a second opinion is not a turn on this model: the chat is not marked as «confirmed» for it
+            val ask = composer.state.value.confirm ?: return false
+            composer.dismissConfirm()
+            askSecondOpinion(ask.model.id, confirmed = true)
+            return false
+        }
         val ask = composer?.accept() ?: return false
         return when {
+            ask.askAnswer != null -> sendTurn(ask.text.orEmpty(), ask.askAnswer, withFiles = false)
             ask.regenerate != null -> { regenerate(ask.regenerate); false }
             ask.text != null -> sendTurn(ask.text).also { sent -> if (sent) _state.update { it.copy(handBack = "") } } // "" empties the field
             else -> false
@@ -560,6 +568,96 @@ class ChatController(
                 throw e
             } catch (e: Exception) {
                 val msg = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD)
+                _state.update { if (it.conversation.conversation?.id == cid) it.copy(conversation = it.conversation.copy(busy = false, error = msg)) else it }
+            }
+        }
+    }
+
+    // ── question cards, «Not right», export and second opinion (SPEC 391) ──
+
+    /**
+     * Answers a question card (SPEC §22): the next turn, with the structured answer next to the text the server writes for
+     * it. Only while the card is the last message and a turn can be sent; attachments are left in the composer.
+     */
+    fun answerAsk(ask: io.github.enricof64.eri.shared.history.AskRequest, draft: io.github.enricof64.eri.chat.conversation.AskDraft): Boolean {
+        val s = _state.value.conversation
+        val m = s.messages.lastOrNull() ?: return false
+        if (m.ask?.id != ask.id || !io.github.enricof64.eri.chat.conversation.AskCards.answerable(s, m) || s.loading) return false
+        val answer = io.github.enricof64.eri.chat.conversation.AskCards.answer(ask, draft)
+        val text = io.github.enricof64.eri.chat.conversation.AskCards.text(answer)
+        composer?.paidToConfirm()?.let { model -> composer.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(model, text = text, askAnswer = answer)); return false }
+        return sendTurn(text, answer, withFiles = false)
+    }
+
+    /** «Not right» is offered under the answers of a chat the person owns (the host has message actions, the chat is stored). */
+    fun canReport(m: UiMessage): Boolean {
+        val s = _state.value.conversation
+        return messageActions && !m.local && !m.streaming && !m.isError && s.conversation != null &&
+            io.github.enricof64.eri.shared.history.ChatFeedbacks.canReport(s.conversation, null)
+    }
+
+    /** The report on answer [messageId] (null = none yet), or the error text. */
+    fun loadFeedback(messageId: String, onResult: (io.github.enricof64.eri.shared.history.ChatFeedback?, String?) -> Unit) {
+        val cid = _state.value.conversation.conversation?.id ?: return
+        scope.launch {
+            try { onResult(backend.feedback(cid, messageId), null) } catch (e: CancellationException) { throw e } catch (e: Exception) { onResult(null, describe(e)) }
+        }
+    }
+
+    /** «Not right» with an optional one-line note: the server diagnoses the turn in the background. */
+    fun sendFeedback(messageId: String, note: String, onResult: (io.github.enricof64.eri.shared.history.ChatFeedback?, String?) -> Unit) {
+        val cid = _state.value.conversation.conversation?.id ?: return
+        scope.launch {
+            try {
+                onResult(backend.sendFeedback(cid, messageId, io.github.enricof64.eri.shared.history.ChatFeedbacks.note(note)), null)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { onResult(null, describe(e)) }
+        }
+    }
+
+    /** The open chat's active branch as Markdown, for the share sheet; null = nothing to share (the reason is then in the notice line). */
+    suspend fun exportMarkdown(): String? {
+        val c = _state.value.conversation.conversation ?: return null
+        return try {
+            backend.exportMarkdown(c.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(conversation = it.conversation.copy(error = describe(e))) }
+            null
+        }
+    }
+
+    /** The chat can be exported: message actions on, a stored chat with at least one message. */
+    val canExport: Boolean get() = messageActions && _state.value.conversation.let { it.conversation != null && it.messages.isNotEmpty() && !it.loading }
+
+    /** The API models another opinion can come from: paid and available, and only in a stored chat of a host with message actions. */
+    fun secondOpinionModels(): List<io.github.enricof64.eri.shared.history.CodeModelInfo> {
+        val c = composer ?: return emptyList()
+        val s = _state.value.conversation
+        if (!messageActions || s.conversation == null || s.messages.isEmpty() || ConversationReducer.running(s)) return emptyList()
+        return c.state.value.models.filter { it.paid && it.available }
+    }
+
+    /**
+     * SPEC §193.2: another API model gives an independent opinion on this chat without changing the chat's model; its answer joins
+     * the chat labelled with its name. Asks the paid confirmation first (the same dialog as a paid turn).
+     */
+    fun askSecondOpinion(modelId: String, confirmed: Boolean = false) {
+        val s = _state.value.conversation
+        val cid = s.conversation?.id ?: return
+        val m = secondOpinionModels().firstOrNull { it.id == modelId } ?: return
+        if (!confirmed) { composer?.ask(io.github.enricof64.eri.chatui.composer.PaidAsk(m, secondOpinion = true)); return }
+        _state.update { it.copy(conversation = it.conversation.copy(busy = true, error = null)) }
+        scope.launch {
+            try {
+                backend.secondOpinion(cid, modelId)
+                val page = backend.page(cid)
+                _state.update { if (it.conversation.conversation?.id == cid) it.copy(conversation = ConversationReducer.loaded(it.conversation, page).copy(busy = false, turnId = null)) else it }
+                composer?.refreshTotal(cid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = describe(e)
                 _state.update { if (it.conversation.conversation?.id == cid) it.copy(conversation = it.conversation.copy(busy = false, error = msg)) else it }
             }
         }

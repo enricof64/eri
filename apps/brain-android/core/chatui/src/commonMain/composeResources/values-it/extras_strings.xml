@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SPEC 391: schede domanda, segnalazione «Non va», esportazione, secondo parere (porting di Android, stesse parole) -->
+    <string name="ask_other">Altro</string>
+    <string name="ask_other_hint">Scrivi la tua risposta</string>
+    <string name="ask_next">Successivo</string>
+    <string name="ask_send">Invia</string>
+    <string name="ask_back">Indietro</string>
+    <string name="ask_reopen">Rispondi alle domande</string>
+    <string name="ask_multi_hint">Scegli una o più opzioni</string>
+
+    <string name="feedback_action">Non va</string>
+    <string name="feedback_title">Cosa non va in questa risposta?</string>
+    <string name="feedback_note_label">Cosa non va? (facoltativo)</string>
+    <string name="feedback_note_placeholder">Es.: il valore non è quello del documento</string>
+    <string name="feedback_intro">ERI rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat sul web, apre anche un ticket.</string>
+    <string name="feedback_send">Invia</string>
+    <string name="feedback_close">Chiudi</string>
+    <string name="feedback_pending">Analisi in corso: può volerci un minuto. Chiudi e riapri più tardi per leggere la diagnosi.</string>
+    <string name="feedback_failed">La diagnosi non è riuscita: invia di nuovo.</string>
+    <string name="feedback_what">Cosa non va</string>
+    <string name="feedback_cause">Causa probabile</string>
+    <string name="feedback_evidence">Evidenze</string>
+    <string name="feedback_fix">Correzione proposta</string>
+    <string name="feedback_severity">gravità %1$s</string>
+    <string name="feedback_confidence">affidabilità %1$s</string>
+    <string name="feedback_ticket">Ticket aperto: %1$s.</string>
+    <string name="feedback_no_project">Nessun ticket: scegli un progetto per le segnalazioni in Impostazioni → Chat sul web.</string>
+    <string name="feedback_no_ticket">Ticket non creato: controlla di poter scrivere nel progetto scelto.</string>
+    <string name="feedback_cat_retrieval">Recupero</string>
+    <string name="feedback_cat_tool_error">Errore di strumento</string>
+    <string name="feedback_cat_timeout">Tempo scaduto</string>
+    <string name="feedback_cat_reasoning">Ragionamento</string>
+    <string name="feedback_cat_prompt">Istruzioni</string>
+    <string name="feedback_cat_ux">Interfaccia</string>
+    <string name="feedback_cat_data">Dati</string>
+    <string name="feedback_level_low">bassa</string>
+    <string name="feedback_level_medium">media</string>
+    <string name="feedback_level_high">alta</string>
+
+    <string name="export_markdown">Condividi la chat in Markdown</string>
+    <string name="export_empty">Non c\'è ancora niente da esportare: la chat non ha messaggi.</string>
+
+    <string name="second_opinion_header">Chiedi un secondo parere a</string>
+</resources>

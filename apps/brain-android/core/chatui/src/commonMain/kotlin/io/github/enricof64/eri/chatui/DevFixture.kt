@@ -141,6 +141,39 @@ class FixtureChatBackend(
         return page(id)
     }
 
+    // SPEC 391: «Not right», export and second opinion in a screenshot run (all in memory)
+    private val reports = mutableMapOf<String, io.github.enricof64.eri.shared.history.ChatFeedback>()
+
+    override suspend fun feedback(id: String, messageId: String) = reports[messageId]
+
+    override suspend fun sendFeedback(id: String, messageId: String, note: String): io.github.enricof64.eri.shared.history.ChatFeedback {
+        val report = io.github.enricof64.eri.shared.history.ChatFeedback(
+            id = "fx-report-$messageId", status = "done", note = note,
+            verdict = io.github.enricof64.eri.shared.history.FeedbackVerdict(
+                whatWentWrong = "The answer gave a figure that is not in the cited document.", cause = "The search returned an older version of the file.",
+                evidence = listOf("source 1 is dated before the last edit"), category = "retrieval", severity = "medium", confidence = "medium",
+                fix = "Search again with the document's name and read the latest version."),
+            ticketSkipped = "no_project",
+        )
+        reports[messageId] = report
+        return report
+    }
+
+    override suspend fun exportMarkdown(id: String): String {
+        val p = page(id)
+        return "# " + p.conversation.title.ifBlank { "Chat" } + "\n\n" + p.messages.joinToString("\n\n") { m ->
+            "**" + (if (m.role == "user") "You" else "ERI") + "**\n\n" + m.content
+        } + "\n"
+    }
+
+    override suspend fun secondOpinion(id: String, model: String): io.github.enricof64.eri.shared.history.SecondOpinionResult {
+        val turns = stored.getOrPut(id) { page(id).messages.toMutableList() }
+        val label = FIXTURE_MODELS.results.firstOrNull { it.id == model }?.label ?: model
+        val text = "Second opinion ($label): the answer above is reasonable; I would add one caveat about the dates."
+        turns += HistoryMessage(id = "$id-so${turns.size}", parentId = turns.lastOrNull()?.id, seq = turns.size + 1, role = "assistant", content = text)
+        return io.github.enricof64.eri.shared.history.SecondOpinionResult(messageId = turns.last().id, text = text, model = model, label = label)
+    }
+
     // SPEC §312: a screenshot run can open FIXTURE_APPROVAL_CHAT to see the grouped approval card (five requests, one higher risk)
     override val supportsApprovals: Boolean get() = true
 
@@ -189,6 +222,25 @@ class FixtureChatBackend(
                 HistoryMessage(id = "a4", parentId = "a3", seq = 4, role = "assistant", content = "«Lamp & Cup».",
                     siblings = io.github.enricof64.eri.shared.history.MessageSiblings(listOf("a4", "a5"), 0)),
             )
+            FIXTURE_ASK_CHAT -> listOf(
+                HistoryMessage(id = "k1", seq = 1, role = "user", content = "Plan a weekend away for us."),
+                HistoryMessage(id = "k2", parentId = "k1", seq = 2, role = "assistant", content = "Happy to. One quick question first.",
+                    ask = io.github.enricof64.eri.shared.history.AskRequest("ask_fx1", listOf(io.github.enricof64.eri.shared.history.AskQuestion(
+                        "Pace", "Which pace do you prefer?",
+                        listOf(io.github.enricof64.eri.shared.history.AskOption("Relaxed"), io.github.enricof64.eri.shared.history.AskOption("Busy"), io.github.enricof64.eri.shared.history.AskOption("A mix")),
+                        allowOther = true, multi = false)))),
+            )
+            FIXTURE_ASK_MULTI_CHAT -> listOf(
+                HistoryMessage(id = "q1", seq = 1, role = "user", content = "Help me choose a trip."),
+                HistoryMessage(id = "q2", parentId = "q1", seq = 2, role = "assistant", content = "A few questions so I get it right.",
+                    ask = io.github.enricof64.eri.shared.history.AskRequest("ask_fx2", listOf(
+                        io.github.enricof64.eri.shared.history.AskQuestion("Pace", "Which pace?",
+                            listOf(io.github.enricof64.eri.shared.history.AskOption("Relaxed", "Few stops, long meals"), io.github.enricof64.eri.shared.history.AskOption("Busy", "As much as fits")),
+                            allowOther = true, multi = false),
+                        io.github.enricof64.eri.shared.history.AskQuestion("Interests", "What would you like to see?",
+                            listOf(io.github.enricof64.eri.shared.history.AskOption("Museums"), io.github.enricof64.eri.shared.history.AskOption("Food"), io.github.enricof64.eri.shared.history.AskOption("Views")),
+                            allowOther = true, multi = true)))),
+            )
             io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.CHAT -> io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.messages()
             else -> listOf(
                 HistoryMessage(id = "$id-1", seq = 1, role = "user", content = cv.title),
@@ -209,9 +261,10 @@ class FixtureChatBackend(
 
     override suspend fun connect(hello: ClientMessage.Hello): AssistTransport = FixtureTransport()
 
-    private fun store(conversationId: String?, text: String) {
+    private suspend fun store(conversationId: String?, text: String) {
         val id = conversationId ?: return
-        val turns = stored.getOrPut(id) { mutableListOf() }
+        // the ask chats keep their stored first turns, so the reply lands under the card
+        val turns = stored.getOrPut(id) { if (id.startsWith(FIXTURE_ASK_CHAT)) page(id).messages.toMutableList() else mutableListOf() }
         val n = turns.size
         turns += HistoryMessage(id = "$id-$n", parentId = turns.lastOrNull()?.id, seq = n + 1, role = "user", content = text)
         turns += HistoryMessage(id = "$id-${n + 1}", parentId = "$id-$n", seq = n + 2, role = "assistant", content = answer)
@@ -248,6 +301,9 @@ class FixtureChatBackend(
         const val FIXTURE_APPROVAL_CHAT = "fx-approvals"
         /** Not in the list: a question with two versions, an answer with two, and a quoted reply (SPEC §381). */
         const val FIXTURE_BRANCH_CHAT = "fx-branches"
+        /** Not in the list: an answer with a one-question card (tap a chip to reply) and one with two questions (SPEC 391). */
+        const val FIXTURE_ASK_CHAT = "fx-ask"
+        const val FIXTURE_ASK_MULTI_CHAT = "fx-ask-multi"
     /** Five invented book requests of one group, the fourth with a price (higher risk). */
     val FIXTURE_APPROVAL_CARDS = (1..5).map { n ->
         io.github.enricof64.eri.shared.model.ApprovalCard(

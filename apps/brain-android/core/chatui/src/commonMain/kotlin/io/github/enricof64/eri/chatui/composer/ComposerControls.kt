@@ -53,6 +53,7 @@ import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.chatui.ChatController
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_cancel
+import io.github.enricof64.eri.chatui.resources.second_opinion_header
 import io.github.enricof64.eri.chatui.resources.chat_ctx_auto
 import io.github.enricof64.eri.chatui.resources.chat_ctx_auto_off
 import io.github.enricof64.eri.chatui.resources.chat_ctx_condense_now
@@ -122,7 +123,7 @@ fun ComposerControls(controller: ChatController, s: ConversationState, modifier:
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (st.hasPicker) ModelChip(st, enabled = !busy, onSelect = model::selectModel)
+                if (st.hasPicker) ModelChip(st, enabled = !busy, onSelect = model::selectModel, secondOpinion = controller.secondOpinionModels(), onSecondOpinion = controller::askSecondOpinion)
                 if (st.options.isNotEmpty()) ThinkingChip(st, enabled = !busy, onSelect = model::setOption)
                 DeepSearchChip(st.deepSearch, enabled = !busy, onToggle = model::setDeepSearch)
                 if (spend != null) {
@@ -220,7 +221,11 @@ internal fun ModelRow(name: String, loc: ModelLocation, price: ModelPriceLabels?
 }
 
 @Composable
-private fun ModelChip(st: ComposerState, enabled: Boolean, onSelect: (String?) -> Unit) {
+private fun ModelChip(
+    st: ComposerState, enabled: Boolean, onSelect: (String?) -> Unit,
+    /** SPEC 391: the API models a second opinion can be asked from (empty = no section) and the call. */
+    secondOpinion: List<CodeModelInfo> = emptyList(), onSecondOpinion: (String) -> Unit = {},
+) {
     var open by remember { mutableStateOf(false) }
     val comma = Locale.current.language == "it"
     val current = st.answering
@@ -246,6 +251,19 @@ private fun ModelChip(st: ComposerState, enabled: Boolean, onSelect: (String?) -
                     leadingIcon = { RadioButton(selected = st.selected == m.id, onClick = null) },
                     onClick = { open = false; onSelect(m.id) },
                 )
+            }
+            // SPEC §193.2, §391: a second opinion from another API model, without changing this chat's model
+            if (secondOpinion.isNotEmpty()) {
+                androidx.compose.material3.HorizontalDivider()
+                Text(stringResource(io.github.enricof64.eri.chatui.resources.Res.string.second_opinion_header), style = BrainType.meta,
+                    color = BrainTheme.colors.t3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                secondOpinion.forEach { m ->
+                    DropdownMenuItem(
+                        text = { ModelRow(plainModelName(m), m.location(), modelPriceLabels(m, comma)) },
+                        leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
+                        onClick = { open = false; onSecondOpinion(m.id) },
+                    )
+                }
             }
         }
     }

@@ -100,6 +100,18 @@ interface ChatBackend {
     /** Makes the branch through [messageId] the active one (`POST …/branch`) and returns the new page. */
     suspend fun switchBranch(id: String, messageId: String): ConversationPage = throw IllegalStateException("this backend has no branches")
 
+    /** The active branch of a chat as Markdown (`GET …/export?format=markdown`), to the share sheet. */
+    suspend fun exportMarkdown(id: String): String = throw IllegalStateException("this backend cannot export chats")
+
+    /** The person's «Not right» report on an answer and its diagnosis (`GET …/messages/{id}/feedback`); null = none yet. */
+    suspend fun feedback(id: String, messageId: String): io.github.enricof64.eri.shared.history.ChatFeedback? = throw IllegalStateException("this backend has no feedback")
+
+    /** «Not right» on an answer, with an optional note (`POST …/messages/{id}/feedback`): the server queues the diagnosis. */
+    suspend fun sendFeedback(id: String, messageId: String, note: String): io.github.enricof64.eri.shared.history.ChatFeedback? = throw IllegalStateException("this backend has no feedback")
+
+    /** A second opinion from another API model, which joins the chat (`POST …/second-opinion`); the caller reloads the page. */
+    suspend fun secondOpinion(id: String, model: String): io.github.enricof64.eri.shared.history.SecondOpinionResult = throw IllegalStateException("this backend has no second opinion")
+
     /** A new conversation with a project and/or a custom agent (the first message of a project chat); defaults to a plain [create]. */
     suspend fun create(body: ConversationCreate): HistoryConversation = create()
 
@@ -165,6 +177,14 @@ class RepositoryChatBackend(
     override val supportsMessageActions: Boolean get() = filters
 
     override suspend fun switchBranch(id: String, messageId: String) = repository.history().switchBranch(id, messageId)
+
+    override suspend fun exportMarkdown(id: String) = repository.history().exportMarkdown(id)
+
+    override suspend fun feedback(id: String, messageId: String) = repository.history().feedback(id, messageId).feedback
+
+    override suspend fun sendFeedback(id: String, messageId: String, note: String) = repository.history().sendFeedback(id, messageId, note).feedback
+
+    override suspend fun secondOpinion(id: String, model: String) = repository.history().secondOpinion(id, model)
 
     override suspend fun pendingApprovals(conversationId: String) = repository.history().pendingApprovals(conversationId)
 

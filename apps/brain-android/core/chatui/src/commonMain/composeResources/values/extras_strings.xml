@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SPEC 391: question cards, «Not right» feedback, export, second opinion (ports of Android's, same wording) -->
+    <string name="ask_other">Other</string>
+    <string name="ask_other_hint">Write your answer</string>
+    <string name="ask_next">Next</string>
+    <string name="ask_send">Send</string>
+    <string name="ask_back">Back</string>
+    <string name="ask_reopen">Answer the questions</string>
+    <string name="ask_multi_hint">Choose one or more</string>
+
+    <string name="feedback_action">Not right</string>
+    <string name="feedback_title">What is wrong with this answer?</string>
+    <string name="feedback_note_label">What is wrong? (optional)</string>
+    <string name="feedback_note_placeholder">E.g.: the value is not the document\'s</string>
+    <string name="feedback_intro">ERI re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat on the web, it also opens a ticket.</string>
+    <string name="feedback_send">Send</string>
+    <string name="feedback_close">Close</string>
+    <string name="feedback_pending">Analysing: this can take a minute. Close this and open it again later to read the diagnosis.</string>
+    <string name="feedback_failed">The diagnosis failed: send it again.</string>
+    <string name="feedback_what">What went wrong</string>
+    <string name="feedback_cause">Most likely cause</string>
+    <string name="feedback_evidence">Evidence</string>
+    <string name="feedback_fix">Suggested fix</string>
+    <string name="feedback_severity">severity %1$s</string>
+    <string name="feedback_confidence">confidence %1$s</string>
+    <string name="feedback_ticket">Ticket opened: %1$s.</string>
+    <string name="feedback_no_project">No ticket: choose a project for reports in Settings → Chat on the web.</string>
+    <string name="feedback_no_ticket">Ticket not created: check that you can write in the chosen project.</string>
+    <string name="feedback_cat_retrieval">Retrieval</string>
+    <string name="feedback_cat_tool_error">Tool error</string>
+    <string name="feedback_cat_timeout">Timeout</string>
+    <string name="feedback_cat_reasoning">Reasoning</string>
+    <string name="feedback_cat_prompt">Instructions</string>
+    <string name="feedback_cat_ux">Interface</string>
+    <string name="feedback_cat_data">Data</string>
+    <string name="feedback_level_low">low</string>
+    <string name="feedback_level_medium">medium</string>
+    <string name="feedback_level_high">high</string>
+
+    <string name="export_markdown">Share chat as Markdown</string>
+    <string name="export_empty">There is nothing to export yet: the chat has no messages.</string>
+
+    <string name="second_opinion_header">Ask for a second opinion from</string>
+</resources>

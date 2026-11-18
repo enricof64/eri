@@ -152,3 +152,11 @@ Settings (code-verified table row 5, old row 14) is done in the minimal form the
 settings; and the trash and the archive with restore, and «Move to project» in the list menu, are in (SPEC 382). Code: `:core:chatui`, package
 `chatui.more` (models, pure rules, pages), `ChatController.more` / `moveToProject`, `ChatBackend.supportsLibrary`; the account card is the shared
 `AccountSection`, wired in `:app-ios-chat` (`ChatAccount.kt`, `MainViewController`). Project chips and folders in the list (rest of row 2) are still open.
+
+## Update 2026-11-18 (question cards, «Not right», export, second opinion: gap table rows 14, 16, 17, 18)
+
+Done in common Compose (SPEC 391, branch `feat/ios-chat-ask-feedback`): the ask card (tappable chips, one-tap reply for a single question, paged
+card for several or multiple choice, answer sent as `ask_answer`), «Not right» with a note and the server's diagnosis, «Share chat as Markdown»
+in the conversation header (iOS share sheet), and the second-opinion section of the model menu. No server change. The server has no thumbs
+up/down, only the «Not right» verdict (as on Android), so row 16 is one thumb-down action. Still open: work-space chats cannot be reported from
+iOS, and the card/actions must also check the offline copy once agent F's offline cache lands.

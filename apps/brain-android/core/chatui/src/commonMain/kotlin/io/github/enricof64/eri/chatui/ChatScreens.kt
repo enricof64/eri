@@ -16,6 +16,9 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.ThumbDown
+import io.github.enricof64.eri.chatui.extras.FeedbackDialog
+import io.github.enricof64.eri.chatui.extras.AssistantAskCard
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.text.input.ImeAction
 import io.github.enricof64.eri.chatui.resources.chat_search_clear
@@ -370,7 +373,7 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
     var notShown by remember { mutableStateOf(false) }
     LaunchedEffect(notShown) { if (notShown) { delay(6000); notShown = false } }
     Column(Modifier.fillMaxSize()) {
-        ConversationHeader(s, onBack = controller::back)
+        ConversationHeader(s, onBack = controller::back, trailing = { io.github.enricof64.eri.chatui.extras.ExportChatButton(controller, s) })
         if (s.conversation == null && screen.newIn != null) Text(
             screen.newIn, style = BrainType.meta, color = c.t3,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs),
@@ -403,7 +406,7 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
 }
 
 @Composable
-private fun ConversationHeader(s: ConversationState, onBack: () -> Unit) {
+private fun ConversationHeader(s: ConversationState, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         BrainOutlineIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.chat_back), onClick = onBack)
@@ -412,6 +415,7 @@ private fun ConversationHeader(s: ConversationState, onBack: () -> Unit) {
             s.conversation?.title?.ifBlank { null } ?: stringResource(Res.string.chat_untitled),
             style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
+        trailing()
         // ERI's orb: thinking while a turn runs, idle otherwise
         EriOrb(size = 36.dp, mode = if (ConversationReducer.running(s)) OrbMode.THINKING else OrbMode.IDLE, style = OrbStyle.TopBar)
     }
@@ -496,6 +500,7 @@ private fun UserBubble(m: UiMessage, s: ConversationState, actions: MessageActio
 @Composable
 private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMarkdownLabels, lang: String, actions: MessageActionsUi?, onRetry: () -> Unit, onRegenerate: (() -> Unit)?) {
     val c = BrainTheme.colors
+    var feedbackFor by remember { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.sm)) {
         EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = m.streaming, mode = if (m.streaming) OrbMode.THINKING else OrbMode.IDLE)
         Spacer(Modifier.size(Space.md))
@@ -518,9 +523,13 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
             m.mailCard?.let { ref -> io.github.enricof64.eri.chatui.mailcard.MailCardSlotView(ref, Modifier.padding(top = Space.sm)) }
             // SPEC §18: the artifacts of this answer (a chip each, a `ui` card inline); only the host that provides the slot draws them
             io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current?.Cards(m, Modifier.padding(top = Space.sm))
+            // SPEC §22, §391: the questions ERI asked, as tappable chips (the last message of a chat the person can write in)
+            if (actions != null) m.ask?.let { ask -> AssistantAskCard(ask, m, s, actions.controller, Modifier.padding(top = Space.sm)) }
             if (!m.streaming && !m.isError) SourcesRow(m.sources, Modifier.padding(top = Space.sm))
             if (m.streaming && s.reattaching) Text(stringResource(Res.string.chat_reattaching), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
-            if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.id, m.text, onRegenerate = onRegenerate, lead = if (actions != null) ({ AssistantExtraActions(m, actions, s) }) else null)
+            if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.id, m.text, onRegenerate = onRegenerate, lead = if (actions != null) ({ AssistantExtraActions(m, actions, s) }) else null,
+                onFeedback = if (actions != null && actions.controller.canReport(m)) ({ feedbackFor = m.id }) else null)
+            feedbackFor?.let { mid -> FeedbackDialog(load = { done -> actions?.controller?.loadFeedback(mid, done) }, send = { note, done -> actions?.controller?.sendFeedback(mid, note, done) }, onDismiss = { feedbackFor = null }) }
             if (m.connectionLost) TextButton(onClick = onRetry) { Text(stringResource(Res.string.chat_retry), color = c.t1) }
         }
     }
@@ -528,7 +537,7 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
 
 /** The actions under a finished answer, as on Android: Copy, Regenerate (newest answer only), Share. */
 @Composable
-private fun AnswerActions(id: String, text: String, onRegenerate: (() -> Unit)?, lead: (@Composable () -> Unit)? = null) {
+private fun AnswerActions(id: String, text: String, onRegenerate: (() -> Unit)?, lead: (@Composable () -> Unit)? = null, onFeedback: (() -> Unit)? = null) {
     val c = BrainTheme.colors
     val clipboard = LocalClipboardManager.current
     val share = rememberShareText()
@@ -551,6 +560,10 @@ private fun AnswerActions(id: String, text: String, onRegenerate: (() -> Unit)?,
         }
         IconButton(onClick = { share(text) }, Modifier.size(32.dp)) {
             Icon(Icons.Rounded.IosShare, stringResource(Res.string.chat_share), Modifier.size(18.dp), tint = c.t3)
+        }
+        // SPEC §152, §391: «Not right» → note + the server's diagnosis
+        if (onFeedback != null) IconButton(onClick = onFeedback, Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.ThumbDown, stringResource(Res.string.feedback_action), Modifier.size(18.dp), tint = c.t3)
         }
         if (copied) Text(stringResource(Res.string.chat_copied), style = BrainType.meta, color = c.t3)
     }
