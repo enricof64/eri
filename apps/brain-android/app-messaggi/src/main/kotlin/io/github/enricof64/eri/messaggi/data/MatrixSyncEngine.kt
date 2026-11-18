@@ -7,6 +7,7 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.MessagingAccount
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
+import io.github.enricof64.eri.messaggi.domain.ReplyTarget
 import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.muteExpiryAtMillis
 import kotlinx.coroutines.CancellationException
@@ -291,10 +292,14 @@ class MatrixSyncEngine(
      * own doc), which is also exactly the invariant [RoomMention]'s own doc states
      * [io.github.enricof64.eri.messaggi.domain.ChatMessage.mentions] relies on later for
      * highlighting this very message once it echoes back through `/sync`. */
-    suspend fun send(roomId: String, body: String, mentions: List<RoomMention> = emptyList()) {
+    suspend fun send(roomId: String, body: String, mentions: List<RoomMention> = emptyList(), replyTo: ReplyTarget? = null) {
         val account = session.current() ?: return
         val token = session.accessToken() ?: return
-        if (mentions.isEmpty()) {
+        if (replyTo != null) {
+            // A real Matrix reply: see [withReplyTo]'s doc (no body fallback, on purpose).
+            val base = mentionMessageContent(body, mentions.map { it.userId to "@${it.displayName}" })
+            api.sendContent(account.homeserverUrl, token, roomId, withReplyTo(base, replyTo))
+        } else if (mentions.isEmpty()) {
             api.sendText(account.homeserverUrl, token, roomId, body)
         } else {
             val content = mentionMessageContent(body, mentions.map { it.userId to "@${it.displayName}" })
@@ -345,20 +350,21 @@ class MatrixSyncEngine(
     private suspend fun uploadAndSend(
         roomId: String, bytes: ByteArray, filename: String, mimeType: String, msgtype: String,
         widthPx: Int? = null, heightPx: Int? = null, durationMillis: Long? = null, isVoice: Boolean = false,
+        replyTo: ReplyTarget? = null,
     ) {
         val account = session.current() ?: return
         val token = session.accessToken() ?: return
         val mxcUrl = api.uploadMedia(account.homeserverUrl, token, bytes, filename, mimeType)
         val content = mediaMessageContent(msgtype, mxcUrl, filename, mimeType, bytes.size.toLong(), widthPx, heightPx, durationMillis, isVoice)
-        api.sendContent(account.homeserverUrl, token, roomId, content)
+        api.sendContent(account.homeserverUrl, token, roomId, withReplyTo(content, replyTo))
     }
 
     /** Uploads then sends an `m.image` (P1 point 4: send photo from the gallery). [bytes] is
      * already read fully into memory and already checked against [maxUploadSizeBytes] by the
      * caller ([io.github.enricof64.eri.messaggi.ui.ConversationViewModel]) — this is purely the
      * upload+send step, same division of labour as [send]. */
-    suspend fun sendImage(roomId: String, bytes: ByteArray, filename: String, mimeType: String, widthPx: Int?, heightPx: Int?) =
-        uploadAndSend(roomId, bytes, filename, mimeType, "m.image", widthPx = widthPx, heightPx = heightPx)
+    suspend fun sendImage(roomId: String, bytes: ByteArray, filename: String, mimeType: String, widthPx: Int?, heightPx: Int?, replyTo: ReplyTarget? = null) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.image", widthPx = widthPx, heightPx = heightPx, replyTo = replyTo)
 
     /** Uploads then sends an `m.video` (P1 point 4). Verified live, 2026-11-09: neither bridge's
      * own capabilities declare a `thumbnail_url`/auto-thumbnail step for an outgoing video (nor
@@ -366,8 +372,8 @@ class MatrixSyncEngine(
      * every video bubble as a static placeholder+play icon for exactly that reason (see
      * [io.github.enricof64.eri.messaggi.ui.VideoBubble]), so no separate thumbnail upload is
      * attempted here either. */
-    suspend fun sendVideo(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, widthPx: Int?, heightPx: Int?) =
-        uploadAndSend(roomId, bytes, filename, mimeType, "m.video", widthPx = widthPx, heightPx = heightPx, durationMillis = durationMillis)
+    suspend fun sendVideo(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, widthPx: Int?, heightPx: Int?, replyTo: ReplyTarget? = null) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.video", widthPx = widthPx, heightPx = heightPx, durationMillis = durationMillis, replyTo = replyTo)
 
     /** Uploads then sends an `m.audio` (P1 points 2/5: a picked audio file, or a just-recorded
      * voice note). [isVoice] adds `org.matrix.msc3245.voice` — marks a recorded note rather than
@@ -378,8 +384,8 @@ class MatrixSyncEngine(
      * but only at level 1 (partial); its own preferred mimetype is `audio/mp4`. Recording a
      * single universal container/codec (ogg/opus) rather than branching per bridge was the
      * chosen trade-off — see [io.github.enricof64.eri.messaggi.ui.VoiceRecorder]'s doc. */
-    suspend fun sendAudio(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, isVoice: Boolean) =
-        uploadAndSend(roomId, bytes, filename, mimeType, "m.audio", durationMillis = durationMillis, isVoice = isVoice)
+    suspend fun sendAudio(roomId: String, bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, isVoice: Boolean, replyTo: ReplyTarget? = null) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.audio", durationMillis = durationMillis, isVoice = isVoice, replyTo = replyTo)
 
     /** Uploads then sends an `m.file` (restyle stage 3, Part B: generic file/PDF attachment — the
      * same "WhatsApp-like" send Enrico asked for). [mediaMessageContent] already builds this
@@ -392,8 +398,8 @@ class MatrixSyncEngine(
      * own `fileSupported` doc) — mautrix-gmessages' own `com.beeper.room_features` was not
      * re-checked for `m.file` this round, so SMS/RCS stays gated the same honest way
      * [sendLocation] already is, rather than guessed open. */
-    suspend fun sendFile(roomId: String, bytes: ByteArray, filename: String, mimeType: String) =
-        uploadAndSend(roomId, bytes, filename, mimeType, "m.file")
+    suspend fun sendFile(roomId: String, bytes: ByteArray, filename: String, mimeType: String, replyTo: ReplyTarget? = null) =
+        uploadAndSend(roomId, bytes, filename, mimeType, "m.file", replyTo = replyTo)
 
     /** Sends an `m.location` (P1 point 6). mautrix-whatsapp fully supports this on the way out
      * (`location_message: 2` in its own advertised capabilities, verified live 2026-11-09);
@@ -407,10 +413,10 @@ class MatrixSyncEngine(
      * method itself does not refuse an SMS/RCS room, so a future bridge version that adds the
      * capability needs no change here. [latitude]/[longitude] must already be formatted with
      * [java.util.Locale.ROOT] by the caller (see [locationMessageContent]'s doc). */
-    suspend fun sendLocation(roomId: String, latitude: String, longitude: String) {
+    suspend fun sendLocation(roomId: String, latitude: String, longitude: String, replyTo: ReplyTarget? = null) {
         val account = session.current() ?: return
         val token = session.accessToken() ?: return
-        api.sendContent(account.homeserverUrl, token, roomId, locationMessageContent(latitude, longitude))
+        api.sendContent(account.homeserverUrl, token, roomId, withReplyTo(locationMessageContent(latitude, longitude), replyTo))
     }
 
     /** Edits an already-sent message (P3 feedback point 4). The caller (see

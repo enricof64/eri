@@ -109,6 +109,10 @@
     <string name="contact_hidden_by_whatsapp">WhatsApp doesn\'t share this contact\'s number</string>
     <string name="editing_message">Editing message</string>
     <string name="edit_message_action">Edit</string>
+    <string name="reply_action">Reply</string>
+    <string name="reply_cancel">Cancel reply</string>
+    <string name="reply_quote_you">You</string>
+    <string name="reply_original_unavailable">Original message not available</string>
     <string name="composer_to_label">To</string>
     <string name="composer_with_label">With:</string>
     <string name="composer_no_channel">No channel</string>

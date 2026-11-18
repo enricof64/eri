@@ -5,6 +5,8 @@ import io.github.enricof64.eri.messaggi.data.SyncResponse
 import io.github.enricof64.eri.messaggi.data.bool
 import io.github.enricof64.eri.messaggi.data.geoUri
 import io.github.enricof64.eri.messaggi.data.info
+import io.github.enricof64.eri.messaggi.data.inReplyToEventId
+import io.github.enricof64.eri.messaggi.data.stripReplyFallback
 import io.github.enricof64.eri.messaggi.data.isVoiceMessage
 import io.github.enricof64.eri.messaggi.data.long
 import io.github.enricof64.eri.messaggi.data.int
@@ -443,7 +445,8 @@ class RoomAccumulator(
         }
         val eventId = ev.eventId ?: return
         val sender = ev.sender ?: return
-        val body = ev.content.str("body") ?: return
+        val replyTo = ev.content.inReplyToEventId()
+        val body = stripReplyFallback(ev.content.str("body") ?: return, replyTo != null)
         if (st.messages.any { it.eventId == eventId }) return
         val msgtype = ev.content.str("msgtype") ?: "m.text"
         val info = ev.content.info()
@@ -462,6 +465,7 @@ class RoomAccumulator(
             geoUri = ev.content.geoUri(),
             mediaFilename = ev.content.str("filename"),
             mentions = ev.content.mentionDisplayPairs().map { (uid, name) -> RoomMention(uid, name) },
+            replyToEventId = replyTo,
         )
         st.messages += msg
         st.messages.sortBy { it.timestampMillis }

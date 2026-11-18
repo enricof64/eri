@@ -282,6 +282,22 @@ fun JsonObject.relType(): String? = obj("m.relates_to")?.str("rel_type")
 /** `m.relates_to.event_id`: for an edit, the id of the original event this one replaces. */
 fun JsonObject.relatesToEventId(): String? = obj("m.relates_to")?.str("event_id")
 
+/** `m.relates_to.m.in_reply_to.event_id`: the event a message replies to (a Matrix reply; carries
+ * no `rel_type`). Verified on real mautrix-whatsapp events: incoming bridged replies have exactly
+ * this relation and NO `> ` body fallback. */
+fun JsonObject.inReplyToEventId(): String? = obj("m.relates_to")?.obj("m.in_reply_to")?.str("event_id")
+
+/** [body] without a legacy reply fallback (`> <@user> quoted` lines + blank line) that OTHER
+ * Matrix clients may still prepend; only applied when the event is a reply, so a plain message
+ * that merely starts with "> " is never touched. */
+fun stripReplyFallback(body: String, isReply: Boolean): String {
+    if (!isReply || !body.startsWith("> ")) return body
+    val lines = body.split("\n")
+    val firstBlank = lines.indexOfFirst { it.isBlank() }
+    if (firstBlank < 0 || lines.take(firstBlank).any { !it.startsWith(">") }) return body
+    return lines.drop(firstBlank + 1).joinToString("\n").ifBlank { body }
+}
+
 /** `m.new_content`: the replacement content of an `m.replace` edit. */
 fun JsonObject.newContent(): JsonObject? = obj("m.new_content")
 
@@ -403,6 +419,27 @@ fun mentionMessageContent(plainBody: String, mentions: List<Pair<String, String>
         putJsonObject("m.mentions") {
             put("user_ids", buildJsonArray { distinct.forEach { add(it.first) } })
         }
+    }
+}
+
+/** [content] turned into a Matrix reply to [target]: adds `m.relates_to.m.in_reply_to.event_id`
+ * and the replied sender to `m.mentions.user_ids` (spec: a reply notifies its author; the list is
+ * kept a SUPERSET of any pill ids already there, because mautrix-whatsapp treats it as an
+ * allow-list for pills). NO `> ` body fallback and no `rel_type`: mautrix-whatsapp/-gmessages read
+ * only `in_reply_to.event_id` and fetch the quoted event themselves, and mautrix-go's portal code
+ * does not strip a fallback from the outgoing body, so one would leak into the WhatsApp text (and
+ * Matrix v1.13 removed fallbacks anyway). A null [target] returns [content] unchanged. */
+fun withReplyTo(content: JsonObject, target: io.github.enricof64.eri.messaggi.domain.ReplyTarget?): JsonObject {
+    if (target == null) return content
+    val existing = (content.obj("m.mentions")?.get("user_ids") as? JsonArray)
+        ?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+    val ids = (existing + target.senderId).distinct()
+    return buildJsonObject {
+        for ((k, v) in content) if (k != "m.relates_to" && k != "m.mentions") put(k, v)
+        putJsonObject("m.relates_to") {
+            putJsonObject("m.in_reply_to") { put("event_id", target.eventId) }
+        }
+        putJsonObject("m.mentions") { put("user_ids", buildJsonArray { ids.forEach { add(it) } }) }
     }
 }
 

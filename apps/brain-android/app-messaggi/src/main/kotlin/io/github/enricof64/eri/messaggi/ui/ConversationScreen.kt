@@ -124,6 +124,13 @@ import io.github.enricof64.eri.messaggi.domain.fileDisplayName
 import io.github.enricof64.eri.messaggi.domain.mentionHighlightRanges
 import io.github.enricof64.eri.ui.components.BrainOutlineIconButton
 import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.reducedMotion
+import io.github.enricof64.eri.messaggi.domain.ReplyQuote
+import io.github.enricof64.eri.messaggi.domain.ReplyTarget
+import io.github.enricof64.eri.messaggi.domain.canReplyTo
+import io.github.enricof64.eri.messaggi.domain.resolveReplyQuote
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import io.github.enricof64.eri.ui.components.MessagingApp
 import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -421,6 +428,14 @@ fun ConversationScreen(
      * wired live when [reactionsEnabled]; the default no-op keeps [PendingComposeHost] and every
      * `@Preview` below compiling unchanged. */
     onToggleReaction: (ChatMessage, String) -> Unit = { _, _ -> },
+    /** Real Matrix replies (swipe right on a bubble, or «Rispondi» in the long-press menu): false
+     * where the user cannot post (read-only channel) and on [PendingComposeHost], so no reply UI
+     * shows there. [replyTarget] is the pending reply (owned by the ViewModel, so it survives
+     * rotation and applies to every send kind); the next send consumes it. */
+    canReply: Boolean = false,
+    replyTarget: ReplyTarget? = null,
+    onStartReply: (ChatMessage) -> Unit = {},
+    onCancelReply: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     val context = LocalContext.current
@@ -461,6 +476,9 @@ fun ConversationScreen(
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    // Message flashed after tapping a quote (scroll-to-original); cleared after ~1.5 s.
+    var highlightedEventId by remember { mutableStateOf<String?>(null) }
+    val reduceMotion = reducedMotion()
     // Which of the header orb's three actions is currently showing its own card/dialog (DESIGN.md
     // §3's "Call button, then orb 32" — see [ChatHeader]'s own doc). `null` = the menu itself is
     // closed/nothing is showing. Local to this screen, not hoisted to the ViewModel: it is pure
@@ -694,8 +712,23 @@ fun ConversationScreen(
                             val msg = item.message
                             val canEdit = editable && myUserId != null && msg.sender == myUserId &&
                                 msg.msgtype == "m.text" && (System.currentTimeMillis() - msg.timestampMillis) < EDIT_MAX_AGE_MILLIS
+                            val replyQuote = msg.replyToEventId?.let { resolveReplyQuote(messages, it) }
                             MessageBubble(
-                                msg, showSenderName = isGroup, senderAvatarMxc = senderAvatarsByUserId[msg.sender], avatars = avatars,
+                                msg, showSenderName = isGroup,
+                                canReply = canReplyTo(msg, canReply, LOCAL_SMS_EVENT_ID_PREFIX),
+                                onReply = { if (editingMessage != null) { editingMessage = null; selectedMentions = emptyList(); draft = "" }; onStartReply(msg) },
+                                quote = replyQuote,
+                                highlighted = highlightedEventId == msg.eventId,
+                                onQuoteClick = { id ->
+                                    val idx = reversedTimelineItems.indexOfFirst { it is TimelineItem.Message && it.message.eventId == id }
+                                    if (idx >= 0) scope.launch {
+                                        if (reduceMotion) listState.scrollToItem(idx) else listState.animateScrollToItem(idx)
+                                        highlightedEventId = id
+                                        delay(1500)
+                                        if (highlightedEventId == id) highlightedEventId = null
+                                    }
+                                },
+                                reduceMotion = reduceMotion, senderAvatarMxc = senderAvatarsByUserId[msg.sender], avatars = avatars,
                                 maxWidth = bubbleMaxWidth, voiceBubbleWidth = voiceBubbleWidth, canEdit = canEdit, onStartEdit = {
                                     // A staged attachment (bug fix) or voice note (feature
                                     // request, Part B) makes no sense alongside editing an old
@@ -703,6 +736,7 @@ fun ConversationScreen(
                                     // "what does Send do now" state.
                                     onClearStagedAttachment()
                                     onClearStagedVoiceNote()
+                                    onCancelReply()
                                     editingMessage = msg
                                     // Edits never carry a mention of their own ([onEdit] has no
                                     // [RoomMention] parameter — out of scope this round, same as
@@ -755,6 +789,13 @@ fun ConversationScreen(
                 }
             }
         }
+
+        val pendingQuote = if (canReply && editingMessage == null && nativeSmsChannel?.id?.let { it == selectedSendChannelId } != true) {
+            replyTarget?.let { resolveReplyQuote(messages, it.eventId) }
+        } else {
+            null
+        }
+        if (pendingQuote != null) ReplyComposerChip(pendingQuote, onCancel = onCancelReply)
 
         if (mediaError != null) {
             Text(mediaError.orEmpty(), color = c.rose, style = BrainType.meta, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -1077,7 +1118,7 @@ fun ConversationScreen(
                             // the image through the normal bridge path regardless of which
                             // "INVIA CON" chip is selected beats silently dropping it.
                             stagedAttachment != null -> onSendStagedAttachment(draft)
-                            nativeChannel != null && selectedSendChannelId == nativeChannel.id -> onSendNative(nativeChannel, draft)
+                            nativeChannel != null && selectedSendChannelId == nativeChannel.id -> { onCancelReply(); onSendNative(nativeChannel, draft) }
                             // Re-filtered against the final [draft] right before sending (see
                             // [activeMentions]'s own doc) — never the raw [selectedMentions] list
                             // as tracked: a mention Enrico manually deleted the "@Name" text for
@@ -1871,6 +1912,12 @@ private fun MessageBubble(
      * whether one is SHOWN (a received reaction always renders, see that doc). */
     reactionsEnabled: Boolean = false,
     onToggleReaction: (String) -> Unit = {},
+    canReply: Boolean = false,
+    onReply: () -> Unit = {},
+    quote: ReplyQuote? = null,
+    highlighted: Boolean = false,
+    onQuoteClick: (String) -> Unit = {},
+    reduceMotion: Boolean = false,
 ) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
@@ -1895,6 +1942,11 @@ private fun MessageBubble(
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
     }
     val align = if (msg.mine) Alignment.End else Alignment.Start
+    val highlightColor by animateColorAsState(
+        if (highlighted) c.t3.copy(alpha = 0.22f) else Color.Transparent,
+        animationSpec = if (reduceMotion) snap() else tween(300), label = "replyHighlight",
+    )
+    SwipeToReplyBox(enabled = canReply, onReply = onReply, modifier = Modifier.fillMaxWidth().background(highlightColor)) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalAlignment = align) {
         // DESIGN.md §3's own explicit bug fix: a sender name is shown ONLY in a real group chat
         // with more than one non-mine sender — never in a 1:1, however many MXIDs a ghost/own-
@@ -1929,10 +1981,11 @@ private fun MessageBubble(
                     // do with a plain tap on a bubble. `null` (no long-press feedback at all,
                     // today's exact pre-reaction behaviour) only when NEITHER editing NOR reacting
                     // applies here — never a dead gesture that opens an empty menu.
-                    .combinedClickable(onClick = {}, onLongClick = if (canEdit || canReact) { { reactionMenuOpen = true } } else null)
+                    .combinedClickable(onClick = {}, onLongClick = if (canEdit || canReact || canReply) { { reactionMenuOpen = true } } else null)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Column {
+                if (quote != null) ReplyQuoteBlock(quote, fg, onClick = { onQuoteClick(msg.replyToEventId.orEmpty()) })
                 when (msg.msgtype) {
                     "m.image" -> Box(Modifier.padding(4.dp)) { ImageBubble(msg, imageThumbnails, fg, onOpen = onOpenImage) }
                     "m.video" -> Box(Modifier.padding(4.dp)) { VideoBubble(msg, onOpen = onOpenVideo) }
@@ -2013,6 +2066,12 @@ private fun MessageBubble(
                         }
                     }
                 }
+                if (canReply) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.reply_action)) },
+                        onClick = { reactionMenuOpen = false; onReply() },
+                    )
+                }
                 if (canEdit) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.edit_message_action)) },
@@ -2029,6 +2088,7 @@ private fun MessageBubble(
         if (msg.reactions.isNotEmpty()) {
             ReactionPillsRow(msg.reactions, canReact = canReact, onToggle = onToggleReaction)
         }
+    }
     }
 }
 
@@ -2163,7 +2223,7 @@ private val bubbleTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
  * cover (there is none left after this restyle — every msgtype has a real bubble now) — kept as
  * the plain-text fallback for a media event with no [ChatMessage.mediaUrl] at all. */
 @Composable
-private fun displayBody(msg: ChatMessage): String = when (msg.msgtype) {
+internal fun displayBody(msg: ChatMessage): String = when (msg.msgtype) {
     "m.image" -> stringResource(R.string.media_photo)
     "m.video" -> stringResource(R.string.media_video)
     "m.audio" -> stringResource(R.string.media_voice)

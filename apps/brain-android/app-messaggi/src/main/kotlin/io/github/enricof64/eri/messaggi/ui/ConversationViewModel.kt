@@ -10,6 +10,7 @@ import io.github.enricof64.eri.messaggi.data.StoredAiResult
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
+import io.github.enricof64.eri.messaggi.domain.ReplyTarget
 import io.github.enricof64.eri.messaggi.domain.PendingSms
 import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.sms.SmsMerge
@@ -327,6 +328,19 @@ class ConversationViewModel(
         }
     }
 
+    private val _replyTarget = MutableStateFlow<ReplyTarget?>(null)
+
+    /** The message the composer is replying to (swipe or «Rispondi»), or null. Held here, not in
+     * the screen, so it survives rotation and applies to EVERY send kind (text, photo, voice note,
+     * file, position) with no per-callback plumbing; consumed (cleared) by the next send. */
+    val replyTarget: StateFlow<ReplyTarget?> = _replyTarget.asStateFlow()
+
+    fun startReply(message: ChatMessage) { _replyTarget.value = ReplyTarget(message.eventId, message.sender) }
+
+    fun cancelReply() { _replyTarget.value = null }
+
+    private fun takeReply(): ReplyTarget? = _replyTarget.value.also { _replyTarget.value = null }
+
     private val _stagedAttachment = MutableStateFlow<StagedAttachment?>(null)
 
     /** The one picked/captured image or video currently staged for review (bug fix, real-device
@@ -375,10 +389,13 @@ class ConversationViewModel(
      * voice-note support. Bytes are read off [Dispatchers.IO], same as [fetchTranscript] below.
      * [VoiceNoteStaging.send] itself owns the "restore staged state on failure, delete the file on
      * success" discipline — see that function's own doc. */
-    fun sendStagedVoiceNote() = launchMediaSend {
+    fun sendStagedVoiceNote() {
+        val reply = takeReply()
+        launchMediaSend {
         voiceNoteStaging.send { staged ->
             val bytes = withContext(Dispatchers.IO) { staged.file.readBytes() }
-            app.engine.sendAudio(roomId, bytes, VOICE_NOTE_FILENAME, VOICE_NOTE_MIME_TYPE, staged.durationMillis, isVoice = true)
+            app.engine.sendAudio(roomId, bytes, VOICE_NOTE_FILENAME, VOICE_NOTE_MIME_TYPE, staged.durationMillis, isVoice = true, replyTo = reply)
+        }
         }
     }
 
@@ -408,12 +425,13 @@ class ConversationViewModel(
         _stagedAttachment.value = null
         val text = caption.trim()
         val media = staged.media
+        val reply = takeReply()
         launchMediaSend {
             try {
                 if (staged.isVideo) {
-                    app.engine.sendVideo(roomId, media.bytes, media.filename, media.mimeType, media.durationMillis, media.widthPx, media.heightPx)
+                    app.engine.sendVideo(roomId, media.bytes, media.filename, media.mimeType, media.durationMillis, media.widthPx, media.heightPx, reply)
                 } else {
-                    app.engine.sendImage(roomId, media.bytes, media.filename, media.mimeType, media.widthPx, media.heightPx)
+                    app.engine.sendImage(roomId, media.bytes, media.filename, media.mimeType, media.widthPx, media.heightPx, reply)
                 }
             } catch (e: Exception) {
                 _stagedAttachment.value = staged
@@ -433,11 +451,13 @@ class ConversationViewModel(
         if (isLocalRoom) { if (text.isNotEmpty()) rejectLocalRoom(); return }
         if (text.isEmpty() || _ui.value.sending) return
         _ui.value = _ui.value.copy(sending = true, error = null)
+        val reply = takeReply()
         viewModelScope.launch {
             try {
-                app.engine.send(roomId, text, mentions)
+                app.engine.send(roomId, text, mentions, reply)
                 _ui.value = _ui.value.copy(sending = false)
             } catch (e: Exception) {
+                if (reply != null && _replyTarget.value == null) _replyTarget.value = reply
                 _ui.value = _ui.value.copy(sending = false, error = e.message)
             }
         }
@@ -529,21 +549,21 @@ class ConversationViewModel(
      * [maxUploadSizeBytes] by the caller ([io.github.enricof64.eri.messaggi.ui.MediaPicking]) —
      * this is purely the "hand it to the engine" step. */
     fun sendImage(bytes: ByteArray, filename: String, mimeType: String, widthPx: Int?, heightPx: Int?) =
-        launchMediaSend { app.engine.sendImage(roomId, bytes, filename, mimeType, widthPx, heightPx) }
+        launchMediaSend { val r = takeReply(); app.engine.sendImage(roomId, bytes, filename, mimeType, widthPx, heightPx, r) }
 
     fun sendVideo(bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, widthPx: Int?, heightPx: Int?) =
-        launchMediaSend { app.engine.sendVideo(roomId, bytes, filename, mimeType, durationMillis, widthPx, heightPx) }
+        launchMediaSend { val r = takeReply(); app.engine.sendVideo(roomId, bytes, filename, mimeType, durationMillis, widthPx, heightPx, r) }
 
     fun sendAudio(bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, isVoice: Boolean) =
-        launchMediaSend { app.engine.sendAudio(roomId, bytes, filename, mimeType, durationMillis, isVoice) }
+        launchMediaSend { val r = takeReply(); app.engine.sendAudio(roomId, bytes, filename, mimeType, durationMillis, isVoice, r) }
 
     fun sendLocation(latitude: String, longitude: String) =
-        launchMediaSend { app.engine.sendLocation(roomId, latitude, longitude) }
+        launchMediaSend { val r = takeReply(); app.engine.sendLocation(roomId, latitude, longitude, r) }
 
     /** Restyle stage 3, Part B point 1: a generic file/PDF attachment — same upload+send wrapper
      * as [sendImage]/[sendVideo]/[sendAudio], just for `m.file`. */
     fun sendFile(bytes: ByteArray, filename: String, mimeType: String) =
-        launchMediaSend { app.engine.sendFile(roomId, bytes, filename, mimeType) }
+        launchMediaSend { val r = takeReply(); app.engine.sendFile(roomId, bytes, filename, mimeType, r) }
 
     /** Restyle stage 3: the composer's "INVIA CON" row inside an already-open SMS/RCS room,
      * selecting the native-SMS bypass chip — the SAME Obj 2 capability

@@ -153,6 +153,10 @@ data class ChatMessage(
      * reacted with on this message, not by count — a stable, low-surprise pill order rather than
      * one that reshuffles every time a count changes. */
     val reactions: List<MessageReaction> = emptyList(),
+    /** `content.m.relates_to.m.in_reply_to.event_id`: the message this one quotes (a real Matrix
+     * reply, which mautrix-whatsapp/gmessages turn into a native quoted reply and back). Null for
+     * an ordinary message. See [resolveReplyQuote] for how the UI looks the original up. */
+    val replyToEventId: String? = null,
     /** A message that exists ONLY on this phone (read from the Telephony provider, no matching
      * Matrix event — see [io.github.enricof64.eri.messaggi.domain.sms.SmsMerge]): never a Matrix
      * event, never sent to a server. The bubble shows a small «from this phone» marker. */

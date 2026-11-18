@@ -33,6 +33,7 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.NativeSmsSims
 import io.github.enricof64.eri.messaggi.data.SignInState
 import io.github.enricof64.eri.messaggi.data.formatGeoCoordinate
+import io.github.enricof64.eri.messaggi.domain.isChannelByPowerLevel
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
@@ -763,6 +764,7 @@ private fun ConversationHost(
     val isGroup = remember(messages) { isGroupConversation(messages) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val stagedAttachment by vm.stagedAttachment.collectAsStateWithLifecycle()
+    val replyTarget by vm.replyTarget.collectAsStateWithLifecycle()
     // Feature request, Part B — see ConversationViewModel.stagedVoiceNote's own doc.
     val stagedVoiceNote by vm.stagedVoiceNote.collectAsStateWithLifecycle()
     // Roadmap item 5 (on-demand transcription + summary) — see ConversationViewModel.messageAi's
@@ -852,6 +854,12 @@ private fun ConversationHost(
             // adding/removing one from here.
             reactionsEnabled = room.source == RoomSource.WHATSAPP,
             onToggleReaction = { msg, key -> vm.toggleReaction(msg, key) },
+            // Real Matrix replies (swipe / «Rispondi»): offered wherever the user can post; the bridges
+            // turn in_reply_to into a native quoted reply (WhatsApp; RCS in gmessages).
+            canReply = !isChannelByPowerLevel(room.myPowerLevel, room.sendMessageRequiredLevel),
+            replyTarget = replyTarget,
+            onStartReply = vm::startReply,
+            onCancelReply = vm::cancelReply,
             uploadingMedia = ui.uploadingMedia,
             onBack = onBack,
             onSend = { body, mentions -> vm.send(body, mentions) },
