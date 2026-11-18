@@ -354,3 +354,20 @@ def test_delete_reaches_doc_ids_with_slashes(client):
     assert r.status_code == 200, r.status_code
     sql = [p for s, p in CONN.executed if "DELETE FROM jarvis_rag" in s]
     assert sql and sql[0][0] == href
+
+
+# ── SPEC 321: the LAN port and «configura come» ───────────────────────────────
+def test_lan_port_service_credential_cannot_read_another_person(client):
+    lan = {**CALLERS["service-all"], "X-Brain-Origin": "lan"}
+    assert client.post("/v1/search", headers=lan, json={"query": "x", "user_id": "bob"}).status_code == 403
+    assert client.post("/v1/search", headers=lan, json={"query": "x", "user_id": "alice"}).status_code == 200
+    # without the marker (container-to-container) the service token keeps its scope
+    assert client.post("/v1/search", headers=CALLERS["service-all"],
+                       json={"query": "x", "user_id": "bob"}).status_code == 200
+
+
+def test_forged_impersonation_header_is_refused(client):
+    h = {**CALLERS["oidc-alice"], "X-Brain-Impersonation": "imp_forged"}
+    r = client.post("/v1/search", headers=h, json={"query": "x", "user_id": "bob"})
+    assert r.status_code == 403
+    assert "eri_imp=;" in r.headers.get("set-cookie", "")

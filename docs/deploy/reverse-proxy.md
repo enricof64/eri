@@ -39,7 +39,13 @@ maps `8769` and **not** `8770`.
 
 Consequences you have to accept before exposing anything:
 
-- **The LAN port is an administrator.** `8769` injects `X-Admin-Token`
+- **The LAN port is NOT an administrator any more (SPEC 321).** nginx marks it
+  (`X-Brain-Origin: lan`) and mem0-api / eri-rag-api resolve the primary person
+  with that person's own scopes and no admin rights, so `user_id=<someone else>`
+  on that port is refused. Administration needs the authenticated address; the
+  old break-glass behaviour comes back with `BRAIN_LAN_NARROW=0` on both
+  services. What follows describes that legacy mode.
+- **(Legacy mode)** The LAN port is an administrator. `8769` injects `X-Admin-Token`
   (`nginx.conf:202`), and `_from_admin_token()` returns
   `is_admin=True` for the primary user
   ([`packages/brain_core/auth/actor.py`](../../packages/brain_core/auth/actor.py) ·

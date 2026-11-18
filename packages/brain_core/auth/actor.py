@@ -29,6 +29,8 @@ except ImportError:  # pragma: no cover - copia isolata di brain_core/auth
 from .headers import (
     H_ADMIN_TOKEN,
     H_BRAIN_SPACE,
+    H_IMPERSONATION,
+    H_ORIGIN,
     H_FORWARDED_EMAIL,
     MCP_TOKEN_PREFIX,
     bearer,
@@ -49,6 +51,11 @@ VIA_OIDC = "oidc"
 VIA_ADMIN_TOKEN = "admin-token"
 VIA_MCP_TOKEN = "mcp-token"
 VIA_SERVICE_TOKEN = "service-token"
+VIA_LAN = "lan"
+VIA_IMPERSONATION = "impersonation"
+
+#: token, amministratore -> (persona, id sessione) | None
+ImpersonationVerifier = Callable[[str, str], Optional[Mapping[str, Any]]]
 
 SCOPE_ALL = "all"
 
@@ -99,6 +106,10 @@ class Actor:
     capabilities: Optional[frozenset] = None
     #: Credenziale fra container (token di servizio o token MCP di servizio).
     service: bool = False
+    #: «Configura come»: l'amministratore che agisce al posto di `user_id` e la
+    #: sessione server che lo autorizza ('' = nessuna). Mai amministratore.
+    impersonator: str = ""
+    imp_session: str = ""
 
     # ── interrogazioni ───────────────────────────────────────────────────────
     @property
@@ -328,6 +339,10 @@ class AuthConfig:
     #: BRAIN_SERVICE_TOKEN_NAMES): solo loro scelgono uno spazio senza esserne
     #: membri, e solo per restringersi.
     service_token_names: tuple = ("internal-services",)
+    #: BRAIN_LAN_NARROW (default on): the LAN port's injected admin/service
+    #: credential is narrowed to the primary person (see apply_origin). Set 0 to
+    #: get the old break-glass behaviour back (LAN port = administrator).
+    lan_narrow: bool = True
 
     @staticmethod
     def from_env(env: Mapping[str, str] = None) -> "AuthConfig":
@@ -341,6 +356,7 @@ class AuthConfig:
             allow_anonymous=(e.get("BRAIN_ALLOW_ANONYMOUS") or "0")
                 .strip().lower() in truthy,
             spaces_enabled=(e.get("SPACES_ENABLED") or "0").strip().lower() in truthy,
+            lan_narrow=(e.get("BRAIN_LAN_NARROW") or "1").strip().lower() in truthy,
             service_token_names=tuple(
                 n.strip().lower() for n in
                 (e.get("BRAIN_SERVICE_TOKEN_NAMES") or "internal-services").split(",")
@@ -370,17 +386,19 @@ class ActorResolver:
 
     def __init__(self, registry_reader: RegistryReader,
                  config: AuthConfig = None,
-                 mcp_verifier: McpTokenVerifier = None):
+                 mcp_verifier: McpTokenVerifier = None,
+                 imp_verifier: "ImpersonationVerifier" = None):
         self.registry = Registry(registry_reader)
         self.config = config or AuthConfig.from_env()
         self.mcp_verifier = mcp_verifier
+        self.imp_verifier = imp_verifier
 
     # -- API pubblica ---------------------------------------------------------
     def resolve(self, request) -> Actor:
         """Resolve the Actor of a Starlette/FastAPI Request."""
-        return self.resolve_headers(request.headers)
+        return self.resolve_headers(request.headers, request.url.path)
 
-    def resolve_headers(self, headers) -> Actor:
+    def resolve_headers(self, headers, path: str = "") -> Actor:
         """Resolve from any headers mapping — the whole logic lives here so the
         tests can call it with a plain dict, no ASGI scope involved."""
         h = lower_headers(headers)
@@ -400,7 +418,70 @@ class ActorResolver:
                         write_scopes=self.registry.writable_scopes(primary))
         if act is None:
             raise HTTPException(403, "not authenticated")
-        return self.apply_space(act, h.get(H_BRAIN_SPACE) or "")
+        act = self.apply_origin(act, h.get(H_ORIGIN) or "")
+        act = self.apply_impersonation(act, h.get(H_IMPERSONATION) or "", path)
+        # A session sees her personal space: the administrator's own work-space selector is ignored.
+        requested = "" if act.impersonator else (h.get(H_BRAIN_SPACE) or "")
+        return self.apply_space(act, requested)
+
+    # -- porta LAN non autenticata ---------------------------------------------
+    def apply_origin(self, act: Actor, origin: str) -> Actor:
+        """The unauthenticated LAN port (nginx :8769) injects the admin and the
+        service token for everybody. Nobody is behind it, so it must not be a
+        way to read another person's data: on that port the actor is the
+        primary person, not an administrator, with that person's scopes only
+        (self + shared + what is granted to her). Narrowing only: a client that
+        spoofs the marker elsewhere merely loses privileges."""
+        if not self.config.lan_narrow or (origin or "").strip().lower() != "lan":
+            return act
+        # the injected credentials: admin token, service token (which is also an MCP
+        # token named like a service) and the anonymous fallback; never a person's own token
+        if not (act.via in (VIA_ADMIN_TOKEN, VIA_SERVICE_TOKEN, "anonymous")
+                or (act.via == VIA_MCP_TOKEN and act.service)):
+            return act
+        primary = self.registry.primary or _DEFAULT_USER
+        return Actor(user_id=primary, is_admin=False, via=VIA_LAN, email="",
+                     scopes=self.registry.expand_scopes(primary),
+                     write_scopes=self.registry.writable_scopes(primary),
+                     service=False)
+
+    # -- «configura come» -----------------------------------------------------
+    def apply_impersonation(self, act: Actor, token: str, path: str = "") -> Actor:
+        """A valid session turns the administrator's OIDC actor into the
+        person's own (non-admin) actor. The session is only honoured together
+        with the administrator's verified identity: a stolen token alone does
+        nothing. Invalid/expired/forged: 403, except on the session's own
+        status/end routes, where the administrator's real actor is kept so the
+        UI can tell her and clear the cookie."""
+        token = (token or "").strip()
+        if not token:
+            return act
+        own = (path or "").split("?")[0].rstrip("/").endswith(
+            ("/v1/impersonation/status", "/v1/impersonation/end", "/v1/impersonation/start"))
+        verdict = None
+        if act.via == VIA_OIDC and act.is_admin and self.imp_verifier is not None:
+            try:
+                verdict = self.imp_verifier(token, act.user_id)
+            except HTTPException:
+                raise
+            except Exception:
+                raise HTTPException(503, "impersonation verification failed")
+        if not verdict:
+            if own:
+                return act
+            raise HTTPException(403, "impersonation session invalid or expired",
+                                headers={"X-Error-Code": "impersonation.expired"})
+        target = str(verdict.get("target") or "").strip().lower()
+        d = self.registry.active(target)
+        if not target or not d or d.get("kind") != "human" or target == act.user_id:
+            if own:
+                return act
+            raise HTTPException(403, "impersonation session invalid or expired",
+                                headers={"X-Error-Code": "impersonation.expired"})
+        return Actor(user_id=target, is_admin=False, via=VIA_IMPERSONATION, email="",
+                     scopes=self.registry.expand_scopes(target),
+                     write_scopes=self.registry.writable_scopes(target),
+                     impersonator=act.user_id, imp_session=str(verdict.get("session_id") or ""))
 
     # -- spazio attivo (SPEC §50) ----------------------------------------------
     def apply_space(self, act: Actor, requested: str = "") -> Actor:

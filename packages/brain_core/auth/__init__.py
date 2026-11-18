@@ -16,6 +16,8 @@ un processo senza FastAPI.
 from .actor import (
     SCOPE_ALL,
     VIA_ADMIN_TOKEN,
+    VIA_IMPERSONATION,
+    VIA_LAN,
     VIA_MCP_TOKEN,
     VIA_OIDC,
     VIA_SERVICE_TOKEN,

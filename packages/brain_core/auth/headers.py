@@ -33,6 +33,15 @@ H_AUTHORIZATION = "authorization"
 #: ripeterlo. Con SPACES_ENABLED spento viene ignorato.
 H_BRAIN_SPACE = "x-brain-space"
 
+#: Sessione «configura come» (cookie HttpOnly mappato da nginx, solo sulla porta
+#: autenticata). È un SELETTORE: vale solo insieme all'identità OIDC
+#: dell'amministratore che l'ha aperta.
+H_IMPERSONATION = "x-brain-impersonation"
+
+#: Origine della richiesta, scritta da nginx: "lan" sulla porta 8769 non
+#: autenticata. Può solo RESTRINGERE (vedi ActorResolver.apply_origin).
+H_ORIGIN = "x-brain-origin"
+
 #: Prefisso dei token MCP show-once emessi da /v1/mcp-tokens/.
 MCP_TOKEN_PREFIX = "sbmcp_"
 

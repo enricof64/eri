@@ -45,7 +45,10 @@ def _audit(act, target: str, action: str, **detail) -> None:
     actor is somebody else. Never fails the request (the change is already
     made); never stores values — callers pass key NAMES."""
     target = _lc(target)
-    if not target or target == _lc(getattr(act, "user_id", "")):
+    # Under «configura come» the actor IS the person: the one who acts is the
+    # administrator, and that is who the log (and the person) must see.
+    who = _lc(getattr(act, "impersonator", "")) or _lc(getattr(act, "user_id", ""))
+    if not target or target == who:
         return
     try:
         _ensure_audit_table()
@@ -54,7 +57,24 @@ def _audit(act, target: str, action: str, **detail) -> None:
             with conn, conn.cursor() as cur:
                 cur.execute("INSERT INTO brain_admin_audit(actor,via,target,action,detail) "
                             "VALUES(%s,%s,%s,%s,%s)",
-                            (_lc(act.user_id) or "?", act.via or "", target, action,
+                            (who or "?", act.via or "", target, action,
+                             json.dumps(detail, default=str)))
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        print("admin audit: write failed\n" + traceback.format_exc())
+
+def _audit_raw(actor: str, target: str, action: str, detail: Dict[str, Any]) -> None:
+    """Row written on behalf of a session (actor = the administrator)."""
+    try:
+        _ensure_audit_table()
+        conn = get_pg_conn()
+        try:
+            with conn, conn.cursor() as cur:
+                cur.execute("INSERT INTO brain_admin_audit(actor,via,target,action,detail) "
+                            "VALUES(%s,%s,%s,%s,%s)",
+                            (_lc(actor) or "?", "impersonation", _lc(target), action,
                              json.dumps(detail, default=str)))
             conn.commit()
         finally:
@@ -65,7 +85,7 @@ def _audit(act, target: str, action: str, **detail) -> None:
 def _audit_view(act, target: str, what: str) -> None:
     """A read of someone else's configuration, at most once per 10 minutes per
     (actor, target, what): enough to know it happened, not a log flood."""
-    key = (_lc(act.user_id), _lc(target), what)
+    key = (_lc(getattr(act, "impersonator", "")) or _lc(act.user_id), _lc(target), what)
     if key[0] == key[1]:
         return
     now = time.time()

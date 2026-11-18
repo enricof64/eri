@@ -44,7 +44,7 @@ def list_user_services(user_id: str, act = Depends(self_or_admin_dep())):
     out = {}
     for key, c in conn_catalog.catalog(conn_catalog.SCOPE_PER_USER).items():
         if c.get("multi"):
-            out[key] = _instances_view(reg, uid, key, act.user_id == uid)
+            out[key] = _instances_view(reg, uid, key, act.user_id == uid and not act.impersonator)
             continue
         cfg = reg["services"].get((uid, key), {})
         primary = uid == reg["primary"]
@@ -270,7 +270,7 @@ def list_service_instances(user_id: str, service: str, act = Depends(self_or_adm
     _multi_or_404(service)
     _audit_view(act, uid, f"services/{service}")
     return {"user_id": uid, "service": service,
-            **_instances_view(registry(force=True), uid, service, act.user_id == uid)}
+            **_instances_view(registry(force=True), uid, service, act.user_id == uid and not act.impersonator)}
 
 @router.patch("/v1/users/{user_id}/services/{service}/instances/{instance}")
 def patch_service_instance(user_id: str, service: str, instance: str, req: ServicePut,
@@ -344,7 +344,7 @@ def _rate_limit_tests(act, uid: str) -> None:
 # An MCP token is a credential handed to a client, not the person: it never touches a mailbox secret.
 # (The dashboard on the unauthenticated LAN port reaches mem0-api as the primary person through the
 # admin/service token, so those stay valid for the primary's OWN mailbox only.)
-_NOT_A_PERSON = ("mcp-token",)
+_NOT_A_PERSON = ("mcp-token", "impersonation")
 OWNER_ONLY_MSG = ("Each person connects their own mailboxes: ask them to open Settings → Connections → Mail. "
                   "(Ogni persona collega le proprie caselle: chiedile di aprire Impostazioni → Collegamenti → Posta.)")
 

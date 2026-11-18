@@ -31,12 +31,23 @@ _resolver: Optional[ActorResolver] = None
 
 def configure(registry_reader: RegistryReader,
               config: AuthConfig = None,
-              mcp_verifier: McpTokenVerifier = None) -> ActorResolver:
+              mcp_verifier: McpTokenVerifier = None,
+              imp_verifier=None) -> ActorResolver:
     """Install the process-wide resolver. Call once at application startup."""
     global _resolver
     _resolver = ActorResolver(registry_reader, config=config,
-                              mcp_verifier=mcp_verifier)
+                              mcp_verifier=mcp_verifier, imp_verifier=imp_verifier)
     return _resolver
+
+
+#: Called for every request made inside a «configura come» session:
+#: hook(actor, method, path, code_or_None). mem0-api writes the audit rows.
+_imp_hook = None
+
+
+def set_impersonation_hook(fn) -> None:
+    global _imp_hook
+    _imp_hook = fn
 
 
 def set_resolver(resolver: Optional[ActorResolver]) -> None:
@@ -80,6 +91,19 @@ def install_actor_context(app) -> None:
         tok = _request_ctx.set({"headers": request.headers, "actor": None,
                                 "method": request.method, "path": request.url.path})
         try:
+            # A «configura come» session is judged BEFORE routing: its hard
+            # limits must hold even on a route that never asks who is calling.
+            if request.headers.get("x-brain-impersonation"):
+                try:
+                    current_actor()
+                except HTTPException as e:
+                    from starlette.responses import JSONResponse
+                    hdrs = dict(e.headers or {})
+                    resp = JSONResponse({"detail": e.detail}, status_code=e.status_code, headers=hdrs)
+                    if hdrs.get("X-Error-Code") == "impersonation.expired":
+                        # a dead session must not lock the administrator out of his own dashboard
+                        resp.headers.append("set-cookie", "eri_imp=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict")
+                    return resp
             return await call_next(request)
         finally:
             _request_ctx.reset(tok)
@@ -103,10 +127,26 @@ def current_actor() -> Actor:
     if ctx is None:
         raise HTTPException(403, "no authenticated request context")
     if ctx["actor"] is None:
-        act = get_resolver().resolve_headers(ctx["headers"])
+        act = get_resolver().resolve_headers(ctx["headers"], ctx.get("path") or "")
         _check_capabilities(act, ctx.get("method") or "GET", ctx.get("path") or "")
+        _check_impersonation(act, ctx.get("method") or "GET", ctx.get("path") or "")
         ctx["actor"] = act
     return ctx["actor"]
+
+
+def _check_impersonation(act: Actor, method: str, path: str) -> None:
+    """The hard limits of a «configura come» session (impersonation.py)."""
+    if not getattr(act, "impersonator", ""):
+        return
+    from .impersonation import check, refusal
+    code = check(method, path, act.user_id)
+    if _imp_hook is not None:
+        try:
+            _imp_hook(act, method, path, code)
+        except Exception:
+            pass
+    if code:
+        raise HTTPException(403, refusal(code), headers={"X-Error-Code": code})
 
 
 def _check_capabilities(act: Actor, method: str, path: str) -> None:
@@ -132,6 +172,7 @@ def require_actor(request: Request) -> Actor:
         return current_actor()       # same resolution, verified once per request
     act = get_resolver().resolve(request)
     _check_capabilities(act, request.method, request.url.path)
+    _check_impersonation(act, request.method, request.url.path)
     return act
 
 

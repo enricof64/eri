@@ -224,22 +224,38 @@ def _verify_mcp(token: str) -> Optional[dict]:
     return verdict
 
 
+def _verify_imp(token: str, admin: str):
+    """«Configura come» session of `admin` (table owned by mem0-api, read here)."""
+    from brain_core.auth.impersonation import verify_session
+    conn = get_conn()
+    try:
+        return verify_session(conn, token, admin)
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return None     # no table / DB trouble: fail closed (a 403 upstream)
+    finally:
+        conn.close()
+
+
 class _RagActorResolver(ActorResolver):
     """An identity header this service does not trust is a configuration
     error, not "no identity": it only arrives through the dashboard's
     authenticated port, and ignoring it would fall back to the service token
     the proxy injects — i.e. 'all' for whoever signed in. Refuse instead."""
 
-    def resolve_headers(self, headers):
+    def resolve_headers(self, headers, path: str = ""):
         if not self.config.trust_identity_header:
             h = {str(k).lower(): v for k, v in dict(headers).items()}
             if (h.get(H_FORWARDED_EMAIL) or "").strip():
                 raise HTTPException(403, "identity header present but not trusted "
                                          "(set BRAIN_TRUST_IDENTITY_HEADER=1)")
-        return super().resolve_headers(headers)
+        return super().resolve_headers(headers, path)
 
 
-auth_deps.set_resolver(_RagActorResolver(registry, AuthConfig.from_env(), _verify_mcp))
+auth_deps.set_resolver(_RagActorResolver(registry, AuthConfig.from_env(), _verify_mcp, _verify_imp))
 
 
 def _actor():

@@ -310,7 +310,11 @@ def _verify_mcp_local(token: str):
     _MCP_VERDICTS[h] = (now + 60, verdict)
     return verdict
 
-auth_deps.configure(registry, AuthConfig.from_env(), _verify_mcp_local)
+def _verify_imp(token: str, admin: str):
+    from .impersonation import verify   # lazy: loaded after this module
+    return verify(token, admin)
+
+auth_deps.configure(registry, AuthConfig.from_env(), _verify_mcp_local, _verify_imp)
 
 def _actor():
     """The authenticated Actor of the current request (403 outside one)."""
