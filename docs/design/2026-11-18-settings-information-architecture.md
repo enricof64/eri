@@ -1,9 +1,9 @@
 # Settings: an information architecture by scope (Me / Admin)
 
-- Status: **proposed** (analysis + design + a clickable mock; no dashboard code is touched by this PR); 2026-11-18
+- Status: **proposed, v2 (owner decisions of 2026-11-18 applied: at most 6 Me pages and 4 Admin pages, condensed cards, first-run onboarding)**; 2026-11-18
 - Grounded in `main` at `0b8502f9` (#462). Every line number below is from that commit.
 - Companion files: `docs/design/assets/settings-ia/settings-ia-mock.html` (clickable, phone + desktop, light + dark)
-  and `docs/design/assets/settings-ia/settings_smoke.py` (the improved headless smoke test of §8).
+  and `docs/design/assets/settings-ia/settings_smoke.py` (the improved headless smoke test of §7).
 - Not in scope: the «Configura come» (admin acts as another person) flow itself, which is being built on
   `feat/admin-enter-as`; this doc only fixes where its entry point lives and what the banner should say.
 - Names are generic («member», «administrator»); no personal data, hostnames or addresses.
@@ -21,10 +21,14 @@ schede «Fornito dal server» che dicono «Mancano».
 
 **La proposta.** Due aree, un solo posto per ogni cosa:
 
-- **Io** (tutti): Profilo e aspetto · Collegamenti · Chat e modelli · Notifiche e ERI proattivo · Telefono e app ·
-  Memoria e accessi · Importa · Cosa funziona · Spazi.
-- **Amministrazione** (solo admin, ingresso e colore propri, mai nella stessa striscia): Panoramica · Istanza ·
-  Servizi · Modelli e chiavi · Persone (utenti e «Configura come») · Visibilità e permessi · Automazioni · Aggiornamenti.
+- **Io** (tutti, **6 pagine**): Profilo e aspetto · Collegamenti e stato · Chat e modelli · Notifiche e ERI proattivo ·
+  App e dispositivi · Memoria, accessi e spazi.
+- **Amministrazione** (solo admin, ingresso e colore viola propri, **4 pagine**): Panoramica e aggiornamenti · Servizi e
+  automazioni · Modelli e istanza · Persone e accessi.
+- **Schede condensate**: ogni scheda è una riga con lo stato («Collegato · 2 account», «Fornito dal server», «Da fare»),
+  si apre al tocco; le spiegazioni stanno dietro un «?».
+- **Primo accesso**: «Conosciamoci» e l'importazione dalle altre AI diventano un percorso a schermo intero, una volta per
+  persona, saltabile e riprendibile (§9); poi restano solo in Profilo › «Rifai l'introduzione».
 - La famiglia è uno **spazio**, non una persona: i servizi condivisi portano il bollino «Spazio Famiglia».
 - Ricerca unica su tutte le impostazioni; «Cosa è cambiato» una volta sola, chiudibile.
 
@@ -159,113 +163,93 @@ defined» and `interview` «renderInterview is not defined» (reproduced with th
 6. **The household is a space, not a person.** Shared services belong to «Spazio Famiglia».
 7. State is honest: «provided by the server» is a state of its own, never «missing».
 
-## 3. Proposed structure
+## 3. Proposed structure (v2: as few pages as possible)
 
-URL: canonical ids are `me-<page>` and `admin-<page>` (hyphenated, so the existing `[a-z0-9_-]` sanitising in
-`features-model.js` keeps them). The area follows from the prefix; `?settings=<id>&focus=<card>` keeps its shape.
+**Owner decision, 2026-11-18:** at most **6 pages in «Me»** and **4 in «Admin»**, condensed cards, one list on the phone
+and two columns on the web. Pages are merged aggressively; the 23 old sections become **cards** (collapsed by default)
+or are folded into one of the pages. Nothing is deleted: every card keeps an «era: …» provenance in the mock and every old id still resolves (§4).
 
-### 3.1 «Io» (everyone; entry: Settings in the sidebar / avatar menu)
+URL: canonical ids are `me-<page>` and `admin-<page>`; `?settings=<id>&focus=<card>` keeps its shape.
 
-| page (id) | contains (cards) | comes from |
+### 3.1 «Me» (everyone, 6 pages)
+
+| page (id) | cards (one line each when collapsed) | comes from |
 |---|---|---|
-| Profilo e aspetto (`me-profile`) | Appearance · «Conosciamoci» · Who modified my profile (my audit) | `aspetto`, `interview`, `gestisci` (member view), audit at the foot of `collegamenti` |
-| Collegamenti (`me-connections`) | Google · Mail (guided; replaces the raw e-mail form for me) · GitHub · ERI Code forges · my per-user services (Nextcloud, Vikunja, media…) · read-only strip «provided by the server» | `collegamenti` minus the admin card |
-| Chat e modelli (`me-chat`) | chat prefs · cloud models with **my** key | `chat`, `mymodels` |
-| Notifiche e ERI proattivo (`me-notifications`) | proactive sources, budget, quiet hours, digest, places and times, weekly review · notification channels | `proattivo` |
-| Telefono e app (`me-devices`) | link the app (QR, phones) · app settings | `app`, `telefono` |
-| Memoria e accessi (`me-memory`) | who may read my memories · connect an agent | `memaccess` |
-| Importa (`me-import`) | from another assistant · from chat exports | `importai`, `importchats` |
-| Cosa funziona (`me-features`) | «from core to full», status for all; server actions appear only to admins and link to Admin | `funzioni` |
-| Spazi (`me-spaces`) | my spaces, members, projects, space tools, work prefs | `spazi` minus the admin card |
+| Profile & appearance (`me-profile`) | Appearance · Introduction («Redo the introduction») · Who changed my profile | `aspetto`, `interview`, `importai`, `importchats` (now the onboarding flow, §9), member view of `gestisci` |
+| Connections & status (`me-connections`) | What works (from core to full) · Google · Mail (guided) · GitHub and forges · my per-user services · «Provided by the server» rows · Access log | `collegamenti` minus the admin card, `funzioni` |
+| Chat & models (`me-chat`) | Chat preferences · Models available to me (read-only) · My own keys | `chat`, `mymodels` |
+| Notifications & proactive (`me-notifications`) | What ERI does by itself · Places and times · Weekly review | `proattivo` |
+| App & devices (`me-devices`) | Link the app (QR, phones) · App settings | `app`, `telefono` |
+| Memory, access & spaces (`me-memory`) | Who can read my memories · Spaces (only with spaces on) | `memaccess`, `spazi` minus the admin card |
 
-### 3.2 «Amministrazione» (admins only; entry: its own item below Settings; purple header + «Admin» badge)
+### 3.2 «Admin» (administrators only, 4 pages; own entry, purple header and «Admin» badge)
 
-| page (id) | contains | comes from |
+| page (id) | cards | comes from |
 |---|---|---|
-| Panoramica (`admin-overview`) | health, ingest, memories per person | `panoramica` |
-| Istanza (`admin-instance`) | name, timezone, voice, STT vocabulary (models shown read-only with a link to Modelli) | `istanza` |
-| Servizi (`admin-services`) | shared services as **Spazio Famiglia** · server add-ons · ingest sources · the GitHub App | `servizi`, GitHub App card of `collegamenti`, `connettori`, `sorgenti` |
-| Modelli e chiavi (`admin-models`) | roles, endpoints, **server** provider keys | `modelli` |
-| Persone (`admin-users`) | users, groups, assistants · **«Configura come…»** (the only entry) · audit of admin actions | `utenti`, `gestisci`, `utenti › Collegamenti di un altro utente` |
-| Visibilità e permessi (`admin-visibility`) | who sees whom · all grants and agent scopes · «admins read all spaces» | `visibilita`, `accessi`, admin card of `spazi` |
-| Automazioni (`admin-automations`) | cron, ingest hour, extract limits, routing, paths | `automazioni` |
-| Aggiornamenti (`admin-updates`) | containers behind | `aggiornamenti` |
+| Overview & updates (`admin-overview`) | Health · Updates | `panoramica`, `aggiornamenti` |
+| Services & automations (`admin-services`) | Shared services (**Family space**) · Server add-ons · GitHub App · Automations | `servizi`, `connettori`, `sorgenti`, GitHub App card, `automazioni` |
+| Models & instance (`admin-models`) | Model roles and server keys (the **only** place models are edited) · Instance (name, timezone, voice, STT) | `modelli`, `istanza` |
+| People & access (`admin-people`) | People and groups · Configure as… · Who sees whom (visibility, grants, agent scopes, admins read spaces) · Onboarding reset | `utenti`, `gestisci`, `visibilita`, `accessi`, admin card of `spazi` |
 
-A member never sees the entry, the pages or their bundle (lazy `import()`); the server already refuses the data
-(`403`), this removes the dead door.
+A member never sees the entry, the pages or their bundle (lazy `import()`); the server already refuses the data (`403`).
 
-### 3.3 «Configura come» and the banner (built by the other agent; this fixes the contract)
+### 3.3 The condensed card (one component)
 
-- Entry: **only** Admin › Persone › «Configura come…». The two other entry points (`utenti › Collegamenti di un altro utente`,
-  `gestisci`, and the `state.user` retargeting) go away or become that entry.
-- Mode: a sticky banner above everything: «Stai configurando come: [name] · ogni lettura e modifica è registrata nel suo registro · Esci».
-  Orange (`--acting`), never purple (purple = admin area), always with an Exit.
-- While active: only `me-*` pages, re-targeted to that person; Admin is disabled; the page title says «Collegamenti di [name]»;
-  the target is passed explicitly to every handler (no `svcTargetUser`). State lives in `sessionStorage`, not `localStorage`, so a new
-  session starts as the administrator.
-- The top-bar switcher changes the *data lens* of tabs (Memorie, Task…), never Settings.
+- **Collapsed (default):** title on the left, one-line state pill on the right (`Connected · 2 accounts`, `Provided by the server`,
+  `Needs action`, `Off`), 56 px high, whole row is the button (`aria-expanded`). Nothing else is printed.
+- **Expanded:** the controls only. Explanatory text lives behind a «?» button (48 px target, popover), never inline.
+- **Deep link:** `?settings=<page>&focus=<card>` opens the page, expands that card and flashes it (as today).
+- **Phone:** list of pages with a one-line summary, then page, then back; sticky header, targets at least 48 px, one column, no horizontal scroll, search on top.
+- **Web:** two columns (page list at the left, page at the right); same cards.
+- **States are honest:** `Connected` (own credentials), `Needs action` (only then the missing part is shown), `Provided by the server` (nothing to enter; own account is an optional section). The state comes from the integration item (`/v1/integrations`), never from comparing fields.
+- **Tokens:** the dashboard's own design tokens; the admin colour is the purple `--admin`.
 
-### 3.4 The «provided by the server» card (the pattern, one component)
+### 3.4 «Configure as» (built on `feat/admin-enter-as-banner`)
 
-Three honest states: **Collegato** (own credentials), **Da collegare** (one action needed: only then show what is
-missing), **Fornito dal server** (nothing to enter; own account is an optional `<details>`). The state comes from the
-integration item (`/v1/integrations`), never from comparing fields. One shared component for `connectorCard`,
-`multiConnectorCard`, `catCard` and the shared path. The mock shows all three.
+Entry only **Admin › People › Configure as…**; sticky orange banner (`--acting`), only `me-*` pages re-targeted, Admin disabled, state in `sessionStorage`,
+mail addresses masked. The top-bar user selector changes the data lens of Memories/Tasks, **never Settings**.
 
 ### 3.5 Search
 
-One box in the Settings header (and the existing search palette gets a «Settings» source): a static index
-`{page, card, keywords it/en, old ids, area}` + the connector catalog labels. Members never get Admin results. A result
-opens `?settings=<page>&focus=<card>`.
+One box at the top of the list; a static index `{page, card, keywords it/en, old ids, area}` + connector labels. Members never get Admin results. A result opens `?settings=<page>&focus=<card>`.
 
-### 3.6 «What changed» (for the owner)
+### 3.6 «What changed»
 
-> Le impostazioni sono ordinate per ambito. **Io**: tutto ciò che riguarda te. **Amministrazione**: solo per chi
-> amministra, con un ingresso e un colore a parte. «Gestisci utenti» ora è «Persone › Configura come», con una barra
-> arancione che dice per chi stai configurando. Niente è stato tolto: ogni scheda ha l'etichetta «era: …» e ogni vecchio
-> link continua ad aprire la scheda giusta. «Fornito dal server» non dice più «Mancano».
-
-Shown once, dismissible, stored per person server-side like the welcome preference.
+Shown once, dismissible, stored per person server-side: «Settings are now six pages. Admin tools have their own purple area. Nothing was removed: every card says where it used to be.»
 
 ## 4. Redirect map (every existing id keeps working)
 
-One module `mem0-dashboard/js/settings-routes.js` (pure, no DOM) exports
-`resolveSettingsLink({section, focus, isAdmin, catalogScope})` → `{page, focus, notice?}`. It replaces the alias code in
-`settings-link.js`, `sistema.js` and `shell-model.js`. Data is a JSON file (`settings-routes.json`) so the tests, and later
-the server, can read the same table. **Aliases are permanent**: installed APKs keep `settingsPath("proattivo")` forever.
+One pure module `mem0-dashboard/js/settings-routes.js` (table tested equal to `settings-routes.json`) exports
+`resolveSettingsLink({section, focus, isAdmin})` → `{page, card, legacy, notice?}`. `legacy` is the section id the *current* strip understands, so the table
+can ship before the new pages exist (PR 1) and the new pages later only switch which field the UI reads. **Aliases are permanent.**
 
 | old id | admin lands on | member lands on | notes |
 |---|---|---|---|
 | `panoramica` | `admin-overview` | `me-profile` + notice | |
-| `istanza` | `admin-instance` | `me-profile` + notice | |
-| `servizi`, `connettori`, `sorgenti` | `admin-services` | `me-connections` (+focus) + notice | the focus connector is resolved by catalog scope |
+| `aggiornamenti` | `admin-overview` › updates | `me-profile` + notice | |
+| `istanza` | `admin-models` › instance | `me-profile` + notice | |
 | `modelli` | `admin-models` | `me-chat` + notice | |
-| `utenti` | `admin-users` | `me-profile` + notice | |
-| `visibilita` | `admin-visibility` | `me-memory` + notice | |
-| `accessi` (settings) | `admin-visibility` › grants | `me-memory` + notice | the shell tab `accessi` stays → `me-memory` |
-| `automazioni`, `aggiornamenti` | `admin-automations`, `admin-updates` | `me-profile` + notice | |
-| `collegamenti` | `me-connections` | `me-connections` | focus below |
-| `collegamenti&focus=github-app` | `admin-services` › github-app | `me-connections` › github + notice | |
-| `collegamenti&focus=<connector>` | by `catalogScope`: per-user → `me-connections`, shared → `admin-services` | `me-connections` | read-only «provided by server» row for a member |
-| `collegamenti&focus=google, github, forges, email` | `me-connections` | same | |
-| `funzioni` | `me-features` | same | |
-| `chat` | `me-chat` | same | |
-| `mymodels` | `me-chat` › byok | same | |
+| `servizi`, `connettori`, `sorgenti` | `admin-services` | `me-connections` + notice | focus connector resolved by catalog scope |
+| `automazioni` | `admin-services` › automations | `me-profile` + notice | |
+| `utenti`, `visibilita`, `accessi` (settings) | `admin-people` | `me-memory` (visibilita, accessi) or `me-profile` (utenti) + notice | shell tab `accessi` stays → `me-memory` |
+| `gestisci`, shell tab `gestisci` | `admin-people` › actas | `me-profile` › audit | |
+| `collegamenti` (+ focus `google, github, forges, email, <connector>`) | `me-connections` | same | shared connector focus: admin → `admin-services` |
+| `collegamenti&focus=github-app` | `admin-services` › github-app | `me-connections` + notice | |
+| `funzioni` | `me-connections` › status | same | |
+| `chat` / `mymodels` | `me-chat` / `me-chat` › keys | same | |
 | `proattivo` | `me-notifications` | same | |
-| `telefono`, `app` | `me-devices` (› appset / app) | same | |
+| `telefono`, `app` | `me-devices` | same | |
 | `memaccess`, shell tab `accessi` | `me-memory` | same | |
-| `gestisci`, shell tab `gestisci` | `admin-users` › actas | `me-profile` › audit | a member keeps their own audit log |
-| `importai`, `importchats` | `me-import` | same | |
-| `interview` | `me-profile` › interview | same | |
-| `spazi` (+ `&space=<id>`) | `me-spaces` | same | admin card → `admin-visibility` |
+| `spazi` (+ `&space=<id>`) | `me-memory` › spaces | same | admin card → `admin-people` |
 | `aspetto` | `me-profile` › appearance | same | |
-| stored `sb-set-section` values | resolved on read with the same table | | |
-| unknown id | first `me-*` page + notice «link non riconosciuto» | same | never silent |
+| `interview`, `importai`, `importchats` | `me-profile` › introduction | same | open the matching onboarding step (§9) |
+| stored `sb-set-section` | resolved with the same table | | |
+| unknown id | first `me-*` page + notice «link not recognised» | same | never silent |
 
-Rules: (1) a role-restricted target never falls back silently; it lands on the nearest «Io» page with a notice that says why;
-(2) `focus` survives every redirect and is resolved by connector scope at runtime; (3) emitters (server, apps, notifications)
-may keep sending old ids forever, and may switch to canonical ones after the resolver is deployed, since the browser
-resolves them; (4) the apps' hard-coded labels («Impostazioni › Collegamenti») stay valid as free text.
+Rules: (1) a role-restricted target never falls back silently: nearest «Me» page plus a notice; (2) `focus` survives every redirect; (3) emitters
+(server, apps, notifications) keep sending old ids forever; (4) the parser runs at boot **before** `/v1/me`, so the URL step only maps to the
+role-independent `legacy` id and the role-dependent step happens inside the settings page.
+
 
 ## 5. Tests that guard the map
 
@@ -280,19 +264,20 @@ resolves them; (4) the apps' hard-coded labels («Impostazioni › Collegamenti�
 6. **Provided-by-server:** a unit test per card builder: `state=provided_by_server` plus a non-empty `missing` must never print «Mancano».
 7. **Parity:** the existing `settings-link.test.mjs` expectation «unknown id → null» is replaced by «unknown id → notice».
 
-## 6. Migration plan (small PRs, in this order)
+## 6. Migration plan (small PRs; those touching `sistema.js` wait for #471)
 
-| # | PR | size | risk | why this order |
-|---|---|---|---|---|
-| 1 | `settings-routes.js` + JSON + tests 1-3, 7; `parseSettingsLink`/`sistema.js` use it; **accepts every existing id**. No visible UI change | S | low | fixes D1 now (ERI Brain links work again) and creates the safety net |
-| 2 | Smoke test in CI (fixture, 2 personas) + post-deploy live run; guard for `multiConnectorCard` and the shared path (test 6) | S | low | catches the next «is not defined» before the owner does; closes D4 |
-| 3 | «Me is me»: drop `state.user` retargeting and `svcTargetUser` (pass the target explicitly); test 5 | M | medium | land after `feat/admin-enter-as`, which provides the replacement entry point (D2, D3) |
-| 4 | Split `sistema.js` into `settings-me.js` / `settings-admin.js` / shared card components; no visible change | M | medium | pure refactor under the smoke test; unblocks 5 and 6 |
-| 5 | The «Io» area: 9 pages (merge `chat+mymodels`, `app+telefono`, `importai+importchats`, `aspetto+interview+audit` as cards in one page; nothing deleted); canonical ids | M | medium | additive: old ids alias in |
-| 6 | The «Amministrazione» area: own entry, purple header and badge, 8 pages, lazy bundle; `gestisci` and `utenti › other user` fold into «Persone» | M | medium-high | biggest visible change; ship behind a flag for a day |
-| 7 | Search + the single «provided by the server» card component | S | low | |
-| 8 | Emitters switch to canonical ids (`integrations.py SECTION`, `features.py`, `google_worker.py`); apps' labels at their next release | S | low | optional and last: old ids work forever |
-| 9 | «Cosa è cambiato» note, it/en strings, SPEC section | S | low | |
+| # | PR | touches `sistema.js` | why this order |
+|---|---|---|---|
+| 0 | this design v2 + mock v2 (the owner approves the structure by looking at the mock) | no | |
+| 1 | `settings-routes.js` + JSON + tests; `parseSettingsLink` accepts every id (repairs the silently dropped `?settings=`) | no | fixes D1 now |
+| 2 | headless smoke test in CI (fixture: admin + member) + post-deploy live mode | no | the net for everything below |
+| 3 | onboarding state (server, numbered migration with rollback) + first-run flow (new files, §9) | no | independent of the strip |
+| 4 | after #471 merges and main is merged: split `sistema.js` into per-page modules + the condensed card component | yes | pure refactor under the smoke test |
+| 5 | new Me (6) and Admin (4) pages behind a flag for a day, then default | yes | old ids alias in |
+| 6 | cleanup: remove the legacy strip and the dead alias code; emitters may switch to canonical ids | yes | last |
+
+**Migrations do not run by themselves in production**: the onboarding migration has to be applied by hand before the PR 3 deploy; the code treats a missing table as «onboarding unavailable» and never blocks sign-in.
+
 
 ## 7. CI guard: what runs where
 
@@ -314,13 +299,22 @@ resolves them; (4) the apps' hard-coded labels («Impostazioni › Collegamenti�
 - Known gaps, listed in the script: `spazi` is feature-flag gated and needs a fixture; fixtures return `{}` for unknown routes, so a
   render that needs rich data is covered only as far as the fixtures go (extend them when a section grows).
 
-## 8. Open questions for the owner
+## 8. Open questions: decided by the owner (2026-11-18)
 
-1. **«Funzioni»**: keep it under «Io» (status for everyone, actions only for admins), as proposed, or move it fully to Admin?
-2. **«Conosciamoci»** under Profile, or with the imports?
-3. **Models**: OK to show model roles only in Admin › Modelli (and read-only in Istanza)?
-4. **Top-bar user switcher**: OK that it never changes Settings, only the data tabs?
-5. **Admin colour**: purple as in the mock, or another? Should the apps show an «Admin» hint at all (they only read)?
-6. **«Spazio Famiglia»**: may any member edit the family-shared services, or only administrators (as today)?
-7. **Redacted mail**: in «Configura come», should the administrator keep seeing a member's mailbox addresses redacted?
-8. **Spazi** under «Io», or fold it into the work area (the `altro` tab already has members/forges/accounts/folders/agents per space)?
+1. Feature status under «Me» (card in Connections), admin actions in Admin. 2. «Conosciamoci» becomes the first-run flow (§9), reachable from Profile.
+3. Models are edited only in Admin › Models and are read-only elsewhere. 4. The top-bar user selector never changes Settings.
+5. Admin colour purple. 6. Shared family services are admin-only. 7. An administrator sees mail addresses masked.
+8. Spaces: a collapsible card inside «Memory, access & spaces» (spaces are an access scope), the admin card in «People & access».
+
+## 9. First-run onboarding (Conosciamoci + import become a flow, not Settings items)
+
+**What:** a skippable, resumable, full-screen flow shown **once per person at the first sign-in** (every new person of the same server, not just the first). Steps:
+(a) *Get to know each other*: a few questions (reuses `interview-model.js`); (b) *Bring your memories* at the end: upload the exports of other assistants,
+ERI builds its own memories from everything provided (reuses `import-ai-model.js` / `import-chats-model.js`; progress shown; processing runs in the background and **never blocks** using ERI);
+(c) *Connect the useful things* (optional): the 2-3 most useful connections (calendar, mailbox, phone app) as **links** to the real pages, not forms.
+
+**State (server, per person):** `onboarding_state(user_id primary key, status in (new, in_progress, done, skipped), step, updated_at, completed_at)`, created by a numbered
+migration **with a rollback file**. The verified identity comes from the proxy header, never from the body. `GET/PUT /v1/onboarding` act only on the caller; `POST /v1/onboarding/{user}/reset`
+is admin-only and **only resets** to `new` (an administrator never fills it for a person; a member resetting another gets 403). All writes are idempotent. Missing table or old server: the flow does not appear.
+
+**After done or skipped:** it disappears from the main Settings; the one quiet place is **Profile › Introduction › «Redo the introduction»**. Old ids `interview`, `importai`, `importchats` land there and open the matching step. Apps open the web flow by link.
