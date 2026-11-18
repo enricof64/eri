@@ -162,10 +162,7 @@
     <string name="settings">Impostazioni</string>
     <string name="lists">Liste</string>
     <string name="labels">Etichette</string>
-    <string name="view_overdue">Scaduti</string>
-    <string name="view_assigned">Assegnate a me</string>
     <string name="new_list_drawer">Nuova lista</string>
-    <string name="online_only">Serve il server: sei offline.</string>
     <string name="show_done">Mostra completati</string>
     <string name="hide_done">Nascondi completati</string>
     <string-array name="weekdays_long">
@@ -174,4 +171,45 @@
     <string-array name="months_long">
         <item>gennaio</item><item>febbraio</item><item>marzo</item><item>aprile</item><item>maggio</item><item>giugno</item><item>luglio</item><item>agosto</item><item>settembre</item><item>ottobre</item><item>novembre</item><item>dicembre</item>
     </string-array>
+    <string name="sync_offline">Offline · salvato sul telefono</string>
+    <string name="sync_offline_pending">Offline · %1$d da inviare</string>
+    <string name="sync_error_short">Errore di sincronizzazione</string>
+    <string name="sync_ok">Sincronizzato con %1$s</string>
+    <string name="sync_store_nextcloud">Nextcloud</string>
+    <string name="sync_store_vikunja">Vikunja</string>
+    <string name="new_list">Nuova lista</string>
+    <string name="list_name">Nome</string>
+    <string name="list_edit">Modifica</string>
+    <string name="list_color">Colore</string>
+    <string name="list_color_desc">Colore %1$s</string>
+    <string name="list_delete_title">Eliminare «%1$s»?</string>
+    <string name="list_delete_body">La lista e tutte le sue attività vengono eliminate (aperte: %1$d). Non si può annullare.</string>
+    <string name="list_delete_shared">È condivisa: sparisce anche per gli altri membri.</string>
+    <string name="list_delete_not_owner">Questa lista te l'ha condivisa %1$s: solo il proprietario può eliminarla. Chiedigli di eliminarla o di smettere di condividerla con te; puoi anche nasconderla nelle Impostazioni.</string>
+    <string name="list_owner_unknown">un'altra persona</string>
+    <string name="list_share_with">Condivisa con…</string>
+    <string name="share_nobody">Nessun altro su questo server.</string>
+    <string name="shared_list_pending_hint">Nextcloud non ancora collegato: riceverà la lista appena lo collega.</string>
+    <string name="list_notify">Avvisami delle modifiche degli altri</string>
+    <string name="create">Crea</string>
+    <string name="sync">Sincronizzazione</string>
+    <string name="sync_now">Sincronizza ora</string>
+    <string name="pending_count">In attesa di sincronizzazione: %1$d</string>
+    <string name="never_synced">Mai sincronizzato</string>
+    <string name="lists_settings">Liste</string>
+    <string name="back">Indietro</string>
+    <string name="error_not_linked">Nessun archivio di task collegato per questo utente: collega Nextcloud (o il connettore «Attività») nelle impostazioni di ERI Brain.</string>
+    <string name="error_auth">Il server ha rifiutato il token di questo profilo.</string>
+    <string name="error_generic">Errore di sincronizzazione: %1$s</string>
+    <string name="backend_label">Archivio: %1$s</string>
+    <string name="failed">Non riuscito: %1$s</string>
+    <string name="view_overdue">Scaduti</string>
+    <string name="view_assigned">Assegnate a me</string>
+    <string name="online_only">Serve il server: sei offline.</string>
+    <string name="done_msg">Task completato</string>
+    <string name="snoozed_msg">Spostato a domani</string>
+    <string name="settings_title">Impostazioni</string>
+    <string name="settings_lists_hint">Tieni premuta una lista nel menu per rinominarla o eliminarla.</string>
+    <string name="open_menu">Menu</string>
+    <string name="last_sync">Ultima sincronizzazione: %1$s</string>
 </resources>

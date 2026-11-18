@@ -38,6 +38,8 @@ data class TasksState(
     val openCount: Int = 0,
     /** Today only: tasks done today / due today, for the progress line. */
     val progress: Pair<Int, Int> = 0 to 0,
+    /** The store behind the lists (`nextcloud`, `vikunja`…), once synced. */
+    val backend: String? = null,
 )
 
 /**
@@ -87,7 +89,7 @@ class TasksModel(
         val progress = dueToday.count { it.fields.done } to dueToday.size
         // what the header counts: the open tasks of a view; the Done view counts what it lists (they are all done)
         val open = rows.count { it is BoardRow.Item && (v == BoardView.Completed || !it.task.fields.done) }
-        return TasksState(true, v, rows, lists, TaskBoard.counts(tasks, def, now, tz, me), def, addTo, late, children, q, open, progress)
+        return TasksState(true, v, rows, lists, TaskBoard.counts(tasks, def, now, tz, me), def, addTo, late, children, q, open, progress, store.meta(SyncEngine.META_BACKEND))
     }
 
     private fun searchRows(q: String, tasks: List<LocalTask>, tz: TimeZone): List<BoardRow> {

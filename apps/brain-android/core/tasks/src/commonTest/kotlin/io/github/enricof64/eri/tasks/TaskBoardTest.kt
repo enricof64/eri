@@ -76,7 +76,7 @@ class TaskBoardTest {
     }
 
     @Test fun viewKeysRoundTrip() {
-        for (v in listOf(BoardView.Today, BoardView.Upcoming, BoardView.Inbox, BoardView.Completed, BoardView.InList("a b")))
+        for (v in listOf(BoardView.Today, BoardView.Upcoming, BoardView.Inbox, BoardView.Completed, BoardView.Overdue, BoardView.InList("a b")))
             assertEquals(v, BoardView.of(v.key()))
         assertEquals(BoardView.Today, BoardView.of("zzz"))
     }

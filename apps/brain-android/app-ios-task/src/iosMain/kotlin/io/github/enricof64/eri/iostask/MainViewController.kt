@@ -83,6 +83,7 @@ private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpCl
         env = TasksEnv(
             store, ops, sync, scope, ::nowMillis,
             // «Plan the day» and «Break into steps»: the server's model (SPEC §44); both throw `network` when offline
+            api = api,
             planner = { api().plan(Clock.System.now().toString(), deviceLanguage()) },
             splitter = { t ->
                 // a task already on the server is read there (its notes, its existing steps); else its text

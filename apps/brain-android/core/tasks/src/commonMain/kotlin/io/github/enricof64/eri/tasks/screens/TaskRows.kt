@@ -10,16 +10,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SubdirectoryArrowRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +61,7 @@ internal fun HeaderRow(h: BoardRow.Header, today: LocalDate) {
  * meta line: list dot + name, the due (time, or the day too in lists/Inbox/search), «yesterday» / «N d ago» in rose, the
  * sub-step count «1/3», the first two labels, the repeat icon, «not synced».
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun TaskRowItem(
     item: BoardRow.Item,
@@ -68,13 +75,40 @@ internal fun TaskRowItem(
     last: Boolean,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
+    onSnooze: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val t = item.task
     val f = t.fields
     val c = BrainTheme.colors
+    val segment = Modifier.padding(horizontal = 16.dp)
+    // swipe right = done / not done, swipe left = tomorrow; the row stays (the change shows from the store) and the list
+    // screen offers Undo
+    val swipe = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        when (v) {
+            SwipeToDismissBoxValue.StartToEnd -> onToggle()
+            SwipeToDismissBoxValue.EndToStart -> onSnooze()
+            else -> Unit
+        }
+        false
+    })
+    SwipeToDismissBox(
+        state = swipe, modifier = modifier,
+        backgroundContent = {
+            val toDone = swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Row(
+                segment.fillMaxSize().cardSegment(first, last, c.s2, c.line).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (toDone) Arrangement.Start else Arrangement.End,
+            ) {
+                Icon(if (toDone) Icons.Rounded.CheckCircle else Icons.Rounded.Snooze, null, tint = c.t1, modifier = Modifier.size(18.dp))
+                Text(" " + stringResource(if (toDone) (if (f.done) Res.string.action_undone else Res.string.action_done) else Res.string.action_snooze),
+                    style = BrainType.label, color = c.t1)
+            }
+        },
+    ) {
     Row(
-        modifier.padding(horizontal = 16.dp).fillMaxWidth()
+        segment.fillMaxWidth()
             .cardSegment(first, last, c.s1, c.line)
             .clickable(onClick = onOpen)
             .padding(start = 14.dp + (item.depth * 22).dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
@@ -128,5 +162,6 @@ internal fun TaskRowItem(
                 if (t.dirty) Icon(Icons.Rounded.CloudOff, stringResource(Res.string.unsynced), tint = c.t3, modifier = Modifier.size(13.dp))
             }
         }
+    }
     }
 }

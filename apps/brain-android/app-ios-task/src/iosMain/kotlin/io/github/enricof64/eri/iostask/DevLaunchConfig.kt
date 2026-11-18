@@ -42,7 +42,7 @@ internal class DevLaunchConfig(val server: String?, val token: String?, val fixt
             if (!Platform.isDebugBinary) return null
             val d = NSUserDefaults.standardUserDefaults
             fun arg(k: String) = d.stringForKey(k)?.takeIf { it.isNotBlank() }
-            return io.github.enricof64.eri.tasks.ui.TasksDev(arg("eriDevView"), arg("eriDevSearch"), arg("eriDevDraft"), arg("eriDevOpen"), arg("eriDevOpenEditor") != null)
+            return io.github.enricof64.eri.tasks.ui.TasksDev(arg("eriDevView"), arg("eriDevSearch"), arg("eriDevDraft"), arg("eriDevOpen"), arg("eriDevOpenEditor") != null, arg("eriDevDrawer") != null, arg("eriDevSettings") != null)
         }
 
         @OptIn(ExperimentalNativeApi::class)

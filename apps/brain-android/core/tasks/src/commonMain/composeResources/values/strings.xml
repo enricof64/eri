@@ -161,10 +161,7 @@
     <string name="settings">Settings</string>
     <string name="lists">Lists</string>
     <string name="labels">Labels</string>
-    <string name="view_overdue">Overdue</string>
-    <string name="view_assigned">Assigned to me</string>
     <string name="new_list_drawer">New list</string>
-    <string name="online_only">Needs the server: you are offline.</string>
     <string name="show_done">Show completed</string>
     <string name="hide_done">Hide completed</string>
     <string-array name="weekdays_long">
@@ -173,4 +170,45 @@
     <string-array name="months_long">
         <item>January</item><item>February</item><item>March</item><item>April</item><item>May</item><item>June</item><item>July</item><item>August</item><item>September</item><item>October</item><item>November</item><item>December</item>
     </string-array>
+    <string name="sync_offline">Offline · saved on the phone</string>
+    <string name="sync_offline_pending">Offline · %1$d to send</string>
+    <string name="sync_error_short">Sync error</string>
+    <string name="sync_ok">Synced with %1$s</string>
+    <string name="sync_store_nextcloud">Nextcloud</string>
+    <string name="sync_store_vikunja">Vikunja</string>
+    <string name="new_list">New list</string>
+    <string name="list_name">Name</string>
+    <string name="list_edit">Edit</string>
+    <string name="list_color">Colour</string>
+    <string name="list_color_desc">Colour %1$s</string>
+    <string name="list_delete_title">Delete «%1$s»?</string>
+    <string name="list_delete_body">The list and all its tasks are deleted (open: %1$d). This cannot be undone.</string>
+    <string name="list_delete_shared">It is shared: it disappears for the other members too.</string>
+    <string name="list_delete_not_owner">This list is shared with you by %1$s: only its owner can delete it. Ask them to delete it or to stop sharing it with you; you can also hide it in Settings.</string>
+    <string name="list_owner_unknown">another person</string>
+    <string name="list_share_with">Shared with…</string>
+    <string name="share_nobody">Nobody else on this server.</string>
+    <string name="shared_list_pending_hint">No Nextcloud linked yet: they get the list as soon as they link it.</string>
+    <string name="list_notify">Notify me of the others' changes</string>
+    <string name="create">Create</string>
+    <string name="sync">Sync</string>
+    <string name="sync_now">Sync now</string>
+    <string name="pending_count">Waiting for sync: %1$d</string>
+    <string name="never_synced">Never synced yet</string>
+    <string name="lists_settings">Lists</string>
+    <string name="back">Back</string>
+    <string name="error_not_linked">No task store is linked for this user: link Nextcloud (or the «Tasks» connector) in ERI Brain settings.</string>
+    <string name="error_auth">The server refused the token of this profile.</string>
+    <string name="error_generic">Sync error: %1$s</string>
+    <string name="backend_label">Store: %1$s</string>
+    <string name="failed">Failed: %1$s</string>
+    <string name="view_overdue">Overdue</string>
+    <string name="view_assigned">Assigned to me</string>
+    <string name="online_only">Needs the server: you are offline.</string>
+    <string name="done_msg">Task completed</string>
+    <string name="snoozed_msg">Moved to tomorrow</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_lists_hint">Long-press a list in the menu to rename or delete it.</string>
+    <string name="open_menu">Menu</string>
+    <string name="last_sync">Last sync: %1$s</string>
 </resources>

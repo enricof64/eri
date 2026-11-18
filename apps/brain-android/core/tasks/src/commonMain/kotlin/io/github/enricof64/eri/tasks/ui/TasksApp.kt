@@ -8,7 +8,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import io.github.enricof64.eri.tasks.data.LocalList
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +35,7 @@ import io.github.enricof64.eri.tasks.data.DayPlan
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.TaskStore
+import io.github.enricof64.eri.tasks.data.TasksApi
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.TaskBoard
@@ -62,6 +72,10 @@ class TasksEnv(
     val planner: (suspend () -> DayPlan)? = null,
     /** `POST /v1/tasks/breakdown` for «Break into steps»: the steps ERI proposes; null = no server. */
     val splitter: (suspend (LocalTask) -> List<String>)? = null,
+    /** The server API for the list calls (new, rename, delete, share, notify) and the sync status; null = no server. */
+    val api: (suspend () -> TasksApi)? = null,
+    /** Extra block of the settings screen (reminders on iOS); null = none. */
+    val remindersSection: (@Composable () -> Unit)? = null,
 )
 
 /** Where a debug run opens: a view key (`inbox`, `list:<id>`…), a search text, a quick-add draft, a task title to open (sheet, or [editor]). */
@@ -71,6 +85,9 @@ class TasksDev(
     val draft: String? = null,
     val open: String? = null,
     val editor: Boolean = false,
+    /** Open the drawer / the settings screen at launch. */
+    val drawer: Boolean = false,
+    val settings: Boolean = false,
 )
 
 /** ERI Task's screens on iOS: the lists and views, quick add, the task sheet over the list and the full task editor. */
@@ -97,11 +114,65 @@ fun TasksApp(env: TasksEnv) {
         sync.syncNow()
     }
     val events = remember(env) { MutableSharedFlow<TasksEvent>(extraBufferCapacity = 8) }
-    Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
-        // the list stays composed under the editor: the snackbar of a delete (with its Undo) lands on it
-        TasksListScreen(env, model, plan, events, sheetId, onSheet = { sheetId = it }, onEdit = { sheetId = null; editId = it })
-        editId?.let { id ->
-            Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) { TaskEditorScreen(env, model, events, id, onClose = { editId = null }) }
+    val st by model.state.collectAsState()
+    val drawer = rememberDrawerState(if (env.dev?.drawer == true) DrawerValue.Open else DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    var settings by remember { mutableStateOf(env.dev?.settings == true) }
+    var newList by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<LocalList?>(null) }
+    var deleting by remember { mutableStateOf<LocalList?>(null) }
+    val sync = env.sync?.status?.collectAsState()?.value
+    val c = BrainTheme.colors
+    val store = if (st.backend?.startsWith("vikunja") == true) stringResource(Res.string.sync_store_vikunja) else stringResource(Res.string.sync_store_nextcloud)
+    val syncLine = when {
+        sync == null -> stringResource(Res.string.sync_offline)
+        sync.running -> stringResource(Res.string.syncing)
+        sync.error != null && sync.error != "network" -> stringResource(Res.string.sync_error_short)
+        sync.offline -> if (sync.pending > 0) stringResource(Res.string.sync_offline_pending, sync.pending) else stringResource(Res.string.sync_offline)
+        else -> stringResource(Res.string.sync_ok, store)
+    }
+    val syncDot = when {
+        sync == null || sync.offline -> SyncDot.OFFLINE
+        sync.error != null && sync.error != "network" -> SyncDot.ERROR
+        else -> SyncDot.OK
+    }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        scrimColor = Color.Black.copy(alpha = 0.45f),
+        gesturesEnabled = editId == null && !settings,
+        drawerContent = {
+            ModalDrawerSheet(drawerContainerColor = c.bg, drawerContentColor = c.t1, drawerShape = RectangleShape, windowInsets = WindowInsets(0), modifier = Modifier.width(296.dp)) {
+                TasksDrawer(
+                    st, stringResource(Res.string.app_title), online = env.api != null && sync?.offline != true, syncLine = syncLine, syncDot = syncDot,
+                    onPick = { v -> model.select(v); model.search(null); scope.launch { drawer.close() } },
+                    onNewList = { newList = true }, onEdit = { editing = it }, onDelete = { deleting = it },
+                    onSettings = { settings = true; scope.launch { drawer.close() } },
+                )
+            }
+        },
+    ) {
+        Box(Modifier.fillMaxSize().background(c.bg)) {
+            // the list stays composed under the editor: the snackbar of a delete (with its Undo) lands on it
+            TasksListScreen(env, model, plan, events, sheetId, onSheet = { sheetId = it }, onEdit = { sheetId = null; editId = it }, onMenu = { scope.launch { drawer.open() } })
+            editId?.let { id ->
+                Box(Modifier.fillMaxSize().background(c.bg)) { TaskEditorScreen(env, model, events, id, onClose = { editId = null }) }
+            }
+            if (settings) Box(Modifier.fillMaxSize().background(c.bg)) { TaskSettingsScreen(env, model, onBack = { settings = false }, reminders = env.remindersSection) }
+        }
+    }
+    val afterListChange: () -> Unit = { scope.launch { runCatching { env.sync?.syncNow(force = true) } } }
+    if (newList) NewListDialog(env.api) { made, id ->
+        newList = false
+        if (made) scope.launch {
+            runCatching { env.sync?.syncNow(force = true) }
+            if (id != null) { model.select(BoardView.InList(id)); drawer.close() }
+        }
+    }
+    editing?.let { l -> EditListDialog(env.api, l) { changed -> editing = null; if (changed) afterListChange() } }
+    deleting?.let { l ->
+        DeleteListDialog(env.api, l, st.counts["list:" + l.id] ?: 0) { deleted ->
+            deleting = null
+            if (deleted) { if (st.view == BoardView.InList(l.id)) model.select(BoardView.Today); afterListChange() }
         }
     }
 }

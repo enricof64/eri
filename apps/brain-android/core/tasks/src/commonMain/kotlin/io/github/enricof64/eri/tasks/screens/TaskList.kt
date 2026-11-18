@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
@@ -109,6 +110,8 @@ import org.jetbrains.compose.resources.stringResource
 internal sealed interface TasksEvent {
     data class Added(val title: String, val listName: String?) : TasksEvent
     data class Deleted(val task: LocalTask) : TasksEvent
+    /** A task completed / reopened / moved to tomorrow by a swipe: [before] is what to put back on Undo. */
+    data class Changed(val before: LocalTask, val snoozed: Boolean) : TasksEvent
     data class Split(val count: Int) : TasksEvent
     data class SplitFailed(val code: String) : TasksEvent
     data object NoList : TasksEvent
@@ -120,6 +123,7 @@ private fun viewTitle(v: BoardView, lists: List<LocalList>): String = when (v) {
     BoardView.Upcoming -> stringResource(Res.string.view_upcoming)
     BoardView.Inbox -> stringResource(Res.string.view_inbox)
     BoardView.Completed -> stringResource(Res.string.view_completed)
+    BoardView.Overdue -> stringResource(Res.string.view_overdue)
     is BoardView.InList -> lists.firstOrNull { it.id == v.listId }?.name.orEmpty()
 }
 
@@ -142,6 +146,7 @@ internal fun TasksListScreen(
     sheetId: String?,
     onSheet: (String?) -> Unit,
     onEdit: (String) -> Unit,
+    onMenu: () -> Unit,
 ) {
     val c = BrainTheme.colors
     val st by model.state.collectAsState()
@@ -164,6 +169,9 @@ internal fun TasksListScreen(
                 is TasksEvent.Deleted -> if (snackbar.showSnackbar(getString(Res.string.deleted), getString(Res.string.undo), duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
                     env.ops.restore(e.task)
                 }
+                is TasksEvent.Changed -> if (snackbar.showSnackbar(
+                    getString(if (e.snoozed) Res.string.snoozed_msg else Res.string.done_msg), getString(Res.string.undo), duration = SnackbarDuration.Long,
+                ) == SnackbarResult.ActionPerformed) env.ops.edit(e.before.localId, listId = e.before.listId) { e.before.fields }
                 TasksEvent.NoList -> snackbar.showSnackbar(getString(Res.string.no_list))
                 is TasksEvent.Split -> snackbar.showSnackbar(
                     if (e.count == 0) getString(Res.string.split_none) else org.jetbrains.compose.resources.getPluralString(Res.plurals.split_added, e.count, e.count),
@@ -228,6 +236,9 @@ internal fun TasksListScreen(
         Column(Modifier.fillMaxSize()) {
             // the 56 dp bar of every screen: search on the right (the menu on the left comes with the drawer)
             Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onMenu, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Rounded.Menu, stringResource(Res.string.menu), tint = c.t1, modifier = Modifier.size(23.dp))
+                }
                 Spacer(Modifier.weight(1f))
                 if (searching) {
                     IconButton(onClick = { searching = false; query = ""; model.search(null) }) { Icon(Icons.Rounded.Close, stringResource(Res.string.close), tint = c.t1) }
@@ -253,7 +264,6 @@ internal fun TasksListScreen(
                     }
                 }
                 banner?.let { b -> item(key = "banner") { Banner(b) } }
-                if (!searching) item(key = "chips") { ViewChips(st, model) }
                 if (st.view == BoardView.Today && !searching && !planState.hidden) {
                     val overdue = st.late.size
                     val dueToday = ((st.counts["today"] ?: 0) - overdue).coerceAtLeast(0)
@@ -282,7 +292,8 @@ internal fun TasksListScreen(
                             TaskRowItem(
                                 r, st.lists, showList, showDay, today, zone, st.late[r.task.localId] ?: 0, first, last,
                                 onOpen = { onSheet(r.task.localId) },
-                                onToggle = { scope.launch { env.ops.setDone(r.task.localId, !r.task.fields.done) } },
+                                onToggle = { scope.launch { env.ops.setDone(r.task.localId, !r.task.fields.done); events.tryEmit(TasksEvent.Changed(r.task, false)) } },
+                                onSnooze = { scope.launch { env.ops.snooze(r.task.localId); events.tryEmit(TasksEvent.Changed(r.task, true)) } },
                             )
                             if (last) Spacer(Modifier.height(10.dp))
                         }
@@ -332,30 +343,6 @@ private fun TaskSheetHost(
         onEdit = onEdit,
         splitting = splitting, onSplit = if (env.splitter != null) ({ onSplit(t) }) else null,
     )
-}
-
-/** The view chips (Today, Upcoming, Inbox, the lists, Completed): the quick way between views until the drawer lands. */
-@Composable
-private fun ViewChips(st: TasksState, model: TasksModel) {
-    val c = BrainTheme.colors
-    val tabs = remember(st.lists) { st.lists.filter { !it.readonly } }
-    val chipState = rememberLazyListState()
-    fun chip(label: String, n: Int?) = if (n != null && n > 0) "$label $n" else label
-    Box(Modifier.padding(bottom = 12.dp)) {
-        LazyRow(state = chipState, contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { BrainChip(chip(stringResource(Res.string.view_today), st.counts["today"]), st.view == BoardView.Today, { model.select(BoardView.Today) }) }
-            item { BrainChip(chip(stringResource(Res.string.view_upcoming), st.counts["upcoming"]), st.view == BoardView.Upcoming, { model.select(BoardView.Upcoming) }) }
-            item { BrainChip(chip(stringResource(Res.string.view_inbox), st.counts["inbox"]), st.view == BoardView.Inbox, { model.select(BoardView.Inbox) }) }
-            items(tabs.filter { it.id != st.defaultListId }, key = { it.id }) { l ->
-                BrainChip(chip(l.name, st.counts["list:${l.id}"]), st.view == BoardView.InList(l.id), { model.select(BoardView.InList(l.id)) })
-            }
-            item { BrainChip(stringResource(Res.string.view_completed), st.view == BoardView.Completed, { model.select(BoardView.Completed) }) }
-        }
-        // a fade at the right edge while more chips are out of sight (Completed sits at the end)
-        if (chipState.canScrollForward) Box(
-            Modifier.align(Alignment.CenterEnd).width(36.dp).height(32.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, c.bg))),
-        )
-    }
 }
 
 /** What the sync says when it matters: offline or an error (a quiet card under the title). */

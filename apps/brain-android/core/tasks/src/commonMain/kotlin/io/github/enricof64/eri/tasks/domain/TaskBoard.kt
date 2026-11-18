@@ -15,11 +15,12 @@ sealed interface BoardView {
     data object Upcoming : BoardView
     data object Inbox : BoardView
     data object Completed : BoardView
+    data object Overdue : BoardView
     data class InList(val listId: String) : BoardView
 
     /** Serialised for the selected-view memory. */
     fun key(): String = when (this) {
-        Today -> "today"; Upcoming -> "upcoming"; Inbox -> "inbox"; Completed -> "completed"; is InList -> "list:$listId"
+        Today -> "today"; Upcoming -> "upcoming"; Inbox -> "inbox"; Completed -> "completed"; Overdue -> "overdue"; is InList -> "list:$listId"
     }
 
     companion object {
@@ -27,6 +28,7 @@ sealed interface BoardView {
             key == "upcoming" -> Upcoming
             key == "inbox" -> Inbox
             key == "completed" -> Completed
+            key == "overdue" -> Overdue
             key != null && key.startsWith("list:") -> InList(key.removePrefix("list:"))
             else -> Today
         }
@@ -116,6 +118,7 @@ object TaskBoard {
                     if (later.isNotEmpty()) { add(BoardRow.Header(BoardRow.Kind.LATER)); later.forEach { add(BoardRow.Item(it)) } }
                 }
             }
+            BoardView.Overdue -> nest(open.filter { isOverdue(it, now, zone) }.sortedWith(byDue(zone)), live)
             BoardView.Completed -> live.filter { it.fields.done }.sortedByDescending { it.fields.completedAt ?: "" }.map { BoardRow.Item(it) }
             BoardView.Inbox -> tree(open.filter { it.listId == defaultListId }, live, zone)
             is BoardView.InList -> tree(live.filter { it.listId == view.listId && (showDone || !it.fields.done) }, live, zone)
@@ -165,6 +168,8 @@ object TaskBoard {
             "today" to mine.count { isOverdue(it, now, zone) || due(it, zone)?.date == today },
             "upcoming" to mine.count { (due(it, zone)?.date ?: today) > today },
             "inbox" to open.count { it.listId == defaultListId },
+            "overdue" to mine.count { isOverdue(it, now, zone) },
+            "completed" to tasks.count { !it.deleted && it.fields.done },
         ) + open.groupBy { it.listId }.mapKeys { "list:" + it.key }.mapValues { it.value.size }
     }
 
