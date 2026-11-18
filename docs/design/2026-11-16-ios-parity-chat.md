@@ -8,7 +8,93 @@ What iOS ERI Chat has today: a flat list of chats, the conversation (streaming o
 Markdown with tables and code, step timeline, retry), a composer with send/stop and the iOS voice hook, offline/error states,
 the shared theme and Geist font, and (since PR 1) the shared onboarding.
 
-## Gap table
+## Update 2026-11-18: code-verified gap table
+
+The table further down is **historical** (2026-11-16): most of its "none" rows have since shipped. This section was
+produced by reading the code on `main` (4f844c1d), not the PR titles. Paths are under `apps/brain-android/`.
+Shorthand: **A** = Android (`app-chat/src/main/kotlin/io/github/enricof64/eri/chat/...`), **S** = shared
+(`core/chatui/src/commonMain/kotlin/io/github/enricof64/eri/chatui/...` and `.../chat/...`), **I** = iOS-only
+(`app-ios-chat/src/...`; the Swift host `apps/brain-ios/ERIChat/ERIChatApp.swift` is 20 lines, so iOS Chat is almost all common Compose).
+Effort S (under a day), M (a day or two), L (more). How: *common* = Compose/Kotlin in a shared module, *Swift* = needs a native
+iOS piece (can still be written as Kotlin `iosMain` against Apple APIs). Priority is for a non-technical daily user who
+replaces ChatGPT and uses an iPhone: P1 = she will miss it within days, P2 = noticeable, P3 = power user or rare.
+Important detail: the server calls for almost everything below (`switchBranch`, `exportMarkdown`, `feedback`, `trash`,
+`restoreFromTrash`, move-to-project, chat prefs) already live in `core/network` (`HistoryApi.kt`), so the work is UI plus controller wiring.
+
+### Has it (verified in code)
+
+| Feature | iOS (file) | Android (file) |
+|---|---|---|
+| Onboarding, QR, sign-in | `I ChatApp.kt` `Pairing` | `MainActivity.kt` |
+| Conversation list: search, relative age, preview, pin, rename, archive, delete | `S ChatScreens.kt` `ChatListScreen`, `ConversationRow` | `ui/HistoryPane.kt` |
+| List filters All / Chat / Voice / Code | `S ChatListFilter.kt`, `ChatListFilterBar.kt` | `ui/HistoryPane.kt` |
+| Streaming, stop, retry, reattach after a lost socket | `S ChatController.kt` (`stop`, `retry`, `resume`, `scheduleReattach`) | `conversation/ConversationViewModel.kt` |
+| Markdown, tables, code with Copy | `S ChatScreens.kt` `ChatMarkdown` | `ui/MessageItem.kt` |
+| Answer actions: copy, regenerate (last answer), share | `S ChatScreens.kt` `AnswerActions`, `ShareText.ios.kt` | `ui/MessageItem.kt` |
+| Sources chips and inline [n] | `S SourcesRow.kt` | `ui/SourcesUi.kt` |
+| Step timeline, "Thinking" toggle, progress list, compact outcomes | `S approval/TurnTimelineView.kt`, `ProgressListCard.kt`, `ApprovalOutcomeView.kt` | `ui/StepTimelineView.kt`, `ui/LiveTurnUi.kt` |
+| Inline approval card and grouped approval (Approve/Deny, batch) | `S approval/GroupedApprovalCard.kt`, `ChatApprovalRows.kt`; `ChatController.decideApproval/decideGroup` | `ui/InlineApprovalCard.kt`, `ui/GroupedApproval.kt` |
+| Email card (draft, sending with Undo, sent) | `S mailcard/*` | `conversation/MailCardsViewModel.kt` + shared `mailcard` |
+| Model picker with local/API tags and price per million tokens | `S composer/ComposerControls.kt`, `ModelPriceUi.kt` | `ui/Composer.kt` |
+| Reasoning (thinking on/off + level), Deep Search chip | `S composer/ComposerControls.kt` (`ThinkingChip`, `DeepSearchChip`) | `ui/Composer.kt` |
+| Context ring, "Condense now", paid-model cost per chat and paid confirmation | `S composer/ComposerControls.kt` `ContextRing`, `ChatController.condense/confirmPaid` | `ui/ChatContextRingUi.kt` |
+| Attachments: photos, camera, files, upload, sent chips | `S composer/ComposerAttachUi.kt`; `I IosPickers.kt`, `IosComposerTools.kt` (PHPicker, camera, document picker) | `ui/Composer.kt`, `data/Attachments.kt` |
+| Linked folders (Nextcloud / server) in the composer | `S composer/FolderLinkUi.kt` | `ui/ProjectFoldersUi.kt` |
+| Dictation in the composer (server STT) | `S composer/ComposerDictation*.kt`; `I IosComposerTools.kt` | `voice/ComposerVoice.kt` |
+| Hands-free voice conversation (orb, overlay) | `I IosChatVoice.kt`, `ChatVoiceOverlay.kt` | `voice/VoiceModeScreen.kt` |
+| Side panel: Projects (list, detail, new chat in project, default agent, linked folders, Work marker) | `S panel/ProjectsArea.kt` | `ui/ProjectFoldersUi.kt`, `ui/WorkProjectUi.kt` |
+| Agents gallery with starters, "new chat", "continue last chat" | `S panel/AgentsArea.kt` | `ui/AgentGalleryUi.kt` |
+| Scheduled: list, pause/resume, open the chat it writes to | `S panel/SchedulesArea.kt` | `ui/SchedulesScreen.kt` |
+| Artifacts: library, sandboxed WKWebView viewer, inline cards and `ui` cards | `S artifacts/*`; `I artifacts/IosArtifactWebView.kt` | `artifacts/*` |
+| ERI Code: sessions list, live event stream, send/stop, approvals behind Face ID, model choice, attachments, changes, files, new session | `S code/*`; `I CodeWiring.kt`, `IosApprovalGate.kt` | `code/*`, `ui/CodeScreens.kt` |
+| Precise, actionable error messages | `S ChatErrorTexts.kt` | `ChatErrorText.kt` |
+| Theme, Geist font, orb | shared `:core:designsystem` | same |
+
+### Gap table: missing, partial, impossible
+
+| # | Feature | iOS state and file | Android (file) | Effort | How | Prio |
+|---|---|---|---|---|---|---|
+| 1 | **Edit a sent message** (and re-run from it) | **missing**: `UserBubble` in `S ChatScreens.kt` has no actions; no `edit` in `ChatController.kt`. The reducer already supports cutting the branch (`S conversation/ConversationModel.kt`) | `ui/MessageItem.kt` (`action_edit`), `ConversationViewModel.kt`, composer "editing message" state in `ui/Composer.kt` | M | common | **P1** |
+| 2 | **Branches** (sibling switcher after edit/regenerate) | **partial**: `siblings` is parsed into `UiMessage` (`ConversationModel.kt:43,214`) but nothing draws or switches it, so regenerate silently hides the old answer | `ui/MessageItem.kt` (`branch_previous/next`), `ConversationViewModel.switchBranch`; API `HistoryApi.switchBranch` (shared) | S | common | **P1** (without it, edit and regenerate feel lossy) |
+| 3 | **Read aloud** on an answer | **missing** (no `read_aloud` string or action) | `ui/MessageItem.kt` (`action_read_aloud`), `voice/ChatVoice.kt` | S-M | Swift (`AVSpeechSynthesizer` or server TTS; `iosMain`) | **P1** (Chiara used ChatGPT's read aloud; on iPhone it is a headline feature) |
+| 4 | **Copy / edit actions on the user's own message** and long-press menu | **missing**: only assistant answers have actions | `ui/MessageItem.kt` | S | common | P1 (bundle with #1) |
+| 5 | **Settings page** (chat defaults: default model, thinking, level, tone; links; server functions; notifications; appearance) | **missing**: `ChatBackend.chatPrefs()` is read but cannot be edited on the phone; only the account card exists (#425) | `ui/SettingsUi.kt`, `settings/ChatSettings*.kt` | M | common | P1 for the minimal part (default model, thinking, language/appearance, sign-out, switch profile); P3 for the rest |
+| 6 | **Push notifications** (answer finished, schedule result, approval needed) | **missing**: no push code; `Info.plist` has no background modes. Blocked on the Apple account, not on the code design (see `2026-11-15-ios-push-and-background-sync.md`: no push entitlement on the free account, local notifications only) | `push/ChatNotifier.kt`, `ChatPushService.kt` (UnifiedPush/ntfy) | L (M with local notifications only) | Swift (APNs or local notifications) | **P1 once the paid account exists**; until then: **blocked** |
+| 7 | **Offline: pending queue, cached conversations, offline copy** | **missing**: the list and chat show an error state; `offlineCopy`/`local` flags exist in the shared state but nothing fills them | `offline/PendingQueue.kt`, `data/ChatCache.kt`, `conversation/Outbox.kt` | L | common (storage via a `KeyValueStorage`/file seam; Android files are `java.io.File`, needs an iOS actual) | P2 |
+| 8 | **Share into ERI Chat** (iOS share sheet: text, links, images, files) | **missing**: no share extension in `ERIChat.xcodeproj` | `share/ShareActivity.kt`, `share/ShareRouting.kt`, `share/AgentShortcuts.kt` | M | Swift (Share Extension target + hand-off to the app via app group) | P2 (high for the "ask about this PDF/photo from another app" habit; extension is allowed on the free account) |
+| 9 | **Quoted reply** (swipe or Reply, composer chip, quote in bubble) | **partial**: the pure rules are shared (`S conversation/ReplyQuote.kt`) and Android's #483 uses them; iOS has no UI and does not send `reply_to` | `ui/ReplyUi.kt`, `ui/MessageItem.kt` | M | common | P2 |
+| 10 | **Move chat to a project/folder** | **missing** (projects can only start a new chat inside a project, `panel/ProjectsArea.kt`) | `history/HistoryViewModel.moveToProject`, `ui/HistoryPane.kt` (`move_to_project`) | S | common | P2 |
+| 11 | **Archived chats list and un-archive**, **Trash** (restore / purge) | **missing**: archive removes the row with no way back on iOS | `ui/HistoryPane.kt` (`show_archived`, `unarchive`), `ui/TrashPage.kt`; API `HistoryApi.trash/restoreFromTrash` (shared) | S-M | common | P2 (an accidental delete cannot be undone from the phone) |
+| 12 | **List polish**: pinned/recent sections, "running" and "unread" dots, scope filter (mine / shared), category filters beyond All/Chat/Voice/Code (API, imported, WhatsApp, secretary) | **partial**: pin icon only; no sections or dots | `ui/HistoryPane.kt`, `history/HistoryModel.kt` | S-M | common | P2 |
+| 13 | **Agent picker inside a chat** (switch agent from the header, `AgentPickerSheet`) | **partial**: agents are only reachable from the side panel ("new chat with this agent") | `ui/AgentPickerSheet.kt`, `ui/AgentGalleryUi.kt` | M | common | P2 |
+| 14 | **Ask card** (the agent asks the user a question with choices; tap to answer) | **partial**: `ask_user` steps show amber in the timeline (`S conversation/StepTimeline.kt:244`), no tappable card; the person can still answer by typing | `ui/AskCard.kt`, `conversation/AskCards.kt` | M | common | P2 |
+| 15 | **Read-only / shared chats**: "promote to chat", shared-with banner | **partial**: `canSend`/read-only line exist; no promote action, no shared-with | `ui/ConversationPane.kt` (`promote_to_chat`, `shared_with`) | S | common | P3 |
+| 16 | **Feedback** (thumbs and note on an answer) | **missing** | `ui/FeedbackDialog.kt` (API `HistoryApi.feedback`, shared) | S | common | P3 |
+| 17 | **Export chat as Markdown** | **missing** (per-answer share exists) | `ui/ConversationPane.kt` (`export_markdown`), `HistoryApi.exportMarkdown` | S | common (+ share sheet, already in `ShareText.ios.kt`) | P3 |
+| 18 | **Second opinion** (ask another model about an answer) | **missing** | `ui/Composer.kt` (`second_opinion_header`) | M | common | P3 |
+| 19 | **Focus mode** and chat popup (floating mini chat) | **missing** | `ui/ChatFocus.kt`, `ui/ConversationPane.kt` (`ChatPopup`) | M | common | P3 (popup is Android-window specific) |
+| 20 | **Scheduled: create/edit** and **Studio editor** (agents, tool sources, MCP) | **partial by design**: read-only lists + "open on the web" (`S panel/SchedulesArea.kt`, `StudioArea.kt`) | `ui/SchedulesScreen.kt`, `studio/*`, `ui/StudioUi.kt`, `ui/McpScreen.kt`, `automation/AutomationViewModels.kt` | L | common | P3 (the web is the owner's chosen place for editing, see memory "settings are edited on the web") |
+| 21 | **Work spaces** (personal/work switch, private work chats, new work project) | **partial**: projects list shows the Work marker; no space switch or visibility dialog | `ui/SpacesUi.kt`, `projects/WorkProjectModel.kt` | M | common | P3 (owner decided spaces are seamless; revisit only for work users) |
+| 22 | **Phone tools the agent can call**: timers/alarms, current location | **missing**: no phone-tool bridge on iOS | `conversation/PhoneTimer.kt`, `ui/TimerCard.kt`, `ui/LocationSection.kt` | M each | Swift (UNUserNotificationCenter for timers, CoreLocation) | P3 |
+| 23 | **PDF page viewer** for source previews | **missing** (sources show chips; no in-app page preview) | `ui/PdfPageViewer.kt` | M | Swift (`PDFKit`) | P3 |
+| 24 | **Notification, location, car settings sections** | **missing** (tied to #5, #6, #22) | `ui/NotificationsSection.kt`, `ui/LocationSection.kt`, `ui/CarSetupUi.kt` | with the parent row | | P3 |
+| 25 | **Phone local model (Gemma E2B), offline brain** | **impossible for now**: no on-device LLM runtime wired on iOS (`offline/LocalBrain.kt` is Android-only) | `offline/LocalBrain.kt`, `MessengerLocalBrain.kt` | n/a | revisit with an iOS runtime (llama.cpp/MLX) | n/a |
+| 26 | **Android Auto** (`car/*`) | **impossible as such**: CarPlay is a different product with its own entitlement (and Apple category limits on chat apps) | `car/*` | n/a | | n/a |
+| 27 | **Home-screen widgets** (`widget/*`) | **different product, not impossible**: WidgetKit extension, no Compose reuse | `widget/*` | M | Swift (WidgetKit) | P3 |
+| 28 | **Share-to-agent app shortcuts** | **different mechanism**: Android dynamic shortcuts map to iOS App Intents / Shortcuts | `share/AgentShortcuts.kt` | M | Swift (App Intents) | P3 |
+| 29 | **Side-button Assist / default assistant** | **impossible**: iOS has no replaceable system assistant (Siri/App Intents only, via #28) | `androidApp` (Assist role) | n/a | | n/a |
+| 30 | ERI Orb v2, haptics | out of scope: owned by the Brain agent, do not edit | `:core:designsystem` | wait | | n/a |
+
+### Recommended order for Chiara
+
+P1 first: **1+4** (edit and copy on user messages), **2** (branch switcher), **3** (read aloud), **5-minimal** (settings: default
+model, thinking, sign-out), then **6** when the paid Apple account is in place. Then P2 by value: **11** (trash/archived, safety net),
+**10**, **8** (share extension), **9**, **12**, **7**, **13**, **14**.
+Rows 1, 2, 4, 9-14, 15-18 are pure common Kotlin and can run as small parallel PRs; 3, 6, 8, 22, 23, 27 need a native iOS piece.
+
+## Historical: gap table of 2026-11-16 (superseded by the section above)
+
+### Original table (2026-11-16)
 
 | # | Feature | Android (file) | iOS state | Effort | How |
 |---|---------|----------------|-----------|--------|-----|
