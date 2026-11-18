@@ -2,6 +2,9 @@ package io.github.enricof64.eri.chatui
 
 import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
+import io.github.enricof64.eri.chat.conversation.MessageRules
+import io.github.enricof64.eri.chat.conversation.ReplyQuote
+import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.shared.history.ConversationCreate
 import io.github.enricof64.eri.shared.history.ConversationPatch
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -93,6 +96,8 @@ class ChatController(
     private val describeWhat: ((Throwable, io.github.enricof64.eri.shared.net.ChatErrorWhat) -> String)? = null,
     /** A turn's error code said in words (null result = keep the server's note); null = the server's note always. */
     private val describeFrame: ((String) -> String?)? = null,
+    /** The sentence for a quoted message the server no longer finds (SPEC §350.2); blank = the server's note. */
+    private val replyNotFound: String = "",
 ) {
     private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
 
@@ -104,6 +109,9 @@ class ChatController(
 
     private val _state = MutableStateFlow(ChatScreenState())
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
+
+    /** The edit and the quote the composer holds (SPEC §350 + the edit of a sent question); empty on a backend without message actions. */
+    val drafts = MessageDrafts()
 
     // ── approvals asked from this conversation (SPEC §26.3, §312) ──
     private val _approvals = MutableStateFlow(io.github.enricof64.eri.chat.conversation.InlineApprovalsUi())
@@ -335,6 +343,7 @@ class ChatController(
         openJob?.cancel()
         pendingCreate = if (projectId == null && agentId == null) null else ConversationCreate(projectId = projectId, agentId = agentId)
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
+        drafts.clear()
         _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(), handBack = null, newIn = label) }
         composer?.enter(null)
     }
@@ -345,6 +354,7 @@ class ChatController(
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         _newChatFolders.value = emptyList()
         pendingCreate = null
+        drafts.clear()
         _state.update { it.copy(open = true, openOffline = false, handBack = null, newIn = null, conversation = ConversationState(loading = true)) }
         openJob = scope.launch { load(id) }
         composer?.enter(id)
@@ -381,6 +391,7 @@ class ChatController(
         openJob?.cancel()
         reattach?.cancel()
         pendingCreate = null
+        drafts.clear()
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         _state.update { it.copy(open = false, handBack = null, newIn = null) }
         refreshList()
@@ -403,9 +414,12 @@ class ChatController(
         val turnId = newTurnId()
         val files = _attachments.value
         sentText = clean
+        // read here, not in send(): the drafts survive the paid-model confirmation detour
+        val out = drafts.take(_state.value.conversation.conversation?.id)
         _state.update {
             it.copy(
-                conversation = ConversationReducer.userTurn(it.conversation, turnId, clean, files.map { f -> f.toHistory() }, deepResearch = turn.deepResearch, reasoning = turn.thinking == true),
+                conversation = ConversationReducer.userTurn(it.conversation, turnId, clean, files.map { f -> f.toHistory() }, editOf = out.edit?.id,
+                    deepResearch = turn.deepResearch, reasoning = turn.thinking == true, replyTo = out.quote),
                 handBack = null,
             )
         }
@@ -423,6 +437,7 @@ class ChatController(
                 conn.send(ClientMessage.Text(
                     turnId = turnId, text = clean, conversationId = cid, model = turn.model,
                     mode = turn.mode, thinking = turn.thinking, reasoningLevel = turn.reasoningLevel,
+                    parentId = out.parentId, replyTo = out.replyTo,
                 ))
                 tools?.release(files)
             } catch (e: CancellationException) {
@@ -489,6 +504,46 @@ class ChatController(
             }
         }
     }
+
+    // ── the actions under a message: edit, reply, branch switcher (SPEC §381) ──
+
+    /** Edit, reply and the switcher are drawn (ERI Chat on iOS); false = plain bubbles. */
+    val messageActions: Boolean get() = backend.supportsMessageActions
+
+    /** «Edit» on a sent question: true = the composer should take its text (the screen does that). */
+    fun startEdit(m: UiMessage): Boolean = messageActions && drafts.startEdit(_state.value.conversation, m)
+
+    /** «Reply» on a message (the button or the swipe): the composer shows its quote. */
+    fun startReply(m: UiMessage): Boolean = messageActions && drafts.startReply(_state.value.conversation, m)
+
+    /** The quoted message is [ReplyQuote.Where.Found] on screen; iOS Chat has no older pages yet, so an older one is «missing». */
+    fun locateQuote(id: String): ReplyQuote.Where = ReplyQuote.locate(_state.value.conversation, id)
+
+    /** Shows the alternative [toId] of a message («‹ 2/3 ›»): its branch becomes the active one. */
+    fun switchBranch(toId: String) {
+        val s = _state.value.conversation
+        val cid = s.conversation?.id ?: return
+        if (!messageActions || !MessageRules.canSwitchBranch(s)) return
+        _state.update { it.copy(conversation = it.conversation.copy(busy = true, error = null)) }
+        scope.launch {
+            try {
+                val page = backend.switchBranch(cid, toId)
+                _state.update {
+                    if (it.conversation.conversation?.id != cid) it
+                    else it.copy(conversation = ConversationReducer.loaded(it.conversation, page).copy(busy = false, turnId = null))
+                }
+                drafts.prune(_state.value.conversation.messages)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD)
+                _state.update { if (it.conversation.conversation?.id == cid) it.copy(conversation = it.conversation.copy(busy = false, error = msg)) else it }
+            }
+        }
+    }
+
+    /** The one-line notice above the composer was read. */
+    fun dismissError() = _state.update { it.copy(conversation = it.conversation.copy(error = null)) }
 
     /** «Stop»: asks the server to cancel the turn in flight. */
     fun stop() {
@@ -573,7 +628,11 @@ class ChatController(
 
     internal suspend fun onServer(raw: ServerMessage) {
         // an error frame's code said in the user's language, when we have a sentence for it (else the server's note stays)
-        val m = if (raw is ServerMessage.Error) describeFrame?.invoke(raw.code)?.let { raw.copy(message = it) } ?: raw else raw
+        val m = when {
+            raw is ServerMessage.Error && raw.code == MessageRules.ERROR_REPLY_NOT_FOUND && replyNotFound.isNotBlank() -> raw.copy(message = replyNotFound)
+            raw is ServerMessage.Error -> describeFrame?.invoke(raw.code)?.let { raw.copy(message = it) } ?: raw
+            else -> raw
+        }
         if (backend.supportsApprovals) when (m) {
             is ServerMessage.ApprovalRequested -> _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.received(it, m.approval, m.conversationId, _state.value.conversation.conversation?.id) }
             is ServerMessage.ApprovalUpdated -> _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.received(it, m.approval, m.conversationId, _state.value.conversation.conversation?.id) }

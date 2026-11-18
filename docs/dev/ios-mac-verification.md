@@ -285,3 +285,9 @@ pill above the software keyboard, Share sheet (was broken: fixed), Move to folde
 confirmations, drawer, Italian light settings, accessibility-extra-large text, a drawn two-colour sketch saved and shown with «Edit».
 On the phone look at: the photo picker (the simulator library is empty), the real microphone (permission prompt, then dictation text),
 Apple Pencil pressure in the sketch, and the New folder dialog «Create» (the tap test was inconclusive).
+
+## ERI Chat iOS: edit, branches, quoted reply (SPEC 381)
+
+What changed: «Edit» under a sent question (text into the field, banner, send creates a branch), the «‹ 2/3 ›» switcher under regenerated or edited messages, quoted reply (Reply action, swipe right, chip above the field, quote at the top of a bubble, tap goes to the original), and a one-line notice above the composer when a branch switch or a regenerate fails. New debug chat: `-eriDevFixture YES -eriDevOpenChat fx-branches`.
+Look at on the simulator and the phone: the swipe against the list scroll and against the table of `fx-long` (a wide table must still scroll sideways), the haptic tick at the threshold, Edit then Cancel (field emptied), Edit then Send (the old question and what followed disappear, the new answer streams), the switcher in the fixture chat, a reply chip in en and it, Dynamic Type at the largest sizes (the action row), VoiceOver reading the quote and the arrows. NOT verified on Linux: all of the above (only compile and the controller tests).
+

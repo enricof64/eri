@@ -94,6 +94,12 @@ interface ChatBackend {
     suspend fun decideBatch(request: io.github.enricof64.eri.shared.model.BatchRequest): io.github.enricof64.eri.shared.model.BatchResponse =
         throw IllegalStateException("this backend cannot decide approvals")
 
+    /** Edit, reply and the «1/2» branch switcher under the messages (SPEC §381): ERI Chat on iOS; ERI Brain's Chat tab keeps its plain bubbles. */
+    val supportsMessageActions: Boolean get() = false
+
+    /** Makes the branch through [messageId] the active one (`POST …/branch`) and returns the new page. */
+    suspend fun switchBranch(id: String, messageId: String): ConversationPage = throw IllegalStateException("this backend has no branches")
+
     /** A new conversation with a project and/or a custom agent (the first message of a project chat); defaults to a plain [create]. */
     suspend fun create(body: ConversationCreate): HistoryConversation = create()
 }
@@ -121,6 +127,10 @@ class RepositoryChatBackend(
     override suspend fun create(body: ConversationCreate): HistoryConversation = repository.history().createConversation(body)
 
     override val supportsApprovals: Boolean get() = filters
+
+    override val supportsMessageActions: Boolean get() = filters
+
+    override suspend fun switchBranch(id: String, messageId: String) = repository.history().switchBranch(id, messageId)
 
     override suspend fun pendingApprovals(conversationId: String) = repository.history().pendingApprovals(conversationId)
 

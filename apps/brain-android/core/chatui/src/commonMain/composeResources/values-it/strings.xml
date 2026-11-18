@@ -185,4 +185,20 @@ Collega un profilo per iniziare.</string>
     <string name="chat_folder_nc_setup">Per usarlo, collega il tuo Nextcloud in ERI Brain: Impostazioni, I miei collegamenti, Nextcloud (indirizzo, utente e password per app). Poi torna qui e scegli la cartella.</string>
     <string name="chat_folder_local_setup">Le cartelle del server sono disponibili solo per le persone abilitate dall'amministratore.</string>
     <string name="chat_folders_failed">Non sono riuscito a collegare le cartelle. Riprova.</string>
+    <string name="chat_edit">Modifica</string>
+    <string name="chat_copy_message">Copia il messaggio</string>
+    <string name="chat_editing_banner">Modifica: l'invio crea un nuovo ramo</string>
+    <string name="chat_edit_cancel">Annulla la modifica</string>
+    <string name="chat_reply">Rispondi</string>
+    <string name="chat_reply_to_name">Risposta a %1$s</string>
+    <string name="chat_reply_cancel">Annulla la risposta</string>
+    <string name="chat_reply_you">Tu</string>
+    <string name="chat_reply_assistant">ERI</string>
+    <string name="chat_reply_quote_open">Vai al messaggio originale</string>
+    <string name="chat_reply_whatsapp_note">Risposta solo qui: non viene inviata su WhatsApp</string>
+    <string name="chat_reply_not_found">Risposta non inviata: il messaggio citato non è più in questa chat. Il testo è tornato nel campo; invialo di nuovo senza la citazione.</string>
+    <string name="chat_reply_not_shown">Il messaggio originale non è su questa schermata: è più vecchio della parte di chat caricata qui, oppure è su un altro ramo. Usa le frecce accanto a un messaggio per cambiare ramo.</string>
+    <string name="chat_branch_previous">Versione precedente</string>
+    <string name="chat_branch_next">Versione successiva</string>
+    <string name="chat_notice_dismiss">Chiudi</string>
 </resources>

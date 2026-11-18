@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.launch
 import io.github.enricof64.eri.chatui.approval.approvalItems
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
+import io.github.enricof64.eri.chat.conversation.ReplyQuote
 import io.github.enricof64.eri.chat.conversation.Role
 import io.github.enricof64.eri.chat.conversation.StepTimeline
 import io.github.enricof64.eri.chat.conversation.UiMessage
@@ -117,6 +119,7 @@ fun rememberChatController(
     val errs = rememberChatErrorTexts()
     val lost = stringResource(Res.string.chat_connection_lost)
     val failed = stringResource(Res.string.chat_reconnect_failed)
+    val replyNotFound = stringResource(Res.string.chat_reply_not_found)
     val controller = remember(backend) {
         ChatController(
             backend = backend,
@@ -128,6 +131,7 @@ fun rememberChatController(
             describeFrame = { code -> errs.frame(code) },
             connectionLost = lost,
             reconnectFailed = failed,
+            replyNotFound = replyNotFound,
             voice = voice,
             composerPrefs = composerPrefs,
             tools = tools,
@@ -324,6 +328,9 @@ private fun ConversationRow(cv: HistoryConversation, controller: ChatController,
 fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
     val s = screen.conversation
     val c = BrainTheme.colors
+    // a tap on a quote whose message is not in the loaded part of the chat (iOS Chat has no older pages yet)
+    var notShown by remember { mutableStateOf(false) }
+    LaunchedEffect(notShown) { if (notShown) { delay(6000); notShown = false } }
     Column(Modifier.fillMaxSize()) {
         ConversationHeader(s, onBack = controller::back)
         if (s.conversation == null && screen.newIn != null) Text(
@@ -345,9 +352,12 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
                     Spacer(Modifier.height(Space.lg))
                     Text(stringResource(Res.string.chat_greeting), style = BrainType.display, color = c.t1)
                 }
-                else -> MessageList(controller, s)
+                else -> MessageList(controller, s) { notShown = true }
             }
         }
+        // a failure with messages on screen (a branch switch, a regenerate) has no error page: one line above the composer
+        s.error?.takeIf { it.isNotBlank() && s.messages.isNotEmpty() }?.let { NoticeLine(it, onDismiss = controller::dismissError) }
+        if (notShown) NoticeLine(stringResource(Res.string.chat_reply_not_shown), onDismiss = { notShown = false })
         io.github.enricof64.eri.chatui.approval.ApprovalNoticeLine(controller, remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(controller.language) })
         io.github.enricof64.eri.chatui.composer.ComposerControls(controller, s)
         Composer(controller, s, screen.handBack)
@@ -370,7 +380,7 @@ private fun ConversationHeader(s: ConversationState, onBack: () -> Unit) {
 }
 
 @Composable
-private fun MessageList(controller: ChatController, s: ConversationState) {
+private fun MessageList(controller: ChatController, s: ConversationState, onNotShown: () -> Unit) {
     val labels = ChatMarkdownLabels(
         copyCode = stringResource(Res.string.chat_copy_code),
         copied = stringResource(Res.string.chat_copied),
@@ -385,8 +395,22 @@ private fun MessageList(controller: ChatController, s: ConversationState) {
     val lang = controller.language
     val approvalStrings = remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(lang) }
     val animations by controller.animations.collectAsState()
+    // SPEC §381: edit, reply and the branch switcher; null on a host without them (ERI Brain's Chat tab)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var highlightId by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val actions = if (controller.messageActions) MessageActionsUi(controller, highlightId) { id ->
+        when (val w = controller.locateQuote(id)) {
+            is io.github.enricof64.eri.chat.conversation.ReplyQuote.Where.Found -> scope.launch {
+                // the list is reversed and the approval cards come first
+                listState.animateScrollToItem(approvalRows.size + (s.messages.size - 1 - w.index))
+                highlightId = id; delay(HIGHLIGHT_MS); if (highlightId == id) highlightId = null
+            }
+            else -> onNotShown()
+        }
+    } else null
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides animations) {
-    LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Space.md)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, reverseLayout = true, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Space.md)) {
         approvalItems(approvals, approvalRows, controller, approvalStrings, approvalNow)
         items(rows, key = { it.listKey }) { m ->
             when (m.role) {
@@ -394,34 +418,51 @@ private fun MessageList(controller: ChatController, s: ConversationState) {
                 Role.USER, Role.ASSISTANT -> if (m.outcomes.isNotEmpty()) io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
                     remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(lang) },
                     Modifier.padding(horizontal = Space.gutter, vertical = Space.xs),
-                    progressStrings = remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(lang) }) else if (m.role == Role.USER) UserBubble(m) else AssistantMessage(m, s, labels, lang, onRetry = controller::retry,
-                    // «Regenerate» only under the newest answer of a chat the person can write in
-                    onRegenerate = if (m.id == s.messages.lastOrNull()?.id && s.canSend && !ConversationReducer.running(s) && !m.local) ({ controller.regenerate(m) }) else null)
+                    progressStrings = remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(lang) }) else MessageRow(m, s, actions) {
+                    if (m.role == Role.USER) UserBubble(m, s, actions) else AssistantMessage(m, s, labels, lang, actions, onRetry = controller::retry,
+                        // «Regenerate» only under the newest answer of a chat the person can write in
+                        onRegenerate = if (m.id == s.messages.lastOrNull()?.id && s.canSend && !ConversationReducer.running(s) && !m.local) ({ controller.regenerate(m) }) else null)
+                }
             }
         }
     }
     }
 }
 
+/** A row of the list: with message actions, swipe right to reply and a flash when a quote led here. */
 @Composable
-private fun UserBubble(m: UiMessage) {
+private fun MessageRow(m: UiMessage, s: ConversationState, actions: MessageActionsUi?, content: @Composable () -> Unit) {
+    if (actions == null) { content(); return }
+    val flash = actions.highlightId == m.id
+    val replyable = ReplyQuote.canReply(s, m, editing = actions.controller.drafts.editing.value != null)
+    ReplySwipe(enabled = replyable, onReply = { actions.controller.startReply(m) },
+        modifier = Modifier.fillMaxWidth().background(if (flash) BrainTheme.colors.s2.copy(alpha = 0.6f) else androidx.compose.ui.graphics.Color.Transparent)) { content() }
+}
+
+@Composable
+private fun UserBubble(m: UiMessage, s: ConversationState, actions: MessageActionsUi?) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         m.attachments.forEach { io.github.enricof64.eri.chatui.composer.SentAttachmentChip(it) }
-        if (m.text.isNotBlank()) Text(
-            m.text, style = BrainType.body, color = c.t1,
-            modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(20.dp)).background(c.s2).padding(horizontal = 14.dp, vertical = 10.dp),
-        )
+        if (m.text.isNotBlank() || m.replyTo != null) Column(
+            Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(20.dp)).background(c.s2).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            m.replyTo?.let { q -> ReplyQuoteBlock(q, actions?.onOpenQuote) }
+            if (m.text.isNotBlank()) Text(m.text, style = BrainType.body, color = c.t1)
+        }
+        if (actions != null) UserMessageActions(m, actions, s)
     }
 }
 
 @Composable
-private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMarkdownLabels, lang: String, onRetry: () -> Unit, onRegenerate: (() -> Unit)?) {
+private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMarkdownLabels, lang: String, actions: MessageActionsUi?, onRetry: () -> Unit, onRegenerate: (() -> Unit)?) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.sm)) {
         EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = m.streaming, mode = if (m.streaming) OrbMode.THINKING else OrbMode.IDLE)
         Spacer(Modifier.size(Space.md))
         Column(Modifier.weight(1f)) {
+            m.replyTo?.let { q -> ReplyQuoteBlock(q, actions?.onOpenQuote, Modifier.padding(bottom = Space.xs)) }
             // SPEC §312.5: ONE «Thinking» toggle, ONE «N steps» row (live), the interim text inline, then the final answer
             val timeline = remember(m.steps) { io.github.enricof64.eri.chat.conversation.TurnTimeline.of(m.steps, m.totalMs) }
             if (m.steps.isNotEmpty()) io.github.enricof64.eri.chatui.approval.TurnTimelineView(
@@ -441,7 +482,7 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
             io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current?.Cards(m, Modifier.padding(top = Space.sm))
             if (!m.streaming && !m.isError) SourcesRow(m.sources, Modifier.padding(top = Space.sm))
             if (m.streaming && s.reattaching) Text(stringResource(Res.string.chat_reattaching), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
-            if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.text, onRegenerate = onRegenerate)
+            if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.text, onRegenerate = onRegenerate, lead = if (actions != null) ({ AssistantExtraActions(m, actions, s) }) else null)
             if (m.connectionLost) TextButton(onClick = onRetry) { Text(stringResource(Res.string.chat_retry), color = c.t1) }
         }
     }
@@ -449,13 +490,14 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
 
 /** The actions under a finished answer, as on Android: Copy, Regenerate (newest answer only), Share. */
 @Composable
-private fun AnswerActions(text: String, onRegenerate: (() -> Unit)?) {
+private fun AnswerActions(text: String, onRegenerate: (() -> Unit)?, lead: (@Composable () -> Unit)? = null) {
     val c = BrainTheme.colors
     val clipboard = LocalClipboardManager.current
     val share = rememberShareText()
     var copied by remember(text) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
     Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        lead?.invoke()
         IconButton(onClick = { clipboard.setText(AnnotatedString(text)); copied = true }, Modifier.size(32.dp)) {
             Icon(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, stringResource(Res.string.chat_copy_answer), Modifier.size(18.dp), tint = c.t3)
         }
@@ -494,10 +536,16 @@ private fun Composer(controller: ChatController, s: ConversationState, handBack:
     val canSend = s.canSend && !s.loading
     val attachments by controller.attachments.collectAsState()
     val sendNow = { if (controller.send(text)) text = "" }
+    // SPEC §381: the question being edited (its text goes into the field) or the message being replied to
+    val editing by controller.drafts.editing.collectAsState()
+    val reply by controller.drafts.reply.collectAsState()
+    LaunchedEffect(editing?.id) { editing?.let { text = it.text } }
     // dictation: the recognised text goes INTO the field, never sent by itself
     val dictation = controller.dictation
     LaunchedEffect(dictation) { dictation?.texts?.collect { said -> text = io.github.enricof64.eri.chatui.composer.ComposerDictation.insert(text, said) } }
     Column {
+    if (editing != null) EditBanner(onCancel = { controller.drafts.cancelEdit(); text = "" }, modifier = Modifier.padding(horizontal = Space.md))
+    reply?.let { ReplyChip(it.quote, ReplyQuote.isWhatsApp(s.conversation), onCancel = controller.drafts::cancelReply, modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs)) }
     if (dictation != null) io.github.enricof64.eri.chatui.composer.DictationStatus(dictation)
     val tools = controller.tools
     if (tools != null) {

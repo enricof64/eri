@@ -21,6 +21,9 @@ replaces ChatGPT and uses an iPhone: P1 = she will miss it within days, P2 = not
 Important detail: the server calls for almost everything below (`switchBranch`, `exportMarkdown`, `feedback`, `trash`,
 `restoreFromTrash`, move-to-project, chat prefs) already live in `core/network` (`HistoryApi.kt`), so the work is UI plus controller wiring.
 
+> Status 2026-11-18 (SPEC §381, `feat/ios-chat-messages`): rows 1 (edit), 2 (branch switcher), 4 (copy/edit on own messages) and 9 (quoted reply) of the
+> gap table below are done in common Compose; what is not: paging older messages (a quote of an older message cannot be revealed yet).
+
 ### Has it (verified in code)
 
 | Feature | iOS (file) | Android (file) |

@@ -98,6 +98,16 @@ class FixtureChatBackend(
 
     override suspend fun chatModels() = FIXTURE_MODELS
 
+    // SPEC §381: a screenshot run can open FIXTURE_BRANCH_CHAT to see the «1/2» switcher and a quoted reply
+    override val supportsMessageActions: Boolean get() = filters
+
+    private var otherBranch = false
+
+    override suspend fun switchBranch(id: String, messageId: String): ConversationPage {
+        if (id == FIXTURE_BRANCH_CHAT) otherBranch = messageId.startsWith("b")
+        return page(id)
+    }
+
     // SPEC §312: a screenshot run can open FIXTURE_APPROVAL_CHAT to see the grouped approval card (five requests, one higher risk)
     override val supportsApprovals: Boolean get() = true
 
@@ -129,6 +139,19 @@ class FixtureChatBackend(
                 HistoryMessage(id = "e1", seq = 1, role = "user", content = "Write to Anna Example asking if Saturday dinner still works, and send it."),
                 HistoryMessage(id = "e2", parentId = "e1", seq = 2, role = "assistant", content = "I prepared the email. Check it and press Send.",
                     mailCard = FIXTURE_MAIL_REF),
+            )
+            FIXTURE_BRANCH_CHAT -> if (otherBranch) listOf(
+                HistoryMessage(id = "b1", seq = 1, role = "user", content = "Suggest a name for a small harbour bakery.",
+                    siblings = io.github.enricof64.eri.shared.history.MessageSiblings(listOf("a1", "b1"), 1)),
+                HistoryMessage(id = "b2", parentId = "b1", seq = 2, role = "assistant", content = "How about «Salt and Flour»?"),
+            ) else listOf(
+                HistoryMessage(id = "a1", seq = 1, role = "user", content = "Suggest a name for a small lighthouse cafe.",
+                    siblings = io.github.enricof64.eri.shared.history.MessageSiblings(listOf("a1", "b1"), 0)),
+                HistoryMessage(id = "a2", parentId = "a1", seq = 2, role = "assistant", content = "«The Last Lamp» has a nice ring."),
+                HistoryMessage(id = "a3", parentId = "a2", seq = 3, role = "user", content = "Shorter, please.",
+                    replyTo = io.github.enricof64.eri.shared.history.ReplyRef(id = "a2", role = "assistant", excerpt = "«The Last Lamp» has a nice ring.")),
+                HistoryMessage(id = "a4", parentId = "a3", seq = 4, role = "assistant", content = "«Lamp & Cup».",
+                    siblings = io.github.enricof64.eri.shared.history.MessageSiblings(listOf("a4", "a5"), 0)),
             )
             io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.CHAT -> io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.messages()
             else -> listOf(
@@ -187,6 +210,8 @@ class FixtureChatBackend(
         const val FIXTURE_MAIL_CHAT = "fx-mail"
         /** Not in the list: opened by id in a screenshot run (SPEC §312 grouped approval card). */
         const val FIXTURE_APPROVAL_CHAT = "fx-approvals"
+        /** Not in the list: a question with two versions, an answer with two, and a quoted reply (SPEC §381). */
+        const val FIXTURE_BRANCH_CHAT = "fx-branches"
     /** Five invented book requests of one group, the fourth with a price (higher risk). */
     val FIXTURE_APPROVAL_CARDS = (1..5).map { n ->
         io.github.enricof64.eri.shared.model.ApprovalCard(
