@@ -21,6 +21,7 @@ CI, and can be reverted. See [Keeping pins fresh](#keeping-pins-fresh).
 | Docker base images | `repo:<exact version>@sha256:<digest>` | every `FROM` | change tag **and** digest (`docker buildx imagetools inspect repo:tag`) |
 | Python dependencies of an image | `requirements.lock`: exact versions + sha256 hashes, installed with `pip install --require-hashes` | next to each service's `requirements.txt` | `scripts/lock-requirements.sh` (below) |
 | Python test dependencies (CI) | `.github/requirements-ci.lock` (hashes, valid for 3.14) | `checks.yml` | `scripts/lock-requirements.sh .github` |
+| Headless-browser smoke test (CI) | `.github/requirements-smoke.lock` (only Playwright, kept out of the CI test lock: browser-agent tests `importorskip` it and would try to launch a Chromium the test job does not install) | `tests.yml` job `settings-smoke` | `scripts/lock-requirements.sh .github` |
 | Global npm CLI with no dependencies of its own (codegraph) | `npm install -g name@x.y.z` (`ARG …_VERSION`) | Dockerfile | change the ARG |
 | npm tools with a dependency tree (Pi, OpenSpec in `code-sandbox`) | `package.json` (exact) + `package-lock.json` (whole tree, integrity hashes), installed with `npm ci` | `code-sandbox/tools/` | edit `package.json`, `npm install --package-lock-only`, commit both |
 | Downloaded binaries (himalaya in brain-assist, sherpa-onnx AAR in Android) | versioned URL + sha256 verified in the build | Dockerfile / `build.gradle.kts` | change version and checksum together |

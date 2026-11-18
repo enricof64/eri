@@ -1,0 +1,4 @@
+# settings-smoke job (tests.yml): headless Chromium over the dashboard in fixture mode.
+# Kept OUT of requirements-ci.txt on purpose: browser-agent's tests importorskip playwright and would try to
+# launch a Chromium that the test job does not install.
+playwright>=1.55,<2
