@@ -20,6 +20,11 @@ import io.github.enricof64.eri.shared.model.Contact
 import io.github.enricof64.eri.shared.model.InboxAskRequest
 import io.github.enricof64.eri.shared.model.InboxAskResponse
 import io.github.enricof64.eri.shared.model.JournalCreate
+import io.github.enricof64.eri.shared.model.MessagesProactivePrefs
+import io.github.enricof64.eri.shared.model.ScheduleAcceptRequest
+import io.github.enricof64.eri.shared.model.ScheduleCardRequest
+import io.github.enricof64.eri.shared.model.ScheduleCardResponse
+import io.github.enricof64.eri.shared.model.ScheduleEventEdit
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.Me
 import io.github.enricof64.eri.shared.model.Memory
@@ -52,6 +57,7 @@ import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -65,6 +71,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -344,6 +351,33 @@ class BrainApi(
      */
     suspend fun preferredLogin(roomId: String): PreferredLoginResult =
         getJson("/v1/messaging/preferred-login", PreferredLoginResult.serializer()) { parameter("room_id", roomId) }
+
+    // ── calendar card (SPEC §361) ───────────────────────────────────────────
+
+    /** `POST /v1/proactive/schedule-card`: the last gated messages of ONE chat -> a card or none. */
+    suspend fun scheduleCard(req: ScheduleCardRequest): ScheduleCardResponse =
+        postJson("/v1/proactive/schedule-card", req, ScheduleCardRequest.serializer(), ScheduleCardResponse.serializer())
+
+    /** The person's tap: creates the event (in the calendar of the edit, else the card's). Returns its uid. */
+    suspend fun acceptScheduleCard(id: String, edit: ScheduleEventEdit): String =
+        postJson("/v1/proactive/events/$id/accept", ScheduleAcceptRequest(true, edit), ScheduleAcceptRequest.serializer(), JsonObject.serializer())
+            .let { ((it["event"] as? JsonObject)?.get("action") as? JsonObject)?.get("event_uid")?.let { u -> (u as? JsonPrimitive)?.content } ?: "" }
+
+    suspend fun dismissScheduleCard(id: String) {
+        postJson("/v1/proactive/events/$id/dismiss", JsonObject(emptyMap()), JsonObject.serializer(), JsonObject.serializer())
+    }
+
+    suspend fun undoScheduleCard(id: String) {
+        postJson("/v1/proactive/events/$id/undo", JsonObject(emptyMap()), JsonObject.serializer(), JsonObject.serializer())
+    }
+
+    /** `GET /v1/proactive/prefs`, only what the Messaggi switches need. */
+    suspend fun messagesProactive(): MessagesProactivePrefs =
+        getJson("/v1/proactive/prefs", MessagesProactivePrefs.serializer())
+
+    /** `PUT /v1/proactive/prefs` with a partial body. */
+    suspend fun putProactivePrefs(patch: JsonObject): MessagesProactivePrefs =
+        decode(call { http.put("$baseUrl/v1/proactive/prefs") { auth(); contentType(ContentType.Application.Json); setBody(BrainJson.encodeToString(JsonObject.serializer(), patch)) } }, MessagesProactivePrefs.serializer())
 
     /** `GET /v1/messaging/bridge-status`: is the Google Messages (SMS/RCS) bridge still paired?
      * Primary-profile only (403 `scope.primary_only` otherwise), like [pendingReplies]. */

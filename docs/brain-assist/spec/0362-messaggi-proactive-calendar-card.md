@@ -47,3 +47,15 @@ injection) runs through the gate and every code check with a stand-in model: pre
 the code around the model, NOT the model: the real model is measured with `schedule_eval` on the live backend (not yet run). NOT verified: the
 extractor's accuracy on real chats, the real mem0-api write of `TRANSP`, Google two-way behaviour, latency on the real model (target < 3 s after
 the filter; the hard cut is 6 s).
+
+### 362.3 The card in ERI Messaggi (Android)
+
+`ScheduleCardTop` is pinned at the top of an open chat (a `topSlot` after the banner). It asks the server only when the person's switch is on
+(Settings: «ERI propone eventi dai messaggi», default OFF, plus «Anche nelle chat di gruppo», default OFF) AND the last three messages pass the
+on-device filter (`ScheduleFilter`) AND the newest is under 3 days old; 1.5 s debounce; every failure is silent. Plain `m.text` only; **messages read
+from the phone's SMS provider are still NOT sent** in this PR (§360 still tells the person they never leave the phone: the owner's decision to
+sync them must change that copy first). The line is localized (it/en) from the structured fields. «Aggiungi all'agenda» opens the editable
+confirmation (title, day, time, calendar among the person's own, Occupato/Libero); only its button creates the event; «Annulla» for 10 s deletes
+it; «Ignora» is remembered. The state machine (`ScheduleCardState`) and the filter are common Kotlin with unit tests; the message builder is
+tested in `app-messaggi`. **Not done yet:** the phone's work calendar (CalendarContract) is not read, so the card says it cannot see it when
+the person enabled the phone calendar for the brief; a notification action. Not verified: a real device, the real server round trip.
