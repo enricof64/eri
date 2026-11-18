@@ -437,6 +437,8 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
             }
             // SPEC §281: the email ERI prepared; the person's tap on Send is the only way it leaves
             m.mailCard?.let { ref -> io.github.enricof64.eri.chatui.mailcard.MailCardSlotView(ref, Modifier.padding(top = Space.sm)) }
+            // SPEC §18: the artifacts of this answer (a chip each, a `ui` card inline); only the host that provides the slot draws them
+            io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current?.Cards(m, Modifier.padding(top = Space.sm))
             if (!m.streaming && !m.isError) SourcesRow(m.sources, Modifier.padding(top = Space.sm))
             if (m.streaming && s.reattaching) Text(stringResource(Res.string.chat_reattaching), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
             if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.text, onRegenerate = onRegenerate)

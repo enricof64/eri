@@ -41,6 +41,9 @@ class FixtureChatBackend(
     override suspend fun search(query: String, filter: ChatListFilter): List<HistoryConversation> =
         conversations(filter).filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
 
+    override val artifacts: io.github.enricof64.eri.chatui.artifacts.ArtifactSource? =
+        if (filters) io.github.enricof64.eri.chatui.artifacts.FixtureArtifactSource() else null
+
     private val mail = FixtureMailApi(mailState)
     override suspend fun mailCards(): MailCardApi = mail
 
@@ -116,7 +119,7 @@ class FixtureChatBackend(
     override suspend fun delete(id: String) { created.removeAll { it.id == id }; chats.removeAll { it.id == id } }
 
     override suspend fun page(id: String): ConversationPage {
-        val cv = (created + chats + FIXTURE_CHATS).firstOrNull { it.id == id } ?: HistoryConversation(id = id, title = "Chat")
+        val cv = (created + chats + FIXTURE_CHATS + FIXTURE_FILTER_CHATS).firstOrNull { it.id == id } ?: HistoryConversation(id = id, title = "Chat")
         val messages = stored[id] ?: when (id) {
             FIXTURE_LONG_CHAT -> listOf(
                 HistoryMessage(id = "m1", seq = 1, role = "user", content = "Show me a small Kotlin example, a checklist and a comparison table."),
@@ -127,6 +130,7 @@ class FixtureChatBackend(
                 HistoryMessage(id = "e2", parentId = "e1", seq = 2, role = "assistant", content = "I prepared the email. Check it and press Send.",
                     mailCard = FIXTURE_MAIL_REF),
             )
+            io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.CHAT -> io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.messages()
             else -> listOf(
                 HistoryMessage(id = "$id-1", seq = 1, role = "user", content = cv.title),
                 HistoryMessage(id = "$id-2", parentId = "$id-1", seq = 2, role = "assistant", content = "Sure. " + cv.preview),
@@ -234,6 +238,7 @@ class FixtureChatBackend(
         val FIXTURE_FILTER_CHATS = listOf(
             HistoryConversation(id = "fx-voice", title = "Quick question while driving", preview = "What is the weather like tomorrow?", updatedAt = ago(3000),
                 channel = "assistant", voice = true),
+            HistoryConversation(id = io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.CHAT, title = "Artifacts in the chat", preview = "A timer, a chart and a budget card.", updatedAt = ago(900)),
             HistoryConversation(id = "fx-code", title = "Fix the login redirect", preview = "Session in the web repository.", updatedAt = ago(5400), channel = "code",
                 code = io.github.enricof64.eri.shared.history.CodeLink(sessionId = "fx-code-1", path = "acme-sync", mode = "worktree")),
         )

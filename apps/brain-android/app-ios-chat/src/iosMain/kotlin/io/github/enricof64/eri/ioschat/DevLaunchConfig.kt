@@ -26,6 +26,8 @@ import kotlin.native.Platform
  *   ... -eriDevCodeSession <id>      open that ERI Code session in the Code area at start (`fx-code-1` in the fixture)
  *   ... -eriDevCodeTab changes|files  select that tab of the open Code session (with -eriDevCodeSession)
  *   ... -eriDevCodeNew YES            open the Code area's «New session» page at start
+ *   ... -eriDevArtifact fx-art-page[:version]   open that fixture artifact in the viewer at start (with -eriDevFixture)
+ *   ... -eriDevArtifactMode code|preview        the viewer's mode at start
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
@@ -45,6 +47,8 @@ internal class DevLaunchConfig(
     val pick: String? = null,
     val filter: String? = null,
     val panel: String? = null,
+    val artifact: String? = null,
+    val artifactMode: String? = null,
     val codeSession: String? = null,
     val codeTab: String? = null,
     val codeNew: Boolean = false,
@@ -87,11 +91,13 @@ internal class DevLaunchConfig(
                 pick = d.stringForKey("eriDevPick")?.takeIf { it in setOf("photos", "camera", "files") },
                 filter = d.stringForKey("eriDevFilter")?.takeIf { it.isNotBlank() },
                 panel = d.stringForKey("eriDevPanel")?.takeIf { it.isNotBlank() },
+                artifact = d.stringForKey("eriDevArtifact")?.takeIf { it.isNotBlank() },
+                artifactMode = d.stringForKey("eriDevArtifactMode")?.takeIf { it in setOf("code", "preview") },
                 codeSession = d.stringForKey("eriDevCodeSession")?.takeIf { it.isNotBlank() },
                 codeTab = d.stringForKey("eriDevCodeTab")?.takeIf { it in setOf("changes", "files") },
                 codeNew = d.boolForKey("eriDevCodeNew"),
             )
-            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.codeSession != null || it.codeNew }
+            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew }
         }
     }
 }

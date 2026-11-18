@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artifacts_sub">Everything ERI made for you, across chats.</string>
+    <string name="artifacts_empty">No artifacts yet. Ask for a page, a chart or a document and it will appear here.</string>
+    <string name="artifacts_more">Load more</string>
+    <string name="artifacts_search">Search artifacts</string>
+    <string name="artifacts_search_loaded">Searching the artifacts loaded so far.</string>
+    <string name="artifacts_search_none">No artifact matches.</string>
+    <string name="artifact_open">Open</string>
+    <string name="artifact_card_subtitle">%1$s · v%2$d</string>
+    <string name="artifact_version_short">v%1$d</string>
+    <string name="artifact_version_item">Version %1$d</string>
+    <string name="artifact_version_latest">Version %1$d (latest)</string>
+    <string name="artifact_versions">Versions</string>
+    <string name="artifact_others">Artifacts in this chat</string>
+    <string name="artifact_preview">Preview</string>
+    <string name="artifact_code">Code</string>
+    <string name="artifact_copy">Copy</string>
+    <string name="artifact_copied">Copied</string>
+    <string name="artifact_share">Share</string>
+    <string name="artifact_close">Close</string>
+    <string name="artifact_preview_crashed">The preview stopped working. Try again.</string>
+    <string name="artifact_sandbox_failed">The preview could not be locked down, so it is not shown.</string>
+    <string name="artifact_type_ui">Card</string>
+    <string name="artifact_open_full">Open full screen</string>
+    <string name="artifact_inline_tap">Tap to show the card</string>
+    <string name="artifact_inline_pending">Preparing the card…</string>
+    <string name="artifact_type_html">Web page</string>
+    <string name="artifact_type_svg">Image</string>
+    <string name="artifact_type_mermaid">Diagram</string>
+    <string name="artifact_type_markdown">Document</string>
+    <string name="artifact_type_code">Code</string>
+    <string name="artifact_type_chart">Chart</string>
+    <string name="artifact_type_pdf">PDF</string>
+    <string name="artifact_type_other">Artifact</string>
+    <string name="artifact_download_failed">Could not download the file.</string>
+    <string name="artifact_retry">Try again</string>
+    <string name="artifact_action_asked">Approval requested: approve it to run the action.</string>
+    <string name="artifact_action_waiting">This action is already waiting for your approval.</string>
+    <string name="artifact_action_failed">Could not request an approval: nothing was run.</string>
+</resources>

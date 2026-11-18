@@ -77,6 +77,9 @@ interface ChatBackend {
     /** The server calls of the side panel's pages (projects, agents, scheduled, Studio); null = this backend has no panel. */
     val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? get() = null
 
+    /** The artifacts API of this profile (SPEC §18); null = this backend has none (ERI Brain's Chat tab, which keeps no artifact UI). */
+    val artifacts: io.github.enricof64.eri.chatui.artifacts.ArtifactSource? get() = null
+
     /** In-chat approval cards (SPEC §26.3, §312): shown only when true (ERI Chat on iOS); ERI Brain's chat tab has its own approvals flow. */
     val supportsApprovals: Boolean get() = false
 
@@ -105,6 +108,9 @@ class RepositoryChatBackend(
 
     override val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? =
         if (filters) io.github.enricof64.eri.chatui.panel.RepositoryPanelBackend(repository) else null
+
+    override val artifacts: io.github.enricof64.eri.chatui.artifacts.ArtifactSource? =
+        if (filters) io.github.enricof64.eri.chatui.artifacts.ApiArtifactSource(repository) else null
 
     override suspend fun conversations(filter: ChatListFilter): List<HistoryConversation> =
         if (!filters) conversations() else repository.history().conversations(filter.query(null)).results

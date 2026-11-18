@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artifacts_sub">Tutto ciò che ERI ha preparato per te, in tutte le chat.</string>
+    <string name="artifacts_empty">Ancora nessun artefatto. Chiedi una pagina, un grafico o un documento e comparirà qui.</string>
+    <string name="artifacts_more">Carica altri</string>
+    <string name="artifacts_search">Cerca artefatti</string>
+    <string name="artifacts_search_loaded">La ricerca copre gli artefatti già caricati.</string>
+    <string name="artifacts_search_none">Nessun artefatto corrisponde.</string>
+    <string name="artifact_open">Apri</string>
+    <string name="artifact_card_subtitle">%1$s · v%2$d</string>
+    <string name="artifact_version_short">v%1$d</string>
+    <string name="artifact_version_item">Versione %1$d</string>
+    <string name="artifact_version_latest">Versione %1$d (ultima)</string>
+    <string name="artifact_versions">Versioni</string>
+    <string name="artifact_others">Artefatti di questa chat</string>
+    <string name="artifact_preview">Anteprima</string>
+    <string name="artifact_code">Codice</string>
+    <string name="artifact_copy">Copia</string>
+    <string name="artifact_copied">Copiato</string>
+    <string name="artifact_share">Condividi</string>
+    <string name="artifact_close">Chiudi</string>
+    <string name="artifact_preview_crashed">L'anteprima si è interrotta. Riprova.</string>
+    <string name="artifact_sandbox_failed">Non sono riuscito a isolare l'anteprima, quindi non la mostro.</string>
+    <string name="artifact_type_ui">Scheda</string>
+    <string name="artifact_open_full">Apri a tutto schermo</string>
+    <string name="artifact_inline_tap">Tocca per mostrare la scheda</string>
+    <string name="artifact_inline_pending">Sto preparando la scheda…</string>
+    <string name="artifact_type_html">Pagina web</string>
+    <string name="artifact_type_svg">Immagine</string>
+    <string name="artifact_type_mermaid">Diagramma</string>
+    <string name="artifact_type_markdown">Documento</string>
+    <string name="artifact_type_code">Codice</string>
+    <string name="artifact_type_chart">Grafico</string>
+    <string name="artifact_type_pdf">PDF</string>
+    <string name="artifact_type_other">Artefatto</string>
+    <string name="artifact_download_failed">Impossibile scaricare il file.</string>
+    <string name="artifact_retry">Riprova</string>
+    <string name="artifact_action_asked">Ti ho chiesto conferma: approva la richiesta per eseguirla.</string>
+    <string name="artifact_action_waiting">Questa azione aspetta già la tua conferma.</string>
+    <string name="artifact_action_failed">Non sono riuscito a chiedere conferma: non è stato eseguito nulla.</string>
+</resources>

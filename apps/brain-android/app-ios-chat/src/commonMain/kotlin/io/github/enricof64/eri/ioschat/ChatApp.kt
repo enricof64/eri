@@ -86,6 +86,12 @@ class ChatAppEnv(
      * (`PanelRegistry.CODE`, `PanelRegistry.ARTIFACTS`).
      */
     val panelAreas: List<PanelArea> = emptyList(),
+    /** The platform's sandboxed web view and share sheet for artifacts (SPEC §18); null = no artifact UI (the tile stays a placeholder). */
+    val artifactPlatform: io.github.enricof64.eri.chatui.artifacts.ArtifactPlatform? = null,
+    /** DEBUG SEAM: open this artifact in the viewer at start (`id` or `id:version`). */
+    val devArtifact: String? = null,
+    /** DEBUG SEAM: the viewer's mode at start (`code` or `preview`). */
+    val devArtifactMode: String? = null,
     /** DEBUG SEAM: open this ERI Code session in the Code area at start (`fx-code-1` in the fixture). */
     val devCodeSession: String? = null,
     /** DEBUG SEAM: select this tab of the open Code session (`changes`, `files`). */
@@ -146,10 +152,18 @@ fun ChatApp(env: ChatAppEnv) {
             kotlinx.coroutines.delay(1500)
             controller.pick(kind)
         }
+        // Artifacts (SPEC §18): the host exists only where the platform gives a sandboxed web view and the backend has the API
+        val artifactSource = backend.artifacts
+        val artifactPlatform = env.artifactPlatform
+        val artifacts = if (artifactSource != null && artifactPlatform != null) {
+            io.github.enricof64.eri.chatui.artifacts.rememberArtifactsHost(
+                artifactSource, artifactPlatform, env.hello().lang, sendFollowUp = { controller.send(it) },
+            )
+        } else null
         val codeScope = rememberCoroutineScope()
         val codeArea = remember(backend, env.devFixture) { codeArea(env.repository, env.devFixture, codeScope, env.approvalGate) }
-        val panel = remember(controller, backend, codeArea) {
-            backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas)) }
+        val panel = remember(controller, backend, codeArea, artifacts) {
+            backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas + listOfNotNull(artifacts?.area))) }
         }
         // a Code row of the list opens its session in the Code area
         LaunchedEffect(controller, panel, codeArea) {
@@ -166,7 +180,21 @@ fun ChatApp(env: ChatAppEnv) {
                 }
             }
         }
-        ChatRoot(controller, panel = panel)
+        LaunchedEffect(artifacts) {
+            val a = artifacts ?: return@LaunchedEffect
+            val spec = env.devArtifact ?: return@LaunchedEffect
+            val id = spec.substringBefore(':')
+            val version = spec.substringAfter(':', "").toIntOrNull()
+            if (env.devArtifactMode == "code") a.viewer.setMode(io.github.enricof64.eri.chatui.artifacts.ArtifactViewMode.CODE)
+            io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.ref(id, version)?.let(a::open)
+        }
+        // an artifact of another conversation does not stay open over this one (as Android's `conversationChanged`)
+        val openId = controller.state.collectAsState().value.conversation.conversation?.id
+        LaunchedEffect(artifacts, openId) { if (openId != null) artifacts?.viewer?.conversationChanged(openId) }
+        androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards provides artifacts) {
+            ChatRoot(controller, panel = panel)
+        }
+        artifacts?.Overlay()
         val voice = env.voice
         if (voice != null) {
             val session by voice.session.collectAsState()
