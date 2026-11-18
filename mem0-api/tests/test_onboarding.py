@@ -207,3 +207,120 @@ def test_an_interview_not_touched_for_two_weeks_is_no_longer_reported():
     fresh = dict(old, updated_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat())
     assert shape(fresh, None)["status"] == "paused"
     assert shape(dict(old, status="done", interview={"phase": "done", "asked": 9, "total": 9, "block": 4}), None)["status"] == "done"
+
+
+# ── the first-run flow (SPEC §351): own state, per-person isolation, no acting-as, admin reset ──
+
+def put_flow(client, who, status, step=None):
+    flow = {"status": status, **({"step": step} if step else {})}
+    return client.put("/v1/me/onboarding", json={"flow": flow}, headers=CALLERS[who])
+
+
+@pytest.fixture
+def flow_store(store):
+    """`store` plus the admin reset's two statements: the user lookup and the removal of `flow` from the row."""
+    rows, _ = store
+    inner = FAKE_DB.handler
+
+    def handler(sql, params):
+        s = " ".join(sql.split())
+        if s.startswith("SELECT 1 FROM brain_users WHERE user_id=%s"):
+            return [(1,)] if params[0] in ("bob", "alice") else []
+        if s.startswith("UPDATE brain_settings SET value = COALESCE(value, '{}'::jsonb) - 'flow'"):
+            if params[0] in rows:
+                rows[params[0]] = {k: v for k, v in rows[params[0]].items() if k != "flow"}
+            return []
+        return inner(sql, params)
+
+    FAKE_DB.handler = handler
+    yield rows
+
+
+def test_a_person_with_no_flow_is_new(client, store):
+    assert client.get("/v1/me/onboarding", headers=CALLERS["oidc-bob"]).json()["flow"] == {"status": "new"}
+
+
+def test_flow_step_is_kept_so_the_flow_resumes(client, store):
+    r = put_flow(client, "oidc-bob", "running", "memories")
+    assert r.status_code == 200 and r.json()["flow"] == {"status": "running", "step": "memories"}
+    assert client.get("/v1/me/onboarding", headers=CALLERS["oidc-bob"]).json()["flow"]["step"] == "memories"
+    assert client.get("/v1/me/onboarding", headers=CALLERS["oidc-alice"]).json()["flow"] == {"status": "new"}
+
+
+def test_flow_is_closed_and_hides_its_step_once_finished(client, store):
+    assert put_flow(client, "oidc-bob", "running", "bogus").status_code == 422
+    assert put_flow(client, "oidc-bob", "paused").status_code == 422
+    d = put_flow(client, "oidc-bob", "done", "connect").json()
+    assert d["flow"] == {"status": "done"}
+
+
+def test_the_interview_finishing_does_not_finish_the_flow(client, store):
+    """brain-assist writes status=done when «Conosciamoci» ends: the person must still reach the import step."""
+    put_flow(client, "oidc-bob", "running", "intro")
+    client.put("/v1/me/onboarding", json={"status": "done"}, headers=CALLERS["oidc-bob"])
+    d = client.get("/v1/me/onboarding", headers=CALLERS["oidc-bob"]).json()
+    assert d["status"] == "done" and d["flow"] == {"status": "running", "step": "intro"}
+
+
+def test_the_welcome_card_dismissal_does_not_skip_the_flow(client, store):
+    client.put("/v1/me/onboarding", json={"status": "dismissed"}, headers=CALLERS["oidc-bob"])
+    assert client.get("/v1/me/onboarding", headers=CALLERS["oidc-bob"]).json()["flow"] == {"status": "new"}
+
+
+def test_two_people_do_not_share_the_flow(client, store):
+    put_flow(client, "oidc-bob", "dismissed")
+    assert client.get("/v1/me/onboarding", headers=CALLERS["oidc-alice"]).json()["flow"] == {"status": "new"}
+    assert set(store[0]) == {"onboarding:bob"}
+
+
+def test_flow_put_is_idempotent(client, store):
+    for _ in range(3):
+        d = put_flow(client, "oidc-bob", "done").json()
+    assert d["flow"] == {"status": "done"} and list(store[0]) == ["onboarding:bob"]
+
+
+def test_an_administrator_acting_as_a_person_cannot_write_their_onboarding():
+    """«Configure as» (SPEC §321): the actor resolves to the person, with `impersonator` set. PUT is refused."""
+    from types import SimpleNamespace
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from onboarding import make_router
+
+    app = FastAPI()
+    acts = {"acting": SimpleNamespace(user_id="bob", impersonator="owner"), "plain": SimpleNamespace(user_id="bob", impersonator="")}
+    mode = {"who": "acting"}
+    app.include_router(make_router(get_pg_conn=lambda: (_ for _ in ()).throw(AssertionError("no DB write expected")),
+                                   any_actor=lambda: acts[mode["who"]]))
+    c = TestClient(app)
+    r = c.put("/v1/me/onboarding", json={"flow": {"status": "done"}})
+    assert r.status_code == 403
+    assert c.put("/v1/me/onboarding", json={"status": "dismissed"}).status_code == 403
+
+
+def test_admin_reset_puts_a_person_back_to_new_and_keeps_the_interview(client, flow_store):
+    iv = {"phase": "paused", "asked": 3, "total": 9, "block": 1}
+    client.put("/v1/me/onboarding", json={"status": "paused", "interview": iv}, headers=CALLERS["oidc-bob"])
+    put_flow(client, "oidc-bob", "done", "connect")
+    r = client.post("/v1/users/bob/onboarding/reset", headers=CALLERS["admin-token"])
+    assert r.status_code == 200 and r.json() == {"user_id": "bob", "flow": {"status": "new"}}
+    d = client.get("/v1/me/onboarding", headers=CALLERS["oidc-bob"]).json()
+    assert d["flow"] == {"status": "new"} and d["interview"] == iv
+    assert client.post("/v1/users/bob/onboarding/reset", headers=CALLERS["admin-token"]).status_code == 200   # idempotent
+
+
+def test_reset_touches_only_that_person(client, flow_store):
+    put_flow(client, "oidc-alice", "done")
+    client.post("/v1/users/bob/onboarding/reset", headers=CALLERS["admin-token"])
+    assert client.get("/v1/me/onboarding", headers=CALLERS["oidc-alice"]).json()["flow"] == {"status": "done"}
+
+
+def test_a_member_cannot_reset_anyone_not_even_themselves(client, flow_store):
+    for who in ("oidc-bob", "bob-token"):
+        assert client.post("/v1/users/alice/onboarding/reset", headers=CALLERS[who]).status_code == 403
+        assert client.post("/v1/users/bob/onboarding/reset", headers=CALLERS[who]).status_code == 403
+    assert client.post("/v1/users/alice/onboarding/reset", headers=CALLERS["no-token"]).status_code in (401, 403)
+
+
+def test_reset_of_an_unknown_person_is_404_and_bad_ids_422(client, flow_store):
+    assert client.post("/v1/users/nobody/onboarding/reset", headers=CALLERS["admin-token"]).status_code == 404
+    assert client.post("/v1/users/Bad%20Id/onboarding/reset", headers=CALLERS["admin-token"]).status_code == 422

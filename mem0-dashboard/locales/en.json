@@ -6424,5 +6424,34 @@
       "turn_end": "Answer finished",
       "gap": "{count} events skipped"
     }
+  },
+  "onboarding": {
+    "progress": "Progress",
+    "later": "Later",
+    "skip": "Skip",
+    "back": "Back",
+    "next": "Next",
+    "done": "Done",
+    "error": "Could not load this step. Try again later.",
+    "step": {
+      "intro": "Get to know each other",
+      "memories": "Bring your memories",
+      "connect": "Connect"
+    },
+    "title": {
+      "intro": "Nice to meet you",
+      "memories": "Bring your memories from other assistants",
+      "connect": "Connect the useful things"
+    },
+    "memories": {
+      "lead": "Upload the export of another assistant (ChatGPT, Claude, Google). ERI builds its own memories from everything you bring, and you check them before they are saved.",
+      "paste": "Or paste the answer of an assistant",
+      "background": "This runs in the background: you can go on and use ERI while it works."
+    },
+    "connect": {
+      "calendar": "Calendar",
+      "mail": "Mailbox",
+      "app": "Phone app"
+    }
   }
 }

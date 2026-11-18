@@ -3,7 +3,7 @@
 - Status: **proposed, v2 (owner decisions of 2026-11-18 applied: at most 6 Me pages and 4 Admin pages, condensed cards, first-run onboarding)**; 2026-11-18
 - Grounded in `main` at `0b8502f9` (#462). Every line number below is from that commit.
 - Companion files: `docs/design/assets/settings-ia/settings-ia-mock.html` (clickable, phone + desktop, light + dark)
-  and `docs/design/assets/settings-ia/settings_smoke.py` (the improved headless smoke test of §7).
+  and `mem0-dashboard/tests/smoke/settings_smoke.py` (the headless smoke test of §7, see `docs/dev/settings-smoke.md`).
 - Not in scope: the «Configura come» (admin acts as another person) flow itself, which is being built on
   `feat/admin-enter-as`; this doc only fixes where its entry point lives and what the banner should say.
 - Names are generic («member», «administrator»); no personal data, hostnames or addresses.
@@ -271,17 +271,17 @@ role-independent `legacy` id and the role-dependent step happens inside the sett
 | 0 | this design v2 + mock v2 (the owner approves the structure by looking at the mock) | no | |
 | 1 | `settings-routes.js` + JSON + tests; `parseSettingsLink` accepts every id (repairs the silently dropped `?settings=`) | no | fixes D1 now |
 | 2 | headless smoke test in CI (fixture: admin + member) + post-deploy live mode | no | the net for everything below |
-| 3 | onboarding state (server, numbered migration with rollback) + first-run flow (new files, §9) | no | independent of the strip |
+| 3 | onboarding state (server, no migration) + first-run flow (new files, §9) | no | independent of the strip |
 | 4 | after #471 merges and main is merged: split `sistema.js` into per-page modules + the condensed card component | yes | pure refactor under the smoke test |
 | 5 | new Me (6) and Admin (4) pages behind a flag for a day, then default | yes | old ids alias in |
 | 6 | cleanup: remove the legacy strip and the dead alias code; emitters may switch to canonical ids | yes | last |
 
-**Migrations do not run by themselves in production**: the onboarding migration has to be applied by hand before the PR 3 deploy; the code treats a missing table as «onboarding unavailable» and never blocks sign-in.
+The onboarding state needs **no migration** (existing row, new `flow` key), so PR 3 has no manual production step.
 
 
 ## 7. CI guard: what runs where
 
-`docs/design/assets/settings-ia/settings_smoke.py` (rewritten from the prototype; the old one reported OK for everything).
+`mem0-dashboard/tests/smoke/settings_smoke.py` (rewritten from the prototype; the old one reported OK for everything).
 
 - **Drives the page for real**: seeds `sb-tab=sistema` and `sb-set-section=<id>`, waits for the spinner to disappear (selector-based, the real
   nginx CSP forbids string `eval`), asserts the **active** nav button is the requested one, and fails on console errors,
@@ -313,8 +313,6 @@ role-independent `legacy` id and the role-dependent step happens inside the sett
 ERI builds its own memories from everything provided (reuses `import-ai-model.js` / `import-chats-model.js`; progress shown; processing runs in the background and **never blocks** using ERI);
 (c) *Connect the useful things* (optional): the 2-3 most useful connections (calendar, mailbox, phone app) as **links** to the real pages, not forms.
 
-**State (server, per person):** `onboarding_state(user_id primary key, status in (new, in_progress, done, skipped), step, updated_at, completed_at)`, created by a numbered
-migration **with a rollback file**. The verified identity comes from the proxy header, never from the body. `GET/PUT /v1/onboarding` act only on the caller; `POST /v1/onboarding/{user}/reset`
-is admin-only and **only resets** to `new` (an administrator never fills it for a person; a member resetting another gets 403). All writes are idempotent. Missing table or old server: the flow does not appear.
+**State (server, per person):** the per-person onboarding row that already exists (`GET/PUT /v1/me/onboarding`, SPEC 220) with its own `flow = {status, step}` (the row's `status` is also written by the interview and the welcome card, so it cannot mean «the flow is finished»); absent = new = due. **No new table and no migration.** The verified identity comes from the proxy header, never from the body. `POST /v1/users/{user}/onboarding/reset` is admin-only and **only removes `flow`** (an administrator never fills it for a person; a member resetting anyone gets 403; an administrator acting as a person is refused on PUT and the flow does not open in that session). All writes are idempotent. Existing people count as new: each sees it once after deploy and can Skip. SPEC 351.
 
 **After done or skipped:** it disappears from the main Settings; the one quiet place is **Profile › Introduction › «Redo the introduction»**. Old ids `interview`, `importai`, `importchats` land there and open the matching step. Apps open the web flow by link.

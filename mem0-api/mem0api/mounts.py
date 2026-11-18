@@ -64,7 +64,7 @@ router.include_router(_welcome.make_router(get_pg_conn=get_pg_conn, any_actor=an
 # `onboarding:<user_id>` in brain_settings, stesso schema del benvenuto.
 import onboarding as _onboarding  # noqa: E402
 router.include_router(_onboarding.make_router(get_pg_conn=get_pg_conn, any_actor=any_actor,
-                                              require_service=require_service))
+                                              require_service=require_service, admin_only=admin_only))
 
 # ── Spazi: spazi di lavoro, membri, membri dei progetti (SPEC §49) ───────────
 # Regole pure in brain_core.scopes.spaces; qui solo il montaggio. Lo schema è

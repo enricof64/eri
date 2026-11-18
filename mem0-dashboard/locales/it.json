@@ -6650,5 +6650,34 @@
       "turn_end": "Risposta finita",
       "gap": "{count} eventi saltati"
     }
+  },
+  "onboarding": {
+    "progress": "Avanzamento",
+    "later": "Più tardi",
+    "skip": "Salta",
+    "back": "Indietro",
+    "next": "Avanti",
+    "done": "Fatto",
+    "error": "Impossibile caricare questo passo. Riprova più tardi.",
+    "step": {
+      "intro": "Conosciamoci",
+      "memories": "Porta i tuoi ricordi",
+      "connect": "Collega"
+    },
+    "title": {
+      "intro": "Piacere di conoscerti",
+      "memories": "Porta i tuoi ricordi da altri assistenti",
+      "connect": "Collega le cose più utili"
+    },
+    "memories": {
+      "lead": "Carica l'esportazione di un altro assistente (ChatGPT, Claude, Google). ERI costruisce i suoi ricordi da tutto ciò che porti, e li controlli tu prima che vengano salvati.",
+      "paste": "Oppure incolla la risposta di un assistente",
+      "background": "Lavora in background: puoi continuare a usare ERI mentre procede."
+    },
+    "connect": {
+      "calendar": "Calendario",
+      "mail": "Casella di posta",
+      "app": "App sul telefono"
+    }
   }
 }

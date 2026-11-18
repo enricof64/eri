@@ -11,6 +11,16 @@ count; one `EXISTS`, not a count): an empty brain, the case the import and the (
 `first_run: false`, because claiming an empty brain without having looked
 would show the cold-start card to someone who has years of memories.
 
+  The first-run flow of the dashboard keeps its OWN state in the same row, `flow` = {"status", "step"}, because
+  `status` above is also written by the interview (brain-assist: «done») and by the welcome card («dismissed»),
+  and neither of those means «the person finished or skipped the flow». Absent `flow` = new = due.
+  PUT body `{"flow": {"status": "running"|"done"|"dismissed", "step": "intro"|"memories"|"connect"}}`
+  (`dismissed` = skipped, `done` = finished; both hide the flow for good; `step` is where to resume).
+  An administrator ACTING AS a person (impersonation) is refused on PUT: they must never fill it in for them.
+  POST /v1/users/{user_id}/onboarding/reset   ADMIN ONLY. Removes `flow`: the person sees the flow again at their
+  next sign-in. It only resets (nothing here writes answers or memories; the interview state is untouched), and a
+  member asking for anyone, themselves included, gets 403.
+
 Storage: brain_settings row `onboarding:<user_id>` = {"version", "status",
 "updated_at"}, the same pattern as welcome.py (`welcome:<user_id>`). A
 database error on read answers status `new`.
@@ -32,6 +42,7 @@ STATE_MAX_BYTES = 64 * 1024
 STATE_KINDS = ("interview",)
 INTERVIEW_PHASES = ("idle", "asking", "reading_back", "paused", "done")
 INTERVIEW_MAX_INT = 100
+STEPS = ("intro", "memories", "connect")
 
 
 def _now() -> str:
@@ -47,9 +58,15 @@ class InterviewIn(BaseModel):
     block: int = Field(default=0, ge=0, le=INTERVIEW_MAX_INT)
 
 
+class FlowIn(BaseModel):
+    status: str = Field(pattern=r"^(running|done|dismissed)$")
+    step: Optional[str] = Field(default=None, pattern=r"^(intro|memories|connect)$")
+
+
 class OnboardingIn(BaseModel):
     status: Optional[str] = Field(default=None, pattern=r"^(new|dismissed|done|running|paused)$")
     interview: Optional[InterviewIn] = None
+    flow: Optional[FlowIn] = None
 
 
 def _doc(raw: Any) -> Dict[str, Any]:
@@ -81,6 +98,11 @@ def shape(doc: Dict[str, Any], has_memory: Optional[bool]) -> Dict[str, Any]:
     status = doc.get("status") if doc.get("status") in STATUSES else "new"
     out = {"version": VERSION, "status": status, "updated_at": doc.get("updated_at") or None,
            "known": has_memory is not None, "first_run": has_memory is False}
+    fl = doc.get("flow") if isinstance(doc.get("flow"), dict) else {}
+    fstatus = fl.get("status") if fl.get("status") in ("running", "done", "dismissed") else "new"
+    out["flow"] = {"status": fstatus}
+    if fstatus == "running" and fl.get("step") in STEPS:
+        out["flow"]["step"] = fl["step"]
     iv = doc.get("interview")
     if isinstance(iv, dict) and iv.get("phase") in INTERVIEW_PHASES:
         out["interview"] = {"phase": iv["phase"], "asked": _small(iv.get("asked")),
@@ -102,7 +124,8 @@ class StateIn(BaseModel):
 _UID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 
 
-def make_router(*, get_pg_conn: Callable, any_actor, require_service: Optional[Callable] = None) -> APIRouter:
+def make_router(*, get_pg_conn: Callable, any_actor, require_service: Optional[Callable] = None,
+                admin_only: Optional[Callable] = None) -> APIRouter:
     router = APIRouter()
 
     def read(key: str, user_id: str):
@@ -128,7 +151,7 @@ def make_router(*, get_pg_conn: Callable, any_actor, require_service: Optional[C
         return doc, has
 
     def write(key: str, status: Optional[str], interview: Optional[Dict[str, Any]] = None,
-              raw_value: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+              raw_value: Optional[Dict[str, Any]] = None, flow: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """MERGES into the row: a dismissal must not erase a paused interview, nor the other way round.
         `raw_value` REPLACES the row (the working state of an interview is one document)."""
         if raw_value is not None:
@@ -147,6 +170,8 @@ def make_router(*, get_pg_conn: Callable, any_actor, require_service: Optional[C
             patch["status"] = status
         if interview is not None:
             patch["interview"] = interview
+        if flow is not None:
+            patch["flow"] = flow
         conn = get_pg_conn()
         try:
             with conn, conn.cursor() as cur:
@@ -173,11 +198,36 @@ def make_router(*, get_pg_conn: Callable, any_actor, require_service: Optional[C
 
     @router.put("/v1/me/onboarding")
     def put_onboarding(req: OnboardingIn, act=Depends(any_actor)):
-        if req.status is None and req.interview is None:
-            raise HTTPException(422, "status or interview required")
+        if getattr(act, "impersonator", ""):
+            # «Configure as»: the administrator never answers for the person
+            raise HTTPException(403, "not while acting as another person")
+        if req.status is None and req.interview is None and req.flow is None:
+            raise HTTPException(422, "status, flow or interview required")
         iv = req.interview.model_dump() if req.interview else None
-        doc = write(f"onboarding:{act.user_id}", req.status, iv)
+        fl = {"status": req.flow.status, **({"step": req.flow.step} if req.flow.step else {})} if req.flow else None
+        doc = write(f"onboarding:{act.user_id}", req.status, iv, flow=fl)
         return shape(doc, None)
+
+    if admin_only is not None:
+        @router.post("/v1/users/{user_id}/onboarding/reset")
+        def reset_onboarding(user_id: str, act=Depends(admin_only)):
+            """Admin: the person sees the first-run flow again. Only resets; never fills anything in."""
+            uid = (user_id or "").strip().lower()
+            if not _UID.match(uid):
+                raise HTTPException(422, "user_id required")
+            conn = get_pg_conn()
+            try:
+                with conn, conn.cursor() as cur:
+                    cur.execute("SELECT 1 FROM brain_users WHERE user_id=%s", (uid,))
+                    if not cur.fetchone():
+                        raise HTTPException(404, "unknown person")
+                    # only the flow goes: the interview summary and the welcome card are other writers' state
+                    cur.execute("UPDATE brain_settings SET value = COALESCE(value, '{}'::jsonb) - 'flow', updated_at=now() "
+                                "WHERE key=%s", (f"onboarding:{uid}",))
+                conn.commit()
+            finally:
+                conn.close()
+            return {"user_id": uid, "flow": {"status": "new"}}
 
     if require_service is None:
         return router
