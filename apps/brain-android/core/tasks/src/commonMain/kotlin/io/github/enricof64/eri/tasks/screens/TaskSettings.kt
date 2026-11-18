@@ -120,6 +120,7 @@ internal fun TaskSettingsScreen(env: TasksEnv, model: TasksModel, onBack: () -> 
                     message?.let { Text(it, style = BrainType.meta, color = c.rose) }
                 }
             }
+            env.reminders?.let { RemindersCard(it) }
             reminders?.invoke()
             Box(Modifier.padding(bottom = 24.dp))
         }

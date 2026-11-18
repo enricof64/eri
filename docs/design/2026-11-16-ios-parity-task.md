@@ -63,3 +63,72 @@ three-way merge sync, en/it strings for the basics, Geist font and theme, dark m
 No drawer (lists are chips), no list colour dots, no ERI orb on the quick-add bar (voice not wired; orb v2 pending), subtasks are
 shown flat in Today (the board nests them only in list views), the Today subtitle uses the short date («Mon 16 Nov») where
 Android writes the full one, no swipe/drag, no undo snackbar, no detail sheet, no settings, shared lists, shopping, work, plan card.
+
+## Update 2026-11-18: the table re-derived from the code
+
+The table above was written on 16/11 and is stale: PRs #355-#360 (parity steps 1-3), #384, #403 and #415 («Task wave 2») landed since.
+This update was made by reading `apps/brain-android/app-tasks` (Android), `apps/brain-android/core/tasks` (shared) and
+`apps/brain-android/app-ios-task` + `apps/brain-ios/ERITask` (iOS), not by trusting the old rows. **iOS = the shared screens in
+`:core:tasks` (`screens/`, `ui/TasksApp.kt`)**, so «has» below mostly means «common Compose, same code as Android's look».
+
+Riepilogo (italiano): la maggior parte del divario di UI è chiusa. Mancano soprattutto cose che non sono schermate: i promemoria
+**non suonano mai** su iPhone (l'editor li salva, ma nessuno li programma), l'app **non risincronizza** quando torna davanti,
+non c'è la scheda Account (cambia token / esci), non si può condividere una lista già esistente né assegnare un task a una
+persona, e non ci sono le viste Etichetta / Assegnati, Lavoro, Spesa, il trascinamento. Widget, share-in e push non sono possibili
+con l'account Apple gratuito (servono extension, App Group, APNs).
+
+Legend: **has** = works the same as Android; **partial** = exists, with the stated difference; **missing**; **n/a** = not possible
+on iOS or not meaningful (reason given). Effort S/M/L. Priority for a daily non-technical user (P1 = they notice every day,
+P2 = they notice within weeks or for shared use, P3 = rare or niche).
+
+| # | Android feature (file) | iOS state | Where on iOS | Effort / how | Prio |
+|---|------------------------|-----------|--------------|--------------|------|
+| 1 | Natural-language quick add, it+en, chips (`QuickAdd.kt`, `QuickAddParser.kt`) | **has** | `domain/NaturalQuickAdd.kt`, `TaskList.kt` `QuickAddBar`; Android's parser is an adapter over it | done | - |
+| 2 | Lists and smart views Inbox / Today / Upcoming / Overdue / Completed with counts (`TasksHome.TasksDrawer`, `TaskViews.kt`) | **has** | `screens/TaskDrawer.kt`, `domain/TaskBoard.kt` (`BoardView`) | done | - |
+| 3 | «Assigned to me» view (`TaskView.Assigned`) | **missing** | `BoardView` has no such case | S, common | P2 (shared lists) |
+| 4 | Label view and labels in the drawer (`TaskView.Label`, `TaskViews.labels`) | **missing**: labels show on rows and in the editor, a tap does nothing | `TaskRows.kt` | S, common | P2 |
+| 5 | Search across all lists (`TaskScreens`) | **has** | `TasksModel.searchRows`, `TaskList.kt` | done | - |
+| 6 | Header with subtitle and Today progress; empty states | **has** | `TaskList.kt` `viewSubtitle`, `EmptyState` | done | - |
+| 7 | Task rows: ring check, due, late, sub-step count, labels, repeat, list dot, «not synced» | **has** | `screens/TaskRows.kt` | done | - |
+| 8 | Assignee initials / «added by» / «completed by» on rows of shared lists (`TaskRows.kt`, `SharedLists.kt`) | **missing** (the model carries `assignedTo`, `createdBy`) | - | M, common | P2 |
+| 9 | Swipe right = done, left = tomorrow, with Undo (`TaskRows.kt`) | **has** | `TaskRows.kt` `SwipeToDismissBox`, `TaskList.kt` snackbar | done | - |
+| 10 | Drag to reorder / move to another day (`TaskRows.kt` `detectDragGestures`, `TasksViewModel.dropped`) | **missing**; the engine has `TaskOps.reorder` and `position` is merged by sync | - | M, common (long-press drag in a `LazyColumn`) | P3 |
+| 11 | Undo snackbar for add, delete, done, snooze | **has** | `TaskList.kt` `TasksEvent` | done | - |
+| 12 | Detail sheet, then full editor (`TaskSheet.kt`, `TaskEditor.kt`) | **has** | `TaskSheet.kt`, `TaskEditor.kt`: date picker, time, repeat presets and custom rules shown, reminder (none / at due / 10 min / 1 h / 1 day), priority, list, labels, subtasks, delete with confirm, autosave | done | - |
+| 13 | Assignee picker in the editor / sheet (`TaskEditor.kt`, `TaskSheet.kt`) | **missing** | - | M, common | P2 |
+| 14 | «Break into steps», «Plan the day» (ERI) (`PlanCard.kt`, `AskEri.kt`, `TasksViewModel`) | **has** (server calls `/v1/tasks/plan` and `/breakdown`) | `PlanCard.kt`, `TaskList.kt` `split` | done | - |
+| 15 | Editor «ask ERI» buttons plan / break down / schedule that open the Chat app with a draft (`AskEri.kt`, Android intent) | **partial**: plan and break-down exist in-app; «schedule» and the hand-off to ERI Chat do not | - | S, needs a URL scheme of ERI Chat (Swift + the Chat agent) | P3 |
+| 16 | New / rename / recolour / delete list; create a shared list with people (`ListDialogs.kt`) | **has** | `screens/ListDialogs.kt` | done | - |
+| 17 | Share an **existing** list, change who can edit (`SettingsScreen.kt` `ShareDialog`) | **missing** (`TasksApi.shares/share` exist) | - | M, common | P2 |
+| 18 | Per-list «notify me of the others' changes» (`SettingsScreen.kt`) | **has** | `TaskSettings.kt` | done | - |
+| 19 | Settings: sync card (last sync, pending, store, Sync now), lists | **has** | `TaskSettings.kt` | done | - |
+| 20 | **Account section** (who is signed in, change token, sign out, switch or remove a profile) (`AccountSection`) | **missing** in Task; Chat iOS has it (`ChatAccount.kt`). Today the only way out is deleting the app | - | S-M, common (`AccountSection` + a `LogoutHooks` that counts unsynced tasks and deletes the db file) | P1 |
+| 21 | **Reminders as notifications** (`reminders/Reminders.kt`: AlarmManager, «Done» and «Snooze 1 h» buttons, reschedule on boot/clock change) | **missing**: the editor stores `reminders`, nothing rings; the settings seam `remindersSection` was never filled | - | M: planning in common (`reminders/ReminderPlan`), `UNUserNotificationCenter` in `:core:tasks` iosMain, one line in `ERITaskApp.swift`. Exact alarms do not exist on iOS (a calendar trigger is exact enough) | **P1** |
+| 22 | Reminders permission card (notifications on, exact alarms) (`SettingsScreen.kt`) | **missing** | - | S with #21 | P1 |
+| 23 | Sync: periodic WorkManager job, on-edit debounce, network-back signal (`SyncWork.kt`, `SyncScheduler`) | **partial**: sync at start and after each edit (debounced), **not when the app returns to the front**: a change made on the other device is not seen until the app is killed and reopened | `TasksApp.kt` runs `syncNow()` once | S, common (`LifecycleEventEffect(ON_RESUME)`) | **P1** |
+| 24 | Background sync / refresh | **n/a** now: needs APNs push (no entitlement on the free account) or `BGAppRefreshTask` (best effort, Swift, the system decides when) | - | M, Swift; not worth it before push | P3 |
+| 25 | Offline-first store, three-way merge, offline banner | **has** | `SqliteTaskStore`, `SyncEngine`, `TaskMerge` | done | - |
+| 26 | Onboarding / first run (token, QR, sign-in) | **has** | `TaskApp.kt` `Pairing` (shared `:core:onboarding`) | done | - |
+| 27 | Voice dictation on the quick-add bar (`TasksHome` `RecognizerIntent`, orb) | **partial**: the orb focuses the field; the iOS keyboard's own microphone key dictates into it | `TaskList.kt` | M, iosMain (`SFSpeechRecognizer`, microphone + speech permissions in `Info.plist`) | P3 |
+| 28 | Work list: tickets assigned to me from the work spaces (`WorkListScreen.kt`, `WorkTasks`) | **missing**; the data classes and `TasksApi.work()` are common | - | S-M, common | P2 only if the server has work spaces (`WorkTaskRules.inDrawer`), else P3 |
+| 29 | Shopping list on Mealie (`ShoppingScreen.kt`, `ShoppingViewModel.kt`) | **missing**; `Shopping.kt` (rules, queue, remote) is common | - | M, common | P3 (only with Mealie) |
+| 30 | Tablet split view ≥ 720 dp (`TasksHome` `BoxWithConstraints`) | **n/a**: the Xcode target is iPhone only (`TARGETED_DEVICE_FAMILY = 1` in `generate-xcodeproj.rb`) | - | S if an iPad build is ever added | P3 |
+| 31 | Today widget (`widget/TodayTasksWidget.kt`, Glance) | **n/a on the free account**: WidgetKit is an extension and reads the store through an App Group | - | L, Swift; **paid account** | - |
+| 32 | Share-in: «send text to ERI Task» (`SEND` intent filter in `AndroidManifest.xml`) | **n/a on the free account**: a share extension is a separate target and hands data over an App Group | - | M, Swift; **paid account** | - |
+| 33 | Push for shared-list changes (`push/*`, UnifiedPush) | **n/a on the free account**: no APNs | - | M server + Swift; **paid account** | - |
+| 34 | Open a task from outside: Android `VIEW` link; Siri / Shortcuts | **missing** (a notification tap opening its task comes with #21) | - | S for a `eritask://` URL scheme (Swift + `Info.plist`), App Intents are Swift | P3 |
+| 35 | Notification channels, per-app notification prefs (`NotificationsSection.kt`, `NotifyPrefsCard`) | **n/a**: iOS has one switch per app in the system settings (the card in #22 points there) | - | - | - |
+
+### What this means for the work
+
+P1 (done in the PRs of this wave): reminders that ring (#21, #22), sync when the app returns to the front (#23), the Account
+section (#20).
+P2: share an existing list (#17), assignee and the Assigned view (#3, #8, #13), labels as a view (#4), Work (#28).
+P3, with reasons: drag (#10: the swipe and the editor already cover reordering a day), Shopping (#29: only with Mealie), voice
+(#27: the keyboard's dictation key works in the field), tablet (#30: iPhone only), background sync (#24: needs push), deep links
+and Shortcuts (#34), «ask ERI» hand-off (#15).
+Not possible on a free Apple account: widget (#31), share-in (#32), push (#33). They need the paid Developer Program
+(App Groups, extensions, APNs).
+
+Rows 19-25 of the 16/11 table: #19 voice → this update #27; #22 reminders → #21 (P1, built in the PR that carries this update);
+#23 widget → #31; #24 push → #33; #25 tablet → #30.

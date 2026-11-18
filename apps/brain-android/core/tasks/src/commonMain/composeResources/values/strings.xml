@@ -211,4 +211,16 @@
     <string name="settings_lists_hint">Long-press a list in the menu to rename or delete it.</string>
     <string name="open_menu">Menu</string>
     <string name="last_sync">Last sync: %1$s</string>
+    <string name="reminders_title">Reminders</string>
+    <string name="reminders_on">Notifications are on: reminders ring on this iPhone.</string>
+    <plurals name="reminders_scheduled">
+        <item quantity="one">%1$d reminder scheduled</item>
+        <item quantity="other">%1$d reminders scheduled</item>
+    </plurals>
+    <string name="reminders_unknown">ERI Task is not allowed to notify you yet, so reminders stay silent. Tap Allow and answer the iPhone prompt.</string>
+    <string name="reminders_denied">Notifications are off for ERI Task, so reminders stay silent. Open Settings, tap Notifications and turn on Allow Notifications.</string>
+    <string name="reminders_allow">Allow</string>
+    <string name="reminders_open_settings">Open Settings</string>
+    <string name="reminders_note">Reminders come from the times saved in your tasks (up to 60 upcoming ones). A change made on another device reaches this iPhone when you open the app.</string>
+    <string name="action_snooze_hour">In 1 hour</string>
 </resources>

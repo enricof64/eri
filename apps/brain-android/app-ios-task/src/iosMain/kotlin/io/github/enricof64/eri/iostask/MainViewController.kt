@@ -14,6 +14,8 @@ import io.github.enricof64.eri.tasks.domain.TaskOps
 import io.github.enricof64.eri.tasks.sync.ApiTasksRemote
 import io.github.enricof64.eri.tasks.sync.SyncCoordinator
 import io.github.enricof64.eri.tasks.sync.SyncEngine
+import io.github.enricof64.eri.tasks.reminders.IosReminders
+import io.github.enricof64.eri.tasks.reminders.ReminderController
 import io.github.enricof64.eri.tasks.ui.TasksEnv
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -34,8 +36,15 @@ import platform.Foundation.NSUserDomainMask
 import platform.UIKit.UIViewController
 import kotlin.time.Clock
 
+/**
+ * Called from the SwiftUI `App.init`, before the first screen: the notification delegate must exist when the system hands
+ * over a tap that launched the app (SPEC §401).
+ */
+fun installReminders() = IosReminders.install()
+
 /** The Compose UI as a view controller, hosted by the SwiftUI app (apps/brain-ios). */
 fun MainViewController(): UIViewController {
+    IosReminders.install()
     val dev = DevLaunchConfig.read()
     val keychain = KeychainSecretStorage()
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
@@ -66,10 +75,11 @@ private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpCl
     val newId = { NSUUID().UUIDString }
     if (fixture) {
         val ops = TaskOps(store, ::nowMillis, newId)
+        val reminders = ReminderController(store, IosReminders.Platform(), scope, ::nowMillis, ops = ops).also { it.start(IosReminders.events) }
         return TasksSession(
             env = TasksEnv(
                 store, ops, null, scope, ::nowMillis, dev = DevLaunchConfig.readState(), assistantName = "ERI",
-                planner = { TaskFixture.plan(::nowMillis) }, splitter = { TaskFixture.steps(it) },
+                planner = { TaskFixture.plan(::nowMillis) }, splitter = { TaskFixture.steps(it) }, reminders = reminders,
             ),
             close = { scope.cancel(); store.close() },
             prepare = { if (!keep || store.all().isEmpty()) TaskFixture.seed(store, ::nowMillis) },
@@ -79,9 +89,11 @@ private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpCl
     val engine = SyncEngine(store, ApiTasksRemote(api), ::nowMillis, newId)
     val sync = SyncCoordinator(store, engine, ServerReachability(clock = ::nowMillis), scope)
     val ops = TaskOps(store, ::nowMillis, newId, onLocalChange = { sync.requestSoon() })
+    // the phone's notifications follow the reminders of the tasks (SPEC §401): local, no server, no entitlement
+    val reminders = ReminderController(store, IosReminders.Platform(), scope, ::nowMillis, ops = ops).also { it.start(IosReminders.events) }
     return TasksSession(
         env = TasksEnv(
-            store, ops, sync, scope, ::nowMillis,
+            store, ops, sync, scope, ::nowMillis, reminders = reminders,
             // «Plan the day» and «Break into steps»: the server's model (SPEC §44); both throw `network` when offline
             api = api,
             planner = { api().plan(Clock.System.now().toString(), deviceLanguage()) },

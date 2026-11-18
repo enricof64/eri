@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.tasks.data.DayPlan
 import io.github.enricof64.eri.tasks.data.LocalTask
@@ -76,6 +78,8 @@ class TasksEnv(
     val api: (suspend () -> TasksApi)? = null,
     /** Extra block of the settings screen (reminders on iOS); null = none. */
     val remindersSection: (@Composable () -> Unit)? = null,
+    /** The phone's notifications for the reminders of the tasks (SPEC §401); null = none (the dev fixture, tests). */
+    val reminders: io.github.enricof64.eri.tasks.reminders.ReminderController? = null,
 )
 
 /** Where a debug run opens: a view key (`inbox`, `list:<id>`…), a search text, a quick-add draft, a task title to open (sheet, or [editor]). */
@@ -112,6 +116,16 @@ fun TasksApp(env: TasksEnv) {
         val sync = env.sync ?: return@LaunchedEffect
         sync.refresh()
         sync.syncNow()
+    }
+    // A tap on a reminder opens its task.
+    LaunchedEffect(env) { env.reminders?.opened?.collect { id -> editId = null; sheetId = id } }
+    // Coming back to the front: pull what other devices changed (iOS cannot sync in the background without push) and
+    // redo the notifications (the permission may have changed in the system settings).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        env.scope.launch {
+            runCatching { env.sync?.syncNow() }
+            runCatching { env.reminders?.refresh() }
+        }
     }
     val events = remember(env) { MutableSharedFlow<TasksEvent>(extraBufferCapacity = 8) }
     val st by model.state.collectAsState()

@@ -212,4 +212,16 @@
     <string name="settings_lists_hint">Tieni premuta una lista nel menu per rinominarla o eliminarla.</string>
     <string name="open_menu">Menu</string>
     <string name="last_sync">Ultima sincronizzazione: %1$s</string>
+    <string name="reminders_title">Promemoria</string>
+    <string name="reminders_on">Le notifiche sono attive: i promemoria suonano su questo iPhone.</string>
+    <plurals name="reminders_scheduled">
+        <item quantity="one">%1$d promemoria programmato</item>
+        <item quantity="other">%1$d promemoria programmati</item>
+    </plurals>
+    <string name="reminders_unknown">ERI Task non può ancora inviarti notifiche, quindi i promemoria restano muti. Tocca Consenti e rispondi alla richiesta dell’iPhone.</string>
+    <string name="reminders_denied">Le notifiche sono disattivate per ERI Task, quindi i promemoria restano muti. Apri Impostazioni, tocca Notifiche e attiva Consenti notifiche.</string>
+    <string name="reminders_allow">Consenti</string>
+    <string name="reminders_open_settings">Apri Impostazioni</string>
+    <string name="reminders_note">I promemoria vengono dagli orari salvati nei task (fino a 60 prossimi). Una modifica fatta su un altro dispositivo arriva su questo iPhone quando apri l’app.</string>
+    <string name="action_snooze_hour">Tra 1 ora</string>
 </resources>
