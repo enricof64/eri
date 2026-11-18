@@ -260,7 +260,7 @@ fun ChatListScreen(
      * id (a room the server named that this phone has not synced, or no longer has) is this
      * screen's own job, never the caller's — see [resolvablePendingReplies]'s own doc. */
     onOpenRoomId: (String) -> Unit = {},
-    /** Google Messages bridge unpaired: a non-dismissable [BridgeBanner] under the header. */
+    /** Google Messages bridge unpaired: a non-dismissable [BridgeBanner] between the pinned and the normal chats. */
     bridgeDisconnected: Boolean = false,
     onRelinkBridge: () -> Unit = {},
 ) {
@@ -339,9 +339,6 @@ fun ChatListScreen(
             } else {
                 MessaggiListHeader(isFoldWidth, onNewChat, onEriSummaryTap, onOpenSettings, onSignOut, archivedCount, onOpenArchive)
             }
-            if (bridgeDisconnected && !archiveMode) {
-                BridgeBanner(onRelink = onRelinkBridge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-            }
             BrainSearchField(
                 value = query, onValueChange = { query = it },
                 placeholder = stringResource(R.string.search_placeholder),
@@ -391,6 +388,11 @@ fun ChatListScreen(
                     }
                     val rowActions = RowSwipeActions(channelOverrides, onSetChannelOverride, onToggleArchive, onMute, onUnmute, onMarkUnread, onMarkRead)
                     chatGroup(pinnedTitle, pinnedRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
+                    // Right under the pinned chats, at the top of the normal list: it scrolls away with it
+                    // and is not a chat (no unread count, no swipe/long-press).
+                    if (bridgeDisconnected && !archiveMode) item(key = "bridge-banner") {
+                        BridgeBanner(onRelink = onRelinkBridge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
+                    }
                     chatGroup(chatTitle, chatRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
                     chatGroup(channelsTitle, channelRooms, categories, avatars, onOpen, onTogglePin, rowActions, selectedRoomId)
                 }

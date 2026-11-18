@@ -368,7 +368,7 @@ async def cancel(flow: str) -> None:
     if not st or not st.get("pid") or not configured():
         return
     try:
-        await http.client().post(_prov(f"login/cancel/{quote(st['pid'], safe='')}"), headers=_headers(), timeout=8.0)
+        await http.client().post(_prov(f"login/cancel/{quote(st['pid'], safe='')}?user_id={quote(_owner(), safe='')}"), headers=_headers(), timeout=8.0)
     except httpx.HTTPError:
         pass
     reset_cache()

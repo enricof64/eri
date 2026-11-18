@@ -33,6 +33,14 @@ fun relinkProblemFor(code: String?, network: Boolean = false): RelinkProblem = w
     else -> RelinkProblem.Other
 }
 
+/** The screen for a server step that needs no further call (`cookies` -> sign in); null otherwise.
+ * Pure, so a test can pin it: the 18/11 spinner bug was a response that never reached this mapping. */
+fun relinkUiFor(step: BridgeRelinkStep): RelinkUi? = when (step.step) {
+    "cookies" -> RelinkUi.SignIn(step.loginUrl)
+    "done" -> RelinkUi.Done
+    else -> null
+}
+
 sealed interface RelinkUi {
     data object Starting : RelinkUi
 
@@ -57,7 +65,7 @@ class RelinkViewModel(private val app: MessaggiContainer) : ViewModel() {
     fun start() {
         job?.cancel()
         _ui.value = RelinkUi.Starting
-        job = viewModelScope.launch { run { app.repository.api().bridgeRelinkStart() } }
+        job = viewModelScope.launch { drive { app.repository.api().bridgeRelinkStart() } }
     }
 
     /** [raw]: the WebView's `Cookie` header, or what the owner pasted. */
@@ -65,12 +73,12 @@ class RelinkViewModel(private val app: MessaggiContainer) : ViewModel() {
         val f = flow ?: return start()
         job?.cancel()
         _ui.value = RelinkUi.Sending
-        job = viewModelScope.launch { run(recoverableInSignIn = true) { app.repository.api().bridgeRelinkCookies(f, raw) } }
+        job = viewModelScope.launch { drive(recoverableInSignIn = true) { app.repository.api().bridgeRelinkCookies(f, raw) } }
     }
 
     private var lastLoginUrl = ""
 
-    private suspend fun run(recoverableInSignIn: Boolean = false, call: suspend () -> BridgeRelinkStep) {
+    private suspend fun drive(recoverableInSignIn: Boolean = false, call: suspend () -> BridgeRelinkStep) {
         try {
             handle(call())
         } catch (e: CancellationException) {
