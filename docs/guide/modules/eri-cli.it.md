@@ -52,6 +52,13 @@ i modelli ERI, e non quelle già esistenti prima dell'attivazione.
 - `eri doctor` controlla versioni, server, token e mirror (esce con 1 se qualcosa non va).
 - `ERI_NO_SYNC=1` lo spegne. Con `ERI_TOKEN` nell'ambiente (CI) è spento, salvo `eri sync enable --ci`.
 
+## Modelli API e budget
+
+La CLI può usare i modelli API (a pagamento) che hai in ERI Brain, passando dal tuo server: la chiave del provider non lascia mai il server.
+Il costo entra negli stessi budget mensili di ERI Chat ed ERI Code (compresa la tua quota di una chiave condivisa con te): a budget esaurito la
+chiamata viene rifiutata con «budget esaurito». Una chiamata che finisce senza il dato d'uso (stream interrotto, timeout) è contata come
+stima, per eccesso.
+
 ## Limiti
 
 - Su macOS, la privacy «Rete locale» può bloccare `node` (`EHOSTUNREACH` verso un server in LAN). In Impostazioni

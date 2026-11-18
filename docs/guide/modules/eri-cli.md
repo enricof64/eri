@@ -52,6 +52,13 @@ existed before it was turned on.
 - `eri doctor` checks versions, server, token and the mirror (exit 1 on a problem).
 - `ERI_NO_SYNC=1` turns it off. With `ERI_TOKEN` in the environment (CI) it is off, unless `eri sync enable --ci`.
 
+## API models and budgets
+
+The CLI can use the API (paid) models you have in ERI Brain, through your server: the provider key never leaves the server. Their cost is
+counted in the same monthly budgets as ERI Chat and ERI Code (including your share of a key someone shared with you): when a budget is
+used up the call is refused with a «budget used up» message. A call that ends without a usage figure (a cut stream, a timeout) is counted
+as an estimate, on the high side.
+
 ## Limits
 
 - On macOS, «Local Network» privacy can block `node` (`EHOSTUNREACH` to a LAN server). In System Settings →

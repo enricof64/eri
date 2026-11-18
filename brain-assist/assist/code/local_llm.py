@@ -19,8 +19,15 @@ model upstream ids only) and keeps it in memory until a minute before it
 expires. No new public route, no compose network change.
 
 The relay rewrites `model` from the registry id to its upstream id (the only
-ids the egress token allows), and stores nothing: prompts and answers pass
+ids the egress token allows), and stores no prompt or answer: they pass
 through, they are never logged.
+
+Paid (API) models are METERED here (SPEC §371), exactly like the chat and
+ERI Code paths: the budget (§200: the key's monthly cap and the person's own
+share of a shared key) is checked before the call, the usage the provider
+reports is recorded into `paid_usage` after it — streamed or not — and a call
+that ends without usage (stream cut, timeout, client gone) is recorded as an
+ESTIMATE, flagged `source=cli_estimated`, never as zero.
 """
 from __future__ import annotations
 
@@ -28,12 +35,13 @@ import hashlib
 import json
 import logging
 import os
+import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 import httpx
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
 from .. import http, model_registry
@@ -55,6 +63,8 @@ _tokens: Dict[Tuple[str, str], Tuple[str, float, Tuple[str, ...]]] = {}
 
 def reset() -> None:
     _tokens.clear()
+    with _lock:
+        _inflight.clear()
 
 
 def enabled() -> bool:
@@ -63,6 +73,218 @@ def enabled() -> bool:
 
 def egress_url() -> str:
     return os.environ.get("CODE_EGRESS_URL", "http://code-egress:8080/v1").rstrip("/")
+
+
+# ── metering of paid models (SPEC §371) ─────────────────────────────────────
+
+SRC_EXACT = "cli"                 # the provider reported the usage
+SRC_ESTIMATED = "cli_estimated"   # no usage came back: estimated, flagged, deliberately on the high side
+CHARS_PER_TOKEN = 3               # real text is ~4 chars/token: 3 over-counts a little (the safe side)
+BILLED_STATUS = (408, 504)        # an answer that may still have been billed: estimated (input only)
+IMAGE_TOKENS = 1600               # one inline image, whatever its size
+INFLIGHT_TTL_S = 1800             # a reservation nobody released (a leak) is forgotten after this
+DEFAULT_MAX_OUT = 16384
+
+_lock = threading.Lock()
+# call id -> (provider id, person, reserved amount, started monotonic, model id, estimated input tokens)
+_inflight: Dict[int, Tuple[str, str, float, float, str, int]] = {}
+_seq = [0]
+
+
+def _text_tokens(s: str) -> int:
+    return len(s) // CHARS_PER_TOKEN + 1
+
+
+def estimate_input(body: Dict[str, Any]) -> int:
+    """Tokens of what is sent: text by length, an inline image as a flat figure (its base64 is not text)."""
+    n = 0
+
+    def walk(v: Any) -> None:
+        nonlocal n
+        if isinstance(v, str):
+            n += _text_tokens(v)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, dict):
+            if v.get("type") in ("image_url", "image", "input_image"):
+                n += IMAGE_TOKENS
+                return
+            for x in v.values():
+                walk(x)
+    walk(body.get("messages"))
+    walk(body.get("tools"))
+    walk(body.get("functions"))
+    return n
+
+
+def _int(v: Any) -> int:
+    try:
+        return max(0, int(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def usage_of(d: Any) -> Optional[Tuple[int, int]]:
+    """(input, output) tokens of an OpenAI `usage` object, None when absent or empty."""
+    u = d.get("usage") if isinstance(d, dict) else None
+    if not isinstance(u, dict):
+        return None
+    tin = _int(u.get("prompt_tokens") if u.get("prompt_tokens") is not None else u.get("input_tokens"))
+    tout = _int(u.get("completion_tokens") if u.get("completion_tokens") is not None else u.get("output_tokens"))
+    return (tin, tout) if (tin or tout) else None
+
+
+def _sweep() -> None:
+    """Drop the reservations of calls that never finished. It only FORGETS them: whoever holds the call
+    (the stream's `finally`, Starlette's background task) records it, and a stream that legitimately runs past
+    the TTL must not be charged twice."""
+    now = time.monotonic()
+    with _lock:
+        for k in [k for k, v in _inflight.items() if now - v[3] > INFLIGHT_TTL_S]:
+            _inflight.pop(k, None)
+
+
+def check_and_reserve(model_id: str, person: str, est_in: int, max_out: int) -> int:
+    """The budget BEFORE the call (402 `models.budget_exceeded`, as every other path) plus a reservation for
+    the calls still in flight, so a burst of parallel calls cannot all pass a check that none has been charged
+    for yet. Returns the reservation id for `release`."""
+    from .. import paid_models
+    _sweep()
+    paid_models.ensure_budget(model_id, person)
+    m = paid_models.model(model_id)
+    if m is None:
+        return 0
+    p = paid_models.provider(m["provider_id"]) or {}
+    amount = paid_models.cost_of(json.loads(m["cost"]), est_in, max_out)
+    with _lock:
+        others = [v for v in _inflight.values() if v[0] == m["provider_id"]]
+        if others:
+            reserved = sum(v[2] for v in others)
+            if paid_models.spent_month(p["id"]) + reserved >= float(p["monthly_budget"]):
+                raise ApiError(402, "models.budget_exceeded",
+                               f"monthly budget of {p.get('label') or p.get('kind')} used up "
+                               f"(calls in flight would exceed {p['monthly_budget']} {p['currency']})")
+            cap = p.get("per_user_budget")
+            if cap is not None and paid_models.shared_with_person(p, person):
+                mine = sum(v[2] for v in others if v[1] == person)
+                if paid_models.spent_by(p["id"], person) + mine >= float(cap):
+                    raise ApiError(402, "models.budget_exceeded",
+                                   f"your monthly budget on {p.get('label') or p.get('kind')} used up "
+                                   f"({cap} {p['currency']})")
+        _seq[0] += 1
+        rid = _seq[0]
+        _inflight[rid] = (m["provider_id"], person, amount, time.monotonic(), model_id, est_in)
+    return rid
+
+
+def release(rid: int) -> None:
+    with _lock:
+        _inflight.pop(rid, None)
+
+
+class Meter:
+    """What one paid call used. `feed` sees the bytes of an SSE answer as they pass; `finish` records ONCE,
+    whatever happened (end, error, timeout, client gone): the exact usage when the provider sent it, else an
+    estimate flagged `cli_estimated`."""
+
+    def __init__(self, model_id: str, person: str, ref: str, est_in: int, rid: int) -> None:
+        self.model_id, self.person, self.ref, self.est_in, self.rid = model_id, person, ref, est_in, rid
+        self.usage: Optional[Tuple[int, int]] = None
+        self.out_chars = 0
+        self.complete = False         # [DONE] or a finish_reason was seen
+        self.done = False
+        self._buf = b""
+
+    def _event(self, line: bytes) -> None:
+        line = line.strip()
+        if not line.startswith(b"data:"):
+            return
+        data = line[5:].strip()
+        if data == b"[DONE]":
+            self.complete = True
+            return
+        if not data:
+            return
+        try:
+            d = json.loads(data)
+        except ValueError:
+            return
+        u = usage_of(d)
+        if u is not None:
+            self.usage = u
+        for ch in (d.get("choices") or []) if isinstance(d, dict) else []:
+            if (ch or {}).get("finish_reason"):
+                self.complete = True
+            delta = (ch or {}).get("delta") or {}
+            for k in ("content", "reasoning_content", "reasoning"):
+                if isinstance(delta.get(k), str):
+                    self.out_chars += len(delta[k])
+            for tc in delta.get("tool_calls") or []:
+                fn = (tc or {}).get("function") or {}
+                self.out_chars += len(str(fn.get("arguments") or "")) + len(str(fn.get("name") or ""))
+
+    def feed(self, chunk: bytes) -> None:
+        self._buf += chunk
+        *lines, self._buf = self._buf.split(b"\n")
+        for ln in lines:
+            self._event(ln)
+        if len(self._buf) > 1_000_000:         # a line that never ends: do not hoard it
+            self._buf = b""
+
+    def set_json(self, raw: bytes) -> None:
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            return
+        self.usage = usage_of(d)
+        self.complete = True
+        if self.usage is None and isinstance(d, dict):
+            for ch in d.get("choices") or []:
+                msg = (ch or {}).get("message") or {}
+                self.out_chars += len(str(msg.get("content") or "")) + len(json.dumps(msg.get("tool_calls") or []))
+
+    def finish(self) -> Optional[Dict[str, Any]]:
+        if self.done:
+            return None
+        self.done = True
+        release(self.rid)
+        from .. import paid_models
+        try:
+            self._event(self._buf)               # a last line without a newline
+            est_out = self.out_chars // CHARS_PER_TOKEN + 1 if self.out_chars else 0
+            if self.usage is not None and self.complete:
+                tin, tout, src = self.usage[0], self.usage[1], SRC_EXACT
+            elif self.usage is not None:
+                # usage came early but the answer was cut: the provider's input figure, the larger output figure
+                tin, tout, src = self.usage[0], max(self.usage[1], est_out), SRC_ESTIMATED
+            else:
+                tin, tout, src = self.est_in, est_out, SRC_ESTIMATED
+            rec = paid_models.record(self.person, self.model_id, src, self.ref, tin, tout)
+            try:
+                paid_models.ensure_budget(self.model_id, self.person)     # the budget AFTER the call
+            except ApiError:
+                log.info("budget of a paid model used up by this call; the next one is refused")
+            return rec
+        except Exception:  # noqa: BLE001 - accounting never breaks a call
+            log.exception("paid usage of a CLI call not recorded")
+            return None
+
+
+def _clamp_paid(body: Dict[str, Any], m: model_registry.Model) -> int:
+    """A paid call is bounded by the registry, not by the client: one choice, an output cap, usage in the
+    stream. Returns the output cap used for the reservation."""
+    cap = max(1, int(m.max_tokens or DEFAULT_MAX_OUT))
+    for k in ("max_tokens", "max_completion_tokens"):
+        if k in body:
+            body[k] = min(_int(body[k]) or cap, cap)
+    if "max_tokens" not in body and "max_completion_tokens" not in body:
+        body["max_tokens"] = cap
+    body.pop("n", None)           # one choice (the default); not forced, some providers reject the parameter
+    if body.get("stream"):
+        so = body.get("stream_options") if isinstance(body.get("stream_options"), dict) else {}
+        body["stream_options"] = {**so, "include_usage": True}
+    return _int(body.get("max_tokens") or body.get("max_completion_tokens")) or cap
 
 
 def _caller(p: Principal) -> None:
@@ -135,19 +357,28 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
     chosen: Optional[model_registry.Model] = next((m for m in usable if m.id == body.get("model")), None)
     if chosen is None:
         return _openai_error(404, "code.model", f"model {body.get('model')!r} is not available to you")
+    meter: Optional[Meter] = None
     if chosen.paid:
-        from .. import paid_models
+        person = model_registry.caller(p)[0]
+        max_out = _clamp_paid(body, chosen)
+        est_in = estimate_input(body)
         try:
-            paid_models.ensure_budget(chosen.id, model_registry.caller(p)[0])
+            rid = check_and_reserve(chosen.id, person, est_in, max_out)
         except ApiError as e:
             return _openai_error(402, "code.budget_exceeded", e.message)
+        meter = Meter(chosen.id, person, local_sid(p), est_in, rid)
     body["model"] = chosen.upstream or chosen.id
     upstreams = tuple(sorted({m.upstream or m.id for m in usable}))
     payload = json.dumps(body).encode()
     client = http.client()
     resp: Optional[httpx.Response] = None
     for attempt in (0, 1):
-        tok = await _egress_token(p, upstreams, fresh=attempt == 1)
+        try:
+            tok = await _egress_token(p, upstreams, fresh=attempt == 1)
+        except BaseException:
+            if meter:
+                release(meter.rid)
+            raise
         req = client.build_request("POST", f"{egress_url()}/chat/completions", content=payload,
                                    headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json",
                                             "Accept": request.headers.get("accept", "application/json")},
@@ -156,6 +387,13 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
             resp = await client.send(req, stream=True)
         except httpx.HTTPError as e:
             log.warning("code-egress unreachable for a local session (%s)", type(e).__name__)
+            if meter:
+                # never reached the provider when it did not even connect; a timeout after the request left may have
+                if isinstance(e, (httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout)) or not isinstance(
+                        e, (httpx.ConnectError, httpx.ConnectTimeout)):
+                    meter.finish()
+                else:
+                    release(meter.rid)
             return _openai_error(502, "code.egress_down", "the model proxy is unreachable")
         if resp.status_code == 401 and attempt == 0:
             # the cached token expired in between (or the egress key rotated): once more, fresh
@@ -165,6 +403,46 @@ async def chat_completions(request: Request, p: Principal = Depends(require_prin
     assert resp is not None
     # decoded bytes (`aiter_bytes`): a compressed upstream answer is passed on plain
     headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
-    return StreamingResponse(resp.aiter_bytes(), status_code=resp.status_code,
-                             media_type=resp.headers.get("content-type", "application/json"),
-                             headers=headers, background=BackgroundTask(resp.aclose))
+    ctype = resp.headers.get("content-type", "application/json")
+    if meter is None:
+        return StreamingResponse(resp.aiter_bytes(), status_code=resp.status_code, media_type=ctype,
+                                 headers=headers, background=BackgroundTask(resp.aclose))
+    if resp.status_code >= 300:
+        if resp.status_code in BILLED_STATUS:
+            # the gateway gave up waiting: the provider may well have kept working and billing
+            meter.finish()
+        else:
+            # refused (auth, validation, rate limit, overload): nothing was generated, nothing is billed
+            release(meter.rid)
+        return StreamingResponse(resp.aiter_bytes(), status_code=resp.status_code, media_type=ctype,
+                                 headers=headers, background=BackgroundTask(resp.aclose))
+    if not ctype.startswith("text/event-stream"):
+        try:
+            raw = await resp.aread()
+        except httpx.HTTPError:
+            meter.finish()                              # sent, no answer read: the input was probably billed
+            await resp.aclose()
+            return _openai_error(502, "code.egress_down", "the model proxy dropped the answer")
+        await resp.aclose()
+        meter.set_json(raw)
+        meter.finish()
+        return Response(raw, status_code=resp.status_code, media_type=ctype, headers=headers)
+    return StreamingResponse(_metered(resp, meter), status_code=resp.status_code, media_type=ctype,
+                             headers=headers, background=BackgroundTask(_close, resp, meter))
+
+
+async def _metered(resp: httpx.Response, meter: Meter) -> AsyncIterator[bytes]:
+    """The SSE answer, passed on as it comes and read for its usage. Whatever ends it (the last chunk, an
+    upstream error, the client leaving), the call is recorded once."""
+    try:
+        async for chunk in resp.aiter_bytes():
+            meter.feed(chunk)
+            yield chunk
+    finally:
+        meter.finish()
+        await resp.aclose()
+
+
+async def _close(resp: httpx.Response, meter: Meter) -> None:
+    meter.finish()
+    await resp.aclose()
