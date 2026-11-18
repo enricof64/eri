@@ -187,7 +187,7 @@ URL: canonical ids are `me-<page>` and `admin-<page>`; `?settings=<id>&focus=<ca
 | page (id) | cards | comes from |
 |---|---|---|
 | Overview & updates (`admin-overview`) | Health · Updates | `panoramica`, `aggiornamenti` |
-| Services & automations (`admin-services`) | Shared services (**Family space**) · Server add-ons · GitHub App · Automations | `servizi`, `connettori`, `sorgenti`, GitHub App card, `automazioni` |
+| Services & automations (`admin-services`) | Shared services (**Family space**) · Server add-ons · Automations (the GitHub App card stays in Connections for administrators until `renderCollegamenti` is split) | `servizi`, `connettori`, `sorgenti`, GitHub App card, `automazioni` |
 | Models & instance (`admin-models`) | Model roles and server keys (the **only** place models are edited) · Instance (name, timezone, voice, STT) | `modelli`, `istanza` |
 | People & access (`admin-people`) | People and groups · Configure as… · Who sees whom (visibility, grants, agent scopes, admins read spaces) · Onboarding reset | `utenti`, `gestisci`, `visibilita`, `accessi`, admin card of `spazi` |
 
@@ -234,7 +234,7 @@ can ship before the new pages exist (PR 1) and the new pages later only switch w
 | `utenti`, `visibilita`, `accessi` (settings) | `admin-people` | `me-memory` (visibilita, accessi) or `me-profile` (utenti) + notice | shell tab `accessi` stays → `me-memory` |
 | `gestisci`, shell tab `gestisci` | `admin-people` › actas | `me-profile` › audit | |
 | `collegamenti` (+ focus `google, github, forges, email, <connector>`) | `me-connections` | same | shared connector focus: admin → `admin-services` |
-| `collegamenti&focus=github-app` | `admin-services` › github-app | `me-connections` + notice | |
+| `collegamenti&focus=github-app` | `me-connections` › connections (the GitHub App card stays in the Connections renderer for administrators until it is split out) | `me-connections` + notice | |
 | `funzioni` | `me-connections` › status | same | |
 | `chat` / `mymodels` | `me-chat` / `me-chat` › keys | same | |
 | `proattivo` | `me-notifications` | same | |
@@ -273,7 +273,7 @@ role-independent `legacy` id and the role-dependent step happens inside the sett
 | 2 | headless smoke test in CI (fixture: admin + member) + post-deploy live mode | no | the net for everything below |
 | 3 | onboarding state (server, no migration) + first-run flow (new files, §9) | no | independent of the strip |
 | 4 | after #471 merges and main is merged: split `sistema.js` into per-page modules + the condensed card component | yes | pure refactor under the smoke test |
-| 5 | new Me (6) and Admin (4) pages behind a flag for a day, then default | yes | old ids alias in |
+| 5 | new Me (6) and Admin (4) pages behind a flag (`localStorage sb-set-v2`, off by default; a «Try the new settings» link in the old layout turns it on), then the default flips. Implemented as `tabs/settings-shell.js` + `settings-pages-model.js`: each card expands into the existing renderer of its old section, nothing is rewritten | yes | old ids alias in |
 | 6 | cleanup: remove the legacy strip and the dead alias code; emitters may switch to canonical ids | yes | last |
 
 The onboarding state needs **no migration** (existing row, new `flow` key), so PR 3 has no manual production step.

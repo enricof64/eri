@@ -78,11 +78,11 @@ test('emitter scan: every id written as settings=, settingsPath(), WebLink(web, 
 });
 
 test('resolver: admin and member targets, notice for restricted, focus survives', () => {
-  assert.deepEqual(resolveSettingsLink({ section: 'utenti', isAdmin: true }), { legacy: 'utenti', page: 'admin-people' });
+  assert.deepEqual(resolveSettingsLink({ section: 'utenti', isAdmin: true }), { legacy: 'utenti', page: 'admin-people', card: 'people' });
   assert.deepEqual(resolveSettingsLink({ section: 'utenti', isAdmin: false }), { legacy: 'utenti', page: 'me-profile', notice: 'admin_only' });
   assert.equal(resolveSettingsLink({ section: 'proattivo', isAdmin: false }).page, 'me-notifications');
   assert.equal(resolveSettingsLink({ section: 'collegamenti', focus: 'google', isAdmin: false }).focus, 'google');
-  assert.equal(resolveSettingsLink({ section: 'collegamenti', focus: 'github-app', isAdmin: true }).page, 'admin-services');
+  assert.equal(resolveSettingsLink({ section: 'collegamenti', focus: 'github-app', isAdmin: true }).page, 'me-connections');
   const mem = resolveSettingsLink({ section: 'collegamenti', focus: 'github-app', isAdmin: false });
   assert.equal(mem.page, 'me-connections');
   assert.equal(mem.notice, 'admin_only');

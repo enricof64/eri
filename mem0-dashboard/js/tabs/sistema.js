@@ -37,6 +37,7 @@ import { renderProattivo } from './proattivo.js';
 import { renderAppSettings } from './app-settings.js';
 import { sharedConfigured, integrationsById, integrationChipClass, integrationStateKey, integrationReason } from './connectors-model.js';
 import { spacesEnabled, hasWorkSpaces } from '../space-state.js';
+import { v2Enabled, V2_KEY } from './settings-pages-model.js';
 import { normalizePrefs, modelChoices, levelChoices, prefsPatch, projectsSpaceChoices, samplingChoices } from './chat-prefs-model.js';
 import { feedbackProjectChoices } from '../chat/feedback.js';
 import { renderSelfReview } from './self-review.js';
@@ -157,6 +158,8 @@ const sectionLabel = id => t(`tab.sistema.section.${id}`);
 
 let catalog = null;      // GET /v1/connectors — la UI si disegna da qui
 let me = null;           // GET /v1/me — identità e privilegi dell'utente corrente
+let shell = null;        // settings-shell.js, caricato solo con il nuovo layout
+const v2On = () => v2Enabled(k => localStorage.getItem(k));
 
 async function getCatalog() {
   if (!catalog) {
@@ -204,6 +207,11 @@ export async function init(el) {
   await getMe();
   try { await getCatalog(); } catch { catalog = {}; }
 
+  if (v2On()) {
+    shell = await import('./settings-shell.js');
+    await shell.mountShell(el, { me, spacesOn: spacesEnabled(), renderLegacyInto, focusService, reload: () => init(el) });
+    return;
+  }
   const visible = SECTIONS.filter(x => (!x.admin || me?.is_admin) && (!x.spaces || spacesEnabled()));
   if (!visible.some(x => x.id === section)) section = visible[0]?.id || 'collegamenti';
 
@@ -211,6 +219,7 @@ export async function init(el) {
     <section class="set-page" aria-label="${escHtml(t('tab.sistema.title'))}">
       <nav class="set-nav" id="set-nav" aria-label="${escHtml(t('tab.sistema.aria.sections'))}">
         ${navChips(visible)}
+        <button type="button" class="set-try" data-action="set-v2">${escHtml(t('settings2.try_new'))}</button>
       </nav>
       <div id="set-body" class="set-body">${spinner()}</div>
     </section>`;
@@ -347,7 +356,41 @@ async function getIntegrations(uid) {
 }
 
 // ── Router di sezione ────────────────────────────────────────────────────────
+// One legacy section drawn into any element: the old layout draws it into #set-body, the new one (settings-shell.js)
+// into the expanded body of a card. Nothing here knows which.
+async function renderLegacyInto(id, body) {
+    if (id === 'collegamenti') await renderCollegamenti(body);
+    else if (id === 'funzioni')   await renderFeatures(body, { copyable });
+    else if (id === 'chat')       await renderChatPrefs(body);
+    else if (id === 'proattivo')  await renderProattivo(body);
+    else if (id === 'telefono')   await renderAppSettings(body);
+    else if (id === 'panoramica')  await renderPanoramica(body);
+    else if (id === 'servizi')     await renderServizi(body);
+    else if (id === 'modelli')     await renderModelli(body);
+    else if (id === 'mymodels')    await renderPaidModels(body);
+    else if (id === 'utenti')      await renderUtenti(body);
+    else if (id === 'visibilita')  await renderVisibilita(body);
+    else if (id === 'accessi')     await renderAccessi(body);
+    else if (id === 'automazioni') renderAutomazioni(body);
+    else if (id === 'aggiornamenti') await renderAggiornamenti(body, { fmtDt, fmtAgo, copyable });
+    else if (id === 'istanza')     await renderIstanza(body);
+    else if (id === 'aspetto')     renderAspetto(body);
+    else if (id === 'app')         await renderCollegaApp(body, await getMe());
+    else if (id === 'spazi')       await renderSpazi(body, await getMe());
+    else if (id === 'gestisci')    await renderGestisci(body);
+    else if (id === 'importai')    await renderImportAi(body);
+    else if (id === 'interview')   await renderInterview(body);
+    else if (id === 'importchats') await renderImportChats(body);
+    else if (id === 'memaccess') {
+      // accessi.js listens on the element it is given: a fresh child, so its
+      // listener dies with the sub-section instead of piling up on #set-body.
+      body.innerHTML = '<div></div>';
+      await (await import('./accessi.js')).init(body.firstElementChild);
+    }
+}
+
 async function renderSection() {
+  if (v2On()) return shell?.rerenderOpen();   // new layout: draw the open cards again
   const body = root?.querySelector('#set-body');
   if (!body) return;
   body.innerHTML = spinner();
@@ -357,34 +400,7 @@ async function renderSection() {
     b.setAttribute('aria-current', String(on));
   });
   try {
-    if (section === 'collegamenti') await renderCollegamenti(body);
-    else if (section === 'funzioni')   await renderFeatures(body, { copyable });
-    else if (section === 'chat')       await renderChatPrefs(body);
-    else if (section === 'proattivo')  await renderProattivo(body);
-    else if (section === 'telefono')   await renderAppSettings(body);
-    else if (section === 'panoramica')  await renderPanoramica(body);
-    else if (section === 'servizi')     await renderServizi(body);
-    else if (section === 'modelli')     await renderModelli(body);
-    else if (section === 'mymodels')    await renderPaidModels(body);
-    else if (section === 'utenti')      await renderUtenti(body);
-    else if (section === 'visibilita')  await renderVisibilita(body);
-    else if (section === 'accessi')     await renderAccessi(body);
-    else if (section === 'automazioni') renderAutomazioni(body);
-    else if (section === 'aggiornamenti') await renderAggiornamenti(body, { fmtDt, fmtAgo, copyable });
-    else if (section === 'istanza')     await renderIstanza(body);
-    else if (section === 'aspetto')     renderAspetto(body);
-    else if (section === 'app')         await renderCollegaApp(body, await getMe());
-    else if (section === 'spazi')       await renderSpazi(body, await getMe());
-    else if (section === 'gestisci')    await renderGestisci(body);
-    else if (section === 'importai')    await renderImportAi(body);
-    else if (section === 'interview')   await renderInterview(body);
-    else if (section === 'importchats') await renderImportChats(body);
-    else if (section === 'memaccess') {
-      // accessi.js listens on the element it is given: a fresh child, so its
-      // listener dies with the sub-section instead of piling up on #set-body.
-      body.innerHTML = '<div></div>';
-      await (await import('./accessi.js')).init(body.firstElementChild);
-    }
+    await renderLegacyInto(section, body);
   } catch (e) {
     body.innerHTML = `<div class="empty settings-err">
       ${escHtml(t('tab.sistema.load_error', { message: e.message }))}</div>`;
@@ -2510,7 +2526,9 @@ function handleClick(e) {
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
   switch (btn.dataset.action) {
+    case 'set-v2': try { localStorage.setItem(V2_KEY, '1'); } catch { /* private window */ } init(root); break;
     case 'set-section':
+      if (v2On()) { shell?.openLegacy(canon(btn.dataset.section), btn.dataset.focus); break; }
       section = canon(btn.dataset.section);
       localStorage.setItem('sb-set-section', section);
       // `data-focus` arriva dalle card del catalogo: porta alla sezione giusta

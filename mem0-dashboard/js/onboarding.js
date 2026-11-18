@@ -89,9 +89,9 @@ async function onClick(e) {
 }
 
 /** Open the flow. `force` = a web link asked for it (`?onboarding=1`): it opens even when finished. */
-export function openOnboarding(d, { force = false } = {}) {
+export function openOnboarding(d, { force = false, step: want } = {}) {
   if (host) return;
-  step = force ? M.STEPS[0] : M.startStep(d);
+  step = force ? (M.STEPS.includes(want) ? want : M.STEPS[0]) : M.startStep(d);
   host = document.createElement('div');
   host.className = 'onb';
   host.setAttribute('role', 'dialog');

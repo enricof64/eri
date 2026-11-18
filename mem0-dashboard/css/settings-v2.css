@@ -1,0 +1,49 @@
+/* Settings v2 (js/tabs/settings-shell.js): condensed cards, list → page → back on a phone, two columns on the web. */
+.s2 { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; width: 100%; max-width: 1240px; margin: 0 auto; }
+.s2-list { position: sticky; top: 0; min-width: 0; }
+.s2-search { margin-bottom: 12px; }
+.s2-search .search-input { width: 100%; min-height: 48px; }
+.s2-grp { margin: 14px 4px 6px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.s2-grp.admin { color: var(--violet, var(--accent)); }
+.s2-item, .s2-card-h { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; text-align: left; background: var(--s1); color: var(--t1); border: 1px solid var(--line); border-radius: var(--r-card, 12px); font: inherit; cursor: pointer; }
+.s2-item { margin-bottom: 8px; }
+.s2-item.on { border-color: var(--accent); background: var(--s2); }
+.s2-t { flex: 1; min-width: 0; display: block; font-weight: 600; }
+.s2-sub { display: block; font-weight: 400; font-size: 12.5px; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s2-chev { width: 8px; height: 8px; border-right: 2px solid var(--t3); border-bottom: 2px solid var(--t3); transform: rotate(45deg); flex: none; margin: 0 4px; }
+.s2-chev--r { transform: rotate(-45deg); }
+.s2-chev--l { transform: rotate(135deg); border-color: currentColor; }
+.s2-card-h[aria-expanded="true"] .s2-chev { transform: rotate(225deg); }
+.s2-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 56px; margin-bottom: 12px; padding: 0 12px 0 4px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.s2-head.admin { background: var(--violet, var(--accent)); color: #fff; border-color: transparent; border-radius: var(--r-card, 12px); }
+.s2-h { margin: 0; flex: 1; font-size: 17px; }
+.s2-back { display: none; min-width: 48px; min-height: 48px; background: none; border: 0; color: inherit; cursor: pointer; }
+.s2-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #fff; color: var(--violet, var(--accent)); }
+.s2-cards { display: grid; gap: 8px; }
+.s2-card { background: var(--s1); border: 1px solid var(--line); border-radius: var(--r-card, 12px); overflow: hidden; }
+.s2-card-row { display: flex; align-items: stretch; }
+.s2-card-h { border: 0; border-radius: 0; background: none; }
+.s2-q { flex: none; min-width: 48px; border: 0; background: none; color: var(--t2); font: inherit; cursor: pointer; }
+.s2-pill { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--s2); color: var(--t2); white-space: nowrap; }
+.s2-pill.ok { color: var(--green, var(--t1)); } .s2-pill.warn { color: var(--amber, var(--t1)); }
+.s2-help { margin: 0 14px 8px; padding: 8px 12px; border-radius: 8px; background: var(--s2); color: var(--t2); font-size: 13px; }
+.s2-body { padding: 4px 8px 12px; border-top: 1px solid var(--line); min-width: 0; overflow-x: auto; }
+.s2-notice { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--r-card, 12px); background: var(--s2); }
+.s2-notice span { flex: 1; }
+.s2-x { min-width: 48px; min-height: 48px; border: 0; background: none; color: inherit; font-size: 20px; cursor: pointer; }
+.s2-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; }
+.s2-btn { min-height: 48px; }
+.s2-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 4px 8px; }
+.s2-empty { padding: 16px; color: var(--t2); }
+.s2-old, .set-try { min-height: 48px; margin-top: 12px; background: none; border: 0; color: var(--t2); font: inherit; text-decoration: underline; cursor: pointer; }
+.s2-flash { animation: s2flash 1.4s; }
+@keyframes s2flash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: none; } }
+@media (max-width: 899.98px) {
+  .s2 { grid-template-columns: 1fr; gap: 0; }
+  .s2.has-page .s2-list { display: none; }
+  .s2:not(.has-page) .s2-page { display: none; }
+  .s2-back { display: inline-flex; align-items: center; justify-content: center; }
+  .s2-list { position: static; }
+}
+@media (min-width: 900px) { .s2-head:not(.admin) { background: none; border-bottom: 0; } .s2-head .s2-h { font-size: 20px; } }
+@media (max-width: 899.98px) { .s2 { padding-bottom: 96px; } }

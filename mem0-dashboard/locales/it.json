@@ -6679,5 +6679,187 @@
       "mail": "Casella di posta",
       "app": "App sul telefono"
     }
+  },
+  "settings2": {
+    "help": "Spiega",
+    "back": "Indietro",
+    "dismiss": "Chiudi",
+    "badge": {
+      "admin": "Admin"
+    },
+    "area": {
+      "me": "Io",
+      "admin": "Amministrazione"
+    },
+    "search": {
+      "ph": "Cerca nelle impostazioni",
+      "none": "Nessun risultato"
+    },
+    "old_layout": "Usa il vecchio layout",
+    "try_new": "Prova le nuove impostazioni",
+    "notice": {
+      "unknown": "Link non riconosciuto: ho aperto la prima pagina.",
+      "admin_only": "Quella parte è per gli amministratori: ho aperto la pagina più vicina."
+    },
+    "intro": {
+      "redo": "Rifai l'introduzione",
+      "import": "Porta i ricordi da un altro assistente"
+    },
+    "reset": {
+      "do": "Mostra di nuovo",
+      "done": "Vedrà l'introduzione al prossimo accesso.",
+      "none": "Nessun'altra persona."
+    },
+    "sum": {
+      "intro_done": "Fatta",
+      "intro_skipped": "Saltata",
+      "intro_todo": "Da fare",
+      "connected": "Collegato · {count}",
+      "none_connected": "Niente collegato",
+      "theme": "Tema: {theme}"
+    },
+    "page": {
+      "me-profile": {
+        "title": "Profilo e aspetto",
+        "sub": "Tema, introduzione, chi ha toccato il mio profilo"
+      },
+      "me-connections": {
+        "title": "Collegamenti e stato",
+        "sub": "Google, posta, GitHub, i miei servizi"
+      },
+      "me-chat": {
+        "title": "Chat e modelli",
+        "sub": "Modello predefinito, ragionamento, le mie chiavi"
+      },
+      "me-notifications": {
+        "title": "Notifiche e proattivo",
+        "sub": "Cosa fa ERI da sola, ore di silenzio"
+      },
+      "me-devices": {
+        "title": "App e dispositivi",
+        "sub": "Collega l'app, frase di attivazione, chiamate"
+      },
+      "me-memory": {
+        "title": "Memoria, accessi e spazi",
+        "sub": "Chi legge i miei ricordi, i miei spazi"
+      },
+      "admin-overview": {
+        "title": "Panoramica e aggiornamenti",
+        "sub": "Salute, ingest, container indietro"
+      },
+      "admin-services": {
+        "title": "Servizi e automazioni",
+        "sub": "Servizi condivisi, add-on, orari"
+      },
+      "admin-models": {
+        "title": "Modelli e istanza",
+        "sub": "Ruoli dei modelli, nome, voce"
+      },
+      "admin-people": {
+        "title": "Persone e accessi",
+        "sub": "Persone, Configura come, chi vede chi"
+      }
+    },
+    "card": {
+      "appearance": {
+        "title": "Aspetto",
+        "sub": "Tema, colore, carattere, densità"
+      },
+      "introduction": {
+        "title": "Introduzione",
+        "sub": "Conosciamoci, porta i tuoi ricordi",
+        "help": "L'introduzione del primo accesso: qualche domanda e l'importazione dei tuoi ricordi da altri assistenti. Puoi rifarla quando vuoi."
+      },
+      "audit": {
+        "title": "Chi ha modificato il mio profilo",
+        "sub": "Registro di ciò che ha fatto un amministratore"
+      },
+      "status": {
+        "title": "Cosa funziona",
+        "sub": "Dal nucleo al completo"
+      },
+      "connections": {
+        "title": "Collegamenti",
+        "sub": "Google, posta, GitHub, servizi",
+        "help": "I tuoi account. I servizi indicati come forniti dal server non chiedono nulla a te."
+      },
+      "prefs": {
+        "title": "Preferenze della chat",
+        "sub": "Modello, ragionamento, campionamento"
+      },
+      "keys": {
+        "title": "Le mie chiavi",
+        "sub": "Modelli cloud con la tua chiave API",
+        "help": "I modelli disponibili arrivano dal server (si cambiano solo in Amministrazione). Qui puoi aggiungere la tua chiave."
+      },
+      "proactive": {
+        "title": "Cosa fa ERI da sola",
+        "sub": "Fonti, budget, ore di silenzio, riepilogo"
+      },
+      "app": {
+        "title": "Collega l'app",
+        "sub": "Codice QR, telefoni collegati"
+      },
+      "appset": {
+        "title": "Impostazioni dell'app",
+        "sub": "Frase di attivazione, suoni, chiamate, privacy"
+      },
+      "access": {
+        "title": "Chi legge i miei ricordi",
+        "sub": "Permessi e agenti"
+      },
+      "spaces": {
+        "title": "Spazi",
+        "sub": "Spazi personali e di lavoro, progetti"
+      },
+      "health": {
+        "title": "Salute",
+        "sub": "Servizi, ingest, ricordi per persona"
+      },
+      "updates": {
+        "title": "Aggiornamenti",
+        "sub": "Container indietro"
+      },
+      "services": {
+        "title": "Servizi condivisi",
+        "sub": "Spazio Famiglia, add-on, sorgenti",
+        "help": "Servizi condivisi da tutta la casa: li cambiano solo gli amministratori."
+      },
+      "automations": {
+        "title": "Automazioni",
+        "sub": "Orari, ora dell'ingest, limiti"
+      },
+      "roles": {
+        "title": "Ruoli dei modelli",
+        "sub": "Endpoint e chiavi del server",
+        "help": "L'unico posto dove si modificano i modelli; altrove sono in sola lettura."
+      },
+      "instance": {
+        "title": "Istanza",
+        "sub": "Nome, fuso, voce"
+      },
+      "people": {
+        "title": "Persone",
+        "sub": "Registro, gruppi, assistenti"
+      },
+      "actas": {
+        "title": "Configura come…",
+        "sub": "Agisci per una persona, ogni passo è registrato",
+        "help": "L'unico modo per configurare le impostazioni di un'altra persona. Una barra dice per chi stai agendo, gli indirizzi e-mail restano nascosti e ogni lettura è registrata."
+      },
+      "visibility": {
+        "title": "Chi vede chi",
+        "sub": "Matrice di visibilità, gruppi condivisi"
+      },
+      "grants": {
+        "title": "Tutti i permessi",
+        "sub": "Ambiti degli agenti, token"
+      },
+      "onboarding": {
+        "title": "Introduzione",
+        "sub": "Mostrala di nuovo a una persona",
+        "help": "Fa solo ricomparire l'introduzione al prossimo accesso della persona. Non la compila mai al posto suo."
+      }
+    }
   }
 }

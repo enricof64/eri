@@ -6453,5 +6453,187 @@
       "mail": "Mailbox",
       "app": "Phone app"
     }
+  },
+  "settings2": {
+    "help": "Explain",
+    "back": "Back",
+    "dismiss": "Dismiss",
+    "badge": {
+      "admin": "Admin"
+    },
+    "area": {
+      "me": "Me",
+      "admin": "Administration"
+    },
+    "search": {
+      "ph": "Search settings",
+      "none": "Nothing found"
+    },
+    "old_layout": "Use the old layout",
+    "try_new": "Try the new settings",
+    "notice": {
+      "unknown": "Link not recognised: opened the first page.",
+      "admin_only": "That part is for administrators: opened the closest page for you."
+    },
+    "intro": {
+      "redo": "Redo the introduction",
+      "import": "Bring memories from another assistant"
+    },
+    "reset": {
+      "do": "Show again",
+      "done": "They will see the introduction at their next sign-in.",
+      "none": "No other people."
+    },
+    "sum": {
+      "intro_done": "Done",
+      "intro_skipped": "Skipped",
+      "intro_todo": "Not done yet",
+      "connected": "Connected · {count}",
+      "none_connected": "Nothing connected",
+      "theme": "Theme: {theme}"
+    },
+    "page": {
+      "me-profile": {
+        "title": "Profile & appearance",
+        "sub": "Theme, introduction, who touched my profile"
+      },
+      "me-connections": {
+        "title": "Connections & status",
+        "sub": "Google, mail, GitHub, my services"
+      },
+      "me-chat": {
+        "title": "Chat & models",
+        "sub": "Default model, thinking, my own keys"
+      },
+      "me-notifications": {
+        "title": "Notifications & proactive",
+        "sub": "What ERI does by itself, quiet hours"
+      },
+      "me-devices": {
+        "title": "App & devices",
+        "sub": "Link the app, wake phrase, calls"
+      },
+      "me-memory": {
+        "title": "Memory, access & spaces",
+        "sub": "Who can read my memories, my spaces"
+      },
+      "admin-overview": {
+        "title": "Overview & updates",
+        "sub": "Health, ingest, containers behind"
+      },
+      "admin-services": {
+        "title": "Services & automations",
+        "sub": "Shared services, add-ons, schedules"
+      },
+      "admin-models": {
+        "title": "Models & instance",
+        "sub": "Model roles, name, voice"
+      },
+      "admin-people": {
+        "title": "People & access",
+        "sub": "People, Configure as, who sees whom"
+      }
+    },
+    "card": {
+      "appearance": {
+        "title": "Appearance",
+        "sub": "Theme, accent, font, density"
+      },
+      "introduction": {
+        "title": "Introduction",
+        "sub": "Get to know each other, bring your memories",
+        "help": "The first-run introduction: a few questions and the import of your memories from other assistants. You can redo it any time."
+      },
+      "audit": {
+        "title": "Who changed my profile",
+        "sub": "Log of what an administrator did"
+      },
+      "status": {
+        "title": "What works",
+        "sub": "From core to full"
+      },
+      "connections": {
+        "title": "Connections",
+        "sub": "Google, mail, GitHub, services",
+        "help": "Your own accounts. Services shown as provided by the server need nothing from you."
+      },
+      "prefs": {
+        "title": "Chat preferences",
+        "sub": "Model, thinking, sampling"
+      },
+      "keys": {
+        "title": "My own keys",
+        "sub": "Cloud models with your API key",
+        "help": "Models available to you come from the server (changed only in Administration). Here you can add your own key."
+      },
+      "proactive": {
+        "title": "What ERI does by itself",
+        "sub": "Sources, budget, quiet hours, digest"
+      },
+      "app": {
+        "title": "Link the app",
+        "sub": "QR code, linked phones"
+      },
+      "appset": {
+        "title": "App settings",
+        "sub": "Wake phrase, earcons, calls, privacy"
+      },
+      "access": {
+        "title": "Who can read my memories",
+        "sub": "Grants and agents"
+      },
+      "spaces": {
+        "title": "Spaces",
+        "sub": "Personal and work spaces, projects"
+      },
+      "health": {
+        "title": "Health",
+        "sub": "Services, ingest, memories per person"
+      },
+      "updates": {
+        "title": "Updates",
+        "sub": "Containers behind"
+      },
+      "services": {
+        "title": "Shared services",
+        "sub": "Family space, add-ons, sources",
+        "help": "Services shared by the whole household: only administrators change them."
+      },
+      "automations": {
+        "title": "Automations",
+        "sub": "Schedules, ingest hour, limits"
+      },
+      "roles": {
+        "title": "Model roles",
+        "sub": "Endpoints and server keys",
+        "help": "The only place where models are edited; elsewhere they are read only."
+      },
+      "instance": {
+        "title": "Instance",
+        "sub": "Name, timezone, voice"
+      },
+      "people": {
+        "title": "People",
+        "sub": "Registry, groups, assistants"
+      },
+      "actas": {
+        "title": "Configure as…",
+        "sub": "Act as a person, every step is logged",
+        "help": "The only way to configure another person's settings. A banner says who you are acting as, mail addresses stay masked and every read is logged."
+      },
+      "visibility": {
+        "title": "Who sees whom",
+        "sub": "Visibility matrix, shared groups"
+      },
+      "grants": {
+        "title": "All grants",
+        "sub": "Agent scopes, tokens"
+      },
+      "onboarding": {
+        "title": "Introduction",
+        "sub": "Show it again to a person",
+        "help": "Only makes the introduction appear again at the person's next sign-in. It never fills it in for them."
+      }
+    }
   }
 }

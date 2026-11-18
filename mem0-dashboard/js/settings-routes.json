@@ -45,7 +45,8 @@
     "panoramica": {
       "legacy": "panoramica",
       "admin": {
-        "page": "admin-overview"
+        "page": "admin-overview",
+        "card": "health"
       },
       "member": {
         "page": "me-profile",
@@ -77,7 +78,8 @@
     "modelli": {
       "legacy": "modelli",
       "admin": {
-        "page": "admin-models"
+        "page": "admin-models",
+        "card": "roles"
       },
       "member": {
         "page": "me-chat",
@@ -87,7 +89,8 @@
     "servizi": {
       "legacy": "servizi",
       "admin": {
-        "page": "admin-services"
+        "page": "admin-services",
+        "card": "services"
       },
       "member": {
         "page": "me-connections",
@@ -97,7 +100,8 @@
     "connettori": {
       "legacy": "servizi",
       "admin": {
-        "page": "admin-services"
+        "page": "admin-services",
+        "card": "services"
       },
       "member": {
         "page": "me-connections",
@@ -107,7 +111,8 @@
     "sorgenti": {
       "legacy": "servizi",
       "admin": {
-        "page": "admin-services"
+        "page": "admin-services",
+        "card": "services"
       },
       "member": {
         "page": "me-connections",
@@ -128,7 +133,8 @@
     "utenti": {
       "legacy": "utenti",
       "admin": {
-        "page": "admin-people"
+        "page": "admin-people",
+        "card": "people"
       },
       "member": {
         "page": "me-profile",
@@ -150,7 +156,7 @@
       "legacy": "accessi",
       "admin": {
         "page": "admin-people",
-        "card": "visibility"
+        "card": "grants"
       },
       "member": {
         "page": "me-memory",
@@ -171,10 +177,12 @@
     "collegamenti": {
       "legacy": "collegamenti",
       "admin": {
-        "page": "me-connections"
+        "page": "me-connections",
+        "card": "connections"
       },
       "member": {
-        "page": "me-connections"
+        "page": "me-connections",
+        "card": "connections"
       }
     },
     "funzioni": {
@@ -191,10 +199,12 @@
     "chat": {
       "legacy": "chat",
       "admin": {
-        "page": "me-chat"
+        "page": "me-chat",
+        "card": "prefs"
       },
       "member": {
-        "page": "me-chat"
+        "page": "me-chat",
+        "card": "prefs"
       }
     },
     "mymodels": {
@@ -211,10 +221,12 @@
     "proattivo": {
       "legacy": "proattivo",
       "admin": {
-        "page": "me-notifications"
+        "page": "me-notifications",
+        "card": "proactive"
       },
       "member": {
-        "page": "me-notifications"
+        "page": "me-notifications",
+        "card": "proactive"
       }
     },
     "telefono": {
@@ -242,10 +254,12 @@
     "memaccess": {
       "legacy": "memaccess",
       "admin": {
-        "page": "me-memory"
+        "page": "me-memory",
+        "card": "access"
       },
       "member": {
-        "page": "me-memory"
+        "page": "me-memory",
+        "card": "access"
       }
     },
     "importai": {

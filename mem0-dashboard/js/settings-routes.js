@@ -27,26 +27,26 @@ const n = (page, card) => ({ ...m(page, card), notice: 'admin_only' });
 
 /** Old id → where it lands, by role. A restricted target for a member always carries a notice. */
 export const ROUTES = {
-  panoramica:    { legacy: 'panoramica',   admin: m('admin-overview'),             member: n('me-profile') },
+  panoramica:    { legacy: 'panoramica',   admin: m('admin-overview', 'health'),   member: n('me-profile') },
   aggiornamenti: { legacy: 'aggiornamenti', admin: m('admin-overview', 'updates'), member: n('me-profile') },
   istanza:       { legacy: 'istanza',      admin: m('admin-models', 'instance'),   member: n('me-profile') },
-  modelli:       { legacy: 'modelli',      admin: m('admin-models'),               member: n('me-chat') },
-  servizi:       { legacy: 'servizi',      admin: m('admin-services'),             member: n('me-connections') },
-  connettori:    { legacy: 'servizi',      admin: m('admin-services'),             member: n('me-connections') },
-  sorgenti:      { legacy: 'servizi',      admin: m('admin-services'),             member: n('me-connections') },
+  modelli:       { legacy: 'modelli',      admin: m('admin-models', 'roles'),      member: n('me-chat') },
+  servizi:       { legacy: 'servizi',      admin: m('admin-services', 'services'), member: n('me-connections') },
+  connettori:    { legacy: 'servizi',      admin: m('admin-services', 'services'), member: n('me-connections') },
+  sorgenti:      { legacy: 'servizi',      admin: m('admin-services', 'services'), member: n('me-connections') },
   automazioni:   { legacy: 'automazioni',  admin: m('admin-services', 'automations'), member: n('me-profile') },
-  utenti:        { legacy: 'utenti',       admin: m('admin-people'),               member: n('me-profile') },
+  utenti:        { legacy: 'utenti',       admin: m('admin-people', 'people'),     member: n('me-profile') },
   visibilita:    { legacy: 'visibilita',   admin: m('admin-people', 'visibility'), member: n('me-memory') },
-  accessi:       { legacy: 'accessi',      admin: m('admin-people', 'visibility'), member: n('me-memory') },
+  accessi:       { legacy: 'accessi',      admin: m('admin-people', 'grants'),     member: n('me-memory') },
   gestisci:      { legacy: 'gestisci',     admin: m('admin-people', 'actas'),      member: m('me-profile', 'audit') },
-  collegamenti:  { legacy: 'collegamenti', admin: m('me-connections'),             member: m('me-connections') },
+  collegamenti:  { legacy: 'collegamenti', admin: m('me-connections', 'connections'), member: m('me-connections', 'connections') },
   funzioni:      { legacy: 'funzioni',     admin: m('me-connections', 'status'),   member: m('me-connections', 'status') },
-  chat:          { legacy: 'chat',         admin: m('me-chat'),                    member: m('me-chat') },
+  chat:          { legacy: 'chat',         admin: m('me-chat', 'prefs'),           member: m('me-chat', 'prefs') },
   mymodels:      { legacy: 'mymodels',     admin: m('me-chat', 'keys'),            member: m('me-chat', 'keys') },
-  proattivo:     { legacy: 'proattivo',    admin: m('me-notifications'),           member: m('me-notifications') },
+  proattivo:     { legacy: 'proattivo',    admin: m('me-notifications', 'proactive'), member: m('me-notifications', 'proactive') },
   telefono:      { legacy: 'telefono',     admin: m('me-devices', 'appset'),       member: m('me-devices', 'appset') },
   app:           { legacy: 'app',          admin: m('me-devices', 'app'),          member: m('me-devices', 'app') },
-  memaccess:     { legacy: 'memaccess',    admin: m('me-memory'),                  member: m('me-memory') },
+  memaccess:     { legacy: 'memaccess',    admin: m('me-memory', 'access'),        member: m('me-memory', 'access') },
   importai:      { legacy: 'importai',     admin: m('me-profile', 'introduction'), member: m('me-profile', 'introduction') },
   importchats:   { legacy: 'importchats',  admin: m('me-profile', 'introduction'), member: m('me-profile', 'introduction') },
   interview:     { legacy: 'interview',    admin: m('me-profile', 'introduction'), member: m('me-profile', 'introduction') },
@@ -55,7 +55,9 @@ export const ROUTES = {
 };
 
 /** Focus values that mean a shared (admin-only) card even when the old id was `collegamenti`. */
-export const FOCUS_ADMIN_PAGE = { 'github-app': { page: 'admin-services', card: 'github-app' } };
+// The GitHub App card is rendered by the Connections section (renderCollegamenti, admin only): until it is split out
+// it stays in Connections for administrators; a member gets a notice and the same page.
+export const FOCUS_ADMIN_PAGE = { 'github-app': { page: 'me-connections', card: 'connections' } };
 
 const hasOwn = (o, k) => Object.hasOwn(o, k);
 
@@ -79,7 +81,7 @@ export function resolveSettingsLink({ section, focus, isAdmin } = {}) {
   // isAdmin undefined (role unknown at boot): the admin row, without a notice; only an explicit `false` is a member.
   let target = isAdmin === false ? r.member : r.admin;
   if (id === 'collegamenti' && hasOwn(FOCUS_ADMIN_PAGE, focus || '')) {
-    target = isAdmin !== false ? FOCUS_ADMIN_PAGE[focus] : { page: 'me-connections', card: 'github', notice: 'admin_only' };
+    target = isAdmin !== false ? FOCUS_ADMIN_PAGE[focus] : { page: 'me-connections', card: 'connections', notice: 'admin_only' };
   }
   return { legacy: r.legacy, ...target, ...f };
 }

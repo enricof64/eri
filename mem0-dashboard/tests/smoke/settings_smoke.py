@@ -125,6 +125,52 @@ def deep_link_cases(dashboard: Path):
     return sorted((k, v["legacy"]) for k, v in routes.items())
 
 
+def v2_cases(dashboard: Path, persona: str):
+    """[(old id, expected page, expected card or None)] for the new layout (settings-shell.js), from the redirect table."""
+    f = dashboard / "js/settings-routes.json"
+    if not f.exists():
+        return []
+    out = []
+    for k, v in sorted(json.loads(f.read_text()).get("routes", {}).items()):
+        tgt = v["admin" if persona == "admin" else "member"]
+        out.append((k, tgt["page"], None if tgt.get("notice") else tgt.get("card")))
+    return out
+
+
+def check_v2(browser, base, old, page_id, card, persona, mode):
+    """One deep link in the new layout: the page is open, the card expanded, nothing broken."""
+    init = "try{localStorage.setItem('sb-tab','sistema');localStorage.setItem('sb-set-v2','1');localStorage.removeItem('sb-set-page')}catch(e){}"
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}, extra_http_headers=HEADERS or None)
+    if mode == "fixture":
+        install_routes(ctx, persona)
+    ctx.add_init_script(init)
+    page = ctx.new_page()
+    errors, problems = [], []
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)[:160]))
+    page.on("console", lambda m: errors.append("console: " + m.text[:160])
+            if m.type == "error" and not any(s in m.text for s in IGNORED_CONSOLE) else None)
+    try:
+        page.goto(base + "/?settings=" + old, wait_until="domcontentloaded", timeout=45000)
+        page.wait_for_selector("#s2-page .s2-card", timeout=20000)
+        page.wait_for_selector("#s2-page .s2-body:not([hidden]):not(:has(.spinner))" if card else "#s2-page .s2-head", timeout=20000)
+        page.wait_for_timeout(300)
+        got = page.locator("#s2-nav .s2-item.on").first.get_attribute("data-page") if page.locator("#s2-nav .s2-item.on").count() else None
+        if got != page_id:
+            problems.append(f"page is {got!r}, expected {page_id!r}")
+        if card and page.locator(f'.s2-card[data-card="{card}"] .s2-card-h[aria-expanded="true"]').count() != 1:
+            problems.append(f"card {card!r} not expanded")
+        body = page.inner_text("body")
+        problems += [f"text «{t}»" for t in BAD_TEXT if t in body]
+        n = page.locator(".empty.settings-err").count()
+        if n:
+            problems.append(f"{n} load-error box(es)")
+    except Exception as e:  # noqa: BLE001
+        problems.append("navigation: " + str(e)[:140])
+    problems += errors[:3]
+    ctx.close()
+    return problems
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["fixture", "live"], default="fixture")
@@ -133,6 +179,7 @@ def main():
     ap.add_argument("--persona", choices=["admin", "member"], default="admin")
     ap.add_argument("--header", action="append", default=[], help="live mode: 'Name: value' sent with every request (the edge identity)")
     ap.add_argument("--allow-audit-reads", action="store_true")
+    ap.add_argument("--v2", action="store_true", help="also open every deep link in the new layout (sb-set-v2=1)")
     a = ap.parse_args()
     HEADERS.update(dict(h.split(": ", 1) for h in a.header))
     dash = Path(a.dashboard)
@@ -169,6 +216,15 @@ def main():
                                url_suffix=f"?settings={old}")
             failed += bool(probs)
             print(("FAIL " if probs else "OK   ") + f"link {old:14} {probs if probs else ''}")
+        if a.v2:
+            for old, page_id, card in v2_cases(dash, a.persona):
+                if a.mode == "live" and old in AUDIT_READS and not a.allow_audit_reads:
+                    continue
+                if old in FLAG_GATED:
+                    continue
+                probs = check_v2(b, base, old, page_id, card, a.persona, a.mode)
+                failed += bool(probs)
+                print(("FAIL " if probs else "OK   ") + f"v2 {old:14} -> {page_id}/{card or '-'} {probs if probs else ''}")
         if a.persona == "member":  # the member must never see an admin section in the strip
             ctx = b.new_context(); install_routes(ctx, "member") if a.mode == "fixture" else None
             ctx.add_init_script("try{localStorage.setItem('sb-tab','sistema')}catch(e){}")

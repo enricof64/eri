@@ -266,9 +266,9 @@ jobs:
           "$RUNNER_TEMP/smoke-venv/bin/pip" install --disable-pip-version-check --require-hashes -r .github/requirements-smoke.lock
           "$RUNNER_TEMP/smoke-venv/bin/python" -m playwright install --with-deps --only-shell chromium
       - name: Smoke, amministratore
-        run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin'
+        run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin --v2'
       - name: Smoke, membro
-        run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona member'
+        run: '"$RUNNER_TEMP/smoke-venv/bin/python" mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona member --v2'
 
   # eri-pi (ADR 0006): the shared ERI layer on Pi and the eri CLI, an npm
   # workspace with its own lock. Type check, build, then node:test on the
