@@ -103,6 +103,8 @@ Collega un profilo per iniziare.</string>
     <string name="chat_save">Salva</string>
     <string name="chat_cancel">Annulla</string>
     <string name="chat_regenerate">Rigenera</string>
+    <string name="chat_read_aloud">Leggi ad alta voce</string>
+    <string name="chat_read_aloud_stop">Interrompi la lettura</string>
     <string name="chat_share">Condividi</string>
     <string name="chat_model_selector">Modello</string>
     <string name="chat_model_auto">Automatico</string>

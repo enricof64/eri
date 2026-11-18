@@ -103,6 +103,8 @@ Connect a profile to start.</string>
     <string name="chat_save">Save</string>
     <string name="chat_cancel">Cancel</string>
     <string name="chat_regenerate">Regenerate</string>
+    <string name="chat_read_aloud">Read aloud</string>
+    <string name="chat_read_aloud_stop">Stop reading</string>
     <string name="chat_share">Share</string>
     <string name="chat_model_selector">Model</string>
     <string name="chat_model_auto">Automatic</string>

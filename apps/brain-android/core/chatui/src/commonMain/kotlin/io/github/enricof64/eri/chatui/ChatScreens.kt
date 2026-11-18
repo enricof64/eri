@@ -3,9 +3,12 @@ package io.github.enricof64.eri.chatui
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import io.github.enricof64.eri.chatui.resources.chat_copy_answer
+import io.github.enricof64.eri.chatui.resources.chat_read_aloud
+import io.github.enricof64.eri.chatui.resources.chat_read_aloud_stop
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -328,6 +331,7 @@ private fun ConversationRow(cv: HistoryConversation, controller: ChatController,
 fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
     val s = screen.conversation
     val c = BrainTheme.colors
+    ReadAloudStopOnLeave()
     // a tap on a quote whose message is not in the loaded part of the chat (iOS Chat has no older pages yet)
     var notShown by remember { mutableStateOf(false) }
     LaunchedEffect(notShown) { if (notShown) { delay(6000); notShown = false } }
@@ -482,7 +486,7 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
             io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current?.Cards(m, Modifier.padding(top = Space.sm))
             if (!m.streaming && !m.isError) SourcesRow(m.sources, Modifier.padding(top = Space.sm))
             if (m.streaming && s.reattaching) Text(stringResource(Res.string.chat_reattaching), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = Space.xs))
-            if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.text, onRegenerate = onRegenerate, lead = if (actions != null) ({ AssistantExtraActions(m, actions, s) }) else null)
+            if (!m.streaming && !m.isError && m.text.isNotBlank()) AnswerActions(m.id, m.text, onRegenerate = onRegenerate, lead = if (actions != null) ({ AssistantExtraActions(m, actions, s) }) else null)
             if (m.connectionLost) TextButton(onClick = onRetry) { Text(stringResource(Res.string.chat_retry), color = c.t1) }
         }
     }
@@ -490,10 +494,11 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
 
 /** The actions under a finished answer, as on Android: Copy, Regenerate (newest answer only), Share. */
 @Composable
-private fun AnswerActions(text: String, onRegenerate: (() -> Unit)?, lead: (@Composable () -> Unit)? = null) {
+private fun AnswerActions(id: String, text: String, onRegenerate: (() -> Unit)?, lead: (@Composable () -> Unit)? = null) {
     val c = BrainTheme.colors
     val clipboard = LocalClipboardManager.current
     val share = rememberShareText()
+    val readAloud = rememberReadAloud()
     var copied by remember(text) { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
     Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -503,6 +508,12 @@ private fun AnswerActions(text: String, onRegenerate: (() -> Unit)?, lead: (@Com
         }
         if (onRegenerate != null) IconButton(onClick = onRegenerate, Modifier.size(32.dp)) {
             Icon(Icons.Rounded.Refresh, stringResource(Res.string.chat_regenerate), Modifier.size(18.dp), tint = c.t3)
+        }
+        readAloud?.let { r ->
+            val reading = r.playing.collectAsState().value == id
+            IconButton(onClick = { r.toggle(id, text) }, Modifier.size(32.dp)) {
+                Icon(if (reading) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp, stringResource(if (reading) Res.string.chat_read_aloud_stop else Res.string.chat_read_aloud), Modifier.size(18.dp), tint = c.t3)
+            }
         }
         IconButton(onClick = { share(text) }, Modifier.size(32.dp)) {
             Icon(Icons.Rounded.IosShare, stringResource(Res.string.chat_share), Modifier.size(18.dp), tint = c.t3)
