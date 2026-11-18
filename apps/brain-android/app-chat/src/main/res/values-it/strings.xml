@@ -1035,4 +1035,13 @@
     <string name="feedback_level_low">bassa</string>
     <string name="feedback_level_medium">media</string>
     <string name="feedback_level_high">alta</string>
+
+    <!-- SPEC §350: risposta citata -->
+    <string name="action_reply">Rispondi</string>
+    <string name="reply_to_name">Risposta a %1$s</string>
+    <string name="reply_cancel">Annulla la risposta</string>
+    <string name="reply_not_found">Messaggio originale non trovato</string>
+    <string name="reply_whatsapp_note">Risposta solo qui: non viene inviata su WhatsApp</string>
+    <string name="reply_you">Tu</string>
+    <string name="reply_quote_open">Vai al messaggio originale</string>
 </resources>

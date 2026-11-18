@@ -59,6 +59,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
@@ -161,6 +163,8 @@ class ConversationViewModel(
         val sourceUnavailable: String = "",
         /** A message the server never got is back in the composer (SPEC §16.8.1); blank = no notice. */
         val notDelivered: String = "",
+        /** SPEC §350: the quoted message is gone (404 `history.reply_not_found`); blank = the server's message. */
+        val replyNotFound: String = "",
     )
 
     private val _state = MutableStateFlow(ConversationState())
@@ -190,6 +194,16 @@ class ConversationViewModel(
     /** The user message being edited (its text is in the composer). */
     private val _editing = MutableStateFlow<UiMessage?>(null)
     val editing: StateFlow<UiMessage?> = _editing.asStateFlow()
+
+    /** SPEC §350: the message the next turn answers (the composer's chip) and the conversation it was chosen in. */
+    data class ReplyDraft(val conversationId: String, val quote: io.github.enricof64.eri.shared.history.ReplyRef)
+
+    private val _replyTo = MutableStateFlow<ReplyDraft?>(null)
+    val replyTo: StateFlow<ReplyDraft?> = _replyTo.asStateFlow()
+
+    /** The bubble flashing after a tap on a quote (SPEC §350.3, ~1.5 s); null = none. */
+    private val _highlight = MutableStateFlow<String?>(null)
+    val highlight: StateFlow<String?> = _highlight.asStateFlow()
 
     /** Text another app put in the composer (ERI Note: «ask about this note»); the user sends it. */
     private val _draft = MutableStateFlow<String?>(null)
@@ -346,6 +360,8 @@ class ConversationViewModel(
         remember(cur)                       // what is on screen now comes back instantly
         reattachJob?.cancel()
         _editing.value = null
+        _replyTo.value = null
+        _highlight.value = null
         _attachments.value = emptyList()
         loadJob?.cancel()
         if (cur.conversation?.id != id) {
@@ -485,6 +501,8 @@ class ConversationViewModel(
         target = null
         reattachJob?.cancel()
         _editing.value = null
+        _replyTo.value = null
+        _highlight.value = null
         _attachments.value = emptyList()
         _reasoning.value = false
         _reasoningLevel.value = null
@@ -633,9 +651,54 @@ class ConversationViewModel(
 
     fun removeAttachment(id: String) { _attachments.update { l -> l.filterNot { it.id == id } } }
 
-    fun startEdit(m: UiMessage) { if (m.role == Role.USER && !m.local && _state.value.canSend) _editing.value = m }
+    fun startEdit(m: UiMessage) {
+        if (m.role == Role.USER && !m.local && _state.value.canSend) { _replyTo.value = null; _editing.value = m }
+    }
 
     fun cancelEdit() { _editing.value = null }
+
+    /** SPEC §350: «Rispondi» on [m] — the composer shows its quote; the next turn carries `reply_to`. */
+    fun startReply(m: UiMessage) {
+        val s = _state.value
+        if (!ReplyQuote.canReply(s, m, editing = _editing.value != null)) return
+        val cid = s.conversation?.id ?: return
+        _replyTo.value = ReplyDraft(cid, ReplyQuote.chipOf(m))
+    }
+
+    fun cancelReply() { _replyTo.value = null }
+
+    /**
+     * Tap on a quote (SPEC §350.3): the quoted message is brought on screen, earlier pages loaded until it is there,
+     * then it flashes for ~1.5 s. [onFound] gets its index in the list (the pane scrolls); [onMissing] is called when it
+     * is not on this branch (a notice).
+     */
+    fun revealQuoted(id: String, onFound: (index: Int) -> Unit, onMissing: () -> Unit) {
+        revealJob?.cancel()
+        revealJob = viewModelScope.launch {
+            repeat(MAX_REVEAL_PAGES) {
+                when (val w = ReplyQuote.locate(_state.value, id)) {
+                    is ReplyQuote.Where.Found -> {
+                        onFound(w.index)
+                        _highlight.value = id
+                        delay(HIGHLIGHT_MS)
+                        if (_highlight.value == id) _highlight.value = null
+                        return@launch
+                    }
+                    ReplyQuote.Where.Missing -> { onMissing(); return@launch }
+                    ReplyQuote.Where.LoadMore -> {
+                        val before = _state.value.messages.size
+                        loadOlder()
+                        // one page at a time: wait for it to land (or fail) before looking again
+                        withTimeoutOrNull(REVEAL_PAGE_TIMEOUT_MS) { _state.first { !it.loadingOlder && (it.messages.size != before || !it.hasMore) } }
+                            ?: run { onMissing(); return@launch }
+                    }
+                }
+            }
+            onMissing()
+        }
+    }
+
+    private var revealJob: Job? = null
 
     /**
      * Sends a turn (or the edited question). Returns false if nothing was sent:
@@ -935,12 +998,16 @@ class ConversationViewModel(
             ChatRoute.SERVER, null -> Unit
         }
         val edit = _editing.value
+        // SPEC §350: the quote of the composer's chip; never with an edit, a card answer, or (above) an offline/phone turn
+        val reply = if (edit == null && askAnswer == null) _replyTo.value?.takeIf { it.conversationId == s.conversation?.id } else null
+        val replyId = reply?.quote?.id
+        _replyTo.value = null
         val turnId = UUID.randomUUID().toString()
         // a question-card answer is never a research; the toggle waits for the next typed message
         val deep = _deepSearch.value && askAnswer == null && clean.isNotEmpty()
         val tm = turnModel()
         _state.update { ConversationReducer.userTurn(it, turnId, clean, files.map { f -> f.toHistory() }, editOf = edit?.id, deepResearch = deep,
-            reasoning = tm.thinking == true || (tm.model != null && tm.model == reasoningModel)) }
+            reasoning = tm.thinking == true || (tm.model != null && tm.model == reasoningModel), replyTo = reply?.quote) }
         if (withFiles) _attachments.value = emptyList()
         _editing.value = null
         if (deep) _deepSearch.value = false
@@ -952,7 +1019,7 @@ class ConversationViewModel(
                 val cid = ensureConversation()
                 // kept until the conversation shows it (SPEC §16.8.1)
                 outboxPut(OutboxEntry(turnId, cid, clean, parentId, tm.model, askAnswer, mode, tm.thinking, tm.reasoningLevel,
-                    hadFiles = files.isNotEmpty(), sentAtMs = nowMs()))
+                    hadFiles = files.isNotEmpty(), sentAtMs = nowMs(), replyTo = replyId))
                 val conn = connected()
                 for (f in files) {
                     val bytes = readAttachment(f)
@@ -970,6 +1037,7 @@ class ConversationViewModel(
                         thinking = tm.thinking,
                         reasoningLevel = tm.reasoningLevel,
                         share = share,
+                        replyTo = replyId,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -1048,6 +1116,7 @@ class ConversationViewModel(
                         mode = entry.mode,
                         thinking = entry.thinking,
                         reasoningLevel = entry.reasoningLevel,
+                        replyTo = entry.replyTo,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -1106,6 +1175,7 @@ class ConversationViewModel(
         }
         val turnId = UUID.randomUUID().toString()
         _editing.value = null
+        _replyTo.value = null            // SPEC §350: an offline / phone turn carries no quote
         _state.update { ConversationReducer.userTurn(it, turnId, text) }
         localJob = viewModelScope.launch { runLocal(turnId, text) }
         return true
@@ -2104,6 +2174,11 @@ class ConversationViewModel(
             val pending = turn?.let { t -> outboxStore.load().firstOrNull { it.turnId == t } }
             outboxRemove(turn)
             if (pending != null) handBack(pending.text)
+            // SPEC §350.2: the quoted message is gone for the server (404): said once, the text is back in the composer
+            if (m.code == ERROR_REPLY_NOT_FOUND) {
+                _replyTo.value = null
+                _events.tryEmit(ConversationEvent.Notice(texts.replyNotFound.ifBlank { m.message }))
+            }
         }
         if (m is ServerMessage.Done && m.turnId == before.turnId) {
             val cid = m.conversationId ?: _state.value.conversation?.id ?: return
@@ -2222,6 +2297,12 @@ class ConversationViewModel(
     private fun Throwable.isNetwork() = this is BrainApiException && isNetwork
 
     companion object {
+        /** SPEC §350.2: `reply_to` names a message the server does not find in this conversation. */
+        const val ERROR_REPLY_NOT_FOUND = "history.reply_not_found"
+        const val HIGHLIGHT_MS = 1500L
+        private const val MAX_REVEAL_PAGES = 40
+        private const val REVEAL_PAGE_TIMEOUT_MS = 15_000L
+
         /** `hello.client` of this app (SPEC §16.5): its turns are `chat` conversations. */
         const val CHAT_CLIENT = "chat"
 

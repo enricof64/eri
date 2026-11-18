@@ -153,6 +153,8 @@ fun ChatHome(
     val cs by conversation.state.collectAsStateWithLifecycle()
     val attachments by conversation.attachments.collectAsStateWithLifecycle()
     val editing by conversation.editing.collectAsStateWithLifecycle()
+    val replyDraft by conversation.replyTo.collectAsStateWithLifecycle()
+    val replyHighlight by conversation.highlight.collectAsStateWithLifecycle()
     val draft by conversation.draft.collectAsStateWithLifecycle()
     val draftRequest = draftRequests?.collectAsStateWithLifecycle()?.value
     val reasoning by conversation.reasoning.collectAsStateWithLifecycle()
@@ -470,6 +472,8 @@ fun ChatHome(
         onCopy = { m -> copyToClipboard(context, assistantName, m.text); toast(copiedText) },
         onShare = { m -> shareText(context, cs.conversation?.title ?: appName, m.text) },
         onEdit = if (cs.canSend) { m: UiMessage -> conversation.startEdit(m) } else null,
+        // SPEC §350: no «Rispondi» in a read-only chat (canSend is false there)
+        onReply = if (cs.canSend) { m: UiMessage -> conversation.startReply(m) } else null,
         onRegenerate = if (cs.canSend) { m: UiMessage -> conversation.regenerate(m) } else null,
         onReadAloud = { m -> readAloud.speak(m.text) },
         onSwitchBranch = if (!cs.offlineCopy) { id: String -> conversation.switchBranch(id) } else null,
@@ -722,8 +726,12 @@ fun ChatHome(
                     online = online, localRoute = cs.local, canSend = cs.canSend && !cs.busy, editing = editing != null,
                     paidPending = modelChoice.let { conversation.needsPaidConfirmation() }),
                 thinking = thinkingUi,
+                reply = replyDraft?.quote?.takeIf { replyDraft?.conversationId == cs.conversation?.id },
+                highlightId = replyHighlight,
             ),
             actions = ConversationPaneActions(
+                onCancelReply = conversation::cancelReply,
+                onRevealQuoted = { id, found, missing -> conversation.revealQuoted(id, found, missing) },
                 onMenu = if (compact) { { scope.launch { drawer.open() } } } else null,
                 // SPEC §78.5: focus mode on wide windows (open foldable, either orientation)
                 onFocus = if (!compact && focusOffered) { { focus.toggle() } } else null,

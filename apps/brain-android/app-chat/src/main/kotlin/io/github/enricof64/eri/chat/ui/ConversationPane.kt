@@ -1,6 +1,9 @@
 package io.github.enricof64.eri.chat.ui
 
 import io.github.enricof64.eri.chat.UniqueKeys
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -142,6 +145,10 @@ class ConversationPaneModel(
     val extras: ConversationExtras? = null,
     /** Thinking UI state: whether the chip is shown, locked, and available levels. */
     val thinking: io.github.enricof64.eri.chat.conversation.ThinkingUi = io.github.enricof64.eri.chat.conversation.ThinkingUi(),
+    /** SPEC §350: the quote the composer's chip shows (the next turn answers it); null = none. */
+    val reply: io.github.enricof64.eri.shared.history.ReplyRef? = null,
+    /** SPEC §350.3: the message flashing after a tap on its quote. */
+    val highlightId: String? = null,
 ) {
     /** Who answers: the agent's name, else the assistant's. */
     val speaker: String get() = agent?.name?.ifBlank { null } ?: assistantName
@@ -243,6 +250,13 @@ class ConversationPaneActions(
      */
     val onFocus: (() -> Unit)? = null,
     val focused: Boolean = false,
+    /** SPEC §350: X on the composer's chip. */
+    val onCancelReply: () -> Unit = {},
+    /**
+     * SPEC §350.3: bring the quoted message [id] on screen (earlier pages loaded as needed): [onFound] gets its index in
+     * the messages, [onMissing] is called when it is not on this branch; null = quotes not tappable.
+     */
+    val onRevealQuoted: ((id: String, onFound: (Int) -> Unit, onMissing: () -> Unit) -> Unit)? = null,
 )
 
 class VoiceChatActions(
@@ -333,6 +347,7 @@ fun ConversationPane(
         code = stringResource(R.string.code),
     )
     val c = BrainTheme.colors
+    val replyNotFoundText = stringResource(R.string.reply_not_found)
     val approvalNow by rememberApprovalClock(model.approvals.cards.isNotEmpty())
     val approvalRows = remember(model.approvals, approvalNow) { model.approvals.rows(approvalNow) }
     var popup by remember { mutableStateOf(popupOpen) }
@@ -389,6 +404,19 @@ fun ConversationPane(
     val canPopup = !s.offlineCopy && (s.conversation != null || actions.onShowThinking != null || ringContext != null)
     val canSend = if (extras != null) extras.canSend else s.canSend
     val orbLink = chatOrbLink(s, model.online)
+    // SPEC §350.3: tap on a quote → scroll to the original (the list's first row may be the «loading older» spinner)
+    val reduceMotion = rememberReplyReduceMotion(actions.message.animations)
+    val openQuote: ((String) -> Unit)? = actions.onRevealQuoted?.let { reveal ->
+        { id: String ->
+            follow = false
+            reveal(id, { idx ->
+                scope.launch {
+                    val at = idx + if (s.loadingOlder) 1 else 0
+                    if (reduceMotion) list.scrollToItem(at) else list.animateScrollToItem(at)
+                }
+            }, { actions.onNotice(replyNotFoundText) })
+        }
+    }
 
     Box(modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
@@ -438,6 +466,13 @@ fun ConversationPane(
                 itemsIndexed(rows, key = { _, m -> m.listKey }) { i, m ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.widthIn(max = 820.dp)) {
+                            val replyOk = extras == null && model.online && actions.message.onReply != null &&
+                                io.github.enricof64.eri.chat.conversation.ReplyQuote.canReply(s, m, editing = model.editing != null)
+                            val flash by animateColorAsState(
+                                if (model.highlightId == m.id) c.s3 else Color.Transparent,
+                                if (reduceMotion) snap() else tween(250), label = "reply-flash")
+                            ReplySwipe(enabled = replyOk, reduceMotion = reduceMotion, onReply = { actions.message.onReply?.invoke(m) },
+                                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(flash)) {
                             MessageItem(
                                 m = m,
                                 assistantName = model.speaker,
@@ -457,7 +492,10 @@ fun ConversationPane(
                                 footer = extras?.messageFooter?.let { f -> { f(m) } },
                                 statusFresh = s.statusFresh || s.reattaching,
                                 turnStartedAt = s.turnStartedAt,
+                                replyable = replyOk,
+                                onOpenQuote = openQuote,
                             )
+                            }
                         }
                         // SPEC §34.3: the older turns above are summarised from here on
                         if (m.id == s.condensedAfterId) CondensedDivider()
@@ -564,6 +602,9 @@ fun ConversationPane(
                     hint = extras?.composerHint,
                     sendWhileBusy = extras?.sendWhileBusy == true,
                     showDeepSearch = extras == null,
+                    reply = model.reply.takeIf { extras == null },
+                    replyWhatsApp = io.github.enricof64.eri.chat.conversation.ReplyQuote.isWhatsApp(s.conversation),
+                    onCancelReply = actions.onCancelReply,
                 )
             }
             extras?.closedBar != null -> extras.closedBar.invoke()

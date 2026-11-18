@@ -245,6 +245,19 @@ data class HistoryAttachment(
     val kind: String? = null,
 )
 
+/**
+ * SPEC §350.2 `reply_to`: [id] the quoted message (absent for a quote WhatsApp sent, [external] = true: display only),
+ * [role] `user|assistant`, [name] the writer's name when stored (else ""), [excerpt] ≤ 200 chars.
+ */
+@Serializable
+data class ReplyRef(
+    val id: String? = null,
+    val role: String = "user",
+    val name: String = "",
+    val excerpt: String = "",
+    val external: Boolean = false,
+)
+
 @Serializable
 data class HistoryMessage(
     val id: String,
@@ -291,6 +304,8 @@ data class HistoryMessage(
     val approvals: List<JsonObject> = emptyList(),
     /** SPEC §263: the email card of this answer (id + nonce); its state lives on the server. */
     @SerialName("mail_card") val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
+    /** SPEC §350.2: the earlier message this one answers (a snapshot: it renders even when the original is elsewhere). */
+    @SerialName("reply_to") val replyTo: ReplyRef? = null,
 ) {
     val isUser: Boolean get() = role == "user"
 }

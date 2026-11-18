@@ -91,6 +91,10 @@ data class UiMessage(
     val totalMs: Double? = null,
     /** SPEC §263: the email composer card of this answer; null = none (or a malformed ref, dropped). */
     val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
+    /** SPEC §350: the earlier message this one answers (from the archive, or the quote the user just chose). */
+    val replyTo: io.github.enricof64.eri.shared.history.ReplyRef? = null,
+    /** The writer's name of a user message when the server stored it (couple group); "" = none. */
+    val senderName: String = "",
 ) {
     val local: Boolean get() = id.startsWith(LOCAL_PREFIX)
 
@@ -225,6 +229,8 @@ object ConversationReducer {
         eventTitle = (m.event?.get("title") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
         totalMs = (m.timings?.get("total") as? JsonPrimitive)?.doubleOrNull,
         mailCard = m.mailCard?.takeIf { it.valid },
+        replyTo = m.replyTo?.takeIf { it.excerpt.isNotBlank() },
+        senderName = if (m.isUser) ((m.sender as? kotlinx.serialization.json.JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.trim().orEmpty() else "",
         outcomes = if (m.kind == "approval_outcome") io.github.enricof64.eri.shared.model.ApprovalOutcomes.events(m.approvals, m.event)
             .mapIndexed { i, e -> io.github.enricof64.eri.shared.model.ApprovalOutcomes.row(e, "${m.id}-$i") } else emptyList(),
     )
@@ -300,6 +306,8 @@ object ConversationReducer {
         deepResearch: Boolean = false,
         reasoning: Boolean = false,
         nowMs: Long = nowMs(),
+        /** SPEC §350: the quote the bubble shows until the reload brings the stored one. */
+        replyTo: io.github.enricof64.eri.shared.history.ReplyRef? = null,
     ): ConversationState {
         val base = if (editOf != null) {
             val i = state.messages.indexOfFirst { it.id == editOf }
@@ -309,7 +317,7 @@ object ConversationReducer {
         return state.copy(
             messages = base +
                 UiMessage("${UiMessage.LOCAL_PREFIX}u-$turnId", Role.USER, text, parentId = parent, attachments = attachments, turnId = turnId,
-                    deepResearch = deepResearch) +
+                    deepResearch = deepResearch, replyTo = replyTo) +
                 UiMessage("${UiMessage.LOCAL_PREFIX}a-$turnId", Role.ASSISTANT, "", streaming = true, turnId = turnId, reasoning = reasoning),
             busy = true,
             turnId = turnId,

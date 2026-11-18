@@ -175,6 +175,11 @@ fun Composer(
     sendWhileBusy: Boolean = false,
     /** The «Deep Search» chip (not in ERI Code). */
     showDeepSearch: Boolean = true,
+    /** SPEC §350: the message the next turn answers (chip with an X); null = none. */
+    reply: io.github.enricof64.eri.shared.history.ReplyRef? = null,
+    /** … in a WhatsApp conversation the chip says the reply is not sent on WhatsApp. */
+    replyWhatsApp: Boolean = false,
+    onCancelReply: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -187,6 +192,8 @@ fun Composer(
     LaunchedEffect(editing?.id) { if (editing != null) input = editing.text }
     // a draft (another app, the share sheet, the widget) also brings the keyboard up
     val fieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // SPEC §350.3: «Rispondi» moves the focus to the field
+    LaunchedEffect(reply?.id) { if (reply != null) runCatching { fieldFocus.requestFocus() } }
     LaunchedEffect(draft) {
         if (draft != null) {
             input = draft
@@ -256,6 +263,7 @@ fun Composer(
                     size = 32.dp, iconSize = 16.dp, tint = c.t2)
             }
         }
+        if (reply != null) ReplyChip(reply, assistantName, replyWhatsApp, onCancelReply)
         if (attachments.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 attachments.forEach { a -> AttachmentPreview(a, onRemove = { onRemoveAttachment(a.id) }) }

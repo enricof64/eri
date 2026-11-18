@@ -30,6 +30,8 @@ data class OutboxEntry(
     val sentAtMs: Long = 0,
     /** Times it was sent (the first send included). */
     val attempts: Int = 1,
+    /** SPEC §350: the message this turn answers; sent again with it. */
+    val replyTo: String? = null,
 )
 
 /** Where the entries live: SharedPreferences in the app ([io.github.enricof64.eri.chat.data.PrefsOutboxStore]). */

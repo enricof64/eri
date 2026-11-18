@@ -142,4 +142,18 @@ class HistoryModelsTest {
         val oldPrefs = BrainJson.decodeFromString(ChatPrefs.serializer(), oldJson)
         assertEquals(null, oldPrefs.ironicTone, "older server: no ironic_tone")
     }
+
+    @Test fun replyToIsReadFromHistoryAndSentOnlyWhenSet() {
+        val json = BrainJson
+        val m = json.decodeFromString(io.github.enricof64.eri.shared.history.HistoryMessage.serializer(),
+            """{"id":"m1","role":"user","content":"yes","reply_to":{"id":"m0","role":"assistant","name":"","excerpt":"Shall I?"}}""")
+        assertEquals(io.github.enricof64.eri.shared.history.ReplyRef(id = "m0", role = "assistant", excerpt = "Shall I?"), m.replyTo)
+        val ext = json.decodeFromString(io.github.enricof64.eri.shared.history.HistoryMessage.serializer(),
+            """{"id":"m2","role":"user","content":"ok","reply_to":{"role":"user","excerpt":"see you at 8","external":true}}""")
+        assertEquals(true, ext.replyTo?.external)
+        assertEquals(null, ext.replyTo?.id)
+        assertEquals(null, json.decodeFromString(io.github.enricof64.eri.shared.history.HistoryMessage.serializer(), """{"id":"m3","role":"user"}""").replyTo)
+        assertTrue("\"reply_to\":\"m0\"" in WsCodec.encode(ClientMessage.Text("t", "yes", conversationId = "c1", replyTo = "m0")))
+        assertFalse("reply_to" in WsCodec.encode(ClientMessage.Text("t", "yes", conversationId = "c1")))
+    }
 }

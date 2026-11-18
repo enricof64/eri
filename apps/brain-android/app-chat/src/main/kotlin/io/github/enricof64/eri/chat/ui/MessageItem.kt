@@ -84,6 +84,7 @@ import io.github.enricof64.eri.chat.conversation.Waiting
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.ui.theme.Space
 
@@ -122,6 +123,8 @@ class MessageActions(
     val onOpenCodeSession: ((String) -> Unit)? = null,
     /** «Non va» on an answer → automatic diagnosis (SPEC §152); null = not the conversation's owner. */
     val onFeedback: ((UiMessage) -> Unit)? = null,
+    /** «Rispondi» (SPEC §350): quote this message in the next turn; null = not offered (read-only, offline, Code). */
+    val onReply: ((UiMessage) -> Unit)? = null,
 )
 
 @Composable
@@ -146,6 +149,10 @@ fun MessageItem(
     statusFresh: Boolean = false,
     /** SPEC §153.2: when the running turn started (ms, this phone's clock); 0 = unknown. */
     turnStartedAt: Long = 0,
+    /** SPEC §350: «Rispondi» is offered on this message now (the pane decides: stored, online, not read-only). */
+    replyable: Boolean = false,
+    /** Tap on a quoted block (SPEC §350.3): go to the quoted message's id; null = quotes not tappable. */
+    onOpenQuote: ((String) -> Unit)? = null,
 ) {
     when {
         m.backgroundResult -> BackgroundResultChip(m)
@@ -153,16 +160,16 @@ fun MessageItem(
         m.outcomes.isNotEmpty() -> androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides actions.animations) { io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
             androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(java.util.Locale.getDefault().language) },
             progressStrings = androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(java.util.Locale.getDefault().language) }) }
-        m.role == Role.USER -> UserMessage(m, actions)
+        m.role == Role.USER -> UserMessage(m, actions, assistantName, replyable, onOpenQuote)
         else -> AssistantMessage(m, assistantName, isLastAssistant, actions, status, markdownLabels, reasoningModel,
-            askAnswerable && onAnswerAsk != null, onAnswerAsk, askAnswer, footer, orbLink, statusFresh, turnStartedAt)
+            askAnswerable && onAnswerAsk != null, onAnswerAsk, askAnswer, footer, orbLink, statusFresh, turnStartedAt, replyable, onOpenQuote)
     }
 }
 
 /** The user's message (redesign v1): s2 bubble 20/20/6/20 on the right, copy and edit underneath. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UserMessage(m: UiMessage, actions: MessageActions) {
+private fun UserMessage(m: UiMessage, actions: MessageActions, assistantName: String, replyable: Boolean, onOpenQuote: ((String) -> Unit)?) {
     val c = BrainTheme.colors
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val maxBubble = (maxWidth * 0.82f).coerceAtMost(560.dp)
@@ -181,11 +188,13 @@ private fun UserMessage(m: UiMessage, actions: MessageActions) {
                     m.attachments.forEach { AttachmentChip(it) }
                 }
             }
-            if (m.text.isNotEmpty()) {
+            if (m.text.isNotEmpty() || m.replyTo != null) {
                 Box(Modifier.widthIn(max = maxBubble).clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).background(c.s2)) {
-                    SelectionContainer {
-                        Text(m.text, style = BrainType.body.copy(lineHeight = 21.75.sp), color = c.t1,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        m.replyTo?.let { q -> ReplyQuoteBlock(q, assistantName, onOpenQuote) }
+                        if (m.text.isNotEmpty()) SelectionContainer {
+                            Text(m.text, style = BrainType.body.copy(lineHeight = 21.75.sp), color = c.t1)
+                        }
                     }
                 }
             }
@@ -193,6 +202,7 @@ private fun UserMessage(m: UiMessage, actions: MessageActions) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = 6.dp)) {
                     m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
                     MessageAction(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), { actions.onCopy(m) }, 17.dp)
+                    if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply), { r(m) }, 17.dp) }
                     actions.onEdit?.let { e -> MessageAction(Icons.Rounded.Edit, stringResource(R.string.action_edit), { e(m) }, 17.dp) }
                 }
             }
@@ -229,6 +239,8 @@ private fun AssistantMessage(
     orbLink: ChatOrbLink = ChatOrbLink.SERVER,
     statusFresh: Boolean = false,
     turnStartedAt: Long = 0,
+    replyable: Boolean = false,
+    onOpenQuote: ((String) -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -245,6 +257,7 @@ private fun AssistantMessage(
             }
             meta?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3, maxLines = 1) }
         }
+        m.replyTo?.let { q -> ReplyQuoteBlock(q, assistantName, onOpenQuote) }
         if (m.steps.isNotEmpty()) TurnTimelineBlock(m.steps, stateKey = "steps-" + (m.turnId ?: m.id), showThinking = actions.showThinking,
             totalMs = m.totalMs, labels = labels, animations = actions.animations)
         when {
@@ -309,6 +322,7 @@ private fun AssistantMessage(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.offset(x = (-9).dp)) {
                 m.siblings?.let { s -> actions.onSwitchBranch?.let { BranchSwitcher(s, it) } }
                 MessageAction(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy), { actions.onCopy(m) })
+                if (replyable) actions.onReply?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.action_reply), { r(m) }) }
                 actions.onReadAloud?.let { r -> MessageAction(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.action_read_aloud), { r(m) }) }
                 MessageAction(Icons.Rounded.Share, stringResource(R.string.action_share), { actions.onShare(m) })
                 if (isLastAssistant && !m.local) actions.onRegenerate?.let { r -> MessageAction(Icons.Rounded.Refresh, stringResource(R.string.action_regenerate), { r(m) }) }

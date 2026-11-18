@@ -1047,4 +1047,13 @@
     <string name="feedback_level_low">low</string>
     <string name="feedback_level_medium">medium</string>
     <string name="feedback_level_high">high</string>
+
+    <!-- SPEC §350: quoted reply -->
+    <string name="action_reply">Reply</string>
+    <string name="reply_to_name">Replying to %1$s</string>
+    <string name="reply_cancel">Cancel reply</string>
+    <string name="reply_not_found">Original message not found</string>
+    <string name="reply_whatsapp_note">Replying here only: it is not sent on WhatsApp</string>
+    <string name="reply_you">You</string>
+    <string name="reply_quote_open">Go to the original message</string>
 </resources>

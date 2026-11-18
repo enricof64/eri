@@ -294,6 +294,7 @@ private fun ChatApp(
         offlineCopy = stringResource(R.string.offline_banner),
         sourceUnavailable = stringResource(R.string.source_unavailable),
         notDelivered = stringResource(R.string.message_not_delivered),
+        replyNotFound = stringResource(R.string.reply_not_found),
         errorText = { code ->
             io.github.enricof64.eri.chat.code.CodeErrors.kindOf(code)?.let { context.getString(io.github.enricof64.eri.chat.ui.codeErrorRes(it)) }
         },

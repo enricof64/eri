@@ -187,6 +187,8 @@ sealed class ClientMessage {
         @SerialName("reasoning_level") val reasoningLevel: String? = null,
         /** SPEC §165: a share from another app (this turn only); null = a normal turn. */
         val share: TurnShare? = null,
+        /** SPEC §350.2: the id of the earlier message of this conversation this turn answers; null = not a reply. Never on offline or voice turns. */
+        @SerialName("reply_to") val replyTo: String? = null,
     ) : ClientMessage() {
         companion object {
             /** The server queues a cited deep research on this message (SPEC §29.1). */
