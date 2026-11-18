@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.ui.sections
 
+import androidx.annotation.StringRes
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.shared.model.CalendarEvent
 import io.github.enricof64.eri.ui.today.ItFormat
 import java.time.DayOfWeek
@@ -9,7 +11,7 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 /** The three views of Agenda (redesign v1). */
-enum class AgendaView(val label: String) { DAY("Giorno"), WEEK("Settimana"), MONTH("Mese") }
+enum class AgendaView(@StringRes val label: Int) { DAY(R.string.agenda_view_day), WEEK(R.string.agenda_view_week), MONTH(R.string.agenda_view_month) }
 
 /** One timed block of the week grid: where it starts/ends (minutes) and its lane among overlaps. */
 data class GridBlock(val event: CalendarEvent, val startMin: Int, val endMin: Int, val lane: Int, val lanes: Int)
@@ -21,10 +23,11 @@ object AgendaMath {
     const val H1 = 22
     const val MIN_BLOCK_MIN = 30
 
-    private val it = Locale.ITALIAN
-    private val dayFmt = DateTimeFormatter.ofPattern("EEEE d MMMM", it)
-    private val dm = DateTimeFormatter.ofPattern("d MMM", it)
-    private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", it)
+    // the device locale, read per call: it can change while the app runs
+    private val loc: Locale get() = Locale.getDefault()
+    private val dayFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEEE d MMMM", loc) // i18n-ok: date pattern
+    private val dm: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", loc)
+    private val monthFmt: DateTimeFormatter get() = DateTimeFormatter.ofPattern("MMMM yyyy", loc) // i18n-ok: date pattern
 
     fun monday(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -50,9 +53,9 @@ object AgendaMath {
     }
 
     fun rangeLabel(view: AgendaView, anchor: LocalDate): String = when (view) {
-        AgendaView.DAY -> anchor.format(dayFmt).replaceFirstChar { c -> c.titlecase(it) }
+        AgendaView.DAY -> anchor.format(dayFmt).replaceFirstChar { c -> c.titlecase(loc) }
         AgendaView.WEEK -> monday(anchor).let { m -> "${m.format(dm)} – ${m.plusDays(6).format(dm)}" }
-        AgendaView.MONTH -> anchor.format(monthFmt).replaceFirstChar { c -> c.titlecase(it) }
+        AgendaView.MONTH -> anchor.format(monthFmt).replaceFirstChar { c -> c.titlecase(loc) }
     }
 
     fun startDay(e: CalendarEvent): LocalDate? = runCatching { LocalDate.parse(e.start.take(10)) }.getOrNull()
@@ -122,7 +125,7 @@ object AgendaMath {
     /** y (in hours from H0) of a minute of the day: for the grid and the current-time line. */
     fun hoursFromTop(minute: Int): Float = (minute - H0 * 60) / 60f
 
-    /** «15:30–16:00», «tutto il giorno». */
-    fun timeLabel(e: CalendarEvent): String =
-        if (e.allDay) "tutto il giorno" else listOf(ItFormat.time(e.start), ItFormat.time(e.end)).filter { it.isNotBlank() }.joinToString("–")
+    /** «15:30–16:00», or [allDayLabel] for an all-day event. */
+    fun timeLabel(e: CalendarEvent, allDayLabel: String): String =
+        if (e.allDay) allDayLabel else listOf(ItFormat.time(e.start), ItFormat.time(e.end)).filter { it.isNotBlank() }.joinToString("–")
 }

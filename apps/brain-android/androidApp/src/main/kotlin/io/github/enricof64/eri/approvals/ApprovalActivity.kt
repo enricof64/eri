@@ -263,7 +263,7 @@ class ApprovalActivity : ComponentActivity() {
         }
     }
 
-    private fun hhmm(millis: Long): String = SimpleDateFormat("HH:mm", Locale.ITALY).format(Date(millis))
+    private fun hhmm(millis: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
 
     /** Raw outcome (often JSON), folded by default. */
     @Composable

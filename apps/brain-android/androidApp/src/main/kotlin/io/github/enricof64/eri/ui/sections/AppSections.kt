@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.ui.sections
 
+import androidx.annotation.StringRes
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,10 +62,10 @@ import io.github.enricof64.eri.ui.theme.Space
  * Le sezioni che il design non prevede (Task, Diario, Chiamate, Mappa,
  * Documenti) stanno nel gruppo più vicino: niente si perde.
  */
-enum class SectionGroup(val label: String) {
-    OGGI("Oggi"),
-    CONOSCENZA("Conoscenza"),
-    SISTEMA("Sistema"),
+enum class SectionGroup(@StringRes val label: Int) {
+    OGGI(R.string.group_today),
+    CONOSCENZA(R.string.group_knowledge),
+    SISTEMA(R.string.group_system),
 }
 
 /**
@@ -73,31 +76,31 @@ enum class SectionGroup(val label: String) {
  * L'ordine conta: 0 = Oggi, 1 = ERI (deep link e notifiche).
  */
 enum class AppSection(
-    val label: String,
+    @StringRes val label: Int,
     val icon: ImageVector,
     val inBar: Boolean,
-    val blurb: String,
+    @StringRes val blurb: Int,
     val group: SectionGroup,
 ) {
-    OGGI("Oggi", Icons.Rounded.WbSunny, true, "La giornata", SectionGroup.OGGI),
-    ERI("ERI", Icons.Rounded.AutoAwesome, true, "Chiedi", SectionGroup.OGGI),
-    CALENDARIO("Agenda", Icons.Rounded.CalendarMonth, true, "Settimana e mese, dal calendario di casa", SectionGroup.OGGI),
-    MEMORIE("Memorie", Icons.Rounded.Psychology, true, "Cosa sa di te", SectionGroup.CONOSCENZA),
-    DIARIO("Diario", Icons.Rounded.AutoStories, false, "Giorno per giorno, anche a voce", SectionGroup.OGGI),
-    TASK("Task", Icons.Rounded.TaskAlt, false, "Cose da fare", SectionGroup.OGGI),
-    NEWS("News", Icons.Rounded.Description, false, "Le notizie dai tuoi feed, filtrate", SectionGroup.OGGI),
-    NOTIFICHE("Notifiche", Icons.Rounded.Notifications, false, "Avvisi e brief di ERI", SectionGroup.OGGI),
-    CONTATTI("Contatti", Icons.Rounded.Group, false, "Persone, note, compleanni", SectionGroup.CONOSCENZA),
-    CHIAMATE("Chiamate", Icons.Rounded.Call, false, "Riassunti delle telefonate", SectionGroup.CONOSCENZA),
-    MAPPA("Mappa", Icons.Rounded.Map, false, "Dove sei stato, e le foto", SectionGroup.CONOSCENZA),
-    FINANZA("Finanza", Icons.Rounded.AccountBalanceWallet, false, "Patrimonio, conti, andamento", SectionGroup.OGGI),
-    SALUTE("Salute", Icons.Rounded.Favorite, false, "Recupero, sonno, sforzo", SectionGroup.OGGI),
-    DOCUMENTI("Documenti", Icons.Rounded.Description, false, "Paperless, Nextcloud, note", SectionGroup.CONOSCENZA),
-    WIKI("Wiki", Icons.AutoMirrored.Rounded.MenuBook, false, "I taccuini di SiYuan", SectionGroup.CONOSCENZA),
-    GRAFO("Grafo", Icons.Rounded.Hub, false, "Chi e cosa è collegato", SectionGroup.CONOSCENZA),
-    SISTEMA("Sistema", Icons.Rounded.Memory, false, "Servizi e connettori", SectionGroup.SISTEMA),
+    OGGI(R.string.section_oggi, Icons.Rounded.WbSunny, true, R.string.section_oggi_blurb, SectionGroup.OGGI),
+    ERI(R.string.section_eri, Icons.Rounded.AutoAwesome, true, R.string.section_eri_blurb, SectionGroup.OGGI),
+    CALENDARIO(R.string.section_calendar, Icons.Rounded.CalendarMonth, true, R.string.section_calendar_blurb, SectionGroup.OGGI),
+    MEMORIE(R.string.section_memories, Icons.Rounded.Psychology, true, R.string.section_memories_blurb, SectionGroup.CONOSCENZA),
+    DIARIO(R.string.section_journal, Icons.Rounded.AutoStories, false, R.string.section_journal_blurb, SectionGroup.OGGI),
+    TASK(R.string.section_task, Icons.Rounded.TaskAlt, false, R.string.section_task_blurb, SectionGroup.OGGI),
+    NEWS(R.string.section_news, Icons.Rounded.Description, false, R.string.section_news_blurb, SectionGroup.OGGI),
+    NOTIFICHE(R.string.section_notifications, Icons.Rounded.Notifications, false, R.string.section_notifications_blurb, SectionGroup.OGGI),
+    CONTATTI(R.string.section_contacts, Icons.Rounded.Group, false, R.string.section_contacts_blurb, SectionGroup.CONOSCENZA),
+    CHIAMATE(R.string.section_calls, Icons.Rounded.Call, false, R.string.section_calls_blurb, SectionGroup.CONOSCENZA),
+    MAPPA(R.string.section_map, Icons.Rounded.Map, false, R.string.section_map_blurb, SectionGroup.CONOSCENZA),
+    FINANZA(R.string.section_finance, Icons.Rounded.AccountBalanceWallet, false, R.string.section_finance_blurb, SectionGroup.OGGI),
+    SALUTE(R.string.section_health, Icons.Rounded.Favorite, false, R.string.section_health_blurb, SectionGroup.OGGI),
+    DOCUMENTI(R.string.section_documents, Icons.Rounded.Description, false, R.string.section_documents_blurb, SectionGroup.CONOSCENZA),
+    WIKI(R.string.section_wiki, Icons.AutoMirrored.Rounded.MenuBook, false, R.string.section_wiki_blurb, SectionGroup.CONOSCENZA),
+    GRAFO(R.string.section_graph, Icons.Rounded.Hub, false, R.string.section_graph_blurb, SectionGroup.CONOSCENZA),
+    SISTEMA(R.string.section_system, Icons.Rounded.Memory, false, R.string.section_system_blurb, SectionGroup.SISTEMA),
     /** SPEC §56: Personale e spazi di lavoro; shown only when the server has spaces on. */
-    SPAZI("Spazi", Icons.Rounded.Workspaces, false, "Personale e lavoro", SectionGroup.SISTEMA),
+    SPAZI(R.string.section_spaces, Icons.Rounded.Workspaces, false, R.string.section_spaces_blurb, SectionGroup.SISTEMA),
 }
 
 /** Voce "Altro" della barra in basso (non è una sezione). */
@@ -148,9 +151,11 @@ fun MoreScreen(onPick: (AppSection) -> Unit, onSettings: (() -> Unit)? = null) {
     val ql = q.trim().lowercase()
     val unread = io.github.enricof64.eri.inbox.Inbox.unread.collectAsState().value
     val spaces = io.github.enricof64.eri.ui.spaces.rememberSpaces()
+    val res = androidx.compose.ui.platform.LocalResources.current
+    val settingsKeywords = stringResource(R.string.more_settings_keywords)
     val shown = AppSection.entries.filter { !it.inBar && io.github.enricof64.eri.ui.spaces.SecondBrainSpaces.offered(it, spaces) }
-        .filter { ql.isEmpty() || ql in it.label.lowercase() || ql in it.blurb.lowercase() }
-    val settingsShown = onSettings != null && (ql.isEmpty() || ql in "impostazioni tema profili assistente")
+        .filter { ql.isEmpty() || ql in res.getString(it.label).lowercase() || ql in res.getString(it.blurb).lowercase() }
+    val settingsShown = onSettings != null && (ql.isEmpty() || ql in settingsKeywords.lowercase())
     LazyVerticalGrid(
         GridCells.Adaptive(156.dp),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = Space.xxl),
@@ -160,11 +165,11 @@ fun MoreScreen(onPick: (AppSection) -> Unit, onSettings: (() -> Unit)? = null) {
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head") {
             Column(Modifier.padding(start = 4.dp, top = 22.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Il tuo Brain", style = BrainType.screenTitle, color = BrainTheme.colors.t1)
-                Text("Tutte le sezioni", style = BrainType.bodySmall, color = BrainTheme.colors.t2)
+                Text(stringResource(R.string.more_title), style = BrainType.screenTitle, color = BrainTheme.colors.t1)
+                Text(stringResource(R.string.more_subtitle), style = BrainType.bodySmall, color = BrainTheme.colors.t2)
                 io.github.enricof64.eri.ui.spaces.WorkLensToggle(Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(10.dp))
-                BrainSearchField(q, { q = it }, "Cerca una sezione…")
+                BrainSearchField(q, { q = it }, stringResource(R.string.more_search))
             }
         }
         SectionGroup.entries.forEach { g ->
@@ -172,13 +177,13 @@ fun MoreScreen(onPick: (AppSection) -> Unit, onSettings: (() -> Unit)? = null) {
             val withSettings = g == SectionGroup.SISTEMA && settingsShown
             if (inGroup.isEmpty() && !withSettings) return@forEach
             item(span = { GridItemSpan(maxLineSpan) }, key = "g" + g.name) {
-                Overline(g.label, Modifier.padding(start = 4.dp, top = 12.dp))
+                Overline(stringResource(g.label), Modifier.padding(start = 4.dp, top = 12.dp))
             }
             items(inGroup, key = { it.name }) { s ->
-                BrainTile(s.label, s.blurb, s.icon, onClick = { onPick(s) }, badge = if (s == AppSection.NOTIFICHE) unread else 0)
+                BrainTile(stringResource(s.label), stringResource(s.blurb), s.icon, onClick = { onPick(s) }, badge = if (s == AppSection.NOTIFICHE) unread else 0)
             }
             if (withSettings) item(key = "settings") {
-                BrainTile("Impostazioni", "Profili, tema, assistente", Icons.Rounded.Settings, onClick = { onSettings?.invoke() })
+                BrainTile(stringResource(R.string.more_settings), stringResource(R.string.more_settings_blurb), Icons.Rounded.Settings, onClick = { onSettings?.invoke() })
             }
         }
     }

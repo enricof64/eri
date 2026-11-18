@@ -230,7 +230,7 @@ private fun ImportStatus(scanning: Boolean, onScan: () -> Unit) {
             !s.importEnabled -> "Import spento: attivalo da Profili → Chiamate."
             s.treeUri == null -> "Scegli la cartella delle registrazioni da Profili → Chiamate."
             else -> listOfNotNull(
-                s.lastScanAt.takeIf { it > 0 }?.let { "Ultimo controllo " + SimpleDateFormat("d MMM HH:mm", Locale.ITALIAN).format(Date(it)) },
+                s.lastScanAt.takeIf { it > 0 }?.let { "Ultimo controllo " + SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(Date(it)) },
                 s.lastScanResult,
                 if (s.wifiOnly) "solo Wi-Fi" else null,
             ).joinToString(" · ").ifBlank { "Mai controllato" }

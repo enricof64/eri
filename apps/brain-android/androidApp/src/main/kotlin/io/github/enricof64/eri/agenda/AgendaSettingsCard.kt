@@ -194,7 +194,7 @@ fun AgendaSettingsCard(modifier: Modifier = Modifier) {
             if (phoneOn) {
                 val names = remember(rev) { PhoneCalendars.list(ctx).filter { it.id in s.calendarIds }.map { it.name } }
                 Status("Calendari: " + names.joinToString(", ").ifBlank { "nessuno" }, "Scegli" to { picking = true })
-                val last = s.lastUploadAt.takeIf { it > 0 }?.let { SimpleDateFormat("EEE d MMM HH:mm", Locale.ITALIAN).format(Date(it)) }
+                val last = s.lastUploadAt.takeIf { it > 0 }?.let { SimpleDateFormat("EEE d MMM HH:mm", androidx.compose.ui.text.intl.Locale.current.platformLocale).format(Date(it)) }
                 Status(
                     (s.lastUploadResult ?: "Nessun invio ancora") + (last?.let { " · $it" } ?: ""),
                     "Invia ora" to { AgendaWork.uploadSoon(ctx) },

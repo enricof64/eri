@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.ui.sections
 
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,7 +55,7 @@ fun SectionCard(
     BrainCard(modifier, onClick = onClick) {
         BrainCardHeader(title, icon) {
             trailing?.invoke()
-            if (onClick != null) Icon(Icons.Rounded.ChevronRight, "Apri $title", tint = BrainTheme.colors.t3, modifier = Modifier.size(20.dp))
+            if (onClick != null) Icon(Icons.Rounded.ChevronRight, stringResource(R.string.action_open_named, title), tint = BrainTheme.colors.t3, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.height(12.dp))
         content()

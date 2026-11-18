@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.ui.today
 
+import io.github.enricof64.eri.R
+import io.github.enricof64.eri.ui.AppText
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -9,23 +11,26 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/** Formattazioni in italiano, tolleranti verso le stringhe ISO del backend. */
+/**
+ * Date and time formatting in the device locale (the name is historical), tolerant of the backend's ISO strings.
+ * The formatters are built per call: the locale can change while the app runs.
+ */
 object ItFormat {
-    private val it = Locale.ITALIAN
-    private val longDate = DateTimeFormatter.ofPattern("EEEE d MMMM", it)
-    private val shortDate = DateTimeFormatter.ofPattern("d MMM", it)
-    private val hm = DateTimeFormatter.ofPattern("HH:mm", it)
+    private val loc: Locale get() = Locale.getDefault()
+    private val longDate: DateTimeFormatter get() = DateTimeFormatter.ofPattern("EEEE d MMMM", loc)
+    private val shortDate: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM", loc)
+    private val hm: DateTimeFormatter get() = DateTimeFormatter.ofPattern("HH:mm", loc)
 
     fun greeting(now: LocalTime = LocalTime.now()): String = when (now.hour) {
-        in 5..11 -> "Buongiorno"
-        in 12..17 -> "Buon pomeriggio"
-        in 18..22 -> "Buonasera"
-        else -> "Buonanotte"
+        in 5..11 -> AppText.s(R.string.greeting_morning)
+        in 12..17 -> AppText.s(R.string.greeting_afternoon)
+        in 18..22 -> AppText.s(R.string.greeting_evening)
+        else -> AppText.s(R.string.greeting_night)
     }
 
     fun longDate(iso: String?): String {
         val d = iso?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: LocalDate.now()
-        return d.format(longDate).replaceFirstChar { c -> c.titlecase(it) }
+        return d.format(longDate).replaceFirstChar { c -> c.titlecase(loc) }
     }
 
     fun parseDateTime(iso: String): LocalDateTime? {
@@ -37,21 +42,21 @@ object ItFormat {
 
     fun time(iso: String): String = parseDateTime(iso)?.format(hm) ?: ""
 
-    /** "oggi", "domani", "tra 3 giorni", "ieri", "2 giorni fa", altrimenti la data. */
+    /** "today", "tomorrow", "in 3 days", "yesterday", "2 days ago", otherwise the date. */
     fun relativeDay(iso: String?, today: LocalDate = LocalDate.now()): String {
         val d = iso?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: return ""
         val diff = ChronoUnit.DAYS.between(today, d)
         return when {
-            diff == 0L -> "oggi"
-            diff == 1L -> "domani"
-            diff == -1L -> "ieri"
-            diff in 2..6 -> "tra $diff giorni"
-            diff in -6..-2 -> "${-diff} giorni fa"
+            diff == 0L -> AppText.s(R.string.relday_today)
+            diff == 1L -> AppText.s(R.string.relday_tomorrow)
+            diff == -1L -> AppText.s(R.string.relday_yesterday)
+            diff in 2..6 -> AppText.s(R.string.relday_in_days, diff.toInt())
+            diff in -6..-2 -> AppText.s(R.string.relday_days_ago, (-diff).toInt())
             else -> d.format(shortDate)
         }
     }
 
-    private val dmy = DateTimeFormatter.ofPattern("d MMM yyyy", it)
+    private val dmy: DateTimeFormatter get() = DateTimeFormatter.ofPattern("d MMM yyyy", loc) // i18n-ok: date pattern
 
     /** «19 lug 2026»: per assi dei grafici e date lontane. */
     fun dateShort(iso: String?): String =

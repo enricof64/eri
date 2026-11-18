@@ -65,9 +65,9 @@ import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
-/** Importi all'italiana: «12.345 €», con i centesimi solo dove servono. */
+/** Amounts in the device locale («12,345 €»), with cents only where they matter. */
 object Money {
-    private val it = Locale.ITALY
+    private val it: Locale get() = Locale.getDefault()
     fun eur(v: Double, cents: Boolean = false, currency: String = "EUR"): String {
         val nf = NumberFormat.getNumberInstance(it).apply {
             maximumFractionDigits = if (cents) 2 else 0

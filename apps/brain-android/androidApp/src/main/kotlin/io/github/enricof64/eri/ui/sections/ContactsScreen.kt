@@ -230,7 +230,7 @@ private fun ContactDetailPane(c: ContactSummary, ui: ContactsUi, wide: Boolean, 
                     val days = daysToBirthday(bd)
                     val whenTxt = when (days) { null -> ""; 0L -> " — oggi! 🎂"; 1L -> " — domani"; else -> " — tra $days giorni" }
                     val dateTxt = runCatching {
-                        LocalDate.parse(bd).format(java.time.format.DateTimeFormatter.ofPattern(if (d.birthYearUnknown) "d MMMM" else "d MMMM yyyy", java.util.Locale.ITALIAN))
+                        LocalDate.parse(bd).format(java.time.format.DateTimeFormatter.ofPattern(if (d.birthYearUnknown) "d MMMM" else "d MMMM yyyy", androidx.compose.ui.text.intl.Locale.current.platformLocale))
                     }.getOrDefault(bd)
                     SectionCard("Compleanno", Icons.Rounded.Cake, BrainTheme.colors.amber) {
                         Text(dateTxt + (d.age?.takeIf { !d.birthYearUnknown }?.let { " · $it anni" } ?: "") + whenTxt, style = MaterialTheme.typography.bodyLarge)

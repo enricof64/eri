@@ -1,5 +1,10 @@
 package io.github.enricof64.eri.ui.sections
 
+import io.github.enricof64.eri.ui.AppText
+import androidx.annotation.StringRes
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -161,7 +166,7 @@ class NotificationsViewModel(app: AppContainer, ctx: android.content.Context) : 
             } catch (e: Exception) {
                 val shown = (_state.value.list as? Load.Ok)?.data
                 if (shown != null) _state.update { it.copy(list = Load.Ok(shown), offline = true) }
-                else _state.update { it.copy(list = e.toErr("Notifiche non disponibili")) }
+                else _state.update { it.copy(list = e.toErr(AppText.s(R.string.notif_unavailable))) }
             }
         }
     }
@@ -233,7 +238,7 @@ class NotificationsViewModel(app: AppContainer, ctx: android.content.Context) : 
         guard({ msg -> _state.update { it.copy(list = Load.Ok(before), message = msg) }; Inbox.refreshAsync(app) }) {
             repo.api().markAllNotificationsRead()
             persist()
-            _state.update { it.copy(message = "Tutte segnate come lette") }
+            _state.update { it.copy(message = AppText.s(R.string.notif_all_marked)) }
         }
     }
 
@@ -251,6 +256,16 @@ class NotificationsViewModel(app: AppContainer, ctx: android.content.Context) : 
 }
 
 // ── Aspetto delle categorie ─────────────────────────────────────────────────
+
+@StringRes
+private fun InboxCategory.labelRes(): Int = when (this) {
+    InboxCategory.BRIEFING -> R.string.notif_cat_briefing
+    InboxCategory.REMINDER -> R.string.notif_cat_reminder
+    InboxCategory.ALERT -> R.string.notif_cat_alert
+    InboxCategory.MESSAGE -> R.string.notif_cat_message
+    InboxCategory.JOB -> R.string.notif_cat_system
+    InboxCategory.APPROVAL -> R.string.notif_cat_approval
+}
 
 private fun InboxCategory.icon(): ImageVector = when (this) {
     InboxCategory.BRIEFING -> Icons.Rounded.WbSunny
@@ -290,7 +305,7 @@ private fun PendingApprovals(list: List<ApprovalRequest>, onRefresh: () -> Unit,
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)) {
-        Text("ERI chiede il permesso", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        Text(stringResource(R.string.notif_permission_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(bottom = Space.xs))
         list.forEach { r ->
             Surface(
@@ -303,19 +318,20 @@ private fun PendingApprovals(list: List<ApprovalRequest>, onRefresh: () -> Unit,
                     Spacer(Modifier.width(Space.md))
                     Column(Modifier.weight(1f)) {
                         Text(r.text.replaceFirstChar { it.uppercase() } + "?", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                        Text("${r.requester} · scade fra ${ApprovalLogic.countdown(r.expiresMillis, now)}",
+                        Text(stringResource(R.string.notif_expires_in, r.requester, ApprovalLogic.countdown(r.expiresMillis, now)),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { onOpen(r) }) { Text("Rispondi") }
+                    TextButton(onClick = { onOpen(r) }) { Text(stringResource(R.string.notif_reply)) }
                 }
             }
         }
     }
 }
 
-private val dayFmt = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALIAN)
-private val dayYearFmt = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ITALIAN)
-private val hmFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.ITALIAN)
+// the device locale, read per call: it can change while the app runs
+private val dayFmt get() = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.getDefault()) // i18n-ok: date pattern
+private val dayYearFmt get() = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.getDefault()) // i18n-ok: date pattern
+private val hmFmt get() = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
 
 private fun localDate(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -323,8 +339,8 @@ private fun dayLabel(key: String): String {
     val d = runCatching { LocalDate.parse(key) }.getOrNull() ?: return key
     val today = LocalDate.now()
     return when (d) {
-        today -> "Oggi"
-        today.minusDays(1) -> "Ieri"
+        today -> AppText.s(R.string.nav_today)
+        today.minusDays(1) -> AppText.s(R.string.notif_yesterday)
         else -> (if (d.year == today.year) d.format(dayFmt) else d.format(dayYearFmt)).replaceFirstChar { it.uppercase() }
     }
 }
@@ -370,17 +386,19 @@ fun NotificationsScreen() {
 
     Column(Modifier.fillMaxSize()) {
         SectionHeader(
-            "Notifiche",
-            if (unread > 0) (if (unread == 1) "1 da leggere" else "$unread da leggere") else "Tutto letto",
+            stringResource(R.string.nav_notifications),
+            if (unread > 0) pluralStringResource(R.plurals.notif_unread_count, unread, unread) else stringResource(R.string.notif_all_read),
         ) {
-            io.github.enricof64.eri.ui.components.BrainButton("Segna lette", vm::markAllRead, filled = false, icon = Icons.Rounded.DoneAll, height = 36.dp, enabled = unread > 0)
+            io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.notif_mark_read), vm::markAllRead, filled = false, icon = Icons.Rounded.DoneAll, height = 36.dp, enabled = unread > 0)
         }
+        val unreadLabel = stringResource(R.string.notif_unread)
+        val catLabels = InboxCategory.entries.associate { it.key to stringResource(it.labelRes()) } + (UNREAD to unreadLabel)
         ChipRow(
             items = listOf(UNREAD) + InboxCategory.entries.map { it.key },
             selected = ui.filter,
-            label = { if (it == UNREAD) "Da leggere" else InboxCategory.of(it).label },
+            label = { catLabels[it] ?: it },
             onSelect = vm::setFilter,
-            allLabel = "Tutte",
+            allLabel = stringResource(R.string.notif_all),
         )
         if (ui.approvals.isNotEmpty()) {
             PendingApprovals(ui.approvals, onRefresh = vm::refreshApprovals) { r ->
@@ -393,8 +411,8 @@ fun NotificationsScreen() {
                 if (list.isEmpty()) {
                     EmptyHint(
                         Icons.Rounded.Notifications,
-                        if (ui.filter == null) "Nessuna notifica negli ultimi 90 giorni.\nQui restano il briefing del mattino, i promemoria e i messaggi di ERI."
-                        else "Niente qui con questo filtro",
+                        if (ui.filter == null) stringResource(R.string.notif_empty)
+                        else stringResource(R.string.notif_empty_filter),
                     )
                 } else {
                     val days = remember(list) { InboxLogic.groupByDay(list) { localDate(it).toString() } }
@@ -420,7 +438,7 @@ fun NotificationsScreen() {
                         if (ui.nextBefore != null) item(key = "more") {
                             Box(Modifier.fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) {
                                 if (ui.loadingMore) CircularProgressIndicator(Modifier.size(28.dp))
-                                else OutlinedButton(onClick = vm::loadMore) { Text("Carica le precedenti") }
+                                else OutlinedButton(onClick = vm::loadMore) { Text(stringResource(R.string.notif_load_older)) }
                             }
                         }
                     }
@@ -452,7 +470,7 @@ private fun OfflineBanner() {
     ) {
         Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(Space.sm))
-        Text("Server non raggiungibile: le ultime notifiche salvate sul telefono.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.notif_offline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -481,7 +499,7 @@ private fun SwipeToDelete(onDelete: () -> Unit, content: @Composable () -> Unit)
                     .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.errorContainer)
                     .padding(horizontal = Space.lg),
                 contentAlignment = Alignment.CenterEnd,
-            ) { Icon(Icons.Rounded.Delete, contentDescription = "Elimina", tint = MaterialTheme.colorScheme.onErrorContainer) }
+            ) { Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.onErrorContainer) }
         },
     ) { content() }
 }
@@ -535,11 +553,11 @@ private fun InboxCard(n: InboxNotification, expanded: Boolean, onOpen: () -> Uni
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
-                    Tag(cat.label, accent)
-                    if (n.undelivered) Tag("Non consegnata", MaterialTheme.colorScheme.error)
+                    Tag(stringResource(cat.labelRes()), accent)
+                    if (n.undelivered) Tag(stringResource(R.string.notif_undelivered), MaterialTheme.colorScheme.error)
                     Spacer(Modifier.weight(1f))
                     if (overflows || expanded) {
-                        TextButton(onClick = onToggle) { Text(if (expanded) "Riduci" else "Mostra tutto") }
+                        TextButton(onClick = onToggle) { Text(stringResource(if (expanded) R.string.action_collapse else R.string.action_show_all)) }
                     }
                 }
             }

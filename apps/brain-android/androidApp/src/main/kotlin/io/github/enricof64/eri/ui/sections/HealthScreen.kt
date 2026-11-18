@@ -107,7 +107,7 @@ fun recoveryColor(v: Double?): Color = when {
     else -> BrainTheme.colors.rose
 }
 
-fun fmt1(v: Double?): String = v?.let { if (it % 1.0 == 0.0) it.toInt().toString() else String.format(java.util.Locale.ITALY, "%.1f", it) } ?: "—"
+fun fmt1(v: Double?): String = v?.let { if (it % 1.0 == 0.0) it.toInt().toString() else String.format(java.util.Locale.getDefault(), "%.1f", it) } ?: "—"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -233,7 +233,7 @@ private fun WeekBarsCard(k: HealthKind, series: List<HealthScore>) {
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(if (last) k.themeColor else c.s3),
                     )
                     Text(
-                        runCatching { java.time.LocalDate.parse((d.at ?: "").take(10)).dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.ITALIAN) }.getOrDefault("·"),
+                        runCatching { java.time.LocalDate.parse((d.at ?: "").take(10)).dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, androidx.compose.ui.text.intl.Locale.current.platformLocale) }.getOrDefault("·"),
                         style = io.github.enricof64.eri.ui.theme.BrainType.overline.copy(fontSize = 10.sp), color = c.t3,
                     )
                 }

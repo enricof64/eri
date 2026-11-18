@@ -7,6 +7,8 @@ import io.github.enricof64.eri.ui.sections.memoryCategoryColor
 import io.github.enricof64.eri.ui.theme.DarkPalette
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,6 +17,10 @@ import kotlin.test.assertTrue
 /** Phase 3: Agenda's ranges, navigation, month grid, multi-day events and the week grid lanes. */
 class AgendaMathTest {
     private val wed = LocalDate.of(2026, 10, 14) // a Wednesday
+    private var savedLocale: java.util.Locale = java.util.Locale.getDefault()
+
+    @BeforeTest fun italian() { savedLocale = java.util.Locale.getDefault(); java.util.Locale.setDefault(java.util.Locale.ITALIAN) }
+    @AfterTest fun restore() { java.util.Locale.setDefault(savedLocale) }
 
     @Test fun rangesAndNavigation() {
         assertEquals(LocalDate.of(2026, 10, 12) to LocalDate.of(2026, 10, 19), AgendaMath.range(AgendaView.WEEK, wed))
@@ -46,8 +52,8 @@ class AgendaMathTest {
         assertTrue(AgendaMath.occursOn(night, LocalDate.of(2026, 10, 15)))
         val toMidnight = CalendarEvent(uid = "m", summary = "Festa", start = "2026-10-14T20:00:00", end = "2026-10-15T00:00:00")
         assertFalse(AgendaMath.occursOn(toMidnight, LocalDate.of(2026, 10, 15)))
-        assertEquals("tutto il giorno", AgendaMath.timeLabel(allDay))
-        assertEquals("22:00–06:00", AgendaMath.timeLabel(night))
+        assertEquals("all day", AgendaMath.timeLabel(allDay, "all day"))
+        assertEquals("22:00–06:00", AgendaMath.timeLabel(night, "all day"))
     }
 
     @Test fun weekGridClampsAndSplitsOverlaps() {

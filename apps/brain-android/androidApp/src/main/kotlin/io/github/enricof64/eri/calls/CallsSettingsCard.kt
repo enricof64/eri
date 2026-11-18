@@ -207,7 +207,7 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
                 s.lastScanResult?.let { Status(it, null) }
             }
             if (s.cardEnabled || s.importEnabled) {
-                val synced = s.indexSyncedAt.takeIf { it > 0 }?.let { SimpleDateFormat("d MMM HH:mm", Locale.ITALIAN).format(Date(it)) }
+                val synced = s.indexSyncedAt.takeIf { it > 0 }?.let { SimpleDateFormat("d MMM HH:mm", androidx.compose.ui.text.intl.Locale.current.platformLocale).format(Date(it)) }
                 Status(
                     (if (synced != null) "Rubrica: ${s.indexSize} numeri · $synced" else "Rubrica non ancora sincronizzata") +
                         (s.indexError?.let { " · $it" } ?: ""),

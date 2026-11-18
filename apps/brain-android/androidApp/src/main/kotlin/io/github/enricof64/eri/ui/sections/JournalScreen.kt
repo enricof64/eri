@@ -1,5 +1,9 @@
 package io.github.enricof64.eri.ui.sections
 
+import io.github.enricof64.eri.ui.AppText
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -113,7 +117,7 @@ class JournalViewModel(app: AppContainer, private val space: String? = null) : S
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                e.toErr("Diario non disponibile")
+                e.toErr(AppText.s(R.string.journal_unavailable))
             }
             _state.update { it.copy(days = r) }
         }
@@ -123,7 +127,7 @@ class JournalViewModel(app: AppContainer, private val space: String? = null) : S
         _state.update { it.copy(saving = true) }
         guard({ msg -> _state.update { it.copy(saving = false, message = msg) } }) {
             repo.api(space).addJournal(JournalCreate(text.trim()))
-            _state.update { it.copy(saving = false, message = "Annotato nel diario") }
+            _state.update { it.copy(saving = false, message = AppText.s(R.string.journal_noted)) }
             onDone()
             reload()
         }
@@ -131,7 +135,7 @@ class JournalViewModel(app: AppContainer, private val space: String? = null) : S
 
     fun uploadVoice(bytes: ByteArray, filename: String, mime: String) {
         _state.update { it.copy(uploading = true, lastVoice = null) }
-        guard({ msg -> _state.update { it.copy(uploading = false, message = "Diario vocale non salvato: $msg") } }) {
+        guard({ msg -> _state.update { it.copy(uploading = false, message = AppText.s(R.string.journal_voice_not_saved, msg)) } }) {
             val r = repo.api(space).addJournalAudio(bytes, filename, mime)
             _state.update { it.copy(uploading = false, lastVoice = r) }
             reload()
@@ -186,12 +190,12 @@ fun JournalScreen(space: String? = null) {
     SnackMessage(ui.message, vm::consumeMessage)
 
     Column(Modifier.fillMaxSize()) {
-        SectionHeader("Diario", "Cosa è successo, giorno per giorno")
+        SectionHeader(stringResource(R.string.section_journal), stringResource(R.string.journal_subtitle))
         Composer(ui, vm)
         AnimatedVisibility(ui.uploading || ui.lastVoice != null) { VoiceResult(ui, vm::dismissVoice) }
         LoadBox(ui.days, onRetry = vm::reload) { days, refreshing ->
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = vm::reload, modifier = Modifier.fillMaxSize()) {
-                if (days.isEmpty()) EmptyHint(Icons.Rounded.AutoStories, "Ancora nessuna pagina di diario")
+                if (days.isEmpty()) EmptyHint(Icons.Rounded.AutoStories, stringResource(R.string.journal_empty))
                 else LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
                     days.forEach { day ->
                         item(key = "h-${day.date}") { DayHeader(day.date) }
@@ -206,6 +210,7 @@ fun JournalScreen(space: String? = null) {
 @Composable
 private fun Composer(ui: JournalUi, vm: JournalViewModel) {
     val ctx = LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     var text by rememberSaveable { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     var level by remember { mutableFloatStateOf(0f) }
@@ -218,18 +223,18 @@ private fun Composer(ui: JournalUi, vm: JournalViewModel) {
         try {
             recorder.start(); recording = true; startedAt = System.currentTimeMillis()
         } catch (e: Exception) {
-            android.widget.Toast.makeText(ctx, "Microfono non disponibile: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, res.getString(R.string.journal_mic_unavailable, e.message.orEmpty()), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startRec()
-        else android.widget.Toast.makeText(ctx, "Serve il microfono per il diario vocale", android.widget.Toast.LENGTH_SHORT).show()
+        else android.widget.Toast.makeText(ctx, res.getString(R.string.journal_mic_needed), android.widget.Toast.LENGTH_SHORT).show()
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) vm.viewModelScope.launch {
             val picked = withContext(Dispatchers.IO) { readUri(ctx, uri) }
-            if (picked == null) android.widget.Toast.makeText(ctx, "File illeggibile o oltre 25 MB", android.widget.Toast.LENGTH_SHORT).show()
+            if (picked == null) android.widget.Toast.makeText(ctx, res.getString(R.string.journal_file_bad), android.widget.Toast.LENGTH_SHORT).show()
             else vm.uploadVoice(picked.first, picked.second, picked.third)
         }
     }
@@ -251,8 +256,8 @@ private fun Composer(ui: JournalUi, vm: JournalViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.GraphicEq, null, tint = BrainTheme.colors.rose)
                     Spacer(Modifier.width(Space.sm))
-                    Text("Registrazione… %d:%02d".format(elapsed / 60000, (elapsed / 1000) % 60), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { recorder.cancel(); recording = false }) { Text("Annulla") }
+                    Text(stringResource(R.string.journal_recording, elapsed / 60000, (elapsed / 1000) % 60), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { recorder.cancel(); recording = false }) { Text(stringResource(R.string.action_cancel)) }
                     FilledIconButton(
                         onClick = {
                             recording = false
@@ -263,29 +268,29 @@ private fun Composer(ui: JournalUi, vm: JournalViewModel) {
                             }
                         },
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = BrainTheme.colors.rose),
-                    ) { Icon(Icons.Rounded.Stop, "Ferma e invia") }
+                    ) { Icon(Icons.Rounded.Stop, stringResource(R.string.journal_stop_send)) }
                 }
                 LinearProgressIndicator(progress = { level.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().padding(top = Space.sm), color = BrainTheme.colors.rose)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        text, { text = it }, placeholder = { Text("Scrivi una nota per oggi…") },
+                        text, { text = it }, placeholder = { Text(stringResource(R.string.journal_placeholder)) },
                         modifier = Modifier.weight(1f), maxLines = 5,
                         colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
                     )
                     Spacer(Modifier.width(Space.xs))
                     if (text.isNotBlank()) {
                         if (ui.saving) CircularProgressIndicator(Modifier.size(28.dp).padding(4.dp))
-                        else IconButton(onClick = { vm.addText(text) { text = "" } }) { Icon(Icons.AutoMirrored.Rounded.Send, "Salva", tint = MaterialTheme.colorScheme.primary) }
+                        else IconButton(onClick = { vm.addText(text) { text = "" } }) { Icon(Icons.AutoMirrored.Rounded.Send, stringResource(R.string.action_save), tint = MaterialTheme.colorScheme.primary) }
                     } else {
-                        IconButton(onClick = { picker.launch("audio/*") }, enabled = !ui.uploading) { Icon(Icons.Rounded.AudioFile, "Carica un audio") }
+                        IconButton(onClick = { picker.launch("audio/*") }, enabled = !ui.uploading) { Icon(Icons.Rounded.AudioFile, stringResource(R.string.journal_upload_audio)) }
                         FilledIconButton(
                             onClick = {
                                 if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRec()
                                 else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             },
                             enabled = !ui.uploading,
-                        ) { Icon(Icons.Rounded.Mic, "Diario vocale") }
+                        ) { Icon(Icons.Rounded.Mic, stringResource(R.string.journal_voice)) }
                     }
                 }
             }
@@ -324,17 +329,17 @@ private fun VoiceResult(ui: JournalUi, onDismiss: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(Space.md))
-                    Text("Trascrivo e analizzo… (fino a un minuto)", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.journal_transcribing), style = MaterialTheme.typography.bodyMedium)
                 }
             } else ui.lastVoice?.let { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Diario vocale salvato", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("OK") }
+                    Text(stringResource(R.string.journal_voice_saved), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_ok)) }
                 }
                 Text(r.transcript, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.sm)) {
                     r.analysis?.mood?.let { Tag(it, BrainTheme.colors.lilac) }
-                    if (r.factsStored > 0) Tag("${r.factsStored} fatti ricordati", BrainTheme.colors.aqua)
+                    if (r.factsStored > 0) Tag(pluralStringResource(R.plurals.journal_facts, r.factsStored, r.factsStored), BrainTheme.colors.aqua)
                 }
             }
         }
@@ -344,7 +349,9 @@ private fun VoiceResult(ui: JournalUi, onDismiss: () -> Unit) {
 @Composable
 private fun DayHeader(date: String) {
     val label = runCatching { ItFormat.longDate(date) }.getOrDefault(date)
-    val rel = ItFormat.relativeDay(date).takeIf { it == "oggi" || it == "ieri" }
+    val todayWord = stringResource(R.string.relday_today)
+    val yesterdayWord = stringResource(R.string.relday_yesterday)
+    val rel = ItFormat.relativeDay(date).takeIf { it == todayWord || it == yesterdayWord }
     Row(Modifier.fillMaxWidth().padding(start = Space.gutter, end = Space.gutter, top = Space.lg, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1)
         rel?.let { Spacer(Modifier.width(Space.sm)); Tag(it, BrainTheme.colors.t3) }
@@ -360,7 +367,7 @@ private fun JournalCard(e: JournalLine) {
             e.summary?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
             Text(e.text, style = MaterialTheme.typography.bodyMedium, color = if (e.summary != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
             Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = 4.dp)) {
-                if (e.isVoice) Tag("vocale", BrainTheme.colors.lilac)
+                if (e.isVoice) Tag(stringResource(R.string.journal_voice_tag), BrainTheme.colors.lilac)
                 e.mood?.let { Tag(it, BrainTheme.colors.amber) }
                 e.source?.takeIf { !e.isVoice && it !in setOf("brain-android", "brain-assist") }?.let { Tag(it, MaterialTheme.colorScheme.onSurfaceVariant) }
             }

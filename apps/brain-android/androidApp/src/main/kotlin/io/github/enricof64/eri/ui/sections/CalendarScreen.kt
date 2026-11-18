@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.ui.sections
 
+import io.github.enricof64.eri.ui.AppText
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -148,7 +151,7 @@ class CalendarViewModel(app: AppContainer) : SectionViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                e.toErr("Agenda non disponibile")
+                e.toErr(AppText.s(R.string.cal_unavailable))
             }
             _state.update { it.copy(events = r) }
         }
@@ -189,7 +192,7 @@ fun CalendarScreen() {
         onCloseDetail = { vm.open(null) },
         list = { _ -> AgendaPane(ui, vm) },
         detail = { wide -> ui.selected?.let { EventDetail(it, wide) { vm.open(null) } } },
-        emptyDetail = { EmptyHint(Icons.Rounded.CalendarMonth, "Tocca un evento per i dettagli") },
+        emptyDetail = { EmptyHint(Icons.Rounded.CalendarMonth, stringResource(R.string.cal_tap_event)) },
     )
 }
 
@@ -205,21 +208,21 @@ private fun AgendaPane(ui: CalendarUi, vm: CalendarViewModel) {
         // header: title + range, prev / Oggi / next (38 dp outline), search
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Agenda", style = BrainType.screenTitle, color = c.t1)
+                Text(stringResource(R.string.section_calendar), style = BrainType.screenTitle, color = c.t1)
                 Text(AgendaMath.rangeLabel(ui.view, ui.day), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2, maxLines = 1)
             }
-            BrainOutlineIconButton(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) "Chiudi la ricerca" else "Cerca", {
+            BrainOutlineIconButton(if (searching) Icons.Rounded.Close else Icons.Rounded.Search, if (searching) stringResource(R.string.cal_close_search) else stringResource(R.string.cal_search), {
                 searching = !searching; if (!searching) vm.setQuery("")
             })
-            BrainOutlineIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Indietro", { vm.shift(-1) })
-            BrainButton("Oggi", vm::goToday, filled = false, height = 38.dp)
-            BrainOutlineIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Avanti", { vm.shift(1) })
+            BrainOutlineIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.nav_back), { vm.shift(-1) })
+            BrainButton(stringResource(R.string.nav_today), vm::goToday, filled = false, height = 38.dp)
+            BrainOutlineIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.cal_next), { vm.shift(1) })
         }
         if (searching) {
             var text by rememberSaveable { mutableStateOf(ui.query) }
-            BrainSearchField(text, { text = it; vm.setQuery(it) }, "Filtra eventi…", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            BrainSearchField(text, { text = it; vm.setQuery(it) }, stringResource(R.string.cal_filter), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
-        BrainSegmented(AgendaView.entries.map { it.label }, ui.view.ordinal, { vm.setView(AgendaView.entries[it]) }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        BrainSegmented(AgendaView.entries.map { stringResource(it.label) }, ui.view.ordinal, { vm.setView(AgendaView.entries[it]) }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         if (cals.isNotEmpty()) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -265,7 +268,7 @@ private fun DayView(day: LocalDate, events: List<CalendarEvent>, onPick: (LocalD
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ITALIAN).take(3).uppercase(), style = BrainType.overline.copy(fontSize = 10.sp), color = if (sel) c.bg else c.t3)
+                    Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, androidx.compose.ui.text.intl.Locale.current.platformLocale).take(3).uppercase(), style = BrainType.overline.copy(fontSize = 10.sp), color = if (sel) c.bg else c.t3)
                     Text("${d.dayOfMonth}", style = BrainType.cardTitle.copy(fontSize = 17.sp), color = if (sel) c.bg else c.t1)
                     Box(Modifier.padding(top = 4.dp).size(4.dp).clip(CircleShape).background(if (!has) Color.Transparent else if (sel) c.bg else c.t2))
                 }
@@ -274,7 +277,7 @@ private fun DayView(day: LocalDate, events: List<CalendarEvent>, onPick: (LocalD
         Text(AgendaMath.rangeLabel(AgendaView.DAY, day), style = BrainType.cardTitle.copy(fontSize = 17.sp), color = c.t1, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp))
         val list = AgendaMath.eventsOn(events, day)
         if (list.isEmpty()) BrainDashedEmpty(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text("Giornata libera.", style = BrainType.bodySmall, color = c.t2)
+            Text(stringResource(R.string.cal_free_day), style = BrainType.bodySmall, color = c.t2)
         } else list.forEach { e -> EventRow(e, onOpen) }
     }
 }
@@ -287,10 +290,10 @@ private fun EventRow(e: CalendarEvent, onOpen: (CalendarEvent) -> Unit) {
         Modifier.fillMaxWidth().clickable { onOpen(e) }.padding(horizontal = 20.dp, vertical = 10.dp).height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(AgendaMath.timeLabel(e).replace("–", "\n"), style = BrainType.mono.copy(fontSize = 11.5.sp, lineHeight = 15.5.sp), color = c.t2, modifier = Modifier.width(58.dp))
+        Text(AgendaMath.timeLabel(e, stringResource(R.string.card_all_day)).replace("–", "\n"), style = BrainType.mono.copy(fontSize = 11.5.sp, lineHeight = 15.5.sp), color = c.t2, modifier = Modifier.width(58.dp))
         Box(Modifier.width(2.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(calendarColor(e.calendar, c)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(e.summary.ifBlank { "(senza titolo)" }, style = BrainType.body.copy(fontWeight = FontWeight.Medium), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(e.summary.ifBlank { stringResource(R.string.card_untitled) }, style = BrainType.body.copy(fontWeight = FontWeight.Medium), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(e.calendar?.takeIf { it.isNotBlank() }, e.location?.takeIf { it.isNotBlank() })
             if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -300,7 +303,7 @@ private fun EventRow(e: CalendarEvent, onOpen: (CalendarEvent) -> Unit) {
 @Composable
 private fun SearchResults(events: List<CalendarEvent>, query: String, onOpen: (CalendarEvent) -> Unit) {
     val c = BrainTheme.colors
-    if (events.isEmpty()) { EmptyHint(Icons.Rounded.EventBusy, "Nessun evento corrisponde a «$query»"); return }
+    if (events.isEmpty()) { EmptyHint(Icons.Rounded.EventBusy, stringResource(R.string.cal_no_match, query)); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
         events.groupBy { AgendaMath.startDay(it) }.forEach { (d, list) ->
             Text(d?.let { AgendaMath.rangeLabel(AgendaView.DAY, it) } ?: "—", style = BrainType.overline, color = c.t3, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 2.dp))
@@ -327,7 +330,7 @@ private fun WeekView(day: LocalDate, events: List<CalendarEvent>, onOpenDay: (Lo
             days.forEach { d ->
                 val isToday = d == today
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onOpenDay(d) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.ITALIAN), style = BrainType.overline.copy(fontSize = 10.sp), color = c.t3)
+                    Text(d.dayOfWeek.getDisplayName(TextStyle.NARROW, androidx.compose.ui.text.intl.Locale.current.platformLocale), style = BrainType.overline.copy(fontSize = 10.sp), color = c.t3)
                     Box(Modifier.size(24.dp).clip(CircleShape).background(if (isToday) c.t1 else Color.Transparent), contentAlignment = Alignment.Center) {
                         Text("${d.dayOfMonth}", style = BrainType.label.copy(fontWeight = FontWeight.SemiBold), color = if (isToday) c.bg else c.t1)
                     }
@@ -337,7 +340,7 @@ private fun WeekView(day: LocalDate, events: List<CalendarEvent>, onOpenDay: (Lo
         // all-day row
         val allDay = days.map { d -> AgendaMath.eventsOn(events, d).filter { it.allDay } }
         if (allDay.any { it.isNotEmpty() }) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Text("tutto", style = BrainType.mono.copy(fontSize = 9.sp), color = c.t3, modifier = Modifier.width(HOUR_COL).padding(top = 3.dp))
+            Text(stringResource(R.string.cal_all_short), style = BrainType.mono.copy(fontSize = 9.sp), color = c.t3, modifier = Modifier.width(HOUR_COL).padding(top = 3.dp))
             allDay.forEach { list ->
                 Column(Modifier.weight(1f).padding(horizontal = 1.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     list.take(2).forEach { e -> MiniPill(e, onOpen) }
@@ -441,7 +444,7 @@ private fun EventDetail(e: CalendarEvent, wide: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val c = BrainTheme.colors
     Column(Modifier.fillMaxSize()) {
-        DetailTopBar(e.summary.ifBlank { "Evento" }, wide, onBack = onClose)
+        DetailTopBar(e.summary.ifBlank { stringResource(R.string.cal_event) }, wide, onBack = onClose)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = Space.sm).widthIn(max = 720.dp)) {
             e.calendar?.let { cal ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -450,9 +453,9 @@ private fun EventDetail(e: CalendarEvent, wide: Boolean, onClose: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(Space.md))
-            Text(e.summary.ifBlank { "(senza titolo)" }, style = BrainType.screenTitle.copy(fontSize = 26.sp), color = c.t1)
+            Text(e.summary.ifBlank { stringResource(R.string.card_untitled) }, style = BrainType.screenTitle.copy(fontSize = 26.sp), color = c.t1)
             Spacer(Modifier.height(Space.sm))
-            Text(ItFormat.longDate(e.start) + " · " + AgendaMath.timeLabel(e), style = BrainType.mono, color = c.t2)
+            Text(ItFormat.longDate(e.start) + " · " + AgendaMath.timeLabel(e, stringResource(R.string.card_all_day)), style = BrainType.mono, color = c.t2)
             e.location?.takeIf { it.isNotBlank() }?.let { loc ->
                 Spacer(Modifier.height(Space.lg))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -460,7 +463,7 @@ private fun EventDetail(e: CalendarEvent, wide: Boolean, onClose: () -> Unit) {
                     Text(loc, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(Space.md))
-                BrainButton("Apri nelle mappe", { openLink(ctx, "geo:0,0?q=" + android.net.Uri.encode(loc)) }, filled = false, icon = Icons.Rounded.Directions)
+                BrainButton(stringResource(R.string.cal_open_maps), { openLink(ctx, "geo:0,0?q=" + android.net.Uri.encode(loc)) }, filled = false, icon = Icons.Rounded.Directions)
             }
             e.description?.takeIf { it.isNotBlank() }?.let { d ->
                 Spacer(Modifier.height(Space.lg))

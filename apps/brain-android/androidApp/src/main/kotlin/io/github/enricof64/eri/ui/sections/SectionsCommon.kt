@@ -1,5 +1,8 @@
 package io.github.enricof64.eri.ui.sections
 
+import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.ui.AppText
+import io.github.enricof64.eri.R
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.components.BrainChip
@@ -111,12 +114,12 @@ sealed interface Load<out T> {
 }
 
 fun Throwable.toErr(title: String): Load.Err = when (this) {
-    is BrainApiException -> Load.Err(if (isAuth) "Accesso negato" else title, humanMessage(), isAuth)
-    else -> Load.Err(title, message ?: this::class.simpleName ?: "Errore")
+    is BrainApiException -> Load.Err(if (isAuth) AppText.s(R.string.today_access_denied) else title, humanMessage(), isAuth)
+    else -> Load.Err(title, message ?: this::class.simpleName ?: AppText.s(R.string.error_generic))
 }
 
 /** Messaggio breve per un'azione fallita (snackbar/toast). */
-fun Throwable.short(): String = (this as? BrainApiException)?.humanMessage() ?: (message ?: "Errore")
+fun Throwable.short(): String = (this as? BrainApiException)?.humanMessage() ?: (message ?: AppText.s(R.string.error_generic))
 
 /**
  * Base dei ViewModel di sezione: ricarica quando cambia il profilo attivo,
@@ -156,7 +159,7 @@ fun ListDetail(
     onCloseDetail: () -> Unit,
     list: @Composable (wide: Boolean) -> Unit,
     detail: @Composable (wide: Boolean) -> Unit,
-    emptyDetail: @Composable () -> Unit = { EmptyHint(Icons.Rounded.Inbox, "Seleziona un elemento") },
+    emptyDetail: @Composable () -> Unit = { EmptyHint(Icons.Rounded.Inbox, stringResource(R.string.select_item)) },
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= ListDetailBreakpoint) {
@@ -204,7 +207,7 @@ fun DetailTopBar(title: String, wide: Boolean, onBack: () -> Unit, actions: @Com
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(if (wide) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = if (wide) "Chiudi" else "Indietro", tint = c.t1)
+            Icon(if (wide) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(if (wide) R.string.action_close else R.string.nav_back), tint = c.t1)
         }
         Text(title, style = BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, maxLines = 1, modifier = Modifier.weight(1f))
         actions()
@@ -239,7 +242,7 @@ fun SearchField(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (value.isNotEmpty()) IconButton(onClick = { onChange(""); onSearch() }) { Icon(Icons.Rounded.Close, "Cancella", tint = c.t2) }
+        if (value.isNotEmpty()) IconButton(onClick = { onChange(""); onSearch() }) { Icon(Icons.Rounded.Close, stringResource(R.string.action_clear), tint = c.t2) }
     }
 }
 
@@ -250,7 +253,7 @@ fun <T> ChipRow(
     selected: T?,
     label: (T) -> String,
     onSelect: (T?) -> Unit,
-    allLabel: String? = "Tutto",
+    allLabel: String? = stringResource(R.string.chip_all),
     gutter: Dp = 16.dp,
     /** Selezione multipla/calcolata (es. finestra + calendario nella stessa riga); default: `== selected`. */
     isSelected: ((T) -> Boolean)? = null,
@@ -327,7 +330,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
                 Text(confirm, color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -374,7 +377,7 @@ fun openLink(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, "Nessuna app per aprire questo link", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.no_app_for_link), Toast.LENGTH_SHORT).show()
     }
 }
 

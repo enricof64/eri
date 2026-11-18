@@ -105,7 +105,7 @@ fun ProfileSheet(
                         Text(p.name, style = MaterialTheme.typography.titleMedium)
                         Text(
                             listOfNotNull(
-                                p.scope.takeIf { it.isNotEmpty() }?.joinToString(" + ") ?: p.userId ?: "non verificato",
+                                p.scope.takeIf { it.isNotEmpty() }?.joinToString(" + ") ?: p.userId ?: stringResource(R.string.prof_unverified),
                                 p.serverUrl.removePrefix("https://").removePrefix("http://"),
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
@@ -113,9 +113,9 @@ fun ProfileSheet(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (active) Icon(Icons.Rounded.CheckCircle, "Attivo", tint = MaterialTheme.colorScheme.primary)
-                    IconButton(onClick = { toRename = p }) { Icon(Icons.Rounded.Edit, "Rinomina") }
-                    IconButton(onClick = { toRemove = p }) { Icon(Icons.Rounded.DeleteOutline, "Rimuovi") }
+                    if (active) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.prof_active), tint = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = { toRename = p }) { Icon(Icons.Rounded.Edit, stringResource(R.string.prof_rename)) }
+                    IconButton(onClick = { toRemove = p }) { Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.prof_remove)) }
                 }
             }
             TextButton(onClick = onAdd, modifier = Modifier.padding(horizontal = Space.md)) {
@@ -133,16 +133,15 @@ fun ProfileSheet(
                     Icon(Icons.Rounded.SettingsVoice, null, tint = BrainTheme.colors.t2, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(Space.lg))
                     Column(Modifier.weight(1f)) {
-                        Text("Assistente digitale", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.prof_assistant), style = MaterialTheme.typography.titleSmall)
                         Text(
-                            if (isAssistant) "ERI Brain risponde al tasto laterale."
-                            else "Imposta ERI Brain come assistente predefinito per richiamare ERI dal tasto laterale.",
+                            stringResource(if (isAssistant) R.string.prof_assistant_on else R.string.prof_assistant_off),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (!isAssistant) {
                         Spacer(Modifier.width(Space.md))
-                        OutlinedButton(onClick = { ctx.openDefaultAssistantSettings() }) { Text("Imposta") }
+                        OutlinedButton(onClick = { ctx.openDefaultAssistantSettings() }) { Text(stringResource(R.string.prof_set)) }
                     }
                 }
             }
@@ -202,10 +201,10 @@ fun ProfileSheet(
     toRemove?.let { p ->
         AlertDialog(
             onDismissRequest = { toRemove = null },
-            title = { Text("Rimuovere «${p.name}»?") },
-            text = { Text("Il token viene cancellato da questo telefono e le notifiche del profilo si spengono. Sul server il token resta valido finché non lo revochi (dashboard → Impostazioni → Accessi).") },
-            confirmButton = { TextButton(onClick = { onRemove(p); toRemove = null }) { Text("Rimuovi") } },
-            dismissButton = { TextButton(onClick = { toRemove = null }) { Text("Annulla") } },
+            title = { Text(stringResource(R.string.prof_remove_title, p.name)) },
+            text = { Text(stringResource(R.string.prof_remove_body)) },
+            confirmButton = { TextButton(onClick = { onRemove(p); toRemove = null }) { Text(stringResource(R.string.prof_remove)) } },
+            dismissButton = { TextButton(onClick = { toRemove = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 
@@ -213,20 +212,20 @@ fun ProfileSheet(
         var newName by remember(p.id) { mutableStateOf(p.name) }
         AlertDialog(
             onDismissRequest = { toRename = null },
-            title = { Text("Rinomina profilo") },
+            title = { Text(stringResource(R.string.prof_rename_title)) },
             text = {
                 OutlinedTextField(
                     value = newName, onValueChange = { newName = it.take(60) },
-                    singleLine = true, label = { Text("Nome") },
+                    singleLine = true, label = { Text(stringResource(R.string.prof_name)) },
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = { onRename(p, newName.trim()); toRename = null },
                     enabled = newName.isNotBlank(),
-                ) { Text("Salva") }
+                ) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { toRename = null }) { Text("Annulla") } },
+            dismissButton = { TextButton(onClick = { toRename = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

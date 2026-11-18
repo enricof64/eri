@@ -1,0 +1,675 @@
+# i18n ratchet: path:literal still hard-coded in src/main/kotlin. Only ever delete lines. See NoHardCodedStringsTest.
+io/github/enricof64/eri/MainActivity.kt:ERI Brain
+io/github/enricof64/eri/MainActivity.kt:Il tuo archivio personale ed ERI, in tasca.\nCollega il primo profilo per iniziare.
+io/github/enricof64/eri/MainActivity.kt:Link non riconosciuto: apro Oggi.
+io/github/enricof64/eri/MainActivity.kt:Senza fotocamera: incolla nel campo token il contenuto del QR o il token.
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Briefing del mattino
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Briefing inviato: lo trovi nella conversazione «ERI Agenda»
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Calendario del telefono
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Calendario di lavoro del telefono
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Cosa includere
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:EEE d MMM HH:mm
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:ERI Agenda
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:ERI Brain chiede «Calendario». Scegli tu quali calendari leggere: gli eventi restano sul telefono; 
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Il briefing del mattino: notifica breve, testo completo nella conversazione «ERI Agenda».
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Il server non ha ancora ERI Agenda
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Impegni, task, meteo, cena, posta: solo ciò che scegli
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Invia il briefing ora
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Invia ora
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Nessun calendario visibile sul telefono.
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Nessun giorno: il briefing non parte
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Nessun invio ancora
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Nessun profilo
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Non ora
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Ora del briefing
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Ora: ${p.time} (fra le ${p.window.from} e le ${p.window.to})
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Per il briefing: solo titolo, orario, luogo e nome del calendario, tenuti in memoria dal server e cancellati appena usati
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Per mettere nel briefing gli impegni del calendario di lavoro (Exchange, Outlook, Google di lavoro), 
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Quali calendari?
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Scegli fra le ${p?.window?.from} e le ${p?.window?.to}.
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Solo questi entrano nel briefing, e sono anche gli unici che ERI legge dal telefono.
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:Sul server per il prossimo briefing: ${p.phone.count} eventi
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:e cancella appena il briefing è pronto. Niente descrizioni, partecipanti o link.
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:giovedì
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:lunedì
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:martedì
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:mercoledì
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:nessun profilo
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:per il briefing partono solo titolo, orario, luogo e nome del calendario, che il server tiene in memoria 
+io/github/enricof64/eri/agenda/AgendaSettingsCard.kt:venerdì
+io/github/enricof64/eri/agenda/AgendaWork.kt:${events.size} eventi inviati
+io/github/enricof64/eri/agenda/AgendaWork.kt:Nessun calendario scelto
+io/github/enricof64/eri/agenda/AgendaWork.kt:Nessun profilo legato a ERI Agenda
+io/github/enricof64/eri/agenda/AgendaWork.kt:Permesso Calendario mancante
+io/github/enricof64/eri/agenda/AgendaWork.kt:Rifiutato dal server (${e.code})
+io/github/enricof64/eri/agenda/AgendaWork.kt:Senza rete: riprovo
+io/github/enricof64/eri/agenda/AgendaWork.kt:Spento sul server: riaccendilo qui
+io/github/enricof64/eri/agenda/PhoneCalendars.kt:(senza titolo)
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Approva solo se l'hai chiesto tu. Approvare richiede lo sblocco del telefono.
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Chiesto da
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Dati della richiesta mancanti: riapri dalla notifica.
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Dettagli tecnici
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:ERI chiede di agire sul server
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:ERI chiede il permesso
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:In attesa: scade fra ${ApprovalLogic.countdown(r.expiresMillis, now)}
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:In esecuzione sul server: l'esito ti arriva come notifica.
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Nascondi dettagli tecnici
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Non approvata: $errString
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Non riesco a leggere la richiesta dal server.
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Non è stato eseguito nulla.
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Per approvare serve un blocco schermo (PIN, sequenza o password). Impostalo nelle impostazioni di Android.
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Questo profilo non riceve i dati per approvare: riprova o apri dalla notifica.
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:Serve il PIN del telefono: prima approvazione di questo profilo, o impronte/volti cambiati
+io/github/enricof64/eri/approvals/ApprovalActivity.kt:l'azione richiesta
+io/github/enricof64/eri/approvals/ApprovalDenyReceiver.kt:Non sono riuscito a negare: ${e.message ?: 
+io/github/enricof64/eri/approvals/ApprovalDenyReceiver.kt:Non è stato eseguito nulla.
+io/github/enricof64/eri/approvals/ApprovalDenyReceiver.kt:}. Riprova dall'app.
+io/github/enricof64/eri/assist/AssistLockActivity.kt:$why: passo all'Assist completo (domanda=${question != null})
+io/github/enricof64/eri/assist/AssistLockActivity.kt:ERI · telefono bloccato
+io/github/enricof64/eri/assist/AssistLockActivity.kt:Guardo il meteo…
+io/github/enricof64/eri/assist/AssistLockActivity.kt:Non ci sono riuscito.
+io/github/enricof64/eri/assist/AssistLockActivity.kt:Non ho capito. Riprova.
+io/github/enricof64/eri/assist/AssistLockActivity.kt:Non ho sentito nulla. Tocca «Parla» o scrivi.
+io/github/enricof64/eri/assist/AssistLockActivity.kt:Non riesco a chiedere lo sblocco.
+io/github/enricof64/eri/assist/AssistLockActivity.kt:Sblocco annullato.
+io/github/enricof64/eri/assist/AssistLockActivity.kt:Scrivi la domanda (voce offline non installata)
+io/github/enricof64/eri/assist/AssistLockActivity.kt:Ti ascolto…
+io/github/enricof64/eri/assist/AssistLockActivity.kt:ascolto fallito: ${it.message}
+io/github/enricof64/eri/assist/AssistLockActivity.kt:blocco sparito
+io/github/enricof64/eri/assist/AssistLockActivity.kt:chiedo lo sblocco (domanda in sospeso=${question != null})
+io/github/enricof64/eri/assist/AssistLockActivity.kt:chiuso dall'utente
+io/github/enricof64/eri/assist/AssistLockActivity.kt:configurazione cambiata: display=${displayId()} ${newConfig.screenWidthDp}x${newConfig.screenHeightDp}dp
+io/github/enricof64/eri/assist/AssistLockActivity.kt:domanda col telefono bloccato: tipo=${turn::class.simpleName}${(turn as? LockedTurn.NeedsUnlock)?.let { 
+io/github/enricof64/eri/assist/AssistLockActivity.kt:già sbloccato
+io/github/enricof64/eri/assist/AssistLockActivity.kt:sblocco annullato dall'utente: resto sopra il blocco
+io/github/enricof64/eri/assist/AssistLockActivity.kt:sblocco riuscito
+io/github/enricof64/eri/assist/AssistLockActivity.kt:sblocco: errore del sistema
+io/github/enricof64/eri/assist/AssistLockActivity.kt:telefono già sbloccato
+io/github/enricof64/eri/assist/AssistLockActivity.kt:telefono sbloccato
+io/github/enricof64/eri/assist/AssistMediaActivity.kt:Senza fotocamera ERI non può vedere: si attiva da Impostazioni → App → ERI Brain → Permessi.
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt: + partial.takeLast(90).trimStart() else partial}»
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Chiudi la tastiera
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ci penso…
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Interrompi ERI
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Mi collego…
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Qualcosa non va
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Scrivi a ERI: la conversazione resta qui.
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Scrivi, o consenti il microfono
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Scrivi, o tocca il microfono per parlare
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Serve la tua conferma
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Smetti di ascoltare
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ti ascolto: «sì», «no» o «cambia il testo in…»
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ti ascolto…
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Ti ascolto… (WAV di prova)
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:Tocca il microfono o scrivi
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:bottom=$bottom room=$room
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:pillola fuori dalla finestra ${windowW}x$windowH (sotto le barre=$underBars): $r → ancorata in alto 
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:pillola show#$showId: ${safe.describe()} frame=${frameNow?.describe()} keyboard=$keyboard appear=${appear.currentState}/${appear.targetState} 
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:voce in ${
+io/github/enricof64/eri/assist/AssistOverlayPanel.kt:window=${windowH}@$windowTop display=$screenH servizio=$serviceH ime=$ime nav=$nav status=$top 
+io/github/enricof64/eri/assist/BrainAssistSession.kt:$why: pannello sopra il blocco aperto (startActivity)
+io/github/enricof64/eri/assist/BrainAssistSession.kt:$why: pannello sopra il blocco aperto (startAssistantActivity)
+io/github/enricof64/eri/assist/BrainAssistSession.kt:assist show#$showId
+io/github/enricof64/eri/assist/BrainAssistSession.kt:attesa insets
+io/github/enricof64/eri/assist/BrainAssistSession.kt:display $displayId rimosso
+io/github/enricof64/eri/assist/BrainAssistSession.kt:display $displayId stato=${d.state}
+io/github/enricof64/eri/assist/BrainAssistSession.kt:dopo=${since}ms chiusura=${endingReason?.code} $facts
+io/github/enricof64/eri/assist/BrainAssistSession.kt:pillola NON mostrata: show#$id motivo=${PillDiagnosis.reason(facts)} 
+io/github/enricof64/eri/assist/BrainAssistSession.kt:pillola show#$id comparsa in ritardo (dopo ${SystemClock.elapsedRealtime() - shownAt} ms)
+io/github/enricof64/eri/assist/BrainAssistSession.kt:prepara show#${showId + 1}: bloccato=$lockedShow ui=${!lockedShow} flags=$showFlags
+io/github/enricof64/eri/assist/BrainAssistSession.kt:schermo già spento all'apertura
+io/github/enricof64/eri/assist/BrainAssistSession.kt:sessione: distrutta (ultimo show#$showId)
+io/github/enricof64/eri/assist/BrainAssistSession.kt:sessione: vista del pannello creata
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$id composizione non partita dopo ${since}ms → ricreo la ComposeView 
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId chiusura motivo=${reason.code}${if (detail.isNotEmpty()) 
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId flags=$showFlags finestra=${d.width}x${d.height} display=${d.display?.displayId} 
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId frame clock: vsync tornato
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId layout pronto ($why) dopo ${SystemClock.elapsedRealtime() - shownAt}ms: ${f.describe()}
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId nascosta da bloccato
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId nascosta motivo=${endingReason?.code ?: AssistEndReason.SYSTEM_CODE} hiddenBeforeRender=${!rendered} 
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId profilo ${it.profile} (numero=${it.number != null})
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId rilascio controller/visione ($why)
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId riprendo la domanda fatta col telefono bloccato (${pending.length} caratteri)
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId tasto_ripetuto: già aperta, resta aperta (layout pronto=$layoutReady)
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId touch_fuori ignorato: dopo ${since}ms pillola visibile=$pillVisible
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId visibile=${runCatching { windowVisible() }.getOrDefault(false)} chiusura=${endingReason?.code}
+io/github/enricof64/eri/assist/BrainAssistSession.kt:show#$showId: schermata di blocco comparsa
+io/github/enricof64/eri/assist/BrainAssistSession.kt:sostituita da una sessione nuova
+io/github/enricof64/eri/assist/MicPermission.kt:Android non mostra più la richiesta: il permesso va attivato a mano in Impostazioni → Permessi → Microfono.
+io/github/enricof64/eri/assist/MicPermission.kt:Apri impostazioni
+io/github/enricof64/eri/assist/MicPermission.kt:Consenti microfono
+io/github/enricof64/eri/assist/MicPermission.kt:ERI ascolta solo mentre l'Assist o la chat vocale sono aperti. Il telefono capisce da solo quando hai finito di 
+io/github/enricof64/eri/assist/MicPermission.kt:Non ora · scrivo
+io/github/enricof64/eri/assist/MicPermission.kt:Per parlare con ERI serve il microfono
+io/github/enricof64/eri/assist/MicPermission.kt:in background, niente servizi di terzi. Puoi togliere il permesso quando vuoi dalle impostazioni.
+io/github/enricof64/eri/assist/MicPermission.kt:parlare e manda l'audio della domanda al TUO server ERI Brain, per la trascrizione: niente registrazioni 
+io/github/enricof64/eri/assist/VisionControls.kt:Allega un'immagine
+io/github/enricof64/eri/assist/VisionControls.kt:Cambia fotocamera
+io/github/enricof64/eri/assist/VisionControls.kt:Chiudi la fotocamera
+io/github/enricof64/eri/assist/VisionControls.kt:Dalla galleria
+io/github/enricof64/eri/assist/VisionControls.kt:Fotocamera non disponibile: $err
+io/github/enricof64/eri/assist/VisionControls.kt:Guarda lo schermo
+io/github/enricof64/eri/assist/VisionControls.kt:Guardo lo schermo al prossimo turno
+io/github/enricof64/eri/assist/VisionControls.kt:Guardo lo schermo alla prossima domanda
+io/github/enricof64/eri/assist/VisionControls.kt:Immagine da mandare
+io/github/enricof64/eri/assist/VisionControls.kt:Ogni domanda porta questa inquadratura
+io/github/enricof64/eri/assist/VisionControls.kt:Parte con la prossima domanda
+io/github/enricof64/eri/assist/VisionControls.kt:Scatta una foto
+io/github/enricof64/eri/assist/VoiceServices.kt:servizio assistente pronto
+io/github/enricof64/eri/assist/earcons/EarconsSettingsCard.kt:Brevi frasi quando la pillola si apre, riceve una richiesta, finisce o incontra un errore. 
+io/github/enricof64/eri/assist/earcons/EarconsSettingsCard.kt:Con «Non disturbare» attivo la pillola tace; le risposte di ERI restano come sono.
+io/github/enricof64/eri/assist/earcons/EarconsSettingsCard.kt:File non ancora scaricato: riprova fra poco
+io/github/enricof64/eri/assist/earcons/EarconsSettingsCard.kt:Mai mentre parli o mentre ERI risponde; si sentono quando si sente la voce di ERI, anche col telefono silenzioso.
+io/github/enricof64/eri/assist/earcons/EarconsSettingsCard.kt:Segnali vocali dell'assistente
+io/github/enricof64/eri/assist/earcons/EarconsSettingsCard.kt:Silenzia i segnali in Non disturbare
+io/github/enricof64/eri/assist/local/LocalModelManager.kt:modello locale NON tenuto caldo ($why): RAM libera ${mi.availMem shr 20} MB, servono ${(size + WARM_MARGIN_BYTES) shr 20} MB
+io/github/enricof64/eri/assist/local/LocalModelManager.kt:onTrimMemory livello $level
+io/github/enricof64/eri/assist/local/LocalRuntime.kt:Deprecated in Java
+io/github/enricof64/eri/assist/local/OfflineQueueRunner.kt:(risposta vuota)
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt: e non ho previsioni salvate.
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:Città; vuoto = posizione attuale
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:La prossima sveglia impostata sul telefono.
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:Meteo attuale e previsioni (fino a 7 giorni) per una località; senza località: dove sei.
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:Ora e data attuali del telefono.
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:Stato del telefono: batteria (livello, carica) e rete (Wi-Fi/dati, internet, server).
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:failed: il servizio meteo non risponde.
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:no_location: non so dove sei. Dimmi la città, per esempio «che tempo fa a Milano».
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:no_network: senza internet non posso leggere il meteo
+io/github/enricof64/eri/assist/local/PhoneInfoTools.kt:not_found: non trovo la località «$asked».
+io/github/enricof64/eri/assist/vision/AssistVision.kt:App esclusa (${capture?.packageName}): ERI non guarda il suo schermo. Si cambia in Profili → Privacy dello schermo.
+io/github/enricof64/eri/assist/vision/AssistVision.kt:Per farmi vedere lo schermo: Impostazioni → App predefinite → Assistente digitale → attiva «Usa screenshot» e «Usa testo dello schermo».
+io/github/enricof64/eri/assist/vision/AssistVision.kt:Questa app protegge lo schermo: ERI non può guardarla.
+io/github/enricof64/eri/assist/vision/CameraFrames.kt:fotocamera non disponibile
+io/github/enricof64/eri/assist/voice/PillNotification.kt:ERI ti ascolta
+io/github/enricof64/eri/assist/voice/PillNotification.kt:Il microfono è aperto finché la conversazione è in corso
+io/github/enricof64/eri/assist/voice/VoiceCaptureService.kt:Conversazione con ERI
+io/github/enricof64/eri/assist/voice/VoiceCaptureService.kt:Visibile solo mentre ERI ascolta
+io/github/enricof64/eri/assist/voice/offline/OfflineVoice.kt:Installazione fallita: ${e.message ?: e::class.java.simpleName}
+io/github/enricof64/eri/assist/voice/offline/OfflineVoice.kt:l'archivio non contiene ${p.dir}
+io/github/enricof64/eri/assist/voice/offline/OfflineVoice.kt:spostamento fallito
+io/github/enricof64/eri/assist/voice/offline/SystemTextToSpeech.kt:Deprecated in Java
+io/github/enricof64/eri/assist/voice/offline/SystemTextToSpeech.kt:TTS di sistema non inizializzato
+io/github/enricof64/eri/assist/voice/offline/SystemTextToSpeech.kt:sintesi fallita
+io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:${engine.name}: primo audio ${first} ms, ${audioMs} ms di voce sintetizzati in $total ms
+io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:Bonjour, je suis ERI. Voici ma voix sur le téléphone, sans réseau.
+io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:Ciao, sono ERI. Questa è la mia voce sul telefono, senza rete.
+io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:Hi, I'm ERI. This is my voice on the phone, with no network.
+io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:Manca voice-test.wav (adb push … /sdcard/Android/data/<pacchetto>/files/)
+io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:Modello di trascrizione non scaricato
+io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:Nessuna voce per ${lang.displayName}
+io/github/enricof64/eri/assist/voice/offline/VoiceSelfTest.kt:«${warm.text}» — ${audioMs} ms di audio trascritti in ${warm.ms} ms (prima volta ${cold.ms} ms, caricamento $loadMs ms)
+io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:ERI ti ascolta per «${container.offlineVoice.wakeWordSpec().label}»
+io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Il microfono resta aperto sul telefono (niente va in rete). Consuma batteria.
+io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Imposta ERI Brain come assistente digitale per aprire ERI con «${container.offlineVoice.wakeWordSpec().label}».
+io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Mi hai chiamato?
+io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Parola di attivazione
+io/github/enricof64/eri/assist/voice/offline/WakeWordService.kt:Visibile finché ERI ascolta per «${container.offlineVoice.wakeWordSpec().label}»
+io/github/enricof64/eri/calls/CallUndoReceiver.kt:Annullato: tolto da Monica e dal diario.
+io/github/enricof64/eri/calls/CallUndoReceiver.kt:Non sono riuscito ad annullare: ${e.message ?: 
+io/github/enricof64/eri/calls/CallUndoReceiver.kt:}. Riprova dalla sezione Chiamate.
+io/github/enricof64/eri/calls/CallerCard.kt:Cerco nel Brain…
+io/github/enricof64/eri/calls/CallerCard.kt:Chi ti sta chiamando (scheda dal Brain) e chiamate salvate
+io/github/enricof64/eri/calls/CallerCard.kt:Compleanno tra $it giorni
+io/github/enricof64/eri/calls/CallerCard.kt:Contatto creato: ${r.name ?: first}
+io/github/enricof64/eri/calls/CallerCard.kt:Da fare: 
+io/github/enricof64/eri/calls/CallerCard.kt:L'ultima volta: $it
+io/github/enricof64/eri/calls/CallerCard.kt:Nessun profilo
+io/github/enricof64/eri/calls/CallerCard.kt:Non creato: $msg
+io/github/enricof64/eri/calls/CallerCard.kt:Non in rubrica
+io/github/enricof64/eri/calls/CallerCard.kt:Non in rubrica · ${s.info.hits.size} documenti col numero
+io/github/enricof64/eri/calls/CallerCard.kt:Oggi è il suo compleanno 🎂
+io/github/enricof64/eri/calls/CallerCard.kt:Scheda chiamante
+io/github/enricof64/eri/calls/CallerCard.kt:Stai chiamando 
+io/github/enricof64/eri/calls/CallerCard.kt:nessun profilo
+io/github/enricof64/eri/calls/CallerCardUi.kt: · $it anni
+io/github/enricof64/eri/calls/CallerCardUi.kt: — tra $bday giorni
+io/github/enricof64/eri/calls/CallerCardUi.kt:Apri nel Brain
+io/github/enricof64/eri/calls/CallerCardUi.kt:Chi è
+io/github/enricof64/eri/calls/CallerCardUi.kt:Crea contatto
+io/github/enricof64/eri/calls/CallerCardUi.kt:Il numero non compare nel Brain.
+io/github/enricof64/eri/calls/CallerCardUi.kt:L'ultima volta
+io/github/enricof64/eri/calls/CallerCardUi.kt:L'ultima volta: $it
+io/github/enricof64/eri/calls/CallerCardUi.kt:Nei documenti
+io/github/enricof64/eri/calls/CallerCardUi.kt:Non in rubrica
+io/github/enricof64/eri/calls/CallerCardUi.kt:Salva in Monica
+io/github/enricof64/eri/calls/CallerCardUi.kt:Senza rete: solo il nome dalla rubrica sincronizzata.
+io/github/enricof64/eri/calls/CallerCardUi.kt:Stesso numero
+io/github/enricof64/eri/calls/CallerCardUi.kt:Task aperti
+io/github/enricof64/eri/calls/CallsCore.kt:Il server non ha ancora l'indice dei numeri
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:(art. 226-1 del codice penale). Avvisa chi chiami o chi ti chiama e usa le registrazioni solo per te.\n\n
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:(l'import delle registrazioni non cambia: segue ShizuCallRecorder, non il dialer).
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Apri ERI Telefono
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Apri impostazioni
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Carica l'audio solo in Wi-Fi (con Tailscale acceso conta la rete vera)
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Chi ti chiama, dal Brain; e le telefonate registrate riassunte in Monica e nel diario.
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Contatto, note, task aperti sopra la chiamata
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Da ShizuCallRecorder: trascrizione e riassunto sul server
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Ho capito, scegli la cartella
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Importa registrazioni
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:In Francia registrare una conversazione privata senza il consenso dell'interlocutore è reato 
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:L'app non registra: legge i file di ShizuCallRecorder, li manda al tuo server per la trascrizione, 
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:L'interruttore qui sotto resta come l'hai messo, ma senza effetto mentre dura così 
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:La scheda appare sopra la schermata della chiamata. Senza questo permesso uso una notifica: funziona, ma è meno comoda.
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:La scheda chiamante la mostra ERI Telefono
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Mostra sopra le altre app
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Nessun profilo legato alle chiamate: spegni e riaccendi dal profilo giusto
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Non ora
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Per sapere quando squilla o finisce una chiamata, e con quale numero, ERI Brain chiede «Telefono» 
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Permessi del telefono mancanti
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Registrare le chiamate: attenzione
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Rubrica non ancora sincronizzata
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Scheda chiamante
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Solo Wi-Fi
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Sopra le altre app: consentito
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Sopra le altre app: no — mostro una notifica al suo posto
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Stato delle chiamate
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Uso la notifica
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:cartella scelta
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:d MMM HH:mm
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:e il server cancella l'audio subito dopo (resta il testo). I contatti esclusi non vengono mai caricati.
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:e «Registro chiamate». Il numero resta sul telefono: la scheda lo cerca nella rubrica sincronizzata e, 
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:se c'è rete, chiede i dettagli al tuo server. Il registro serve anche ad avvisarti se il registratore smette di registrare.
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:È il dialer predefinito: ha la sua scheda contatto nativa durante la chiamata. 
+io/github/enricof64/eri/calls/CallsWork.kt:${w.missedCalls} chiamate senza registrazione$since. Controlla ShizuCallRecorder 
+io/github/enricof64/eri/calls/CallsWork.kt:(registrazione automatica accesa?) e Shizuku: dopo un riavvio va riattivato.
+io/github/enricof64/eri/calls/CallsWork.kt:Il registratore delle chiamate sembra spento
+io/github/enricof64/eri/calls/CallsWork.kt:In attesa del Wi-Fi
+io/github/enricof64/eri/calls/CallsWork.kt:Senza rete
+io/github/enricof64/eri/calls/RecordingsScanner.kt:$up registrazioni caricate
+io/github/enricof64/eri/calls/RecordingsScanner.kt:, $fail non riuscite
+io/github/enricof64/eri/calls/RecordingsScanner.kt:, $skip saltate
+io/github/enricof64/eri/calls/RecordingsScanner.kt:1 registrazione caricata
+io/github/enricof64/eri/calls/RecordingsScanner.kt:Cartella delle registrazioni non scelta
+io/github/enricof64/eri/calls/RecordingsScanner.kt:Cartella illeggibile: ${e.message}
+io/github/enricof64/eri/calls/RecordingsScanner.kt:Nessun profilo con token
+io/github/enricof64/eri/calls/RecordingsScanner.kt:Nessun profilo scelto per le chiamate: riaccendi l'import da Profili
+io/github/enricof64/eri/calls/RecordingsScanner.kt:Nessuna registrazione nuova (${recs.size} nella cartella)
+io/github/enricof64/eri/calls/RecordingsScanner.kt:Permesso sulla cartella perso: sceglila di nuovo
+io/github/enricof64/eri/calls/RecordingsScanner.kt:Server non raggiungibile: riprovo più tardi
+io/github/enricof64/eri/calls/RecordingsScanner.kt:file illeggibile
+io/github/enricof64/eri/chat/ContinueInChatActivity.kt:dismiss succeeded
+io/github/enricof64/eri/chat/ContinueInChatActivity.kt:lock gone
+io/github/enricof64/eri/device/DevicePermissions.kt:Android non mostra più la richiesta: va attivato a mano in Impostazioni → Permessi.
+io/github/enricof64/eri/device/DevicePermissions.kt:Apri impostazioni
+io/github/enricof64/eri/device/DevicePermissions.kt:ERI chiede: ${p.label}
+io/github/enricof64/eri/device/DevicePermissions.kt:Non ora
+io/github/enricof64/eri/device/DevicePermissions.kt:Per accendere e spegnere «Non disturbare» quando lo chiedi. Si attiva dalle impostazioni.
+io/github/enricof64/eri/device/DevicePermissions.kt:Per far partire le chiamate che chiedi. Ogni chiamata la confermi tu prima.
+io/github/enricof64/eri/device/DevicePermissions.kt:Per leggere i tuoi impegni e aggiungere quelli che detti (con conferma).
+io/github/enricof64/eri/device/DevicePermissions.kt:Per leggerti le notifiche quando lo chiedi. App di banche e password escluse, codici numerici mascherati. Si attiva dalle impostazioni.
+io/github/enricof64/eri/device/DevicePermissions.kt:Per mandare gli SMS che detti. Ogni messaggio ti viene mostrato prima, e parte solo se tocchi «Esegui».
+io/github/enricof64/eri/device/DevicePermissions.kt:Per rispondere a «che tempo fa?», «dove sono?» e «una farmacia qui vicino» con la posizione di adesso. Solo mentre usi l'app e solo quando chiedi; il server la usa per quella risposta e non la conserva.
+io/github/enricof64/eri/device/DevicePermissions.kt:Per trovare il numero di chi nomini («scrivi ad Anna»). La rubrica resta sul telefono: al server va solo il contatto che serve.
+io/github/enricof64/eri/device/DeviceUi.kt:Android chiederà il permesso la prima volta che serve.
+io/github/enricof64/eri/device/DeviceUi.kt:Condividi la posizione con ERI quando serve
+io/github/enricof64/eri/device/DeviceUi.kt:ERI sul telefono
+io/github/enricof64/eri/device/DeviceUi.kt:ERI vuole eseguire «${action.name}» sul telefono.
+io/github/enricof64/eri/device/DeviceUi.kt:Luoghi per «portami a casa». I permessi (rubrica, SMS…) si chiedono al primo uso.
+io/github/enricof64/eri/device/DeviceUi.kt:Solo mentre usi ERI e solo per la risposta: il server non la conserva.
+io/github/enricof64/eri/device/DeviceUi.kt:Spenta: meteo e «qui vicino» useranno l'ultimo GPS o casa.
+io/github/enricof64/eri/device/SystemTools.kt:Non disturbare attivo
+io/github/enricof64/eri/device/SystemTools.kt:Non disturbare attivo (until non è ISO-8601: resta acceso finché non lo spegni)
+io/github/enricof64/eri/device/SystemTools.kt:Non disturbare attivo (until è già passato: resta acceso)
+io/github/enricof64/eri/device/SystemTools.kt:Non disturbare spento
+io/github/enricof64/eri/device/SystemTools.kt:fotocamera non disponibile
+io/github/enricof64/eri/device/SystemTools.kt:lo spegnimento può ritardare di qualche minuto (allarme non esatto)
+io/github/enricof64/eri/device/SystemTools.kt:nessuna torcia su questo telefono
+io/github/enricof64/eri/device/SystemTools.kt:notifiche non disponibili
+io/github/enricof64/eri/device/SystemTools.kt:on mancante (true/false)
+io/github/enricof64/eri/device/SystemTools.kt:torcia accesa
+io/github/enricof64/eri/device/SystemTools.kt:torcia occupata (fotocamera in uso?)
+io/github/enricof64/eri/device/SystemTools.kt:torcia spenta
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:DNS: host non trovato (rete o VPN senza Internet?)
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:connessione chiusa
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:connessione rifiutata o rete irraggiungibile
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:errore TLS
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:errore di rete
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:la rete non risponde (timeout)
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:lettura interrotta
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:percorso fuori dall'archivio: ${e.name}
+io/github/enricof64/eri/download/AndroidDownloadIo.kt:rinomina fallita: $from → $to
+io/github/enricof64/eri/download/DownloadCenter.kt:accodato id=$id url=${spec.url} host=${hostOf(spec.url)} dest=${spec.dest} .part=${File(part).length()}/${spec.sizeBytes} liberi=${io.freeBytes(spec.dest) / 1_048_576}MB ${net.describe()}
+io/github/enricof64/eri/download/DownloadCenter.kt:già in corso id=$id
+io/github/enricof64/eri/download/DownloadService.kt:Avanzamento dei modelli offline (voce, modello sul telefono)
+io/github/enricof64/eri/download/DownloadService.kt:Download dei modelli
+io/github/enricof64/eri/download/DownloadService.kt:Download in preparazione…
+io/github/enricof64/eri/download/DownloadService.kt:Verifico l'impronta SHA-256…
+io/github/enricof64/eri/localbrain/LocalBrainService.kt:$baseSystem\n\nDati letti adesso dal telefono (usali per rispondere, sono affidabili):\n$facts
+io/github/enricof64/eri/localbrain/LocalBrainService.kt:foreign signature
+io/github/enricof64/eri/localbrain/LocalBrainService.kt:local model not downloaded
+io/github/enricof64/eri/localbrain/LocalBrainService.kt:on-device speech-to-text not installed
+io/github/enricof64/eri/news/Briefing.kt:$it compleanni
+io/github/enricof64/eri/news/Briefing.kt:$it promemoria
+io/github/enricof64/eri/news/Briefing.kt:$it task
+io/github/enricof64/eri/news/Briefing.kt:Buon pomeriggio
+io/github/enricof64/eri/news/Briefing.kt:Tutto il giorno
+io/github/enricof64/eri/news/Briefing.kt:giovedì
+io/github/enricof64/eri/news/Briefing.kt:lunedì
+io/github/enricof64/eri/news/Briefing.kt:martedì
+io/github/enricof64/eri/news/Briefing.kt:mercoledì
+io/github/enricof64/eri/news/Briefing.kt:venerdì
+io/github/enricof64/eri/news/NewsDesign.kt:$which è pronta · $n ${if (n == 1) 
+io/github/enricof64/eri/news/NewsDesign.kt:ALTRO IN ${filter.uppercase()}
+io/github/enricof64/eri/news/NewsDesign.kt:Edizione del mattino
+io/github/enricof64/eri/news/NewsDesign.kt:Edizione della sera
+io/github/enricof64/eri/news/NewsDesign.kt:La newsletter
+io/github/enricof64/eri/news/NewsDesign.kt:La newsletter del mattino
+io/github/enricof64/eri/news/NewsDesign.kt:La newsletter della sera
+io/github/enricof64/eri/news/NewsDesign.kt:Per te
+io/github/enricof64/eri/news/NewsDesign.kt:Ultima edizione
+io/github/enricof64/eri/news/NewsDesign.kt:aggiornato $mins min fa
+io/github/enricof64/eri/news/NewsDesign.kt:aggiornato ora
+io/github/enricof64/eri/news/NewsFeed.kt:$ageMins min
+io/github/enricof64/eri/news/NewsFeed.kt:ERI News
+io/github/enricof64/eri/news/NewsFeed.kt:Edizione del mattino
+io/github/enricof64/eri/news/NewsFeed.kt:Edizione della sera
+io/github/enricof64/eri/news/NewsWidget.kt:${featured.section.uppercase()} · IN PRIMO PIANO
+io/github/enricof64/eri/news/NewsWidget.kt:IN PRIMO PIANO
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Aggiungi un luogo
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Avvisa chi è a casa
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Avviso con il tragitto calcolato dal navigatore del server e «Portami lì»
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Casa non è impostata: è il punto di partenza quando il telefono non dice dove sei.
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Controlla i miei luoghi
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Entrando in un negozio segnato: la lista della spesa
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:I tuoi luoghi
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Il navigatore locale non è configurato sul server: niente tragitti.
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:La posizione resta sul telefono: al tuo server arriva solo «entrato/uscito da Casa». 
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Nella prossima schermata scegli «Consenti sempre».
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Non ora
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Nuovo luogo
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Oggi: ${s.sentToday} ingressi/uscite inviati · ${s.fences.fences.size} luoghi controllati
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Pacchi in consegna, chi sta tornando, cose da fare a casa (solo se c'è qualcosa)
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Per accorgersi che entri in un negozio o arrivi a casa, l'app usa la posizione anche quando non è aperta: 
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Posizione per i tuoi luoghi
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Quando partire
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Quando partire per gli appuntamenti; la spesa quando entri in un negozio; cosa c'è quando arrivi a casa.
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Serve la posizione «Consenti sempre»
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Server non raggiungibile: $it
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Spesa nei negozi
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Su questo telefono, a bassissimo consumo. Al server va solo «entrato/uscito», mai la posizione
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:Uscendo dal lavoro, chi è a casa vede che stai tornando
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:solo se ti stai muovendo. Niente GPS continuo, niente servizi Google.\n\n
+io/github/enricof64/eri/places/PlacesSettingsCard.kt:soprattutto quella che il telefono ha già per altre app, più una lettura a basso consumo ogni 10 minuti 
+io/github/enricof64/eri/push/BrainPushService.kt:Apri ntfy: chiede un'azione (login sul server?)
+io/github/enricof64/eri/push/BrainPushService.kt:Distributore senza rete: riprova più tardi
+io/github/enricof64/eri/push/BrainPushService.kt:Errore interno del distributore
+io/github/enricof64/eri/push/BrainPushService.kt:Il distributore richiede VAPID (non supportato)
+io/github/enricof64/eri/push/Notifier.kt:ERI Brain
+io/github/enricof64/eri/push/Notifier.kt:Portami lì
+io/github/enricof64/eri/push/PushManager.kt:ERI Brain
+io/github/enricof64/eri/push/PushManager.kt:Prova non riuscita: ${e.message}
+io/github/enricof64/eri/push/PushManager.kt:Server: token assente
+io/github/enricof64/eri/share/ShareActivity.kt:(condiviso senza istruzioni)
+io/github/enricof64/eri/share/ShareActivity.kt:(risposta vuota)
+io/github/enricof64/eri/share/ShareActivity.kt:Che cosa ne faccio?
+io/github/enricof64/eri/share/ShareActivity.kt:Condividi con ERI
+io/github/enricof64/eri/share/ShareActivity.kt:Errore inatteso: ${e.message}
+io/github/enricof64/eri/share/ShareActivity.kt:File non leggibile: ${e.message}
+io/github/enricof64/eri/share/ShareActivity.kt:Nessun profilo: apri ERI Brain e collega un profilo.
+io/github/enricof64/eri/share/ShareActivity.kt:Niente da condividere: l'app non ha passato né testo né file leggibili.
+io/github/enricof64/eri/share/ShareActivity.kt:Sì, procedi
+io/github/enricof64/eri/share/ShareActivity.kt:sì
+io/github/enricof64/eri/share/ShareActivity.kt:«${f.name}» non si apre
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:$it risultati
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Cerco nelle memorie…
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Chiudi la voce
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ci penso…
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ci sto pensando bene…
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Cosa ho in agenda oggi?
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Cosa so di Anna?
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:ERI non è raggiungibile
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ecco cosa ho trovato
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Immagine mandata
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Memorie, agenda, task e contatti. ERI cerca nel tuo ERI Brain e agisce sul telefono.
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Mi collego…
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Microfono non disponibile
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Nessuna app fotocamera disponibile
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Nuova conversazione
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Parla con ERI
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Parte con il prossimo messaggio
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Parte con la prossima domanda, scritta o a voce
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ricordami di pagare il bollo
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:STA PARLANDO
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:STO PENSANDO
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Serve il permesso della fotocamera per scattare
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Serve la tua conferma
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Strumenti usati (${tools.size})
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:TI ASCOLTO
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ti ascolto ancora…
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Ti ascolto…
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Timer di 3 minuti
+io/github/enricof64/eri/ui/assist/AssistScreen.kt:Tocca il microfono per parlare
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt: else st.distributor}.
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Android non permette ancora le notifiche a ERI Brain.
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Attive tramite ${if (st.distributor == PushManager.NTFY_PACKAGE) 
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:ERI Brain ti avvisa quando ERI finisce un lavoro in background, per i promemoria e per le 
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:In attesa del distributore…
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Installa ntfy
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Invia prova
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Nessun distributore UnifiedPush: installa ntfy.
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Non ora
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Permettere le notifiche?
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Puoi silenziare ogni canale (Assist, Promemoria, Sistema) dalle impostazioni di Android.
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Risposte di ERI in background, promemoria e briefing, via ntfy.
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Senza permesso le notifiche non si vedono: puoi darlo dalle impostazioni di Android.
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:Serve l'app ntfy come distributore UnifiedPush (niente Google). Installala e accedi al server ntfy della tua installazione col tuo utente.
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:conferme richieste. Arrivano dal tuo server tramite ntfy: niente Google, niente terze parti. 
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:in registrazione…
+io/github/enricof64/eri/ui/notifications/NotificationsCard.kt:registrato sul server
+io/github/enricof64/eri/ui/profile/LinksCard.kt:$connected collegati · $needsAction da sistemare
+io/github/enricof64/eri/ui/profile/LinksCard.kt:${IntegrationsUi.stateLabel(githubItem.state)} · Configurato in ${IntegrationsUi.placeLabel(githubItem.route) ?: 
+io/github/enricof64/eri/ui/profile/LinksCard.kt:Account personali e servizi del server ›
+io/github/enricof64/eri/ui/profile/LinksCard.kt:Collegamento GitHub ›
+io/github/enricof64/eri/ui/profile/LinksCard.kt:Configurato in Studio › Skill ›
+io/github/enricof64/eri/ui/profile/LinksCard.kt:Si configurano sul web
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:File corrotto: cancellato
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Licenza di ${o.title}
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Modalità privata (tutto sul telefono, anche online)
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Modello sul telefono
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Non scaricato
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Pronto sul telefono
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:RAM durante l'uso: circa ${o.ramHintMb} MB.
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Risponde ai comandi del telefono e a domande semplici senza server, e sempre quando sei offline. 
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Scarica solo con Wi-Fi
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Scaricamento ${(st.fraction * 100).toInt()}% (${gb(st.bytes)} di ${gb(st.total)}) — continua anche fuori dall'app
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Spazio libero: ${gb(free)}
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Timer, sveglia, torcia, volume, musica e app funzionano anche senza modello.
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Ultimo uso: $b, caricamento ${manager.model.lastLoadMs ?: 
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Usa il modello sul telefono
+io/github/enricof64/eri/ui/profile/LocalModelCard.kt:Verifica SHA-256…
+io/github/enricof64/eri/ui/profile/LocationSharingCard.kt:Avvisami quando ERI mostra la mia posizione
+io/github/enricof64/eri/ui/profile/LocationSharingCard.kt:Condividi la mia posizione con la famiglia
+io/github/enricof64/eri/ui/profile/LocationSharingCard.kt:Dawarich non è collegato: dashboard web → Impostazioni → I miei collegamenti.
+io/github/enricof64/eri/ui/profile/LocationSharingCard.kt:ERI non dice a nessuno dove sei. La tua posizione la vedi solo tu.
+io/github/enricof64/eri/ui/profile/LocationSharingCard.kt:ERI può dire dove sei a chi è di casa, con l'ora dell'ultimo punto GPS.
+io/github/enricof64/eri/ui/profile/LocationSharingCard.kt:Ultime richieste: ${shown.size} (${who.joinToString(
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:${mb(p.archiveBytes)} da scaricare, ${mb(p.installedBytes)} installato · ${p.license}
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:${mb(status.doneBytes)} di ${mb(p.archiveBytes)} · continua anche fuori dall'app (notifica)
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:) { it.code.uppercase() }}. L'audio resta sul telefono.
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Il modello del telefono è inglese: «${VoicePacks.WAKE_WORD.label}» è la parola che sente meglio.
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:In prova: il modello è inglese e «${WakeWordConfig.spec(settings.wakePhrase).label}» la sente meno spesso; se non risponde, ripetila o torna a «${VoicePacks.WAKE_WORD.label}».
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Lingua della voce
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Microfono sempre aperto, con notifica fissa; tutto resta sul telefono. Consuma batteria.
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Modalità
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Parola di attivazione
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Pronta senza rete: ${langs.joinToString(
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Prova la trascrizione
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Prova la voce
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Scarica prima il pacchetto della parola di attivazione (18 MB).
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Senza rete ERI non ti sente: scarica la trascrizione (una volta, ~490 MB).
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Serve il permesso del microfono (concedilo parlando una volta con ERI).
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Server quando c'è; senza rete o con rete lenta passa al telefono e te lo dice.
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Si risponde nella lingua della domanda quando si riconosce; altrimenti in questa.
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Solo Wi-Fi
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Spazio libero: ${mb(free)}
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Trascrizione pronta; voce di sistema finché non scarichi una voce.
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Tutto sul telefono anche con la rete: niente ERI Brain, risposte solo locali.
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Verifico l'impronta SHA-256…
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:Voce offline
+io/github/enricof64/eri/ui/profile/OfflineVoiceCard.kt:“$wakeWord” per chiamare ERI
+io/github/enricof64/eri/ui/profile/ProfileSheet.kt:Aggiungi profilo
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Basta una di queste parole nella frase, in qualunque punto. Funzionano ovunque: voce, pillola dell'Assist, chat e WhatsApp.
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Canali e modalità
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Come farla ragionare
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Come lo riconosci: sotto la risposta compare la pillola «L3 ragiona» (nell'Assist «voce in X s · L3»), la firma diventa «ERI · ragionato».
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Come ragiona ERI
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Di solito risponde veloce, senza ragionare. Di' «pensaci bene» per farla ragionare.
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:ERI sceglie da sola il livello più basso che basta. Il ragionamento è il più lento: lo usa solo se glielo chiedi.
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Esempi, quando il server non c'è:
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:I comandi del telefono li esegue una regola, senza modello, anche se chiedi di ragionare o il tasto «Ragiona» è acceso:
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:I quattro livelli
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Luci, termostato e casa passano dal cloud veloce (livello 2): niente ragionamento, a meno che tu non lo chieda.
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Nella chat c'è anche il tasto «Ragiona» (nell'Assist accanto a «Nuova», in ERI Chat sopra il campo di testo): vale per tutti i messaggi finché resta acceso. In ERI Chat vale anche per gli agenti ed è ricordato per ogni conversazione.
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Non ragiona mai
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:Solo nella chat scritta (anche in francese e inglese):
+io/github/enricof64/eri/ui/profile/RoutingHelpCard.kt:«Ragiona sempre» per la voce non c'è ancora: il server non accetta la scelta del modello nei turni a voce.
+io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:App escluse
+io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:ERI non guarda mai ${patterns.size} app (banche, password manager…) né le schermate protette.
+io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Nome del pacchetto, con * per «qualsiasi»: fr.lcl.* , *keepass*. 
+io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Non valido o già presente
+io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Per queste app l'Assist non manda né il testo dello schermo né lo screenshot. 
+io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Privacy dello schermo
+io/github/enricof64/eri/ui/profile/ScreenPrivacyCard.kt:Vale su tutti i tuoi telefoni; si modifica anche sul web (Impostazioni → Telefono e app).
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Annulla salvataggio
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Apri contatto
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamata eliminata
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamata in arrivo
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamata in uscita
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamata non disponibile
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Chiamate non disponibili
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Crea task
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Da fare
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Dalla chiamata con ${c.label}
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Eliminare la chiamata?
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Import spento: attivalo da Profili → Chiamate.
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:In coda
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:L'audio è stato cancellato dal server dopo la trascrizione.
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Mai controllato
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Nessun parlato
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Nessuna chiamata importata
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Non riuscita
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Riassunti nel Brain
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Riassunto e trascrizione spariscono dallo storico. La nota in Monica resta, se non l'hai annullata.
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Salvata in 
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Salvataggio annullato
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Scansiona ora
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Scegli la cartella delle registrazioni da Profili → Chiamate.
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Scegli una chiamata
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Task creato
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Task proposti
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:Ultimo controllo 
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:d MMM HH:mm
+io/github/enricof64/eri/ui/sections/CallsScreen.kt:solo Wi-Fi
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt: · $it anni
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt: — tra $days giorni
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Aggiungi una nota…
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Attività
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Cerca una persona…
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Contatti non disponibili
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Contatto non disponibile
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Nessun contatto trovato
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Nota salvata
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Salva nota
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:Scegli una persona
+io/github/enricof64/eri/ui/sections/ContactsScreen.kt:d MMMM yyyy
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:(documento senza testo)
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:Apri alla fonte
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:Apri un risultato per leggerne il testo
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:Cerca nei documenti…
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:Cerca per contenuto: «rata del mutuo», «contratto internet», «codice wifi»…
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:Documento non disponibile
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:Nessun documento trovato
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:Paperless, Nextcloud, wiki e note — tutto in una ricerca
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:Ricerca non riuscita
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:link alla fonte non disponibile
+io/github/enricof64/eri/ui/sections/FilesScreen.kt:… testo troncato: apri la fonte per il resto
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento del patrimonio: da ${Money.eur(f.history.first().value)} a ${Money.eur(f.history.last().value)}
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento non ancora disponibile
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Andamento non disponibile — $it
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Finanza non disponibile
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Mostra anche $zero conti a zero
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Patrimonio netto
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Valutazioni non tutte dello stesso giorno: dal ${ItFormat.dateShort(f.asOfOldest)} al ${ItFormat.dateShort(f.asOf)}.
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:Wealthfolio · sola lettura
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:liquidità
+io/github/enricof64/eri/ui/sections/FinanceScreen.kt:real estate
+io/github/enricof64/eri/ui/sections/GraphScreen.kt:Cerca un'entità…
+io/github/enricof64/eri/ui/sections/GraphScreen.kt:Entità non trovata
+io/github/enricof64/eri/ui/sections/GraphScreen.kt:Grafo non disponibile
+io/github/enricof64/eri/ui/sections/GraphScreen.kt:Nessuna entità
+io/github/enricof64/eri/ui/sections/GraphScreen.kt:Persone, luoghi e cose che il Brain collega
+io/github/enricof64/eri/ui/sections/GraphScreen.kt:Scegli un'entità per vedere a cosa è collegata
+io/github/enricof64/eri/ui/sections/HealthScreen.kt:${pts.size} giorni con dati · media ${fmt1(pts.mapNotNull { it.value }.average())}
+io/github/enricof64/eri/ui/sections/HealthScreen.kt:Continuità
+io/github/enricof64/eri/ui/sections/HealthScreen.kt:FC max
+io/github/enricof64/eri/ui/sections/HealthScreen.kt:FC media
+io/github/enricof64/eri/ui/sections/HealthScreen.kt:Nessun dato dai dispositivi indossabili
+io/github/enricof64/eri/ui/sections/HealthScreen.kt:Open Wearables · recupero, sonno, sforzo
+io/github/enricof64/eri/ui/sections/HealthScreen.kt:Regolarità
+io/github/enricof64/eri/ui/sections/HealthScreen.kt:Salute non disponibile
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Carico la traccia…
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Foto non disponibili
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Giorni con foto
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Nessuna foto in questo giorno
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Nessuna foto indicizzata
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Nessuna posizione registrata
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Nessuna sorgente GPS per questo profilo
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Scegli un giorno: vedrai le foto e il percorso di quel giorno
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Traccia non disponibile
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Ultima posizione 
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Ultima posizione — ${c.ageHuman ?: 
+io/github/enricof64/eri/ui/sections/MapScreen.kt:Video: qui solo l'anteprima
+io/github/enricof64/eri/ui/sections/MapScreen.kt:© OpenStreetMap contributors
+io/github/enricof64/eri/ui/sections/MemoriesScreen.kt:Es. «Il codice del cancello è nel portachiavi blu»
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:${story.section.uppercase()} · IN PRIMO PIANO
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Altre azioni
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Altre azioni: ${story.title}
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Configura un profilo per vedere le notizie.
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:ERI News
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:IN PRIMO PIANO
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Leggi la newsletter
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Meno così
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Mi piace
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Nessuna notizia in questa sezione.
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Nessuna notizia. Collega FreshRSS dalla dashboard web: Impostazioni → I miei collegamenti.
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Non mi piace
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Offline: mostro le ultime notizie salvate
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:Per te
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:}👍 Mi piace
+io/github/enricof64/eri/ui/sections/NewsScreen.kt:👎 Non mi piace
+io/github/enricof64/eri/ui/sections/SystemScreen.kt: · ultimo ingest 
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:$down servizi non rispondono
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:1 servizio non risponde
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:Alcune parti non sono disponibili: ${d.errors.joinToString(
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:Configurato in $place
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:Configurato in $place ›
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:ERI è in forma
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:Sola lettura · app ${BuildConfig.VERSION_NAME}
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:Stato non disponibile
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:Ultimo ingest
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:giù
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:non configurato
+io/github/enricof64/eri/ui/sections/SystemScreen.kt:ultimo giro 
+io/github/enricof64/eri/ui/sections/TasksScreen.kt:Cosa c'è da fare?
+io/github/enricof64/eri/ui/sections/TasksScreen.kt:Le tue liste
+io/github/enricof64/eri/ui/sections/TasksScreen.kt:Nessun task completato
+io/github/enricof64/eri/ui/sections/TasksScreen.kt:Niente da fare. Davvero.
+io/github/enricof64/eri/ui/sections/TasksScreen.kt:Nuovo task
+io/github/enricof64/eri/ui/sections/TasksScreen.kt:Task creato
+io/github/enricof64/eri/ui/sections/TasksScreen.kt:Task non disponibili
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:(senza titolo)
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Apri in SiYuan
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Apri una pagina per leggerla
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Cartella vuota
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Cerca nella wiki…
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Nessun taccuino visibile da questo profilo
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Nessuna pagina trovata
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Pagina non disponibile
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Pagine non disponibili
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Ricerca non riuscita
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:SiYuan · sola lettura
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:Wiki non disponibile
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:_(pagina vuota)_
+io/github/enricof64/eri/ui/sections/WikiScreen.kt:… pagina troncata: aprila in SiYuan per il resto
+io/github/enricof64/eri/ui/work/WorkMore.kt:${IntegrationsUi.stateLabel(item.state)} · Configurato in ${IntegrationsUi.placeLabel(item.route) ?: 
+io/github/enricof64/eri/ui/work/WorkViewModel.kt:too large

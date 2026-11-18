@@ -1,5 +1,6 @@
 package io.github.enricof64.eri
 
+import io.github.enricof64.eri.ui.AppText
 import android.app.Application
 import android.content.Context
 import io.github.enricof64.eri.assist.local.Connectivity
@@ -135,6 +136,11 @@ class AppContainer(context: Context) {
 
 // open: the Android reference screenshot tests (src/testDebug/.../parity) subclass it to initialise WorkManager before onCreate.
 open class BrainApplication : Application() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        io.github.enricof64.eri.ui.AppText.install(this)
+    }
+
     lateinit var container: AppContainer
         private set
 

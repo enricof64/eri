@@ -119,7 +119,7 @@ object CallsWork {
         val newest = s.newestRecordingMillis.takeIf { it > 0 }
         val w = RecorderWatch.check(newest, calls, now)
         if (w == null) { s.recorderWarning = null; return }
-        val since = newest?.let { " dal " + SimpleDateFormat("d MMMM", Locale.ITALIAN).format(Date(it)) } ?: ""
+        val since = newest?.let { " dal " + SimpleDateFormat("d MMMM", Locale.getDefault()).format(Date(it)) } ?: ""
         val text = "${w.missedCalls} chiamate senza registrazione$since. Controlla ShizuCallRecorder " +
             "(registrazione automatica accesa?) e Shizuku: dopo un riavvio va riattivato."
         s.recorderWarning = text

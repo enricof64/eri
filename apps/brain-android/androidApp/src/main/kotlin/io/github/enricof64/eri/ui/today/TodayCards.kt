@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.ui.today
 
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -116,8 +118,8 @@ object CalendarColors {
     fun kind(calendar: String?): Kind {
         val n = calendar.orEmpty().lowercase()
         return when {
-            listOf("family", "famiglia", "famille", "casa").any { it in n } -> Kind.FAMILY
-            listOf("work", "lavoro", "travail", "ufficio").any { it in n } -> Kind.WORK
+            listOf("family", "famiglia", "famille", "casa").any { it in n } -> Kind.FAMILY // i18n-ok: calendar-name keywords
+            listOf("work", "lavoro", "travail", "ufficio").any { it in n } -> Kind.WORK // i18n-ok: calendar-name keywords
             else -> Kind.PERSONAL
         }
     }
@@ -149,7 +151,7 @@ private fun MonoMeta(text: String, color: Color = BrainTheme.colors.t3) = Text(t
 internal fun SectionFailure(error: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(Icons.Rounded.ErrorOutline, null, tint = BrainTheme.colors.rose, modifier = Modifier.size(16.dp))
-        Text("Sezione non disponibile — $error", style = BrainType.meta, color = BrainTheme.colors.t2, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.card_section_unavailable, error), style = BrainType.meta, color = BrainTheme.colors.t2, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -163,7 +165,7 @@ private fun <T> ExtraBody(e: Extra<T>, content: @Composable (T) -> Unit) {
     when {
         v != null -> content(v)
         e.loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SkeletonLine(0.6f, height = 22.dp); SkeletonLine(0.85f) }
-        else -> Text("Non disponibile — ${e.error ?: "errore"}", style = BrainType.meta, color = BrainTheme.colors.t2, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        else -> Text(stringResource(R.string.card_unavailable, e.error ?: stringResource(R.string.card_error_generic)), style = BrainType.meta, color = BrainTheme.colors.t2, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -172,11 +174,11 @@ private fun <T> ExtraBody(e: Extra<T>, content: @Composable (T) -> Unit) {
 @Composable
 fun AgendaCard(section: Section<List<CalendarEvent>>) {
     BrainCard(onClick = { openSection(AppSection.CALENDARIO) }) {
-        BrainCardHeader("Agenda", Icons.Rounded.CalendarMonth) { Chevron() }
+        BrainCardHeader(stringResource(R.string.section_calendar), Icons.Rounded.CalendarMonth) { Chevron() }
         Spacer(Modifier.height(12.dp))
         when {
             section.error != null -> SectionFailure(section.error!!)
-            section.value.isNullOrEmpty() -> Empty("Niente in agenda oggi e domani. Respira.")
+            section.value.isNullOrEmpty() -> Empty(stringResource(R.string.card_agenda_empty))
             else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 section.value!!.sortedBy { it.start }.forEach { EventRow(it) }
             }
@@ -193,14 +195,14 @@ private fun EventRow(e: CalendarEvent) {
             val day = if (today) null else ItFormat.relativeDay(e.start).uppercase()
             day?.let { Text(it, style = BrainType.mono.copy(fontSize = 11.5.sp, lineHeight = 15.5.sp), color = c.t3) }
             Text(
-                if (e.allDay) "tutto il giorno" else ItFormat.time(e.start),
+                if (e.allDay) stringResource(R.string.card_all_day) else ItFormat.time(e.start),
                 style = BrainType.mono.copy(fontSize = 11.5.sp, lineHeight = 15.5.sp),
                 color = if (today) c.t1 else c.t3,
             )
         }
         Box(Modifier.width(2.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(CalendarColors.color(e.calendar, c)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(e.summary.ifBlank { "(senza titolo)" }, style = BrainType.body.copy(fontWeight = FontWeight.Medium, lineHeight = 19.5.sp), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(e.summary.ifBlank { stringResource(R.string.card_untitled) }, style = BrainType.body.copy(fontWeight = FontWeight.Medium, lineHeight = 19.5.sp), color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(e.calendar?.takeIf { it.isNotBlank() }, e.location?.takeIf { it.isNotBlank() })
             if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -214,17 +216,17 @@ fun TasksCard(section: Section<TodayTasks>, done: Set<String>, onToggle: (BrainT
     val c = BrainTheme.colors
     val t = section.value
     BrainCard(onClick = { openSection(AppSection.TASK) }) {
-        BrainCardHeader("Task", Icons.Rounded.TaskAlt) {
-            t?.let { MonoMeta("${(it.openCount - done.size).coerceAtLeast(0)} aperti") }
+        BrainCardHeader(stringResource(R.string.section_task), Icons.Rounded.TaskAlt) {
+            t?.let { MonoMeta(stringResource(R.string.card_tasks_open_count, (it.openCount - done.size).coerceAtLeast(0))) }
         }
         Spacer(Modifier.height(6.dp))
         when {
             section.error != null -> SectionFailure(section.error!!)
-            t == null || (t.overdue.isEmpty() && t.dueSoon.isEmpty() && t.top.isEmpty()) -> Empty("Nessuna scadenza in vista.")
+            t == null || (t.overdue.isEmpty() && t.dueSoon.isEmpty() && t.top.isEmpty()) -> Empty(stringResource(R.string.card_tasks_empty))
             else -> Column {
-                TaskGroup("In ritardo", t.overdue, done, onToggle, c.rose)
-                TaskGroup("Questa settimana", t.dueSoon, done, onToggle)
-                TaskGroup("Senza scadenza", t.top, done, onToggle)
+                TaskGroup(stringResource(R.string.card_tasks_overdue), t.overdue, done, onToggle, c.rose)
+                TaskGroup(stringResource(R.string.card_tasks_this_week), t.dueSoon, done, onToggle)
+                TaskGroup(stringResource(R.string.card_tasks_no_due), t.top, done, onToggle)
             }
         }
     }
@@ -247,10 +249,11 @@ private fun TaskGroup(title: String, tasks: List<BrainTask>, done: Set<String>, 
 private fun TaskCheckRow(task: BrainTask, checked: Boolean, onToggle: () -> Unit) {
     val c = BrainTheme.colors
     val fill by animateColorAsState(if (checked) c.t1 else Color.Transparent, tween(200), label = "check")
+    val stateLabel = stringResource(if (checked) R.string.card_task_done else R.string.card_task_todo)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
             .clickable(role = Role.Checkbox, onClick = onToggle)
-            .semantics { stateDescription = if (checked) "fatto" else "da fare" }
+            .semantics { stateDescription = stateLabel }
             .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -274,12 +277,13 @@ private fun TaskCheckRow(task: BrainTask, checked: Boolean, onToggle: () -> Unit
 fun WeatherCard(e: Extra<Weather>) {
     val c = BrainTheme.colors
     val w = e.value
+    val weatherTitle = stringResource(R.string.card_weather)
     BrainCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(weatherIcon(w?.current?.code, w?.current?.isDay ?: true), null, tint = c.t2, modifier = Modifier.size(20.dp))
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
-                    append("Meteo")
+                    append(weatherTitle)
                     w?.place?.let { p -> withStyleSpan(c.t3) { append(" · $p") } }
                 },
                 style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -291,7 +295,7 @@ fun WeatherCard(e: Extra<Weather>) {
                 Text(deg(wx.current.temp), style = BrainType.display.copy(fontSize = 46.sp, lineHeight = 46.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp), color = c.t1)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(wx.current.text.replaceFirstChar { it.uppercase() }, style = BrainType.body.copy(fontWeight = FontWeight.Medium), color = c.t1)
-                    Text("percepita ${deg(wx.current.feels)}" + (wx.current.wind?.let { " · vento ${Math.round(it)} km/h" } ?: ""), style = BrainType.meta, color = c.t3)
+                    Text(stringResource(R.string.card_weather_feels, deg(wx.current.feels)) + (wx.current.wind?.let { " · " + stringResource(R.string.card_weather_wind, Math.round(it).toInt()) } ?: ""), style = BrainType.meta, color = c.t3)
                 }
             }
             if (wx.daily.isNotEmpty()) {
@@ -302,8 +306,8 @@ fun WeatherCard(e: Extra<Weather>) {
                     wx.daily.take(4).forEachIndexed { i, d ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                if (i == 0) "Oggi" else java.time.LocalDate.parse(d.date).dayOfWeek
-                                    .getDisplayName(java.time.format.TextStyle.SHORT, Locale.ITALIAN).replaceFirstChar { it.uppercase() },
+                                if (i == 0) stringResource(R.string.nav_today) else java.time.LocalDate.parse(d.date).dayOfWeek
+                                    .getDisplayName(java.time.format.TextStyle.SHORT, androidx.compose.ui.text.intl.Locale.current.platformLocale).replaceFirstChar { it.uppercase() },
                                 style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t3,
                             )
                             Icon(weatherIcon(d.code), null, tint = c.t2, modifier = Modifier.size(20.dp))
@@ -337,8 +341,8 @@ fun NotificationsHomeCard(e: Extra<InboxPage>, unread: Int) {
     if (e.hidden || (page != null && page.results.isEmpty())) return
     val c = BrainTheme.colors
     BrainCard(onClick = { openSection(AppSection.NOTIFICHE) }) {
-        BrainCardHeader("Notifiche", Icons.Rounded.Notifications) {
-            if (unread > 0) MonoMeta("$unread nuove", c.t1)
+        BrainCardHeader(stringResource(R.string.nav_notifications), Icons.Rounded.Notifications) {
+            if (unread > 0) MonoMeta(stringResource(R.string.card_notif_new, unread), c.t1)
             Chevron()
         }
         Spacer(Modifier.height(12.dp))
@@ -364,7 +368,7 @@ fun NotificationsHomeCard(e: Extra<InboxPage>, unread: Int) {
 fun PeopleCard(birthdays: Section<List<Birthday>>, reminders: Section<List<Reminder>>) {
     val c = BrainTheme.colors
     BrainCard(onClick = { openSection(AppSection.CONTATTI) }) {
-        BrainCardHeader("Persone", Icons.Rounded.Cake) { Chevron() }
+        BrainCardHeader(stringResource(R.string.card_people), Icons.Rounded.Cake) { Chevron() }
         Spacer(Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             birthdays.error?.let { SectionFailure(it) }
@@ -372,7 +376,7 @@ fun PeopleCard(birthdays: Section<List<Birthday>>, reminders: Section<List<Remin
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(6.dp).background(c.lilac, CircleShape))
                     Text(b.name ?: b.firstName ?: "?", style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
-                    b.age?.let { MonoMeta("$it anni") }
+                    b.age?.let { MonoMeta(stringResource(R.string.card_age_years, it)) }
                 }
             }
             if (!birthdays.value.isNullOrEmpty() && !reminders.value.isNullOrEmpty()) HorizontalDivider(thickness = 1.dp, color = c.line)
@@ -398,7 +402,7 @@ fun FinanceSnapshotCard(e: Extra<Finance>) {
     if (e.hidden) return
     val c = BrainTheme.colors
     BrainCard(onClick = { openSection(AppSection.FINANZA) }) {
-        BrainCardHeader("Patrimonio", Icons.Rounded.AccountBalanceWallet) { Chevron() }
+        BrainCardHeader(stringResource(R.string.card_net_worth), Icons.Rounded.AccountBalanceWallet) { Chevron() }
         Spacer(Modifier.height(14.dp))
         ExtraBody(e) { f ->
             val ch = f.change30d
@@ -410,10 +414,10 @@ fun FinanceSnapshotCard(e: Extra<Finance>) {
                     if (ch != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(if (up) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown, null, tint = trend, modifier = Modifier.size(15.dp))
                         Text(
-                            Money.signed(ch.delta) + (ch.pct?.let { " · ${Money.pct(it)}" } ?: "") + " · 30 gg",
+                            Money.signed(ch.delta) + (ch.pct?.let { " · ${Money.pct(it)}" } ?: "") + " · " + stringResource(R.string.card_30_days),
                             style = BrainType.label.copy(fontSize = 12.sp), color = trend, maxLines = 1,
                         )
-                    } else f.asOf?.let { Text("al " + ItFormat.relativeDay(it), style = BrainType.meta, color = c.t3) }
+                    } else f.asOf?.let { Text(stringResource(R.string.card_as_of, ItFormat.relativeDay(it)), style = BrainType.meta, color = c.t3) }
                 }
                 if (f.history.size >= 2) BrainSparkline(f.history.map { it.value }, trend)
             }
@@ -429,12 +433,12 @@ fun HealthSnapshotCard(e: Extra<Health>) {
     if (e.hidden) return
     val c = BrainTheme.colors
     BrainCard(onClick = { openSection(AppSection.SALUTE) }) {
-        BrainCardHeader("Salute", Icons.Rounded.Favorite) { Chevron() }
+        BrainCardHeader(stringResource(R.string.section_health), Icons.Rounded.Favorite) { Chevron() }
         Spacer(Modifier.height(10.dp))
         ExtraBody(e) { h ->
-            if (h.latest.isEmpty()) Empty("Nessun dato recente")
+            if (h.latest.isEmpty()) Empty(stringResource(R.string.card_health_empty))
             else Row(Modifier.fillMaxWidth()) {
-                listOf(Triple("recovery", "Recupero", 100.0 to c.aqua), Triple("sleep", "Sonno", 100.0 to c.lilac), Triple("strain", "Sforzo", 21.0 to c.amber))
+                listOf(Triple("recovery", stringResource(R.string.card_recovery), 100.0 to c.aqua), Triple("sleep", stringResource(R.string.card_sleep), 100.0 to c.lilac), Triple("strain", stringResource(R.string.card_strain), 21.0 to c.amber))
                     .forEach { (key, label, scale) ->
                         val s = h.latest[key] ?: return@forEach
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -456,13 +460,13 @@ fun JournalCard(section: Section<JournalEntry>) {
     val c = BrainTheme.colors
     val j = section.value
     BrainCard(onClick = { openSection(AppSection.DIARIO) }) {
-        BrainCardHeader("Diario", Icons.AutoMirrored.Rounded.MenuBook) {
+        BrainCardHeader(stringResource(R.string.section_journal), Icons.AutoMirrored.Rounded.MenuBook) {
             j?.let { MonoMeta(ItFormat.relativeDay(it.metadata?.date).uppercase()) }
         }
         Spacer(Modifier.height(10.dp))
         when {
             section.error != null -> SectionFailure(section.error!!)
-            j == null -> Empty("Nessuna pagina di diario. Stasera, due righe?")
+            j == null -> Empty(stringResource(R.string.card_journal_empty))
             else -> {
                 Text(
                     j.metadata?.analysis?.summary ?: j.memory,
@@ -485,14 +489,14 @@ fun LocationCard(e: Extra<CurrentLocation>) {
     if (e.hidden || (e.value != null && e.value?.found != true)) return
     val c = BrainTheme.colors
     BrainCard(onClick = { openSection(AppSection.MAPPA) }) {
-        BrainCardHeader("Posizione", Icons.Rounded.MyLocation) { Chevron() }
+        BrainCardHeader(stringResource(R.string.card_location), Icons.Rounded.MyLocation) { Chevron() }
         Spacer(Modifier.height(10.dp))
         ExtraBody(e) { l ->
             Text(
                 l.place?.takeIf { it.isNotBlank() } ?: "%.4f, %.4f".format(Locale.ROOT, l.lat ?: 0.0, l.lon ?: 0.0),
                 style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            l.ageHuman?.let { Text("aggiornata $it", style = BrainType.meta, color = c.t3) }
+            l.ageHuman?.let { Text(stringResource(R.string.card_updated, it), style = BrainType.meta, color = c.t3) }
         }
     }
 }

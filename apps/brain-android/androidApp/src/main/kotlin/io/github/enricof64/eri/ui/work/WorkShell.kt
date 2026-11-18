@@ -141,7 +141,7 @@ fun WorkShell(
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(bottom = NAV_BAR_HEIGHT + navInset)) {
             val project = nav.project?.let { pid -> ui.projects.data?.firstOrNull { it.id == pid } }
             val (kicker, title) = when {
-                section != null -> listName to section.label
+                section != null -> listName to stringResource(section.label)
                 nav.project != null -> stringResource(R.string.work_project_kicker) to (project?.name ?: ui.hubs[nav.project]?.data?.project?.name ?: "…")
                 nav.tab == WorkTab.OGGI -> todayKicker(listName) to stringResource(R.string.work_tab_today)
                 nav.tab == WorkTab.PROGETTI -> listName to stringResource(R.string.work_tab_projects)

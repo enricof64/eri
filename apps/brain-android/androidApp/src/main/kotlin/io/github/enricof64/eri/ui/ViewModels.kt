@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.ui
 
+import io.github.enricof64.eri.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -129,7 +130,7 @@ class TodayViewModel(private val app: AppContainer) : ViewModel() {
                 TodayUi.Loaded(app.repository.api().today())
             } catch (e: BrainApiException) {
                 if (previous != null) previous.copy(refreshing = false, refreshError = e.humanMessage())
-                else TodayUi.Failed(if (e.isAuth) "Accesso negato" else "Oggi non disponibile", e.humanMessage())
+                else TodayUi.Failed(if (e.isAuth) AppText.s(R.string.today_access_denied) else AppText.s(R.string.today_unavailable), e.humanMessage())
             }
         }
         loadExtras(fresh)
@@ -267,7 +268,7 @@ class AssistViewModel(
             }
             if (source == ImageSource.CAMERA) PhotoFiles.clear(appContext)
             r.onSuccess { (img, thumb) -> _state.update { it.copy(pendingImage = img, pendingThumb = thumb, attaching = false) } }
-                .onFailure { e -> _state.update { it.copy(attaching = false, attachError = "Immagine non leggibile: ${e.message}") } }
+                .onFailure { e -> _state.update { it.copy(attaching = false, attachError = AppText.s(R.string.vm_image_unreadable, e.message.orEmpty())) } }
         }
     }
 
@@ -292,7 +293,7 @@ class AssistViewModel(
         if (_state.value.sending) return
         val hasImage = _state.value.pendingImage != null
         // Il server vuole un testo: un'immagine da sola diventa una domanda esplicita.
-        val text = raw.trim().ifEmpty { if (hasImage) "Cosa vedi in questa immagine?" else "" }
+        val text = raw.trim().ifEmpty { if (hasImage) AppText.s(R.string.vm_what_do_you_see) else "" }
         if (text.isEmpty()) return
         var model = if (_state.value.reasoning) "eri-high" else null
         val picked = takePending()
@@ -323,14 +324,14 @@ class AssistViewModel(
                     }
                 val turn = s.send(text, currentContext(), model, picked?.first)
                 ChatMessage(
-                    nextId++, Author.ERI, turn.text.ifBlank { "(risposta vuota)" },
+                    nextId++, Author.ERI, turn.text.ifBlank { AppText.s(R.string.vm_empty_reply) },
                     timings = turn.serverTimings, clientMs = turn.clientMs, actions = turn.actions, model = model,
                 )
             } catch (e: BrainApiException) {
                 ChatMessage(nextId++, Author.SYSTEM, e.humanMessage(), isError = true)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                ChatMessage(nextId++, Author.SYSTEM, "Errore inatteso: ${e.message}", isError = true)
+                ChatMessage(nextId++, Author.SYSTEM, AppText.s(R.string.vm_unexpected_error, e.message.orEmpty()), isError = true)
             }
             _state.update { it.copy(messages = it.messages + reply, sending = false) }
         }
@@ -388,9 +389,9 @@ class AssistViewModel(
             val thumb = e.image?.let { runCatching { Jpeg.thumbnail(it, 240) }.getOrNull() }
             if (e.userText.isNotBlank()) add(ChatMessage(nextId++, Author.USER, e.userText, image = thumb))
             val text = when {
-                e.error != null -> "Errore: ${e.error}"
-                e.cancelled -> e.answer.ifBlank { "(interrotta)" } + " …"
-                else -> e.answer.ifBlank { "(risposta vuota)" }
+                e.error != null -> AppText.s(R.string.vm_error, e.error.orEmpty())
+                e.cancelled -> e.answer.ifBlank { AppText.s(R.string.vm_interrupted) } + " …"
+                else -> e.answer.ifBlank { AppText.s(R.string.vm_empty_reply) }
             }
             add(
                 ChatMessage(

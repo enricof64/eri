@@ -1,5 +1,9 @@
 package io.github.enricof64.eri.ui.today
 
+import io.github.enricof64.eri.ui.AppText
+import io.github.enricof64.eri.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,8 +80,9 @@ fun TodayScreen(vm: TodayViewModel, displayName: String?, modifier: Modifier = M
     val unread by io.github.enricof64.eri.inbox.Inbox.unread.collectAsStateWithLifecycle()
     val taskError by vm.taskError.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val res = androidx.compose.ui.platform.LocalResources.current
     androidx.compose.runtime.LaunchedEffect(taskError) {
-        taskError?.let { android.widget.Toast.makeText(ctx, "Task non aggiornato: $it", android.widget.Toast.LENGTH_LONG).show(); vm.consumeTaskError() }
+        taskError?.let { android.widget.Toast.makeText(ctx, res.getString(R.string.today_task_not_updated, it), android.widget.Toast.LENGTH_LONG).show(); vm.consumeTaskError() }
     }
     TodayContent(ui, extras, unread, done, displayName, onRefresh = vm::refresh, onToggleTask = vm::toggleTask, modifier = modifier, topBar = topBar)
 }
@@ -116,7 +121,7 @@ internal fun TodayContent(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     ErrorState(
                         state.title, state.message,
-                        icon = if (state.title.startsWith("Accesso")) Icons.Rounded.LockPerson else Icons.Rounded.ErrorOutline,
+                        icon = if (state.title == AppText.s(R.string.today_access_denied)) Icons.Rounded.LockPerson else Icons.Rounded.ErrorOutline,
                         onAction = onRefresh,
                         modifier = Modifier.widthIn(max = 480.dp),
                     )
@@ -194,7 +199,17 @@ private fun Header(today: Today?, displayName: String?, refreshError: String?, w
     val c = BrainTheme.colors
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(ItFormat.longDate(today?.date).uppercase(), style = BrainType.overline, color = c.t2)
-        TimeOfDayGreeting(tod, displayName)
+        TimeOfDayGreeting(
+            tod, displayName,
+            greeting = stringResource(
+                when (tod) {
+                    io.github.enricof64.eri.ui.theme.TimeOfDay.MATTINA -> R.string.greeting_morning
+                    io.github.enricof64.eri.ui.theme.TimeOfDay.POMERIGGIO -> R.string.greeting_afternoon
+                    io.github.enricof64.eri.ui.theme.TimeOfDay.SERA -> R.string.greeting_evening
+                    io.github.enricof64.eri.ui.theme.TimeOfDay.NOTTE -> R.string.greeting_night
+                },
+            ),
+        )
         if (today != null) FlowRow(
             Modifier.padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -204,16 +219,16 @@ private fun Header(today: Today?, displayName: String?, refreshError: String?, w
                 GlassChip(weatherIcon(weather.current.code, weather.current.isDay), "${Math.round(t)}° · ${weather.current.text.lowercase()}")
             }
             val events = today.events.value?.count { ItFormat.isToday(it.start) } ?: 0
-            GlassChip(Icons.Rounded.Event, "$events ${if (events == 1) "evento" else "eventi"} oggi")
+            GlassChip(Icons.Rounded.Event, pluralStringResource(R.plurals.today_events_chip, events, events))
             today.tasks.value?.let { t ->
-                GlassChip(Icons.Rounded.TaskAlt, "${t.openCount} task aperti")
-                if (t.overdue.isNotEmpty()) GlassChip(Icons.Rounded.ErrorOutline, "${t.overdue.size} in ritardo", dot = c.rose)
+                GlassChip(Icons.Rounded.TaskAlt, pluralStringResource(R.plurals.today_tasks_open, t.openCount, t.openCount))
+                if (t.overdue.isNotEmpty()) GlassChip(Icons.Rounded.ErrorOutline, stringResource(R.string.today_overdue, t.overdue.size), dot = c.rose)
             }
             val bd = today.birthdays.value.orEmpty().size
-            if (bd > 0) GlassChip(Icons.Rounded.Cake, "$bd ${if (bd == 1) "compleanno" else "compleanni"}")
+            if (bd > 0) GlassChip(Icons.Rounded.Cake, pluralStringResource(R.plurals.today_birthdays_chip, bd, bd))
         }
         if (refreshError != null) {
-            Text("Aggiornamento non riuscito: $refreshError", style = BrainType.meta, color = c.rose)
+            Text(stringResource(R.string.today_refresh_failed, refreshError), style = BrainType.meta, color = c.rose)
         }
     }
 }
