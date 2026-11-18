@@ -38,3 +38,5 @@ beautifulsoup4>=4.12
 compressed-rtf>=1.0.6
 striprtf>=0.0.26
 icalendar>=5.0
+# settings-smoke job (tests.yml): headless Chromium over the dashboard in fixture mode
+playwright>=1.55,<2

@@ -240,6 +240,29 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # Settings smoke (docs/design/2026-11-18-settings-information-architecture.md §7): opens every Settings
+  # section and every deep link in headless Chromium over the dashboard folder, API answered from fixtures,
+  # as administrator and as member. Catches the next «renderX is not defined» before a person does.
+  # Post-deploy the same script runs in `--mode live` (docs/dev/settings-smoke.md).
+  settings-smoke:
+    name: Settings smoke (headless, fixtures)
+    if: inputs.esegui
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - name: Installa Playwright (lock con hash) e Chromium
+        run: |
+          pip install --disable-pip-version-check --require-hashes -r .github/requirements-ci.lock
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Smoke, amministratore
+        run: python mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin
+      - name: Smoke, membro
+        run: python mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona member
+
   # eri-pi (ADR 0006): the shared ERI layer on Pi and the eri CLI, an npm
   # workspace with its own lock. Type check, build, then node:test on the
   # compiled tests (unit, TUI text snapshots, and the built CLI end to end

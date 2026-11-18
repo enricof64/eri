@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Settings smoke test (proposal, not wired into CI yet): opens EVERY Settings section and the chat page
+"""Settings smoke test (CI job `settings-smoke`, post-deploy live mode): opens EVERY Settings section, EVERY deep link and the chat page
 in headless Chromium and fails on console errors, uncaught exceptions, a visible .settings-err box or the
 texts «Errore nel caricamento» / «is not defined».
 
@@ -16,9 +16,11 @@ Modes
                                    SKIPPED unless --allow-audit-reads: for an admin they read ANOTHER person's
                                    services and the server records every such read in that person's audit log.
 
-Run (needs Playwright; the browser-agent image has it):
-  docker run --rm --entrypoint python3 -v "$PWD":/w ghcr.io/<owner>/eri/browser-agent:<tag> \\
-      /w/docs/design/assets/settings-ia/settings_smoke.py --mode fixture --dashboard /w/mem0-dashboard --persona admin
+Deep links: when js/settings-routes.json exists (settings redirect table) every old id is opened as
+`/?settings=<id>` and the active section must be the one the table says (admin) or an existing one (member).
+
+Run (needs Playwright; CI installs it from .github/requirements-smoke.lock, the browser-agent image has it too):
+  python3 mem0-dashboard/tests/smoke/settings_smoke.py --mode fixture --dashboard mem0-dashboard --persona admin
 """
 import argparse, functools, http.server, json, re, sys, threading
 from pathlib import Path
@@ -79,7 +81,7 @@ def install_routes(ctx, persona):
 HEADERS = {}  # live mode: identity headers of the edge (e.g. a service token); set from --header
 
 
-def check_page(browser, base, label, init, wait_sel, persona, mode, expect_active=None):
+def check_page(browser, base, label, init, wait_sel, persona, mode, expect_active=None, url_suffix=""):
     ctx = browser.new_context(viewport={"width": 1280, "height": 900}, extra_http_headers=HEADERS or None)
     if mode == "fixture":
         install_routes(ctx, persona)
@@ -91,7 +93,7 @@ def check_page(browser, base, label, init, wait_sel, persona, mode, expect_activ
             if m.type == "error" and not any(s in m.text for s in IGNORED_CONSOLE) else None)
     problems = []
     try:
-        page.goto(base + ("/chat.html" if label == "chat-page" else "/"), wait_until="domcontentloaded", timeout=45000)
+        page.goto(base + ("/chat.html" if label == "chat-page" else "/" + url_suffix), wait_until="domcontentloaded", timeout=45000)
         # selectors, not page.wait_for_function(): the real nginx CSP forbids string eval
         if wait_sel:
             page.wait_for_selector(wait_sel, timeout=20000)
@@ -112,6 +114,15 @@ def check_page(browser, base, label, init, wait_sel, persona, mode, expect_activ
     problems += errors[:3]
     ctx.close()
     return problems
+
+
+def deep_link_cases(dashboard: Path):
+    """[(old id, section the current strip must show for an administrator)] from the redirect table, if present."""
+    f = dashboard / "js/settings-routes.json"
+    if not f.exists():
+        return []
+    routes = json.loads(f.read_text()).get("routes", {})
+    return sorted((k, v["legacy"]) for k, v in routes.items())
 
 
 def main():
@@ -145,6 +156,19 @@ def main():
             probs = check_page(b, base, sid, init, wait, a.persona, a.mode, expect_active=sid)
             failed += bool(probs)
             print(("FAIL " if probs else "OK   ") + f"{sid:14} {probs if probs else ''}")
+        for old, legacy in deep_link_cases(dash):
+            if a.mode == "live" and legacy in AUDIT_READS and not a.allow_audit_reads:
+                continue
+            if legacy in FLAG_GATED:
+                continue
+            admin_only = dict(sections).get(legacy, False)
+            if a.persona == "member" and admin_only:
+                continue  # the member falls back inside the page; covered by the strip assertion below
+            probs = check_page(b, base, "link:" + old, "try{localStorage.setItem('sb-tab','sistema');localStorage.removeItem('sb-set-section')}catch(e){}",
+                               "#set-body:not(:has(.spinner))", a.persona, a.mode, expect_active=legacy,
+                               url_suffix=f"?settings={old}")
+            failed += bool(probs)
+            print(("FAIL " if probs else "OK   ") + f"link {old:14} {probs if probs else ''}")
         if a.persona == "member":  # the member must never see an admin section in the strip
             ctx = b.new_context(); install_routes(ctx, "member") if a.mode == "fixture" else None
             ctx.add_init_script("try{localStorage.setItem('sb-tab','sistema')}catch(e){}")
