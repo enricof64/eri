@@ -133,6 +133,10 @@ internal fun NoteSettingsScreen(
     initiallyOpen: String? = null,
     /** The ERI row (Android: always there): only when the platform wires an ERI backend. */
     showEri: Boolean = false,
+    /** Why the sync does not work, when it does not (shown under «Sync» in place of its status line). */
+    problem: String? = null,
+    /** The account card (who, server, change token, log out, other profiles); null = the platform has none. */
+    account: (@Composable () -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     var open by remember { mutableStateOf(initiallyOpen) }
@@ -146,6 +150,7 @@ internal fun NoteSettingsScreen(
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 4.dp)) {
             val last = status?.lastSyncAt
             val syncSub = when {
+                problem != null -> problem
                 status == null -> stringResource(Res.string.never_synced)
                 status.running -> stringResource(Res.string.syncing)
                 status.error != null -> stringResource(Res.string.sync_error, status.error.orEmpty())
@@ -180,6 +185,7 @@ internal fun NoteSettingsScreen(
                 stringResource(if (settings.eriReads) Res.string.eri_setting_on else Res.string.eri_setting_off), divider = false,
                 onClick = { settings.chooseEriReads(!settings.eriReads) }, trailing = { BrainSwitch(settings.eriReads, onCheckedChange = settings::chooseEriReads) })
         }
+        account?.let { a -> Box(Modifier.padding(16.dp)) { a() } }
     }
 }
 

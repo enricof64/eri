@@ -33,6 +33,9 @@ interface NotesRemote {
         throw UnsupportedOperationException("drawings")
     suspend fun drawing(id: Long, path: String): String = throw UnsupportedOperationException("drawings")
     suspend fun transcribe(audio: ByteArray, mime: String, lang: String?): String = throw UnsupportedOperationException("dictation")
+
+    /** `GET /v1/notes/status`: is the notes store linked for this person? null = the platform does not ask (fixtures). */
+    suspend fun status(): io.github.enricof64.eri.shared.notes.NotesStatus? = null
 }
 
 /**
@@ -55,4 +58,5 @@ class ApiNotesRemote(private val repository: BrainRepository, private val profil
     override suspend fun saveDrawing(id: Long, png: ByteArray, ink: String) = api().saveDrawing(id, png, ink)
     override suspend fun drawing(id: Long, path: String) = api().drawing(id, path)
     override suspend fun transcribe(audio: ByteArray, mime: String, lang: String?) = api().transcribe(audio, mime, lang)
+    override suspend fun status() = api().status()
 }

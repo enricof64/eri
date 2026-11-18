@@ -29,6 +29,15 @@ import io.github.enricof64.eri.notes.ui.NoteSettings
 import io.github.enricof64.eri.notes.ui.UtcNoteDates
 import io.github.enricof64.eri.notes.ui.NotesApp
 import io.github.enricof64.eri.notes.ui.NotesEnv
+import io.github.enricof64.eri.notes.ui.notesLogoutBody
+import io.github.enricof64.eri.shared.profile.AccountManager
+import io.github.enricof64.eri.shared.profile.LogoutHooks
+import io.github.enricof64.eri.shared.profile.Profile
+import io.github.enricof64.eri.ui.account.AccountDialogs
+import io.github.enricof64.eri.ui.account.AccountSection
+import io.github.enricof64.eri.ui.account.AccountViewModel
+import io.github.enricof64.eri.ui.account.WithTokenBanner
+import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -50,7 +59,28 @@ class NoteAppEnv(
     val settings: NoteSettings? = null,
     val devScreen: String? = null,
     val devEri: Boolean = false,
+    /** Change token, log out, switch profile (SPEC §409); null = no account card (tests). */
+    val accounts: AccountManager? = null,
+    /** What logging out means for the notes ([io.github.enricof64.eri.notes.ui.NotesLogoutHooks]). */
+    val logoutHooks: LogoutHooks = NoLogoutHooks,
+    /** The sessions that are open now, for [logoutHooks]. */
+    val sessions: OpenNoteSessions = OpenNoteSessions(),
 )
+
+/** The opened [NotesSession]s by profile id: the logout hooks count and sync the unsent notes of the one the person leaves. */
+class OpenNoteSessions {
+    private val open = mutableMapOf<String, NotesSession>()
+    fun put(profileId: String, s: NotesSession) { open[profileId] = s }
+    fun remove(profileId: String, s: NotesSession?) { if (open[profileId] === s) open.remove(profileId) }
+    fun get(profileId: String): NotesSession? = open[profileId]
+}
+
+private object NoLogoutHooks : LogoutHooks {
+    override suspend fun unsynced(profile: Profile) = 0
+    override suspend fun syncNow(profile: Profile) = 0
+    override val canKeepLocal = false
+    override suspend fun cleanup(profile: Profile, keepLocal: Boolean) = Unit
+}
 
 /** One profile's open notes: what [NotesEnv] needs plus the way to close it. */
 class NotesSession(val env: NotesEnv, val close: () -> Unit)
@@ -69,18 +99,31 @@ fun NoteApp(env: NoteAppEnv) {
             return@BrainTheme
         }
         var session by remember(active.id) { mutableStateOf<NotesSession?>(null) }
-        LaunchedEffect(active.id) { session = env.openSession(active.id) }
-        DisposableEffect(active.id) { onDispose { session?.close?.invoke() } }
+        LaunchedEffect(active.id) { session = env.openSession(active.id).also { env.sessions.put(active.id, it) } }
+        DisposableEffect(active.id) { onDispose { env.sessions.remove(active.id, session); session?.close?.invoke() } }
         val s = session ?: return@BrainTheme
+        val account = remember(env.accounts) { env.accounts?.let { AccountViewModel(it, env.logoutHooks) } }
         val notes = remember(s) {
             NotesEnv(
                 store = s.env.store, sync = s.env.sync, scope = s.env.scope, clock = s.env.clock, newId = s.env.newId,
                 devOpen = env.devOpen, devSearch = env.devSearch, devNewText = env.devNewText, dates = env.dates,
                 devDrawer = env.devDrawer, share = env.share, devPreview = env.devPreview, remote = s.env.remote,
                 settings = env.settings, devScreen = env.devScreen, eri = s.env.eri, devEri = env.devEri, tools = s.env.tools, reachability = s.env.reachability,
+                accountCard = account?.let { vm ->
+                    {
+                        val online = (s.env.reachability?.onlineFlow ?: remember { MutableStateFlow(true) }).collectAsState().value
+                        val last = s.env.sync?.status?.collectAsState()?.value?.lastSyncAt
+                        AccountSection(vm, online, lastSyncAt = last?.let { it * 1000 })
+                    }
+                },
             )
         }
-        NotesApp(notes)
+        if (account == null) NotesApp(notes)
+        else {
+            // the banner when the server refuses the token; the dialogs (change token, log out) once, at the root
+            WithTokenBanner(account) { NotesApp(notes) }
+            AccountDialogs(account, secondBrainPackage = null, logoutBody = notesLogoutBody())
+        }
     }
 }
 

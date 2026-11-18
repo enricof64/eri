@@ -194,4 +194,10 @@
     <string name="drawing_offline">Per salvare un disegno serve la connessione: resta qui, riprova quando sei online</string>
     <string name="drawing_needs_sync">La nota non è ancora sul server: riprova tra un attimo</string>
     <string name="drawing_failed">Disegno non salvato: %1$s</string>
+    <string name="error_not_linked">Nextcloud non è collegato per questo utente: collegalo nelle impostazioni di ERI Brain (I miei collegamenti → Nextcloud).</string>
+    <string name="error_shared_account">Le note sono personali: questo profilo non ha un account Nextcloud suo.</string>
+    <string name="error_unavailable">L’app Note non è attiva su Nextcloud.</string>
+    <string name="error_auth">Il server ha rifiutato il token di questo profilo. Cambia il token in Impostazioni → Account.</string>
+    <string name="error_generic">Errore di sincronizzazione: %1$s</string>
+    <string name="logout_body">Le note su questo telefono vengono cancellate. Quelle non ancora sincronizzate non vengono mai cancellate senza chiedertelo.</string>
 </resources>

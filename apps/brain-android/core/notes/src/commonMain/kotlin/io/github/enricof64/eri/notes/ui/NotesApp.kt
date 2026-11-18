@@ -152,6 +152,8 @@ class NotesEnv(
     val tools: NoteTools? = null,
     /** The family's «can we reach the server?» rule: when it flips back to online, the notes sync again (SPEC §402). */
     val reachability: io.github.enricof64.eri.shared.net.ServerReachability? = null,
+    /** The account card of the settings page (the shared one from `:core:onboarding`, which this module does not depend on); null = none. */
+    val accountCard: (@Composable () -> Unit)? = null,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
@@ -183,8 +185,18 @@ fun NotesApp(env: NotesEnv) {
         val remote = env.remote
         when {
             id != null -> NoteEditorScreen(env, id, onChange = onChange, onClose = { openId = null })
-            screen == "settings" && settings != null -> NoteSettingsScreen(env.sync?.status?.collectAsState()?.value, env.clock(), env.dates, settings,
-                onSyncNow = { env.scope.launch { env.sync?.syncNow(force = true) } }, onBack = { screen = null }, initiallyOpen = if (env.devScreen == "settings") "theme" else null, showEri = env.eri != null)
+            screen == "settings" && settings != null -> {
+                val status = env.sync?.status?.collectAsState()?.value
+                // what the server says about the notes store (linked? shared account?), asked while the settings are open
+                var server by remember { mutableStateOf<io.github.enricof64.eri.shared.notes.NotesStatus?>(null) }
+                LaunchedEffect(remote, status?.offline) {
+                    if (status?.offline != true) server = runCatching { remote?.status() }.getOrNull()
+                }
+                NoteSettingsScreen(status, env.clock(), env.dates, settings,
+                    onSyncNow = { env.scope.launch { env.sync?.syncNow(force = true) } }, onBack = { screen = null },
+                    initiallyOpen = if (env.devScreen == "settings") "theme" else null, showEri = env.eri != null,
+                    problem = SyncProblem.of(status?.error, server)?.text(), account = env.accountCard)
+            }
             screen == "trash" && remote != null -> {
                 val vm = rememberScreenViewModel(remote, { NotesTrashViewModel(remote, { env.sync?.syncNow(force = true); Unit }) }, NotesTrashViewModel::class)
                 TrashScreen(vm, env.clock(), onBack = { screen = null })
