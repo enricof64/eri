@@ -1,11 +1,11 @@
-## 372. ERI Chat iOS: artifacts (library, sandboxed viewer, inline cards) (2026-11-17, branch `feat/ios-chat4-artifacts-1`)
+## 380. ERI Chat iOS: artifacts (library, sandboxed viewer, inline cards) (2026-11-17, branch `feat/ios-chat4-artifacts-1`)
 
 Row 11 of the iOS parity gap table: the «Artifacts» tile of the side panel, the viewer, and the cards under the answers, as in
 ERI Chat for Android (`app-chat/…/chat/artifacts/`) and the web (`js/chat/artifacts*.js`), on the server API of §18. Not done on purpose:
 «Send to ERI Code» (iOS has no Code area yet), `map` artifacts' tiles (§102, see 297.3), auto-opening the viewer on the `artifact`
 event (Android does not on phones either), deleting an artifact (neither Android, the web nor §18.2 has a route for it).
 
-### 372.1 Contract
+### 380.1 Contract
 
 - **Where the code is.** Common Kotlin in `:core:chatui`, package `io.github.enricof64.eri.chatui.artifacts` (a different package from
   Android's `io.github.enricof64.eri.chat.artifacts`, so nothing collides in the Android APK): `ArtifactViewerModel`,
@@ -26,7 +26,7 @@ event (Android does not on phones either), deleting an artifact (neither Android
   85% of the window, at most 3 live web views (the others show «Tap to show the card»), «Open full screen», and its follow-ups/actions
   through the same one-way channel as Android (§18.3.1): follow-up = the person's next message, action = approval request.
 
-### 372.2 The sandbox (§18.3), matched and extended
+### 380.2 The sandbox (§18.3), matched and extended
 
 Android's `ArtifactWebViewPolicy` has an iOS twin, `ArtifactSandbox` (pure Kotlin, no iOS types, unit-tested), and the WKWebView host maps
 it one to one. Layers, each independent of the server's CSP:
@@ -48,7 +48,7 @@ what it contains); a script can still read `document.cookie` of its own session-
 The card channel needs a tap on Android (`hasGesture`); `WKNavigationAction` has no such flag, so on iOS a touch on the card in the last
 two seconds stands in for it, on top of every other check (frozen follow-ups, `ui` type only, main frame, rate limit).
 
-### 372.3 Tests and what is verified
+### 380.3 Tests and what is verified
 
 - Common tests (`:core:chatui:testDebugUnitTest`, green): `ArtifactSandboxTest` (the security test list: every flag, every forbidden request
   and navigation, the gate, the rule list structure, the probe page has no CSP and counts ten abilities, every other fixture has the CSP,
