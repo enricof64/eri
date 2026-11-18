@@ -3,7 +3,7 @@
 The user answers one specific earlier message of the same chat (WhatsApp-style
 swipe-to-reply). The quote reaches the model as context for that turn, is
 stored with the message and is drawn in the bubble. It is **not** sent to
-WhatsApp (320.5). Implementation: `assist/reply_quote.py`.
+WhatsApp (350.5). Implementation: `assist/reply_quote.py`.
 
 ### 350.1 What a WhatsApp conversation in ERI Chat is today (investigated, no change)
 
@@ -49,8 +49,8 @@ discarded; `Inbound.id` only serves read receipts) and the bridge gives
   motion: no follow animation, the same action from the menu. Desktop: «Reply»
   in the message menu and key `r` on a focused message.
 - Composer: a compact chip above the input (writer name, first 2 lines of the
-  excerpt, X). Esc/X clears it; it is per conversation and cleared on send or when
-  the conversation changes. Send `reply_to` with the text; the chip disappears
+  excerpt, X). Esc/X clears it; it is per conversation and cleared on send, on X/Esc and when
+  another conversation is opened. Send `reply_to` with the text; the chip disappears
   when the turn is accepted; a 404 clears it with a message.
 - Bubble: a quoted block at the top (writer name or «You»/«ERI», excerpt, 2
   lines clamp, accent bar). Tap: scroll to `reply_to.id` and highlight it for
@@ -59,7 +59,9 @@ discarded; `Inbound.id` only serves read receipts) and the bridge gives
 - Strings (it/en): «Reply», «Replying to {name}», «Cancel reply», «Original
   message not found». Accessibility: the action is in the menu, the chip is a
   labelled region, X has a name, focus moves to the composer on Reply.
-- `read_only` conversations: no Reply action at all (the composer is already off).
+- Offline turns (§16.9 outbox) and voice turns carry no `reply_to`: while offline the Reply action is
+  hidden or the chip ignored.
+- `read_only` conversations: no Reply action at all, and the swipe does not arm (the composer is already off).
 - WhatsApp conversations: the chip shows the note «Replying here only: it is
   not sent on WhatsApp» (`channel === 'whatsapp'`).
 
@@ -90,4 +92,4 @@ account, the groundwork is: `wa-bridge` `quoted_id` (`ContextInfo.StanzaID`),
 quote, `reply_to` in the read), model context and reload line, isolation (other
 chat, other person, unknown id, no conversation), caps and neutralised forged
 tag, regenerate keeps the quote, `read_only` refusal, WhatsApp quote stored once.
-Web: `mem0-dashboard/tests/chat-reply.test.mjs`.
+Web: `mem0-dashboard/tests/chat-reply.test.mjs` (the swipe and the DOM are not covered by a browser test).

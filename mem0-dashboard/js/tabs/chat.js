@@ -89,6 +89,8 @@ import {
   paidCost, usageTotal, costPerMtok, fmtMoney,
 } from '../chat/models.js';
 import { hasDraft, insertDictation } from '../chat/composer.js';
+import * as RP from '../chat/reply.js';
+import { attachSwipe, jumpTo } from '../chat/reply-ui.js';
 import { DictationRecorder } from '../chat/dictation.js';
 import {
   ICONS as UI, convKind, parseSeen, serializeSeen, markSeen, isUnread, initials,
@@ -150,6 +152,7 @@ const S = {
   // itself off as soon as the message it was meant for is sent, same as the
   // Android app's chip.
   deepResearch: false,
+  reply: null,                     // SPEC §350: {convId, quote} the composer is answering
   // dictation (composer mic button): 'idle' | 'recording' | 'transcribing'
   dictation: 'idle',
   // model selector of the composer (P3 §6): '' = «Automatico» (the server routes)
@@ -746,6 +749,7 @@ function openFromList(convId, spaceId) {
 
 async function openConversation(id, { quiet = false } = {}) {
   S.editing = null;
+  if (S.reply && S.reply.convId !== id) S.reply = null;     // SPEC §350: the chip belongs to its conversation
   S.view = 'chat';
   S.modelMenu = false;
   closeSide();
@@ -988,7 +992,7 @@ function newChat(projectId = null, { noProject = false, visibility = '' } = {}) 
   // SPEC §56: in a work space every chat lives in a project — ask which one
   if (viewSpace() && !projectId && !noProject) { pickProjectForChat(); return; }
   S.pendingVisibility = viewSpace() && projectId ? (visibility || 'project') : '';
-  S.current = null; S.editing = null; S.reason = false; S.pendingFolders = [];
+  S.current = null; S.editing = null; S.reply = null; S.reason = false; S.pendingFolders = [];
   S.view = 'chat'; S.modelMenu = false; S.ctxMenu = false;
   S.projectId = projectId;
   const p = projectId ? projectById(projectId) : null;
@@ -1307,6 +1311,27 @@ async function ensureConversation() {
   return conv;
 }
 
+const replyNames = () => ({ you: t('tab.chat.you'), eri: speakerName() });
+
+/** SPEC §350: start answering a message (menu, swipe, key `r`): the composer shows its quote. */
+function startReply(id) {
+  const m = findMessage(id);
+  if (!m || !S.current?.conv || !RP.canReply(m, { readOnly: !!S.current.conv.read_only })) return;
+  S.reply = { convId: S.current.conv.id, quote: RP.quoteOf(m, '') };
+  renderComposer();
+  root.querySelector('.chat-input')?.focus();
+}
+
+/** Tap on a quoted block: jump to the original, loading earlier pages while it is missing. */
+async function gotoQuoted(id) {
+  for (let i = 0; i < 6; i++) {
+    if (jumpTo(root, id)) return;
+    if (!S.current?.hasMore) break;
+    await loadEarlier();
+  }
+  toast(t('tab.chat.reply.gone'));
+}
+
 async function send(text, { edit = null, kind = 'send', askAnswer = null } = {}) {
   if (S.turn && !S.turn.done) return;
   const files = kind === 'send' ? S.files.slice() : [];
@@ -1336,6 +1361,10 @@ async function send(text, { edit = null, kind = 'send', askAnswer = null } = {})
     ask_answer: askAnswer || undefined,
     attachments: files.map(f => localAtt(f)),
   };
+  // SPEC §350: the quote of this message (not for an edit or a card's answer)
+  const replyId = kind === 'send' && !askAnswer ? RP.replyTarget(S.reply, conv.id) : undefined;
+  if (replyId) optimistic.reply_to = S.reply.quote;
+  S.reply = null;
   if (kind === 'edit') {
     const i = S.current.messages.findIndex(m => m.id === edit.editedId);
     if (i >= 0) S.current.messages = S.current.messages.slice(0, i);
@@ -1356,6 +1385,7 @@ async function send(text, { edit = null, kind = 'send', askAnswer = null } = {})
     // SPEC §22: the answer to a question card; the server rewrites the text from it
     if (askAnswer) turn.ask_answer = askAnswer;
     if (deepResearch) turn.mode = 'deep_research';
+    if (replyId) turn.reply_to = replyId;
     const { model, thinking, reasoning_level: level } = turnReasoning();
     if (model) turn.model = model;
     if (typeof thinking === 'boolean') turn.thinking = thinking;
@@ -2327,6 +2357,7 @@ function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = 
       data-msg="${escHtml(m.id)}" aria-label="${escHtml(label)}" title="${escHtml(label)}">${icon(glyph, { size: 17 })}</button>`;
   if (!m.local) {
     actions.push(btn('copy', 'content_copy', t('common.copy')));
+    if (RP.canReply(m, { readOnly })) actions.push(btn('reply', 'format_quote', t('tab.chat.reply.reply')));
     if (m.role === 'user' && !busy && !readOnly) actions.push(btn('edit', 'edit', t('tab.chat.edit')));
     if (m.role === 'assistant' && isLastAssistant && !busy && !readOnly)
       actions.push(btn('regen', 'refresh', t('tab.chat.regenerate')));
@@ -2360,6 +2391,7 @@ function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = 
     <article class="chat-msg chat-msg--${escHtml(m.role)}" data-id="${escHtml(m.id)}">
       <div class="chat-msg-who">${m.role === 'assistant' ? `<span class="chat-msg-av" aria-hidden="true">${orb(24, { nohalo: true, core: 0.62 })}</span>` : ''}${escHtml(who)}${m.created_at ? `<time>${escHtml(fmtDate(new Date(m.created_at * 1000), { timeStyle: 'short' }))}</time>` : ''}</div>`
     + attachmentsHtml(m.attachments)
+    + RP.quoteBlockHtml(m.reply_to, { escHtml, t, ...replyNames() })
     + timeline
     + (m.role === 'assistant' && !String(m.content || '').trim() && m.ask ? '' : '<div class="chat-bubble">' + body + '</div>')
     + (m.role === 'assistant' && art ? art.cardsHtml(messageRefs(m)) : '')
@@ -3256,6 +3288,8 @@ function renderCodeComposer(form, v) {
     return;
   }
   form.innerHTML = `
+    ${!ro && S.reply && S.reply.convId === S.current?.conv?.id
+      ? RP.chipHtml(S.reply.quote, { escHtml, t, ...replyNames(), whatsapp: RP.isWhatsApp(S.current.conv) }) : ''}
     <div class="chat-compose-row">
       <textarea class="chat-input" rows="1" placeholder="${escHtml(v.hint)}" aria-label="${escHtml(v.hint)}">${escHtml(draft)}</textarea>
     </div>
@@ -3506,6 +3540,7 @@ function bind() {
     const id = el.closest('[data-id]')?.dataset.id;
     return (findMessage(id)?.attachments) || [];
   });
+  attachSwipe(root, startReply, id => RP.canReply(findMessage(id), { readOnly: !!S.current?.conv?.read_only }));                     // SPEC §350: swipe a message to the right
   root.addEventListener('click', async e => {
     const x = e.target;
     // popovers close on any click outside them
@@ -3659,12 +3694,15 @@ function bind() {
     if (pf.handleClick(x)) return;
     const unlink = x.closest('.pf-chatbar [data-pf-remove]');
     if (unlink) { unlinkChatFolder(unlink.dataset.pfRemove, unlink.dataset.pfProv); return; }
+    const qb = x.closest('[data-quote-id]');
+    if (qb) { gotoQuoted(qb.dataset.quoteId); return; }
     const ma = x.closest('[data-msg-act]');
     if (ma) {
       const m = findMessage(ma.dataset.msg);
       if (!m) return;
       const a = ma.dataset.msgAct;
       if (a === 'copy') copyText(m.content || '');
+      else if (a === 'reply') startReply(m.id);
       else if (a === 'edit') { S.editing = m.id; renderMain(false); }
       else if (a === 'regen') regenerate();
       else if (a === 'promote') promote(m);
@@ -3674,6 +3712,7 @@ function bind() {
     }
     const act = x.closest('[data-act]')?.dataset.act;
     switch (act) {
+      case 'reply-cancel': S.reply = null; renderComposer(); root.querySelector('.chat-input')?.focus(); break;
       case 'new': newChat(); break;
       case 'search':
         S.searchOpen = !S.searchOpen; renderSideChrome();
@@ -3836,6 +3875,15 @@ function bind() {
     if (e.key === 'Escape' && (S.modelMenu || S.footMenu || S.headMenu)) {
       S.modelMenu = false; S.footMenu = false; S.headMenu = false; renderHead(); renderSideChrome();
       return;
+    }
+    if (e.key === 'Escape' && S.reply && e.target.matches('.chat-input')) {
+      S.reply = null; renderComposer(); root.querySelector('.chat-input')?.focus();
+      return;
+    }
+    if (e.key === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing
+        && !e.target.matches('input, textarea, select, [contenteditable]')) {
+      const id = e.target.closest?.('.chat-msg[data-id]')?.dataset.id;
+      if (id) { e.preventDefault(); startReply(id); return; }
     }
     if (e.key === 'Enter' && e.target.matches('.chat-ask-other')) {
       e.preventDefault();

@@ -3237,6 +3237,14 @@
       },
       "edit": "Modifica",
       "edit_send": "Salva e invia",
+      "reply": {
+        "reply": "Rispondi",
+        "to": "Risposta a {name}",
+        "cancel": "Annulla risposta",
+        "go": "Vai al messaggio di {name}",
+        "gone": "Messaggio originale non trovato",
+        "wa_note": "Risposta solo qui: non viene inviata su WhatsApp"
+      },
       "regenerate": "Rigenera",
       "regenerating": "Sto scrivendo una nuova risposta…",
       "still_answering": "{name} sta ancora rispondendo…",

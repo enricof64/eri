@@ -3171,6 +3171,14 @@
       },
       "edit": "Edit",
       "edit_send": "Save and send",
+      "reply": {
+        "reply": "Reply",
+        "to": "Replying to {name}",
+        "cancel": "Cancel reply",
+        "go": "Go to the message by {name}",
+        "gone": "Original message not found",
+        "wa_note": "Replying here only: it is not sent on WhatsApp"
+      },
       "regenerate": "Regenerate",
       "regenerating": "Writing a new answer…",
       "still_answering": "{name} is still answering…",
