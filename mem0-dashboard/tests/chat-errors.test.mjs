@@ -56,11 +56,11 @@ test('401 offers signing in again, not a retry; transient kinds offer a retry', 
   for (const e of [{ status: 503 }, { code: 'llm.busy' }, { code: 'llm.timeout' }, { code: 'ws.closed' }, { status: 500 }]) assert.equal(info(e).retry, true, JSON.stringify(e));
 });
 
-test('the Tailscale hint only appears for a host that lives on a LAN or VPN', () => {
+test('the VPN hint only appears for a host that lives on a LAN or VPN', () => {
   const net = { status: 0, code: 'network' };
-  assert.match(info(net, { host: '100.64.0.5' }).text, /Tailscale/);
-  assert.match(info(net, { host: 'eri.tail1234.ts.net' }).text, /Tailscale/);
-  assert.match(info(net, { host: '192.168.50.20' }).text, /Tailscale/);
+  assert.match(info(net, { host: '100.64.0.5' }).text, /VPN/);
+  assert.match(info(net, { host: 'eri.tail1234.ts.net' }).text, /VPN/);
+  assert.match(info(net, { host: '192.168.50.20' }).text, /VPN/);
   for (const host of ['chat.example.org', '', '8.8.8.8', '172.32.0.1']) {
     const t = info(net, { host }).text;
     assert.doesNotMatch(t, /Tailscale|LAN|VPN/, host);

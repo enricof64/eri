@@ -155,12 +155,12 @@
     <string name="onboarding_err_oidc_no_browser">Nessun browser per aprire la pagina di accesso.</string>
     <string name="onboarding_err_oidc_other">Accesso non riuscito: %1$s</string>
     <string name="onboarding_err_token_rejected">Il server ha rifiutato il token. Controlla che sia valido e non revocato.</string>
-    <string name="onboarding_err_network">Server non raggiungibile. Sei in LAN o su Tailscale? (%1$s)</string>
+    <string name="onboarding_err_network">Server non raggiungibile. Sei in LAN o connesso alla VPN? (%1$s)</string>
     <string name="onboarding_err_pairing_invalid">Codice di collegamento scaduto o già usato: genera un QR nuovo dalla dashboard (vale 5 minuti, una volta sola).</string>
     <string name="onboarding_err_not_found">Il server non conosce questo indirizzo (404): forse non è ancora aggiornato.</string>
     <string name="onboarding_err_server">Il server ha avuto un problema (%1$d). %2$s</string>
     <string name="onboarding_err_decode">Risposta del server in un formato inatteso.</string>
     <string name="onboarding_err_paste_token">Incolla il token del profilo (sbmcp_…).</string>
-    <string name="onboarding_err_http_lan">L'indirizzo del server deve usare https://, oppure essere in LAN o su Tailscale per http://.</string>
+    <string name="onboarding_err_http_lan">L'indirizzo del server deve usare https://, oppure essere in LAN o via VPN per http://.</string>
     <string name="onboarding_err_bad_url">L'indirizzo del server non è valido.</string>
 </resources>

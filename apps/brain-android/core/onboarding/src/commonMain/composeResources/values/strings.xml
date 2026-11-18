@@ -155,12 +155,12 @@
     <string name="onboarding_err_oidc_no_browser">No browser available to open the sign-in page.</string>
     <string name="onboarding_err_oidc_other">Sign-in failed: %1$s</string>
     <string name="onboarding_err_token_rejected">The server rejected the token. Check that it is valid and not revoked.</string>
-    <string name="onboarding_err_network">Server not reachable. Are you on the LAN or Tailscale? (%1$s)</string>
+    <string name="onboarding_err_network">Server not reachable. Are you on the LAN or connected to the VPN? (%1$s)</string>
     <string name="onboarding_err_pairing_invalid">The link code expired or was already used: generate a new QR from the dashboard (valid for 5 minutes, once).</string>
     <string name="onboarding_err_not_found">The server does not know this address (404): it may not be updated yet.</string>
     <string name="onboarding_err_server">The server had a problem (%1$d). %2$s</string>
     <string name="onboarding_err_decode">The server answered in an unexpected format.</string>
     <string name="onboarding_err_paste_token">Paste the profile token (sbmcp_…).</string>
-    <string name="onboarding_err_http_lan">The server address must use https://, or be on your LAN or Tailscale for plain http://.</string>
+    <string name="onboarding_err_http_lan">The server address must use https://, or be on your LAN or a VPN for plain http://.</string>
     <string name="onboarding_err_bad_url">The server address is not valid.</string>
 </resources>

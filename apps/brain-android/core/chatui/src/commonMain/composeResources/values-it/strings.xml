@@ -20,7 +20,7 @@
     <string name="chat_error_server">Il server ha avuto un problema. Riprova fra poco.</string>
     <string name="chat_error_generic">La richiesta non è riuscita.</string>
     <string name="chat_err_c_network">Il server non risponde e la richiesta non è arrivata. Controlla la connessione a internet e riprova.</string>
-    <string name="chat_err_c_network_vpn">Il server si raggiunge solo dalla rete di casa o da Tailscale e la connessione è fallita. Accendi Tailscale (o collegati alla rete di casa) e riprova.</string>
+    <string name="chat_err_c_network_vpn">Il server si raggiunge solo dalla rete di casa o tramite VPN e la connessione è fallita. Controlla che la VPN sia attiva (o collegati alla rete di casa) e riprova.</string>
     <string name="chat_err_c_dns">Non trovo l'indirizzo del server (il nome non si risolve). Controlla la connessione a internet o i DNS e riprova.</string>
     <string name="chat_err_c_tls">Il certificato del server non è valido o non è attendibile (scaduto, nome diverso, o data e ora del dispositivo sbagliate). Controlla data e ora; se resta, avvisa l'amministratore.</string>
     <string name="chat_err_c_timeout">Il server ha impiegato troppo a rispondere. Riprova fra poco.</string>

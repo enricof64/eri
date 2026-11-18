@@ -197,7 +197,7 @@
     <string name="error_read_only">This conversation is read only.</string>
     <string name="error_not_found">Not found on the server (deleted, or the server is not updated yet).</string>
     <string name="error_server">The server hit an internal error. Try again; if it repeats, quote the code to the administrator.</string>
-    <string name="error_c_network_vpn">The server is only reachable from the home network or over Tailscale, and the connection failed. Turn on Tailscale (or join the home network) and try again.</string>
+    <string name="error_c_network_vpn">The server is only reachable from the home network or over a VPN, and the connection failed. Check that the VPN is on (or join the home network) and try again.</string>
     <string name="error_c_dns">The server\'s address cannot be found (its name does not resolve). Check your internet connection or DNS and try again.</string>
     <string name="error_c_tls">The server\'s certificate is not valid or not trusted (expired, wrong name, or the phone\'s date and time are wrong). Check the date and time; if it persists, tell the administrator.</string>
     <string name="error_c_timeout">The server took too long to answer. Try again in a moment.</string>

@@ -188,7 +188,7 @@
     <string name="error_read_only">Questa conversazione è in sola lettura.</string>
     <string name="error_not_found">Non trovato sul server (eliminato, o server non ancora aggiornato).</string>
     <string name="error_server">Il server ha avuto un errore interno. Riprova; se si ripete, riferisci il codice all\'amministratore.</string>
-    <string name="error_c_network_vpn">Il server si raggiunge solo dalla rete di casa o da Tailscale e la connessione è fallita. Accendi Tailscale (o collegati alla rete di casa) e riprova.</string>
+    <string name="error_c_network_vpn">Il server si raggiunge solo dalla rete di casa o tramite VPN e la connessione è fallita. Controlla che la VPN sia attiva (o collegati alla rete di casa) e riprova.</string>
     <string name="error_c_dns">Non trovo l\'indirizzo del server (il nome non si risolve). Controlla la connessione a internet o i DNS e riprova.</string>
     <string name="error_c_tls">Il certificato del server non è valido o non è attendibile (scaduto, nome diverso, o data e ora del telefono sbagliate). Controlla data e ora; se resta, avvisa l\'amministratore.</string>
     <string name="error_c_timeout">Il server ha impiegato troppo a rispondere. Riprova fra poco.</string>
