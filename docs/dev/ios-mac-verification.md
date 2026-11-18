@@ -286,6 +286,16 @@ confirmations, drawer, Italian light settings, accessibility-extra-large text, a
 On the phone look at: the photo picker (the simulator library is empty), the real microphone (permission prompt, then dictation text),
 Apple Pencil pressure in the sketch, and the New folder dialog «Create» (the tap test was inconclusive).
 
+## ERI Chat: Settings, archive, trash, move to project (SPEC 382)
+
+On the simulator with the fixture: `-eriDevFixture YES -eriDevPage settings|archived|trash` opens each page at launch; or from the list, `⋮`
+next to «New chat». Look at: the three menu items; **Archived** (one chat, «Unarchive» puts it back in the list); **Trash** (two chats, «N days left»,
+Restore, Delete forever and Empty trash both ask first); **Settings** (default model and thinking level are drop-downs, the thinking switch
+saves at once, «More settings on the web» opens Safari at `<server>/?settings=chat`); a chat's `⋮` → **Move to project** (the dialog lists the
+fixture's projects, «No project» takes it out). With a real server and profile (no fixture): the account card shows name, server, token prefix
+and status; **Log out** (the last profile returns to the onboarding), **Switch** with two profiles, **Change token**. Check the drop-down menus and dialogs in dark mode and in Italian, and a failed save (airplane mode: the value
+goes back and the line under it says what failed). Not covered by Linux checks: all of the above, and that the web link opens the right page.
+
 ## ERI Chat iOS: edit, branches, quoted reply (SPEC 381)
 
 What changed: «Edit» under a sent question (text into the field, banner, send creates a branch), the «‹ 2/3 ›» switcher under regenerated or edited messages, quoted reply (Reply action, swipe right, chip above the field, quote at the top of a bubble, tap goes to the original), and a one-line notice above the composer when a branch switch or a regenerate fails. New debug chat: `-eriDevFixture YES -eriDevOpenChat fx-branches`.

@@ -102,6 +102,40 @@ interface ChatBackend {
 
     /** A new conversation with a project and/or a custom agent (the first message of a project chat); defaults to a plain [create]. */
     suspend fun create(body: ConversationCreate): HistoryConversation = create()
+
+    /**
+     * ERI Chat's list menu offers «Archived», «Trash» and «Settings» (SPEC §74, §312): true on the real iOS Chat backend.
+     * False (the default, ERI Brain's Chat tab) = none of the three, and no «Move to project» either.
+     */
+    val supportsLibrary: Boolean get() = false
+
+    /** The archived chats (`GET /v1/history/conversations?archived=true`), newest first. */
+    suspend fun archivedConversations(): List<HistoryConversation> = throw IllegalStateException("this backend has no archive")
+
+    /** The trash (`GET /v1/history/trash`): chats deleted in the last days, before the daily purge. */
+    suspend fun trash(): io.github.enricof64.eri.shared.history.ChatTrashPage = throw IllegalStateException("this backend has no trash")
+
+    /** Puts a trashed chat back in the list. */
+    suspend fun restoreFromTrash(id: String): HistoryConversation = throw IllegalStateException("this backend has no trash")
+
+    /** Deletes one trashed chat for good. */
+    suspend fun purgeFromTrash(id: String): Unit = throw IllegalStateException("this backend has no trash")
+
+    /** Deletes every trashed chat for good. */
+    suspend fun emptyTrash(): Unit = throw IllegalStateException("this backend has no trash")
+
+    /**
+     * Saves the person's chat defaults (`PUT /v1/app/chat/prefs`): only the fields set in [prefs] change, `""` clears a
+     * string one. Never spending caps or model access: those are admin-only, on the web.
+     */
+    suspend fun setChatPrefs(prefs: io.github.enricof64.eri.shared.history.ChatPrefs): io.github.enricof64.eri.shared.history.ChatPrefs =
+        throw IllegalStateException("this backend cannot save chat preferences")
+
+    /** The projects a chat can be moved to (the side panel's list); empty = no «Move to project». */
+    suspend fun projects(): List<io.github.enricof64.eri.shared.history.HistoryProject> = panel?.projects().orEmpty()
+
+    /** The address of the web app of this profile, for «more settings on the web»; null = not known. */
+    suspend fun webUrl(): String? = panel?.webUrl()
 }
 
 /** The real backend: the active profile of [repository]. */
@@ -157,6 +191,21 @@ class RepositoryChatBackend(
     override suspend fun regenerate(id: String) { repository.history().regenerate(id) }
 
     override suspend fun mailCards(): MailCardApi = repository.mailCards()
+
+    override val supportsLibrary: Boolean get() = filters
+
+    override suspend fun archivedConversations(): List<HistoryConversation> =
+        repository.history().conversations(ConversationQuery(archived = true, limit = 100)).results
+
+    override suspend fun trash() = repository.history().trash()
+
+    override suspend fun restoreFromTrash(id: String) = repository.history().restoreFromTrash(id)
+
+    override suspend fun purgeFromTrash(id: String) = repository.history().purgeFromTrash(id)
+
+    override suspend fun emptyTrash() = repository.history().emptyTrash()
+
+    override suspend fun setChatPrefs(prefs: io.github.enricof64.eri.shared.history.ChatPrefs) = repository.history().setChatPrefs(prefs)
 
     override suspend fun chatModels() = repository.code().registry("chat")
 

@@ -107,6 +107,12 @@ class ChatController(
 
     init { composer?.load() }
 
+    /** The archive, the trash and Settings behind the list's menu (ERI Chat on iOS); null on a backend without them. */
+    val more: io.github.enricof64.eri.chatui.more.ChatMore? = if (backend.supportsLibrary) io.github.enricof64.eri.chatui.more.ChatMore(
+        library = io.github.enricof64.eri.chatui.more.ChatLibraryModel(backend, scope, ::say, onListChanged = { refreshList() }),
+        settings = io.github.enricof64.eri.chatui.more.ChatSettingsModel(backend, scope, ::say),
+    ) else null
+
     private val _state = MutableStateFlow(ChatScreenState())
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
 
@@ -303,6 +309,23 @@ class ChatController(
 
     /** Archived chats leave the list (they are not shown here). */
     fun archive(cv: HistoryConversation) = edit(cv, ConversationPatch(archived = true), remove = true) { it }
+
+    /** The projects a chat can be moved to, or why they could not be read (SPEC §312.6). */
+    suspend fun projectChoices(): io.github.enricof64.eri.chatui.more.ProjectChoices = try {
+        io.github.enricof64.eri.chatui.more.ProjectChoices(backend.projects())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        io.github.enricof64.eri.chatui.more.ProjectChoices(error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD))
+    }
+
+    /** «Move to project»: [projectId] null = out of any project. Shown at once; a failure puts the list back, with the reason. */
+    fun moveToProject(cv: HistoryConversation, projectId: String?) {
+        if (projectId == cv.projectId) return
+        val target = if (projectId == null) io.github.enricof64.eri.shared.history.ProjectTarget.None
+            else io.github.enricof64.eri.shared.history.ProjectTarget.Into(projectId)
+        edit(cv, ConversationPatch(project = target)) { it.copy(projectId = projectId) }
+    }
 
     fun delete(cv: HistoryConversation) {
         removeLocally(cv.id)

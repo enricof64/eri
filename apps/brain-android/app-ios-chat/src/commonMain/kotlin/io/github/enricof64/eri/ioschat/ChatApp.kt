@@ -100,6 +100,10 @@ class ChatAppEnv(
     val devCodeNew: Boolean = false,
     /** The device-owner check before an ERI Code approval (Face ID, Touch ID or the passcode); null = «Approve» is not offered here. */
     val approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
+    /** Change token, sign out, switch profile (the account card of Settings); null = Settings without an account card. */
+    val accounts: io.github.enricof64.eri.shared.profile.AccountManager? = null,
+    /** DEBUG SEAM: open this page of the list menu at start (`settings`, `archived`, `trash`). */
+    val devPage: String? = null,
 )
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
@@ -192,7 +196,13 @@ fun ChatApp(env: ChatAppEnv) {
         val openId = controller.state.collectAsState().value.conversation.conversation?.id
         LaunchedEffect(artifacts, openId) { if (openId != null) artifacts?.viewer?.conversationChanged(openId) }
         androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards provides artifacts) {
-            ChatRoot(controller, panel = panel)
+            val settingsHost = remember(env.accounts) {
+                io.github.enricof64.eri.chatui.more.ChatSettingsHost(account = env.accounts?.let { m -> { ChatAccountCard(m) } })
+            }
+            val startPage = remember(env.devPage) {
+                io.github.enricof64.eri.chatui.more.ChatPage.entries.firstOrNull { it.name.equals(env.devPage, true) }
+            }
+            ChatRoot(controller, panel = panel, settings = settingsHost, startPage = startPage)
         }
         artifacts?.Overlay()
         val voice = env.voice

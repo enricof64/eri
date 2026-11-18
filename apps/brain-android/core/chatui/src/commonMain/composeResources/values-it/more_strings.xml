@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="more_menu">Menu delle chat</string>
+    <string name="more_archived">Chat archiviate</string>
+    <string name="more_trash">Cestino</string>
+    <string name="more_settings">Impostazioni</string>
+
+    <string name="move_to_project">Sposta in un progetto</string>
+    <string name="move_no_project">Nessun progetto</string>
+    <string name="move_confirm">Sposta</string>
+    <string name="move_empty">Non hai ancora progetti. Creane uno dal riquadro Progetti.</string>
+    <string name="move_shared">condiviso</string>
+
+    <string name="archived_sub">Le chat che hai archiviato. Ripristinane una per rimetterla nell\'elenco.</string>
+    <string name="archived_empty">Nessuna chat archiviata.</string>
+    <string name="archived_restore">Ripristina</string>
+
+    <string name="trash_sub">Le chat eliminate restano qui per %1$d giorni, poi vengono rimosse per sempre.</string>
+    <string name="trash_empty">Il cestino è vuoto.</string>
+    <string name="trash_restore">Ripristina</string>
+    <string name="trash_purge">Elimina per sempre</string>
+    <string name="trash_purge_text">«%1$s» e i suoi messaggi verranno rimossi per sempre. Non si può annullare.</string>
+    <string name="trash_empty_all">Svuota il cestino</string>
+    <string name="trash_empty_text">Tutte le chat nel cestino verranno rimosse per sempre. Non si può annullare.</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">Ancora %1$d giorno</item>
+        <item quantity="other">Ancora %1$d giorni</item>
+    </plurals>
+    <string name="trash_removed_today">Rimossa oggi</string>
+
+    <string name="settings_title">Impostazioni</string>
+    <string name="settings_sub">I tuoi valori predefiniti per le nuove chat. Nel campo di scrittura cambiano solo per la chat aperta.</string>
+    <string name="settings_chat">Chat</string>
+    <string name="settings_default_model">Modello predefinito</string>
+    <string name="settings_model_auto">Automatico</string>
+    <string name="settings_thinking">Ragionamento attivo nelle nuove chat</string>
+    <string name="settings_thinking_body">Le nuove chat partono con il ragionamento attivo, per i modelli che lo supportano.</string>
+    <string name="settings_level">Livello di ragionamento</string>
+    <string name="settings_level_default">Predefinito del modello</string>
+    <string name="settings_loading">Carico le impostazioni…</string>
+    <string name="settings_old_server">Questo server non memorizza ancora i valori predefiniti della chat. Cambiali sul web.</string>
+    <string name="settings_web">Altre impostazioni sul web</string>
+    <string name="settings_web_body">Collegamenti, notifiche, modelli e tutto il resto si modificano sul web.</string>
+    <string name="settings_dismiss">Chiudi</string>
+</resources>

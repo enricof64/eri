@@ -4,9 +4,13 @@ import androidx.compose.ui.window.ComposeUIViewController
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
 import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
+import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
+import platform.Foundation.NSDate
+import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.NSBundle
 import platform.Foundation.NSLocale
 import platform.Foundation.preferredLanguages
@@ -22,7 +26,10 @@ fun MainViewController(): UIViewController {
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
     val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
-    val repository = BrainRepository(profiles, brainHttpClient())
+    // sees every authenticated answer, so the account card can say when the server rejects the token
+    val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
+    val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe))
+    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
     val env = ChatAppEnv(
         repository = repository,
         hello = ::iosHello,
@@ -52,6 +59,8 @@ fun MainViewController(): UIViewController {
         devCodeTab = dev?.codeTab,
         devCodeNew = dev?.codeNew == true,
         approvalGate = IosApprovalGate(),
+        accounts = accounts,
+        devPage = dev?.page,
     )
     return ComposeUIViewController { ChatApp(env) }
 }

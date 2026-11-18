@@ -76,17 +76,50 @@ class FixtureChatBackend(
 
     /** The fixture chats as edited here (pin, rename, archive, delete work in memory). */
     private val chats = FIXTURE_CHATS.toMutableList()
+    private val archivedChats = mutableListOf(HistoryConversation(id = "fx-archived-1", title = "Old trip ideas", preview = "A list of places for the autumn.", archived = true, updatedAt = ago(5 * 86400L)))
+    private val trashed = mutableListOf(
+        io.github.enricof64.eri.shared.history.TrashedConversation(id = "fx-trash-1", title = "Recipe for the dinner", deletedAt = ago(0), purgeAfter = ago(-20 * 86400L)),
+        io.github.enricof64.eri.shared.history.TrashedConversation(id = "fx-trash-2", title = "", deletedAt = ago(0), purgeAfter = ago(-3 * 86400L)),
+    )
+    private var prefs = io.github.enricof64.eri.shared.history.ChatPrefs(showThinking = true, reasoningDefault = false)
+
+    override val supportsLibrary: Boolean get() = filters
+    override suspend fun archivedConversations() = archivedChats.toList()
+    override suspend fun trash() = io.github.enricof64.eri.shared.history.ChatTrashPage(30, trashed.toList())
+    override suspend fun restoreFromTrash(id: String): HistoryConversation {
+        val t = trashed.firstOrNull { it.id == id } ?: throw IllegalStateException("no such chat")
+        trashed.remove(t)
+        return HistoryConversation(id = t.id, title = t.title).also { chats.add(0, it) }
+    }
+    override suspend fun purgeFromTrash(id: String) { trashed.removeAll { it.id == id } }
+    override suspend fun emptyTrash() { trashed.clear() }
+    override suspend fun setChatPrefs(prefs: io.github.enricof64.eri.shared.history.ChatPrefs): io.github.enricof64.eri.shared.history.ChatPrefs {
+        val cur = this.prefs
+        this.prefs = cur.copy(
+            reasoningDefault = prefs.reasoningDefault ?: cur.reasoningDefault,
+            reasoningLevel = prefs.reasoningLevel?.ifEmpty { null } ?: cur.reasoningLevel.takeIf { prefs.reasoningLevel == null },
+            defaultModel = prefs.defaultModel?.ifEmpty { null } ?: cur.defaultModel.takeIf { prefs.defaultModel == null },
+        )
+        return this.prefs
+    }
 
     override suspend fun conversations(): List<HistoryConversation> = (created + chats).sortedByDescending { it.pinned }
 
     override suspend fun patch(id: String, patch: io.github.enricof64.eri.shared.history.ConversationPatch): HistoryConversation {
-        val all = created + chats
+        val all = created + chats + archivedChats
         val cv = all.firstOrNull { it.id == id } ?: throw IllegalStateException("no such chat")
         val n = cv.copy(title = patch.title ?: cv.title, pinned = patch.pinned ?: cv.pinned, archived = patch.archived ?: cv.archived,
-            knowledgeFolders = patch.knowledgeFolders ?: cv.knowledgeFolders)
+            knowledgeFolders = patch.knowledgeFolders ?: cv.knowledgeFolders,
+            projectId = when (val t = patch.project) {
+                null -> cv.projectId
+                io.github.enricof64.eri.shared.history.ProjectTarget.None -> null
+                is io.github.enricof64.eri.shared.history.ProjectTarget.Into -> t.projectId
+            })
         created.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { created[it] = n }
         chats.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { chats[it] = n }
-        if (n.archived) { created.removeAll { it.id == id }; chats.removeAll { it.id == id } }
+        archivedChats.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { archivedChats[it] = n }
+        if (n.archived && archivedChats.none { it.id == id }) { created.removeAll { it.id == id }; chats.removeAll { it.id == id }; archivedChats.add(0, n) }
+        if (!n.archived && archivedChats.any { it.id == id }) { archivedChats.removeAll { it.id == id }; chats.add(0, n) }
         return n
     }
 
@@ -117,7 +150,7 @@ class FixtureChatBackend(
         io.github.enricof64.eri.shared.model.BatchResponse(request.batchId, request.groupId,
             results = request.items.map { io.github.enricof64.eri.shared.model.BatchItemResult(it.id, if (it.decision == "approve") "approved" else "denied", if (it.decision == "approve") "approved" else "denied") })
 
-    override suspend fun chatPrefs() = io.github.enricof64.eri.shared.history.ChatPrefs()
+    override suspend fun chatPrefs() = prefs
 
     override suspend fun paidUsage(conversationId: String) = io.github.enricof64.eri.shared.history.PaidUsage(
         total = io.github.enricof64.eri.shared.history.PaidAmount(0.0124, "USD"))
@@ -126,7 +159,10 @@ class FixtureChatBackend(
         condensed = true, droppedTurns = 6, keptTurns = 2,
         context = FIXTURE_CONTEXT.copy(usedTokens = 21_300, condensations = 1, condensed = true))
 
-    override suspend fun delete(id: String) { created.removeAll { it.id == id }; chats.removeAll { it.id == id } }
+    override suspend fun delete(id: String) {
+        (created + chats).firstOrNull { it.id == id }?.let { trashed.add(0, io.github.enricof64.eri.shared.history.TrashedConversation(id = it.id, title = it.title, deletedAt = ago(0), purgeAfter = ago(-30 * 86400L))) }
+        created.removeAll { it.id == id }; chats.removeAll { it.id == id }
+    }
 
     override suspend fun page(id: String): ConversationPage {
         val cv = (created + chats + FIXTURE_CHATS + FIXTURE_FILTER_CHATS).firstOrNull { it.id == id } ?: HistoryConversation(id = id, title = "Chat")

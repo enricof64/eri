@@ -145,3 +145,10 @@ Tables of `fx-long`: single-word columns are no longer broken; a wide prose colu
 | Chat list with the ⋮ menu button | history drawer | `assets/parity/ios/chat/list-actions-light-en.png` |
 
 Android shots are of the card alone (Robolectric); the iOS ones are the card inside the chat. Still different: Android's Android-only composer (model picker, Deep Search, context ring, attachments), drawer filters and project folders, read aloud.
+
+## Update 2026-11-18 (Settings, archive and trash, move to project: gap table rows 5 and 11, part of 2)
+
+Settings (code-verified table row 5, old row 14) is done in the minimal form the owner wants («settings are edited on the web»): account card, default model, thinking, link to the web
+settings; and the trash and the archive with restore, and «Move to project» in the list menu, are in (SPEC 382). Code: `:core:chatui`, package
+`chatui.more` (models, pure rules, pages), `ChatController.more` / `moveToProject`, `ChatBackend.supportsLibrary`; the account card is the shared
+`AccountSection`, wired in `:app-ios-chat` (`ChatAccount.kt`, `MainViewController`). Project chips and folders in the list (rest of row 2) are still open.

@@ -28,6 +28,7 @@ import kotlin.native.Platform
  *   ... -eriDevCodeNew YES            open the Code area's «New session» page at start
  *   ... -eriDevArtifact fx-art-page[:version]   open that fixture artifact in the viewer at start (with -eriDevFixture)
  *   ... -eriDevArtifactMode code|preview        the viewer's mode at start
+ *   ... -eriDevPage settings|archived|trash    open that page of the list's ⋮ menu at start
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
@@ -52,6 +53,7 @@ internal class DevLaunchConfig(
     val codeSession: String? = null,
     val codeTab: String? = null,
     val codeNew: Boolean = false,
+    val page: String? = null,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -96,8 +98,9 @@ internal class DevLaunchConfig(
                 codeSession = d.stringForKey("eriDevCodeSession")?.takeIf { it.isNotBlank() },
                 codeTab = d.stringForKey("eriDevCodeTab")?.takeIf { it in setOf("changes", "files") },
                 codeNew = d.boolForKey("eriDevCodeNew"),
+                page = d.stringForKey("eriDevPage")?.takeIf { it in setOf("settings", "archived", "trash") },
             )
-            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew }
+            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew || it.page != null }
         }
     }
 }

@@ -165,8 +165,17 @@ object ChatErrors {
 
 /** ERI Chat: the list of chats, and a conversation over it. The one screen Android and iOS share. */
 @Composable
-fun ChatRoot(controller: ChatController, modifier: Modifier = Modifier, panel: ChatPanelHost? = null) {
+fun ChatRoot(
+    controller: ChatController,
+    modifier: Modifier = Modifier,
+    panel: ChatPanelHost? = null,
+    /** What the platform adds to the Settings page (the account card); only used when the backend has the list menu. */
+    settings: io.github.enricof64.eri.chatui.more.ChatSettingsHost? = null,
+    /** DEBUG SEAM: open this page of the list menu at start. */
+    startPage: io.github.enricof64.eri.chatui.more.ChatPage? = null,
+) {
     val state by controller.state.collectAsState()
+    var page by remember { mutableStateOf(startPage.takeIf { controller.more != null }) }
     LaunchedEffect(controller) { controller.refreshList() }
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides controller.mailCards) {
         Surface(modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
@@ -175,7 +184,8 @@ fun ChatRoot(controller: ChatController, modifier: Modifier = Modifier, panel: C
                     when {
                         open -> ConversationScreen(controller, state)
                         panel != null && panel.pageOpen -> panel.Page()
-                        else -> ChatListScreen(controller, state.list, panel)
+                        page != null -> io.github.enricof64.eri.chatui.more.ChatMorePage(page!!, controller, settings, onClose = { page = null })
+                        else -> ChatListScreen(controller, state.list, panel, onPage = { page = it })
                     }
                 }
             }
@@ -186,7 +196,13 @@ fun ChatRoot(controller: ChatController, modifier: Modifier = Modifier, panel: C
 // ── list ─────────────────────────────────────────────────────────────────────
 
 @Composable
-fun ChatListScreen(controller: ChatController, list: ChatListState, panel: ChatPanelHost? = null) {
+fun ChatListScreen(
+    controller: ChatController,
+    list: ChatListState,
+    panel: ChatPanelHost? = null,
+    /** Opens a page of the list menu (archive, trash, settings); null = no menu. */
+    onPage: ((io.github.enricof64.eri.chatui.more.ChatPage) -> Unit)? = null,
+) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -197,6 +213,18 @@ fun ChatListScreen(controller: ChatController, list: ChatListState, panel: ChatP
             Spacer(Modifier.size(Space.md))
             Text(stringResource(Res.string.chat_title), style = BrainType.screenTitle, color = c.t1, modifier = Modifier.weight(1f))
             BrainOutlineIconButton(Icons.Rounded.Add, stringResource(Res.string.chat_new), onClick = controller::newChat)
+            if (onPage != null && controller.more != null) {
+                var menu by remember { mutableStateOf(false) }
+                Spacer(Modifier.size(Space.sm))
+                Box {
+                    BrainOutlineIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.more_menu), onClick = { menu = true })
+                    androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.more_archived)) }, onClick = { menu = false; onPage(io.github.enricof64.eri.chatui.more.ChatPage.ARCHIVED) })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.more_trash)) }, onClick = { menu = false; onPage(io.github.enricof64.eri.chatui.more.ChatPage.TRASH) })
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.more_settings)) }, onClick = { menu = false; onPage(io.github.enricof64.eri.chatui.more.ChatPage.SETTINGS) })
+                    }
+                }
+            }
         }
         panel?.Tiles()
         if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
@@ -275,6 +303,7 @@ private fun ConversationRow(cv: HistoryConversation, controller: ChatController,
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Space.gutter, top = Space.md, bottom = Space.md, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -298,12 +327,17 @@ private fun ConversationRow(cv: HistoryConversation, controller: ChatController,
                     text = { Text(stringResource(if (cv.pinned) Res.string.chat_unpin else Res.string.chat_pin)) },
                     onClick = { menu = false; controller.pin(cv) })
                 androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.chat_rename)) }, onClick = { menu = false; renaming = true })
+                // SPEC §312.6: only where the list has the library (ERI Chat on iOS); not for a Code session or a chat the person cannot edit
+                if (controller.more != null && !cv.readOnly && cv.effectiveCategory != io.github.enricof64.eri.shared.history.ChatCategory.CODE) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.move_to_project)) }, onClick = { menu = false; moving = true })
+                }
                 androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.chat_archive)) }, onClick = { menu = false; controller.archive(cv) })
                 androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.chat_delete), color = c.rose) }, onClick = { menu = false; deleting = true })
             }
         }
     }
     Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter).height(1.dp).background(c.line))
+    if (moving) io.github.enricof64.eri.chatui.more.MoveToProjectDialog(controller, cv, onDismiss = { moving = false })
     if (renaming) {
         var title by remember { mutableStateOf(cv.title) }
         androidx.compose.material3.AlertDialog(
