@@ -1,9 +1,9 @@
-## 320. Profile scoping: no one-click switch to another person (2026-11-18, branch `feat/admin-enter-as`)
+## 340. Profile scoping: no one-click switch to another person (2026-11-18, branch `feat/admin-enter-as`)
 
 Owner report: Settings showed «Stai configurando come: Chiara» while signed in as the owner, and the
 dashboard offered `enrico | chiara | family | jarvis` chips that switch the data scope in one click.
 
-### 320.1 Contract
+### 340.1 Contract
 
 - Root cause of the preselected person: three independent paths. (1) «Gestisci utenti» preselected the first
   person other than self and loaded her connector forms at once, which wrote a `view` row in `brain_admin_audit`
@@ -18,7 +18,7 @@ dashboard offered `enrico | chiara | family | jarvis` chips that switch the data
 - The server API is unchanged (`user_id` query parameters keep working and keep the per-person authorisation).
 - Not done here: the real «Configure as» session (SPEC 321).
 
-### 320.2 Tests and what is verified
+### 340.2 Tests and what is verified
 
 `mem0-dashboard/tests/gestisci.test.mjs` (default target, enterable people, chips, stored-profile reset, source
 guards); shell tests; i18n-lint and ui-lint clean.
