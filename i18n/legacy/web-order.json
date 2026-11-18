@@ -1,0 +1,41 @@
+{
+  "en": [
+    "chatpage",
+    "app",
+    "lang",
+    "impersonation",
+    "user",
+    "nav",
+    "layer",
+    "error",
+    "tab",
+    "common",
+    "topbar",
+    "dock",
+    "work",
+    "desktoplogin",
+    "live",
+    "onboarding",
+    "settings2"
+  ],
+  "it": [
+    "chatpage",
+    "app",
+    "lang",
+    "impersonation",
+    "user",
+    "nav",
+    "layer",
+    "error",
+    "tab",
+    "connector",
+    "common",
+    "topbar",
+    "dock",
+    "work",
+    "desktoplogin",
+    "live",
+    "onboarding",
+    "settings2"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "$comment": "Central i18n configuration. See i18n/README.md.",
+  "sourceLanguage": "en",
+  "fallback": "xx-YY -> xx -> en",
+  "defaultDomain": "web",
+  "domains": {
+    "web": {
+      "description": "Web dashboard and ERI Chat (mem0-dashboard). Everything not claimed by another domain.",
+      "targets": ["web"]
+    },
+    "errors": {
+      "description": "Error texts keyed by the stable API error code: error.<code>. Shared by every client.",
+      "topLevels": ["error"],
+      "targets": ["web"],
+      "safety": true
+    }
+  },
+  "plannedDomains": ["common", "shared-ui", "android", "notifications", "cards", "desktop"],
+  "languages": {
+    "en": { "status": "published" },
+    "it": { "status": "published" }
+  },
+  "legacy": {
+    "webLocales": "mem0-dashboard/locales",
+    "note": "While the generator is not the edit point, mem0-dashboard/locales/*.json is edited by hand and re-imported with `node scripts/i18n-import.mjs`."
+  }
+}
