@@ -1494,6 +1494,7 @@ async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reaso
     stored = row_model_id(ex, e_ex)
     info = model_choice.describe(stored, reg) or {}
     body = {"model": e_ex["id"], "models": entries, "keep_planner": keep_planner,
+            "context_policy": context_policy(),
             "note": {"text": info.get("label") or stored, **({"mode": info["reasoning"]} if info.get("reasoning") else {})}}
     if pl is not None:
         body["planner_model"] = entries[1]["id"]
@@ -1503,6 +1504,16 @@ async def set_model(p: Principal, r: Dict[str, Any], model: Optional[str], reaso
     paid = bool(r.get("paid")) or ex.paid or bool(pl and pl.paid)
     update(r["id"], model=stored, planner_model=stored_pl, paid=1 if paid else 0)
     return {**public(row(r["id"]) or r), "changed": bool(out.get("changed"))}
+
+
+def context_policy() -> Dict[str, float]:
+    """SPEC §372: the owner's context settings (the chat's, `context.cfg`/`context.margin`) as the runner
+    wants them: the share of the window at which ERI Code compacts by itself and the safety margins. The
+    window itself stays the provider's. Read at each session start / message / model change, so a change
+    in the dashboard reaches the next run (`context.refresh_settings` keeps the values within a minute)."""
+    from .. import context
+    return {"condense_at": round(context.cfg()["condense_at"], 4),
+            "margin_local": round(context.margin(False), 4), "margin_cloud": round(context.margin(True), 4)}
 
 
 ADVISOR_MAX_USES = 3
@@ -1670,7 +1681,8 @@ async def create(p: Principal, mode: str, task: str, path: Optional[str], slug: 
     req = {"owner": p.user_id, "mode": mode, "path": path, "slug": slug, "base": base, "task": task,
            "model": models[0]["id"], "planner_model": models[1]["id"] if planner else None,
            # no task: the runner takes the title from the first message
-           "models": models, "check": check, "title": title if task else "", "meta": {"source": "brain-assist"},
+           "models": models, "check": check, "title": title if task else "",
+           "meta": {"source": "brain-assist", "context_policy": context_policy()},
            "context": ctx, "context_info": ctx_info, "code_mode": code_mode, "plan_tasks": bool(plan_tasks),
            "openspec_init": bool(openspec_init), "clone": clone, "fetch": bool(fetch),
            "fetch_forge": fetch_forge, "graph_repo": graph_repo}

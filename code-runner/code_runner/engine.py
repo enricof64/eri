@@ -311,6 +311,60 @@ def effective_window(backend_ctx: int, margin: Optional[float] = None) -> int:
     return min(ctx, int(ctx * (1 - m)))
 
 
+# SPEC §372: brain-assist hands the runner the owner's context settings (the same ones the chat uses):
+# `condense_at` = the share of the window at which the engine compacts by itself, `margin_local` /
+# `margin_cloud` = the safety margin per kind of model. Absent / invalid = the engine's own defaults
+# (CODE_CONTEXT_MARGIN, Pi's reserveTokens), exactly as before.
+POLICY_LIMITS = {"condense_at": (0.3, 0.95), "margin_local": (0.0, MAX_CONTEXT_MARGIN),
+                 "margin_cloud": (0.0, MAX_CONTEXT_MARGIN)}
+MIN_RESERVE_TOKENS = 1024
+
+
+def clean_policy(raw: Any) -> Dict[str, float]:
+    """The valid keys of a context policy, clamped; {} for anything else."""
+    out: Dict[str, float] = {}
+    if not isinstance(raw, dict):
+        return out
+    for k, (lo, hi) in POLICY_LIMITS.items():
+        v = raw.get(k)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
+            continue
+        out[k] = round(min(hi, max(lo, float(v))), 4)
+    return out
+
+
+def apply_policy(models: List[Dict[str, Any]], policy: Any) -> List[Dict[str, Any]]:
+    """Copies of the session's model entries carrying `context_margin` (cloud entries: `margin_cloud`,
+    default 0 when the policy is set — a paid API's window is real) and `condense_at`."""
+    pol = clean_policy(policy)
+    if not pol:
+        return [dict(m) for m in models]
+    out = []
+    for m in models:
+        e = dict(m)
+        k = "margin_cloud" if e.get("cloud") else "margin_local"
+        if k in pol:
+            e["context_margin"] = pol[k]
+        if "condense_at" in pol:
+            e["condense_at"] = pol["condense_at"]
+        out.append(e)
+    return out
+
+
+def model_window(m: Dict[str, Any]) -> int:
+    """The window Pi is given for a model entry (its own margin, else CODE_CONTEXT_MARGIN)."""
+    return effective_window(int(m.get("context_window") or 122880), m.get("context_margin"))
+
+
+def condense_reserve(window: int, condense_at: Optional[float], default: int = 16384) -> int:
+    """Pi compacts above `window - reserveTokens`: the reserve that puts the threshold at
+    `condense_at` of the window (`default` = Pi's own when there is no setting)."""
+    if condense_at is None or window <= 0:
+        return default
+    at = min(0.95, max(0.3, float(condense_at)))
+    return max(MIN_RESERVE_TOKENS, min(window - 1, window - int(window * at)))
+
+
 # Pi's policy gate, host and graph tools: the runner entry of the shared ERI
 # layer (eri-pi/core/src/runner/gate.ts, copied into the sandbox image).
 GATE = "/opt/eri/eri-pi/src/runner/gate.ts"
@@ -336,7 +390,7 @@ class PiEngine(Engine):
         pm = []
         for m in models:
             input_types = ["text", "image"] if m.get("vision") else ["text"]
-            pm.append({"id": m["id"], "contextWindow": effective_window(int(m.get("context_window") or 122880)),
+            pm.append({"id": m["id"], "contextWindow": model_window(m),
                        "maxTokens": int(m.get("max_tokens") or 16384), "input": input_types,
                        # LiteLLM aliases do the thinking server side (P0)
                        "reasoning": False,
@@ -345,6 +399,10 @@ class PiEngine(Engine):
                                                  "apiKey": token, "models": pm}}}
         settings_ = {"defaultProvider": PiEngine.PROVIDER, "defaultModel": default_model,
                      "quietStartup": True, "images": {"autoResize": True}}
+        cur = next((m for m in models if m["id"] == default_model), None)
+        if cur is not None and cur.get("condense_at") is not None:
+            # SPEC §372: the owner's threshold (share of the window), as Pi's reserve for THIS run's model
+            settings_["compaction"] = {"reserveTokens": condense_reserve(model_window(cur), cur["condense_at"])}
         files = {"models.json": json.dumps(cfg, indent=1),
                  "settings.json": json.dumps(settings_, indent=1)}
         if advisor and advisor.get("model"):

@@ -592,6 +592,11 @@
     "graph_repo": "app",
     "id": "<id12>",
     "meta": {
+     "context_policy": {
+      "condense_at": 0.8,
+      "margin_cloud": 0.0,
+      "margin_local": 0.0
+     },
      "source": "brain-assist"
     },
     "mode": "worktree",
@@ -645,6 +650,11 @@
     "graph_repo": "app",
     "id": "<id2>",
     "meta": {
+     "context_policy": {
+      "condense_at": 0.8,
+      "margin_cloud": 0.0,
+      "margin_local": 0.0
+     },
      "source": "brain-assist"
     },
     "mode": "worktree",
@@ -746,6 +756,11 @@
    "/sessions/<id12>/message",
    "POST",
    {
+    "context_policy": {
+     "condense_at": 0.8,
+     "margin_cloud": 0.0,
+     "margin_local": 0.0
+    },
     "delivery": "prompt",
     "text": "Rename foo to bar"
    },

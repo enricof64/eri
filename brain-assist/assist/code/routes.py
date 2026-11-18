@@ -584,7 +584,8 @@ async def _send(r: Dict[str, Any], text: str, delivery: str, p: Optional[Princip
                     raise _mapped(e)
     extra = await svc.first_message(r, text)        # SPEC §28.5: {} unless it is the first message
     atts = attachments or []
-    body = {"text": text, "delivery": delivery, **extra, **svc.driver_fields(r, p)}
+    body = {"text": text, "delivery": delivery, "context_policy": svc.context_policy(),
+            **extra, **svc.driver_fields(r, p)}
     if atts:                                    # empty list stays out: identical to main
         body["attachments"] = atts
     try:

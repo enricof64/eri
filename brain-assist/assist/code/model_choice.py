@@ -165,6 +165,8 @@ def entry(m: mr.Model, option: Optional[str], reg: Optional[mr.Registry] = None)
     reg = reg if reg is not None else _reg()
     row: Dict[str, Any] = {"id": m.upstream or m.id, "context_window": m.context_window,
                            "max_tokens": m.max_tokens, "vision": m.vision}
+    if m.paid:
+        row["cloud"] = True        # SPEC §372: a paid API's window is real: the runner applies no local margin
     th = _thinking(m.id, reg)
     opts = mr.caps(th).get("reasoning_options") or []
     if option is None or not opts:

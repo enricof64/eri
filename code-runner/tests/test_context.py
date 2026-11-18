@@ -8,7 +8,8 @@ import os
 import pytest
 
 from code_runner import api
-from code_runner.engine import PiEngine, context_margin, context_tokens, effective_window
+from code_runner.engine import (PiEngine, apply_policy, clean_policy, condense_reserve, context_margin,
+                                context_tokens, effective_window)
 from code_runner.sessions import DEFAULT_CONTEXT_WINDOW, PI_RESERVE_TOKENS, Manager, ModeError
 
 from conftest import requires_git
@@ -272,3 +273,74 @@ def test_compact_api(env):
             assert c.get(f"/sessions/{sid}", headers=H).json()["context_usage"] is None
     finally:
         api.MANAGER = None
+
+
+# ── SPEC §372: the owner's compaction threshold (the chat's `condense_at`) ────
+POLICY = {"condense_at": 0.8, "margin_local": 0.15, "margin_cloud": 0.0}
+
+
+def settings_of(models, default, policy):
+    files = PiEngine.config_files(apply_policy(models, policy), "http://egress/v1", "tok", default)
+    return json.loads(files["settings.json"]), json.loads(files["models.json"])["providers"]["eri"]["models"]
+
+
+def test_policy_sets_pis_reserve_from_the_threshold_share(monkeypatch):
+    monkeypatch.delenv("CODE_CONTEXT_MARGIN", raising=False)
+    st, pm = settings_of([{"id": "m", "context_window": 131072}], "m", POLICY)
+    win = effective_window(131072, 0.15)
+    assert pm[0]["contextWindow"] == win == 111411
+    # Pi compacts above window - reserveTokens: that is 80% of the window the provider gave
+    assert win - st["compaction"]["reserveTokens"] == int(win * 0.8)
+    st, _ = settings_of([{"id": "m", "context_window": 131072}], "m", {**POLICY, "condense_at": 0.6})
+    assert win - st["compaction"]["reserveTokens"] == int(win * 0.6)
+
+
+def test_policy_missing_keeps_the_previous_behaviour(monkeypatch):
+    monkeypatch.delenv("CODE_CONTEXT_MARGIN", raising=False)
+    models = [{"id": "m", "context_window": 131072}]
+    for pol in (None, {}, {"condense_at": "x"}, "junk"):
+        st, pm = settings_of(models, "m", pol)
+        assert "compaction" not in st                      # Pi's own 16384 reserve
+        assert pm[0]["contextWindow"] == effective_window(131072)
+    assert apply_policy(models, None) == models
+    assert condense_reserve(100000, None) == 16384
+
+
+def test_policy_window_comes_from_the_model_and_cloud_has_no_margin(monkeypatch):
+    monkeypatch.delenv("CODE_CONTEXT_MARGIN", raising=False)
+    models = [{"id": "local", "context_window": 100000}, {"id": "paid", "context_window": 200000, "cloud": True}]
+    _, pm = settings_of(models, "local", POLICY)
+    assert [m["contextWindow"] for m in pm] == [85000, 200000]
+    st, _ = settings_of(models, "paid", POLICY)
+    assert 200000 - st["compaction"]["reserveTokens"] == 160000
+
+
+def test_policy_is_clamped():
+    assert clean_policy({"condense_at": 5, "margin_local": -1, "margin_cloud": 0.9, "x": 1}) == {
+        "condense_at": 0.95, "margin_local": 0.0, "margin_cloud": 0.5}
+    assert clean_policy({"condense_at": True, "margin_local": float("nan")}) == {}
+    assert condense_reserve(100000, 0.8) == 20000
+
+
+@requires_git
+def test_ring_reports_the_threshold_of_the_setting(env):
+    pipe = ScriptPipe([[msg_end(12000), text("ok"), SETTLED]])
+    m = manager_with([pipe])
+
+    async def go():
+        sess = await m.create("alice", "new", "t", "eri-nothink", MODELS, slug="ctxp",
+                              meta={"context_policy": POLICY})
+        await finished_run(sess)
+        return sess
+
+    sess = asyncio.run(go())
+    cu = [e for e in sess.events if e["type"] == "context_usage"][0]
+    win = effective_window(32768, 0.15)
+    assert cu["window"] == win
+    assert cu["threshold"] == win - condense_reserve(win, 0.8)
+    assert abs(cu["threshold_percent"] - 80.0) < 0.1
+    # a later message carries fresh settings
+    m.set_context_policy(sess, {**POLICY, "condense_at": 0.5})
+    assert m.context_threshold(sess, win) == win - condense_reserve(win, 0.5)
+    m.set_context_policy(sess, None)                 # nothing sent: the last ones stay
+    assert m.context_threshold(sess, win) == win - condense_reserve(win, 0.5)

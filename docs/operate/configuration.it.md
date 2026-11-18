@@ -266,6 +266,9 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 
 I cinque limiti del contesto (`CONTEXT_MAX_TOKENS`, `CONTEXT_MAX_TOKENS_CLOUD`, `CONTEXT_MARGIN`, `CONTEXT_MARGIN_CLOUD`, `CONTEXT_CONDENSE_AT`) si impostano anche nelle impostazioni web (Sistema > Modelli); il valore salvato lì prevale sull'ambiente.
 
+Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code compatta la sessione: brain-assist li passa al code-runner a ogni avvio di sessione, messaggio e cambio modello (SPEC §372). La finestra resta quella del provider; `CODE_CONTEXT_MARGIN` del runner vale solo se brain-assist non invia l'impostazione. Ridistribuisci brain-assist e code-runner insieme.
+
+
 ## brain-assist: artifacts (docs/brain-assist/SPEC.md §18)
 
 | Variabile | Obbligatoria? | Predefinito / esempio | Cosa fa |

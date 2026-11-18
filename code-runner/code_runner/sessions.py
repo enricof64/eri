@@ -1306,7 +1306,8 @@ class Manager:
 
     async def set_model(self, sid: str, model: str, models: List[Dict[str, Any]],
                         planner_model: Optional[str] = None, keep_planner: bool = True,
-                        note: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                        note: Optional[Dict[str, Any]] = None,
+                        context_policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Change the session's model between prompts (SPEC §125). The engine
         starts once per run with `--model`, so the NEXT run uses it (Pi keeps the
         conversation: the command-line model wins over the one the session file
@@ -1319,6 +1320,7 @@ class Manager:
             raise ModeError("session.closed", "the session is closed", 409)
         if sess.status in ACTIVE or self._busy(sess):
             raise ModeError("session.busy", "the session is working: change the model when it is idle", 409)
+        self.set_context_policy(sess, context_policy)
         ids = {m["id"] for m in models}
         planner = sess.planner_model if keep_planner and planner_model is None else planner_model
         keep = [m for m in sess.models if keep_planner and m["id"] == planner and m["id"] not in ids]
@@ -1600,10 +1602,12 @@ class Manager:
     async def submit(self, sid: str, text: str, delivery: str = "prompt", context: str = "",
                      context_info: Optional[Dict[str, Any]] = None,
                      attachments: Optional[List[str]] = None, driver: str = "",
-                     driver_manager: Optional[bool] = None) -> Dict[str, Any]:
+                     driver_manager: Optional[bool] = None,
+                     context_policy: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         sess = self.get(sid)
         if sess.status in ("finished", "discarded"):
             raise RuntimeError("session is closed")
+        self.set_context_policy(sess, context_policy)
         if driver:
             self.set_driver(sess, driver, driver_manager)
         atts = self._attachment_info(sess, attachments or [])
@@ -1699,7 +1703,7 @@ class Manager:
         # SPEC §193: the advisor's API model is one more model of THIS run (the egress lets it through, Pi
         # lists it); the session's own list — executor, planner — is untouched
         adv = advisor_of(sess)
-        run_models = list(sess.models)
+        run_models = engines.apply_policy(sess.models, sess.meta.get("context_policy"))
         if adv and adv["spec"]["id"] not in {m["id"] for m in run_models}:
             run_models.append(adv["spec"])
         tok = tokens.mint(self.s.egress_key, sess.id, [m["id"] for m in run_models], ttl,
@@ -2515,21 +2519,40 @@ class Manager:
 
     # ── context window + compaction (the clients' ring) ─────────────────────
     @staticmethod
+    def set_context_policy(sess: Session, policy: Optional[Dict[str, Any]]) -> None:
+        """SPEC §372: the owner's context settings; none given = the last ones (or the engine's defaults)."""
+        pol = engines.clean_policy(policy)
+        if pol and pol != sess.meta.get("context_policy"):
+            sess.meta["context_policy"] = pol
+
+    @staticmethod
+    def _model_entry(sess: Session, model: Optional[str] = None) -> Dict[str, Any]:
+        mid = model or sess.current_model or sess.model
+        models = engines.apply_policy(sess.models, sess.meta.get("context_policy"))
+        return next((m for m in models if m.get("id") == mid), {})
+
+    @staticmethod
     def context_window(sess: Session, model: Optional[str] = None) -> int:
         """The context window the engine was given for `model` (models.json)."""
-        mid = model or sess.current_model or sess.model
-        for m in sess.models:
-            if m.get("id") == mid:
-                return engines.effective_window(int(m.get("context_window") or DEFAULT_CONTEXT_WINDOW))
-        return engines.effective_window(DEFAULT_CONTEXT_WINDOW)
+        m = Manager._model_entry(sess, model)
+        return engines.model_window({**m, "context_window": m.get("context_window") or DEFAULT_CONTEXT_WINDOW})
+
+    @staticmethod
+    def context_threshold(sess: Session, window: int) -> int:
+        """Where the engine compacts by itself: window - reserveTokens (SPEC §372: the owner's share)."""
+        return max(0, window - engines.condense_reserve(window, Manager._model_entry(sess).get("condense_at"),
+                                                        PI_RESERVE_TOKENS))
 
     async def _set_context(self, sess: Session, used: int, estimated: bool = False,
                            **extra: Any) -> None:
         window = self.context_window(sess)
+        threshold = self.context_threshold(sess, window)
         cu = dict(sess.context_usage)
         cu.update({"used": int(used), "window": window,
                    "percent": round(min(100.0, used * 100.0 / window), 1) if window else None,
-                   "threshold": max(0, window - PI_RESERVE_TOKENS), "estimated": estimated,
+                   "threshold": threshold,
+                   "threshold_percent": round(threshold * 100.0 / window, 1) if window else None,
+                   "estimated": estimated,
                    "compactions": int(cu.get("compactions") or 0)})
         cu.update(extra)
         if cu == sess.context_usage:

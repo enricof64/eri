@@ -368,6 +368,8 @@ class ModelSpec(BaseModel):
     context_window: int = 122880
     max_tokens: int = 16384
     vision: bool = False
+    # SPEC §372: a paid / cloud model (its window is real: the owner's cloud margin applies, not the local one)
+    cloud: bool = False
     # SPEC §125: a model + reasoning choice — the egress proxy sends `upstream`
     # with these template parameters for `id`
     upstream: Optional[str] = Field(None, max_length=120)
@@ -509,13 +511,16 @@ class MessageIn(BaseModel):
     # session now) and whether they are an owner/admin of the space
     driver: str = Field("", max_length=64)
     driver_manager: Optional[bool] = None
+    # SPEC §372: the owner's context settings {condense_at, margin_local, margin_cloud}, refreshed at each message
+    context_policy: Optional[Dict[str, float]] = None
 
 
 @app.post("/sessions/{sid}/message", dependencies=[Depends(_auth)])
 async def message(sid: str, req: MessageIn):
     return await manager().submit(sid, req.text, req.delivery, context=req.context,
                                   context_info=req.context_info, attachments=req.attachments,
-                                  driver=req.driver, driver_manager=req.driver_manager)
+                                  driver=req.driver, driver_manager=req.driver_manager,
+                                  context_policy=req.context_policy)
 
 
 class DirectExecIn(BaseModel):
@@ -770,13 +775,14 @@ class ModelIn(BaseModel):
     planner_model: Optional[str] = Field(None, max_length=120)
     keep_planner: bool = True
     note: Dict[str, Any] = Field(default_factory=dict)
+    context_policy: Optional[Dict[str, float]] = None      # SPEC §372
 
 
 @app.post("/sessions/{sid}/model", dependencies=[Depends(_auth)])
 async def set_model(sid: str, req: ModelIn):
     return await manager().set_model(sid, req.model, [m.model_dump(exclude_none=True) for m in req.models],
                                      planner_model=req.planner_model, keep_planner=req.keep_planner,
-                                     note=req.note)
+                                     note=req.note, context_policy=req.context_policy)
 
 
 class AdvisorIn(BaseModel):

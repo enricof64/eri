@@ -190,3 +190,5 @@ queued ones (the next turn schedules again). The estimate is approximate until t
 model is measured. One summary per conversation: it follows the branch that
 last condensed (other branches fall back to their verbatim turns).
 
+ERI Code (Pi in the code-runner) is not driven by this module, but its automatic-compaction threshold is the same
+`CONTEXT_CONDENSE_AT` setting, applied to the provider's window: see §372.
