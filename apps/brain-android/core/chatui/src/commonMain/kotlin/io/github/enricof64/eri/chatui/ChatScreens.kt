@@ -11,6 +11,7 @@ import io.github.enricof64.eri.chatui.resources.chat_read_aloud
 import io.github.enricof64.eri.chatui.resources.chat_read_aloud_stop
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
@@ -120,6 +121,8 @@ fun rememberChatController(
     tools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
     /** The unlock in front of an approve in the chat (Face ID / passcode on iOS); null = «Deny» only. */
     approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
+    /** Last-seen times for the list's «unread» dots (the device's storage on iOS); null = kept in memory only. */
+    seenStore: ChatSeenStore? = null,
 ): ChatController {
     val scope = rememberCoroutineScope()
     val errs = rememberChatErrorTexts()
@@ -138,6 +141,7 @@ fun rememberChatController(
             connectionLost = lost,
             reconnectFailed = failed,
             replyNotFound = replyNotFound,
+            seenStore = seenStore ?: MemoryChatSeenStore(),
             voice = voice,
             composerPrefs = composerPrefs,
             tools = tools,
@@ -231,7 +235,11 @@ fun ChatListScreen(
         }
         panel?.Tiles()
         if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
-        if (controller.supportsFilters) ChatListFilterBar(list.filter, controller::setFilter)
+        if (controller.supportsFilters) {
+            ChatListFilterBar(if (list.category == null) list.filter else null, controller::setFilter)
+            var moreFilters by remember { mutableStateOf(false) }
+            ChatListMoreFilters(controller, list, moreFilters, onToggle = { moreFilters = !moreFilters })
+        }
         list.actionError?.let { msg ->
             Text(msg, style = BrainType.bodySmall, color = c.rose,
                 modifier = Modifier.fillMaxWidth().clickable(onClick = controller::dismissActionError).padding(horizontal = Space.gutter, vertical = Space.xs))
@@ -251,8 +259,16 @@ fun ChatListScreen(
                 EriOrb(size = 96.dp, mode = OrbMode.THINKING)
             }
             list.items.isEmpty() -> EmptyList(controller)
-            else -> LazyColumn(Modifier.fillMaxSize()) {
-                items(list.items, key = { it.id }) { cv -> ConversationRow(cv, controller, onClick = { controller.openRow(cv) }) }
+            else -> {
+                val seen by controller.seen.collectAsState()
+                val sections = remember(list.items, list.query) { ChatListSections.of(list.items, searching = list.query.isNotBlank()) }
+                LazyColumn(Modifier.fillMaxSize()) {
+                    // SPEC §390: «Pinned» then «Recent» once something is pinned (a plain list needs no headings)
+                    if (sections.titled) item("pinned-head") { ChatListSectionLabel(stringResource(Res.string.list_section_pinned)) }
+                    items(sections.pinned, key = { it.id }) { cv -> ConversationRow(cv, controller, controller.isUnread(cv, seen), onClick = { controller.openRow(cv) }) }
+                    if (sections.titled && sections.recent.isNotEmpty()) item("recent-head") { ChatListSectionLabel(stringResource(Res.string.list_section_recent)) }
+                    items(sections.recent, key = { it.id }) { cv -> ConversationRow(cv, controller, controller.isUnread(cv, seen), onClick = { controller.openRow(cv) }) }
+                }
             }
         }
     }
@@ -301,7 +317,7 @@ private fun EmptyList(controller: ChatController) {
 }
 
 @Composable
-private fun ConversationRow(cv: HistoryConversation, controller: ChatController, onClick: () -> Unit) {
+private fun ConversationRow(cv: HistoryConversation, controller: ChatController, unread: Boolean, onClick: () -> Unit) {
     val c = BrainTheme.colors
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -314,10 +330,20 @@ private fun ConversationRow(cv: HistoryConversation, controller: ChatController,
                     Icon(Icons.Rounded.PushPin, stringResource(Res.string.chat_pinned), Modifier.size(14.dp), tint = c.t3)
                     Spacer(Modifier.size(Space.xs))
                 }
-                Text(cv.title.ifBlank { stringResource(Res.string.chat_untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (cv.shared) {
+                    Icon(Icons.Rounded.Groups, stringResource(Res.string.list_shared), Modifier.size(14.dp), tint = c.t3)
+                    Spacer(Modifier.size(Space.xs))
+                }
+                Text(cv.title.ifBlank { stringResource(Res.string.chat_untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (cv.running || unread) {
+                    Spacer(Modifier.size(Space.sm))
+                    ChatRowDot(cv.running, unread)
+                }
             }
             val age = relativeAge(cv.updatedAt)
-            if (age != null) Text(age, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 2.dp))
+            val sharedBy = if (cv.shared) stringResource(Res.string.list_shared_by, cv.owner.orEmpty()) else null
+            val meta = listOfNotNull(age, sharedBy).joinToString(" · ")
+            if (meta.isNotEmpty()) Text(meta, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 2.dp))
             val sub = cv.preview.ifBlank { cv.summary }
             if (sub.isNotBlank()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
@@ -369,11 +395,11 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
     val s = screen.conversation
     val c = BrainTheme.colors
     ReadAloudStopOnLeave()
-    // a tap on a quote whose message is not in the loaded part of the chat (iOS Chat has no older pages yet)
+    // a tap on a quote that could not be found even after paging back (another branch, or removed)
     var notShown by remember { mutableStateOf(false) }
     LaunchedEffect(notShown) { if (notShown) { delay(6000); notShown = false } }
     Column(Modifier.fillMaxSize()) {
-        ConversationHeader(s, onBack = controller::back, trailing = { io.github.enricof64.eri.chatui.extras.ExportChatButton(controller, s) })
+        ConversationHeader(s, onBack = controller::back, subtitle = { ConversationSubtitle(controller, s) }, trailing = { io.github.enricof64.eri.chatui.extras.ExportChatButton(controller, s) })
         if (s.conversation == null && screen.newIn != null) Text(
             screen.newIn, style = BrainType.meta, color = c.t3,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs),
@@ -400,21 +426,25 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
         s.error?.takeIf { it.isNotBlank() && s.messages.isNotEmpty() }?.let { NoticeLine(it, onDismiss = controller::dismissError) }
         if (notShown) NoticeLine(stringResource(Res.string.chat_reply_not_shown), onDismiss = { notShown = false })
         io.github.enricof64.eri.chatui.approval.ApprovalNoticeLine(controller, remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(controller.language) })
+        ReadOnlyBar(controller, s)
         io.github.enricof64.eri.chatui.composer.ComposerControls(controller, s)
         Composer(controller, s, screen.handBack)
     }
 }
 
 @Composable
-private fun ConversationHeader(s: ConversationState, onBack: () -> Unit, trailing: @Composable () -> Unit = {}) {
+private fun ConversationHeader(s: ConversationState, onBack: () -> Unit, subtitle: @Composable () -> Unit = {}, trailing: @Composable () -> Unit = {}) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         BrainOutlineIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.chat_back), onClick = onBack)
         Spacer(Modifier.size(Space.md))
-        Text(
-            s.conversation?.title?.ifBlank { null } ?: stringResource(Res.string.chat_untitled),
-            style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                s.conversation?.title?.ifBlank { null } ?: stringResource(Res.string.chat_untitled),
+                style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            subtitle()
+        }
         trailing()
         // ERI's orb: thinking while a turn runs, idle otherwise
         EriOrb(size = 36.dp, mode = if (ConversationReducer.running(s)) OrbMode.THINKING else OrbMode.IDLE, style = OrbStyle.TopBar)
@@ -442,13 +472,17 @@ private fun MessageList(controller: ChatController, s: ConversationState, onNotS
     var highlightId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val actions = if (controller.messageActions) MessageActionsUi(controller, highlightId) { id ->
-        when (val w = controller.locateQuote(id)) {
-            is io.github.enricof64.eri.chat.conversation.ReplyQuote.Where.Found -> scope.launch {
-                // the list is reversed and the approval cards come first
-                listState.animateScrollToItem(approvalRows.size + (s.messages.size - 1 - w.index))
-                highlightId = id; delay(HIGHLIGHT_MS); if (highlightId == id) highlightId = null
+        // SPEC §390: an older quote is paged in first, then scrolled to
+        scope.launch {
+            when (val w = controller.revealQuote(id)) {
+                is io.github.enricof64.eri.chat.conversation.ReplyQuote.Where.Found -> {
+                    // the list is reversed and the approval cards come first; read the messages again, paging may have added some
+                    val count = controller.state.value.conversation.messages.size
+                    listState.animateScrollToItem(approvalRows.size + (count - 1 - w.index))
+                    highlightId = id; delay(HIGHLIGHT_MS); if (highlightId == id) highlightId = null
+                }
+                else -> onNotShown()
             }
-            else -> onNotShown()
         }
     } else null
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides animations) {
@@ -467,6 +501,8 @@ private fun MessageList(controller: ChatController, s: ConversationState, onNotS
                 }
             }
         }
+        // SPEC §390: the top of the loaded part; older pages come in as it scrolls into view (hosts with message actions only)
+        if (controller.messageActions && s.hasMore && !s.offlineCopy) item("older") { OlderMessagesRow(s.loadingOlder, s.nextBeforeSeq, onLoad = controller::loadOlder) }
     }
     }
 }

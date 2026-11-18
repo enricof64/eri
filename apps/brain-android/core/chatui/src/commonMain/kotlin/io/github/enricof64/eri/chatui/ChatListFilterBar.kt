@@ -30,7 +30,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** The «All / Chat / Voice / Code» segmented row over the list (Android's drawer, the web sidebar). */
 @Composable
-fun ChatListFilterBar(selected: ChatListFilter, onSelect: (ChatListFilter) -> Unit, modifier: Modifier = Modifier) {
+fun ChatListFilterBar(selected: ChatListFilter?, onSelect: (ChatListFilter) -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(12.dp)
     Row(modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs).clip(shape).background(c.s2).padding(3.dp)) {

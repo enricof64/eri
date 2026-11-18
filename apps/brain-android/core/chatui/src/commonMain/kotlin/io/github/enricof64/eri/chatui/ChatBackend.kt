@@ -74,6 +74,19 @@ interface ChatBackend {
     /** The search inside one filter; a backend without filters ignores it. */
     suspend fun search(query: String, filter: ChatListFilter): List<HistoryConversation> = search(query)
 
+    /** The chats of [view] (the segment, whose chats, one extra category), narrowed by [q] when not blank; the plain view is the calls above. */
+    suspend fun conversations(q: String?, view: ChatListView): List<HistoryConversation> =
+        if (q.isNullOrBlank()) conversations(view.filter) else search(q, view.filter)
+
+    /** Older messages of a conversation's active branch, before [beforeSeq] (`GET …/messages`); SPEC §390. */
+    suspend fun older(id: String, beforeSeq: Int?): io.github.enricof64.eri.shared.history.MessagePage = throw IllegalStateException("this backend has no older pages")
+
+    /** «Continue as a chat» on a read-only assistant chat (`POST …/promote`): the new conversation. */
+    suspend fun promote(id: String, request: io.github.enricof64.eri.shared.history.PromoteRequest): HistoryConversation = throw IllegalStateException("this backend cannot promote")
+
+    /** The agents the person can switch to inside a chat; empty = no picker. */
+    suspend fun agents(): List<io.github.enricof64.eri.shared.history.ChatAgent> = panel?.agents().orEmpty()
+
     /** The server calls of the side panel's pages (projects, agents, scheduled, Studio); null = this backend has no panel. */
     val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? get() = null
 
@@ -171,6 +184,14 @@ class RepositoryChatBackend(
         if (!filters) search(query) else repository.history().conversations(filter.query(query)).results
 
     override suspend fun create(body: ConversationCreate): HistoryConversation = repository.history().createConversation(body)
+
+    override suspend fun conversations(q: String?, view: ChatListView): List<HistoryConversation> =
+        if (!filters || view.isPlain) super.conversations(q, view) else repository.history().conversations(view.query(q)).results
+
+    override suspend fun older(id: String, beforeSeq: Int?) = repository.history().messages(id, beforeSeq)
+
+    override suspend fun promote(id: String, request: io.github.enricof64.eri.shared.history.PromoteRequest) =
+        repository.history().promote(id, request).conversation ?: throw IllegalStateException("the server created no conversation")
 
     override val supportsApprovals: Boolean get() = filters
 

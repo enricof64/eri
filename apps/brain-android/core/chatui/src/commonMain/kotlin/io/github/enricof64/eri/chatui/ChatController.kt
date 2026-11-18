@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -29,6 +30,9 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 private const val SEARCH_DEBOUNCE_MS = 300L
+
+/** A quote older than this many pages of 40 is given up on (a runaway chat must not be paged through for a tap). */
+private const val MAX_QUOTE_PAGES = 40
 
 /** Why the unlock in front of an approve did not go through. */
 enum class ApprovalNotice { NO_LOCK, UNLOCK_FAILED }
@@ -50,7 +54,14 @@ data class ChatListState(
     val actionError: String? = null,
     /** The All / Chat / Voice / Code segment (only shown when the backend supports filters). */
     val filter: ChatListFilter = ChatListFilter.ALL,
-)
+    /** Whose chats (SPEC §390): all, mine or shared with me. */
+    val scope: io.github.enricof64.eri.shared.history.ConversationScope = io.github.enricof64.eri.shared.history.ConversationScope.ALL,
+    /** One of the categories the segment has no room for (WhatsApp, secretary, API, imported); null = none. */
+    val category: io.github.enricof64.eri.shared.history.ChatCategory? = null,
+) {
+    /** The segment, the scope and the extra category as one value. */
+    val view: ChatListView get() = ChatListView(filter, scope, category)
+}
 
 /** Everything the chat screens draw. */
 data class ChatScreenState(
@@ -98,6 +109,10 @@ class ChatController(
     private val describeFrame: ((String) -> String?)? = null,
     /** The sentence for a quoted message the server no longer finds (SPEC §350.2); blank = the server's note. */
     private val replyNotFound: String = "",
+    /** Last-seen times of the chats, for the «unread» dot (the device's storage on iOS); memory-only by default. */
+    private val seenStore: ChatSeenStore = MemoryChatSeenStore(),
+    /** The device clock in seconds, for «seen» marks. */
+    private val nowSeconds: () -> Double = { kotlin.time.Clock.System.now().epochSeconds.toDouble() },
 ) {
     private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
 
@@ -248,7 +263,7 @@ class ChatController(
         listJob = scope.launch {
             delay(SEARCH_DEBOUNCE_MS)
             try {
-                val items = backend.search(query.trim(), _state.value.list.filter)
+                val items = backend.conversations(query.trim(), _state.value.list.view)
                 _state.update { it.copy(list = it.list.copy(items = items, loaded = true, searching = false)) }
             } catch (e: CancellationException) {
                 throw e
@@ -258,11 +273,43 @@ class ChatController(
         }
     }
 
-    /** The filter segment: shows that category (voice = the spoken chats too) and reloads. */
+    /** The filter segment: shows that category (voice = the spoken chats too) and reloads. Picking a segment drops the extra category. */
     fun setFilter(filter: ChatListFilter) {
-        if (filter == _state.value.list.filter) return
-        _state.update { it.copy(list = it.list.copy(filter = filter)) }
-        if (_state.value.list.query.isBlank()) refreshList() else search(_state.value.list.query)
+        if (filter == _state.value.list.filter && _state.value.list.category == null) return
+        _state.update { it.copy(list = it.list.copy(filter = filter, category = null)) }
+        reloadList()
+    }
+
+    /** Whose chats: all, mine or shared with me (SPEC §390). */
+    fun setScope(scope: io.github.enricof64.eri.shared.history.ConversationScope) {
+        if (scope == _state.value.list.scope) return
+        _state.update { it.copy(list = it.list.copy(scope = scope)) }
+        reloadList()
+    }
+
+    /** One of the categories the segment has no room for; null = back to the segment's own. Tapping the lit one clears it. */
+    fun setCategory(category: io.github.enricof64.eri.shared.history.ChatCategory?) {
+        val next = category.takeIf { it != _state.value.list.category }
+        _state.update { it.copy(list = it.list.copy(category = next, filter = if (next != null) ChatListFilter.ALL else it.list.filter)) }
+        reloadList()
+    }
+
+    private fun reloadList() { if (_state.value.list.query.isBlank()) refreshList() else search(_state.value.list.query) }
+
+    // ── «unread» dots (SPEC §390) ──
+    private val _seen = MutableStateFlow(seenStore.all())
+    /** Last-seen times of the chats; the list reads it to draw the dots. */
+    val seen: StateFlow<Map<String, Double>> = _seen.asStateFlow()
+
+    /** [cv] changed after the person last looked at it. */
+    fun isUnread(cv: HistoryConversation, seen: Map<String, Double> = _seen.value): Boolean =
+        backend.supportsLibrary && ChatUnread.isUnread(cv, seen, seenStore.baseline, _state.value.conversation.conversation?.id.takeIf { _state.value.open })
+
+    private fun markSeen(id: String, updatedAt: Double = 0.0) {
+        if (!backend.supportsLibrary) return
+        val at = maxOf(updatedAt, nowSeconds())
+        seenStore.markSeen(id, at)
+        _seen.update { it + (id to maxOf(at, it[id] ?: 0.0)) }
     }
 
     /** Whether the list offers the filter segment. */
@@ -283,12 +330,12 @@ class ChatController(
     fun refreshList() {
         listJob?.cancel()
         val q = _state.value.list.query
-        val filter = _state.value.list.filter
+        val view = _state.value.list.view
         _state.update { it.copy(list = it.list.copy(loading = true, error = null, offline = false)) }
         listJob = scope.launch {
             try {
-                val items = if (q.isBlank()) backend.conversations(filter) else backend.search(q.trim(), filter)
-                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError, filter = filter)) }
+                val items = backend.conversations(q, view)
+                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError, filter = view.filter, scope = view.scope, category = view.category)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -367,7 +414,7 @@ class ChatController(
         pendingCreate = if (projectId == null && agentId == null) null else ConversationCreate(projectId = projectId, agentId = agentId)
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         drafts.clear()
-        _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(), handBack = null, newIn = label) }
+        _state.update { it.copy(open = true, openOffline = false, conversation = ConversationState(newChatAgentId = agentId), handBack = null, newIn = label) }
         composer?.enter(null)
     }
 
@@ -379,6 +426,7 @@ class ChatController(
         pendingCreate = null
         drafts.clear()
         _state.update { it.copy(open = true, openOffline = false, handBack = null, newIn = null, conversation = ConversationState(loading = true)) }
+        markSeen(id, _state.value.list.items.firstOrNull { it.id == id }?.updatedAt ?: 0.0)
         openJob = scope.launch { load(id) }
         composer?.enter(id)
     }
@@ -411,6 +459,7 @@ class ChatController(
 
     /** Back to the list; a turn in flight goes on on the server and is attached again when the chat is reopened. */
     fun back() {
+        _state.value.conversation.conversation?.id?.let { markSeen(it) }
         openJob?.cancel()
         reattach?.cancel()
         pendingCreate = null
@@ -547,8 +596,119 @@ class ChatController(
     /** «Reply» on a message (the button or the swipe): the composer shows its quote. */
     fun startReply(m: UiMessage): Boolean = messageActions && drafts.startReply(_state.value.conversation, m)
 
-    /** The quoted message is [ReplyQuote.Where.Found] on screen; iOS Chat has no older pages yet, so an older one is «missing». */
+    /** Where the quoted message [id] is in the pages loaded so far: found, in an older page ([ReplyQuote.Where.LoadMore]) or gone. */
     fun locateQuote(id: String): ReplyQuote.Where = ReplyQuote.locate(_state.value.conversation, id)
+
+    // ── older messages (SPEC §390) ──
+
+    /** The next older page of the open chat (the list scrolled to its top); no-op on a host without message actions. */
+    fun loadOlder() { if (messageActions) scope.launch { loadOlderPage() } }
+
+    /** True = a page was added. False = nothing to load, one already on the way, or it failed (a notice says so). */
+    private suspend fun loadOlderPage(): Boolean {
+        val s = _state.value.conversation
+        val id = s.conversation?.id ?: return false
+        if (!s.hasMore || s.loadingOlder || s.offlineCopy) return false
+        _state.update { it.copy(conversation = it.conversation.copy(loadingOlder = true)) }
+        return try {
+            val page = backend.older(id, s.nextBeforeSeq)
+            _state.update { if (it.conversation.conversation?.id != id) it else it.copy(conversation = ConversationReducer.older(it.conversation, page)) }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD)
+            _state.update { if (it.conversation.conversation?.id != id) it else it.copy(conversation = it.conversation.copy(loadingOlder = false, error = msg)) }
+            false
+        }
+    }
+
+    /**
+     * A tap on a quote: loads older pages until the quoted message is on screen. [ReplyQuote.Where.Found] = scroll to it;
+     * [ReplyQuote.Where.Missing] = it is on another branch, deleted, or a page failed (the notice line says which).
+     */
+    suspend fun revealQuote(id: String): ReplyQuote.Where {
+        var pages = 0
+        while (true) {
+            val w = locateQuote(id)
+            if (w !is ReplyQuote.Where.LoadMore) return w
+            if (!messageActions || pages++ >= MAX_QUOTE_PAGES) return ReplyQuote.Where.Missing
+            _state.first { !it.conversation.loadingOlder }
+            val before = _state.value.conversation.nextBeforeSeq
+            if (locateQuote(id) !is ReplyQuote.Where.LoadMore) continue
+            if (!loadOlderPage()) return ReplyQuote.Where.Missing
+            if (_state.value.conversation.nextBeforeSeq == before && _state.value.conversation.hasMore) return ReplyQuote.Where.Missing
+        }
+    }
+
+    // ── agent picker and «continue as a chat» (SPEC §390) ──
+
+    private val _agents = MutableStateFlow<List<io.github.enricof64.eri.shared.history.ChatAgent>?>(null)
+    /** The agents the picker offers; null = not loaded yet. */
+    val agents: StateFlow<List<io.github.enricof64.eri.shared.history.ChatAgent>?> = _agents.asStateFlow()
+
+    /** «Continue as a chat» is offered on a read-only assistant chat (ERI Chat on iOS). */
+    val supportsPromote: Boolean get() = backend.supportsLibrary
+
+    /** The header offers «switch agent»: ERI Chat on iOS, a backend with a panel, in a chat the person can write in. */
+    val supportsAgentPicker: Boolean get() = backend.supportsLibrary && backend.panel != null
+
+    /** Loads the agents for the picker (once; again after a failure). */
+    fun loadAgents() {
+        if (!supportsAgentPicker || _agents.value != null) return
+        scope.launch {
+            try { _agents.value = backend.agents() } catch (e: CancellationException) { throw e } catch (_: Exception) { _agents.value = null }
+        }
+    }
+
+    /**
+     * Switches the chat to [agent] (null = the plain assistant). A chat that exists is patched on the server
+     * (`PATCH … agent`); a new one only remembers it for its first message.
+     */
+    fun pickAgent(agent: io.github.enricof64.eri.shared.history.ChatAgent?) {
+        val s = _state.value.conversation
+        val cv = s.conversation
+        if (cv == null) {
+            if (pendingCreate != null || agent != null) pendingCreate = (pendingCreate ?: ConversationCreate()).copy(agentId = AgentPicker.createAgentId(agent))
+            _state.update { it.copy(conversation = it.conversation.copy(newChatAgentId = agent?.id ?: ConversationState.AGENT_NONE)) }
+            return
+        }
+        if (agent?.id == cv.agentId || !s.canSend) return
+        val target = if (agent == null) io.github.enricof64.eri.shared.history.AgentTarget.None else io.github.enricof64.eri.shared.history.AgentTarget.Use(agent.id)
+        scope.launch {
+            try {
+                val stored = backend.patch(cv.id, ConversationPatch(agent = target))
+                _state.update { if (it.conversation.conversation?.id != cv.id) it else it.copy(conversation = it.conversation.copy(conversation = stored)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE)
+                _state.update { if (it.conversation.conversation?.id != cv.id) it else it.copy(conversation = it.conversation.copy(error = msg)) }
+            }
+        }
+    }
+
+    /** «Continue as a chat» on a read-only assistant chat: its turns move into a new chat, which opens. */
+    fun promote() {
+        val s = _state.value.conversation
+        val cid = s.conversation?.id ?: return
+        if (!backend.supportsLibrary || !s.canPromote) return
+        val firstUser = s.messages.firstOrNull { it.role == io.github.enricof64.eri.chat.conversation.Role.USER && !it.local }
+        val last = s.messages.lastOrNull { !it.local }
+        _state.update { it.copy(conversation = it.conversation.copy(busy = true, error = null)) }
+        scope.launch {
+            try {
+                val created = backend.promote(cid, io.github.enricof64.eri.shared.history.PromoteRequest(firstUser?.id, last?.id))
+                _state.update { it.copy(conversation = it.conversation.copy(busy = false)) }
+                open(created.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE)
+                _state.update { if (it.conversation.conversation?.id != cid) it else it.copy(conversation = it.conversation.copy(busy = false, error = msg)) }
+            }
+        }
+    }
 
     /** Shows the alternative [toId] of a message («‹ 2/3 ›»): its branch becomes the active one. */
     fun switchBranch(toId: String) {

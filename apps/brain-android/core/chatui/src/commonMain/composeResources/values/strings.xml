@@ -199,7 +199,7 @@ Connect a profile to start.</string>
     <string name="chat_reply_quote_open">Go to the original message</string>
     <string name="chat_reply_whatsapp_note">Replying here only: it is not sent on WhatsApp</string>
     <string name="chat_reply_not_found">Reply not sent: the quoted message is no longer in this chat. Your text is back in the field; send it again without the quote.</string>
-    <string name="chat_reply_not_shown">The original message is not on this screen: it is older than the part of the chat loaded here, or on another branch. Use the arrows next to a message to change branch.</string>
+    <string name="chat_reply_not_shown">The original message could not be found: it is on another branch or was removed. Use the arrows next to a message to change branch.</string>
     <string name="chat_branch_previous">Previous version</string>
     <string name="chat_branch_next">Next version</string>
     <string name="chat_notice_dismiss">Dismiss</string>

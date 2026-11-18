@@ -41,6 +41,39 @@ class FixtureChatBackend(
     override suspend fun search(query: String, filter: ChatListFilter): List<HistoryConversation> =
         conversations(filter).filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
 
+    override suspend fun conversations(q: String?, view: ChatListView): List<HistoryConversation> =
+        (if (q.isNullOrBlank()) conversations(view.filter) else search(q, view.filter)).filter { cv ->
+            (view.category == null || cv.effectiveCategory == view.category) && when (view.scope) {
+                io.github.enricof64.eri.shared.history.ConversationScope.MINE -> !cv.shared
+                io.github.enricof64.eri.shared.history.ConversationScope.SHARED -> cv.shared
+                io.github.enricof64.eri.shared.history.ConversationScope.ALL -> true
+            }
+        }
+
+    /** Older pages of [FIXTURE_HISTORY_CHAT]: 40 messages at a time, newest first, as the server pages them. */
+    override suspend fun older(id: String, beforeSeq: Int?): io.github.enricof64.eri.shared.history.MessagePage {
+        val all = historyMessages()
+        val upTo = (beforeSeq ?: Int.MAX_VALUE)
+        val older = all.filter { it.seq < upTo }
+        val page = older.takeLast(HISTORY_PAGE)
+        return io.github.enricof64.eri.shared.history.MessagePage(page, hasMore = older.size > page.size, nextBeforeSeq = page.firstOrNull()?.seq)
+    }
+
+    /** «Continue as a chat» in a screenshot run: a new chat holding the quick requests. */
+    override suspend fun promote(id: String, request: io.github.enricof64.eri.shared.history.PromoteRequest): HistoryConversation {
+        val src = (created + chats + FIXTURE_FILTER_CHATS).firstOrNull { it.id == id } ?: throw IllegalStateException("no such chat")
+        val moved = src.copy(id = "$id-chat", category = "chat", channel = "app", readOnly = false)
+        created.add(0, moved)
+        return moved
+    }
+
+    private fun historyMessages(): List<HistoryMessage> = (1..HISTORY_COUNT).map { n ->
+        val user = n % 2 == 1
+        HistoryMessage(id = "h$n", parentId = if (n == 1) null else "h${n - 1}", seq = n, role = if (user) "user" else "assistant",
+            content = if (user) "Question number ${(n + 1) / 2} about the move to the new flat." else "Answer number ${n / 2}: here is what I would do first.",
+            replyTo = if (n == HISTORY_COUNT - 1) io.github.enricof64.eri.shared.history.ReplyRef(id = "h5", role = "user", excerpt = "Question number 3 about the move to the new flat.") else null)
+    }
+
     override val artifacts: io.github.enricof64.eri.chatui.artifacts.ArtifactSource? =
         if (filters) io.github.enricof64.eri.chatui.artifacts.FixtureArtifactSource() else null
 
@@ -109,6 +142,11 @@ class FixtureChatBackend(
         val all = created + chats + archivedChats
         val cv = all.firstOrNull { it.id == id } ?: throw IllegalStateException("no such chat")
         val n = cv.copy(title = patch.title ?: cv.title, pinned = patch.pinned ?: cv.pinned, archived = patch.archived ?: cv.archived,
+            agentId = when (val t = patch.agent) {
+                null -> cv.agentId
+                io.github.enricof64.eri.shared.history.AgentTarget.None -> null
+                is io.github.enricof64.eri.shared.history.AgentTarget.Use -> t.agentId
+            },
             knowledgeFolders = patch.knowledgeFolders ?: cv.knowledgeFolders,
             projectId = when (val t = patch.project) {
                 null -> cv.projectId
@@ -242,12 +280,14 @@ class FixtureChatBackend(
                             allowOther = true, multi = true)))),
             )
             io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.CHAT -> io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.messages()
+            FIXTURE_HISTORY_CHAT -> historyMessages().takeLast(HISTORY_PAGE)
             else -> listOf(
                 HistoryMessage(id = "$id-1", seq = 1, role = "user", content = cv.title),
                 HistoryMessage(id = "$id-2", parentId = "$id-1", seq = 2, role = "assistant", content = "Sure. " + cv.preview),
             )
         }
-        return ConversationPage(cv, messages, context = FIXTURE_CONTEXT)
+        val more = id == FIXTURE_HISTORY_CHAT && stored[id] == null
+        return ConversationPage(cv, messages, hasMore = more, nextBeforeSeq = if (more) messages.firstOrNull()?.seq else null, context = FIXTURE_CONTEXT)
     }
 
     override suspend fun create(): HistoryConversation =
@@ -296,6 +336,10 @@ class FixtureChatBackend(
 
     companion object {
         const val FIXTURE_LONG_CHAT = "fx-long"
+        /** 120 messages, 40 at a time; its last question quotes the third one (SPEC §390). */
+        const val FIXTURE_HISTORY_CHAT = "fx-history"
+        private const val HISTORY_COUNT = 120
+        private const val HISTORY_PAGE = 40
         const val FIXTURE_MAIL_CHAT = "fx-mail"
         /** Not in the list: opened by id in a screenshot run (SPEC §312 grouped approval card). */
         const val FIXTURE_APPROVAL_CHAT = "fx-approvals"
@@ -358,6 +402,13 @@ class FixtureChatBackend(
             HistoryConversation(id = io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.CHAT, title = "Artifacts in the chat", preview = "A timer, a chart and a budget card.", updatedAt = ago(900)),
             HistoryConversation(id = "fx-code", title = "Fix the login redirect", preview = "Session in the web repository.", updatedAt = ago(5400), channel = "code",
                 code = io.github.enricof64.eri.shared.history.CodeLink(sessionId = "fx-code-1", path = "acme-sync", mode = "worktree")),
+            // SPEC §390: what the polished list shows: a pinned chat, one that is answering, a shared one, a read-only API one, a long one
+            HistoryConversation(id = "fx-pinned", title = "Shopping list for the week", preview = "Milk, eggs, spinach, lemons.", updatedAt = ago(40_000), pinned = true),
+            HistoryConversation(id = "fx-running", title = "Summarising the lease", preview = "Reading the contract, 12 pages.", updatedAt = ago(20), running = true),
+            HistoryConversation(id = "fx-shared", title = "Summer holiday plan", preview = "Flights are booked, the flat is still open.", updatedAt = ago(4000),
+                shared = true, owner = "Chiara", readOnly = true),
+            HistoryConversation(id = "fx-api", title = "Nightly report", preview = "Three jobs finished, one retried.", updatedAt = ago(30_000), channel = "api", category = "api"),
+            HistoryConversation(id = FIXTURE_HISTORY_CHAT, title = "Moving to the new flat", preview = "Answer number 60: here is what I would do first.", updatedAt = ago(2500)),
         )
 
         private fun ago(seconds: Long): Double = (kotlin.time.Clock.System.now().epochSeconds - seconds).toDouble()

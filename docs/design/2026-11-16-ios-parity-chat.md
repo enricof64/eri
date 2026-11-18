@@ -153,6 +153,16 @@ settings; and the trash and the archive with restore, and «Move to project» in
 `chatui.more` (models, pure rules, pages), `ChatController.more` / `moveToProject`, `ChatBackend.supportsLibrary`; the account card is the shared
 `AccountSection`, wired in `:app-ios-chat` (`ChatAccount.kt`, `MainViewController`). Project chips and folders in the list (rest of row 2) are still open.
 
+## Update 2026-11-18 (list polish, agent picker, read-only chats, older messages: gap table rows 12, 13, 15)
+
+Row 12 (list polish: Pinned / Recent sections, «running» and «unread» dots, scope filter mine / shared, categories WhatsApp / secretary / API /
+imported), row 13 (agent picker in the chat header, the sheet of Android's `AgentPickerSheet`) and row 15 (read-only chats: shared-with line and
+«Continue as a chat») are in, in common Compose, with no server change (SPEC 390). Also done: paging older messages on iOS, so a tap on a quote
+of an old message pages back and scrolls to it instead of showing a notice (the open point of the 2026-11-18 messages update, SPEC 381.3). Code:
+`:core:chatui` (`ChatListView.kt`, `ChatListUi.kt`, `AgentPicker.kt`, `ChatConversationExtras.kt`, `ChatController.loadOlder / revealQuote /
+pickAgent / promote`). Not verified: on the simulator and the phone (Mac checklist in SPEC 390.3). Still open from row 12: the Android drawer's
+per-category counts and project chips in the list.
+
 ## Update 2026-11-18 (question cards, «Not right», export, second opinion: gap table rows 14, 16, 17, 18)
 
 Done in common Compose (SPEC 391, branch `feat/ios-chat-ask-feedback`): the ask card (tappable chips, one-tap reply for a single question, paged

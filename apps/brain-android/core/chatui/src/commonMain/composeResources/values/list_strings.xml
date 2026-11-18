@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SPEC §390: list polish, agent picker, read-only chats, older messages -->
+    <string name="list_section_pinned">Pinned</string>
+    <string name="list_section_recent">Recent</string>
+    <string name="list_row_running">Answering</string>
+    <string name="list_row_unread">Unread</string>
+    <string name="list_shared_by">Shared · %1$s</string>
+    <string name="list_shared">Shared chat</string>
+    <string name="list_filters">More filters</string>
+    <string name="list_filters_hide">Hide filters</string>
+    <string name="list_scope_all">All</string>
+    <string name="list_scope_mine">Mine</string>
+    <string name="list_scope_shared">Shared</string>
+    <string name="list_category_whatsapp">WhatsApp</string>
+    <string name="list_category_secretary">Secretary</string>
+    <string name="list_category_api">API</string>
+    <string name="list_category_imported">Imported</string>
+
+    <string name="agent_picker_title">Choose an agent</string>
+    <string name="agent_picker_change">Change agent</string>
+    <string name="agent_picker_search">Search agents</string>
+    <string name="agent_picker_assistant">The assistant, without a custom agent</string>
+    <string name="agent_picker_recent">Recent</string>
+    <string name="agent_picker_all">All agents</string>
+    <string name="agent_picker_loading">Loading agents…</string>
+    <string name="agent_picker_error">Could not load your agents. The server may be unreachable: check your connection or VPN, then try again.</string>
+    <string name="agent_picker_none">No agent matches this search.</string>
+    <string name="agent_name_assistant">ERI</string>
+    <string name="agent_name_other">Agent</string>
+
+    <string name="chat_read_only_here">This conversation can be read here but not continued.</string>
+    <string name="chat_promote">Continue as a chat</string>
+    <string name="chat_read_only_label">Read only</string>
+
+    <string name="chat_older_loading">Loading older messages…</string>
+    <string name="chat_older_load">Load older messages</string>
+</resources>
