@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Impostazioni ERI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --surface-2:#eef0f4; --ink:#14171c; --ink-2:#4a515c; --ink-3:#7a828e;
+  --line:#dde1e8; --accent:#2f5bea; --accent-ink:#ffffff; --accent-soft:#e6ecff;
+  --ok:#17803d; --ok-soft:#e1f5e8; --warn:#a15c00; --warn-soft:#fff1d6; --bad:#b3261e;
+  --admin:#7a3df0; --admin-soft:#efe7ff; --admin-ink:#ffffff;
+  --acting:#c2410c; --acting-soft:#ffe9dc;
+  --radius:12px; --radius-s:8px; --gut:16px;
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+  --shadow:0 1px 2px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1115; --surface:#171a21; --surface-2:#1f232c; --ink:#eceef2; --ink-2:#b3bac6; --ink-3:#8a92a0;
+    --line:#2a2f3a; --accent:#7b9bff; --accent-ink:#0b1030; --accent-soft:#1b2748;
+    --ok:#5fd68b; --ok-soft:#14301f; --warn:#f0b24a; --warn-soft:#3a2a0c; --bad:#ff8a80;
+    --admin:#a98bff; --admin-soft:#2a2040; --admin-ink:#160a33;
+    --acting:#ff9a62; --acting-soft:#3a1e10;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1115; --surface:#171a21; --surface-2:#1f232c; --ink:#eceef2; --ink-2:#b3bac6; --ink-3:#8a92a0;
+  --line:#2a2f3a; --accent:#7b9bff; --accent-ink:#0b1030; --accent-soft:#1b2748;
+  --ok:#5fd68b; --ok-soft:#14301f; --warn:#f0b24a; --warn-soft:#3a2a0c; --bad:#ff8a80;
+  --admin:#a98bff; --admin-soft:#2a2040; --admin-ink:#160a33;
+  --acting:#ff9a62; --acting-soft:#3a1e10;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 16px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font);min-height:100vh}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:var(--accent)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- barra alta ---------- */
+.top{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line);
+  padding:10px var(--gut);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top.is-admin{background:var(--admin);border-bottom-color:var(--admin);color:var(--admin-ink)}
+.brand{font-weight:700;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+.brand small{font-weight:500;opacity:.8}
+.badge-admin{background:var(--admin-ink);color:var(--admin);font-weight:700;font-size:11px;letter-spacing:.8px;text-transform:uppercase;
+  padding:2px 8px;border-radius:99px}
+.top:not(.is-admin) .badge-admin{display:none}
+.search{flex:1 1 220px;min-width:0;position:relative}
+.search input{width:100%;padding:9px 12px 9px 34px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.top.is-admin .search input{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.35);color:var(--admin-ink)}
+.top.is-admin .search input::placeholder{color:rgba(255,255,255,.75)}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;opacity:.6}
+.tools{display:flex;gap:6px;align-items:center}
+.chip-btn{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 11px;font-size:13px}
+.top.is-admin .chip-btn{background:transparent;border-color:rgba(255,255,255,.4);color:var(--admin-ink)}
+.results{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  border-radius:var(--radius);box-shadow:var(--shadow);max-height:60vh;overflow:auto;z-index:30}
+.results[hidden]{display:none}
+.res{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-bottom:1px solid var(--line)}
+.res:last-child{border-bottom:0}.res:hover,.res:focus-visible{background:var(--surface-2)}
+.res .t{font-weight:600}.res .p{font-size:12.5px;color:var(--ink-3)}
+
+/* ---------- impianto a due colonne ---------- */
+.layout{display:grid;grid-template-columns:300px 1fr;max-width:1180px;margin:0 auto;gap:20px;padding:20px var(--gut) 80px}
+.nav{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px;align-self:start;position:sticky;top:76px}
+.nav.is-admin{border-color:var(--admin);box-shadow:inset 4px 0 0 var(--admin)}
+.area{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.area button{border:1px solid var(--line);background:var(--surface-2);border-radius:var(--radius-s);padding:9px 8px;font-weight:600;font-size:14px}
+.area button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.area button.adm[aria-pressed="true"]{background:var(--admin);border-color:var(--admin);color:var(--admin-ink)}
+.area button[hidden]{display:none}
+.area.one{grid-template-columns:1fr}
+.nav-list{display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;padding:10px 10px;border-radius:var(--radius-s)}
+.nav-item:hover{background:var(--surface-2)}
+.nav-item[aria-current="page"]{background:var(--accent-soft);font-weight:600}
+.nav.is-admin .nav-item[aria-current="page"]{background:var(--admin-soft)}
+.nav-item .ico{width:24px;text-align:center}
+.nav-item .sub{display:block;font-size:12.5px;color:var(--ink-3);font-weight:400}
+.nav-foot{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:6px}
+.main{min-width:0}
+h1{font-size:22px;margin:0 0 4px}
+.lede{color:var(--ink-2);margin:0 0 16px}
+.back{display:none;border:0;background:none;color:var(--accent);padding:0 0 10px;font-weight:600}
+
+/* ---------- carte ---------- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;margin:0 0 12px}
+.card h2{font-size:16px;margin:0 0 2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card p{margin:4px 0;color:var(--ink-2)}
+.card.flash{outline:3px solid var(--accent);outline-offset:2px}
+.was{display:inline-flex;align-items:center;gap:6px;margin-top:8px;border:1px dashed var(--line);background:var(--surface-2);
+  color:var(--ink-3);font-size:12.5px;border-radius:99px;padding:3px 10px}
+.was:hover,.was:focus-visible{border-color:var(--accent);color:var(--ink)}
+.was code{font-family:var(--mono);font-size:12px}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:99px;padding:2px 10px}
+.status.ok{background:var(--ok-soft);color:var(--ok)}
+.status.warn{background:var(--warn-soft);color:var(--warn)}
+.status.off{background:var(--surface-2);color:var(--ink-3)}
+.status.srv{background:var(--accent-soft);color:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius-s);padding:8px 13px;font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.adm{background:var(--admin);border-color:var(--admin);color:var(--admin-ink)}
+.btn.link{border:0;background:none;color:var(--accent);padding:8px 2px}
+details.opt{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
+details.opt summary{cursor:pointer;color:var(--accent);font-weight:600}
+.field{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.field input{padding:9px 11px;border-radius:var(--radius-s);border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.note{font-size:13px;color:var(--ink-3)}
+.space-chip{display:inline-flex;gap:6px;align-items:center;background:var(--admin-soft);color:var(--admin);font-weight:600;font-size:13px;padding:3px 10px;border-radius:99px}
+.kicker{font-size:11.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--ink-3);font-weight:700;margin:18px 0 8px}
+.hint{background:var(--accent-soft);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;margin:0 0 14px;display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
+.hint b{display:block}
+
+/* ---------- banner «Configura come» ---------- */
+.acting{position:sticky;top:0;z-index:25;background:var(--acting);color:#fff;padding:9px var(--gut);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:600}
+.acting[hidden]{display:none}
+.acting .btn{background:#fff;color:#7c2a00;border-color:#fff;padding:5px 11px}
+.acting small{font-weight:400;opacity:.95}
+
+/* ---------- mappa vecchio → nuovo ---------- */
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink-3);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+td code,.mono{font-family:var(--mono);font-size:12.5px}
+.tester{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
+.tester .field{margin:0}
+.verdict{margin-top:10px;padding:10px 12px;border-radius:var(--radius-s);background:var(--surface-2)}
+.verdict.warn{background:var(--warn-soft);color:var(--warn)}
+.tip{position:fixed;z-index:50;max-width:300px;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:8px;font-size:12.5px;
+  pointer-events:none;box-shadow:var(--shadow)}
+.tip[hidden]{display:none}
+
+/* ---------- telefono ---------- */
+@media (max-width: 860px){
+  .layout{grid-template-columns:1fr;padding-top:14px}
+  .nav{position:static}
+  body.has-page .nav{display:none}
+  body:not(.has-page) .main{display:none}
+  .back{display:inline-block}
+  .tester{grid-template-columns:1fr}
+  .tools .chip-btn span.lbl{display:none}
+}
+@media (min-width: 861px){ .back{display:none !important} body.has-page .nav{display:block} }
+</style>
+</head>
+<body>
+<div class="acting" id="acting" hidden role="status">
+  <span>Stai configurando come: <b id="acting-who">Membro</b></span>
+  <small>Ogni lettura e modifica viene registrata nel suo registro, che lei vede.</small>
+  <span style="flex:1"></span>
+  <button class="btn" id="acting-exit">Esci da «Configura come»</button>
+</div>
+
+<header class="top" id="top">
+  <div class="brand">ERI <small id="brand-sub">Impostazioni</small> <span class="badge-admin">Admin</span></div>
+  <div class="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <label class="sr" for="q">Cerca nelle impostazioni</label>
+    <input id="q" type="search" placeholder="Cerca nelle impostazioni…" autocomplete="off">
+    <div class="results" id="results" hidden></div>
+  </div>
+  <div class="tools">
+    <button class="chip-btn" id="role" aria-pressed="true" title="Anteprima: cambia chi guarda"><span class="lbl">Vista: </span><b id="role-l">Amministratore</b></button>
+    <button class="chip-btn" id="theme" title="Chiaro / scuro">◐ <span class="lbl">Tema</span></button>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="nav" id="nav" aria-label="Sezioni delle impostazioni">
+    <div class="area" id="area">
+      <button id="a-me" aria-pressed="true">Io</button>
+      <button id="a-adm" class="adm" aria-pressed="false">Amministrazione</button>
+    </div>
+    <div class="nav-list" id="nav-list"></div>
+    <div class="nav-foot">
+      <button class="btn link" data-go="map">Mappa vecchio → nuovo</button>
+    </div>
+  </nav>
+
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+/* Tutto statico, nessuna richiesta di rete (a parte i font). I dati sono quelli del documento di design:
+   docs/design/2026-11-18-settings-information-architecture.md */
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- le pagine: Io ---------- */
+const ME = [
+ {id:'me-profile',  ico:'👤', t:'Profilo e aspetto', s:'Chi sono, tema, «Conosciamoci»',
+  lede:'La tua identità e come appare ERI a te.',
+  cards:[
+   {k:'appearance', t:'Aspetto', d:'Tema, colore, carattere, densità. Vale per tutte le tue schermate.', was:[['aspetto','Aspetto']]},
+   {k:'interview', t:'Conosciamoci', d:'Poche domande per far conoscere ERI a te. Si può rifare quando vuoi.', was:[['interview','Conosciamoci']]},
+   {k:'audit', t:'Chi ha modificato il tuo profilo', d:'Le azioni degli amministratori sulle tue impostazioni: sempre visibili a te.', was:[['gestisci','Gestisci utenti (registro personale)'],['collegamenti','I miei collegamenti (registro in fondo)']]},
+  ]},
+ {id:'me-connections', ico:'🔗', t:'Collegamenti', s:'Google, posta, GitHub, servizi tuoi',
+  lede:'Tutto ciò che collega ERI ai TUOI account. Una pagina sola, sempre e solo tua.',
+  cards:[
+   {k:'google', t:'Calendari Google', demo:'needs', d:'Collega il tuo account Google per leggere i calendari.', was:[['collegamenti','I miei collegamenti › Calendari Google']]},
+   {k:'mail', t:'Posta', demo:'ok', d:'Le tue caselle, con la procedura guidata. Sostituisce il vecchio modulo e-mail e la scheda separata.', was:[['collegamenti','I miei collegamenti › Posta + modulo e-mail generico']]},
+   {k:'github', t:'GitHub', demo:'ok', d:'Il tuo account per Chat, Lavoro e ERI Code.', was:[['collegamenti','I miei collegamenti › GitHub']]},
+   {k:'forges', t:'ERI Code: forge e token', demo:'off', d:'GitHub e Forgejo con i tuoi token.', was:[['collegamenti','I miei collegamenti › ERI Code']]},
+   {k:'nextcloud', t:'Nextcloud', demo:'server', d:'File, note e calendario.', was:[['collegamenti','I miei collegamenti › Nextcloud']]},
+   {k:'vikunja', t:'Vikunja', demo:'ok', d:'Le tue attività.', was:[['collegamenti','I miei collegamenti › Vikunja']]},
+  ]},
+ {id:'me-chat', ico:'💬', t:'Chat e modelli', s:'Preferenze di chat, chiavi API tue',
+  lede:'Come risponde ERI a te e quali modelli cloud usi con la tua chiave.',
+  cards:[
+   {k:'chatprefs', t:'Preferenze di chat', d:'Modello predefinito, pensiero, campionamento: le stesse di ERI Chat.', was:[['chat','Chat']]},
+   {k:'byok', t:'Modelli cloud con la mia chiave', d:'Le TUE chiavi API dei provider. Le chiavi del server stanno in Amministrazione › Modelli.', was:[['mymodels','I miei modelli']]},
+  ]},
+ {id:'me-notifications', ico:'🔔', t:'Notifiche e ERI proattivo', s:'Cosa fa ERI da sola, quando avvisa',
+  lede:'Fonti, budget, ore di silenzio, riepilogo e registro di ciò che ERI fa da sola.',
+  cards:[
+   {k:'proactive', t:'ERI proattivo', d:'Cosa controlla da sola, e il suo registro.', was:[['proattivo','ERI proattivo']]},
+   {k:'places', t:'Luoghi e tempi', d:'Casa, lavoro, abitudini per gli avvisi «parti ora».', was:[['proattivo','ERI proattivo › Luoghi e tempi']]},
+   {k:'review', t:'Revisione settimanale di ERI', d:'Casi di test dalle tue correzioni.', was:[['proattivo','ERI proattivo › Revisione']]},
+  ]},
+ {id:'me-devices', ico:'📱', t:'Telefono e app', s:'Collega l\'app, parola di attivazione',
+  lede:'Collegare un telefono e scegliere come si comportano le app. Si modifica qui, le app leggono.',
+  cards:[
+   {k:'app', t:'Collega l\'app', d:'QR con il tuo token personale e telefoni collegati.', was:[['app','Collega l\'app']]},
+   {k:'appset', t:'Impostazioni delle app', d:'Parola di attivazione, suoni, chiamate, privacy dello schermo, tema, voce offline.', was:[['telefono','Telefono e app']]},
+  ]},
+ {id:'me-memory', ico:'🧠', t:'Memoria e accessi', s:'Chi può leggere le mie memorie',
+  lede:'Le tue memorie e chi (persone e agenti) può leggerle.',
+  cards:[
+   {k:'memaccess', t:'Accessi alle memorie', d:'Scope, permessi, collega un agente, token.', was:[['memaccess','Accessi alle memorie'],['accessi','scheda «Accessi» (alias di navigazione)']]},
+  ]},
+ {id:'me-import', ico:'📥', t:'Importa', s:'Da un altro assistente, dalle chat',
+  lede:'Portare dentro ERI ciò che sai già altrove.',
+  cards:[
+   {k:'importai', t:'Importa da un altro assistente', d:'Riempi un cervello vuoto da un\'esportazione.', was:[['importai','Importa da un altro assistente']]},
+   {k:'importchats', t:'Importa le chat', d:'ChatGPT, Claude, Google Takeout.', was:[['importchats','Importa le chat']]},
+  ]},
+ {id:'me-features', ico:'✅', t:'Cosa funziona', s:'Dal core al completo',
+  lede:'Che cosa è pronto, che cosa manca e perché. A chi non amministra mostra solo lo stato.',
+  cards:[
+   {k:'features', t:'Dal core al completo', d:'Ogni funzione con il suo stato. Le azioni sul server (profili, variabili) compaiono solo agli amministratori e portano in Amministrazione.', was:[['funzioni','Funzioni']]},
+  ]},
+ {id:'me-spaces', ico:'🏠', t:'Spazi', s:'Personale, lavoro, famiglia',
+  lede:'Gli spazi a cui partecipi. La famiglia è uno spazio, non una persona.',
+  cards:[
+   {k:'spaces', t:'I tuoi spazi', d:'Membri, progetti, strumenti dello spazio, preferenze di lavoro.', was:[['spazi','Spazi']]},
+  ]},
+];
+
+/* ---------- le pagine: Amministrazione ---------- */
+const ADM = [
+ {id:'admin-overview', ico:'📊', t:'Panoramica', s:'Stato dell\'impianto', lede:'Servizi, ingest, memorie per persona.',
+  cards:[{k:'ov', t:'Stato dei servizi', d:'Otto servizi con la latenza.', was:[['panoramica','Panoramica']]}]},
+ {id:'admin-instance', ico:'🏷️', t:'Istanza', s:'Nome, fuso, voce', lede:'Le impostazioni dell\'installazione.',
+  cards:[{k:'inst', t:'Impostazioni dell\'installazione', d:'Nome dell\'assistente, fuso, voce, vocabolario STT. I MODELLI si leggono e si cambiano solo in «Modelli».', was:[['istanza','Istanza']]}]},
+ {id:'admin-services', ico:'🧰', t:'Servizi', s:'Condivisi dal server, ingest, GitHub App', lede:'Ciò che il server fornisce a tutti.',
+  cards:[
+   {k:'shared', t:'Servizi condivisi', space:true, demo:'server', d:'Paperless, SiYuan, AFFiNE… una istanza per tutti. Appartengono allo spazio Famiglia.', was:[['servizi','Servizi'],['connettori','Connettori (alias)'],['sorgenti','Sorgenti (alias)']]},
+   {k:'ghapp', t:'GitHub App', d:'La GitHub App dell\'installazione, per ERI Code.', was:[['collegamenti','I miei collegamenti › Collega GitHub (visibile solo agli admin)']]},
+   {k:'addons', t:'Funzioni del server', d:'Strumenti add-on e pipeline di ingest.', was:[['servizi','Servizi › Funzioni del server']]},
+  ]},
+ {id:'admin-models', ico:'🤖', t:'Modelli e chiavi', s:'Modelli del server, chiavi dei provider', lede:'Quale modello fa cosa e con quali chiavi del server.',
+  cards:[{k:'roles', t:'Ruoli ed endpoint', d:'Chat, distillazione, embedding.', was:[['modelli','Modelli']]}]},
+ {id:'admin-users', ico:'👥', t:'Persone', s:'Utenti, gruppi, assistenti, token', lede:'Chi esiste e con quali credenziali. Si arriva a «Configura come» da qui.',
+  cards:[
+   {k:'users', t:'Utenti, gruppi e assistenti', d:'Registro, persona, amministratori.', was:[['utenti','Utenti']]},
+   {k:'actas', t:'Configura come…', actas:true, d:'Scegli una persona e configura i suoi moduli. È l\'UNICO punto da cui si agisce per conto di un\'altra persona.', was:[['gestisci','Gestisci utenti'],['utenti','Utenti › Collegamenti di un altro utente'],['collegamenti','I miei collegamenti (seguiva il selettore in alto)']]},
+   {k:'adminaudit', t:'Registro delle azioni degli amministratori', d:'Chi ha letto o cambiato cosa, e quando.', was:[['gestisci','Gestisci utenti › Registro']]},
+  ]},
+ {id:'admin-visibility', ico:'👁️', t:'Visibilità e permessi', s:'Chi vede chi, permessi', lede:'Matrice di visibilità e permessi tra persone, gruppi e agenti.',
+  cards:[
+   {k:'vis', t:'Chi vede chi', d:'Matrice, gruppi condivisi.', was:[['visibilita','Visibilità']]},
+   {k:'grants', t:'Permessi e scope agente', d:'Tutti i permessi, token per scope.', was:[['accessi','Accessi (amministratore)']]},
+   {k:'adminread', t:'Gli amministratori leggono tutti gli spazi', d:'Impostazione del server sugli spazi.', was:[['spazi','Spazi › Amministrazione del server']]},
+  ]},
+ {id:'admin-automations', ico:'⏱️', t:'Automazioni', s:'Pianificazione, ingest, percorsi', lede:'Cosa gira da solo sul server.',
+  cards:[{k:'cron', t:'Pianificazione', d:'Lavori, ora dell\'ingest, limiti di estrazione, instradamento, percorsi.', was:[['automazioni','Automazioni']]}]},
+ {id:'admin-updates', ico:'⬆️', t:'Aggiornamenti', s:'Container indietro', lede:'Quali container del server sono indietro.',
+  cards:[{k:'upd', t:'Aggiornamenti', d:'Istantanea dell\'host.', was:[['aggiornamenti','Aggiornamenti']]}]},
+];
+const ALL = [...ME.map(p=>({...p,area:'me'})), ...ADM.map(p=>({...p,area:'adm'}))];
+const byId = Object.fromEntries(ALL.map(p=>[p.id,p]));
+
+/* ---------- mappa vecchio → nuovo (il documento ha quella completa e testabile) ---------- */
+const OLD = [ /* [id, etichetta prima, pagina per l'amministratore, scheda, pagina per un membro] */
+ ['panoramica','Panoramica','admin-overview','','me-profile'],['istanza','Istanza','admin-instance','','me-profile'],
+ ['servizi','Servizi','admin-services','','me-connections'],['connettori','Connettori (alias)','admin-services','','me-connections'],['sorgenti','Sorgenti (alias)','admin-services','','me-connections'],
+ ['modelli','Modelli','admin-models','','me-chat'],['utenti','Utenti','admin-users','','me-profile'],['visibilita','Visibilità','admin-visibility','','me-memory'],
+ ['accessi','Accessi','admin-visibility','grants','me-memory'],['automazioni','Automazioni','admin-automations','','me-profile'],['aggiornamenti','Aggiornamenti','admin-updates','','me-profile'],
+ ['collegamenti','I miei collegamenti','me-connections','','me-connections'],['funzioni','Funzioni','me-features','','me-features'],['chat','Chat','me-chat','chatprefs','me-chat'],
+ ['proattivo','ERI proattivo','me-notifications','proactive','me-notifications'],['telefono','Telefono e app','me-devices','appset','me-devices'],
+ ['memaccess','Accessi alle memorie','me-memory','memaccess','me-memory'],['gestisci','Gestisci utenti','admin-users','actas','me-profile'],
+ ['importai','Importa da un altro assistente','me-import','importai','me-import'],['interview','Conosciamoci','me-profile','interview','me-profile'],
+ ['importchats','Importa le chat','me-import','importchats','me-import'],['mymodels','I miei modelli','me-chat','byok','me-chat'],['spazi','Spazi','me-spaces','','me-spaces'],
+ ['app','Collega l\'app','me-devices','app','me-devices'],['aspetto','Aspetto','me-profile','appearance','me-profile'],
+];
+/* regole con focus e ruolo: la parte che una tabella di sole sezioni non può esprimere */
+function resolve(id, focus, role){
+  const admin = role==='admin';
+  const row = OLD.find(r=>r[0]===id);
+  if(!row) return {ok:false, msg:'Id sconosciuto: oggi viene IGNORATO in silenzio. Con la nuova mappa atterra sulla prima pagina di «Io» con un avviso «link non riconosciuto».', page:'me-profile', warn:true};
+  let page=admin?row[2]:row[4], f=focus||(admin?row[3]:''), note='';
+  if(id==='collegamenti' && focus==='github-app'){
+    if(admin){ page='admin-services'; f='ghapp'; }
+    else { page='me-connections'; f='github'; note='Questa scheda è per chi amministra: ti porto al tuo collegamento GitHub.'; }
+  } else if(id==='gestisci' && !admin){ f='audit'; note='Qui vedi solo il registro delle modifiche sul tuo profilo.'; }
+  else if(!admin && byId[row[2]].area==='adm'){
+    note='Pagina riservata a chi amministra: ti porto a «'+byId[page].t+'»'+(focus?' (scheda «'+focus+'»)':'')+'.';
+  }
+  return {ok:true,page,focus:f,note,warn:!!note};
+}
+
+/* ---------- stato ---------- */
+const st = {role:'admin', area:'me', page:null, acting:null, theme:null};
+function setTheme(t){ st.theme=t; document.documentElement.setAttribute('data-theme',t); try{localStorage.setItem('ia-theme',t)}catch(e){} }
+try{ const t=localStorage.getItem('ia-theme'); if(t) setTheme(t);}catch(e){}
+
+/* ---------- carte ---------- */
+function statusHtml(demo){
+  return {ok:'<span class="status ok">● Collegato</span>', needs:'<span class="status warn">● Da collegare</span>',
+    off:'<span class="status off">○ Non collegato</span>', server:'<span class="status srv">● Fornito dal server</span>'}[demo]||'';
+}
+function demoBody(c){
+  if(c.demo==='server' && c.space) return `
+    <p>Una istanza per tutti, gestita dal server e condivisa nello spazio Famiglia. Qui si cambiano le credenziali del <b>server</b>; i membri vedono solo «Fornito dal server».</p>
+    <div class="row"><button class="btn adm">Modifica credenziali</button><button class="btn">Prova</button></div>`;
+  if(c.demo==='server') return `
+    <p>Il server ti collega già a ${esc(c.t)}: <b>non devi inserire niente</b>. ERI lo usa con l'account del server.</p>
+    <details class="opt"><summary>Usa un tuo account invece (facoltativo)</summary>
+      <div class="field"><label>Indirizzo</label><input placeholder="https://…" aria-label="Indirizzo"></div>
+      <div class="field"><label>Chiave o password</label><input type="password" placeholder="Lascia vuoto per usare quello del server" aria-label="Chiave"></div>
+      <div class="row"><button class="btn primary">Salva</button></div>
+    </details>
+    <p class="note">Niente «Mancano»: i campi personali sono un'alternativa, non un obbligo.</p>`;
+  if(c.demo==='needs') return `<p>${esc(c.d)}</p><p><span class="status warn">Manca il consenso</span> <span class="note">è l'unica azione richiesta</span></p>
+    <div class="row"><button class="btn primary">Collega Google</button><button class="btn link">Cosa vedrà ERI?</button></div>`;
+  if(c.demo==='ok') return `<p>${esc(c.d)}</p><div class="row"><button class="btn">Modifica</button><button class="btn">Prova</button><button class="btn link">Scollega</button></div>`;
+  if(c.demo==='off') return `<p>${esc(c.d)}</p><div class="row"><button class="btn primary">Collega</button></div>`;
+  return `<p>${esc(c.d)}</p>`;
+}
+function cardHtml(c){
+  const was = c.was.map(([id,l])=>`<button class="was" data-was="${esc(id)}" data-label="${esc(l)}" data-new="${esc(c.k)}">era: ${esc(l)} <code>${esc(id)}</code></button>`).join(' ');
+  const act = c.actas ? `<div class="row"><button class="btn adm" id="btn-actas">Configura come…</button></div>` : '';
+  return `<section class="card" id="c-${esc(c.k)}" data-k="${esc(c.k)}">
+    <h2>${esc(c.t)} ${c.space?'<span class="space-chip">🏠 Spazio Famiglia</span>':''} ${statusHtml(c.demo)}</h2>
+    ${demoBody(c)}${act}<div>${was}</div></section>`;
+}
+
+/* ---------- pagine ---------- */
+function renderNav(){
+  const pages = st.area==='me'?ME:ADM;
+  $('#nav').classList.toggle('is-admin', st.area==='adm');
+  $('#top').classList.toggle('is-admin', st.area==='adm');
+  $('#brand-sub').textContent = st.area==='adm' ? 'Amministrazione' : 'Impostazioni';
+  $('#a-me').setAttribute('aria-pressed', st.area==='me');
+  $('#a-adm').setAttribute('aria-pressed', st.area==='adm');
+  $('#a-adm').hidden = st.role!=='admin';
+  $('#area').classList.toggle('one', st.role!=='admin');
+  $('#a-adm').disabled = !!st.acting;
+  $('#a-adm').title = st.acting ? 'Disattivata finché configuri come un\'altra persona' : '';
+  $('#nav-list').innerHTML = pages.map(p=>`<button class="nav-item" data-page="${p.id}" ${p.id===st.page?'aria-current="page"':''}>
+     <span class="ico">${p.ico}</span><span><b>${esc(p.t)}</b><span class="sub">${esc(p.s)}</span></span></button>`).join('');
+}
+function renderPage(focus){
+  document.body.classList.toggle('has-page', !!st.page);
+  if(st.page==='map') return renderMap();
+  const p = byId[st.page]; if(!p){ $('#main').innerHTML = welcome(); return; }
+  const who = st.acting ? ` di ${esc(st.acting)}` : '';
+  $('#main').innerHTML = `<button class="back" id="back">‹ Tutte le impostazioni</button>
+    ${p.id==='me-profile' && !st.acting ? `<div class="hint" id="whatsnew"><div><b>Cosa è cambiato</b>Le impostazioni sono ordinate per ambito: <b>Io</b> (tutto ciò che riguarda te) e <b>Amministrazione</b> (solo per chi amministra). Niente è sparito: ogni vecchia pagina e ogni vecchio link porta al nuovo posto. Passa il mouse su «era: …» per vedere dov'era.</div><button class="btn" id="hint-x">Ho capito</button></div>`:''}
+    <h1>${esc(p.t)}${who}</h1><p class="lede">${esc(st.acting && p.id==='me-connections' ? 'Stai vedendo e modificando i collegamenti di questa persona. Niente di ciò che cambi tocca i tuoi.' : p.lede)}</p>
+    ${p.cards.map(cardHtml).join('')}`;
+  if(focus){ const el=$('#c-'+focus); if(el){ el.scrollIntoView({block:'center',behavior:'smooth'}); el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),2200);} }
+}
+function welcome(){ return `<h1>Impostazioni</h1><p class="lede">Scegli una sezione.</p>`; }
+function go(page, focus){
+  st.page=page; const p=byId[page]; if(p) st.area=p.area; renderNav(); renderPage(focus);
+  if(location.hash.slice(1)!==page) history.pushState(null,'','#'+page);
+  if(innerWidth<=860) scrollTo(0,0);
+}
+function renderMap(){
+  st.area = st.area; renderNav();
+  $('#main').innerHTML = `<button class="back" id="back">‹ Tutte le impostazioni</button>
+   <h1>Mappa vecchio → nuovo</h1><p class="lede">Ogni identificativo che oggi esiste (o che è stato emesso da app, server o notifiche) continua a funzionare. Prova un vecchio link:</p>
+   <section class="card"><div class="tester">
+     <div class="field"><label for="t-id">?settings=</label><input id="t-id" placeholder="mymodels" value="mymodels" list="ids"><datalist id="ids">${OLD.map(r=>`<option value="${r[0]}">`).join('')}</datalist></div>
+     <div class="field"><label for="t-f">&amp;focus=</label><input id="t-f" placeholder="(facoltativo) github-app"></div>
+     <button class="btn primary" id="t-go">Apri</button></div>
+     <div class="verdict" id="verdict">Come vede la pagina: <b>${st.role==='admin'?'amministratore':'membro'}</b> (cambia «Vista» in alto).</div></section>
+   <section class="card"><table><thead><tr><th>Vecchio id</th><th>Prima</th><th>Ora</th></tr></thead><tbody>
+   ${OLD.map(r=>`<tr><td><code>${r[0]}</code></td><td>${esc(r[1])}</td><td><button class="btn link" data-open="${r[0]}">${esc(byId[r[2]].t)}${r[3]?' › '+r[3]:''}</button> <span class="note">${byId[r[2]].area==='adm'?'Amministrazione':'Io'}</span></td></tr>`).join('')}
+   </tbody></table></section>`;
+}
+
+/* ---------- ricerca ---------- */
+const INDEX = ALL.flatMap(p=>[{page:p.id,focus:'',title:p.t,path:(p.area==='adm'?'Amministrazione':'Io'),kw:(p.t+' '+p.s+' '+p.lede).toLowerCase(),area:p.area},
+  ...p.cards.map(c=>({page:p.id,focus:c.k,title:c.t,path:(p.area==='adm'?'Amministrazione':'Io')+' › '+p.t,kw:(c.t+' '+c.d+' '+c.was.map(w=>w[1]).join(' ')+' '+p.t).toLowerCase(),area:p.area}))]);
+function search(q){
+  q=q.trim().toLowerCase(); const box=$('#results');
+  if(!q){ box.hidden=true; return; }
+  const hits = INDEX.filter(x=>(st.role==='admin'||x.area==='me') && q.split(/\s+/).every(w=>x.kw.includes(w))).slice(0,8);
+  box.innerHTML = hits.length ? hits.map(h=>`<button class="res" data-page="${h.page}" data-focus="${h.focus}"><div><div class="t">${esc(h.title)}</div><div class="p">${esc(h.path)}</div></div></button>`).join('')
+    : `<div class="res"><div class="p">Nessun risultato${st.role==='admin'?'':' (le pagine di Amministrazione non compaiono ai membri)'}.</div></div>`;
+  box.hidden=false;
+}
+
+/* ---------- eventi ---------- */
+$('#q').addEventListener('input', e=>search(e.target.value));
+document.addEventListener('keydown', e=>{ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#q').focus();} if(e.key==='Escape') $('#results').hidden=true; });
+document.addEventListener('click', e=>{
+  const r=e.target.closest('.res[data-page]'); if(r){ $('#results').hidden=true; $('#q').value=''; go(r.dataset.page, r.dataset.focus); return; }
+  if(!e.target.closest('.search')) $('#results').hidden=true;
+  const n=e.target.closest('.nav-item'); if(n){ go(n.dataset.page); return; }
+  if(e.target.closest('#back')){ st.page=null; document.body.classList.remove('has-page'); renderNav(); history.pushState(null,'',location.pathname); return; }
+  if(e.target.closest('[data-go="map"]')){ st.page='map'; renderMap(); document.body.classList.add('has-page'); history.pushState(null,'','#map'); return; }
+  const w=e.target.closest('.was'); if(w){ showTip(w, true); return; }
+  const o=e.target.closest('[data-open]'); if(o){ const rr=resolve(o.dataset.open,'',st.role); go(rr.page, rr.focus); return; }
+  if(e.target.closest('#t-go')){ const rr=resolve($('#t-id').value.trim(), $('#t-f').value.trim(), st.role);
+     $('#verdict').className='verdict'+(rr.warn?' warn':''); $('#verdict').innerHTML = rr.ok
+       ? `Atterra su <b>${esc(byId[rr.page].t)}</b> (${byId[rr.page].area==='adm'?'Amministrazione':'Io'})${rr.focus?' › scheda <code>'+esc(rr.focus)+'</code>':''}.${rr.note?'<br>'+esc(rr.note):''} <button class="btn link" id="t-open" data-p="${rr.page}" data-f="${rr.focus||''}">Vai</button>`
+       : esc(rr.msg); return; }
+  const to=e.target.closest('#t-open'); if(to){ go(to.dataset.p, to.dataset.f); return; }
+  if(e.target.closest('#hint-x')){ $('#whatsnew').remove(); return; }
+  if(e.target.closest('#btn-actas')){ pickPerson(); return; }
+  if(e.target.closest('#acting-exit')){ st.acting=null; $('#acting').hidden=true; renderNav(); renderPage(); return; }
+  if(e.target.closest('#pick-ok')){ st.acting=$('#pick-sel').value; $('#acting-who').textContent=st.acting; $('#acting').hidden=false; st.area='me'; go('me-connections'); return; }
+});
+$('#a-me').onclick=()=>{ st.area='me'; st.page=st.page&&byId[st.page]?.area==='me'?st.page:null; renderNav(); renderPage(); };
+$('#a-adm').onclick=()=>{ st.area='adm'; st.page=st.page&&byId[st.page]?.area==='adm'?st.page:'admin-overview'; renderNav(); renderPage(); };
+$('#role').onclick=()=>{ st.role = st.role==='admin'?'member':'admin'; $('#role-l').textContent = st.role==='admin'?'Amministratore':'Membro';
+  if(st.role==='member'){ st.area='me'; st.acting=null; $('#acting').hidden=true; if(byId[st.page]?.area==='adm') st.page=null; }
+  renderNav(); renderPage(); };
+$('#theme').onclick=()=>{ const dark = st.theme ? st.theme==='dark' : matchMedia('(prefers-color-scheme: dark)').matches; setTheme(dark?'light':'dark'); };
+
+/* selettore della persona per «Configura come» */
+function pickPerson(){
+  const c=$('#c-actas'); if(!c) return;
+  if($('#pick')) return;
+  c.insertAdjacentHTML('beforeend', `<div id="pick" class="verdict"><div class="field"><label for="pick-sel">Configura come</label>
+    <select id="pick-sel" class="chip-btn" style="padding:9px"><option>Membro</option><option>Altro membro</option></select></div>
+    <p class="note">Si apre la pagina «Collegamenti» di quella persona, con la barra arancione in alto e il pulsante «Esci». Amministrazione resta spenta finché sei dentro. Lo costruisce l'altro lavoro (ramo «Configura come»).</p>
+    <div class="row"><button class="btn adm" id="pick-ok">Continua</button></div></div>`);
+}
+
+/* tooltip «era: …» al passaggio del mouse */
+function showTip(el, pin){
+  const t=$('#tip'), id=el.dataset.was, lab=el.dataset.label;
+  const row=OLD.find(r=>r[0]===id);
+  t.innerHTML = `<b>Prima</b>: Impostazioni › ${esc(lab)}<br>id <code>${esc(id)}</code><br><b>Il vecchio link <code>?settings=${esc(id)}</code> continua ad aprire questa scheda.</b>`;
+  const b=el.getBoundingClientRect(); t.hidden=false;
+  t.style.left=Math.max(8,Math.min(innerWidth-310,b.left))+'px'; t.style.top=(b.bottom+8)+'px';
+  if(pin) setTimeout(()=>t.hidden=true,3500);
+}
+document.addEventListener('mouseover', e=>{ const w=e.target.closest('.was'); if(w) showTip(w,false); });
+document.addEventListener('mouseout', e=>{ if(e.target.closest('.was')) $('#tip').hidden=true; });
+
+window.addEventListener('hashchange', ()=>{
+  const h=location.hash.slice(1);
+  if(h===st.page) return;
+  if(h && byId[h]){ st.page=h; st.area=byId[h].area; if(st.role==='member'&&st.area==='adm'){ st.area='me'; st.page=null; } }
+  else if(h==='map'){ st.page='map'; }
+  else { st.page=null; }
+  renderNav(); renderPage();
+});
+/* avvio: #pagina nell'indirizzo, altrimenti la lista (telefono) o la prima pagina (desktop) */
+(function init(){
+  const h=location.hash.slice(1);
+  if(h && byId[h]){ st.page=h; st.area=byId[h].area; } else if(h==='map'){ st.page='map'; } else if(innerWidth>860){ st.page='me-connections'; }
+  renderNav(); renderPage();
+})();
+</script>
+</body>
+</html>

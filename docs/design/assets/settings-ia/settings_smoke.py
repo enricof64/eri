@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Settings smoke test (proposal, not wired into CI yet): opens EVERY Settings section and the chat page
+in headless Chromium and fails on console errors, uncaught exceptions, a visible .settings-err box or the
+texts «Errore nel caricamento» / «is not defined».
+
+Why a rewrite of the prototype: `/?settings=<id>` only honours 6 ids (settings-link.js LINK_SECTIONS), so the
+prototype «opened» chat, proattivo, gestisci... on whatever section was stored and printed OK. This version
+drives the page for real: it seeds `sb-tab=sistema` + `sb-set-section=<id>`, waits for the spinner to go away
+and asserts that the ACTIVE nav button is the one asked for.
+
+Modes
+  --mode fixture   (CI, hermetic)  serves the dashboard folder itself and answers /api/** from small fixtures.
+                                   Two personas (--persona admin|member). No server, no credentials.
+  --mode live      (post-deploy)   talks to a real install (--base) through its authenticated edge (--header for the
+                                   identity: without a verified identity chat/proattivo/telefono report «no verified identity»). Read-only. `gestisci` and `utenti` are
+                                   SKIPPED unless --allow-audit-reads: for an admin they read ANOTHER person's
+                                   services and the server records every such read in that person's audit log.
+
+Run (needs Playwright; the browser-agent image has it):
+  docker run --rm --entrypoint python3 -v "$PWD":/w ghcr.io/<owner>/eri/browser-agent:<tag> \\
+      /w/docs/design/assets/settings-ia/settings_smoke.py --mode fixture --dashboard /w/mem0-dashboard --persona admin
+"""
+import argparse, functools, http.server, json, re, sys, threading
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+BAD_TEXT = ("Errore nel caricamento", "Error loading", "is not defined", "Cannot read prop", "undefined is not", "[object Object]")
+IGNORED_CONSOLE = ("favicon", "Failed to load resource", "ERR_BLOCKED", "manifest")
+AUDIT_READS = {"gestisci", "utenti"}
+FLAG_GATED = {"spazi"}  # SECTIONS entries with `spaces: true`; TODO: fixture for /v1/spaces + the flag
+
+
+def section_ids(dashboard: Path):
+    """Single source of truth: the SECTIONS array of sistema.js (a new section is tested automatically)."""
+    src = (dashboard / "js/tabs/sistema.js").read_text()
+    block = src[src.index("const SECTIONS = ["):]
+    block = block[: block.index("];")]
+    return [(m.group(1), m.group(2) == "true") for m in re.finditer(r"\{\s*id:\s*'(\w+)',\s*admin:\s*(true|false)", block)]
+
+
+def fixtures(persona):
+    admin = persona == "admin"
+    me = {"user_id": "owner" if admin else "member", "display_name": "Owner" if admin else "Member", "is_admin": admin}
+    other = {"user_id": "member", "display_name": "Member", "kind": "human", "is_admin": False}
+    return {
+        "/v1/me": me,
+        "/v1/connectors": {"connectors": {}, "actor": me},
+        "/v1/users/": {"results": [me, other]},
+        "/v1/integrations": {"items": [], "web_base": ""},
+        "/v1/health/services": {"services": [{"name": "mem0-api", "ok": True}]},
+        "/v1/ingest/overview": {"sources": [], "totals": {}, "distill_totals": {}, "recent_failures": [], "memories_by_user": {}},
+    }
+
+
+def serve(dashboard: Path):
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args, **kwargs):
+            pass
+    handler = functools.partial(Quiet, directory=str(dashboard))
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def install_routes(ctx, persona):
+    fx = fixtures(persona)
+
+    def handler(route):
+        path = re.sub(r"^https?://[^/]+/api", "", route.request.url).split("?")[0]
+        body = fx.get(path)
+        if body is None:
+            body = {}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+    ctx.route("**/api/**", handler)
+    ctx.route("**/assist/**", lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
+    ctx.route("**/rag/**", lambda r: r.fulfill(status=200, content_type="application/json", body="{}"))
+
+
+HEADERS = {}  # live mode: identity headers of the edge (e.g. a service token); set from --header
+
+
+def check_page(browser, base, label, init, wait_sel, persona, mode, expect_active=None):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900}, extra_http_headers=HEADERS or None)
+    if mode == "fixture":
+        install_routes(ctx, persona)
+    ctx.add_init_script(init)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)[:160]))
+    page.on("console", lambda m: errors.append("console: " + m.text[:160])
+            if m.type == "error" and not any(s in m.text for s in IGNORED_CONSOLE) else None)
+    problems = []
+    try:
+        page.goto(base + ("/chat.html" if label == "chat-page" else "/"), wait_until="domcontentloaded", timeout=45000)
+        # selectors, not page.wait_for_function(): the real nginx CSP forbids string eval
+        if wait_sel:
+            page.wait_for_selector(wait_sel, timeout=20000)
+        else:
+            page.wait_for_load_state("load", timeout=20000)
+        page.wait_for_timeout(400)
+        body = page.inner_text("body")
+        problems += [f"text «{t}»" for t in BAD_TEXT if t in body]
+        n = page.locator(".empty.settings-err").count()
+        if n:
+            problems.append(f"{n} load-error box(es): " + page.locator(".empty.settings-err").first.inner_text()[:100])
+        if expect_active:
+            active = page.locator("#set-nav button.active").first.get_attribute("data-section") if page.locator("#set-nav button.active").count() else None
+            if active != expect_active:
+                problems.append(f"active section is {active!r}, expected {expect_active!r}")
+    except Exception as e:  # noqa: BLE001
+        problems.append("navigation: " + str(e)[:140])
+    problems += errors[:3]
+    ctx.close()
+    return problems
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", choices=["fixture", "live"], default="fixture")
+    ap.add_argument("--dashboard", default="mem0-dashboard", help="path of the dashboard folder (section ids; static root in fixture mode)")
+    ap.add_argument("--base", default="http://127.0.0.1:8769", help="live mode only")
+    ap.add_argument("--persona", choices=["admin", "member"], default="admin")
+    ap.add_argument("--header", action="append", default=[], help="live mode: 'Name: value' sent with every request (the edge identity)")
+    ap.add_argument("--allow-audit-reads", action="store_true")
+    a = ap.parse_args()
+    HEADERS.update(dict(h.split(": ", 1) for h in a.header))
+    dash = Path(a.dashboard)
+    srv = None
+    base = a.base
+    if a.mode == "fixture":
+        srv, base = serve(dash)
+    sections = section_ids(dash)
+    failed = 0
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=["--no-sandbox"])
+        for sid, admin_only in sections:
+            if a.mode == "live" and sid in AUDIT_READS and not a.allow_audit_reads:
+                print(f"SKIP {sid:14} (reads another person's data; audit-logged)"); continue
+            if admin_only and a.persona == "member":
+                continue  # covered by the nav assertion below
+            if sid in FLAG_GATED:
+                print(f"SKIP {sid:14} (only shown with spaces enabled: add a fixture/flag to cover it)"); continue
+            init = f"try{{localStorage.setItem('sb-tab','sistema');localStorage.setItem('sb-set-section','{sid}')}}catch(e){{}}"
+            wait = "#set-body:not(:has(.spinner))"
+            probs = check_page(b, base, sid, init, wait, a.persona, a.mode, expect_active=sid)
+            failed += bool(probs)
+            print(("FAIL " if probs else "OK   ") + f"{sid:14} {probs if probs else ''}")
+        if a.persona == "member":  # the member must never see an admin section in the strip
+            ctx = b.new_context(); install_routes(ctx, "member") if a.mode == "fixture" else None
+            ctx.add_init_script("try{localStorage.setItem('sb-tab','sistema')}catch(e){}")
+            pg = ctx.new_page(); pg.goto(base + "/"); pg.wait_for_selector("#set-nav button", timeout=20000)
+            shown = set(pg.eval_on_selector_all("#set-nav button", "e=>e.map(x=>x.dataset.section)"))
+            leaked = shown & {s for s, adm in sections if adm}
+            print(("FAIL " if leaked else "OK   ") + f"member sees no admin section {sorted(leaked) or ''}")
+            failed += bool(leaked); ctx.close()
+        probs = check_page(b, base, "chat-page", "", None, a.persona, a.mode)
+        failed += bool(probs)
+        print(("FAIL " if probs else "OK   ") + f"{'chat.html':14} {probs if probs else ''}")
+        b.close()
+    if srv:
+        srv.shutdown()
+    print("TOTAL FAIL:", failed)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
