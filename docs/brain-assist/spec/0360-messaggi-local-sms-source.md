@@ -39,3 +39,39 @@ Rolled out in three PRs: (1) reader + permission + switch, (2) unified conversat
   resume, thread load). `@Preview`s of the rationale screen (light/dark) and of the settings card.
 - Not verified here: the real `ContentResolver` reads (the module has no Robolectric: the reader is a thin
   adapter over the interfaces tested) and the real permission prompt, which need a phone.
+
+### 360.3 Contract (PR 2: one conversation per correspondent, no duplicates)
+
+- The chat list is the bridge's rooms plus this phone's SMS threads, joined by the conversation key of
+  360.1, in the view model only: nothing is written into Matrix rooms and nothing into the provider. A local
+  thread attaches to a non-group SMS/RCS bridge room by (1) the key of the room's phone candidate, (2) the
+  key of the room's display name (alphanumeric sender id, short code), (3) the contact name the address book
+  gives the thread's address. WhatsApp rooms and group rooms never take part. A thread with no room becomes
+  a synthetic room `local-sms:<key>` (category «SMS/RCS» added when the bridge space is missing); it has no
+  Matrix behind it, so pin/archive/mute/edit/reactions/media/location are no-ops there, and replies go out as
+  native SMS on the SIM the thread used (`sub_id`), then the Italian SIM, then any active SIM.
+- De-duplication inside a conversation: same direction, same normalised body (NFC, whitespace collapsed) and
+  timestamp within ±120 s (Matrix `origin_server_ts` against the provider `date` and, for incoming, `date_sent`;
+  the closer one). One-to-one greedy on the smallest time difference: two identical messages a few seconds apart
+  pair up as two. The Matrix event always wins; a message only on the phone stays, marked «from this phone». A
+  media-only MMS matches a bridge media event of the same direction in the window, else it shows a placeholder.
+  `m.notice` never matches.
+- Known weak cases (kept conservative: a message shown twice beats a message hidden): a body the bridge
+  rewrites (RCS/SMS fallback text, MMS subject), an edited RCS message against its SMS original, a backfill that
+  stamps old messages with the import time, a bridge room with no phone candidate whose name is not the
+  contact's name, group MMS (not shown at all), a conversation whose number the bridge stores in another country
+  format than the SIM region (the key is the last 9 digits: two numbers of different countries with the same
+  last 9 digits would merge).
+- Sent SMS: a non-default app's `SmsManager` send is recorded by the system in the provider, so the pending
+  overlay bubble disappears as soon as the matching outgoing row exists (same body, ±10 min).
+- Privacy: phone SMS bodies are excluded from every ERI assist call (summary, ask, draft reply, per-message
+  summary): `buildChatAssistMessages` drops them and the per-message actions are hidden on them.
+- Read state: the app keeps a per-conversation «read up to» mark (hashed key, no text); the provider's `read`
+  flag is not written (this app is not, and cannot be, the default SMS app).
+
+### 360.4 Tests and what is verified (PR 2)
+
+- Unit tests of the merge and of the unified list with fixtures: alphanumeric sender, short code, +33/+39 formats,
+  same body twice, opposite directions, edits, `date_sent`, media-only MMS, pinned-first ordering.
+- Not verified here: the screens on a device (no emulator run), the real Google Messages/bridge overlap, and
+  scroll position when a local row is replaced by its Matrix event.

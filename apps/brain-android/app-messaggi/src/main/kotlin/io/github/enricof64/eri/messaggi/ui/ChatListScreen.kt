@@ -850,7 +850,8 @@ private fun SyncingState() {
 
 private fun ChatRoom.matchesSearch(query: String): Boolean {
     val q = query.trim()
-    return displayName.contains(q, ignoreCase = true) || (lastMessage?.body?.contains(q, ignoreCase = true) == true)
+    return displayName.contains(q, ignoreCase = true) || (lastMessage?.body?.contains(q, ignoreCase = true) == true) ||
+        searchBodies.any { it.contains(q, ignoreCase = true) } // SMS text that only exists on this phone
 }
 
 /** Sentinel [selectedCategory] value for the "Canali" filter chip (feature request: "potresti

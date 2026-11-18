@@ -3,6 +3,12 @@ package io.github.enricof64.eri.messaggi.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.messaggi.MessaggiContainer
+import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.messaggi.data.sms.DeviceRegion
+import io.github.enricof64.eri.messaggi.domain.RoomAccumulator
+import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.messaggi.domain.sms.UnifiedRooms
+import io.github.enricof64.eri.messaggi.domain.sms.isLocalRoomId
 import io.github.enricof64.eri.messaggi.data.MatrixApiException
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
@@ -12,12 +18,17 @@ import io.github.enricof64.eri.messaggi.push.MessaggiPushManager
 import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -49,10 +60,34 @@ sealed interface PendingRepliesUi {
  * [MessaggiContainer.pendingLaunch] signal and lets `MessaggiApp` clear it once acted on. */
 class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
     val signInState = app.engine.signIn
-    val rooms: StateFlow<List<ChatRoom>> = app.engine.rooms
-    val categories: StateFlow<List<ChatCategory>> = app.engine.categories
+    private val smsCategory = ChatCategory(RoomAccumulator.SMS_RCS_CATEGORY_ID, RoomAccumulator.SMS_RCS_LABEL, RoomSource.SMS_RCS)
+    private val mmsPlaceholder = app.appContext.getString(R.string.sms_mms_placeholder)
+
+    /** The bridge's rooms with, when «Read SMS from this phone» is on, this phone's SMS merged in:
+     * ONE conversation per correspondent, a message present in both sources once (see
+     * [UnifiedRooms]). With the switch off (or no permission) this is exactly the engine's list. */
+    val rooms: StateFlow<List<ChatRoom>> = combine(app.engine.rooms, app.engine.messages, app.localSms.state, app.localSmsRead.marks) { rooms, messages, sms, _ ->
+        if (!sms.active || sms.messages.isEmpty()) rooms
+        else UnifiedRooms.merge(
+            rooms = rooms, matrixMessages = messages, local = sms.messages, smsCategory = smsCategory,
+            readUpTo = app.localSmsRead::readUpTo, nameFor = app.contactResolver::nameFor,
+            regionCc = DeviceRegion.callingCode(app.appContext), mmsPlaceholder = mmsPlaceholder,
+        )
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, app.engine.rooms.value)
+
+    /** The «SMS/RCS» filter chip also exists when only the phone's SMS are available (no bridge space). */
+    val categories: StateFlow<List<ChatCategory>> = combine(app.engine.categories, app.localSms.state) { cats, sms ->
+        if (sms.active && cats.none { it.id == smsCategory.id }) cats + smsCategory else cats
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, app.engine.categories.value)
     val syncError = app.engine.syncError
-    val hasSyncedOnce: StateFlow<Boolean> = app.engine.hasSyncedOnce
+
+    /** Whether the Matrix side has synced at least once (or restored its cache): what routing decisions need. */
+    val matrixSyncedOnce: StateFlow<Boolean> = app.engine.hasSyncedOnce
+
+    /** What the chat list shows instead of «Syncing…»: also true as soon as the phone's SMS are loaded,
+     * so the list never waits on Matrix (no internet, bridge down). */
+    val hasSyncedOnce: StateFlow<Boolean> = combine(app.engine.hasSyncedOnce, app.localSms.state) { synced, sms -> synced || (sms.active && sms.loaded) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, app.engine.hasSyncedOnce.value)
     val pendingLaunch: StateFlow<LaunchTarget?> = app.pendingLaunch
 
     private val _login = MutableStateFlow(LoginUi())
@@ -259,23 +294,27 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
 
     /** P3 feedback point 2: long-press a chat row to pin/unpin it. */
     fun togglePin(room: ChatRoom) {
+        if (isLocalRoomId(room.roomId)) return // phone-only conversation: no Matrix room behind it
         viewModelScope.launch { app.engine.setPinned(room.roomId, !room.pinned) }
     }
 
     /** Swipe-actions "Archivia"/"Dearchivia" (feature request: "metterla in archivio"). */
     fun toggleArchive(room: ChatRoom) {
+        if (isLocalRoomId(room.roomId)) return
         viewModelScope.launch { app.engine.setArchived(room.roomId, !room.archived) }
     }
 
     /** Swipe-actions "Silenzia" (feature request: "per sempre, o per tipo 8 ore, 1 giorno, 1
      * settimana") — see [MatrixSyncEngine.setMuted]'s own doc. */
     fun muteRoom(room: ChatRoom, duration: MuteDuration) {
+        if (isLocalRoomId(room.roomId)) return
         viewModelScope.launch { app.engine.setMuted(room.roomId, duration) }
     }
 
     /** Swipe-actions "Silenzia" toggle's off state — lifts whichever mute (forever or still-timed)
      * is currently active. */
     fun unmuteRoom(room: ChatRoom) {
+        if (isLocalRoomId(room.roomId)) return
         viewModelScope.launch { app.engine.setMuted(room.roomId, null) }
     }
 
@@ -285,6 +324,7 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
      * is already showing unread — see [MessaggiViewModel.markRead]'s own doc on why that path
      * reuses the real mark-as-read flow instead of this one directly. */
     fun markRoomUnread(room: ChatRoom) {
+        if (isLocalRoomId(room.roomId)) return
         viewModelScope.launch { app.engine.setManuallyUnread(room.roomId, true) }
     }
 
@@ -295,7 +335,13 @@ class MessaggiViewModel(private val app: MessaggiContainer) : ViewModel() {
      * flip here that would only ever touch the manual flag and leave a genuinely unread chat's
      * real count untouched. */
     fun markRead(room: ChatRoom) {
-        app.engine.markRead(room.roomId)
+        if (!isLocalRoomId(room.roomId)) app.engine.markRead(room.roomId)
+        // The phone's own SMS: read state is kept by this app only (the provider's `read` flag is
+        // Google Messages', and this app is not the default SMS app, so it never writes it).
+        room.smsKey?.let { key ->
+            val latest = app.localSms.state.value.messages.filter { it.key == key }.maxOfOrNull { it.timestampMillis } ?: return
+            app.localSmsRead.markRead(key, latest)
+        }
     }
 
     /** Swipe-actions "Sposta in Canali"/"Togli da Canali" manual override — purely local, see

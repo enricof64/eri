@@ -153,6 +153,10 @@ data class ChatMessage(
      * reacted with on this message, not by count — a stable, low-surprise pill order rather than
      * one that reshuffles every time a count changes. */
     val reactions: List<MessageReaction> = emptyList(),
+    /** A message that exists ONLY on this phone (read from the Telephony provider, no matching
+     * Matrix event — see [io.github.enricof64.eri.messaggi.domain.sms.SmsMerge]): never a Matrix
+     * event, never sent to a server. The bubble shows a small «from this phone» marker. */
+    val fromPhone: Boolean = false,
 )
 
 /** Every [body] span that one of [mentions] literally refers to (feature request: visually
@@ -257,6 +261,13 @@ data class ChatRoom(
      * [io.github.enricof64.eri.messaggi.data.MatrixApi.setMarkedUnread]'s own doc on why this is
      * the spec-correct mechanism, not a local fake count. */
     val manuallyMarkedUnread: Boolean = false,
+    /** The SMS conversation key ([io.github.enricof64.eri.messaggi.domain.sms.SmsAddress.key]) of
+     * the local SMS thread merged into this room (or this synthetic `local-sms:` room's own key);
+     * `null` for every room with no local SMS attached. See `domain/sms/UnifiedRooms.kt`. */
+    val smsKey: String? = null,
+    /** Bodies of this conversation's local SMS, so the chat-list search also finds text that only
+     * exists on this phone (references to the same strings, no copies). Empty without local SMS. */
+    val searchBodies: List<String> = emptyList(),
 ) {
     /** Sort key for the unified chronological list: rooms with no message yet sink to the bottom. */
     val sortTimestamp: Long get() = lastMessage?.timestampMillis ?: 0L

@@ -44,6 +44,18 @@ object NativeSmsSims {
      * out "SMS IT (solo SMS)" instead of guessing a wrong SIM. */
     fun italian(candidates: List<Candidate>): Candidate? = candidates.firstOrNull { it.countryIso?.equals("it", ignoreCase = true) == true }
 
+    /**
+     * The channel to REPLY on in a conversation read from the phone: the SIM that conversation
+     * already used ([preferredSubscriptionId], the provider's `sub_id`) when it is still active,
+     * else the Italian SIM, else the first active SIM, else `null` (no SIM / no permission).
+     */
+    fun channelForThread(context: Context, preferredSubscriptionId: Int?): ComposerChannel.NativeSms? {
+        val sims = active(context)
+        val pick = sims.firstOrNull { it.subscriptionId == preferredSubscriptionId } ?: italian(sims) ?: sims.firstOrNull() ?: return null
+        val label = pick.countryIso?.uppercase()?.takeIf { it.isNotBlank() } ?: pick.label
+        return ComposerChannel.NativeSms(pick.subscriptionId, label)
+    }
+
     /** The "SMS IT (solo SMS)" chip option, or `null` when no active SIM is Italian (Obj 2:
      * disable the chip rather than falling back to a guess). */
     fun channel(context: Context): ComposerChannel.NativeSms? {

@@ -40,6 +40,7 @@ import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomMatcher
 import io.github.enricof64.eri.messaggi.domain.RoomSource
+import io.github.enricof64.eri.messaggi.domain.sms.isLocalRoomId
 import io.github.enricof64.eri.messaggi.ui.sms.LocalSmsSettingsCard
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.shared.model.PendingReply
@@ -176,6 +177,10 @@ fun MessaggiApp(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val syncError by vm.syncError.collectAsStateWithLifecycle()
     val hasSyncedOnce by vm.hasSyncedOnce.collectAsStateWithLifecycle()
+    // Routing decisions (open/compose a number) wait for the MATRIX side only: `hasSyncedOnce`
+    // above is also true when just this phone's SMS are loaded (no internet), which is enough to
+    // show the list but not to conclude "this number has no bridge room".
+    val matrixSyncedOnce by vm.matrixSyncedOnce.collectAsStateWithLifecycle()
     val pendingLaunch by vm.pendingLaunch.collectAsStateWithLifecycle()
     // Roadmap item 4: the ERI/brain-assist account link — SEPARATE from `signIn` above (the
     // Matrix identity). Read directly from the container, same as `app.session.current()` already
@@ -265,7 +270,7 @@ fun MessaggiApp(
     // already has a thread) and gated on `hasSyncedOnce` — before the first sync `rooms` is
     // empty, so every local match would miss and this would fire on every recomposition until
     // sync catches up.
-    LaunchedEffect(pendingLaunch, rooms, signIn, hasSyncedOnce) {
+    LaunchedEffect(pendingLaunch, rooms, signIn, matrixSyncedOnce) {
         val target = pendingLaunch ?: return@LaunchedEffect
         if (signIn != SignInState.SignedIn) return@LaunchedEffect
         when (target) {
@@ -279,7 +284,7 @@ fun MessaggiApp(
                 // either way `openRoomId` itself is never set to an id that is not (yet) real.
             }
             is LaunchTarget.ComposeNumber -> {
-                if (!hasSyncedOnce) return@LaunchedEffect
+                if (!matrixSyncedOnce) return@LaunchedEffect
                 val existing = RoomMatcher.findExisting(rooms, target.number)
                 openRoomId = existing?.roomId
                 if (existing == null) overlay = OverlayRoute.Composer(prefillNumber = target.number, autoConfirm = true)
@@ -722,8 +727,26 @@ private fun ConversationHost(
     // See ConversationViewModel's own doc: merges in the native-SMS overlay (Obj 2) for whichever
     // matchKey this room's other party resolves to — `null` when nothing phone-shaped is known
     // for it, in which case there is simply no overlay to merge.
-    val contactMatchKey = room.contactPhoneCandidate?.let { PhoneNumbers.matchKey(it) }
-    val vm = viewModel(key = "conversation-${room.roomId}") { ConversationViewModel(app, room.roomId, contactMatchKey, room.contactPhoneCandidate) }
+    // A short code (`38656`) has no 9-digit match key: its SMS conversation key stands in, so a
+    // reply ("STOP") can still go out as a native SMS.
+    val contactMatchKey = room.contactPhoneCandidate?.let { PhoneNumbers.matchKey(it) ?: room.smsKey?.takeIf { k -> k.startsWith("s:") } }
+    val vm = viewModel(key = "conversation-${room.roomId}") {
+        ConversationViewModel(app, room.roomId, contactMatchKey, room.contactPhoneCandidate, smsKey = room.smsKey)
+    }
+    // The ViewModel outlives the room list: keep its local-SMS key current (the phone's SMS can
+    // finish loading, or be switched on, after this conversation was first opened).
+    LaunchedEffect(room.smsKey) { vm.setSmsKey(room.smsKey) }
+    // Native SMS can be chosen automatically here (phone-only room, bridge down), so SEND_SMS is
+    // requested at send time, not only when the composer chip is tapped.
+    var pendingNative by remember { mutableStateOf<Pair<ComposerChannel.NativeSms, String>?>(null) }
+    val requestSendSms = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val queued = pendingNative
+        pendingNative = null
+        if (granted && queued != null) vm.sendNative(queued.first, queued.second)
+        else if (queued != null) vm.showError(app.appContext.getString(R.string.sms_send_permission_denied))
+    }
     val messages by vm.messages.collectAsStateWithLifecycle()
     // Which of "Info chat"'s own two bottom rows (Partecipanti vs Scheda contatto) applies.
     // [ChatRoom.contactPhoneCandidate] alone is NOT a safe group/1:1 signal here: it is `null`
@@ -779,10 +802,25 @@ private fun ConversationHost(
     // offer (see ConversationScreen's own doc on [nativeSmsChannel]) — only on an SMS/RCS room
     // with a phone-shaped other party AND an active Italian SIM; `null` (hiding the second chip)
     // in every other case, never guessed.
-    val nativeSmsChannel = remember(room.roomId, contactMatchKey) {
-        if (room.source == RoomSource.SMS_RCS && contactMatchKey != null) NativeSmsSims.channel(context) else null
+    // A conversation that has (or is only) a phone SMS thread replies on the SIM that thread used
+    // (the provider's `sub_id`), falling back to the Italian SIM, then to any active SIM — so a
+    // French thread is never answered from the Italian SIM. Rooms with no phone thread keep the
+    // old rule (Italian SIM only).
+    val nativeSmsChannel = remember(room.roomId, contactMatchKey, room.smsKey) {
+        if (room.source != RoomSource.SMS_RCS || contactMatchKey == null) null
+        else if (room.smsKey == null) NativeSmsSims.channel(context)
+        else NativeSmsSims.channelForThread(context, app.localSms.state.value.messages.lastOrNull { it.key == room.smsKey }?.subscriptionId)
     }
+    val isPhoneOnlyRoom = isLocalRoomId(room.roomId)
+    // With the bridge not answering (offline, unpaired) a conversation that also exists on the phone
+    // defaults to sending as a native SMS, unless the person chose a channel for it before.
+    val matrixSyncError by app.engine.syncError.collectAsStateWithLifecycle()
     var selectedSendChannelId by rememberSaveable(room.roomId) { mutableStateOf(app.composerPrefs.channelIdFor(room.roomId) ?: ROOM_CHANNEL_ID) }
+    val effectiveSendChannelId = when {
+        nativeSmsChannel != null && isPhoneOnlyRoom -> nativeSmsChannel.id
+        nativeSmsChannel != null && room.smsKey != null && matrixSyncError != null && selectedSendChannelId == ROOM_CHANNEL_ID -> nativeSmsChannel.id
+        else -> selectedSendChannelId
+    }
     // The `Box` is what keeps `ConversationScreen` mounted while Participants is showing (see
     // [showParticipants]'s own doc above) — `ParticipantsScreen` is fully opaque
     // (`fillMaxSize().background(...)`), so simply drawing it after/on top is enough, no `Dialog`/
@@ -869,9 +907,19 @@ private fun ConversationHost(
             roomChannelLabel = roomChannelLabel,
             roomChannelBadge = headerBadge,
             nativeSmsChannel = nativeSmsChannel,
-            selectedSendChannelId = selectedSendChannelId,
-            onSelectSendChannel = { id -> selectedSendChannelId = id; app.composerPrefs.setChannelIdFor(room.roomId, id) },
-            onSendNative = { channel, text -> vm.sendNative(channel, text) },
+            selectedSendChannelId = effectiveSendChannelId,
+            onSelectSendChannel = { id ->
+                // A phone-only conversation has no Matrix room to send through: native SMS only.
+                if (!isPhoneOnlyRoom) { selectedSendChannelId = id; app.composerPrefs.setChannelIdFor(room.roomId, id) }
+            },
+            onSendNative = { channel, text ->
+                if (context.checkSelfPermission(android.Manifest.permission.SEND_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    vm.sendNative(channel, text)
+                } else {
+                    pendingNative = channel to text
+                    requestSendSms.launch(android.Manifest.permission.SEND_SMS)
+                }
+            },
             initialUnreadCount = initialUnreadCount,
             isFoldWidth = isFoldWidth,
             isFocusMode = isFocusMode,

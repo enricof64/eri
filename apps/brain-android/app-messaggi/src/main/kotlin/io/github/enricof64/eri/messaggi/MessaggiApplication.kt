@@ -21,7 +21,9 @@ import io.github.enricof64.eri.messaggi.data.PendingSmsStore
 import io.github.enricof64.eri.messaggi.data.sms.ContentObserverChangeSource
 import io.github.enricof64.eri.messaggi.data.sms.ContentResolverSmsReader
 import io.github.enricof64.eri.messaggi.data.sms.DeviceRegion
+import io.github.enricof64.eri.messaggi.data.sms.LocalSmsReadState
 import io.github.enricof64.eri.messaggi.data.sms.LocalSmsRepository
+import io.github.enricof64.eri.messaggi.data.sms.PrefsReadMarkStorage
 import io.github.enricof64.eri.messaggi.data.sms.PrefsLocalSmsSettings
 import io.github.enricof64.eri.messaggi.data.RoomLocalPrefs
 import io.github.enricof64.eri.messaggi.data.StaticMapLoader
@@ -102,6 +104,9 @@ class MessaggiContainer(context: Context) {
         settings = PrefsLocalSmsSettings(context),
         hasPermission = { appContext.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED },
     )
+
+    /** Per-conversation «read up to» marks of the local SMS (hashed keys, no text). */
+    val localSmsRead = LocalSmsReadState(PrefsReadMarkStorage(context))
 
     /** Native-SMS bubble overlay (Obj 2) — see [PendingSmsStore]'s own doc. */
     val pendingSms = PendingSmsStore()

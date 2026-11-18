@@ -3,6 +3,7 @@ package io.github.enricof64.eri.messaggi.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.messaggi.MessaggiContainer
+import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.MessageAiStore
 import io.github.enricof64.eri.messaggi.data.NativeSmsSender
 import io.github.enricof64.eri.messaggi.data.StoredAiResult
@@ -11,6 +12,9 @@ import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.PendingSms
 import io.github.enricof64.eri.messaggi.domain.RoomMention
+import io.github.enricof64.eri.messaggi.domain.sms.SmsMerge
+import io.github.enricof64.eri.messaggi.domain.sms.isLocalRoomId
+import io.github.enricof64.eri.messaggi.domain.sms.localRoomKey
 import io.github.enricof64.eri.messaggi.push.MessaggiNotifier
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.shared.model.ChatAssistMessage
@@ -24,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -126,7 +131,8 @@ internal fun chatAssistBody(msg: ChatMessage): String = when (msg.msgtype) {
  * ViewModel/Compose dependency), the one piece of this feature a JVM unit test can exercise
  * directly. */
 internal fun buildChatAssistMessages(messages: List<ChatMessage>, maxMessages: Int = CHAT_ASSIST_MAX_MESSAGES): List<ChatAssistMessage> =
-    messages.takeLast(maxMessages).map { msg ->
+    // PRIVACY: a message read from this phone's SMS provider is never part of what is sent to the server.
+    messages.filterNot { it.fromPhone }.takeLast(maxMessages).map { msg ->
         ChatAssistMessage(
             sender = if (msg.mine) "Me" else msg.senderName.ifBlank { "?" }.take(200),
             body = chatAssistBody(msg).take(CHAT_ASSIST_BODY_MAX_CHARS),
@@ -167,7 +173,25 @@ class ConversationViewModel(
      * send time, the same way [PendingComposeViewModel.send] already does for the "no room yet"
      * lane. `null` whenever [contactMatchKey] is (same "nothing to guess" source). */
     private val contactPhoneCandidate: String? = null,
+    /** The local SMS conversation key merged into this room ([ChatRoom.smsKey]); `null` when the
+     * phone's SMS are not part of this conversation. */
+    smsKey: String? = null,
 ) : ViewModel() {
+    /** A conversation that exists only on this phone (`local-sms:<key>`): there is NO Matrix room
+     * behind it, so every call that would reach the homeserver is skipped for it. */
+    private val isLocalRoom = isLocalRoomId(roomId)
+
+    /** The local SMS conversation key merged into this room. Reactive because this ViewModel
+     * outlives the room list: it can be created before the phone's SMS finished loading (or before
+     * the switch was turned on), and the host updates it via [setSmsKey]. A phone-only room's key
+     * is fixed by its id. */
+    private val smsKeyFlow = MutableStateFlow(smsKey ?: localRoomKey(roomId))
+    private val currentSmsKey: String? get() = smsKeyFlow.value
+    fun setSmsKey(key: String?) {
+        if (!isLocalRoom) smsKeyFlow.value = key
+    }
+    private val mmsPlaceholder = app.appContext.getString(R.string.sms_mms_placeholder)
+
     /** Bug fix (post-v1.0.50, real-device report: "se mentre sto play un messaggio audio cambia
      * l'orientamento del telefono, stoppa il play dell'audio" — rotating the phone mid-playback
      * stopped it). This used to be a plain `remember { AudioPlaybackController(...) } ` inside
@@ -205,13 +229,17 @@ class ConversationViewModel(
         combine(
             app.engine.messages.map { it[roomId] ?: emptyList() },
             app.pendingSms.byKey,
-        ) { real, pendingByKey ->
+            app.localSms.state.combine(smsKeyFlow) { st, key -> if (key == null || !st.active) emptyList() else st.messages.filter { it.key == key } }.distinctUntilChanged(),
+        ) { matrix, pendingByKey, local ->
+            // This phone's SMS merged read-only into the bridge's timeline: a message in both shows
+            // once (the Matrix event), a phone-only one is marked `fromPhone`.
+            val real = if (local.isEmpty()) matrix else SmsMerge.mergeConversation(roomId, matrix, local, mmsPlaceholder)
             val pending = contactMatchKey?.let { pendingByKey[it] }.orEmpty()
                 .filterNot { p ->
-                    real.any { r ->
-                        r.mine && r.body == p.body && r.timestampMillis >= p.timestampMillis &&
-                            r.timestampMillis - p.timestampMillis < PENDING_SMS_DEDUPE_WINDOW_MILLIS
-                    }
+                    // Also drops the overlay once the system has stored the sent SMS in the provider
+                    // (a non-default app's send is recorded there within seconds); a failed provider
+                    // row replaces it and shows its own failure marker.
+                    SmsMerge.pendingIsCovered(p.body, p.timestampMillis, real, PENDING_SMS_DEDUPE_WINDOW_MILLIS)
                 }
             if (pending.isEmpty()) real else (real + pending.map { it.toChatMessage(MY_SMS_SENDER_NAME) }).sortedBy { it.timestampMillis }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -225,7 +253,8 @@ class ConversationViewModel(
     val ui: StateFlow<ConversationUi> = _ui.asStateFlow()
 
     init {
-        app.engine.markRead(roomId)
+        if (!isLocalRoom) app.engine.markRead(roomId)
+        markLocalRead()
         // Bug fix, the OTHER half of "mi restano notifiche come non lette": `MessaggiNotifier`
         // posts one notification per room that otherwise only ever clears on a TAP
         // (`setAutoCancel` — see its own doc) — clear it the moment this room is actually open,
@@ -245,8 +274,17 @@ class ConversationViewModel(
      * pocket) and once more when the screen stops being visible or is left for good. A thin
      * wrapper, not duplicated logic — both calls are exactly what [init] already makes. */
     fun markReadNow() {
-        app.engine.markRead(roomId)
+        if (!isLocalRoom) app.engine.markRead(roomId)
+        markLocalRead()
         MessaggiNotifier.cancelFor(app.appContext, roomId)
+    }
+
+    /** The phone's SMS of this conversation count as read (local mark only: the provider's own
+     * `read` flag belongs to the default SMS app and this app never writes it). */
+    private fun markLocalRead() {
+        val key = currentSmsKey ?: return
+        val latest = app.localSms.state.value.messages.filter { it.key == key }.maxOfOrNull { it.timestampMillis } ?: return
+        app.localSmsRead.markRead(key, latest)
     }
 
     // ── preferred login for an ambiguous portal (#268 follow-up) ────────────
@@ -392,6 +430,7 @@ class ConversationViewModel(
      * [io.github.enricof64.eri.messaggi.data.MatrixSyncEngine.send]'s own doc). */
     fun send(body: String, mentions: List<RoomMention> = emptyList()) {
         val text = body.trim()
+        if (isLocalRoom) { if (text.isNotEmpty()) rejectLocalRoom(); return }
         if (text.isEmpty() || _ui.value.sending) return
         _ui.value = _ui.value.copy(sending = true, error = null)
         viewModelScope.launch {
@@ -416,6 +455,7 @@ class ConversationViewModel(
      * inside the bridge's edit window) — this just forwards to the engine, same shape as [send]. */
     fun edit(eventId: String, newBody: String) {
         val text = newBody.trim()
+        if (isLocalRoom || msgIsLocal(eventId)) return
         if (text.isEmpty() || _ui.value.sending) return
         _ui.value = _ui.value.copy(sending = true, error = null)
         viewModelScope.launch {
@@ -446,6 +486,7 @@ class ConversationViewModel(
      * more frequent action than sending a whole message, and gating it behind the same flags would
      * make a slow in-flight send also block reacting to an unrelated older message). */
     fun toggleReaction(msg: ChatMessage, key: String) {
+        if (isLocalRoom || msg.fromPhone) return
         val pending = msg.eventId to key
         if (pending in reactionTogglesInFlight) return
         reactionTogglesInFlight += pending
@@ -471,6 +512,7 @@ class ConversationViewModel(
      * [ConversationUi.uploadingMedia]/[ConversationUi.error] around it so each call site
      * (sendImage/sendVideo/sendAudio/sendLocation below) stays a one-liner. */
     private fun launchMediaSend(body: suspend () -> Unit) {
+        if (isLocalRoom) { rejectLocalRoom(); return }
         if (_ui.value.uploadingMedia || _ui.value.sending) return
         _ui.value = _ui.value.copy(uploadingMedia = true, error = null)
         viewModelScope.launch {
@@ -524,6 +566,12 @@ class ConversationViewModel(
     }
 
     fun loadOlder() {
+        // A conversation opened by the person: bring its whole phone thread in (the list only
+        // reads a recent window).
+        currentSmsKey?.let { key ->
+            app.localSms.state.value.messages.filter { it.key == key }.map { it.threadId }.distinct().forEach(app.localSms::loadThread)
+        }
+        if (isLocalRoom) return
         if (_ui.value.loadingOlder) return
         _ui.value = _ui.value.copy(loadingOlder = true, error = null)
         viewModelScope.launch {
@@ -605,7 +653,20 @@ class ConversationViewModel(
     /** "Riassumi" on a long TEXT message (roadmap item 5): [text] is that message's own body,
      * [eventId] its `event_id` — a one-line wrapper over `POST /v1/messaging/summarize`, same
      * debounce/caching rules as [transcribe]. */
+    /** A phone-only SMS conversation has no Matrix room: say so instead of silently doing nothing. */
+    private fun rejectLocalRoom() {
+        _ui.value = _ui.value.copy(error = app.appContext.getString(R.string.sms_phone_only_unsupported))
+    }
+
+    /** Shows [message] in the conversation's error line (e.g. the SMS permission was refused). */
+    fun showError(message: String) {
+        _ui.value = _ui.value.copy(error = message)
+    }
+
+    private fun msgIsLocal(eventId: String) = eventId.startsWith("local-sms:")
+
     fun summarizeText(eventId: String, text: String) {
+        if (msgIsLocal(eventId)) return // a phone SMS never goes to a server
         if (text.isBlank() || isBusy(eventId)) return
         beginAi(eventId)
         viewModelScope.launch {
@@ -687,7 +748,7 @@ class ConversationViewModel(
      * own call site; there is nothing there to summarize, so this silently does nothing rather
      * than firing a call that can only 422). */
     fun summarizeChat() {
-        if (messages.value.isEmpty()) return
+        if (messages.value.none { !it.fromPhone }) return
         runChatAssist { app.repository.api().chatSummary(buildChatAssistMessages(messages.value)) }
     }
 
@@ -697,7 +758,7 @@ class ConversationViewModel(
      * conversation (same reasoning as [summarizeChat]'s own doc). */
     fun askEri(question: String) {
         val q = question.trim()
-        if (q.isBlank() || messages.value.isEmpty()) return
+        if (q.isBlank() || messages.value.none { !it.fromPhone }) return
         runChatAssist { app.repository.api().chatAsk(buildChatAssistMessages(messages.value), q.take(2_000)) }
     }
 
@@ -708,7 +769,7 @@ class ConversationViewModel(
      * anything — [ConversationScreen]'s own "Usa questa bozza" action is what loads the result
      * into the composer, and only on an explicit tap. */
     fun draftReply(instruction: String?) {
-        if (messages.value.isEmpty()) return
+        if (messages.value.none { !it.fromPhone }) return
         val steer = instruction?.trim()?.take(1_000)?.takeIf { it.isNotEmpty() }
         runChatAssist { app.repository.api().chatDraftReply(buildChatAssistMessages(messages.value), steer) }
     }

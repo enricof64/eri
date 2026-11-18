@@ -1958,7 +1958,7 @@ private fun MessageBubble(
                         // Roadmap item 5: "Riassumi" on a long TEXT message only (`m.text` — a
                         // media event with no url that fell back to this same branch, e.g. a
                         // `m.video` with no `info`, has nothing of its own worth summarizing).
-                        if (msg.msgtype == "m.text" && bodyText.length >= ERI_CARD_LONG_MESSAGE_CHARS) {
+                        if (msg.msgtype == "m.text" && !msg.fromPhone && bodyText.length >= ERI_CARD_LONG_MESSAGE_CHARS) {
                             Row(Modifier.padding(top = 4.dp)) {
                                 AiChip(
                                     label = stringResource(R.string.summarize_chip), loadingLabel = stringResource(R.string.summarizing_chip),
@@ -1981,6 +1981,10 @@ private fun MessageBubble(
                         // bubble's own `bg` (never the screen default `t3`, which disappears on
                         // a sent `t1` bubble — see this function's own [fg] doc).
                         Text(stringResource(R.string.edited_suffix), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
+                    }
+                    if (msg.fromPhone) {
+                        // «from this phone»: this message exists only in the phone's own SMS provider.
+                        Text(stringResource(R.string.sms_from_phone_marker), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
                     }
                     Text(
                         bubbleTimeFormatter.format(Instant.ofEpochMilli(msg.timestampMillis).atZone(ZoneId.systemDefault())),
