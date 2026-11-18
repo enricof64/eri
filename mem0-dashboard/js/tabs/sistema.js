@@ -1363,9 +1363,58 @@ async function renderModelli(body) {
       </table></div>
       <div class="settings-note">${escHtml(t('tab.sistema.models.note'))}</div>`)}
 
+    ${sect(t('tab.sistema.models.context_title'), `<div id="context-limits-box" class="settings-inline"></div>`)}
+
     ${sect(t('tab.sistema.models.config_title'), `<div id="shared-list">${spinner()}</div>`)}`;
 
+  renderContextLimits(body.querySelector('#context-limits-box'));
   await renderSharedConnectors(body.querySelector('#shared-list'), c => c.category === 'ai');
+}
+
+// Finestra di contesto della chat (brain-assist, SPEC §34): tetto per i modelli
+// locali e per quelli cloud, margine di sicurezza, soglia di condensazione.
+// Come i limiti dell'estrazione: il web prima, campo vuoto = ambiente/default
+// (mostrato come placeholder). La validazione vera sta nel server.
+const CONTEXT_FIELDS = [
+  ['max_tokens', 'max_local'], ['max_tokens_cloud', 'max_cloud'],
+  ['margin_pct', 'margin_local'], ['margin_cloud_pct', 'margin_cloud'],
+  ['condense_at_pct', 'condense_at'],
+];
+
+async function renderContextLimits(host) {
+  if (!host) return;
+  let cfg = { defaults: {}, limits: {} };
+  try { cfg = await api('/v1/settings/context'); } catch { /* default sotto */ }
+  const defaults = cfg.defaults || {};
+  const limits = cfg.limits || {};
+  host.innerHTML = CONTEXT_FIELDS.map(([key, label]) => {
+    const [lo, hi] = limits[key] || [0, 1000000];
+    return `<label class="settings-field">
+      <span>${escHtml(t(`tab.sistema.models.ctx_${label}`))}</span>
+      <input id="ctx-${escHtml(key)}" type="number" inputmode="numeric" min="${escHtml(String(lo))}" max="${escHtml(String(hi))}" size="9"
+             placeholder="${escHtml(String(defaults[key] ?? ''))}"
+             value="${cfg[key] == null ? '' : escHtml(String(cfg[key]))}">
+    </label>`;
+  }).join('') + `
+    <button id="context-limits-save" class="sb-btn" type="button">${escHtml(t('common.save'))}</button>
+    <div class="settings-note">${escHtml(t('tab.sistema.models.ctx_note'))}</div>`;
+  host.querySelector('#context-limits-save')?.addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    const body = {};
+    for (const [key] of CONTEXT_FIELDS) {
+      const raw = host.querySelector(`#ctx-${key}`)?.value?.trim() || '';
+      body[key] = raw === '' ? null : Number(raw);
+    }
+    btn.disabled = true;
+    try {
+      await api('/v1/settings/context', { method: 'PATCH', body });
+      toast(t('tab.sistema.models.ctx_saved'));
+    } catch (e) {
+      toast(errMessage(e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
 }
 
 // ── 2a. Server and tools integrations ────────────────────────────────────────

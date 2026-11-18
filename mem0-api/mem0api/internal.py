@@ -165,6 +165,82 @@ def internal_extract_settings(act = Depends(require_service)):
     return _extract_settings_raw()
 
 
+# ── Finestra di contesto della chat (brain-assist, SPEC §34) ─────────────
+# L'owner la regola in «Sistema > Modelli»; brain-assist la legge da
+# /v1/internal/settings/context ogni minuto (assist/context.py: refresh_settings).
+# Una chiave assente = vale l'ambiente (CONTEXT_MAX_TOKENS, ...), poi i default.
+# Il margine e la soglia sono in percentuale intera.
+
+CONTEXT_DEFAULTS = {"max_tokens": 131072, "max_tokens_cloud": 262144, "margin_pct": 15,
+                    "margin_cloud_pct": 0, "condense_at_pct": 80}
+CONTEXT_CLAMP = {"max_tokens": (1024, 1_000_000), "max_tokens_cloud": (1024, 1_000_000),
+                 "margin_pct": (0, 50), "margin_cloud_pct": (0, 50), "condense_at_pct": (30, 95)}
+
+
+def _context_settings_raw() -> dict:
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT value FROM brain_settings WHERE key='context'")
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    cfg = (row[0] if row else None) or {}
+    return {k: int(cfg[k]) for k in CONTEXT_DEFAULTS if cfg.get(k) is not None}
+
+
+class ContextSettings(BaseModel):
+    max_tokens: Optional[int] = None
+    max_tokens_cloud: Optional[int] = None
+    margin_pct: Optional[int] = None
+    margin_cloud_pct: Optional[int] = None
+    condense_at_pct: Optional[int] = None
+
+
+def _context_view(doc: dict) -> dict:
+    return {**{k: doc.get(k) for k in CONTEXT_DEFAULTS}, "defaults": CONTEXT_DEFAULTS,
+            "limits": {k: list(v) for k, v in CONTEXT_CLAMP.items()}}
+
+
+@router.get("/v1/settings/context")
+def get_context_settings(act = Depends(admin_only)):
+    return _context_view(_context_settings_raw())
+
+
+@router.patch("/v1/settings/context")
+def patch_context_settings(req: ContextSettings, act = Depends(admin_only)):
+    """Come /v1/settings/extract: ogni campo e' indipendente, assente = invariato,
+    `null` = torna all'ambiente/default, fuori range = 422."""
+    doc = _context_settings_raw()
+    for k in CONTEXT_DEFAULTS:
+        if k not in req.model_fields_set:
+            continue
+        v = getattr(req, k)
+        if v is None:
+            doc.pop(k, None)
+            continue
+        lo, hi = CONTEXT_CLAMP[k]
+        if not (lo <= v <= hi):
+            raise HTTPException(422, f"{k}: intero tra {lo} e {hi}")
+        doc[k] = v
+    conn = get_pg_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO brain_settings(key,value) VALUES('context',%s) "
+                        "ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()",
+                        (json.dumps(doc),))
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "saved", **_context_view(doc)}
+
+
+@router.get("/v1/internal/settings/context")
+def internal_context_settings(act = Depends(require_service)):
+    """Solo le chiavi impostate, per brain-assist (assist/context.py)."""
+    return _context_settings_raw()
+
+
 @router.get("/v1/internal/connections/{service}")
 def internal_connections(service: str, act = Depends(require_service)):
     """Credenziali **in chiaro** di un connettore, per ogni utente che lo ha

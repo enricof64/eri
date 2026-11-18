@@ -263,6 +263,8 @@ Total variables: **294** (103 active lines, 191 commented examples).
 | `CONTEXT_CONDENSE_BACKOFF_MAX_S` | no | `3600` | Ceiling of that backoff (seconds) |
 | `CONTEXT_WINDOW_REFRESH_S` | no | `600` | How often window sizes are refreshed from LiteLLM (seconds) |
 
+The five context limits (`CONTEXT_MAX_TOKENS`, `CONTEXT_MAX_TOKENS_CLOUD`, `CONTEXT_MARGIN`, `CONTEXT_MARGIN_CLOUD`, `CONTEXT_CONDENSE_AT`) can also be set in the web settings (Sistema > Modelli); a value saved there overrides the environment.
+
 ## brain-assist: artifacts (SPEC §18)
 
 | Variable | Required? | Default / example | What it does |

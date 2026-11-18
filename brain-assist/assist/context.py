@@ -88,6 +88,7 @@ IMAGE_TOKENS = 800          # an image in the prompt (896 px ≈ 400-450, room f
 TARGET = 0.6                # after a condensation: at most this share of the threshold
 FIXED_GUESS = 3000          # system + tools when no turn was measured yet (SPEC 1.4: ~2-4k)
 LOOKUP_TTL_S = 600.0
+SETTINGS_REFRESH_S = 60.0   # the admin's web overrides: seen within a minute
 MANUAL_COMMANDS = ("/compatta", "/condensa", "/compact")
 SUMMARY_OPEN = ("[Summary of the earlier part of this conversation (condensed "
                 "automatically: the original messages are no longer in the context). Use it as "
@@ -137,17 +138,50 @@ def _windows(raw: str) -> Dict[str, int]:
     return out
 
 
+# Runtime overrides edited by the admin in the web settings (dashboard «Sistema»,
+# mem0-api `/v1/settings/context`, read through `/v1/internal/settings/context`
+# by `refresh_settings`). Only the keys the admin has set; the environment is
+# the default, the built-in values the last resort. Always clamped here too.
+WEB_LIMITS = {"max_tokens": (1024, 1_000_000), "max_tokens_cloud": (1024, 1_000_000),
+              "margin_pct": (0, 50), "margin_cloud_pct": (0, 50), "condense_at_pct": (30, 95)}
+_WEB: Dict[str, int] = {}
+
+
+def web_overrides(raw: Any) -> Dict[str, int]:
+    out: Dict[str, int] = {}
+    for k, (lo, hi) in WEB_LIMITS.items():
+        v = (raw or {}).get(k) if isinstance(raw, dict) else None
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            continue
+        out[k] = int(min(hi, max(lo, v)))
+    return out
+
+
+async def refresh_settings() -> Dict[str, int]:
+    """Read the admin's overrides (best effort: on a failure keep the last ones)."""
+    try:
+        from . import brain
+        d = await brain._req("GET", brain._m("/v1/internal/settings/context"), timeout=3)
+        _WEB.clear()
+        _WEB.update(web_overrides(d))
+    except Exception as e:  # noqa: BLE001 — mem0-api without the route, unreachable
+        log.debug("context: web settings not read (%s)", type(e).__name__)
+    return dict(_WEB)
+
+
 def cfg() -> Dict[str, Any]:
     e = os.environ
     summary_tokens = int(min(4000, max(200, _num("CONTEXT_SUMMARY_TOKENS", 1200))))
-    condense_at = min(0.95, max(0.3, _num("CONTEXT_CONDENSE_AT", 0.80)))
+    condense_at = min(0.95, max(0.3, _WEB["condense_at_pct"] / 100 if "condense_at_pct" in _WEB
+                                else _num("CONTEXT_CONDENSE_AT", 0.80)))
     return {
         "condense_at": condense_at,
         "keep_turns": max(1, int(_num("CONTEXT_KEEP_TURNS", 4))),
         "max_turns": max(0, int(_num("CONTEXT_MAX_TURNS", 40))),
-        "max_tokens": max(0, int(_num("CONTEXT_MAX_TOKENS", 32768))),
+        "max_tokens": _WEB.get("max_tokens", max(0, int(_num("CONTEXT_MAX_TOKENS", 32768)))),
         # paid / cloud models (SPEC §34.1): their own cap (and margin, `margin(cloud=True)`)
-        "max_tokens_cloud": max(0, int(_num("CONTEXT_MAX_TOKENS_CLOUD", 262144))),
+        "max_tokens_cloud": _WEB.get("max_tokens_cloud",
+                                     max(0, int(_num("CONTEXT_MAX_TOKENS_CLOUD", 262144)))),
         "default_window": max(2048, int(_num("CONTEXT_WINDOW_DEFAULT", 32768))),
         "windows": _windows(e.get("CONTEXT_WINDOWS", "")),
         "lookup": _flag("CONTEXT_WINDOW_LOOKUP"),
@@ -170,6 +204,9 @@ def cfg() -> Dict[str, Any]:
 def margin(cloud: bool = False) -> float:
     """`CONTEXT_MARGIN` (local; `CONTEXT_MARGIN_CLOUD`, default 0, for paid/cloud models)
     as a fraction (0.15) or a percentage (15), within [0, 0.5]."""
+    web = _WEB.get("margin_cloud_pct" if cloud else "margin_pct")
+    if web is not None:
+        return min(MAX_MARGIN, max(0.0, web / 100))
     default = DEFAULT_MARGIN_CLOUD if cloud else DEFAULT_MARGIN
     raw = (os.environ.get("CONTEXT_MARGIN_CLOUD" if cloud else "CONTEXT_MARGIN", "") or "").strip()
     try:
@@ -281,8 +318,10 @@ async def _windows_loop() -> None:
     from . import workers
     while True:
         workers.beat("context_windows")
-        await asyncio.sleep(cfg()["window_refresh_s"])
-        await refresh_windows()
+        await asyncio.sleep(min(cfg()["window_refresh_s"], SETTINGS_REFRESH_S))
+        await refresh_settings()
+        if time.time() - float(_LOOKUP["at"]) >= cfg()["window_refresh_s"]:
+            await refresh_windows()
 
 
 def _registry_window(model: str) -> int:
@@ -394,6 +433,7 @@ def reset() -> None:
     """Tests: forget calibration, cached windows, jobs, backoffs, generations
     (does not cancel tasks)."""
     _CALIB.clear()
+    _WEB.clear()
     _LOOKUP.update(at=0.0, map={}, task=None, worker=None)
     _INFLIGHT.clear()
     _GEN.clear()
@@ -1016,6 +1056,7 @@ async def drain(timeout: float = 10.0) -> None:
 async def start() -> None:
     """Startup: read the context windows once (≤ 3 s), then refresh them in a
     supervised worker. The condensation worker starts on its first job."""
+    await refresh_settings()
     c = cfg()
     if not c["lookup"]:
         return
@@ -1024,7 +1065,7 @@ async def start() -> None:
     if w is None or w.done():
         from . import workers
         _LOOKUP["worker"] = workers.supervise("context_windows", _windows_loop,
-                                              stale_after=c["window_refresh_s"] * 3 + 60)
+                                              stale_after=min(c["window_refresh_s"], SETTINGS_REFRESH_S) * 3 + 60)
 
 
 async def stop() -> None:

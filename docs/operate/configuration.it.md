@@ -264,6 +264,8 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `CONTEXT_CONDENSE_BACKOFF_MAX_S` | no | `3600` | Tetto di quell'attesa (secondi) |
 | `CONTEXT_WINDOW_REFRESH_S` | no | `600` | Ogni quanti secondi le finestre vengono aggiornate da LiteLLM |
 
+I cinque limiti del contesto (`CONTEXT_MAX_TOKENS`, `CONTEXT_MAX_TOKENS_CLOUD`, `CONTEXT_MARGIN`, `CONTEXT_MARGIN_CLOUD`, `CONTEXT_CONDENSE_AT`) si impostano anche nelle impostazioni web (Sistema > Modelli); il valore salvato lì prevale sull'ambiente.
+
 ## brain-assist: artifacts (docs/brain-assist/SPEC.md §18)
 
 | Variabile | Obbligatoria? | Predefinito / esempio | Cosa fa |

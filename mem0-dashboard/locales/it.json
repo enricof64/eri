@@ -648,6 +648,14 @@
         "col_field": "campo del registro",
         "col_state": "origine",
         "note": "L'harness dietro ogni modello (llama.cpp, vLLM, un servizio remoto) non è mostrato perché nessuno lo dichiara: il brain parla soltanto a un URL compatibile con l'API OpenAI. La trascrizione vocale si configura in compose, non qui.",
+        "context_title": "Finestra di contesto delle conversazioni",
+        "ctx_max_local": "Modelli locali: tetto della finestra (token)",
+        "ctx_max_cloud": "Modelli cloud / a pagamento: tetto della finestra (token)",
+        "ctx_margin_local": "Modelli locali: margine di sicurezza (%)",
+        "ctx_margin_cloud": "Modelli cloud / a pagamento: margine di sicurezza (%)",
+        "ctx_condense_at": "Condensazione automatica al (% della finestra utile)",
+        "ctx_note": "Campo vuoto = usa l'ambiente o il default mostrato come suggerimento. Tetto: 1.024-1.000.000 token (alza quello cloud solo per modelli che hanno davvero quella finestra). Margine: 0-50 %. Condensazione: 30-95 %. Le modifiche valgono entro un minuto, senza riavvio.",
+        "ctx_saved": "Limiti del contesto salvati",
         "config_title": "Endpoint dei modelli"
       },
       "role": {

@@ -466,3 +466,44 @@ def test_cloud_has_no_margin_by_default_and_condenses_at_about_210k(monkeypatch)
     assert context.usage(1000, window, "cloud-x")["condense_at"] == 0.8
     monkeypatch.setenv("CONTEXT_MARGIN_CLOUD", "10")
     assert asyncio.run(context.window_for("cloud-x")) == (235929, "env+margin")
+
+
+# ── runtime overrides from the web settings (mem0-api /v1/internal/settings/context) ─
+
+def test_web_overrides_win_over_env_and_are_clamped(monkeypatch):
+    _paid(monkeypatch, "cloud-x")
+    monkeypatch.setenv("CONTEXT_WINDOWS", "cloud-x=2000000,eri-local=500000")
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS", "131072")
+    monkeypatch.setenv("CONTEXT_MARGIN", "0.15")
+    context._WEB.update(context.web_overrides({
+        "max_tokens": 65536, "max_tokens_cloud": 1_000_000, "margin_pct": 20,
+        "margin_cloud_pct": 5, "condense_at_pct": 85, "junk": 1}))
+    assert asyncio.run(context.window_for("eri-local")) == (52428, "env+cap+margin")
+    assert asyncio.run(context.window_for("cloud-x")) == (950000, "env+cap+margin")
+    c = context.cfg()
+    assert c["condense_at"] == 0.85 and c["precondense_at"] == 0.70
+    # a row out of range is clamped, a non-number ignored
+    assert context.web_overrides({"max_tokens_cloud": 9_999_999, "condense_at_pct": "x",
+                                  "margin_pct": -3}) == {"max_tokens_cloud": 1_000_000, "margin_pct": 0}
+    context.reset()
+    assert asyncio.run(context.window_for("cloud-x")) == (262144, "env+cap")
+
+
+def test_refresh_settings_reads_internal_route_and_keeps_last_on_failure(monkeypatch):
+    from assist import brain
+    calls = []
+
+    async def ok(method, url, **kw):
+        calls.append(url)
+        return {"max_tokens_cloud": 524288, "condense_at_pct": 90}
+
+    async def boom(method, url, **kw):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(brain, "_req", ok)
+    assert asyncio.run(context.refresh_settings()) == {"max_tokens_cloud": 524288, "condense_at_pct": 90}
+    assert calls[0].endswith("/v1/internal/settings/context")
+    assert context.cfg()["max_tokens_cloud"] == 524288 and context.cfg()["condense_at"] == 0.9
+    monkeypatch.setattr(brain, "_req", boom)
+    assert asyncio.run(context.refresh_settings())["condense_at_pct"] == 90      # kept
+    context.reset()

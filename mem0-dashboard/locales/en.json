@@ -641,6 +641,14 @@
         "col_field": "registry field",
         "col_state": "source",
         "note": "The harness behind each model (llama.cpp, vLLM, a remote service) is not shown because nothing reports it: the brain only talks to an OpenAI-compatible URL. Voice transcription is configured in compose, not here.",
+        "context_title": "Conversation context window",
+        "ctx_max_local": "Local models: window cap (tokens)",
+        "ctx_max_cloud": "Cloud / paid models: window cap (tokens)",
+        "ctx_margin_local": "Local models: safety margin (%)",
+        "ctx_margin_cloud": "Cloud / paid models: safety margin (%)",
+        "ctx_condense_at": "Automatic condensation at (% of the usable window)",
+        "ctx_note": "Empty field = use the environment or the default shown as a placeholder. Cap: 1,024-1,000,000 tokens (raise the cloud cap only for models that really have that window). Margin: 0-50 %. Condensation: 30-95 %. Changes apply within a minute, no restart.",
+        "ctx_saved": "Context limits saved",
         "config_title": "Model endpoints"
       },
       "role": {

@@ -154,6 +154,8 @@ the summary text). A conversation never measured gets an estimate
 
 ### 34.6 Configuration
 
+The window caps (local, cloud), the safety margins (local, cloud) and the condensation share are also editable by the admin in the dashboard (**Sistema > Modelli > Finestra di contesto**): mem0-api `GET/PATCH /v1/settings/context` (admin; key `context` in `brain_settings`; caps 1 024-1 000 000 tokens, margins 0-50 %, condensation 30-95 %; `null` clears a value), read by brain-assist from `/v1/internal/settings/context` every minute (`context.refresh_settings`). A value set there wins over the environment; an empty field falls back to the variables below. The cloud cap is configurable (e.g. 1 000 000 for a 1M-token model).
+
 | Variable | Default | |
 |---|---|---|
 | `CONTEXT_CONDENSE_AT` | `0.80` | share of the window that triggers condensation (0.3–0.95) |
