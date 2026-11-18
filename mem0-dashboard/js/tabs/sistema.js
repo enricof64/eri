@@ -22,6 +22,8 @@ import { renderCodeForges } from './code-forges.js';
 import { renderGithubApp } from './github-app.js';
 import { renderGithubConnect } from './github-connect.js';
 import { renderGoogleConnect } from './google-connect.js';
+import { renderMailConnect } from './mail-connect.js';
+import { renderInterview } from './interview.js';
 import { adminMailboxRows } from './mail-connect-model.js';
 import { renderPaidModels } from './paid-models.js';
 import { renderAggiornamenti } from './aggiornamenti.js';
@@ -692,7 +694,10 @@ function connectorCard(key, c, st, it) {
   const cfg = st?.config || {};
   const fromEnv = new Set(st?.from_env || []);
   const elsewhere = st?.elsewhere;
-  const missing = st?.missing || [];
+  // «Fornito dal server»: l'istanza del server (es. media-agent) è già collegata; i campi personali sono solo
+  // un'alternativa facoltativa, quindi non si dichiara «Mancano: Chiave API» (la scheda diceva il contrario di sé stessa).
+  const serverProvided = !!(it && it.state === 'provided_by_server');
+  const missing = serverProvided ? [] : (st?.missing || []);
   const ok = st?.configured && !missing.length;
   let badgeHtml = '';
   if (it) {
