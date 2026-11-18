@@ -27,7 +27,12 @@ import io.github.enricof64.eri.shared.spaces.SpaceStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.enricof64.eri.shared.net.ChatErrorKinds
+import io.github.enricof64.eri.shared.net.ServerUrlPolicy
 import java.io.File
 import java.util.UUID
 
@@ -155,11 +160,26 @@ class ChatApplication : Application() {
     lateinit var container: ChatContainer
         private set
 
+    /**
+     * Whether the active server's name resolves to a Tailscale / LAN address, for ChatErrorKinds: only then is a failed
+     * connection blamed on the VPN. Looked up once per address, off the main thread; a failed lookup keeps the last answer.
+     */
+    private fun watchServerAddress() {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            container.profiles.state.map { it.active?.serverUrl }.distinctUntilChanged().collect { url ->
+                val host = url?.let { runCatching { java.net.URI(it.trim()).host }.getOrNull() } ?: return@collect
+                runCatching { java.net.InetAddress.getAllByName(host).any { a -> ServerUrlPolicy.isPrivateHost(a.hostAddress.orEmpty()) } }
+                    .onSuccess { ChatErrorKinds.serverResolvesPrivate = it }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Before anything reads the profiles: this deployment's default server (build setting).
         ProfileDefaults.serverUrl = BuildConfig.DEFAULT_SERVER_URL
         container = ChatContainer(this)
+        watchServerAddress()
         // debuggable builds only: `adb logcat -s EriOpen` shows the state sequence and timings of a conversation switch
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             io.github.enricof64.eri.chat.conversation.OpenTrace.sink = { android.util.Log.d("EriOpen", it) }

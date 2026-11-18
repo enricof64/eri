@@ -147,7 +147,11 @@ class ConversationViewModel(
      */
     private val outboxStore: OutboxStore = MemoryOutboxStore(),
     private val nowMs: () -> Long = { System.currentTimeMillis() },
+    /** [describe] with the action that failed («Invio del messaggio: …»); null = [describe]. */
+    private val describeWhat: ((Throwable, io.github.enricof64.eri.shared.net.ChatErrorWhat) -> String)? = null,
 ) : ViewModel() {
+
+    private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
 
     /** [errorText]: a server error code said in the user's language (e.g. `models.budget_exceeded`), null = the server's message. */
     data class Texts(
@@ -444,7 +448,7 @@ class ConversationViewModel(
                 _state.update { ConversationReducer.loaded(it, cached, offline = true) }
                 if (restoreReasoning) restoreReasoning(cached.conversation)
             } else {
-                _state.update { it.copy(loading = false, error = describe(e)) }
+                _state.update { it.copy(loading = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.OPEN)) }
             }
         }
     }
@@ -1050,7 +1054,7 @@ class ConversationViewModel(
                     localJob = currentCoroutineContext()[Job]
                     runLocal(turnId, clean)
                 } else {
-                    _state.update { ConversationReducer.fail(it, turnId, describe(e)) }
+                    _state.update { ConversationReducer.fail(it, turnId, say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SEND)) }
                     handBack(clean)
                 }
             }
@@ -1915,10 +1919,10 @@ class ConversationViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { ConversationReducer.fail(it, null, describe(e)) }
+                _state.update { ConversationReducer.fail(it, null, say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.REGENERATE)) }
                 refreshAfterTurn(cid)
                 checkRunningTurn(cid)
-                _events.tryEmit(ConversationEvent.Notice(describe(e)))
+                _events.tryEmit(ConversationEvent.Notice(say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.REGENERATE)))
             }
         }
     }

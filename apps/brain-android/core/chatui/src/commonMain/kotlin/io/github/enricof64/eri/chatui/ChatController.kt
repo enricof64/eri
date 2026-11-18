@@ -89,7 +89,13 @@ class ChatController(
     private val approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
     @OptIn(ExperimentalUuidApi::class)
     private val newTurnId: () -> String = { Uuid.random().toString() },
+    /** [describe] with the action that failed («Invio del messaggio: …»); null = [describe]. */
+    private val describeWhat: ((Throwable, io.github.enricof64.eri.shared.net.ChatErrorWhat) -> String)? = null,
+    /** A turn's error code said in words (null result = keep the server's note); null = the server's note always. */
+    private val describeFrame: ((String) -> String?)? = null,
 ) {
+    private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
+
     /** Null = the host has no composer controls. */
     val composer: io.github.enricof64.eri.chatui.composer.ComposerModel? =
         composerPrefs?.let { io.github.enricof64.eri.chatui.composer.ComposerModel(backend, scope, it) }
@@ -233,7 +239,7 @@ class ChatController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(list = it.list.copy(searching = false, error = describe(e), offline = isNetwork(e))) }
+                _state.update { it.copy(list = it.list.copy(searching = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD), offline = isNetwork(e))) }
             }
         }
     }
@@ -272,7 +278,7 @@ class ChatController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(list = it.list.copy(loading = false, error = describe(e), offline = isNetwork(e))) }
+                _state.update { it.copy(list = it.list.copy(loading = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD), offline = isNetwork(e))) }
             }
         }
     }
@@ -360,7 +366,7 @@ class ChatController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(openOffline = isNetwork(e), conversation = it.conversation.copy(loading = false, error = describe(e))) }
+            _state.update { it.copy(openOffline = isNetwork(e), conversation = it.conversation.copy(loading = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.OPEN))) }
         }
     }
 
@@ -423,7 +429,7 @@ class ChatController(
                 throw e
             } catch (e: Exception) {
                 dropConnection()
-                _state.update { it.copy(conversation = ConversationReducer.fail(it.conversation, turnId, describe(e)), handBack = clean) }
+                _state.update { it.copy(conversation = ConversationReducer.fail(it.conversation, turnId, say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SEND)), handBack = clean) }
             }
         }
         return true
@@ -475,7 +481,7 @@ class ChatController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = describe(e)
+                val msg = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.REGENERATE)
                 runCatching { backend.page(cid) }.getOrNull()?.let { page ->
                     _state.update { it.copy(conversation = ConversationReducer.loaded(it.conversation, page).copy(busy = false, turnId = null)) }
                 }
@@ -565,7 +571,9 @@ class ChatController(
         if (c != null) scope.launch { runCatching { c.close() } }
     }
 
-    internal suspend fun onServer(m: ServerMessage) {
+    internal suspend fun onServer(raw: ServerMessage) {
+        // an error frame's code said in the user's language, when we have a sentence for it (else the server's note stays)
+        val m = if (raw is ServerMessage.Error) describeFrame?.invoke(raw.code)?.let { raw.copy(message = it) } ?: raw else raw
         if (backend.supportsApprovals) when (m) {
             is ServerMessage.ApprovalRequested -> _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.received(it, m.approval, m.conversationId, _state.value.conversation.conversation?.id) }
             is ServerMessage.ApprovalUpdated -> _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.received(it, m.approval, m.conversationId, _state.value.conversation.conversation?.id) }

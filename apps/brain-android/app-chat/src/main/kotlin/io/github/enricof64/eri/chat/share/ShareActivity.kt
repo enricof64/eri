@@ -309,7 +309,7 @@ class ShareSheetViewModel(
             } catch (e: IOException) {
                 ShareResult(fileError(e), true)
             } catch (e: Exception) {
-                ShareResult(describeError(appContext, e), true)
+                ShareResult(describeError(appContext, e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SHARE), true)
             }
             _state.update { it.copy(busy = false, results = it.results + listOfNotNull(line)) }
         }
@@ -326,7 +326,7 @@ class ShareSheetViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ShareResult(describeError(appContext, e), true)
+                ShareResult(describeError(appContext, e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SHARE), true)
             }
             _state.update { it.copy(busy = false, results = it.results + line) }
         }

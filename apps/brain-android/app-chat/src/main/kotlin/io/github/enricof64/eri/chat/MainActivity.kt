@@ -213,8 +213,11 @@ fun personalName(context: Context, s: io.github.enricof64.eri.shared.spaces.Spac
     s.spaces.firstOrNull { !it.isWork }?.name?.takeIf { it.isNotBlank() && it != "Personale" }
         ?: context.getString(R.string.space_personal)
 
-/** Server errors in the user's language, without HTTP jargon where possible. */
-fun describeError(context: Context, e: Throwable): String = when {
+/**
+ * Server errors in the user's language, without HTTP jargon: what failed ([what], when the caller knows), the likely
+ * cause, what to do, and the code to quote ([ChatErrorText]).
+ */
+fun describeError(context: Context, e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat? = null): String = when {
     e is BrainApiException && e.code == "no_profile" -> context.getString(R.string.error_no_profile)
     // ERI Code / paid models (P3): e.g. 507 code.disk_low, 402 models.budget_exceeded — said plainly
     e is BrainApiException && io.github.enricof64.eri.chat.code.CodeErrors.kindOf(e.code) != null ->
@@ -222,13 +225,11 @@ fun describeError(context: Context, e: Throwable): String = when {
     // «Condensa ora» (SPEC §34.2): nothing to condense, a turn running, failed
     e is BrainApiException && e.code.startsWith("context.") && io.github.enricof64.eri.chat.conversation.ChatContextRing.errorOf(e.code) != null ->
         context.getString(io.github.enricof64.eri.chat.ui.condenseErrorRes(io.github.enricof64.eri.chat.conversation.ChatContextRing.errorOf(e.code)!!))
-    e is BrainApiException && e.isNetwork -> context.getString(R.string.error_network)
     e is BrainApiException && e.code == "history.forbidden" -> context.getString(R.string.error_forbidden)
-    e is BrainApiException && e.isAuth -> context.getString(R.string.error_auth)
-    e is BrainApiException && e.code == "history.read_only" -> context.getString(R.string.error_read_only)
-    e is BrainApiException && e.status == 404 -> context.getString(R.string.error_not_found)
-    e is BrainApiException && e.status >= 500 -> context.getString(R.string.error_server, e.status)
-    else -> e.message ?: e::class.simpleName ?: "?"
+    e is BrainApiException -> io.github.enricof64.eri.shared.net.ChatErrorKinds.of(e).let { info ->
+        ChatErrorText.text(context, info, what, detail = ChatErrorText.note(info, e.message))
+    }
+    else -> ChatErrorText.text(context, io.github.enricof64.eri.shared.net.ChatErrorKinds.of(e), what)
 }
 
 /** A deep link into a space: the space, then the conversation or the Code session it opens. */
@@ -297,6 +298,7 @@ private fun ChatApp(
         replyNotFound = stringResource(R.string.reply_not_found),
         errorText = { code ->
             io.github.enricof64.eri.chat.code.CodeErrors.kindOf(code)?.let { context.getString(io.github.enricof64.eri.chat.ui.codeErrorRes(it)) }
+                ?: ChatErrorText.forFrame(context, code)
         },
     )
     val offlineTexts = offlineTexts(context, BuildConfig.ASSISTANT_NAME.ifBlank { stringResource(R.string.assistant_fallback_name) })
@@ -423,6 +425,7 @@ private fun ChatApp(
             decideBatch = { req ->
                 (app.sections(null) ?: throw BrainApiException(0, "no_profile", "")).decideBatch(req)
             },
+            describeWhat = { e, what -> describeError(context, e, what) },
         )
     }
 

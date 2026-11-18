@@ -89,6 +89,7 @@ import {
   paidCost, usageTotal, costPerMtok, fmtMoney,
 } from '../chat/models.js';
 import { hasDraft, insertDictation } from '../chat/composer.js';
+import { describeChatError, chatErrorLine } from '../chat/errors-model.js';
 import * as RP from '../chat/reply.js';
 import { attachSwipe, jumpTo } from '../chat/reply-ui.js';
 import { DictationRecorder } from '../chat/dictation.js';
@@ -572,19 +573,13 @@ function moveProject(p) {
     onDone: async () => { S.viewProject = null; await loadProjects(); showView('projects'); } });
 }
 
-function errorText(e) {
-  const code = (e && e.code) || '';
-  if (e && (e.status === 401 || code.startsWith('auth.'))) return t('tab.chat.err.auth');
-  if (e && (e.status === 0 || e.status >= 500 || code === 'unavailable' || code === 'network'))
-    return t('tab.chat.err.unavailable');
-  if (e && e.status === 404) return t('tab.chat.err.not_found');
-  if (code && code.startsWith('file.')) return t('tab.chat.err.file', { code });
-  if (code === 'models.budget_exceeded' || (e && e.status === 402)) return t('tab.chat.models.budget_exceeded');
-  if (code === 'models.unavailable' || code === 'models.forbidden') return t('tab.chat.models.unavailable');
-  if (code === 'space.project_required' || code === 'history.project_required') return t('tab.chat.space.err.project_required');
-  if (code === 'history.forbidden') return t('tab.chat.space.err.manage');
-  if (code === 'space.not_found' || code === 'space.member_gone') return t('tab.chat.space.err.gone');
-  return t('tab.chat.err.generic', { message: (e && e.message) || code || '?' });
+/** The sentence for a failure (what failed, why, what to do) with its code at the end; `what`: send|regen|load|upload|login|save. */
+function errorText(e, what = '') {
+  return chatErrorLine(chatError(e, what), t);
+}
+
+function chatError(e, what = '') {
+  return describeChatError(e, { t, what, host: (typeof location !== 'undefined' && location.hostname) || '' });
 }
 
 // ── data ─────────────────────────────────────────────────────────────────────
@@ -825,7 +820,7 @@ function reconnectLive() {
 }
 
 function onSocketState(st) {
-  if (st === 'auth') { toast(t('tab.chat.err.auth')); return; }
+  if (st === 'auth') { toast(errorText({ status: 401, code: 'auth.session' }, 'login')); return; }
   const id = S.current?.conv?.id;
   if (st === 'ready') {
     liveReconnectTries = 0;
@@ -1406,12 +1401,13 @@ function stop() {
 
 async function finishTurn() {
   const turn = S.turn;
+  const turnWhat = S.turnKind === 'regenerate' ? 'regen' : 'send';
   renderStream();
   const convId = turn?.conversationId || S.current?.conv?.id;
   notePaidTurn(turn, convId);
   if (turn?.context && S.current) S.current.context = turn.context;
   if (turn?.error && !/^(file|image)\./.test(turn.error.code) && turn.error.code !== 'ws.closed')
-    toast(errorText({ code: turn.error.code, message: turn.error.message }));
+    toast(errorText({ code: turn.error.code, message: turn.error.message }, turnWhat));
   await reloadCurrent();
   const confirm = turn?.confirm || null;
   const err = turn?.error || null;
@@ -1419,7 +1415,7 @@ async function finishTurn() {
   S.askDraft = null;
   markRead(S.current?.conv);
   if (S.current) S.current.confirm = confirm;
-  if (S.current && err) S.current.lastError = err;
+  if (S.current && err) S.current.lastError = { ...err, what: turnWhat };
   if (alive()) renderMain(true);
   loadConversations(); loadCounts();
   // SPEC §153.1: the turn may have started background work: keep watching for it
@@ -1443,6 +1439,7 @@ async function regenerate() {
   if (paid.confirmed) rememberPaid(c.conv.id);
   S.turn = new TurnState('regen');
   S.turnKind = 'regenerate';
+  c.lastError = null;
   // hide the answer being replaced, show the streaming placeholder
   const last = c.messages[c.messages.length - 1];
   if (last && last.role === 'assistant') c.messages = c.messages.slice(0, -1);
@@ -1873,11 +1870,13 @@ function renderAll() {
   if (!alive()) return;
   if (S.error) {
     const auth = S.error.status === 401 || String(S.error.code || '').startsWith('auth.');
+    const ei = chatError(S.error, 'load');
     root.querySelector('.chat-main').innerHTML = `
       <div class="chat-blocked">
         <h2>${escHtml(t(auth ? 'tab.chat.err.auth_title' : 'tab.chat.err.unavailable_title'))}</h2>
-        <p>${escHtml(t(auth ? 'tab.chat.err.auth_body' : 'tab.chat.err.unavailable_body'))}</p>
-        <button type="button" class="btn" data-act="retry">${escHtml(t('tab.chat.retry'))}</button>
+        <p>${escHtml(auth ? t('tab.chat.err.auth_body') : ei.text)}</p>
+        ${ei.code ? `<p><code class="chat-error-code">${escHtml(ei.code)}</code></p>` : ''}
+        <button type="button" class="btn" data-act="${auth ? 'relogin' : 'retry'}">${escHtml(t(auth ? 'tab.chat.err.relogin' : 'tab.chat.retry'))}</button>
       </div>`;
     root.querySelector('.chat-side').hidden = true;
     return;
@@ -3340,7 +3339,13 @@ function renderMain(scrollToEnd) {
         </div></div>`;
     }
     if (!S.turn && c.lastError) {
-      html += `<div class="chat-error" role="alert">${escHtml(errorText(c.lastError))}</div>`;
+      const ei = chatError(c.lastError, c.lastError.what);
+      const lastRole = c.messages[c.messages.length - 1]?.role;
+      html += `<div class="chat-error" role="alert"><span>${escHtml(ei.text)}</span>`
+        + (ei.code ? ` <code class="chat-error-code" title="${escHtml(t('tab.chat.err.code', { code: ei.code }))}">${escHtml(ei.code)}</code>` : '')
+        + (ei.relogin ? ` <button type="button" class="btn" data-act="relogin">${escHtml(t('tab.chat.err.relogin'))}</button>`
+          : ei.retry && lastRole === 'user' && !c.conv?.read_only ? ` <button type="button" class="btn" data-act="regenerate-last">${escHtml(t('tab.chat.retry'))}</button>` : '')
+        + '</div>';
     }
     renderKeeping(log, html);
     art?.mountInline(log);
@@ -3749,6 +3754,8 @@ function bind() {
       case 'side-open': openSide(); break;
       case 'side-close': dismissSide(); break;
       case 'retry': boot(); break;
+      case 'relogin': location.reload(); break;
+      case 'regenerate-last': regenerate(); break;
       case 'more': loadConversations(true); break;
       case 'earlier': loadEarlier(); break;
       case 'project-new': S.footMenu = false; renderSideChrome();

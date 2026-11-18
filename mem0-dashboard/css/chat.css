@@ -294,6 +294,8 @@ button.chat-title:hover { color: var(--accent); }
 }
 .chat-confirm p { margin-bottom: var(--s-3); }
 .chat-error { border-color: var(--red); color: var(--text-2); }
+.chat-error-code { font-size: var(--f-xs, 11px); font-family: var(--mono, ui-monospace, monospace); color: var(--text-muted); user-select: all; }
+.chat-error .btn { margin-left: var(--s-2); }
 .chat-blocked { margin: auto; max-width: 520px; text-align: center; padding: var(--s-6); }
 .chat-blocked h2 { font-size: var(--f-l); margin-bottom: var(--s-2); }
 .chat-blocked p { color: var(--text-muted); margin-bottom: var(--s-4); }

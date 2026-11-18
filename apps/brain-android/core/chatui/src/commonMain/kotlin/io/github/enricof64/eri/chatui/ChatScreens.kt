@@ -114,10 +114,7 @@ fun rememberChatController(
     approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
 ): ChatController {
     val scope = rememberCoroutineScope()
-    val auth = stringResource(Res.string.chat_error_auth)
-    val generic = stringResource(Res.string.chat_error_generic)
-    val offline = stringResource(Res.string.chat_offline_body)
-    val server = stringResource(Res.string.chat_error_server)
+    val errs = rememberChatErrorTexts()
     val lost = stringResource(Res.string.chat_connection_lost)
     val failed = stringResource(Res.string.chat_reconnect_failed)
     val controller = remember(backend) {
@@ -126,7 +123,9 @@ fun rememberChatController(
             scope = scope,
             hello = hello,
             // Never the exception's own text (English, technical, sometimes the server's): a short localised sentence by kind.
-            describe = { e -> ChatErrors.describe(e, auth = auth, offline = offline, server = server, generic = generic) },
+            describe = { e -> errs.text(e) },
+            describeWhat = { e, at -> errs.text(e, at) },
+            describeFrame = { code -> errs.frame(code) },
             connectionLost = lost,
             reconnectFailed = failed,
             voice = voice,
@@ -205,7 +204,7 @@ fun ChatListScreen(controller: ChatController, list: ChatListState, panel: ChatP
             }
             list.error != null && list.items.isEmpty() -> ErrorState(
                 title = stringResource(if (list.offline) Res.string.chat_offline_title else Res.string.chat_error_title),
-                message = if (list.offline) stringResource(Res.string.chat_offline_body) else list.error,
+                message = list.error?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.chat_offline_body),
                 actionLabel = stringResource(Res.string.chat_retry),
                 onAction = controller::refreshList,
                 modifier = Modifier.padding(top = Space.xxl),
@@ -335,7 +334,7 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
             when {
                 s.error != null && s.messages.isEmpty() -> ErrorState(
                     title = stringResource(if (screen.openOffline) Res.string.chat_offline_title else Res.string.chat_error_title),
-                    message = if (screen.openOffline) stringResource(Res.string.chat_offline_body) else s.error.orEmpty(),
+                    message = s.error?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.chat_offline_body),
                     actionLabel = stringResource(Res.string.chat_retry),
                     onAction = controller::reload,
                     modifier = Modifier.padding(top = Space.xxl),
