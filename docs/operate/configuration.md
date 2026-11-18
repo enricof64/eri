@@ -127,6 +127,8 @@ Total variables: **300** (103 active lines, 197 commented examples).
 | `MODEL_BYOK` | no | `all` | Who may add their own cloud model keys: all, owners or off |
 | `PAID_GEMINI_API` | no | (empty) | Gemini API base URL override, for tests or a proxy |
 | `PAID_PROMPT_CACHE` | no | `on` | Prompt cache of paid models (Anthropic direct, OpenRouter's `anthropic/` models); `off` disables it for every key (each key also has its own switch in Models) |
+| `PAID_OPENROUTER_DATA_COLLECTION` | no | `deny` | OpenRouter keys: `deny` sends `provider.data_collection=deny` (only providers that neither keep nor train on prompts); `allow` sends nothing. Each key has its own switch in Models. Does not choose the host's country |
+| `PAID_OPENROUTER_ZDR` | no | `off` | OpenRouter keys: `on` sends `provider.zdr=true` (zero-retention endpoints only; some models stop working, e.g. those served only by Alibaba). Per-key switch in Models |
 | `PAID_PRICES_AUTO` | no | `on` | Refresh paid-model prices from the sources (OpenRouter catalogue, LiteLLM price file); `off` = only the prices typed by hand |
 | `PAID_PRICES_REFRESH_S` | no | `21600` | Seconds between two price refreshes (minimum 600) |
 | `PAID_PRICES_SANITY_X` | no | `10` | A price change of more than N times (up or down) is held until the owner confirms it |

@@ -173,6 +173,8 @@ _COLUMNS = (("paid_providers", "space_id", "TEXT"), ("paid_providers", "added_by
             ("paid_models", "price_seen", "TEXT"),
             # SPEC §373: prompt caching switch of the key (NULL = on, 0 = off)
             ("paid_providers", "prompt_cache", "INTEGER"),
+            # SPEC §374: OpenRouter routing preferences of the key (JSON, whitelisted keys; NULL = the env defaults)
+            ("paid_providers", "provider_prefs", "TEXT"),
             # SPEC §373: the cached part of `input` (read: ~0.1x, write: ~1.25x on Anthropic)
             ("paid_usage", "cache_read", "INTEGER NOT NULL DEFAULT 0"),
             ("paid_usage", "cache_write", "INTEGER NOT NULL DEFAULT 0"))
@@ -868,6 +870,122 @@ def cache_markers_for(model_id: Optional[str]) -> bool:
     return p["kind"] == "anthropic" or str(m["upstream"]).lower().startswith("anthropic/")
 
 
+# ── OpenRouter privacy / routing preferences (SPEC §374) ───────────────────────────────────────────────────
+# Sent as the top-level `provider` object of the chat request (what the OpenAI SDK's `extra_body={"provider": …}`
+# produces), per request: LiteLLM forwards it to OpenRouter as is. NOT a deployment setting, so changing it never
+# re-registers a LiteLLM deployment (that would reset its budget window, §373.3).
+# To add a preference later: put its key in `PROVIDER_PREF_KEYS` with a validator (returns the cleaned value or
+# raises ValueError). Keys outside the table are dropped, never forwarded.
+def _pref_bool(v: Any) -> bool:
+    if isinstance(v, bool):
+        return v
+    raise ValueError("bool expected")
+
+
+def _pref_choice(*allowed: str):
+    def check(v: Any) -> str:
+        if isinstance(v, str) and v.strip().lower() in allowed:
+            return v.strip().lower()
+        raise ValueError("not allowed")
+    return check
+
+
+def _pref_slugs(v: Any) -> List[str]:
+    if isinstance(v, list) and 0 < len(v) <= 20 and all(isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9._/:-]{1,64}", x)
+                                                        for x in v):
+        return list(v)
+    raise ValueError("list of provider slugs expected")
+
+
+PROVIDER_PREF_KEYS = {
+    "data_collection": _pref_choice("deny", "allow"),   # deny = only providers that neither store nor train on prompts
+    "zdr": _pref_bool,                                  # only zero-data-retention endpoints (fewer providers)
+    "only": _pref_slugs,                                # future UI: restrict to these providers (e.g. a region)
+    "ignore": _pref_slugs,
+    "order": _pref_slugs,
+    "allow_fallbacks": _pref_bool,
+}
+
+
+def clean_provider_prefs(raw: Any) -> Dict[str, Any]:
+    """The whitelisted, valid part of a `provider_prefs` dict (JSON text accepted); the rest is discarded."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return {}
+    out: Dict[str, Any] = {}
+    for k, v in (raw.items() if isinstance(raw, dict) else ()):
+        check = PROVIDER_PREF_KEYS.get(k)
+        if check is None:
+            continue
+        try:
+            out[k] = check(v)
+        except ValueError:
+            continue
+    return out
+
+
+def _env_flag(name: str, default: str, on: tuple) -> bool:
+    return (os.getenv(name, default) or default).strip().lower() in on
+
+
+def openrouter_prefs(p: Dict[str, Any]) -> Dict[str, Any]:
+    """The `provider` object to send for an OpenRouter key: env defaults (`PAID_OPENROUTER_DATA_COLLECTION`
+    deny|allow, default deny; `PAID_OPENROUTER_ZDR` off|on, default off), overridden by the key's stored prefs.
+    `data_collection: allow` is OpenRouter's own default, so it is simply not sent."""
+    eff: Dict[str, Any] = {}
+    if (os.getenv("PAID_OPENROUTER_DATA_COLLECTION", "deny") or "deny").strip().lower() != "allow":
+        eff["data_collection"] = "deny"
+    if _env_flag("PAID_OPENROUTER_ZDR", "off", ("1", "on", "true", "yes")):
+        eff["zdr"] = True
+    eff.update(clean_provider_prefs(p.get("provider_prefs")))
+    if eff.get("data_collection") == "allow":
+        del eff["data_collection"]
+    if eff.get("zdr") is False:
+        del eff["zdr"]
+    return eff
+
+
+def provider_prefs_for(model_id: Optional[str]) -> Dict[str, Any]:
+    """`{}` for anything that is not a paid OpenRouter model (local, Anthropic, OpenAI, Gemini: unchanged)."""
+    if not model_id:
+        return {}
+    m = model(model_id)
+    p = provider(m["provider_id"]) if m else None
+    if p is None or p["kind"] != "openrouter":
+        return {}
+    return openrouter_prefs(p)
+
+
+# A model whose last call was refused for the data policy (404 «No endpoints found matching your data policy»):
+# the dashboard says «not available with ZDR» from it. Memory only, cleared by the next successful call and when
+# the key's switches change. No probe calls: they cost money.
+_policy_blocked: Dict[str, float] = {}
+NO_ENDPOINT = re.compile(r"no endpoints found matching your data policy", re.I)
+
+
+def note_policy_block(model_id: Optional[str], body: str) -> bool:
+    """True when `body` is OpenRouter's data-policy refusal; remembers it when the zero-retention switch is on."""
+    if not NO_ENDPOINT.search(body or ""):
+        return False
+    if model_id and provider_prefs_for(model_id).get("zdr"):
+        if len(_policy_blocked) > 200:
+            _policy_blocked.pop(next(iter(_policy_blocked)))
+        _policy_blocked[model_id] = time.time()
+    return True
+
+
+def zdr_blocked(model_id: str) -> bool:
+    return model_id in _policy_blocked and bool(provider_prefs_for(model_id).get("zdr"))
+
+
+def note_served_by(model_id: Optional[str], name: Any) -> None:
+    """OpenRouter names the upstream host in the response's `provider` field (when LiteLLM passes it through)."""
+    if isinstance(name, str) and name.strip():
+        log.info("paid model %s served by provider %s", model_id, name.strip()[:60])
+
+
 def cache_prices(cost: Dict[str, Any]) -> Tuple[float, float]:
     """(read, write) USD/currency per million tokens of the prompt cache. The provider's own figures when the
     price carries them; otherwise a deliberate upper bound: a read costs as much as plain input (the price of
@@ -958,6 +1076,7 @@ def record(user_id: str, model_id: str, source: str, ref: Optional[str], input_t
        (time.time(), user_id, model_id, m["provider_id"], source, ref, int(input_tokens), int(output_tokens),
         amount, cur, max(0, int(cache_read)), max(0, int(cache_write))))
     _note_cache(model_id, total, int(cache_read), int(cache_write))
+    _policy_blocked.pop(model_id, None)
     return {"model": model_id, "input": int(input_tokens), "output": int(output_tokens),
             "cache_read": max(0, int(cache_read)), "cache_write": max(0, int(cache_write)), "cost": amount,
             "currency": cur, "estimated": True}
@@ -1022,6 +1141,9 @@ def public_provider(p: Dict[str, Any]) -> Dict[str, Any]:
     out["per_user_monthly_budget"] = p.get("per_user_budget")
     out["prompt_cache"] = prompt_cache_on(p)
     out["prompt_cache_supported"] = p["kind"] in CACHE_KINDS
+    if p["kind"] == "openrouter":                       # SPEC §374
+        eff = openrouter_prefs(p)
+        out["privacy"] = {"deny": eff.get("data_collection") == "deny", "zdr": bool(eff.get("zdr"))}
     out["spent_by_person"] = spent_by_person(p["id"]) if sh or p.get("per_user_budget") is not None else []
     return out
 
@@ -1033,6 +1155,8 @@ def public_model(m: Dict[str, Any]) -> Dict[str, Any]:
     out.update(uses=json.loads(m["uses"]), code_roles=json.loads(m["code_roles"]), cost=json.loads(m["cost"]),
                enabled=bool(m["enabled"]), synced=bool(m["synced"]), reasoning=reasoning_of(m),
                reasoning_decided=m.get("reasoning") is not None, price=paid_prices.public(m))
+    if m.get("id") and zdr_blocked(m["id"]):             # SPEC §374
+        out["zdr_blocked"] = True
     return out
 
 
@@ -1449,6 +1573,31 @@ async def set_prompt_cache(pid: str, req: CacheIn, p: Principal = Depends(requir
     _web_only(p)
     prov = _own_provider(p, pid)
     _q("UPDATE paid_providers SET prompt_cache=? WHERE id=?", (1 if req.prompt_cache else 0, prov["id"]))
+    return public_provider(provider(pid) or prov)
+
+
+class PrivacyIn(BaseModel):
+    deny: Optional[bool] = None       # exclude providers that keep or train on the data
+    zdr: Optional[bool] = None        # only zero-data-retention endpoints
+
+
+@router.patch("/providers/{pid}/privacy")
+async def set_privacy(pid: str, req: PrivacyIn, p: Principal = Depends(require_principal)):
+    """SPEC §374: the OpenRouter privacy switches of one key (owner / space manager, web only). Stored in
+    `paid_providers.provider_prefs`; the other whitelisted keys already stored are kept."""
+    _web_only(p)
+    prov = _own_provider(p, pid)
+    if prov["kind"] != "openrouter":
+        raise ApiError(422, "models.privacy_unsupported", "privacy routing exists for OpenRouter keys only")
+    prefs = clean_provider_prefs(prov.get("provider_prefs"))
+    if req.deny is not None:
+        prefs["data_collection"] = "deny" if req.deny else "allow"
+    if req.zdr is not None:
+        prefs["zdr"] = bool(req.zdr)
+    _q("UPDATE paid_providers SET provider_prefs=? WHERE id=?", (json.dumps(prefs), prov["id"]))
+    for m in models():
+        if m["provider_id"] == prov["id"]:
+            _policy_blocked.pop(m["id"], None)
     return public_provider(provider(pid) or prov)
 
 

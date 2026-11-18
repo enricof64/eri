@@ -19,6 +19,23 @@ TEXTS = {
         "fr": "Ce modèle n'est pas activé pour ERI pour le moment. Réessayez ou choisissez-en un autre ; "
               "si cela persiste, la personne qui gère ERI peut vérifier Réglages → Modèles.",
     },
+    # SPEC §374: OpenRouter has no endpoint for this model that satisfies the key's data policy
+    "no_private_endpoint": {
+        "it": "Nessun provider di questo modello rispetta la politica di zero retention: scegli un altro "
+              "modello o disattiva ZDR (Impostazioni → Modelli).",
+        "en": "No provider of this model meets the zero-retention policy: pick another model or turn off "
+              "ZDR (Settings → Models).",
+        "fr": "Aucun fournisseur de ce modèle ne respecte la politique de zéro rétention : choisissez un autre "
+              "modèle ou désactivez ZDR (Réglages → Modèles).",
+    },
+    "no_private_endpoint_deny": {
+        "it": "Nessun provider di questo modello rifiuta di conservare o addestrare sui dati: scegli un altro "
+              "modello o allenta la privacy della chiave (Impostazioni → Modelli).",
+        "en": "No provider of this model declines to keep or train on data: pick another model or relax the "
+              "key's privacy (Settings → Models).",
+        "fr": "Aucun fournisseur de ce modèle ne refuse de conserver ou d'entraîner sur les données : choisissez "
+              "un autre modèle ou assouplissez la confidentialité de la clé (Réglages → Modèles).",
+    },
     "model_error": {
         "it": "Il modello non ha potuto rispondere (errore {status}). Riprova tra poco.",
         "en": "The model could not answer (error {status}). Try again in a moment.",

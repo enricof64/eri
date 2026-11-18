@@ -87,6 +87,8 @@ export async function renderPaidModels(el) {
     if (th) { setReasoning(el, th); return; }
     const pc = e.target.closest('[data-paid-cache]');
     if (pc) { setPromptCache(pc); return; }
+    const pv = e.target.closest('[data-paid-privacy]');
+    if (pv) { setPrivacy(pv); return; }
     const sel = e.target.closest('[data-paid-scope]');
     if (sel) { ui.scope = sel.value; ui.adding = {}; ui.picking = {}; renderPaidModels(el); return; }
     if (onShareChange(el, e)) return;
@@ -111,6 +113,19 @@ async function paintHealth(el) {
   const bad = Object.values(h).some(m => { const l = healthLine(m); return l && l.tone === 'bad'; });
   const fix = el.querySelector('[data-paid-repair]');
   if (fix) fix.hidden = !bad;
+}
+
+/** SPEC §374: the OpenRouter privacy switches of one key (`deny` = exclude providers that keep/train, `zdr`). */
+async function setPrivacy(box) {
+  box.disabled = true;
+  try {
+    await call(`/v1/models/paid/providers/${encodeURIComponent(box.dataset.id)}/privacy`,
+      { method: 'PATCH', body: { [box.dataset.paidPrivacy]: box.checked } });
+    toast(t('tab.sistema.paid.orprivacy.saved'));
+  } catch (e) {
+    box.checked = !box.checked;
+    toast(errText(e));
+  } finally { box.disabled = false; }
 }
 
 /** SPEC §373: the prompt-cache switch of one key. */
@@ -160,12 +175,21 @@ function providerHtml(p, manage) {
         : t('tab.sistema.paid.spent', { spent: b.spent }))}</span>
       ${manage && p.prompt_cache_supported ? `<label class="settings-note" title="${escHtml(t('tab.sistema.paid.cache.hint'))}">
         <input type="checkbox" data-paid-cache data-id="${escHtml(p.id)}"${p.prompt_cache ? ' checked' : ''}> ${escHtml(t('tab.sistema.paid.cache.label'))}</label>` : ''}
+      ${manage && p.privacy ? privacyHtml(p) : ''}
       ${manage ? `<button class="btn btn-sm" data-paid="remove-provider" data-id="${escHtml(p.id)}"
           data-name="${escHtml(name)}">${escHtml(t('tab.sistema.paid.remove'))}</button>` : ''}
     </div>`
     + (b.pct !== null ? `<div class="paid-bar${b.over ? ' paid-bar--over' : ''}" role="meter" aria-valuemin="0" aria-valuemax="100"
         aria-valuenow="${escHtml(String(b.pct))}" aria-label="${escHtml(t('tab.sistema.paid.budget_used'))}"><span style="width:${escHtml(String(b.pct))}%"></span></div>` : '')
     + (p.last_error ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.last_error', { error: p.last_error }))}</div>` : '');
+}
+
+/** SPEC §374: the two OpenRouter privacy switches (defaults: exclude = on, ZDR = off). */
+function privacyHtml(p) {
+  const box = (key, on, label, hint) => `<label class="settings-note" title="${escHtml(hint)}">
+        <input type="checkbox" data-paid-privacy="${escHtml(key)}" data-id="${escHtml(p.id)}"${on ? ' checked' : ''}> ${escHtml(label)}</label>`;
+  return box('deny', p.privacy.deny, t('tab.sistema.paid.orprivacy.deny'), t('tab.sistema.paid.orprivacy.deny_hint'))
+    + box('zdr', p.privacy.zdr, t('tab.sistema.paid.orprivacy.zdr'), t('tab.sistema.paid.orprivacy.zdr_hint'));
 }
 
 /** SPEC §373: price source and date, the cache prices, a held-back change (with its buttons), the manual lock. */
@@ -213,6 +237,7 @@ function modelHtml(m, manage) {
           data-name="${escHtml(m.label || m.id)}">${escHtml(t('tab.sistema.paid.remove'))}</button>` : ''}
     </div>`
     + priceHtml(m, manage)
+    + (m.zdr_blocked ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.orprivacy.zdr_blocked'))}</div>` : '')
     + (m.last_error ? `<div class="settings-note paid-err">${escHtml(t('tab.sistema.paid.last_error', { error: m.last_error }))}</div>` : '');
 }
 

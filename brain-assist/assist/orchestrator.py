@@ -1814,7 +1814,7 @@ def note_failed(st: TurnState, exc: Exception) -> None:
         st.recorded = True
         if isinstance(exc, ApiError):
             error_code = exc.code
-            if error_code == "llm.model_unavailable":
+            if error_code in ("llm.model_unavailable", "models.no_private_endpoint"):
                 note_text = exc.message                      # already short, localized, no provider text
             elif error_code in ("llm.timeout", "llm.busy", "llm.busy_offer", "llm.unreachable"):
                 note_text = "Il modello è occupato e non ha risposto in tempo: la richiesta non è stata eseguita. Riprova tra poco."

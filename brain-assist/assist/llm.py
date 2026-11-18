@@ -147,6 +147,13 @@ def _payload(messages, tools, model, max_tokens, stream=False, template_kwargs=N
     if cloud:
         from . import prompt_cache
         p = prompt_cache.apply(p, model)          # SPEC §373: markers for the providers that cache on one
+        try:
+            from . import paid_models
+            prefs = paid_models.provider_prefs_for(model)
+            if prefs:
+                p["provider"] = prefs                 # SPEC §374: OpenRouter privacy/routing (top level = extra_body)
+        except Exception:  # noqa: BLE001 - never breaks a turn; the plain request goes out
+            _elog.exception("provider preferences not applied")
     return p
 
 
@@ -174,6 +181,15 @@ def _http_error(status: int, body: str, model: Optional[str]) -> ApiError:
     and NEVER sent to a person; a context overflow keeps its body (the budget calibrates from it)."""
     from . import user_texts
     code = _error_code(body)
+    try:
+        from . import paid_models
+        if status >= 400 and paid_models.note_policy_block(model, body):   # SPEC §374
+            _elog.warning("OpenRouter: no endpoint matches the data policy for %r", model)
+            zdr = bool(paid_models.provider_prefs_for(model).get("zdr"))
+            return ApiError(502, "models.no_private_endpoint",
+                            user_texts.t("no_private_endpoint" if zdr else "no_private_endpoint_deny"))
+    except Exception:  # noqa: BLE001
+        pass
     if code == "llm.context":
         return ApiError(502, code, f"LiteLLM HTTP {status}: {body[:200]}")
     if status in (401, 403, 404) or (status == 400 and _UNAVAILABLE.search(body)):
@@ -225,6 +241,9 @@ async def chat(messages: List[dict], tools: Optional[List[dict]], model: str,
             body = _scrub(r.text)
             raise _http_error(r.status_code, body, model)
         d = r.json()
+        if _is_cloud(model) and d.get("provider"):
+            from . import paid_models
+            paid_models.note_served_by(model, d.get("provider"))
         choice = (d.get("choices") or [{}])[0] or {}
         msg = choice.get("message") or {}
         if isinstance(msg.get("content"), str) and thinking.has_marker(msg["content"]):
@@ -284,6 +303,7 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
         markup = toolcall_text.MarkupFilter()
         raw: List[str] = []
         cloud = _is_cloud(model)
+        served = False
         blocks: List[Dict[str, Any]] = []          # Anthropic's signed thinking, to echo with a tool call
         thought: List[str] = []                    # DeepSeek's reasoning_content, same
         try:
@@ -313,6 +333,10 @@ async def chat_stream(messages: List[dict], tools: Optional[List[dict]], model: 
                         text = _scrub(str(err.get("message") if isinstance(err, dict) else err))
                         code = str(err.get("code") or "") if isinstance(err, dict) else ""
                         raise _http_error(int(code) if code.isdigit() else 502, text, model)
+                    if cloud and ev.get("provider") and not served:
+                        from . import paid_models
+                        served = True
+                        paid_models.note_served_by(model, ev["provider"])
                     if ev.get("usage"):
                         usage = ev["usage"]
                     for ch in ev.get("choices") or []:

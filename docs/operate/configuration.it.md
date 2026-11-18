@@ -128,6 +128,8 @@ Variabili totali: **300** (103 righe attive, 197 esempi commentati).
 | `MODEL_BYOK` | no | `all` | Chi può aggiungere una propria chiave di modelli cloud: all, owners o off |
 | `PAID_GEMINI_API` | no | (vuoto) | URL base Gemini alternativo, per i test o un proxy |
 | `PAID_PROMPT_CACHE` | no | `on` | Cache del prompt dei modelli a pagamento (Anthropic diretto, modelli `anthropic/` di OpenRouter); `off` la spegne per ogni chiave (ogni chiave ha anche un interruttore in Modelli) |
+| `PAID_OPENROUTER_DATA_COLLECTION` | no | `deny` | Chiavi OpenRouter: `deny` invia `provider.data_collection=deny` (solo provider che non conservano né addestrano sui prompt); `allow` non invia nulla. Ogni chiave ha il suo interruttore in Modelli. Non sceglie il paese dell'host |
+| `PAID_OPENROUTER_ZDR` | no | `off` | Chiavi OpenRouter: `on` invia `provider.zdr=true` (solo endpoint a zero retention; alcuni modelli smettono di funzionare, es. quelli serviti solo da Alibaba). Interruttore per chiave in Modelli |
 | `PAID_PRICES_AUTO` | no | `on` | Aggiorna i prezzi dei modelli a pagamento dalle fonti (catalogo OpenRouter, file prezzi di LiteLLM); `off` = solo i prezzi scritti a mano |
 | `PAID_PRICES_REFRESH_S` | no | `21600` | Secondi tra due aggiornamenti dei prezzi (minimo 600) |
 | `PAID_PRICES_SANITY_X` | no | `10` | Una variazione di prezzo oltre N volte (su o giù) resta in attesa finché il proprietario non la conferma |

@@ -1030,6 +1030,14 @@
           "none": "No model matches.",
           "saved": "Models updated: +{added} −{removed}.",
           "skipped": "{n} not added ({list}): the catalog has no price or no longer lists them."
+        },
+        "orprivacy": {
+          "deny": "Exclude providers that keep or train on data",
+          "deny_hint": "Sends provider.data_collection=deny to OpenRouter: only providers that neither store prompts nor train on them. It does not choose the country of the host.",
+          "zdr": "Only providers with zero retention (ZDR)",
+          "zdr_hint": "Sends provider.zdr=true: zero-data-retention endpoints only. Some models (e.g. those served only by Alibaba) stop working. It does not choose the country of the host.",
+          "saved": "Privacy settings saved.",
+          "zdr_blocked": "Not available with ZDR: no provider of this model keeps zero retention. Pick another model or turn ZDR off."
         }
       },
       "updates": {

@@ -165,3 +165,15 @@ test('price info: source, cache prices, held-back change, manual lock (SPEC 372)
   assert.ok(held.manual && held.pending.price.input_per_mtok === 40 && held.seen.price.input_per_mtok === 3);
   assert.equal(P.priceInfo({}).sourceKey, 'tab.sistema.paid.price.src_typed');          // an old server: no `price`
 });
+
+test('OpenRouter privacy switches and the ZDR warning are rendered (SPEC §374)', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../js/tabs/paid-models.js', import.meta.url), 'utf8');
+  assert.match(src, /data-paid-privacy="\$\{escHtml\(key\)\}"/);
+  assert.match(src, /\/privacy`/);
+  assert.match(src, /m\.zdr_blocked/);
+  const en = JSON.parse((await import('node:fs')).readFileSync(new URL('../locales/en.json', import.meta.url), 'utf8'));
+  const it = JSON.parse((await import('node:fs')).readFileSync(new URL('../locales/it.json', import.meta.url), 'utf8'));
+  for (const k of ['deny', 'deny_hint', 'zdr', 'zdr_hint', 'saved', 'zdr_blocked']) {
+    assert.ok(en.tab.sistema.paid.orprivacy[k] && it.tab.sistema.paid.orprivacy[k], k);
+  }
+});

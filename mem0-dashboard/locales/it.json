@@ -1040,6 +1040,14 @@
           "none": "Nessun modello corrisponde.",
           "saved": "Modelli aggiornati: +{added} −{removed}.",
           "skipped": "{n} non aggiunti ({list}): il catalogo non ha il prezzo o non li elenca più."
+        },
+        "orprivacy": {
+          "deny": "Escludi provider che conservano o addestrano sui dati",
+          "deny_hint": "Invia provider.data_collection=deny a OpenRouter: solo provider che non conservano i prompt né li usano per addestrare. Non sceglie il paese dell'host.",
+          "zdr": "Solo provider con zero retention (ZDR)",
+          "zdr_hint": "Invia provider.zdr=true: solo endpoint a zero retention. Alcuni modelli (es. quelli serviti solo da Alibaba) smettono di funzionare. Non sceglie il paese dell'host.",
+          "saved": "Impostazioni di privacy salvate.",
+          "zdr_blocked": "Non disponibile con ZDR: nessun provider di questo modello garantisce zero retention. Scegli un altro modello o disattiva ZDR."
         }
       },
       "updates": {
