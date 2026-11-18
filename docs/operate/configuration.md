@@ -243,9 +243,11 @@ Total variables: **294** (103 active lines, 191 commented examples).
 
 | Variable | Required? | Default / example | What it does |
 |---|---|---|---|
-| `CONTEXT_CONDENSE_AT` | no | `0.75` | Share of the window that triggers condensing the history |
+| `CONTEXT_CONDENSE_AT` | no | `0.80` | Share of the window that triggers condensing the history |
 | `CONTEXT_KEEP_TURNS` | no | `4` | Turns kept verbatim |
 | `CONTEXT_MAX_TURNS` | no | `40` | Cap on verbatim turns (0 = budget only) |
+| `CONTEXT_MAX_TOKENS_CLOUD` | no | `262144` | Same cap for paid/cloud models (configurable, e.g. 1000000) |
+| `CONTEXT_MARGIN_CLOUD` | no | `0` | Safety margin of paid/cloud models (local: `CONTEXT_MARGIN`) |
 | `CONTEXT_MAX_TOKENS` | no | `32768` | Cap on the window actually used (0 = the model's own) |
 | `CONTEXT_WINDOW_DEFAULT` | no | `32768` | Window size of a model with no data |
 | `CONTEXT_WINDOWS` | no | (empty) | Window size per model, e.g. eri-tastiera=32768 |
@@ -255,7 +257,7 @@ Total variables: **294** (103 active lines, 191 commented examples).
 | `CONTEXT_SUMMARY_TOKENS` | no | `1200` | Size of the summary, in tokens |
 | `CONTEXT_CONDENSE_INPUT_CHARS` | no | `24000` | Max input characters of the single condensing call |
 | `CONTEXT_BG_CONDENSE` | no | `on` | Condense in the background after the turn (off = during the turn) |
-| `CONTEXT_PRECONDENSE_AT` | no | `0.65` | Share of the window that starts background condensing |
+| `CONTEXT_PRECONDENSE_AT` | no | `0.70` | Share of the window that starts background condensing |
 | `CONTEXT_BG_CONCURRENCY` | no | `2` | Background condensations running in parallel |
 | `CONTEXT_CONDENSE_BACKOFF_S` | no | `60` | Wait after a failed condensation; doubles at each failure |
 | `CONTEXT_CONDENSE_BACKOFF_MAX_S` | no | `3600` | Ceiling of that backoff (seconds) |

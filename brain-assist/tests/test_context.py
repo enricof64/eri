@@ -412,3 +412,57 @@ def test_ws_turn_sends_context_and_condensed_event(client, users, monkeypatch):
     ev = msgs[types.index("context_condensed")]
     assert ev["dropped_turns"] == 3 and ev["conversation_id"] == d["conversation_id"]
     assert msgs[-1]["type"] == "done" and msgs[-1]["context"]["condensed"] is True
+
+
+# ── cloud / paid models: own cap and absolute condensation trigger (SPEC §34.1) ─
+
+def _paid(monkeypatch, *ids):
+    from assist import model_registry
+    monkeypatch.setattr(model_registry, "is_paid", lambda m: (m or "") in ids)
+
+
+def test_local_window_and_trigger(monkeypatch):
+    _paid(monkeypatch, "cloud-x")
+    monkeypatch.setenv("CONTEXT_WINDOWS", "eri-nothink=122880")
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS", "131072")
+    monkeypatch.setenv("CONTEXT_MARGIN", "0.15")
+    assert asyncio.run(context.window_for("eri-nothink")) == (104448, "env+margin")
+    c = context.cfg()
+    assert (c["condense_at"], c["precondense_at"]) == (0.80, 0.70)      # defaults, local and cloud
+
+
+def test_local_alias_with_a_huge_litellm_window_stays_capped(monkeypatch):
+    _paid(monkeypatch, "cloud-x")
+    monkeypatch.setenv("CONTEXT_WINDOWS", "eri-local=1000000")
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS", "131072")
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS_CLOUD", "262144")
+    monkeypatch.setenv("CONTEXT_MARGIN", "0")
+    assert asyncio.run(context.window_for("eri-local")) == (131072, "env+cap")
+
+
+def test_cloud_window_up_to_262144_and_its_own_cap(monkeypatch):
+    _paid(monkeypatch, "cloud-x", "cloud-small")
+    monkeypatch.setenv("CONTEXT_WINDOWS", "cloud-x=1000000,cloud-small=200000")
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS", "131072")
+    assert asyncio.run(context.window_for("cloud-x")) == (262144, "env+cap")
+    assert asyncio.run(context.window_for("cloud-small")) == (200000, "env")
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS_CLOUD", "1000000")           # configurable
+    assert asyncio.run(context.window_for("cloud-x")) == (1000000, "env")
+    monkeypatch.setenv("CONTEXT_MAX_TOKENS_CLOUD", "524288")
+    assert asyncio.run(context.window_for("cloud-x")) == (524288, "env+cap")
+
+
+def test_cloud_has_no_margin_by_default_and_condenses_at_about_210k(monkeypatch):
+    _paid(monkeypatch, "cloud-x")
+    monkeypatch.setenv("CONTEXT_WINDOWS", "cloud-x=262144,eri-nothink=122880")
+    monkeypatch.setenv("CONTEXT_MARGIN", "0.15")                        # local only
+    assert context.margin() == 0.15 and context.margin(cloud=True) == 0
+    window, src = asyncio.run(context.window_for("cloud-x"))
+    assert (window, src) == (262144, "env")
+    c = context.cfg()
+    assert c["condense_at"] * window == pytest.approx(209715, abs=1)    # ~210k
+    assert context.plan([5000] * 40, 5000, 0, window, c).reason == ""   # 205k
+    assert context.plan([5300] * 40, 5000, 0, window, c).reason == "threshold"   # 217k
+    assert context.usage(1000, window, "cloud-x")["condense_at"] == 0.8
+    monkeypatch.setenv("CONTEXT_MARGIN_CLOUD", "10")
+    assert asyncio.run(context.window_for("cloud-x")) == (235929, "env+margin")

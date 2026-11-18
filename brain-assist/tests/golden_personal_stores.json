@@ -404,7 +404,7 @@
     "at": "<ts>",
     "auto": true,
     "condensations": 0,
-    "condense_at": 0.75,
+    "condense_at": 0.8,
     "condensed": false,
     "condensed_at": null,
     "condensing": false,

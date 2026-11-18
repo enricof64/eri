@@ -244,9 +244,11 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 
 | Variabile | Obbligatoria? | Predefinito / esempio | Cosa fa |
 |---|---|---|---|
-| `CONTEXT_CONDENSE_AT` | no | `0.75` | Quota della finestra che fa condensare la storia |
+| `CONTEXT_CONDENSE_AT` | no | `0.80` | Quota della finestra che fa condensare la storia |
 | `CONTEXT_KEEP_TURNS` | no | `4` | Turni tenuti alla lettera |
 | `CONTEXT_MAX_TURNS` | no | `40` | Tetto dei turni alla lettera (0 = solo il budget) |
+| `CONTEXT_MAX_TOKENS_CLOUD` | no | `262144` | Stesso tetto per i modelli a pagamento/cloud (configurabile, es. 1000000) |
+| `CONTEXT_MARGIN_CLOUD` | no | `0` | Margine di sicurezza dei modelli cloud (locali: `CONTEXT_MARGIN`) |
 | `CONTEXT_MAX_TOKENS` | no | `32768` | Tetto alla finestra effettivamente usata (0 = quella del modello) |
 | `CONTEXT_WINDOW_DEFAULT` | no | `32768` | Dimensione della finestra di un modello senza dati |
 | `CONTEXT_WINDOWS` | no | (vuoto) | Dimensione della finestra per modello, es. eri-tastiera=32768 |
@@ -256,7 +258,7 @@ Variabili totali: **294** (103 righe attive, 191 esempi commentati).
 | `CONTEXT_SUMMARY_TOKENS` | no | `1200` | Dimensione del riassunto, in token |
 | `CONTEXT_CONDENSE_INPUT_CHARS` | no | `24000` | Caratteri massimi in ingresso alla chiamata di condensazione |
 | `CONTEXT_BG_CONDENSE` | no | `on` | Condensa in background dopo il turno (off = durante il turno) |
-| `CONTEXT_PRECONDENSE_AT` | no | `0.65` | Quota della finestra che avvia la condensazione in background |
+| `CONTEXT_PRECONDENSE_AT` | no | `0.70` | Quota della finestra che avvia la condensazione in background |
 | `CONTEXT_BG_CONCURRENCY` | no | `2` | Condensazioni in background in parallelo |
 | `CONTEXT_CONDENSE_BACKOFF_S` | no | `60` | Attesa dopo una condensazione fallita; raddoppia a ogni fallimento |
 | `CONTEXT_CONDENSE_BACKOFF_MAX_S` | no | `3600` | Tetto di quell'attesa (secondi) |

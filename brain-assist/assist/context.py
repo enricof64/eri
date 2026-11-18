@@ -9,7 +9,7 @@ older ones were DROPPED: a long chat forgot its beginning. Now:
   chars/3.5 estimator, calibrated per model on the provider's real
   `usage.prompt_tokens`) against the model's context window (`window_for`:
   `CONTEXT_WINDOWS`, LiteLLM `/model/info`, the model registry, then
-  `CONTEXT_WINDOW_DEFAULT`; capped by `CONTEXT_MAX_TOKENS`).
+  `CONTEXT_WINDOW_DEFAULT`; capped by `CONTEXT_MAX_TOKENS`, or by `CONTEXT_MAX_TOKENS_CLOUD` for paid/cloud models).
 - **Rolling summary.** Over `CONTEXT_CONDENSE_AT` of the window (or over
   `CONTEXT_MAX_TURNS` verbatim turns) the OLDEST turns are condensed into the
   running «riassunto della conversazione» by a cheap model (`CONDENSE_MODEL`),
@@ -98,6 +98,7 @@ _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 
 
 DEFAULT_MARGIN = 0.15
+DEFAULT_MARGIN_CLOUD = 0.0   # a paid API's window is real: no slots shared with other jobs
 MAX_MARGIN = 0.5
 SHRUNK_TOOL_CHARS = 2000    # a tool result of this turn after a context-exceeded answer
 CONTEXT_FULL_TEXT = ("Il contesto della conversazione è pieno anche dopo averlo ridotto: scrivi "
@@ -139,12 +140,14 @@ def _windows(raw: str) -> Dict[str, int]:
 def cfg() -> Dict[str, Any]:
     e = os.environ
     summary_tokens = int(min(4000, max(200, _num("CONTEXT_SUMMARY_TOKENS", 1200))))
-    condense_at = min(0.95, max(0.3, _num("CONTEXT_CONDENSE_AT", 0.75)))
+    condense_at = min(0.95, max(0.3, _num("CONTEXT_CONDENSE_AT", 0.80)))
     return {
         "condense_at": condense_at,
         "keep_turns": max(1, int(_num("CONTEXT_KEEP_TURNS", 4))),
         "max_turns": max(0, int(_num("CONTEXT_MAX_TURNS", 40))),
         "max_tokens": max(0, int(_num("CONTEXT_MAX_TOKENS", 32768))),
+        # paid / cloud models (SPEC §34.1): their own cap (and margin, `margin(cloud=True)`)
+        "max_tokens_cloud": max(0, int(_num("CONTEXT_MAX_TOKENS_CLOUD", 262144))),
         "default_window": max(2048, int(_num("CONTEXT_WINDOW_DEFAULT", 32768))),
         "windows": _windows(e.get("CONTEXT_WINDOWS", "")),
         "lookup": _flag("CONTEXT_WINDOW_LOOKUP"),
@@ -156,7 +159,7 @@ def cfg() -> Dict[str, Any]:
         "input_chars": max(4000, int(_num("CONTEXT_CONDENSE_INPUT_CHARS", 24000))),
         # harness review #7: background condensation, backoff, cached windows
         "bg": _flag("CONTEXT_BG_CONDENSE"),
-        "precondense_at": min(condense_at, max(0.2, _num("CONTEXT_PRECONDENSE_AT", 0.65))),
+        "precondense_at": min(condense_at, max(0.2, _num("CONTEXT_PRECONDENSE_AT", 0.70))),
         "bg_concurrency": max(1, int(_num("CONTEXT_BG_CONCURRENCY", 2))),
         "backoff_s": max(1.0, _num("CONTEXT_CONDENSE_BACKOFF_S", 60)),
         "backoff_max_s": max(1.0, _num("CONTEXT_CONDENSE_BACKOFF_MAX_S", 3600)),
@@ -164,13 +167,15 @@ def cfg() -> Dict[str, Any]:
     }
 
 
-def margin() -> float:
-    """`CONTEXT_MARGIN` as a fraction (0.15) or a percentage (15), within [0, 0.5]."""
-    raw = (os.environ.get("CONTEXT_MARGIN", "") or "").strip()
+def margin(cloud: bool = False) -> float:
+    """`CONTEXT_MARGIN` (local; `CONTEXT_MARGIN_CLOUD`, default 0, for paid/cloud models)
+    as a fraction (0.15) or a percentage (15), within [0, 0.5]."""
+    default = DEFAULT_MARGIN_CLOUD if cloud else DEFAULT_MARGIN
+    raw = (os.environ.get("CONTEXT_MARGIN_CLOUD" if cloud else "CONTEXT_MARGIN", "") or "").strip()
     try:
-        m = float(raw) if raw else DEFAULT_MARGIN
+        m = float(raw) if raw else default
     except ValueError:
-        return DEFAULT_MARGIN
+        return default
     if m > 1:
         m /= 100
     return min(MAX_MARGIN, max(0.0, m))
@@ -293,6 +298,15 @@ def _registry_window(model: str) -> int:
     return 0
 
 
+def is_cloud(model: str) -> bool:
+    """A paid / cloud model (registry `paid`: API providers, dashboard models)."""
+    from . import model_registry
+    try:
+        return model_registry.is_paid(model)
+    except Exception:  # noqa: BLE001 — unknown = local (the stricter cap)
+        return False
+
+
 async def window_for(model: str) -> Tuple[int, str]:
     """(tokens, source) of the context window used for `model`. No I/O: the
     LiteLLM figures come from the cache filled at startup (`start`). The
@@ -306,9 +320,11 @@ async def window_for(model: str) -> Tuple[int, str]:
         w, src = _registry_window(model or ""), "registry"
     if not w:
         w, src = c["default_window"], "default"
-    if c["max_tokens"] and w > c["max_tokens"]:
-        w, src = c["max_tokens"], src + "+cap"
-    m = margin()
+    cloud = is_cloud(model or "")
+    cap = c["max_tokens_cloud"] if cloud else c["max_tokens"]
+    if cap and w > cap:
+        w, src = cap, src + "+cap"
+    m = margin(cloud)
     if m:
         w, src = int(w * (1 - m)), src + "+margin"
     return int(w), src

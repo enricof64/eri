@@ -22,7 +22,9 @@ The **window** of the model (`context.window_for`), first match wins:
 `context_windows` every `CONTEXT_WINDOW_REFRESH_S`; a turn never waits for
 it: before the first read it uses the next sources) → model registry (only a registry *file* or
 a paid model: the built-in local entries carry a placeholder) →
-`CONTEXT_WINDOW_DEFAULT`. It is then capped by `CONTEXT_MAX_TOKENS` (default
+`CONTEXT_WINDOW_DEFAULT`. It is then capped by `CONTEXT_MAX_TOKENS` — or, for a
+**paid / cloud model** (registry `paid`), by `CONTEXT_MAX_TOKENS_CLOUD` (default
+262 144, configurable up to the provider's real window) — (default
 32 768: local prefill speed, not the model's limit, is what makes a long prompt
 expensive here; 0 = no cap). The answer's room (`max_tokens` of the turn,
 ≥ 1 024) is reserved.
@@ -31,9 +33,9 @@ expensive here; 0 = no cap). The answer's room (`max_tokens` of the turn,
 
 **In the background, after a turn** (harness review 2026-10-13, #7), when what
 the next turn starts from is over `CONTEXT_PRECONDENSE_AT` × window (default
-0.65), or there are more than `CONTEXT_MAX_TURNS` verbatim turns (default 40);
+0.70), or there are more than `CONTEXT_MAX_TURNS` verbatim turns (default 40);
 **in the turn (pre-flight) only as a fallback**, when the estimate is over the
-hard `CONTEXT_CONDENSE_AT` × window (default 0.75), or the prompt + reserve
+hard `CONTEXT_CONDENSE_AT` × window (default 0.80, local and cloud alike), or the prompt + reserve
 would not fit at all, and no background summary is ready. The rules of the
 cut are the same:
 
@@ -154,10 +156,12 @@ the summary text). A conversation never measured gets an estimate
 
 | Variable | Default | |
 |---|---|---|
-| `CONTEXT_CONDENSE_AT` | `0.75` | share of the window that triggers condensation (0.3–0.95) |
+| `CONTEXT_CONDENSE_AT` | `0.80` | share of the window that triggers condensation (0.3–0.95) |
 | `CONTEXT_KEEP_TURNS` | `4` | turns kept verbatim after a condensation |
 | `CONTEXT_MAX_TURNS` | `40` | hard cap of verbatim turns (over it: condense); 0 = budget only |
 | `CONTEXT_MAX_TOKENS` | `32768` | cap on the window used (0 = the model's window) |
+| `CONTEXT_MAX_TOKENS_CLOUD` | `262144` | same cap for paid / cloud models (0 = their window; raise it for 1M-token models) |
+| `CONTEXT_MARGIN_CLOUD` | `0` | safety margin of paid / cloud models (`CONTEXT_MARGIN`, 15 %, stays for local ones) |
 | `CONTEXT_WINDOW_DEFAULT` | `32768` | window of a model with no known figure |
 | `CONTEXT_WINDOWS` | — | `model=tokens,…` overrides |
 | `CONTEXT_WINDOW_LOOKUP` | `on` | read `max_input_tokens` from LiteLLM `/model/info` |
@@ -166,7 +170,7 @@ the summary text). A conversation never measured gets an estimate
 | `CONTEXT_SUMMARY_TOKENS` | `1200` | summary size (× 4 characters) |
 | `CONTEXT_CONDENSE_INPUT_CHARS` | `24000` | size cap of the transcript of the (single) condenser call |
 | `CONTEXT_BG_CONDENSE` | `on` | condense in the background after a turn (off = always in the turn) |
-| `CONTEXT_PRECONDENSE_AT` | `0.65` | share of the window that schedules the background condensation (≤ `CONTEXT_CONDENSE_AT`) |
+| `CONTEXT_PRECONDENSE_AT` | `0.70` | share of the window that schedules the background condensation (≤ `CONTEXT_CONDENSE_AT`) |
 | `CONTEXT_BG_CONCURRENCY` | `2` | background condensations running at once (all conversations) |
 | `CONTEXT_CONDENSE_BACKOFF_S` | `60` | wait after a failed condensation, doubled per consecutive failure |
 | `CONTEXT_CONDENSE_BACKOFF_MAX_S` | `3600` | backoff ceiling |

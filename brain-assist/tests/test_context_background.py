@@ -24,6 +24,8 @@ CONDENSE_MARK = "Messages to add to the summary"
 
 @pytest.fixture(autouse=True)
 def bg_env(monkeypatch):
+    monkeypatch.setenv("CONTEXT_CONDENSE_AT", "0.75")
+    monkeypatch.setenv("CONTEXT_PRECONDENSE_AT", "0.65")
     monkeypatch.setenv("CONTEXT_BG_CONDENSE", "1")
     monkeypatch.setenv("CONTEXT_KEEP_TURNS", "2")
     monkeypatch.setenv("CONTEXT_MAX_TURNS", "0")

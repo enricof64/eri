@@ -8,7 +8,10 @@ prompt, a failed condensation backs off). Before this, nothing in the production
 
 - **Safety margin.** `window_for` gives the configured window (the backend's real n_ctx, from `CONTEXT_WINDOWS`,
   LiteLLM `max_input_tokens`, the registry or the default, capped by `CONTEXT_MAX_TOKENS`) minus `CONTEXT_MARGIN`
-  (default 15%, fraction or percentage, at most 50%); the source says `+margin`. The owner sets those figures to the
+  (default 15%, fraction or percentage, at most 50%); the source says `+margin`. Paid / cloud models (registry `paid`) use
+  `CONTEXT_MAX_TOKENS_CLOUD` (262 144) as cap and `CONTEXT_MARGIN_CLOUD` (default 0: a provider's window is real, no
+  shared slots) instead; with the 80 % trigger a cloud model condenses at ~210k tokens, a local one at 80 % of its
+  usable window. ERI Code does not use `window_for`: it takes `context_window` from the provider/registry row. The owner sets those figures to the
   backend's `--ctx-size` and lets the margin do the rest (other slots of `--parallel N --kv-unified` share the cache).
 - **A context-exceeded answer is recognized.** `llm.chat`/`chat_stream` give `llm.context` (instead of `llm.error`)
   when LiteLLM answers that the request does not fit, and an error event in the middle of a stream (llama.cpp's
