@@ -1378,6 +1378,8 @@ def public_message(m: Dict[str, Any], siblings: Optional[List[str]] = None,
         out["event"] = meta["event"]
     if isinstance(meta.get("approvals"), list):  # §26.7: several outcomes debounced into one entry
         out["approvals"] = meta["approvals"]
+    if meta.get("kind") == "mcp_approval" and meta.get("approval_id"):  # §393: lets a client hide the note behind its outcome card
+        out["approval_id"] = meta["approval_id"]
     if siblings and len(siblings) > 1:
         out["siblings"] = {"ids": siblings, "index": siblings.index(m["id"])}
     return out

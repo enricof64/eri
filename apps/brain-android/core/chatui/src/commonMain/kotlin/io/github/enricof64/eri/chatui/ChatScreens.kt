@@ -474,9 +474,11 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
         code = stringResource(Res.string.chat_code),
     )
     // newest at the bottom: a reversed list stays anchored there while the last answer grows
-    val rows = remember(s.messages) { s.messages.asReversed() }
     // SPEC §312: the approval cards sit under the newest message (first in a reversed list); none on a backend without them
     val approvals by controller.approvals.collectAsState()
+    // SPEC §393: the note for the model that repeats an approval's outcome is not drawn (its card shows it)
+    val shown = remember(s.messages, approvals.cards) { io.github.enricof64.eri.chat.conversation.ApprovalNotes.visible(s.messages, approvals.cards) }
+    val rows = remember(shown) { shown.asReversed() }
     val approvalNow by io.github.enricof64.eri.chatui.approval.rememberApprovalNow(approvals.cards.isNotEmpty())
     val approvalRows = remember(approvals, approvalNow) { approvals.rows(approvalNow).asReversed() }
     val lang = controller.language
@@ -492,8 +494,10 @@ private fun MessageList(controller: ChatController, s: ConversationState, waitin
             when (val w = controller.revealQuote(id)) {
                 is io.github.enricof64.eri.chat.conversation.ReplyQuote.Where.Found -> {
                     // the list is reversed and the approval cards come first; read the messages again, paging may have added some
-                    val count = controller.state.value.conversation.messages.size
-                    listState.animateScrollToItem(waiting.size + approvalRows.size + (count - 1 - w.index))
+                    val all = controller.state.value.conversation.messages
+                    val vis = io.github.enricof64.eri.chat.conversation.ApprovalNotes.visible(all, approvals.cards)
+                    val at = io.github.enricof64.eri.chat.conversation.ApprovalNotes.shiftedIndex(all, vis, w.index)
+                    listState.animateScrollToItem(waiting.size + approvalRows.size + (vis.size - 1 - at))
                     highlightId = id; delay(HIGHLIGHT_MS); if (highlightId == id) highlightId = null
                 }
                 else -> onNotShown()

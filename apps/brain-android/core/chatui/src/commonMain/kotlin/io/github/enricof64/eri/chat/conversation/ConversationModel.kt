@@ -87,6 +87,9 @@ data class UiMessage(
     val eventTitle: String? = null,
     /** SPEC §312.4: the compact outcome row(s) of an `approval_outcome` entry (one, or a batch settled together). */
     val outcomes: List<io.github.enricof64.eri.shared.model.OutcomeRow> = emptyList(),
+    /** SPEC §393: an `approval_outcome` entry: the approvals it settles; a `mcp_approval` note: its own approval ([approvalId]). */
+    val outcomeApprovalIds: List<String> = emptyList(),
+    val approvalId: String? = null,
     /** SPEC §153.2: the turn's own length (`timings.total`, ms), for «N passaggi · 2m 10s». */
     val totalMs: Double? = null,
     /** SPEC §263: the email composer card of this answer; null = none (or a malformed ref, dropped). */
@@ -233,6 +236,9 @@ object ConversationReducer {
         senderName = if (m.isUser) ((m.sender as? kotlinx.serialization.json.JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.trim().orEmpty() else "",
         outcomes = if (m.kind == "approval_outcome") io.github.enricof64.eri.shared.model.ApprovalOutcomes.events(m.approvals, m.event)
             .mapIndexed { i, e -> io.github.enricof64.eri.shared.model.ApprovalOutcomes.row(e, "${m.id}-$i") } else emptyList(),
+        outcomeApprovalIds = if (m.kind == "approval_outcome") io.github.enricof64.eri.shared.model.ApprovalOutcomes.events(m.approvals, m.event)
+            .mapNotNull { (it["approval_id"] as? JsonPrimitive)?.contentOrNull } else emptyList(),
+        approvalId = m.approvalId,
     )
 
     /** The newest seq shown (SPEC §153.1): `GET …/turn`'s `last_seq` above it = something new to show. */

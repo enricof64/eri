@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cleanCard, applyCard, actionable, countdown, stateKey, details, pinned, outcomeEvents, outcomeIcon,
-  confirmCopy,
+  confirmCopy, noteView, noteFirstLine,
 } from '../js/chat/approvals.js';
 
 const ID = 'a'.repeat(32);
@@ -190,4 +190,19 @@ test('compact outcome rows: requested is not done, failures first, counts in ord
   assert.deepEqual(outcomeCounts(rows), [['failed', 1], ['expired', 1], ['requested', 1], ['done', 1]]);
   assert.equal(cleanDisplay(null), null);
   assert.equal(cleanDisplay({ status: 'weird', fields: [{ label: 'a', value: 1 }, { value: 'no label' }] }).fields.length, 1);
+});
+
+test('SPEC §393: the mcp_approval note hides behind its outcome card, else keeps one line', () => {
+  const note = { id: 'n1', role: 'assistant', kind: 'mcp_approval', approval_id: ID,
+    content: 'Done: Create the collection\n\n{"id":"x","titles":["A"]}' };
+  const outcome = { id: 'o1', role: 'user', kind: 'approval_outcome', event: { approval_id: ID } };
+  const batch = { id: 'o2', role: 'user', kind: 'approval_outcome', approvals: [{ approval_id: 'z' }, { approval_id: ID }] };
+  assert.equal(noteView(note, [note, outcome], []), 'hide');
+  assert.equal(noteView(note, [note, batch], []), 'hide');
+  assert.equal(noteView(note, [note], [{ id: ID }]), 'hide');
+  assert.equal(noteView(note, [note], []), 'trim');
+  assert.equal(noteView({ ...note, approval_id: undefined }, [note, outcome], []), 'trim');
+  assert.equal(noteView({ id: 'a', role: 'assistant', kind: 'message', content: 'hi' }, [outcome], []), null);
+  assert.equal(noteView({ ...outcome }, [outcome], []), null);
+  assert.equal(noteFirstLine(note.content), 'Done: Create the collection');
 });

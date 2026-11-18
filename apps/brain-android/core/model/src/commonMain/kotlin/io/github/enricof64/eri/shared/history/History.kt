@@ -302,6 +302,8 @@ data class HistoryMessage(
     val event: JsonObject? = null,
     /** SPEC §312.4: every outcome of a debounced batch settled together (`approval_outcome`); empty = see [event]. */
     val approvals: List<JsonObject> = emptyList(),
+    /** SPEC §393: on a `mcp_approval` note, the approval whose result it repeats (its outcome card shows the same). */
+    @SerialName("approval_id") val approvalId: String? = null,
     /** SPEC §263: the email card of this answer (id + nonce); its state lives on the server. */
     @SerialName("mail_card") val mailCard: io.github.enricof64.eri.shared.mail.MailCardRef? = null,
     /** SPEC §350.2: the earlier message this one answers (a snapshot: it renders even when the original is elsewhere). */

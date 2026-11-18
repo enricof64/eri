@@ -2348,6 +2348,9 @@ function approvalOutcomeChipLine(ev, m) {
 function messageHtml(m, { isLastAssistant, busy, readOnly, category, footHtml = '' }) {
   if (m.role === 'user' && m.kind === 'background_result') return backgroundChipHtml(m);
   if (m.kind === 'approval_outcome') return approvalOutcomeChipHtml(m);
+  const note = appr.noteView(m, S.current?.messages, S.approvals[S.current?.conv?.id]);   // SPEC §393
+  if (note === 'hide') return '';
+  if (note === 'trim') m = { ...m, content: appr.noteFirstLine(m.content) };
   const who = m.role === 'user'
     ? (m.sender || (S.me && S.me.display_name) || t('tab.chat.you'))
     : speakerName();

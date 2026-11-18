@@ -397,7 +397,9 @@ fun ConversationPane(
     }
 
     // one row per key, whatever the merges upstream did (a repeated key crashes the LazyColumn)
-    val rows = remember(s.messages) { UniqueKeys.unique(s.messages, "conversation.render", UiMessage::listKey) }
+    // SPEC §393: the note for the model that repeats an approval's outcome is not drawn (its card shows it)
+    val shown = remember(s.messages, model.approvals.cards) { io.github.enricof64.eri.chat.conversation.ApprovalNotes.visible(s.messages, model.approvals.cards) }
+    val rows = remember(shown) { UniqueKeys.unique(shown, "conversation.render", UiMessage::listKey) }
     val lastAssistant = rows.indexOfLast { it.role == Role.ASSISTANT }
     val extras = model.extras
     val ringContext = s.context?.takeIf { !s.local && s.conversation != null && extras == null }
@@ -411,7 +413,7 @@ fun ConversationPane(
             follow = false
             reveal(id, { idx ->
                 scope.launch {
-                    val at = idx + if (s.loadingOlder) 1 else 0
+                    val at = io.github.enricof64.eri.chat.conversation.ApprovalNotes.shiftedIndex(s.messages, shown, idx) + if (s.loadingOlder) 1 else 0
                     if (reduceMotion) list.scrollToItem(at) else list.animateScrollToItem(at)
                 }
             }, { actions.onNotice(replyNotFoundText) })

@@ -112,6 +112,25 @@ export function outcomeEvents(m) {
   return m.event && typeof m.event === 'object' ? [m.event] : [];
 }
 
+/**
+ * SPEC §393: the note the model reads after an approved MCP tool ran (`kind: "mcp_approval"`, «Done: …» plus the
+ * result) repeats what the outcome card shows. `'hide'` = the conversation holds that approval's card or its
+ * `approval_outcome` entry; `'trim'` = no card to show: keep only the first line (never the raw result);
+ * `null` = not such a note, leave it alone.
+ */
+export function noteView(m, messages = [], cards = []) {
+  if (!m || m.kind !== 'mcp_approval' || m.role === 'user') return null;
+  const id = m.approval_id;
+  if (id && ((cards || []).some(c => c?.id === id)
+    || (messages || []).some(x => x?.kind === 'approval_outcome' && outcomeEvents(x).some(e => e?.approval_id === id)))) return 'hide';
+  return 'trim';
+}
+
+/** The first line of a note's text («Done: …» / «Failed: …»). */
+export function noteFirstLine(text) {
+  return String(text || '').split('\n', 1)[0].trim();
+}
+
 const OUTCOME_ICON = { failed: 'error', denied: 'block', expired: 'schedule', cancelled: 'cancel' };
 
 /** Material icon for an outcome event's status: a check mark unless it failed. */

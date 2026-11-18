@@ -313,6 +313,13 @@ def test_public_message_exposes_approvals_only_when_a_list():
         assert "approvals" not in svc.public_message(_bare_message(approvals=bad))
 
 
+def test_public_message_exposes_approval_id_only_on_the_approval_note():
+    """SPEC §393: clients hide the `mcp_approval` note behind its outcome card; additive field."""
+    note = svc.public_message(_bare_message(kind="mcp_approval", approval_id="ap1", ok=True))
+    assert note["approval_id"] == "ap1" and note["kind"] == "mcp_approval"
+    assert "approval_id" not in svc.public_message(_bare_message(approval_id="ap1"))
+
+
 # ── export / import ─────────────────────────────────────────────────────────
 
 def test_export_json_markdown_and_import_roundtrip(client, users):
