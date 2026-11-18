@@ -1592,3 +1592,16 @@ def test_relink_cancel_calls_the_bridge(client, fake, relink):
     flow = client.post("/v1/messaging/bridge-relink/start", headers=h).json()["flow"]
     assert client.post("/v1/messaging/bridge-relink/cancel", json={"flow": flow}, headers=h).json() == {"ok": True}
     assert any(c.url.path.endswith("/login/cancel/proc-1") for c in fake.calls)
+
+
+def test_relink_every_bridge_call_names_the_owner(client, fake, relink):
+    """The bridge answers 403 «no login permissions» to any provisioning call without ?user_id=
+    (18/11: cookies and cancel went out bare, so the re-link failed after a good Google sign-in)."""
+    h = _tok(fake)
+    flow = client.post("/v1/messaging/bridge-relink/start", headers=h).json()["flow"]
+    client.post("/v1/messaging/bridge-relink/cookies", json={"flow": flow, "raw": "SID=a; OSID=b; SAPISID=c; APISID=d; HSID=e; SSID=f"}, headers=h)
+    client.post("/v1/messaging/bridge-relink/wait", json={"flow": flow}, headers=h)
+    client.post("/v1/messaging/bridge-relink/cancel", json={"flow": flow}, headers=h)
+    steps = [c for c in fake.calls if c.method == "POST" and "/login/" in c.url.path]
+    assert len(steps) >= 3
+    assert all("user_id=" in str(c.url.query, "utf-8") if isinstance(c.url.query, bytes) else "user_id=" in c.url.query for c in steps)

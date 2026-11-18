@@ -340,7 +340,7 @@ async def submit_cookies(flow: str, pairs: Dict[str, str]) -> Dict[str, Any]:
     if st.get("step_type") != "cookies":
         raise RelinkError(409, "relink.wrong_step")
     chosen = select_cookies(pairs)
-    resp = await _post(f"login/step/{quote(st['pid'], safe='')}/{quote(st['step_id'], safe='')}/cookies",
+    resp = await _post(f"login/step/{quote(st['pid'], safe='')}/{quote(st['step_id'], safe='')}/cookies?user_id={quote(_owner(), safe='')}",
                        json_body=chosen, timeout=60.0)
     return _normalize(flow, resp)
 
@@ -353,7 +353,7 @@ async def wait_for_emoji(flow: str) -> Dict[str, Any]:
     if st.get("step_type") != "display_and_wait":
         raise RelinkError(409, "relink.wrong_step")
     try:
-        resp = await _post(f"login/step/{quote(st['pid'], safe='')}/{quote(st['step_id'], safe='')}/display_and_wait",
+        resp = await _post(f"login/step/{quote(st['pid'], safe='')}/{quote(st['step_id'], safe='')}/display_and_wait?user_id={quote(_owner(), safe='')}",
                            timeout=_WAIT_S)
     except RelinkError as e:
         if e.code == "relink.pending":
