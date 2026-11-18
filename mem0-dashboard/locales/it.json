@@ -4518,6 +4518,10 @@
           "local": "telefono",
           "api": "API"
         },
+        "price": "{input} / {output} per M",
+        "price_free": "gratis",
+        "price_aria": "{input} input, {output} output per milione di token",
+        "price_cache": "lettura cache {price}",
         "cost_mtok": "Prezzo: {input} per milione di token in ingresso, {output} per milione in uscita.",
         "reason_off": "È scelto un modello: «Ragiona» vale solo con Automatico",
         "confirm_title": "Usare {model}?",

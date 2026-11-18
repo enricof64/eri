@@ -616,6 +616,8 @@ data class ModelCost(
     @SerialName("input_per_mtok") val inputPerMtok: Double? = null,
     @SerialName("output_per_mtok") val outputPerMtok: Double? = null,
     val currency: String = "USD",
+    /** The provider's cache-read price, when the source has one (shown in the detail only). */
+    @SerialName("cache_read_per_mtok") val cacheReadPerMtok: Double? = null,
 )
 
 /** `GET /v1/models/paid/usage?ref=…`: what a conversation (or a Code session) cost. */

@@ -106,7 +106,11 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import io.github.enricof64.eri.chatui.composer.ModelPriceLabels
+import io.github.enricof64.eri.chatui.composer.ModelPriceLine
+import io.github.enricof64.eri.chatui.composer.modelPriceLabels
 import androidx.compose.ui.unit.sp
 import java.io.File
 import java.util.UUID
@@ -385,9 +389,16 @@ private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) ->
 
 /** One compact picker row: the model's own name and, right of it, a coloured tag of where it runs (SPEC §197). */
 @Composable
-internal fun ModelRow(name: String, loc: ModelLocation) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+internal fun ModelRow(name: String, loc: ModelLocation, price: ModelPriceLabels? = null) {
+    // the price sits under the name (one line, secondary); a screen reader gets one sentence instead of the pieces
+    val where = locationTag(loc)
+    val a11y = if (price == null) Modifier
+        else Modifier.clearAndSetSemantics { contentDescription = "$name, $where, ${price.detail}" }
+    Row(a11y, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (price != null) ModelPriceLine(price)
+        }
         Spacer(Modifier.width(Space.sm))
         ModelTag(loc)
     }
@@ -432,7 +443,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             // Default model or «Automatico» if older server: one compact line, name + location tag
             if (defaultModel != null) {
                 DropdownMenuItem(
-                    text = { ModelRow(defaultModel.label.ifBlank { defaultModel.id }, ChatModels.location(defaultModel)) },
+                    text = { ModelRow(defaultModel.label.ifBlank { defaultModel.id }, ChatModels.location(defaultModel), modelPriceLabels(defaultModel, decimalComma())) },
                     leadingIcon = { RadioButton(selected = selected == null, onClick = null) },
                     onClick = { open = false; onSelect(null) },
                 )
@@ -455,7 +466,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
             models.forEach { m ->
                 DropdownMenuItem(
                     enabled = m.available,
-                    text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m)) },
+                    text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m), modelPriceLabels(m, decimalComma())) },
                     leadingIcon = { RadioButton(selected = selected == m.id, onClick = null, enabled = m.available) },
                     onClick = { open = false; onSelect(m.id) },
                 )
@@ -468,7 +479,7 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 apis.forEach { m ->
                     DropdownMenuItem(
-                        text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m)) },
+                        text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m), modelPriceLabels(m, decimalComma())) },
                         leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
                         onClick = { open = false; onSecondOpinion(m.id) },
                     )

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.code.CodeAutoView
+import io.github.enricof64.eri.chatui.composer.modelPriceLabels
 import io.github.enricof64.eri.chat.code.CodeMode
 import io.github.enricof64.eri.chat.code.CodePlans
 import io.github.enricof64.eri.chat.code.CodeViewModel
@@ -655,7 +656,7 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
             rows.forEach { m ->
                 DropdownMenuItem(
                     enabled = m.available,
-                    text = { ModelRow(m.label.ifBlank { m.id }, choice.location(m)) },
+                    text = { ModelRow(m.label.ifBlank { m.id }, choice.location(m), modelPriceLabels(m, decimalComma())) },
                     leadingIcon = { androidx.compose.material3.RadioButton(selected = m.id == cur.model, onClick = null, enabled = m.available) },
                     onClick = { open = false; vm.changeModel(m.id) },
                 )
@@ -686,7 +687,7 @@ fun CodeModelChips(o: OpenSession, vm: CodeViewModel) {
                 )
                 apis.forEach { m ->
                     DropdownMenuItem(
-                        text = { ModelRow(m.label.ifBlank { m.id }, choice.location(m)) },
+                        text = { ModelRow(m.label.ifBlank { m.id }, choice.location(m), modelPriceLabels(m, decimalComma())) },
                         leadingIcon = { androidx.compose.material3.RadioButton(selected = on && adv?.model == m.id, onClick = null) },
                         onClick = { advOpen = false; vm.changeAdvisor(m.id) },
                     )

@@ -102,3 +102,41 @@ test('chatModelOptions: each row carries its location tag', () => {
   assert.equal(o[1].location, M.LOCATION.SERVER);
   assert.equal(o[2].location, M.LOCATION.API);
 });
+
+// ── the price line of the picker (per million tokens) ──
+const TT = (k, p) => ({
+  'tab.chat.models.price': `${p && p.input} / ${p && p.output} per M`,
+  'tab.chat.models.price_free': 'free',
+  'tab.chat.models.price_aria': `${p && p.input} input, ${p && p.output} output per million tokens`,
+  'tab.chat.models.price_cache': `cache read ${p && p.price}`,
+}[k]);
+
+test('fmtPrice: whole amounts bare, others two to four decimals, locale and currency aware', () => {
+  assert.equal(M.fmtPrice(2, 'USD', 'en'), '$2');
+  assert.equal(M.fmtPrice(0.1, 'USD', 'en'), '$0.10');
+  assert.equal(M.fmtPrice(0.075, 'USD', 'en'), '$0.075');
+  assert.equal(M.fmtPrice(0.1, 'USD', 'it').replace(/\s/g, ' '), '0,10 $');
+  assert.equal(M.fmtPrice(2.5, 'EUR', 'it').replace(/\s/g, ' '), '2,50 €');
+  assert.equal(M.fmtPrice(2, 'USD', 'en', 'name'), '2 US dollars');
+});
+
+test('priceLine: API model with a price, input / output, cache read only in the title', () => {
+  const o = { paid: true, cost: { input_per_mtok: 2, output_per_mtok: 10, cache_read_per_mtok: 0.2, currency: 'USD' } };
+  const p = M.priceLine(o, 'en', TT);
+  assert.equal(p.text, '$2 / $10 per M');
+  assert.ok(!p.text.includes('cache'));
+  assert.equal(p.aria, '2 US dollars input, 10 US dollars output per million tokens');
+  assert.ok(p.title.includes('cache read $0.20'));
+  assert.equal(M.priceLine({ paid: true, cost: { input_per_mtok: 0.6, output_per_mtok: 2.5, currency: 'EUR' } }, 'it', TT).text
+    .replace(/\s/g, ' '), '0,60 € / 2,50 € per M');
+});
+
+test('priceLine: local models are free, unknown price is silent (never 0)', () => {
+  assert.equal(M.priceLine({ paid: false, location: 'server' }, 'en', TT).text, 'free');
+  assert.equal(M.priceLine({ auto: true, paid: false }, 'en', TT).text, 'free');
+  assert.equal(M.priceLine({ paid: true, cost: null }, 'en', TT), null);
+  assert.equal(M.priceLine({ paid: true, cost: {} }, 'en', TT), null);
+  assert.equal(M.priceLine({ paid: true, cost: { input_per_mtok: 0, output_per_mtok: 0 } }, 'en', TT), null);
+  assert.equal(M.priceLine({ paid: false, location: 'api' }, 'en', TT), null);
+  assert.equal(M.priceLine(null, 'en', TT), null);
+});

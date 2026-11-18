@@ -891,6 +891,9 @@ button.chat-title:hover { color: var(--accent); }
 .mmenu-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 0;
   border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: var(--f-xs); text-align: left; cursor: pointer; }
 .mmenu-opt:hover:not(:disabled), .mmenu-opt:focus-visible { background: var(--surface-2); }
+.mmenu-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mmenu-price { font-size: 11px; line-height: 1.2; font-weight: 400; color: var(--text-muted); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .mmenu-opt.is-cur { font-weight: 600; }
 .mmenu-opt:disabled { opacity: .45; cursor: default; }
 .mtag { flex: none; font-size: 11px; line-height: 1; font-weight: 600; padding: 3px 8px; border-radius: 999px; }

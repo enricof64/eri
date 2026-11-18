@@ -21,7 +21,7 @@ import * as NP from './new-project.js';
 import * as A from './artifacts.js';
 import { sourceOf as filesSource } from './code-files.js';
 import { mountCodeFiles } from './code-files-ui.js';
-import { costPerMtok, modelLocation, fmtMoney } from './models.js';
+import { costPerMtok, modelLocation, fmtMoney, priceLine } from './models.js';
 import { menuHtml } from './model-menu.js';
 import { spaceHeader, hasWorkSpaces } from '../space-state.js';
 import { orb } from '../orb-ui.js';
@@ -592,7 +592,7 @@ function modelFieldHtml(name, legend, choices, value, reasoning, none, detail, h
   const menu = menuHtml({
     attr: 'form:' + name, current: value || '', label: legend, down: true, t, escHtml,
     options: (none !== null ? [{ key: '', label: none, location: null, available: true }] : [])
-      .concat(choices.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available }))),
+      .concat(choices.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available, price: priceLine(m, lang(), t) }))),
   });
   const reasonHtml = reasoningOptionsHtml(cur, reasoning);
   const more = [detail(cur), help].filter(Boolean).join(' · ');
@@ -1207,7 +1207,8 @@ function renderModelChips() {
   // SPEC §197: the model's own name and a coloured tag of where it runs, not a yellow «paid» select
   span.innerHTML = menuHtml({
     attr: 'code-model', current: cur.model, disabled: off, label: t('tab.chat.models.label'), title, t, escHtml,
-    options: list.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available })),
+    options: list.map(m => ({ key: m.id, label: m.label, location: m.location, available: m.available,
+      price: priceLine(m, lang(), t) })),
   })
     + (reasonHtml ? `<select class="chat-model-pick chat-reason-pick${thinking ? ' chat-reason-pick--on' : ''}" data-code-reason-pick
       aria-label="${escHtml(t('tab.chat.reason_select.label'))}" title="${escHtml(title)}"${off ? ' disabled' : ''}>${reasonHtml}</select>` : '');

@@ -723,9 +723,14 @@ def _merge_paid(reg: Registry) -> None:
         roles = tuple(r for r in json.loads(row["code_roles"]) if r in CODE_ROLES)
         model_id = row["id"]
         vision = bool(row.get("vision")) or (model_id.lower() in vision_ids)
+        # the price the picker shows is the one applied (a pending or seen figure never reaches it); it names its
+        # currency (the provider's), so no client has to guess or convert
+        cost = {**json.loads(row["cost"])}
+        if cost:
+            cost.setdefault("currency", row.get("currency") or "USD")
         reg.models[model_id] = Model(
             model_id, pid, model_id, display_name(str(row.get("label") or model_id), True), uses, roles,
-            int(row["context_window"]), int(row["max_tokens"]), True, json.loads(row["cost"]),
+            int(row["context_window"]), int(row["max_tokens"]), True, cost,
             bool(row["enabled"]), paid_models.cost_note(row, row.get("currency") or "USD"),
             "" if row["synced"] else "not registered in LiteLLM", str(row.get("owner") or ""),
             str(row.get("kind") or ""), vision=vision,

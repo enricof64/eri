@@ -46,6 +46,8 @@ import io.github.enricof64.eri.chatui.composer.AttachmentNotice
 import io.github.enricof64.eri.chatui.composer.Chip
 import io.github.enricof64.eri.chatui.composer.ModelRow
 import io.github.enricof64.eri.chatui.composer.ModelTag
+import io.github.enricof64.eri.chatui.composer.modelPriceLabels
+import androidx.compose.ui.text.intl.Locale
 import io.github.enricof64.eri.chatui.composer.PickKind
 import io.github.enricof64.eri.chatui.composer.optionLabel
 import io.github.enricof64.eri.chatui.composer.plainModelName
@@ -99,7 +101,7 @@ private fun ModelMenu(controller: CodeController, o: OpenCode, name: String, mod
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             models.forEach { m ->
                 DropdownMenuItem(
-                    text = { ModelRow(plainModelName(m), CodeModelChoice.location(m)) },
+                    text = { ModelRow(plainModelName(m), CodeModelChoice.location(m), modelPriceLabels(m, Locale.current.language == "it")) },
                     leadingIcon = { RadioButton(selected = cur.model == m.id, onClick = null) },
                     enabled = m.available,
                     onClick = { open = false; controller.changeModel(m.id) },

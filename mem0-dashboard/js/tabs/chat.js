@@ -86,7 +86,7 @@ import * as RS from '../chat/reasoning.js';
 import { menuHtml } from '../chat/model-menu.js';
 import {
   chatModelOptions, pickOption, turnModel, needsPaidConfirm, parseConfirmed, rememberConfirmed,
-  paidCost, usageTotal, costPerMtok, fmtMoney,
+  paidCost, usageTotal, costPerMtok, fmtMoney, priceLine,
 } from '../chat/models.js';
 import { hasDraft, insertDictation } from '../chat/composer.js';
 import { describeChatError, chatErrorLine } from '../chat/errors-model.js';
@@ -2498,7 +2498,7 @@ function modelPickHtml(ro) {
     label: t('tab.chat.models.label'), t, escHtml,
     options: opts.map(o => ({ key: o.key, available: o.available,
       label: o.auto ? (o.label || t('tab.chat.models.auto')) : o.label,
-      location: o.auto ? 'server' : o.location })),
+      location: o.auto ? 'server' : o.location, price: priceLine(o, lang, t) })),
   });
 }
 

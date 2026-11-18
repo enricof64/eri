@@ -4440,6 +4440,10 @@
           "local": "phone",
           "api": "API"
         },
+        "price": "{input} / {output} per M",
+        "price_free": "free",
+        "price_aria": "{input} input, {output} output per million tokens",
+        "price_cache": "cache read {price}",
         "cost_mtok": "Price: {input} per million input tokens, {output} per million output tokens.",
         "reason_off": "A model is selected: «Reason» applies only to Automatic",
         "confirm_title": "Use {model}?",

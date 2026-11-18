@@ -74,3 +74,15 @@ test('a menu can stand in for a form field: a hidden input with the current key;
   assert.match(pref, /<input type="hidden" data-pref="default_model" value="">/);
   assert.ok(!menuHtml({ attr: 'x', current: '', t, escHtml, options: OPTS }).includes('type="hidden"'));
 });
+
+test('an option with a price shows it small under the name and speaks the full text', () => {
+  const html = menuHtml({ attr: 'x', current: 'a', t: k => k, escHtml: s => String(s),
+    options: [{ key: 'a', label: 'Model A', location: 'api', available: true,
+      price: { text: '$2 / $10 per M', aria: '2 US dollars input', title: 'detail' } },
+    { key: 'b', label: 'Model B', location: 'server', available: true }] });
+  assert.match(html, /<span class="mmenu-price" aria-hidden="true">\$2 \/ \$10 per M<\/span>/);
+  assert.match(html, /<span class="visually-hidden">2 US dollars input<\/span>/);
+  assert.match(html, /title="detail"/);
+  // the button (current model) stays compact: no price there, and an option without one is unchanged
+  assert.equal((html.match(/mmenu-price/g) || []).length, 1);
+});

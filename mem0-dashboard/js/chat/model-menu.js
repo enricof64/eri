@@ -83,7 +83,7 @@ function bindOnce() {
 }
 
 /**
- * `options`: `[{ key, label, location, available }]` (`key` '' is allowed: «Automatico»); `current`: the key shown.
+ * `options`: `[{ key, label, location, available, price? }]` (`price`: `{text, aria, title}` from `priceLine`) (`key` '' is allowed: «Automatico»); `current`: the key shown.
  * Everything is escaped here; the result is markup.
  */
 export function menuHtml({ attr, options, current, disabled = false, label = '', title = '', placeholder = '', down = false,
@@ -108,8 +108,15 @@ export function menuHtml({ attr, options, current, disabled = false, label = '',
     const on = !!cur && o.key === cur.key;
     h += '<button type="button" role="option" class="mmenu-opt' + (on ? ' is-cur' : '') + '" data-mmenu-opt="' + escHtml(o.key) + '"'
       + ' data-label="' + escHtml(o.label) + '"' + (o.button ? ' data-button="' + escHtml(o.button) + '"' : '')
-      + ' aria-selected="' + (on ? 'true' : 'false') + '"' + (o.available === false ? ' disabled' : '') + '>'
-      + '<span class="mmenu-name">' + escHtml(o.label) + '</span>' + tag(o) + '</button>';
+      + ' aria-selected="' + (on ? 'true' : 'false') + '"' + (o.available === false ? ' disabled' : '')
+      + (o.price && o.price.title ? ' title="' + escHtml(o.price.title) + '"' : '') + '>'
+      + (o.price
+        // the price sits under the name in small secondary text; screen readers get the full spoken form instead
+        ? '<span class="mmenu-text"><span class="mmenu-name">' + escHtml(o.label) + '</span>'
+          + '<span class="mmenu-price" aria-hidden="true">' + escHtml(o.price.text) + '</span>'
+          + '<span class="visually-hidden">' + escHtml(o.price.aria) + '</span></span>'
+        : '<span class="mmenu-name">' + escHtml(o.label) + '</span>')
+      + tag(o) + '</button>';
   }
   return h + '</div></span>';
 }

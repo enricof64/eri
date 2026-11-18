@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -204,9 +205,15 @@ internal fun ModelTag(loc: ModelLocation) {
 }
 
 @Composable
-internal fun ModelRow(name: String, loc: ModelLocation) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+internal fun ModelRow(name: String, loc: ModelLocation, price: ModelPriceLabels? = null) {
+    val where = stringResource(if (loc == ModelLocation.API) Res.string.chat_tag_api else Res.string.chat_tag_server)
+    // the price sits under the name (one line, secondary); a screen reader gets one sentence instead of the pieces
+    val a11y = if (price == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = "$name, $where, ${price.detail}" }
+    Row(a11y, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (price != null) ModelPriceLine(price)
+        }
         Spacer(Modifier.width(8.dp))
         ModelTag(loc)
     }
@@ -215,6 +222,7 @@ internal fun ModelRow(name: String, loc: ModelLocation) {
 @Composable
 private fun ModelChip(st: ComposerState, enabled: Boolean, onSelect: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    val comma = Locale.current.language == "it"
     val current = st.answering
     val title = stringResource(Res.string.chat_model_selector)
     val auto = stringResource(Res.string.chat_model_auto)
@@ -228,13 +236,13 @@ private fun ModelChip(st: ComposerState, enabled: Boolean, onSelect: (String?) -
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val default = st.defaultModel
             DropdownMenuItem(
-                text = { if (default != null) ModelRow(plainModelName(default), default.location()) else Text(auto) },
+                text = { if (default != null) ModelRow(plainModelName(default), default.location(), modelPriceLabels(default, comma)) else Text(auto) },
                 leadingIcon = { RadioButton(selected = st.selected == null, onClick = null) },
                 onClick = { open = false; onSelect(null) },
             )
             st.models.filter { it.id != default?.id }.forEach { m ->
                 DropdownMenuItem(
-                    text = { ModelRow(plainModelName(m), m.location()) },
+                    text = { ModelRow(plainModelName(m), m.location(), modelPriceLabels(m, comma)) },
                     leadingIcon = { RadioButton(selected = st.selected == m.id, onClick = null) },
                     onClick = { open = false; onSelect(m.id) },
                 )

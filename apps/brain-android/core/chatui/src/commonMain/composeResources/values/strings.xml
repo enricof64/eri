@@ -109,6 +109,13 @@ Connect a profile to start.</string>
     <string name="chat_model_auto_short">Auto</string>
     <string name="chat_tag_server">local</string>
     <string name="chat_tag_api">API</string>
+    <string name="model_price">%1$s / %2$s per M</string>
+    <string name="model_price_free">free</string>
+    <string name="model_price_spoken">%1$s input, %2$s output per million tokens</string>
+    <string name="model_price_cache">cache read %1$s</string>
+    <string name="model_currency_usd">dollars</string>
+    <string name="model_currency_eur">euros</string>
+    <string name="model_currency_gbp">pounds</string>
     <string name="chat_reasoning_title">Reasoning level</string>
     <string name="chat_reasoning_off">No reasoning</string>
     <string name="chat_reasoning_on">Reason</string>

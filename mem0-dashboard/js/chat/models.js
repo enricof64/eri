@@ -58,6 +58,46 @@ export function fmtMoney(amount, currency, lang) {
   }
 }
 
+/**
+ * A per-million-token price: whole amounts without decimals («2 $»), others with at least two and at most four
+ * («0,10 $», «0,075 $»). `display`: `narrowSymbol` (the line) or `name` (the spoken form for screen readers).
+ */
+export function fmtPrice(amount, currency, lang, display = 'narrowSymbol') {
+  const a = Number(amount) || 0;
+  const cur = /^[A-Z]{3}$/.test(String(currency || '')) ? currency : 'USD';
+  const whole = Number.isInteger(a);
+  try {
+    return new Intl.NumberFormat(lang || 'en', {
+      style: 'currency', currency: cur, currencyDisplay: display,
+      minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 4,
+    }).format(a);
+  } catch {
+    return `${a} ${cur}`;
+  }
+}
+
+/**
+ * What a picker row says about the cost of a model, from the registry row the server sent (the price it applies):
+ * `{text, aria, title}` or null. An API model with a known price: «$2 / $10 per M» (input / output); the cache
+ * read price only in `title` (the detail). A local model: «free». Unknown price (or zero both ways): null, never «0».
+ * `t` is the page's translator.
+ */
+export function priceLine(o, lang, t) {
+  if (!o) return null;
+  if (!(o.paid || o.cloud)) return o.location === LOCATION.API ? null : { text: t('tab.chat.models.price_free'), aria: t('tab.chat.models.price_free'), title: '' };
+  const c = o.cost;
+  const i = c ? num(c.input_per_mtok) : null;
+  const out = c ? num(c.output_per_mtok) : null;
+  if (i === null || out === null || (i === 0 && out === 0) || i < 0 || out < 0) return null;
+  const cur = c.currency;
+  const text = t('tab.chat.models.price', { input: fmtPrice(i, cur, lang), output: fmtPrice(out, cur, lang) });
+  const aria = t('tab.chat.models.price_aria', {
+    input: fmtPrice(i, cur, lang, 'name'), output: fmtPrice(out, cur, lang, 'name') });
+  const rd = num(c.cache_read_per_mtok);
+  const title = aria + (rd !== null && rd >= 0 ? ` (${t('tab.chat.models.price_cache', { price: fmtPrice(rd, cur, lang) })})` : '');
+  return { text, aria, title };
+}
+
 /** `{input_per_mtok, output_per_mtok, currency}` → `{input, output}` formatted, or null. */
 export function costPerMtok(cost, lang) {
   if (!cost) return null;

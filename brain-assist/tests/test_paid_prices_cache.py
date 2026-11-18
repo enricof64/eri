@@ -339,3 +339,18 @@ def test_a_paid_turn_sends_the_markers_and_a_local_turn_does_not(client, code_en
     fake.llm_reply("ok")
     assert client.post("/v1/assist", json={"text": "ciao"}, headers=APP).status_code == 200
     assert "cache_control" not in json.dumps(fake.llm_requests[-1])
+
+
+# ── the price the pickers show (web, Android, iOS read it from the registry row) ──────────────────────────
+
+def test_the_registry_row_carries_the_applied_price_with_its_currency(client, code_env, paid_env, fake, monkeypatch):  # noqa: F811
+    _sources(fake, monkeypatch, or_rows=[_or("vendor/model-a", 0.5, 2.0, 0.05, 0.6)])
+    _pid, mid = _openrouter_model(client, fake, upstream="vendor/model-b", cost=(0.4, 1.0))
+    rows = client.get("/v1/models/registry?use=chat", headers=WEB).json()["results"]
+    row = next(m for m in rows if m["id"] == mid)
+    # no `currency` was typed with the price: the row names the provider's (USD by default)
+    assert row["cost"]["input_per_mtok"] == 0.4 and row["cost"]["output_per_mtok"] == 1.0
+    assert row["cost"]["currency"] == "USD"
+    # a model that has no price in the registry gets no invented one
+    local = [m for m in rows if not m["paid"]]
+    assert all("cost" not in m for m in local)
