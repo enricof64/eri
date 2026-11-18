@@ -482,7 +482,8 @@ def test_prefs_api_defaults_validation_and_owner_only_infra(env, client, fake, m
     r = client.get("/v1/proactive/prefs", headers=bearer("sbmcp_erin"))
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["sources"] == {"infra": True, "mail": False, "documents": False, "calendar": False}
+    assert d["sources"] == {"infra": True, "mail": False, "documents": False, "calendar": False,
+                                 "messages": False}
     assert d["budget_hour"] == 4 and d["budget_day"] == 12 and d["infra_owner"] is True
     r = client.put("/v1/proactive/prefs", json={"budget_hour": 99}, headers=bearer("sbmcp_erin"))
     assert r.status_code == 422

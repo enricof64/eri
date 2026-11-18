@@ -144,7 +144,9 @@ def _cal_norm_vevent(comp, cal_name: str) -> Dict[str, Any]:
         return d.dt.isoformat() if d is not None else ""
     return {"uid": _txt("UID"), "calendar": cal_name, "summary": _txt("SUMMARY"),
             "start": _iso(dtstart), "end": _iso(dtend), "all_day": all_day,
-            "location": _txt("LOCATION"), "description": _txt("DESCRIPTION")}
+            "location": _txt("LOCATION"), "description": _txt("DESCRIPTION"),
+            # TRANSP:TRANSPARENT = «Mostra come: Libero» (also what the Google mirror writes): not busy.
+            "transparent": _txt("TRANSP").upper() == "TRANSPARENT"}
 
 def _cal_find_event(uid: str, user_id: str):
     """L'evento e il calendario che lo contiene, cercandolo in TUTTE le agende
@@ -292,6 +294,9 @@ def calendar_create_event(req: CalendarEventCreate):
     kwargs: Dict[str, Any] = {"summary": req.summary, "dtstart": dtstart, "dtend": dtend}
     if req.location: kwargs["location"] = req.location
     if req.description: kwargs["description"] = req.description
+    # Free/busy on the event itself: «Libero» is TRANSPARENT, the default (opaque) is busy.
+    if req.transparent:
+        kwargs["transp"] = "TRANSPARENT"
     ev = cal.save_event(**kwargs)
     swr_invalidate(f"today:{norm_user(req.user_id)}:events")
     comp = ev.icalendar_component

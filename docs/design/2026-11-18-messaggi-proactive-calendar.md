@@ -1,5 +1,7 @@
 # ERI Messaggi: proactive calendar card («ci vediamo domani alle 10»)
 
+> Revised 2026-11-18 after the owner's corrections (see "Why the first proactive Messaggi attempt went badly" and "Owner decisions" at the end); where the body below contradicts them, they win.
+
 Status: design note, 2026-11-18. Docs only; the code lands in separate small PRs (see "Order").
 
 ## Request
@@ -47,7 +49,7 @@ editable confirmation; only then the event is created. Never created without tha
 Server-side scanning of Matrix would only work for the owner and would need brain-assist's account to be in
 every room. Instead (same pattern as `chat-ask`): when a conversation is open (and when a new message arrives in
 the open one), the app applies a cheap on-device filter and, only on a match, calls
-`POST /v1/messaging/schedule-card` with the last few messages of that room (max 8, each ≤ 500 chars) and the room's
+`POST /v1/proactive/schedule-card` with the last few messages of that room (max 8, each ≤ 500 chars) and the room's
 opaque id. The server runs, in order:
 
 1. **Gate (code, no LLM)**: it/en/fr regex for a day word («domani», «dopo domani», weekday, «tomorrow», «demain»,
@@ -141,3 +143,38 @@ calls, budget exhausted. Android unit tests for the card state machine.
 
 Everything here is design; the real bridge latency, the extractor's accuracy on real chats (it needs a golden set,
 as §226 did for mail) and mem0-api behaviour with a Google two-way pair have not been tested.
+
+## Why the first proactive Messaggi attempt went badly (investigation)
+
+From the history of `app-messaggi` and `brain-assist/messaging*.py` (PRs #233/#234/#235/#245/#254/#258/#261, the in-chat `ChatEriSummaryCard`),
+not from the owner's memory:
+
+- **False positives from wrong attribution**: the owner's own messages landed on a «self ghost» of his number and were taken as the other
+  person's, so rooms looked «pending» when he had already answered (#258); edit events (`m.replace`) were read as fresh messages.
+- **Silent drops**: LID-only WhatsApp contacts disappeared from the list with no error (#245).
+- **Duplicates / noise**: two lilac ERI cards on the same screen, one backed by nothing (#235); an in-chat card driven by a character-count
+  heuristic, saying nothing about WHICH message, with a tap that did nothing (disabled).
+- **Slowness**: the assist panel is a full tool turn (~57 s); one LLM gloss per room.
+- **Crash**: a startup crash from state declared after an `init` block (#261).
+- **Reach**: single-tenant, primary-user only (one Matrix account).
+
+Design consequences, all in this feature: precision before coverage (regex gate, a code-side agreement between the model's time and the
+text, a confidence threshold, no card when in doubt); ONE card per slot with a conditional upgrade; the card is anchored on the exact message
+(the excerpt); nothing slow in the path (one short schema-bound call, 6 s hard cut, same messages = no second call); degradation is silence
+(model down, slow or wrong = no card, no error); the app and the server share one contract so there is no heuristic duplicate; own-message
+attribution comes from the app's own `mine` flag, not from a server-side guess; a kill switch (`SCHEDULE_CARD=0`) and per-outcome counters/logs
+without any text so a misbehaviour can be seen and stopped; a labelled corpus with precision and recall asserted in CI.
+
+## Owner decisions (override the body above)
+
+1. **Phone SMS are not «never to the server»**: the server keeps a copy of everything the app has (per person, deduplicated against the
+   bridge), so the online dashboard sees it too; the card applies to every source. The sync itself is a separate piece of work (and
+   SPEC §360's «never sent to any server» must be revised by whoever does it); this feature does not depend on it, because the app uploads the
+   gated messages of the open chat whatever their source.
+2. **Family calendar events COUNT as busy** unless marked free (`TRANSP:TRANSPARENT` / Google «Mostra come: Libero»). The final confirmation
+   has an «Occupato / Libero» switch which writes `TRANSP`.
+3. **The phone's work calendar is kept**: free/busy also runs on the device (CalendarContract), merged with the server's calendars; the work
+   events are never uploaded, only the busy intervals of that slot's day. The card says «calendario di lavoro» when that is what makes
+   it busy, and says it cannot see it when the phone did not send it.
+4. Google two-way pairs are fine as a destination, but the event is written to the person's own explicit Nextcloud calendar, never to a
+   `Google – …` mirror (the reconcile would delete it).

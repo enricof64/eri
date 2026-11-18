@@ -171,6 +171,8 @@ class CalendarEventCreate(BaseModel):
     # Promemoria dell'evento (VALARM DISPLAY), minuti PRIMA dell'inizio: 0 = all'ora
     # dell'evento. None = nessun allarme (comportamento di prima).
     alarm_minutes: Optional[int] = Field(None, ge=0, le=10080)
+    # «Mostra come: Libero» (TRANSP:TRANSPARENT). False = occupato, come prima.
+    transparent: bool = False
 
 class CalendarEventUpdate(BaseModel):
     summary: Optional[str] = None

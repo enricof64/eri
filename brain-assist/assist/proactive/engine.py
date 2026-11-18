@@ -715,7 +715,7 @@ def digest_text(uid: str, now: float) -> Optional[Tuple[str, List[str]]]:
             line = e["title"] + (f" — {e['outcome']}" if e.get("outcome") and e["outcome"] not in e["title"] else "")
             listed.append(f"• [{_SRC.get(e['source'], e['source'])}] {line[:220]}")
             ids.append(e["id"])
-        if (e.get("action") or {}).get("state") == "pending" and e["action"].get("kind") != "fix":
+        if (e.get("action") or {}).get("state") == "pending" and e["action"].get("kind") not in ("fix", "event"):
             pending += 1
     calls = store.calls_between(uid, start, now + 1)
     head = [f"Oggi ho guardato {sum(e.get('count', 1) for e in evs)} cose e ho usato il modello "

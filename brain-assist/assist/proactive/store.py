@@ -272,6 +272,23 @@ def set_action(eid: str, action: Dict[str, Any], expect_state: str = "pending") 
                    json.dumps(r["action"], ensure_ascii=False))) == 1
 
 
+def latest_by_key(user_id: str, source: str, key: str) -> Optional[Dict[str, Any]]:
+    rows = _rows("SELECT * FROM events WHERE user_id=? AND source=? AND key=? ORDER BY created DESC LIMIT 1",
+                 (user_id, source, key[:300]))
+    return decode(rows[0]) if rows else None
+
+
+def update_event(eid: str, title: str, action: Dict[str, Any]) -> bool:
+    """Refresh a PENDING proposal in place (proposed -> agreed, new free/busy): conditional on it
+    still being pending, so a card the person already decided is never rewritten."""
+    r = get(eid)
+    if r is None or not r.get("action") or r["action"].get("state") != "pending":
+        return False
+    return _write("UPDATE events SET title=?, action=?, updated=? WHERE id=? AND action=?",
+                  (title[:200], json.dumps(action, ensure_ascii=False), time.time(), eid,
+                   json.dumps(r["action"], ensure_ascii=False))) == 1
+
+
 def mark_digested(ids: List[str], now: float) -> None:
     for i in ids:
         _write("UPDATE events SET digested=? WHERE id=?", (now, i))

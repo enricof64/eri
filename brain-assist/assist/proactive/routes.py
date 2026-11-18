@@ -5,7 +5,7 @@ refused. The web Settings and the apps use the same routes."""
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import context, engine, funnel, prefs, store, suggest
+from . import context, engine, funnel, prefs, rules, schedule, store, suggest
 
 router = APIRouter(prefix="/v1/proactive")
 
@@ -56,6 +56,8 @@ class PrefsIn(BaseModel):
     sensitive_senders: Optional[Any] = None
     digest_senders: Optional[Any] = None
     why_in_push: Optional[bool] = None
+    messages_groups: Optional[bool] = None
+    messages_excluded_rooms: Optional[List[str]] = None
     shadow: Optional[Dict[str, bool]] = None
 
 
@@ -83,7 +85,8 @@ def public(e: Dict[str, Any]) -> Dict[str, Any]:
     act = None
     if a:
         act = {k: a.get(k) for k in ("kind", "state", "date", "summary", "verb", "arg", "to", "subject",
-                                     "draft", "approval_id", "error") if a.get(k) not in (None, "")}
+                                     "draft", "approval_id", "error", "start", "end", "place",
+                                     "excerpt", "calendar", "event_uid", "status") if a.get(k) not in (None, "")}
     return {"id": e["id"], "source": e["source"], "title": e["title"], "status": e["status"],
             "rule": e.get("rule") or "", "severity": e.get("severity"), "count": e.get("count", 1),
             "created": e["created"], "updated": e["updated"], "outcome": e.get("outcome") or "",
@@ -277,7 +280,16 @@ async def get_stats(p: Principal = Depends(require_principal)):
     return engine.stats(_person(p))
 
 
+class EventIn(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    start: str = Field(..., max_length=40)
+    end: Optional[str] = Field(None, max_length=40)
+    calendar: Optional[str] = Field(None, max_length=120)
+    transparent: bool = False          # «Libero» (TRANSP:TRANSPARENT) instead of «Occupato»
+
+
 class AcceptIn(BaseModel):
+    event: Optional[EventIn] = None
     confirm: bool = False
     draft: Optional[str] = Field(None, max_length=8000)
 
@@ -308,7 +320,10 @@ async def accept(eid: str, req: AcceptIn, p: Principal = Depends(require_princip
     if not store.set_action(eid, working, "pending"):
         raise ApiError(409, "proactive.already", "this proposal was already handled")
     try:
-        detail = await (_send_reply(uid, a) if a.get("kind") == "reply" else _create_reminder(uid, a))
+        if a.get("kind") == "event":
+            detail, a = await _create_event(uid, a, req.event)
+        else:
+            detail = await (_send_reply(uid, a) if a.get("kind") == "reply" else _create_reminder(uid, a))
     except ApiError as err:
         store.set_action(eid, {**a, "state": "pending", "error": err.message[:200]}, "running")
         raise
@@ -347,6 +362,83 @@ async def _send_reply(uid: str, a: Dict[str, Any]) -> str:
     except himalaya.MailError as e:
         raise ApiError(502, "proactive.send", str(e)[:200])
     return f"inviata a {a['to']}"
+
+
+async def _create_event(uid: str, a: Dict[str, Any], ev: Optional["EventIn"]):
+    """SPEC §362: the person's (possibly edited) confirmation creates the event in one of THEIR OWN
+    calendars (never a «Google – …» mirror, never a shared one): an explicit name always."""
+    from .. import brain
+    allowed = await schedule.own_calendars(uid)
+    if not allowed:
+        raise ApiError(409, "proactive.no_calendar", "no writable calendar of yours")
+    cal = (ev.calendar if ev and ev.calendar else a.get("calendar")) or allowed[0]
+    if cal not in allowed:
+        raise ApiError(422, "proactive.calendar", "choose one of your own calendars")
+    title = schedule.clean(ev.title if ev else a.get("title"), 120) or "Appuntamento"
+    start = schedule.clean(ev.start if ev else a.get("start"), 40)
+    end = schedule.clean((ev.end if ev else None) or a.get("end"), 40)
+    tz = engine._tz()
+    s_dt = rules._dt(start, tz)
+    if s_dt is None:
+        raise ApiError(422, "proactive.start", "start must be an ISO date-time")
+    e_dt = rules._dt(end, tz) if end else None
+    if e_dt is None or e_dt <= s_dt:
+        e_dt = s_dt + timedelta(hours=1)
+    created = await brain.calendar_create(uid, {
+        "summary": title, "start": s_dt.isoformat(timespec="minutes"),
+        "end": e_dt.isoformat(timespec="minutes"), "calendar": cal,
+        "location": a.get("place") or "", "description": "Aggiunto da ERI Messaggi",
+        "transparent": bool(ev.transparent) if ev else False})
+    uid_ev = str(created.get("uid") or "")
+    a = {**a, "title": title, "start": s_dt.isoformat(), "end": e_dt.isoformat(), "calendar": cal, "event_uid": uid_ev}
+    return f"evento creato in «{cal}»", a
+
+
+class ScheduleIn(BaseModel):
+    room_id: str = Field(..., min_length=1, max_length=300)
+    is_group: bool = False
+    source: str = Field("matrix", pattern="^(matrix|sms_local)$")      # informational (diagnostics), no rule hangs on it
+    messages: List[Dict[str, Any]] = Field(..., max_length=8)
+    # The phone's own (work) calendar: busy INTERVALS only for that day, never titles; see SPEC §362.
+    busy: List[Dict[str, Any]] = Field(default_factory=list, max_length=20)
+    work_calendar: bool = False
+
+
+@router.post("/schedule-card")
+async def schedule_card(req: ScheduleIn, p: Principal = Depends(require_principal)):
+    """The app sends the last gated messages of ONE open chat; the answer is a card or `card: null`."""
+    uid = _person(p)
+    msgs = [{"sender": "me" if m.get("sender") == "me" else "them", "text": str(m.get("text") or "")[:500]}
+            for m in req.messages]
+    return await schedule.evaluate(uid, req.room_id, msgs, is_group=req.is_group, local_busy=req.busy,
+                                   work_calendar=req.work_calendar)
+
+
+@router.get("/schedule-stats")
+async def schedule_stats(p: Principal = Depends(require_principal)):
+    if _person(p) != engine.infra_user():
+        raise ApiError(403, "proactive.owner_only", "diagnostic counters are the install owner's")
+    return {"killed": schedule.killed(), "counts": dict(schedule.STATS)}
+
+
+@router.post("/events/{eid}/undo")
+async def undo(eid: str, p: Principal = Depends(require_principal)):
+    """Take back the event a card created (the app offers it for a few seconds)."""
+    from .. import brain
+    uid = _person(p)
+    e = _mine(eid, uid)
+    a = dict(e["action"])
+    if a.get("kind") != "event" or a.get("state") != "accepted" or not a.get("event_uid"):
+        raise ApiError(409, "proactive.not_undoable", "nothing to undo")
+    if not store.set_action(eid, {**a, "state": "undoing"}, "accepted"):
+        raise ApiError(409, "proactive.already", "already handled")
+    try:
+        await brain.calendar_delete(uid, a["event_uid"])
+    except ApiError:
+        store.set_action(eid, a, "undoing")
+        raise
+    store.set_action(eid, {**a, "state": "dismissed", "event_uid": ""}, "undoing")
+    return {"event": public(store.get(eid) or e)}
 
 
 async def _create_reminder(uid: str, a: Dict[str, Any]) -> str:

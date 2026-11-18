@@ -222,6 +222,11 @@ async def calendar_linked(user_id: str) -> Optional[bool]:
     return True
 
 
+async def calendar_calendars(user_id: str) -> dict:
+    """The calendars `user_id` can read: `{calendars: [{name, url, owner}]}`."""
+    return await _req("GET", _m("/v1/calendar/calendars"), params={"user_id": user_id}, timeout=10)
+
+
 async def calendar_delete(user_id: str, uid: str) -> dict:
     """Delete one event of `user_id`'s own calendar (mem0-api checks the owner)."""
     warmcache.invalidate()

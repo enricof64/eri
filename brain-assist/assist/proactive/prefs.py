@@ -14,8 +14,9 @@ from .. import notify
 from ..errors import ApiError
 
 BLOCK = "proactive"
-SOURCES = ("infra", "mail", "documents", "calendar")
-DEFAULT_SOURCES = {"infra": True, "mail": False, "documents": False, "calendar": False}
+SOURCES = ("infra", "mail", "documents", "calendar", "messages")
+DEFAULT_SOURCES = {"infra": True, "mail": False, "documents": False, "calendar": False,
+                   "messages": False}
 
 DEFAULTS: Dict[str, Any] = {
     "enabled": True,              # master switch of the person's proactive ERI
@@ -41,10 +42,12 @@ DEFAULTS: Dict[str, Any] = {
     "digest_senders": [],         # addresses or @domains whose mail goes to the digest (an accepted suggestion, §226.13)
     "why_in_push": False,         # add the «perché» line to the mail pushes (§226.12)
     "t_promote": 0.75,            # score for urgent; written only by `python -m assist.proactive.golden --apply` (§226.14)
+    "messages_groups": False,     # the calendar card also reads group chats (SPEC §362)
+    "messages_excluded_rooms": [],  # opaque room ids the person excluded (case kept, never lower-cased)
     "t_batch": 0.5,               # score for digest -> batch
 }
 BOOLS = ("enabled", "digest_enabled", "infra_daily_dedup", "funnel_contacts", "promotion", "urgent_mail_wakes",
-         "why_in_push")
+         "why_in_push", "messages_groups")
 THRESHOLDS = ("t_promote", "t_batch")
 # Sources that can be run in SHADOW MODE (§226.6): polled and classified, an audit
 # row written, nothing else (no model call, no notification, no proposal).
@@ -54,6 +57,7 @@ LIMITS = {"budget_hour": (0, 30), "budget_day": (0, 200), "batch_minutes": (10, 
 LISTS = ("vip_senders", "deny_senders", "important_keywords", "infra_benign", "infra_critical",
          "sensitive_senders", "digest_senders")
 LIST_MAX, ITEM_MAX = 50, 120
+ROOM_MAX, ROOMS_MAX = 200, 300
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -91,6 +95,8 @@ def get(user_id: str) -> Dict[str, Any]:
             out[k] = v
         elif k in BOOLS and isinstance(v, bool):
             out[k] = v
+        elif k == "messages_excluded_rooms" and isinstance(v, list):
+            out[k] = [str(x)[:ROOM_MAX] for x in v if isinstance(x, str)][:ROOMS_MAX]
         elif k == "infra_agent" and isinstance(v, str):
             out[k] = v[:80]
         elif k in THRESHOLDS and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1:
@@ -140,6 +146,10 @@ async def put(user_id: str, fields: Dict[str, Any]) -> Dict[str, Any]:
             if not isinstance(v, bool):
                 raise ApiError(422, f"proactive.{k}", f"{k} must be true or false")
             block[k] = v
+        elif k == "messages_excluded_rooms":
+            if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
+                raise ApiError(422, "proactive.list", "messages_excluded_rooms: a list of strings")
+            block[k] = list(dict.fromkeys(x.strip()[:ROOM_MAX] for x in v if x.strip()))[:ROOMS_MAX]
         elif k == "infra_agent":
             block[k] = " ".join(str(v).split())[:80]
         else:
