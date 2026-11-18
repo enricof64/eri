@@ -43,7 +43,6 @@ import io.github.enricof64.eri.messaggi.domain.LaunchTarget
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.messaggi.domain.RoomMatcher
 import io.github.enricof64.eri.messaggi.domain.RoomSource
-import io.github.enricof64.eri.messaggi.domain.sms.SmsBridgeHealth
 import io.github.enricof64.eri.messaggi.domain.sms.isLocalRoomId
 import io.github.enricof64.eri.messaggi.domain.sms.localRoomKey
 import io.github.enricof64.eri.messaggi.ui.sms.LocalSmsListNote
@@ -189,18 +188,10 @@ fun MessaggiApp(
     // With the phone's SMS shown, "the bridge is not answering" is not an alarm: a calm note instead
     // of the red sync error (see SmsListNote).
     val smsState by app.localSms.state.collectAsStateWithLifecycle()
-    val bridgeSmsMissing by vm.bridgeSmsMissing.collectAsStateWithLifecycle()
     val syncError = if (smsState.active) null else rawSyncError
-    // Matrix can be healthy while the Google Messages link is dead: then the newest message of the
-    // matched SMS rooms exists only on the phone (see SmsBridgeHealth).
-    val bridgeNotDelivering = remember(rooms) {
-        val now = System.currentTimeMillis()
-        rooms.any { it.smsKey != null && !isLocalRoomId(it.roomId) && SmsBridgeHealth.lastMessageLooksStale(it.lastMessage, now) }
-    }
     val smsNote = when {
         !smsState.active -> null
         rawSyncError != null -> stringResource(R.string.sms_note_offline)
-        bridgeSmsMissing || bridgeNotDelivering -> stringResource(R.string.sms_note_rcs)
         else -> null
     }
     val hasSyncedOnce by vm.hasSyncedOnce.collectAsStateWithLifecycle()

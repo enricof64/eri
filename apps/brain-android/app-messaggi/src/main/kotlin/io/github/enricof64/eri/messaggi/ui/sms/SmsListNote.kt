@@ -14,8 +14,8 @@ import io.github.enricof64.eri.ui.theme.ThemeMode
 
 /**
  * A calm one-line note above the chat list while the phone's SMS are shown without the bridge:
- * «Offline: showing SMS from this phone», or the hint that RCS-only chats need the Google Messages
- * link. Provided by `MessaggiApp` as a composition local so the (many) chat-list call sites do not
+ * «Offline: showing SMS from this phone». (The hint that RCS-only chats need the Google Messages
+ * link was removed on the owner's request: the sign-in prompt appears in the chat when it is needed.) Provided by `MessaggiApp` as a composition local so the (many) chat-list call sites do not
  * each need a new parameter; `null` (the default) shows nothing.
  */
 val LocalSmsListNote = compositionLocalOf<String?> { null }
@@ -32,10 +32,4 @@ fun SmsListNote(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun SmsListNoteDarkPreview() {
     BrainTheme(ThemeMode.DARK) { SmsListNote("Offline: showing SMS from this phone. RCS chats need the Google Messages link.") }
-}
-
-@Preview(name = "SMS RCS note — light", showBackground = true, backgroundColor = 0xFFF7F7F5)
-@Composable
-private fun SmsListNoteLightPreview() {
-    BrainTheme(ThemeMode.LIGHT) { SmsListNote("RCS chats need the Google Messages link; SMS works from this phone.") }
 }

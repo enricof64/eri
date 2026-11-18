@@ -259,7 +259,6 @@
     <string name="sms_rationale_continue">Continue</string>
     <string name="sms_rationale_not_now">Not now</string>
     <string name="sms_note_offline">Offline: showing SMS from this phone. RCS chats need the Google Messages link.</string>
-    <string name="sms_note_rcs">RCS chats need the Google Messages link; SMS works from this phone.</string>
     <string name="sms_notify_title">Notify for SMS read from this phone</string>
     <string name="sms_notify_status">Off by default. Google Messages already notifies; this is for when only this app is looking. Only new, unread SMS, never twice.</string>
     <string name="sms_copy_title">Copy my SMS to my private server</string>

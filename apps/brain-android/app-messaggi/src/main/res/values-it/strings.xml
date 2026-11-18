@@ -253,7 +253,6 @@
     <string name="sms_rationale_continue">Continua</string>
     <string name="sms_rationale_not_now">Non ora</string>
     <string name="sms_note_offline">Offline: mostro gli SMS di questo telefono. Le chat RCS richiedono il collegamento a Google Messages.</string>
-    <string name="sms_note_rcs">Le chat RCS richiedono il collegamento a Google Messages; gli SMS funzionano da questo telefono.</string>
     <string name="sms_notify_title">Notifica gli SMS letti da questo telefono</string>
     <string name="sms_notify_status">Spento di base. Google Messages notifica già; questo serve quando guarda solo questa app. Solo SMS nuovi e non letti, mai due volte.</string>
     <string name="sms_copy_title">Copia i miei SMS sul mio server privato</string>
