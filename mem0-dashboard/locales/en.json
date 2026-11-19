@@ -4536,6 +4536,11 @@
           "details": "Details",
           "tech": "Technical details",
           "expand": "Show details",
+          "check": {
+            "match": "Checked: the server acted on what you approved",
+            "unknown": "Not verifiable: the result does not name what it acted on",
+            "mismatch": "You approved «{expected}», the server acted on «{found}»"
+          },
           "group_title": "{n} confirmations"
         }
       },

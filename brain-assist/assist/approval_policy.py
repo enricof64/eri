@@ -161,6 +161,24 @@ def never(cls: str) -> Optional[str]:
     return None
 
 
+def _not_read_only(p: Principal, cls: str) -> bool:
+    """True when the caller's own registry KNOWS the tool and it does not declare `readOnlyHint: true`.
+    Unknown server or tool: False (a rule may be written ahead of the connector)."""
+    from .mcp_client import store
+    slug, _, tool = cls[4:].partition(".")
+    try:
+        servers = store.for_owners([p.user_id], None)
+    except Exception:  # noqa: BLE001 - the registry unreadable: do not block the owner's other rules
+        return False
+    for srv in servers:
+        if str(srv.get("slug") or "").lower() != slug:
+            continue
+        for t in srv.get("tools_cache") or []:
+            if str(t.get("name") or "").lower() == tool:
+                return (t.get("annotations") or {}).get("readOnlyHint") is not True
+    return False
+
+
 def structure(args: Any) -> str:
     """The arguments' structural fingerprint: key names and value types."""
     if not isinstance(args, dict):
@@ -188,7 +206,8 @@ def _auto_last_hour(owner: str, now: float) -> int:
 # (WhatsApp senders, proactive/scheduled jobs, followups, mail auto-reply, MCP
 # callers, the automatic continuation of a turn) asks, as `invoke()` does for
 # even a `trusted` write (SPEC §26.5, §39): auto is never stronger than trusted.
-INTERACTIVE_CHANNELS = ("app", "chat", "web", "voice", "")
+# F4 (SPEC §420): an EMPTY channel is not interactive: a caller that names no channel asks.
+INTERACTIVE_CHANNELS = ("app", "chat", "web", "voice")
 
 
 def evaluate(p: Principal, *, kind: str, arg: str, args: Any, channel: Optional[Dict[str, Any]] = None,
@@ -287,6 +306,10 @@ def apply(p: Principal, req: PolicyIn) -> Dict[str, Any]:
                 raise ApiError(422, "approval_policy.never", f"{cls} cannot be automatic ({why})")
             if not owner_ok:
                 raise ApiError(403, "approval_policy.forbidden", "only the owner's approver token can widen a rule")
+            if _not_read_only(p, cls):
+                # F1 residual (SPEC §420): evaluate() never honours it, so do not store a rule that cannot fire
+                raise ApiError(422, "approval_policy.not_read_only",
+                               f"{cls} does not declare readOnlyHint, so it can never be automatic")
         stored[cls] = action
         changes.append(f"{cls}={action}")
     if changes:

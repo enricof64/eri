@@ -38,6 +38,7 @@ def turn_on(rules=None):
 
 def ev(p=ALICE, arg="notes.big", args=None, **kw):
     kw.setdefault("read_only", True)
+    kw.setdefault("channel", {"channel": "app"})          # F4 (SPEC §420): a caller must name an interactive channel
     return ap.evaluate(p, kind="mcp", arg=arg, args=args or {}, **kw)
 
 
@@ -89,7 +90,8 @@ def test_requires_the_approver_token_and_an_interactive_turn():
     assert ev(channel={"auto_resume": True}).action == ap.ASK
     for chn in ("whatsapp", "proactive", "schedule", "mcp", "card"):
         assert ev(channel={"channel": chn}).action == ap.ASK, chn
-    assert ev(channel={"channel": "app"}).auto and ev(channel={}).auto
+    assert ev(channel={"channel": "app"}).auto
+    assert ev(channel={}).action == ap.ASK          # F4 (SPEC §420): an empty channel is not interactive
 
 
 def test_real_gate_passes_the_owner_app_token_only():
@@ -198,9 +200,15 @@ def test_auto_end_to_end_is_audited_and_silent(client, fake, env, monkeypatch):
     sent = len(fn.sent)
     # policy ON with a rule: runs, row recorded with the rule, no push, no question
     turn_on({C2: ap.AUTO})
-    fake.llm_reply("", [("mcp__notes__create_note", {"text": "b"})])
-    fake.llm_reply("done.")
-    client.post("/v1/assist", json={"text": "run big again"}, headers=H())
+    # a turn that names no channel (today's chat and REST turns) is NOT interactive: F4, SPEC §420
+    tool = {x.name: x for x in registry.tools_for(ALICE)}["mcp__notes__create_note"]
+    out = asyncio.run(tool.handler(ToolContext(principal=ALICE, channel={}), {"text": "b"}))
+    assert "NOTHING has been executed" in out and len(fn.sent) == sent + 1
+    assert not [c for c in fake_mcp.STATE.calls if c["name"] == "create_note"]
+    for r in approvals._rows("SELECT id FROM approvals WHERE status='pending'"):
+        approvals._write("UPDATE approvals SET status='cancelled' WHERE id=?", (r["id"],))
+    sent = len(fn.sent)
+    asyncio.run(tool.handler(ToolContext(principal=ALICE, channel={"channel": "app"}), {"text": "b2"}))
     assert [c for c in fake_mcp.STATE.calls if c["name"] == "create_note"]
     assert len(fn.sent) == sent
     rows = approvals._rows("SELECT * FROM approvals WHERE decided_by LIKE 'policy:%'")

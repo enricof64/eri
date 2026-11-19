@@ -126,6 +126,11 @@ data class ApprovalCard(
     val fingerprint: String? = null,
     /** SPEC §312.4: the readable outcome of an executed or failed request (raw, parsed by [ApprovalDisplay]). */
     val display: JsonObject? = null,
+    /**
+     * SPEC §420: `{verdict: match|mismatch|unknown, expected, found, field}`, only when the server's
+     * outcome check is on. Not shown yet (the mismatch already words the outcome title); old servers: null.
+     */
+    @SerialName("outcome_check") val outcomeCheck: JsonObject? = null,
 ) {
     /** In a group (batchable), and not an ERI Code approval (never grouped here, SPEC §312.3). */
     val groupKey: String? get() = groupId?.takeIf { GROUP_ID.matches(it) && kind != "code" }

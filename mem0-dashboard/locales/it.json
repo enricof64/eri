@@ -4614,6 +4614,11 @@
           "details": "Dettagli",
           "tech": "Dettagli tecnici",
           "expand": "Mostra i dettagli",
+          "check": {
+            "match": "Verificato: il server ha agito su ciò che hai approvato",
+            "unknown": "Non verificabile: il risultato non dice su cosa ha agito",
+            "mismatch": "Hai approvato «{expected}», il server ha agito su «{found}»"
+          },
           "group_title": "{n} conferme"
         }
       },

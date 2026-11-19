@@ -35,6 +35,10 @@ TEXTS = {
                          "fr": "L'aperçu ne nomme pas la cible, vérifiez les paramètres : {label}"},
     "done": {"it": "Fatto: {label}", "en": "Done: {label}", "fr": "Fait : {label}"},
     "failed": {"it": "Non riuscito: {label}", "en": "Failed: {label}", "fr": "Échec : {label}"},
+    # SPEC §420: the outcome check found that the server acted on something else than what was approved
+    "outcome_mismatch": {"it": "Controlla: hai approvato «{expected}», il server ha agito su «{found}»",
+                         "en": "Check this: you approved «{expected}», the server acted on «{found}»",
+                         "fr": "À vérifier : vous avez approuvé «{expected}», le serveur a agi sur «{found}»"},
     "unavailable": {"it": "lo strumento non è più disponibile: nulla eseguito",
                     "en": "the tool is no longer available: nothing was executed",
                     "fr": "l'outil n'est plus disponible : rien n'a été exécuté"},

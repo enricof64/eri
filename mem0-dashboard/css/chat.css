@@ -1442,6 +1442,10 @@ button.chat-title:hover { color: var(--accent); }
 .chat-outcome-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--s-3); margin: 0; padding: var(--s-2) var(--s-3); }
 .chat-outcome-fields dt { color: var(--t2); }
 .chat-outcome-fields dd { margin: 0; overflow-wrap: anywhere; }
+.chat-outcome-check { margin: 0; padding: var(--s-2) var(--s-3); display: flex; gap: var(--s-2); align-items: center; }
+.chat-outcome-check--ok { color: var(--aqua); }
+.chat-outcome-check--warn { color: var(--amber); }
+.chat-outcome-check--bad { color: var(--rose); font-weight: 600; }
 .chat-outcome-tech { padding: 0 var(--s-3) var(--s-3); }
 .chat-outcome-tech pre { margin: var(--s-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .chat-outcome-row--error .chat-outcome-ico { color: var(--rose); }

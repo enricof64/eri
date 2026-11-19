@@ -2292,7 +2292,7 @@ function approvalOutcomeChipHtml(m) {
   // per-item rows under the expander; a single outcome is a compact row.
   if (list.length >= 2) return approvalOutcomeGroupHtml(list, m);
   const row = appr.outcomeRow(list[0]);
-  return row.fields.length || row.tech || row.progress ? approvalOutcomeRowHtml(row, m) : approvalOutcomeChipLine(list[0], m);
+  return row.fields.length || row.tech || row.progress || row.check ? approvalOutcomeRowHtml(row, m) : approvalOutcomeChipLine(list[0], m);
 }
 
 function outcomeStatusLabel(status) { return t(`tab.chat.approval.outcome.status.${status}`); }
@@ -2301,7 +2301,9 @@ function outcomeRowBody(r) {
   const fieldsHtml = r.fields.length
     ? `<dl class="chat-outcome-fields">${r.fields.map(f => `<dt>${escHtml(f.label)}</dt><dd>${escHtml(f.value)}</dd>`).join('')}</dl>` : '';
   const techHtml = r.tech ? `<details class="chat-outcome-tech"><summary>${escHtml(t('tab.chat.approval.outcome.tech'))}</summary><pre>${escHtml(r.tech)}</pre></details>` : '';
-  return fieldsHtml + techHtml;
+  // SPEC §420: green check / amber «not verifiable» / red «you approved X, the server acted on Y»
+  const chk = r.check ? `<p class="chat-outcome-check chat-outcome-check--${escHtml(r.check.level)}" role="${r.check.level === 'bad' ? 'alert' : 'note'}">${icon(r.check.icon, { size: 14 })} ${escHtml(t(r.check.key, r.check.params))}</p>` : '';
+  return chk + fieldsHtml + techHtml;
 }
 
 function approvalOutcomeRowHtml(r, m) {
@@ -2310,7 +2312,7 @@ function approvalOutcomeRowHtml(r, m) {
     <span class="chat-outcome-main"><strong>${escHtml(r.title)}</strong>${r.summary ? `<small>${escHtml(r.summary)}</small>` : ''}</span>
     <span class="chat-outcome-state">${escHtml(outcomeStatusLabel(r.status))}</span>`;
   return `<div class="chat-outcome chat-outcome--${escHtml(r.status)}" role="note" data-id="${escHtml(m.id)}">`
-    + (bodyHtml ? `<details><summary class="chat-outcome-row" aria-label="${escHtml(t('tab.chat.approval.outcome.expand'))}">${headHtml}</summary>${bodyHtml}</details>`
+    + (bodyHtml ? `<details${r.check && r.check.level === 'bad' ? ' open' : ''}><summary class="chat-outcome-row" aria-label="${escHtml(t('tab.chat.approval.outcome.expand'))}">${headHtml}</summary>${bodyHtml}</details>`
       : `<div class="chat-outcome-row">${headHtml}</div>`) + '</div>';
 }
 

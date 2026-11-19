@@ -930,6 +930,11 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
                or (ctx.channel or {}).get("conversation_id")}
     if token_entry:
         payload["preview"] = {"tool": token_entry.get("preview_tool"), "args": token_entry.get("preview_args")}
+        from .. import outcome_check             # SPEC §420: freeze the target the person approves (flag-gated)
+        if outcome_check.mode() != "off":
+            tgt = outcome_check.freeze_target(token_entry)
+            if tgt:
+                payload["preview"]["target"] = tgt
     if acting and acting != ctx.principal.user_id:
         payload["acting_user"] = acting      # frozen by brain-assist, never by the model
 
@@ -1009,6 +1014,17 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
         ok, text = await _call(s, e["name"], payload.get("args") or {}, acting)
     finally:
         broker.SPACE.reset(tok)
+    title = t("done" if ok else "failed", label=label)
+    from .. import outcome_check
+    if outcome_check.mode() != "off":
+        # SPEC §420: what ran against what was approved (the target comes from the row, never from
+        # `_PREVIEWS`). Never raises; the model sees nothing of it.
+        v = outcome_check.check(payload, ok, text)
+        outcome_check.count(v["verdict"])
+        if v["verdict"] != outcome_check.SKIPPED:
+            approvals.store_outcome_check(row["id"], v)
+        if outcome_check.mode() == "on" and v["verdict"] == outcome_check.MISMATCH:
+            title = t("outcome_mismatch", expected=v["expected"], found=v["found"])
     cid = payload.get("conversation_id")
     if cid:
         from .. import turns
@@ -1025,7 +1041,7 @@ async def execute_approved(row: Dict[str, Any]) -> Tuple[bool, str, str]:
             turns.after_turn(cid, _note)
         else:
             await _note()
-    return ok, t("done" if ok else "failed", label=label), text
+    return ok, title, text
 
 
 approvals.register_executor("mcp", execute_approved)

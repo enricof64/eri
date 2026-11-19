@@ -263,7 +263,7 @@ def test_the_record_holds_whitelisted_fields_and_no_secret(client, on):
     assert set(rec) <= {"v", "turn_id", "model", "step", "client", "messages", "tools", "user_compact", "reply_quote", "reply_ext",
                         "user_index", "input_kind", "awaiting", "results", "executed", "device_keys",
                         "route", "binding", "template_kwargs", "sampling", "ctx_window", "ctx_est",
-                        "attachments_meta", "steps", "timings", "idem_scope", "sources_on"}
+                        "attachments_meta", "steps", "timings", "idem_scope", "sources_on", "channel_markers"}
     assert "sbmcp_e" not in raw and "Authorization" not in raw
     assert "context_block" not in rec["binding"]
     assert set(rec["awaiting"][act["id"]]) <= set(suspended.CALL_FIELDS)
@@ -301,6 +301,24 @@ def test_the_idempotency_key_of_a_pending_call_survives_the_record(client, on):
     rec = suspended.to_record(st)
     assert rec["awaiting"]["c1"] == {"name": "x", "args": {"a": 1}, "idem_key": "k-1"}
     assert rec["device_keys"] == {"c1": "k-1"} and rec["idem_scope"] == "t1:abc"
+
+
+def test_only_the_channel_markers_survive_the_record(client, on):
+    """SPEC §420 (F4): `auto_resume`/`eval`/`long_job` are kept so a rebuilt turn is as cautious as the
+    original; nothing else of the channel (senders, chats, tokens) is stored. Old records: no field."""
+    import types
+    ctx = types.SimpleNamespace(idem_scope="", sources=None,
+                                channel={"auto_resume": True, "eval": True, "channel": "whatsapp",
+                                         "sender": "+39000", "long_job": False})
+    st = types.SimpleNamespace(
+        route=None, binding=types.SimpleNamespace(**{k: None for k in suspended.BINDING_FIELDS}),
+        awaiting={}, results={}, executed={}, device_keys={}, steps=types.SimpleNamespace(steps=[]), ctx=ctx,
+        timings={}, messages=[], tools=[], turn_id="t1", model="m", step=1, client="chat", user_compact="u",
+        user_index=0, input_kind="text", template_kwargs=None, sampling="", ctx_window=0, ctx_est=0,
+        attachments_meta=[])
+    assert suspended.to_record(st)["channel_markers"] == {"auto_resume": True, "eval": True}
+    ctx.channel = None
+    assert suspended.to_record(st)["channel_markers"] == {}
 
 
 def test_the_store_is_skipped_by_the_sqlite_snapshot():

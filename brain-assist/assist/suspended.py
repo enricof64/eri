@@ -100,6 +100,9 @@ def _bump(name: str) -> None:
 
 
 # ── what may be stored ──────────────────────────────────────────────────────
+CHANNEL_MARKERS = ("auto_resume", "eval", "long_job")
+
+
 def eligible(st: Any, sess: Any) -> Optional[str]:
     """None when the suspension may be persisted, else the reason it may not."""
     from .turns import BACKGROUND_CLIENTS
@@ -152,6 +155,8 @@ def to_record(st: Any) -> Dict[str, Any]:
         "attachments_meta": st.attachments_meta, "steps": list(st.steps.steps),
         "timings": {k: v for k, v in st.timings.items() if k not in ("packs",)},
         "idem_scope": st.ctx.idem_scope, "sources_on": st.ctx.sources is not None,
+        # SPEC §420 (F4): the markers the approval policy and the tools read; never anything else of the channel
+        "channel_markers": {k: True for k in CHANNEL_MARKERS if (getattr(st.ctx, "channel", None) or {}).get(k)},
     }
 
 
@@ -381,7 +386,8 @@ def rebuild(rec: Dict[str, Any], p: Any, sess: Any, emit: Any) -> Any:
                   deep=bool(rt.get("deep")))
     turn_id = rec["turn_id"]
     ctx = ToolContext(principal=p, session=sess, user_text=rec.get("user_compact") or "", turn_id=turn_id,
-                      channel={}, extra_tools={t.name: t for t in tools_for(p, None)},
+                      channel={k: True for k in CHANNEL_MARKERS if (rec.get("channel_markers") or {}).get(k)},
+                      extra_tools={t.name: t for t in tools_for(p, None)},
                       idem_scope=rec.get("idem_scope") or "")
     ctx.conversation = {"id": b.conversation_id, "owner": b.owner}
     ctx.emit = emit

@@ -716,7 +716,26 @@ def _extras(row: Dict[str, Any], meta: Dict[str, Any]) -> Dict[str, Any]:
         out["image"] = f"/v1/app/approvals/{row['id']}/image"
     if meta.get("remember") and row.get("status") == "pending":
         out["remember"] = str(meta["remember"])
+    if row.get("kind") == "mcp" and row.get("status") in ("executed", "failed"):
+        from . import outcome_check          # SPEC §420: only with the flag `on`
+        v = outcome_check.visible(row)
+        if v:
+            out["outcome_check"] = v
     return out
+
+
+def store_outcome_check(aid: str, verdict: Dict[str, Any]) -> None:
+    """SPEC §420: keep the outcome-check verdict in the row's JSON payload (not in `result`, which is
+    the raw tool text). Never raises."""
+    try:
+        r = get(aid)
+        d = _payload_dict((r or {}).get("payload"))
+        if r is None or not d:
+            return
+        d["outcome_check"] = verdict
+        _write("UPDATE approvals SET payload=? WHERE id=?", (json.dumps(d, ensure_ascii=False, sort_keys=True), aid))
+    except Exception:  # noqa: BLE001
+        log.exception("APPROVAZIONE %s: outcome check not stored", aid)
 
 
 async def create_custom(p: Principal, channel: Dict[str, Any], session_id: Optional[str], kind: str,
@@ -1304,7 +1323,9 @@ async def _outcome(r: Dict[str, Any], title: str, body: str, *, push: bool = Tru
     # the outcome shows there, no push.
     # A batch decision (one call from a screen the person is using) never sends
     # one push per item: the cards update in place and the continuation is one.
-    if push and not r.get("batch_id") and not (shown and r.get("inline") and not r.get("pushed")):
+    from . import outcome_check
+    force = outcome_check.should_push(r)         # SPEC §420: a wrong target is never noise (once: after `_claim`)
+    if force or (push and not r.get("batch_id") and not (shown and r.get("inline") and not r.get("pushed"))):
         payload = {"type": "approval_result", "title": title, "body": summary or body,
                    "deep_link": f"brain://approvals/{r['id']}",
                    "approval": {"id": r["id"], "status": r["status"]}}
@@ -1827,6 +1848,18 @@ async def get_approval(aid: str, p: Principal = Depends(require_principal)):
     if r is None or not mine(r, p):
         raise ApiError(404, "approvals.not_found", "approval request not found")
     return _public_row(r)
+
+
+@router.get("/{aid}/outcome-check")
+async def approval_outcome_check(aid: str, p: Principal = Depends(require_principal)):
+    """SPEC §420: the stored outcome-check verdict (404 when none or the flag is not `on`)."""
+    _guard(p)
+    from . import outcome_check
+    r = get(aid)
+    v = outcome_check.visible(r) if r is not None and mine(r, p) else None
+    if v is None:
+        raise ApiError(404, "approvals.not_found", "no outcome check for this request")
+    return v
 
 
 @router.get("/{aid}/image")

@@ -17,6 +17,8 @@
 const HEX32 = /^[0-9a-f]{32}$/;
 const IMAGE = /^\/v1\/app\/approvals\/[0-9a-f]{32}\/image$/;
 
+import { badge } from './outcome-badge.js';
+
 /** Keep only what the card needs, with safe types. */
 export function cleanCard(a) {
   if (!a || typeof a !== 'object' || !HEX32.test(String(a.id || ''))) return null;
@@ -312,6 +314,7 @@ export function outcomeRow(ev, key = '') {
     fields: d ? d.fields : [],
     progress: d && d.type === 'progress_list' ? d.raw : null,
     tech: details(e.result),
+    check: badge(e.outcome_check),          // SPEC §420: null unless the server sent a verdict
   };
 }
 
