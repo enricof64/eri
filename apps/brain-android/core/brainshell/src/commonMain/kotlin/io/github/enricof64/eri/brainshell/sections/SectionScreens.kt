@@ -100,17 +100,19 @@ fun shortDate(iso: String): String {
 // ── Diario ──────────────────────────────────────────────────────────────────
 
 @Composable
-fun JournalSection(loader: Loader<List<JournalEntry>>) {
+fun JournalSection(loader: Loader<List<JournalEntry>>, writer: JournalWriter? = null) {
     val load by loader.state.collectAsState()
     LaunchedEffect(loader) { loader.refresh() }
     SectionFrame(stringResource(Res.string.sec_journal_title)) {
         LoadBox(load, loader::refresh) { entries ->
-            if (entries.isEmpty()) EmptyText(stringResource(Res.string.sec_journal_empty))
-            else LazyColumn(
+            LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = Space.margin, end = Space.margin, bottom = Space.xxl),
                 verticalArrangement = Arrangement.spacedBy(Space.cardGap),
             ) {
+                // SPEC §408: write today's entry; the voice entry is still Android's
+                if (writer != null) item(key = "compose") { JournalComposer(writer) }
+                if (entries.isEmpty()) item(key = "empty") { EmptyText(stringResource(Res.string.sec_journal_empty)) }
                 items(entries, key = { it.id }) { e ->
                     val c = BrainTheme.colors
                     BrainCard {

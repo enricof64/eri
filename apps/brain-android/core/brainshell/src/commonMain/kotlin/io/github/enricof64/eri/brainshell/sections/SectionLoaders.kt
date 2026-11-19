@@ -25,6 +25,7 @@ class SectionLoaders(
 
     val notifications = Loader(scope) { backend.notifications().also { _unread.value = it.unread }.results }
     val journal = Loader(scope) { backend.journal() }
+    val journalWriter = JournalWriter(backend, scope, journal)
     val agenda = AgendaController(backend, scope, todayIso)
 
     private var memoryQuery = ""

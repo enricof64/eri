@@ -15,6 +15,7 @@ import io.github.enricof64.eri.shared.model.WikiDocs
 import io.github.enricof64.eri.shared.model.WikiNotebook
 import io.github.enricof64.eri.shared.model.WikiSearch
 import io.github.enricof64.eri.shared.model.InboxPage
+import io.github.enricof64.eri.shared.model.JournalCreate
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.MemoryAdd
 import io.github.enricof64.eri.shared.model.MemoryItem
@@ -30,6 +31,11 @@ interface SectionsBackend {
     suspend fun memories(query: String): List<MemoryItem>
     suspend fun calendar(from: String, to: String): List<CalendarEvent>
     suspend fun journal(): List<JournalEntry>
+
+    /** A written Diario entry (SPEC §408). */
+    suspend fun addJournal(text: String) {}
+    /** The https address of the web app of this profile, for «more settings on the web»; null = not known. */
+    suspend fun webBase(): String? = null
 
     // The sections of «Altro». The defaults are for fakes that do not care about them.
     suspend fun contacts(query: String): List<ContactSummary> = emptyList()
@@ -65,6 +71,8 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun memories(query: String): List<MemoryItem> = repository.sections().memories(MemoryQuery(text = query))
     override suspend fun calendar(from: String, to: String): List<CalendarEvent> = repository.sections().calendar(from, to).events
     override suspend fun journal(): List<JournalEntry> = repository.sections().journal()
+    override suspend fun addJournal(text: String) { repository.sections().addJournal(JournalCreate(text.trim(), sourceUi = "brain-ios")) }
+    override suspend fun webBase(): String? = repository.sections().integrations().webBase
     override suspend fun contacts(query: String): List<ContactSummary> = repository.sections().contacts(query.ifBlank { null })
     override suspend fun contact(id: String): ContactDetail = repository.sections().contact(id)
     override suspend fun files(query: String): FileSearch = repository.sections().searchFiles(query)

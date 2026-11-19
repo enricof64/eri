@@ -123,7 +123,10 @@ class FixtureSectionsBackend(private val today: () -> String) : SectionsBackend 
         return all.filter { it.start.take(10) < to && it.end.take(10).ifBlank { it.start.take(10) } >= from }
     }
 
-    override suspend fun journal(): List<JournalEntry> = listOf(
+    override suspend fun webBase(): String? = "https://eri.example"
+    private val writtenJournal = mutableListOf<JournalEntry>()
+    override suspend fun addJournal(text: String) { writtenJournal.add(0, JournalEntry("jw${writtenJournal.size}", text.trim(), JournalMetadata(date = today(), analysis = JournalAnalysis(summary = text.trim())))) }
+    override suspend fun journal(): List<JournalEntry> = writtenJournal + listOf(
         JournalEntry("j1", "A slow, good day. Finished the garden bench.", JournalMetadata(date = today(), analysis = JournalAnalysis(summary = "A slow, good day: the garden bench is finished.", mood = "calm"))),
         JournalEntry("j2", "Rain all day, read a book.", JournalMetadata(date = SectionDates.plusDays(today(), -1), analysis = JournalAnalysis(summary = "Rainy day, spent reading.", mood = "relaxed"))),
     )

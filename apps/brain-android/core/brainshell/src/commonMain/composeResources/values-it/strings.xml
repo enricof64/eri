@@ -37,6 +37,16 @@
     <string name="sec_agenda_empty">Niente nelle prossime due settimane.</string>
     <string name="sec_journal_title">Diario</string>
     <string name="sec_journal_empty">Ancora nessuna voce nel diario.</string>
+    <string name="journal_hint">Com'è andata la giornata?</string>
+    <string name="journal_save">Salva</string>
+    <string name="journal_saved">Voce salvata</string>
+    <string name="settings_web_title">Altre impostazioni sul web</string>
+    <string name="settings_web_blurb">Notifiche, ERI proattivo, accesso alla memoria e app collegate si modificano sul web.</string>
+    <string name="settings_web_notifications">Notifiche ed ERI proattivo</string>
+    <string name="settings_web_memory">Accesso alla memoria</string>
+    <string name="settings_web_links">App e account collegati</string>
+    <string name="settings_web_chat">Chat e modelli</string>
+    <string name="settings_web_unknown">L'indirizzo web di questo server non è noto, quindi da qui non si possono aprire le impostazioni. Apri il tuo server in un browser (con la VPN, se è privato) e scegli Impostazioni.</string>
     <string name="sec_today">Oggi</string>
     <string name="sec_all_day">Tutto il giorno</string>
     <string name="sec_untitled">(senza titolo)</string>

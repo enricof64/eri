@@ -73,6 +73,7 @@ import io.github.enricof64.eri.brainshell.sections.MoreScreen
 import io.github.enricof64.eri.brainshell.sections.NotificationsSection
 import io.github.enricof64.eri.brainshell.sections.RepositorySectionsBackend
 import io.github.enricof64.eri.brainshell.sections.SectionDates
+import io.github.enricof64.eri.brainshell.sections.SettingsWebCard
 import io.github.enricof64.eri.brainshell.sections.SectionLoaders
 import io.github.enricof64.eri.brainshell.sections.SectionsBackend
 import io.github.enricof64.eri.ui.components.BrainBadge
@@ -288,7 +289,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                     today = SectionDates.epochDay(sections.todayIso()) ?: 0L,
                                     onMarkAll = sections::markAllRead,
                                 )
-                                MoreSection.JOURNAL -> JournalSection(sections.journal)
+                                MoreSection.JOURNAL -> JournalSection(sections.journal, sections.journalWriter)
                                 MoreSection.HEALTH -> HealthSection(backend)
                                 MoreSection.FINANCE -> FinanceSection(backend)
                                 MoreSection.CONTACTS -> ContactsSection(backend)
@@ -296,7 +297,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                 MoreSection.CALLS -> CallsSection(backend)
                                 MoreSection.FILES -> FilesSection(backend)
                                 MoreSection.SYSTEM -> SystemSection(backend)
-                                MoreSection.SETTINGS -> Settings(env, router, account, theme, onTheme)
+                                MoreSection.SETTINGS -> Settings(env, router, account, theme, onTheme, backend)
                             }
                         }
                     }
@@ -384,7 +385,7 @@ private fun TodayTopBar(visuals: VoiceVisuals, tod: TimeOfDay, unread: Int, init
 }
 
 @Composable
-private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
+private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit, backend: SectionsBackend) {
     val c = BrainTheme.colors
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -394,6 +395,8 @@ private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountVi
         AccountSection(account, online = true)
         Spacer(Modifier.height(Space.md))
         ThemeCard(theme, onTheme)
+        Spacer(Modifier.height(Space.md))
+        SettingsWebCard(backend)
         Spacer(Modifier.height(Space.md))
         OutlinedButton(onClick = router::startAddProfile, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(Res.string.shell_add_profile))

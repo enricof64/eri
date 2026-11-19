@@ -37,6 +37,16 @@
     <string name="sec_agenda_empty">Nothing in the next two weeks.</string>
     <string name="sec_journal_title">Journal</string>
     <string name="sec_journal_empty">No journal entries yet.</string>
+    <string name="journal_hint">How was your day?</string>
+    <string name="journal_save">Save</string>
+    <string name="journal_saved">Entry saved</string>
+    <string name="settings_web_title">More settings on the web</string>
+    <string name="settings_web_blurb">Notifications, proactive ERI, memory access and linked apps are edited on the web.</string>
+    <string name="settings_web_notifications">Notifications and proactive ERI</string>
+    <string name="settings_web_memory">Memory access</string>
+    <string name="settings_web_links">Linked apps and accounts</string>
+    <string name="settings_web_chat">Chat and models</string>
+    <string name="settings_web_unknown">The web address of this server is not known, so the settings cannot be opened from here. Open your server in a browser (on the VPN, if it is private) and choose Settings.</string>
     <string name="sec_today">Today</string>
     <string name="sec_all_day">All day</string>
     <string name="sec_untitled">(untitled)</string>
