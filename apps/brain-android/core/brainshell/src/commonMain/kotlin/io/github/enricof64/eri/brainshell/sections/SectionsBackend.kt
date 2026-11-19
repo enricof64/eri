@@ -16,7 +16,9 @@ import io.github.enricof64.eri.shared.model.WikiNotebook
 import io.github.enricof64.eri.shared.model.WikiSearch
 import io.github.enricof64.eri.shared.model.InboxPage
 import io.github.enricof64.eri.shared.model.JournalEntry
+import io.github.enricof64.eri.shared.model.MemoryAdd
 import io.github.enricof64.eri.shared.model.MemoryItem
+import io.github.enricof64.eri.shared.model.MemoryProvenanceUi
 import io.github.enricof64.eri.shared.model.MemoryQuery
 
 /** What the iOS sections read from the server: a seam so the controllers are tested without a network. */
@@ -42,6 +44,16 @@ interface SectionsBackend {
     suspend fun finance(): Finance = Finance()
     suspend fun health(): Health = Health()
     suspend fun calls(): List<CallRecord> = emptyList()
+
+    // Memorie, the part that changes things (SPEC §407); the defaults are for fakes that do not care
+    suspend fun memoryReview(): List<MemoryItem> = emptyList()
+    suspend fun memory(id: String): MemoryItem = throw UnsupportedOperationException("no memory $id")
+    suspend fun addMemory(text: String) {}
+    /** The person's own text: it becomes stated and confirmed (SPEC §166), as Android's «Correggi». */
+    suspend fun updateMemory(id: String, text: String) {}
+    suspend fun confirmMemory(id: String) {}
+    suspend fun useDocument(id: String, docId: String?) {}
+    suspend fun deleteMemory(id: String) {}
 }
 
 /** The real thing: the active profile's `SectionsApi` (the same calls as Android's sections). */
@@ -65,4 +77,11 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun finance(): Finance = repository.sections().finance(historyDays = 183)
     override suspend fun health(): Health = repository.sections().health(limit = 14)
     override suspend fun calls(): List<CallRecord> = repository.sections().calls()
+    override suspend fun memoryReview(): List<MemoryItem> = MemoryProvenanceUi.sortReview(repository.sections().memoryReview().results)
+    override suspend fun memory(id: String): MemoryItem = repository.sections().memory(id)
+    override suspend fun addMemory(text: String) { repository.sections().addMemory(MemoryAdd(text = text.trim())) }
+    override suspend fun updateMemory(id: String, text: String) { repository.sections().updateMemory(id, text.trim(), confirm = true) }
+    override suspend fun confirmMemory(id: String) { repository.sections().confirmMemory(id) }
+    override suspend fun useDocument(id: String, docId: String?) { repository.sections().useDocument(id, docId) }
+    override suspend fun deleteMemory(id: String) { repository.sections().deleteMemory(id) }
 }

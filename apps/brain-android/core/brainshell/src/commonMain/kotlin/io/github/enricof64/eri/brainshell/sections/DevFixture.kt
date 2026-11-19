@@ -39,7 +39,10 @@ import io.github.enricof64.eri.shared.model.InboxPage
 import io.github.enricof64.eri.shared.model.JournalAnalysis
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.JournalMetadata
+import io.github.enricof64.eri.shared.model.MemoryConflict
 import io.github.enricof64.eri.shared.model.MemoryItem
+import io.github.enricof64.eri.shared.model.MemoryProvenance
+import io.github.enricof64.eri.shared.model.MemoryProvenanceUi
 
 /**
  * DEBUG SEAM — a scripted [SectionsBackend] with invented data, for screenshots of the iOS shell without a server
@@ -72,12 +75,35 @@ class FixtureSectionsBackend(private val today: () -> String) : SectionsBackend 
     override suspend fun markRead(id: String) { read += id }
     override suspend fun markAllRead() { read += listOf("n1", "n2", "n3", "n4") }
 
-    override suspend fun memories(query: String): List<MemoryItem> = listOf(
-        MemoryItem("m1", memory = "Prefers tea over coffee in the afternoon", createdAt = today()),
-        MemoryItem("m2", memory = "The cottage key is under the blue flowerpot", createdAt = SectionDates.plusDays(today(), -5)),
-        MemoryItem("m3", memory = "Sam's birthday is in March; likes board games", createdAt = SectionDates.plusDays(today(), -30)),
-        MemoryItem("m4", memory = "Library books are due every second Thursday", createdAt = SectionDates.plusDays(today(), -9)),
-    ).filter { query.isBlank() || query.lowercase() in it.memory.lowercase() }
+    // Memorie: a small mutable set, so the screens can be seen editing, confirming and deleting without a server
+    private val mem = mutableListOf(
+        MemoryItem("m1", memory = "Prefers tea over coffee in the afternoon", createdAt = today(),
+            provenance = MemoryProvenance(kind = "stated", confirmedAt = today(), inferred = false)),
+        MemoryItem("m2", memory = "The cottage key is under the blue flowerpot", createdAt = SectionDates.plusDays(today(), -5),
+            provenance = MemoryProvenance(kind = "conversation", saidBy = "assistant", needsReview = true)),
+        MemoryItem("m3", memory = "Sam's birthday is in March; likes board games", createdAt = SectionDates.plusDays(today(), -30),
+            provenance = MemoryProvenance(kind = "document", title = "Family%20notes", page = 2, confidence = 0.82)),
+        MemoryItem("m4", memory = "The internet bill is 29 euros a month", createdAt = SectionDates.plusDays(today(), -9),
+            provenance = MemoryProvenance(
+                kind = "document", title = "Contract", needsReview = true,
+                conflicts = listOf(MemoryConflict(docId = "doc1", title = "Contract", page = 1, memoryValue = "29 euros", documentValue = "34 euros")),
+            )),
+    )
+    private fun change(id: String, f: (MemoryItem) -> MemoryItem) { val i = mem.indexOfFirst { it.id == id }; if (i >= 0) mem[i] = f(mem[i]) }
+    override suspend fun memories(query: String): List<MemoryItem> =
+        mem.filter { query.isBlank() || query.lowercase() in it.memory.lowercase() }
+    override suspend fun memoryReview(): List<MemoryItem> =
+        MemoryProvenanceUi.sortReview(mem.filter { it.provenance?.needsReview == true })
+    override suspend fun memory(id: String): MemoryItem = mem.first { it.id == id }
+    override suspend fun addMemory(text: String) { mem.add(0, MemoryItem("m${mem.size + 10}", memory = text.trim(), createdAt = today(), provenance = MemoryProvenance(kind = "stated", confirmedAt = today(), inferred = false))) }
+    override suspend fun updateMemory(id: String, text: String) {
+        change(id) { it.copy(memory = text.trim(), provenance = MemoryProvenance(kind = "stated", confirmedAt = today(), inferred = false)) }
+    }
+    override suspend fun confirmMemory(id: String) { change(id) { MemoryProvenanceUi.confirmed(it, today()) } }
+    override suspend fun useDocument(id: String, docId: String?) {
+        change(id) { it.copy(memory = "The internet bill is 34 euros a month", provenance = MemoryProvenance(kind = "document", title = "Contract", confirmedAt = today())) }
+    }
+    override suspend fun deleteMemory(id: String) { mem.removeAll { it.id == id } }
 
     /** Invented events around today in three calendars, those of the asked range only (day, week and month all read this). */
     override suspend fun calendar(from: String, to: String): List<CalendarEvent> {

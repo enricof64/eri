@@ -30,6 +30,9 @@ class SectionLoaders(
     private var memoryQuery = ""
     val memories = Loader(scope) { backend.memories(memoryQuery) }
 
+    /** Open, edit, delete, add and the review queue of Memorie (SPEC §407). */
+    val memoryActions = MemoriesController(backend, scope, memories)
+
     /** A new search: reloads Memorie when the text changed (the first call, on open, also loads). */
     fun searchMemories(text: String) {
         if (text == memoryQuery && memories.state.value is Load.Loaded) return

@@ -59,6 +59,8 @@ fun MainViewController(): UIViewController {
         appVersion = appVersion(),
         devPrepare = { dev?.seed(profiles); dev?.tab?.let { devOpen(it) }; dev?.openChat?.let { router.openConversation(it) } },
         today = ::iosToday,
+        // DEBUG SEAM `-eriDevMemory <id>` (fixture ids m1..m4): opens that memory in Memorie, with `-eriDevTab memories`
+        devOpenMemory = if (dev != null) platform.Foundation.NSUserDefaults.standardUserDefaults.stringForKey("eriDevMemory")?.takeIf { it.isNotBlank() } else null,
         voicePlatform = if (dev?.fixture == true) null else iosVoice.let { v -> VoicePlatform({ v.kit() }, v.permission) },
         prefs = UserDefaultsKeyValueStorage(),
         todayBackend = if (dev?.fixture == true) { _ -> FixtureTodayBackend(::iosToday) } else { r -> RepositoryTodayBackend(r) },

@@ -97,41 +97,6 @@ fun shortDate(iso: String): String {
     return stringResource(Res.string.sec_short_date, wd[p.weekday], p.day, mo[p.month - 1])
 }
 
-// ── Memorie ─────────────────────────────────────────────────────────────────
-
-/** [search] runs a new query (the list reloads); the field waits 400 ms after the last key. */
-@Composable
-fun MemoriesSection(loader: Loader<List<MemoryItem>>, onQuery: (String) -> Unit) {
-    val load by loader.state.collectAsState()
-    var q by remember { mutableStateOf("") }
-    // the first load is the empty query below (an effect on Unit as well would load twice)
-    LaunchedEffect(q) {
-        if (q.isNotBlank()) delay(400)
-        onQuery(q.trim())
-    }
-    SectionFrame(stringResource(Res.string.sec_memories_title)) {
-        Column(Modifier.fillMaxSize()) {
-            BrainSearchField(q, { q = it }, stringResource(Res.string.sec_memories_search), Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
-            Box(Modifier.weight(1f)) {
-                LoadBox(load, loader::refresh) { items ->
-                    if (items.isEmpty()) EmptyText(stringResource(Res.string.sec_memories_empty))
-                    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.xxl)) {
-                        items(items, key = { it.id }) { m ->
-                            val c = BrainTheme.colors
-                            val date = (m.updatedAt ?: m.createdAt)?.take(10)?.let { shortDate(it) }
-                            BrainListRow(
-                                title = m.memory,
-                                meta = listOfNotNull(m.category, date).joinToString(" · ").ifBlank { null },
-                                leading = { DataDot(c.t3) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 // ── Diario ──────────────────────────────────────────────────────────────────
 
 @Composable

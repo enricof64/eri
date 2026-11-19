@@ -135,6 +135,8 @@ class BrainShellEnv(
     val logoutHooks: LogoutHooks = NoLocalDataLogoutHooks,
     /** DEBUG SEAM: another chat backend (the scripted fixture). */
     val chatBackend: (BrainRepository) -> ChatBackend = { RepositoryChatBackend(it) },
+    /** DEBUG SEAM: opens this memory in Memorie at start (with `-eriDevTab memories`). */
+    val devOpenMemory: String? = null,
     /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
     val devPrepare: suspend () -> Unit = {},
     /** The sections of «Altro», Agenda and Memorie read through this (a seam for tests and the dev fixture). */
@@ -239,6 +241,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     val backend = remember(env) { env.sections(env.repository) }
     val sections = remember(backend) { SectionLoaders(backend, scope, env.today) }
     val unread by sections.unread.collectAsState()
+    LaunchedEffect(env.devOpenMemory) { env.devOpenMemory?.let { id -> runCatching { sections.memoryActions.select(backend.memory(id)) } } }
 
     // one-shot requests of the router (a link, the brief) become calls on the chat controller
     LaunchedEffect(state.openConversation, state.newChat) {
@@ -305,7 +308,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     }
                     state.tab == ShellTab.AGENDA -> Box(top) { AgendaScreen(sections.agenda) }
                     state.tab == ShellTab.CHAT -> ChatRoot(chat)
-                    state.tab == ShellTab.MEMORIES -> Box(top) { MemoriesSection(sections.memories, sections::searchMemories) }
+                    state.tab == ShellTab.MEMORIES -> Box(top) { MemoriesSection(sections.memories, sections::searchMemories, sections.memoryActions) }
                     else -> Box(top) { MoreScreen(unread) { router.open(it) } }
                 }
             }
