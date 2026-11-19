@@ -126,6 +126,7 @@
     <!-- Roadmap item 4 ("Collega ERI"): the separate, optional ERI/brain-assist account link —
          same copy as ERI Telefono's own onboarding/status strings, adapted to this app. -->
     <string name="eri_onboarding_subtitle">ERI Messaggi works without it. Connect a profile to unlock what ERI knows — draft replies, summaries, Monica — on top of your chats.</string>
+    <string name="camera_unavailable">Could not open the camera. Allow the camera for ERI Messaggi in the phone settings (Apps, Permissions) and try again.</string>
     <string name="qr_camera_denied">No camera: paste the QR content or the token in the token field.</string>
     <string name="qr_invalid">Not a profile QR: %1$s</string>
     <string name="eri_profile_title">ERI</string>

@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional
 
@@ -138,6 +139,90 @@ def _context(messages: Optional[List[Dict[str, Any]]], user_text: str) -> str:
         parts.append("user: " + " ".join(user_text.split())[:500])
     return "\n".join(parts)[-3000:] or "(none)"
 
+# §395: the LLM sentence is a claim, not a fact. It is kept only when every
+# «named thing» in it is found in the arguments or in the tool's own text.
+_DESTRUCTIVE = re.compile(
+    r"delet|remov|cancell|elimin|rimuov|drop|purg|wipe|\bsend|invia|\bpay|\bpaga|\bdestroy|\berase",
+    re.I)
+_QUOTED = re.compile(r"«([^»]+)»|\"([^\"]+)\"|“([^”]+)”|(?<!\w)'([^']{2,})'(?!\w)")
+_CAPRUN = re.compile(r"(?:[A-ZÀ-ÖØ-Þ][\w'’-]*)(?:[ \t]+[A-ZÀ-ÖØ-Þ][\w'’-]*)+")
+_NUMBER = re.compile(r"(?<![\w.])\d{3,}(?![\w])")
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_URL = re.compile(r"https?://[^\s)»”\"']+|www\.[^\s)»”\"']+", re.I)
+_FILE = re.compile(r"(?<![\w@])[\w-]+(?:\.[\w-]+)*\.[A-Za-z][A-Za-z0-9]{1,4}\b")
+_ID_LIKE = re.compile(r"^(?:[0-9a-f]{6,}|[0-9a-f]{8}-[0-9a-f-]{20,}|[\d\W_]*)$", re.I)
+_WORD3 = re.compile(r"[^\W\d_]{3,}")
+
+
+def _norm(s: Any) -> str:
+    s = unicodedata.normalize("NFKD", str(s or ""))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(s.casefold().split())
+
+
+def _walk(node: Any, out: List[str]) -> None:
+    if isinstance(node, dict):
+        for k, v in node.items():
+            out.append(str(k))
+            _walk(v, out)
+    elif isinstance(node, (list, tuple)):
+        for v in node:
+            _walk(v, out)
+    elif node is not None:
+        out.append(str(node))
+
+
+def named_things(sentence: str) -> List[str]:
+    """Names, numbers, addresses and files a sentence claims (normalized)."""
+    found: List[str] = []
+    for m in _QUOTED.finditer(sentence):
+        found.append(next(g for g in m.groups() if g))
+    for rx in (_EMAIL, _URL, _FILE):
+        found += [m.group(0) for m in rx.finditer(sentence)]
+    found += [m.group(0) for m in _NUMBER.finditer(sentence)]
+    # capitalized runs: the sentence's first word is a verb, not a name
+    first = re.match(r"\W*\w+", sentence)
+    body = sentence[first.end():] if first else sentence
+    found += [m.group(0) for m in _CAPRUN.finditer(body)]
+    return [n for n in (_norm(x).strip(" .,;:!?") for x in found) if n]
+
+
+def grounded(sentence: str, redacted_args: Any, title: str, description: str) -> bool:
+    """Every named thing of `sentence` appears in the arguments or the tool text."""
+    parts: List[str] = [title or "", description or ""]
+    _walk(redacted_args, parts)
+    hay = _norm(" \n ".join(parts))
+    return all(n in hay for n in named_things(sentence))
+
+
+def is_destructive(name: str, title: str, description: str, risk: str) -> bool:
+    """A write whose name/title/description says delete, send, pay...: never model-worded."""
+    return risk != "read" and bool(_DESTRUCTIVE.search(f"{name} {title} {description}"))
+
+
+def opaque_only(args: Dict[str, Any]) -> bool:
+    """Arguments exist, but none is a human-readable string (ids, numbers, hex, secrets only)."""
+    if not args:
+        return False
+    from .. import approvals
+    vals: List[str] = []     # keys are labels, not targets: values only
+
+    def _vals(n: Any) -> None:
+        if isinstance(n, dict):
+            for v in n.values():
+                _vals(v)
+        elif isinstance(n, (list, tuple)):
+            for v in n:
+                _vals(v)
+        elif isinstance(n, str) and _WORD3.search(n) and not _ID_LIKE.match(n.strip()):
+            vals.append(n)
+    _vals(approvals.redact_params(args))
+    return not vals
+
+
+def _marked(text: str) -> str:
+    return t("approval_unnamed", label=text[:100])
+
 
 def _usable(s: str) -> Optional[str]:
     s = (s or "").strip().splitlines()[0].strip() if (s or "").strip() else ""
@@ -147,7 +232,8 @@ def _usable(s: str) -> Optional[str]:
     return s
 
 
-async def summarize(ctx: Any, title: str, description: str, args: Dict[str, Any]) -> str:
+async def summarize(ctx: Any, title: str, description: str, args: Dict[str, Any],
+                    name: str = "", risk: str = "write") -> str:
     """One sentence for the notification; never raises, never slower than the timeout."""
     from .. import approvals
 
@@ -167,13 +253,15 @@ async def summarize(ctx: Any, title: str, description: str, args: Dict[str, Any]
     # Scrub secret values from context (2026-10-25)
     context = _scrub_secrets(context, secret_values)
 
-    key = hashlib.sha256(json.dumps([title, redacted_args, context], sort_keys=True, ensure_ascii=False,
+    key = hashlib.sha256(json.dumps([title, name, risk, description[:200], redacted_args, context], sort_keys=True, ensure_ascii=False,
                                     default=str).encode()).hexdigest()
     if key in _CACHE:
         _CACHE.move_to_end(key)
         return _CACHE[key]
     out = None
-    timeout = _timeout()
+    destructive = is_destructive(name, title, description or "", risk)
+    opaque = opaque_only(args)
+    timeout = 0.0 if destructive else _timeout()    # §395: no model for destructive tools
     if timeout > 0:
         from .. import llm
         prompt = PROMPT.format(lang=LANG_NAMES.get(lang(), "English"), title=title or "",
@@ -188,9 +276,14 @@ async def summarize(ctx: Any, title: str, description: str, args: Dict[str, Any]
             # Scrub secret values from the model output (2026-10-25)
             if out:
                 out = _scrub_secrets(out, secret_values)
+            if out and not grounded(out, redacted_args, title, description or ""):
+                log.info("approval text: ungrounded sentence discarded")
+                out = None
         except Exception as e:  # noqa: BLE001 - the fallback is always good enough
             log.info("approval text: model unavailable (%s), fallback", type(e).__name__)
     text = out or fallback(title, args)
+    if opaque:
+        text = _marked(text)
     _CACHE[key] = text
     while len(_CACHE) > CACHE_SIZE:
         _CACHE.popitem(last=False)

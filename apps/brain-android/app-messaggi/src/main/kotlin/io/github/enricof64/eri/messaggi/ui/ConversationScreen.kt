@@ -66,6 +66,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
+import android.Manifest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -868,11 +871,24 @@ fun ConversationScreen(
                 file?.delete()
             }
         }
-        fun launchCamera() {
+        val cameraUnavailableMessage = stringResource(R.string.camera_unavailable)
+        fun startCamera() {
             val dir = File(context.cacheDir, "camera").apply { mkdirs() }
             val file = File(dir, "capture-${System.currentTimeMillis()}.jpg")
             pendingCameraPath = file.absolutePath
-            takePicture.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
+            // never let a refused capture intent take the app down: say what happened instead
+            runCatching { takePicture.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file)) }
+                .onFailure { pendingCameraPath = null; file.delete(); mediaError = cameraUnavailableMessage }
+        }
+        // The merged manifest declares CAMERA (the QR scanner of :core:onboarding brings it in), so the
+        // system capture intent throws SecurityException unless the permission is also GRANTED: ask first,
+        // as ERI Chat does (real-device crash report, 2026-11-18).
+        val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startCamera() else mediaError = cameraUnavailableMessage
+        }
+        fun launchCamera() {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
+            else cameraPermission.launch(Manifest.permission.CAMERA)
         }
 
         val recorder = remember { VoiceRecorder(context, context.cacheDir) }
