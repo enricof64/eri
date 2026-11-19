@@ -121,6 +121,7 @@
     <string name="pending_sms_existing_room">Invio come SMS nativo apposta (bypassa il bridge) — la chat normale di questo numero non cambia.</string>
     <!-- Roadmap item 4 ("Collega ERI"): il collegamento ERI/brain-assist, separato e opzionale. -->
     <string name="eri_onboarding_subtitle">ERI Messaggi funziona anche senza. Collega un profilo per sbloccare quello che sa ERI — risposte, riassunti, Monica — sopra le tue chat.</string>
+    <string name="camera_unavailable">Impossibile aprire la fotocamera. Consenti la fotocamera a ERI Messaggi nelle impostazioni del telefono (App, Autorizzazioni) e riprova.</string>
     <string name="qr_camera_denied">Nessuna fotocamera: incolla il contenuto del QR o il token nel campo token.</string>
     <string name="qr_invalid">Non è un QR di profilo: %1$s</string>
     <string name="eri_profile_title">ERI</string>

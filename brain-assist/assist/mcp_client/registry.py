@@ -918,7 +918,8 @@ async def _ask_approval(ctx: ToolContext, s: Dict[str, Any], e: Dict[str, Any],
         merged_params = preview_params
     else:
         label = await action_text.summarize(ctx, e.get("title") or e["name"],
-                                           e.get("description") or "", args)
+                                           e.get("description") or "", args,
+                                           name=e["name"], risk=e.get("risk") or "write")
         expires_in = None
         merged_params = args
 
