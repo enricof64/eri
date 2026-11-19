@@ -328,7 +328,7 @@ fun MessaggiApp(
         }
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalSmsListNote provides smsNote) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalSmsListNote provides smsNote, LocalChatColorPreset provides app.chatColorPrefs.preset) {
     when (signIn) {
         SignInState.SignedOut, SignInState.Expired -> {
             LoginScreen(
@@ -423,7 +423,7 @@ fun MessaggiApp(
                             onConnectEri = onConnectEri,
                             onDisconnectEri = vm::disconnectEri,
                             bridgeStatus = bridgeStatus,
-                            extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app) },
+                            extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app) },
                             onRelinkBridge = onRelinkBridge,
                             relinkEnabled = relinkEnabled,
                             onRelinkEnabledChange = { relinkEnabled = it; app.relinkPrefs.inAppEnabled = it },
@@ -675,7 +675,7 @@ private fun WideLayout(
                     onDisconnectEri = onDisconnectEri,
                     bridgeStatus = bridgeStatus,
                     onRelinkBridge = onRelinkBridge,
-                    extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app) },
+                    extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app) },
                     relinkEnabled = relinkEnabled,
                     onRelinkEnabledChange = onRelinkEnabledChange,
                 )
