@@ -23,3 +23,17 @@ export function badge(check) {
   return { level, icon, key: `tab.chat.approval.outcome.check.${c.verdict}`,
     params: c.verdict === 'mismatch' ? { expected: c.expected, found: c.found } : {} };
 }
+
+/**
+ * The line a GROUPED outcome shows in its header (SPEC §428), from the badges of its rows: red when some acted on
+ * something else than approved (`n` of them), else amber when some could not be verified, else null (all green or
+ * no verdict: nothing to flag, the rows say it).
+ */
+export function groupBadge(badges) {
+  const list = (Array.isArray(badges) ? badges : []).filter(b => b && b.level);
+  const bad = list.filter(b => b.level === 'bad').length;
+  const warn = list.filter(b => b.level === 'warn').length;
+  if (bad) return { level: 'bad', icon: 'error', key: 'tab.chat.approval.outcome.check.group_bad', params: { n: String(bad) } };
+  if (warn) return { level: 'warn', icon: 'help', key: 'tab.chat.approval.outcome.check.group_warn', params: { n: String(warn) } };
+  return null;
+}

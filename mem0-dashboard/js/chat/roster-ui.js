@@ -15,12 +15,13 @@ import * as RX from './roster.js';
 const enc = encodeURIComponent;
 const REFRESH_MS = 15000;
 const RUN_STATUS = ['ok', 'failed', 'skipped', 'interrupted', 'missed'];
-const S = { enabled: null, home: false, rows: null, waiting: 0, busy: false, timer: null };
+const S = { enabled: null, home: false, proposals: false, rows: null, waiting: 0, busy: false, timer: null };
 let transport = rawAssist;
 let redraw = () => {};
 let errorText = e => String((e && e.message) || e);
 let open = () => {};
 let edit = () => {};
+let openPanel = () => {};
 const assist = (path, opts) => transport(path, opts);
 
 function configure(c) {
@@ -29,12 +30,14 @@ function configure(c) {
   if (c.errorText) errorText = c.errorText;
   if (c.openConversation) open = c.openConversation;
   if (c.openAgent) edit = c.openAgent;
+  if (c.openPanel) openPanel = c.openPanel;
 }
 
 /** The flag is the server's (catalogue `autonomy.roster`); a panel never probes its own route. */
 async function setCaps(caps) {
   S.enabled = !!(caps && caps.roster);
   S.home = !!(caps && caps.home_channel);
+  S.proposals = !!(caps && caps.proposals_inbox);   // the Proposals tab exists only with its own flag
   if (S.enabled && S.rows === null) { try { await fetchRows(); } catch (_) { S.rows = null; } }   // feeds the tab's badge
 }
 
@@ -94,6 +97,7 @@ function rowHtml(r) {
       ` + lines.map(l => `<small class="rs-line">${escHtml(l)}</small>`).join('') + usageHtml(r.usage) + `
       <div class="st-row">
         ${canHome ? `<button type="button" class="btn btn--primary" data-rs="home" data-id="${escHtml(r.id)}" data-conv="${escHtml(r.home_conversation || '')}">${escHtml(t('tab.chat.roster.open_home'))}</button>` : ''}
+        ${p.proposals && S.proposals ? `<button type="button" class="btn" data-rs="proposals">${escHtml(t('tab.chat.roster.review_proposals', { n: String(p.proposals) }))}</button>` : ''}
         <button type="button" class="btn" data-rs="edit" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.roster.settings'))}</button>
       </div></section>`;
 }
@@ -110,6 +114,7 @@ function onClick(e) {
   const b = e.target.closest('[data-rs]');
   if (!b) return false;
   if (b.dataset.rs === 'edit') edit(b.dataset.id);
+  else if (b.dataset.rs === 'proposals') openPanel('proposals');
   else openHome(b.dataset.id, b.dataset.conv);
   return true;
 }

@@ -60,3 +60,12 @@ export function agentsOf(rows) {
 
 /** Total cards on a normalized board. */
 export const total = b => b.columns.reduce((n, c) => n + c.cards.length, 0);
+
+/**
+ * The Studio entry of the board (SPEC §428): offered only when the catalogue says `autonomy.handoff_record`
+ * (AGENT_HANDOFF_RECORD on the server). A client never guesses it from a 404.
+ */
+export const boardOn = caps => !!(caps && caps.handoff_record);
+
+/** Where the Studio's «Open the board» goes: the dashboard section, remembered as the tab to open. */
+export const BOARD_TAB = 'lavagna-agente';

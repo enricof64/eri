@@ -37,6 +37,7 @@ export function cleanCard(a) {
     summary: a.summary ? String(a.summary) : '',
     result: a.result ? String(a.result) : '',
     outcomeTitle: a.outcome_title ? String(a.outcome_title) : '',
+    check: badge(a.outcome_check),          // SPEC §420/§428: the same badge on the card, null unless the server sent a verdict
     // SPEC §157.3: the page with the element to click outlined, and the label
     // of «allow for this session» (only while pending, only when offered)
     image: IMAGE.test(String(a.image || '')) ? String(a.image) : '',

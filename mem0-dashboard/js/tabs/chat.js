@@ -69,6 +69,7 @@ import {
 import { gallerySections, cardActions, pickTarget, withPrefs, ERI as ERI_CARD } from '../chat/gallery.js';
 import { cleanAsk, answerable, answeredBy, AskDraft, answerText } from '../chat/ask.js';
 import * as appr from '../chat/approvals.js';
+import { groupBadge } from '../chat/outcome-badge.js';
 import * as pl from '../chat/progress.js';
 import { progressListHtml } from '../chat/progress-ui.js';
 import * as browserUi from '../chat/browser-ui.js';
@@ -1143,6 +1144,7 @@ function singleCardHtml(c, now) {
     ${c.status === 'pending' && c.remember && !appr.actionable(c, now) ? `<small class="chat-muted chat-muted--s">${escHtml(t('tab.chat.approval.remember_phone', { what: c.remember }))}</small>` : ''}
     ${c.paramsText ? `<pre class="chat-muted chat-muted--s">${escHtml(c.paramsText)}</pre>` : ''}
     ${c.summary ? `<p>${escHtml(c.summary)}</p>` : ''}
+    ${outcomeCheckHtml(c.check)}
     ${det ? `<details><summary>${escHtml(t('tab.chat.approval.details'))}</summary><pre>${escHtml(det)}</pre></details>` : ''}
     <small class="chat-muted chat-muted--s">${escHtml(t(`tab.chat.approval.state.${st}`))}${left}</small>
     ${buttons}${confirmHtml}</div>`;
@@ -2302,9 +2304,15 @@ function outcomeRowBody(r) {
   const fieldsHtml = r.fields.length
     ? `<dl class="chat-outcome-fields">${r.fields.map(f => `<dt>${escHtml(f.label)}</dt><dd>${escHtml(f.value)}</dd>`).join('')}</dl>` : '';
   const techHtml = r.tech ? `<details class="chat-outcome-tech"><summary>${escHtml(t('tab.chat.approval.outcome.tech'))}</summary><pre>${escHtml(r.tech)}</pre></details>` : '';
-  // SPEC §420: green check / amber «not verifiable» / red «you approved X, the server acted on Y»
-  const chk = r.check ? `<p class="chat-outcome-check chat-outcome-check--${escHtml(r.check.level)}" role="${r.check.level === 'bad' ? 'alert' : 'note'}">${icon(r.check.icon, { size: 14 })} ${escHtml(t(r.check.key, r.check.params))}</p>` : '';
-  return chk + fieldsHtml + techHtml;
+  return outcomeCheckHtml(r.check) + fieldsHtml + techHtml;
+}
+
+/**
+ * SPEC §420/§428: green check / amber «not verifiable» / red «you approved X, the server acted on Y». ONE function for
+ * every place an outcome is drawn (the history row, a grouped item, the approval card), so none can forget it.
+ */
+function outcomeCheckHtml(check) {
+  return check ? `<p class="chat-outcome-check chat-outcome-check--${escHtml(check.level)}" role="${check.level === 'bad' ? 'alert' : 'note'}">${icon(check.icon, { size: 14 })} ${escHtml(t(check.key, check.params))}</p>` : '';
 }
 
 function approvalOutcomeRowHtml(r, m) {
@@ -2323,7 +2331,7 @@ function outcomeItemHtml(r) {
     <span class="chat-outcome-main"><strong>${escHtml(r.title)}</strong>${r.summary ? `<small>${escHtml(r.summary)}</small>` : ''}</span>
     <span class="chat-outcome-state">${escHtml(outcomeStatusLabel(r.status))}</span>`;
   return `<li class="chat-outcome chat-outcome--${escHtml(r.status)}">`
-    + (bodyHtml ? `<details><summary class="chat-outcome-row">${headHtml}</summary>${bodyHtml}</details>`
+    + (bodyHtml ? `<details${r.check && r.check.level === 'bad' ? ' open' : ''}><summary class="chat-outcome-row">${headHtml}</summary>${bodyHtml}</details>`
       : `<div class="chat-outcome-row">${headHtml}</div>`) + '</li>';
 }
 
@@ -2333,10 +2341,12 @@ function approvalOutcomeGroupHtml(list, m) {
     .map(([k, n]) => t('tab.chat.approval.outcome.count', { n, status: outcomeStatusLabel(k).toLowerCase() })).join(', ');
   const worst = rows[0].status;
   const itemsHtml = rows.map(outcomeItemHtml).join('');
+  // SPEC §428: a red or amber check inside the group shows on the group's own line, red opens it
+  const gc = groupBadge(rows.map(r => r.check));
   return `<div class="chat-outcome chat-outcome--group chat-outcome--${escHtml(worst)}" role="note" data-id="${escHtml(m.id)}">
-    <details><summary class="chat-outcome-row"><span class="chat-outcome-ico">${icon(appr.rowIcon(worst), { size: 16 })}</span>
+    <details${gc && gc.level === 'bad' ? ' open' : ''}><summary class="chat-outcome-row"><span class="chat-outcome-ico">${icon(appr.rowIcon(worst), { size: 16 })}</span>
       <span class="chat-outcome-main"><strong>${escHtml(t('tab.chat.approval.outcome.group_title', { n: rows.length }))}</strong><small>${escHtml(counts)}</small></span></summary>
-      <ul class="chat-outcome-rows">${itemsHtml}</ul></details></div>`;
+      ${outcomeCheckHtml(gc)}<ul class="chat-outcome-rows">${itemsHtml}</ul></details></div>`;
 }
 
 function approvalOutcomeChipLine(ev, m) {

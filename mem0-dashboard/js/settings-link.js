@@ -62,6 +62,11 @@ export const STUDIO_TABS = {
   sources: 'sources',
   skills: 'skills',
   proposals: 'proposals',
+  // SPEC §428: the Studio's own panels; a tab the server has off simply is not there
+  roster: 'roster',
+  notes: 'notes',
+  triggers: 'triggers',
+  board: 'board',
 };
 
 /**

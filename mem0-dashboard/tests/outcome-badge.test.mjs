@@ -28,3 +28,28 @@ test('the outcome row carries the badge only when the server sent a verdict', ()
   assert.equal(outcomeRow(base).check, null);
   assert.equal(outcomeRow({ ...base, outcome_check: { verdict: 'mismatch', expected: 'A', found: 'B' } }).check.level, 'bad');
 });
+
+// SPEC §428: the same badge on the approval card and on a grouped outcome's own line
+import { groupBadge } from '../js/chat/outcome-badge.js';
+import { cleanCard } from '../js/chat/approvals.js';
+
+test('the approval card carries the badge when the server sent a verdict, and nothing otherwise', () => {
+  const card = { id: 'a'.repeat(32), status: 'executed', title: 'Delete «Film A»', outcome_title: 'Deleted «Film A»' };
+  assert.equal(cleanCard(card).check, null);
+  const bad = cleanCard({ ...card, outcome_check: { verdict: 'mismatch', expected: 'Film A', found: 'Film B' } }).check;
+  assert.equal(bad.level, 'bad');
+  assert.deepEqual(bad.params, { expected: 'Film A', found: 'Film B' });
+  assert.equal(cleanCard({ ...card, outcome_check: { verdict: 'match' } }).check.level, 'ok');
+  assert.equal(cleanCard({ ...card, outcome_check: { verdict: 'unknown' } }).check.level, 'warn');
+});
+
+test('a group flags red over amber over nothing; all green says nothing', () => {
+  const b = v => badge({ verdict: v, expected: 'A', found: 'B' });
+  assert.deepEqual(groupBadge([b('match'), b('unknown'), b('mismatch'), b('mismatch')]).params, { n: '2' });
+  assert.equal(groupBadge([b('match'), b('unknown'), b('mismatch')]).level, 'bad');
+  assert.equal(groupBadge([b('match'), b('unknown'), b('unknown')]).level, 'warn');
+  assert.equal(groupBadge([b('unknown'), b('unknown')]).params.n, '2');
+  assert.equal(groupBadge([b('match'), null, b('match')]), null);
+  assert.equal(groupBadge([]), null);
+  assert.equal(groupBadge(undefined), null);
+});

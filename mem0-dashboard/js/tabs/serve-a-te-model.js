@@ -49,7 +49,8 @@ export function destination(item) {
   const a = (item && item.action) || {};
   switch (a.target) {
     case 'conversation': return a.id ? { tab: 'chat', conversation: a.id } : { tab: 'chat' };
-    case 'approvals': case 'agent_proposals': case 'schedule': return { tab: 'chat' };
+    case 'agent_proposals': return { tab: 'chat', studio: 'proposals' };   // SPEC §428: straight to the Studio's Proposals tab
+    case 'approvals': case 'schedule': return { tab: 'chat' };
     case 'connector': return { tab: 'sistema', section: 'servizi' };
     case 'proactive': return { tab: 'sistema', section: 'proattivo' };
     default: return null;

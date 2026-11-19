@@ -302,6 +302,9 @@ class AgentStore:
         self._rows("DELETE FROM agent_versions WHERE agent_id=?", (aid,))
         self._rows("DELETE FROM agent_trash WHERE id=?", (aid,))
         self._rows("DELETE FROM agent_proposals WHERE agent_id=?", (aid,))
+        # SPEC §428: its triggers (and the replay digests of their signatures) go with it, none are left orphaned
+        self._rows("DELETE FROM agent_hook_seen WHERE hook_id IN (SELECT id FROM agent_hooks WHERE agent_id=?)", (aid,))
+        self._rows("DELETE FROM agent_hooks WHERE agent_id=?", (aid,))
 
     # ── proposals (SPEC §264) ───────────────────────────────────────────────
 

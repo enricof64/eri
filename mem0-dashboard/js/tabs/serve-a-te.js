@@ -61,6 +61,7 @@ export async function init(el) {
     if (!dest) return;
     if (dest.conversation) (await import('./chat.js')).openLater({ conversation: dest.conversation });
     if (dest.section) { try { localStorage.setItem('sb-set-section', dest.section); } catch { /* private mode */ } }
+    if (dest.studio) { try { sessionStorage.setItem('sb-studio-link', JSON.stringify({ sub: dest.studio })); } catch { /* private mode: the chat opens as usual */ } }
     state.section = dest.section || '';
     showTab(dest.tab);
   };

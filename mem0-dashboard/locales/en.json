@@ -4568,7 +4568,9 @@
           "check": {
             "match": "Checked: the server acted on what you approved",
             "unknown": "Not verifiable: the result does not name what it acted on",
-            "mismatch": "You approved «{expected}», the server acted on «{found}»"
+            "mismatch": "You approved «{expected}», the server acted on «{found}»",
+            "group_bad": "{n} acted on something other than what you approved. Open the rows.",
+            "group_warn": "{n} could not be verified: the result does not say what it acted on."
           },
           "group_title": "{n} confirmations"
         }
@@ -5190,7 +5192,8 @@
           "tokens_nocap": "Tokens this month: {used}",
           "warn": "Close to a limit.",
           "blocked": "Limit reached: automatic runs are paused until the period ends. Your own messages still get an answer."
-        }
+        },
+        "review_proposals": "Review {n} proposals"
       },
       "alarm": {
         "title": "Home, alarm clock and limits",
@@ -5577,6 +5580,96 @@
           "skipped_one": "{n} skipped",
           "skipped_other": "{n} skipped"
         }
+      },
+      "triggers": {
+        "tab": "Triggers",
+        "lead": "What wakes an agent besides its alarm clock: a signed webhook, an event, or an e-mail to its own address. A new trigger is created switched off, and a trigger never raises what the agent may do.",
+        "off": "Triggers are not enabled on this server.",
+        "no_agents": "You have no agent of your own to attach a trigger to (work-space agents do not have triggers yet).",
+        "none": "No trigger yet for this agent.",
+        "new": "New trigger",
+        "create": "Create trigger",
+        "kind": {
+          "webhook": "Webhook",
+          "event": "Event",
+          "mail": "E-mail"
+        },
+        "state": {
+          "live": "On",
+          "shadow": "On (shadow)",
+          "off": "Off"
+        },
+        "mode": {
+          "shadow": "Shadow mode: triggers are checked and recorded, but the agent does not run. The server administrator turns this off when ready.",
+          "on": "Live: a valid trigger runs the agent, within its autonomy level and limits."
+        },
+        "f_kind": "Kind",
+        "f_name": "Name (optional)",
+        "f_fields": "Payload fields the agent may read",
+        "f_fields_hint": "Webhook only. Comma separated; only these keys of the message reach the agent, the rest is dropped.",
+        "f_allow": "Allowed senders or sources",
+        "f_allow_hint": "E-mail: required, for example me, my-domain, @example.org or one address. Event: the sources that may fire it.",
+        "f_rate": "Most runs per minute (1 to 60)",
+        "created_off": "It is created switched off. Turn it on when you are ready.",
+        "last_fired": "Last fired: {when}",
+        "never_fired": "Never fired",
+        "rate": "At most {n} per minute",
+        "fields_line": "Fields: {list}",
+        "allow_mail": "Allowed senders: {list}",
+        "allow_event": "Sources: {list}",
+        "url": "Address:",
+        "url_hint": "Sign each request with HMAC-SHA256 (headers X-Timestamp and X-Signature). It is reachable from the local network or the VPN only, not from the internet.",
+        "address": "Mail to:",
+        "rotating": "Rotating: the previous secret still works for up to {min} minutes.",
+        "enable": "Switch on",
+        "disable": "Switch off",
+        "rotate": "Rotate secret",
+        "delete": "Delete",
+        "enabled": "Trigger switched on.",
+        "disabled": "Trigger switched off.",
+        "deleted": "Trigger deleted.",
+        "rotate_confirm": "Make a new secret? The old one keeps working for 10 minutes, then stops.",
+        "delete_confirm": "Delete this trigger? Whatever sends to it will be refused.",
+        "secret_title": "Copy the secret now",
+        "secret_new": "New secret: copy it now",
+        "secret_once": "It is shown only once and cannot be read again. Keep it in the sender, never in a chat or a file in a repository.",
+        "secret_grace": "The previous secret stops working in {min} minutes.",
+        "secret_done": "I have copied it",
+        "copy_failed": "Could not copy. Select the secret and copy it by hand.",
+        "counters": "Server counters since it started, all agents ({n})",
+        "reason": {
+          "bad_signature": "bad signature",
+          "expired": "expired timestamp",
+          "replayed": "replayed request",
+          "rate_limited": "rate limited",
+          "refused": "refused"
+        },
+        "invalid": {
+          "kind": "Choose a kind of trigger.",
+          "rate": "Runs per minute must be a whole number from 1 to 60.",
+          "allow": "An e-mail trigger needs at least one allowed sender: an empty list accepts nobody."
+        },
+        "err": {
+          "off": "Triggers are not enabled on this server.",
+          "person_only": "Triggers are managed by a person, not by a service token.",
+          "owner_only": "Only the person who owns this agent can manage its triggers.",
+          "not_found": "This trigger no longer exists.",
+          "mail_off": "The e-mail trigger is not enabled on this server.",
+          "limit": "An agent can have at most 10 triggers. Delete one first.",
+          "no_key": "The server has no encryption key for secrets, so no trigger can be made. Ask the administrator.",
+          "fields_invalid": "Payload fields: up to 12 key names of letters, digits, underscore, dot or dash.",
+          "allow_invalid": "Allowed senders: up to 20 entries.",
+          "rate_invalid": "Runs per minute must be a whole number from 1 to 60.",
+          "kind_invalid": "Kind must be webhook, event or e-mail.",
+          "space_unsupported": "Agents of a work space do not have triggers yet.",
+          "mail_alias": "Give the agent an @alias first: its address is built from it.",
+          "mail_domain": "The server has no mail domain set for agents."
+        }
+      },
+      "board": {
+        "tab": "Board",
+        "lead": "The agent board shows the work agents hand to each other on tickets, in five columns. It is read only: nothing on it closes a ticket.",
+        "open": "Open the board"
       }
     },
     "accessi": {

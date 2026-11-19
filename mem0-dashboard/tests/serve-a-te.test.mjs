@@ -36,6 +36,8 @@ test('badgeCount and iconFor', () => {
 test('destination: one place per target, none for an unknown one', () => {
   assert.deepEqual(M.destination(item({ action: { target: 'conversation', id: 'c1' } })), { tab: 'chat', conversation: 'c1' });
   assert.deepEqual(M.destination(item()), { tab: 'chat' });
+  // SPEC §428: an agent's proposal goes straight to the Studio's Proposals tab
+  assert.deepEqual(M.destination(item({ action: { target: 'agent_proposals', id: 'p1' } })), { tab: 'chat', studio: 'proposals' });
   assert.deepEqual(M.destination(item({ action: { target: 'connector', id: 's' } })), { tab: 'sistema', section: 'servizi' });
   assert.deepEqual(M.destination(item({ action: { target: 'proactive', id: 'e' } })), { tab: 'sistema', section: 'proattivo' });
   assert.equal(M.destination(item({ action: { target: 'mystery', id: 'x' } })), null);

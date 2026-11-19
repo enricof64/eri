@@ -4646,7 +4646,9 @@
           "check": {
             "match": "Verificato: il server ha agito su ciò che hai approvato",
             "unknown": "Non verificabile: il risultato non dice su cosa ha agito",
-            "mismatch": "Hai approvato «{expected}», il server ha agito su «{found}»"
+            "mismatch": "Hai approvato «{expected}», il server ha agito su «{found}»",
+            "group_bad": "{n} hanno agito su qualcosa di diverso da ciò che avevi approvato. Apri le righe.",
+            "group_warn": "{n} non si sono potute verificare: il risultato non dice su cosa ha agito."
           },
           "group_title": "{n} conferme"
         }
@@ -5268,7 +5270,8 @@
           "tokens_nocap": "Token questo mese: {used}",
           "warn": "Vicino a un limite.",
           "blocked": "Limite raggiunto: le esecuzioni automatiche sono ferme fino alla fine del periodo. I tuoi messaggi ricevono comunque risposta."
-        }
+        },
+        "review_proposals": "Rivedi {n} proposte"
       },
       "alarm": {
         "title": "Casa, sveglia e limiti",
@@ -5664,6 +5667,96 @@
         "truncated": "Sono mostrati solo i primi {size}. Scarica il file per leggere il resto.",
         "failed": "Non è stato possibile aprire il file. Potrebbe non essere più sul server.",
         "active_note": "Pagine web e immagini vettoriali non vengono mai mostrate, solo il sorgente o il download."
+      },
+      "triggers": {
+        "tab": "Trigger",
+        "lead": "Cosa sveglia un agente oltre alla sveglia: un webhook firmato, un evento o una mail al suo indirizzo. Un trigger nuovo nasce spento e non alza mai ciò che l'agente può fare.",
+        "off": "I trigger non sono attivi su questo server.",
+        "no_agents": "Non hai agenti tuoi a cui collegare un trigger (gli agenti di uno spazio di lavoro non hanno ancora trigger).",
+        "none": "Nessun trigger per questo agente.",
+        "new": "Nuovo trigger",
+        "create": "Crea trigger",
+        "kind": {
+          "webhook": "Webhook",
+          "event": "Evento",
+          "mail": "Mail"
+        },
+        "state": {
+          "live": "Acceso",
+          "shadow": "Acceso (ombra)",
+          "off": "Spento"
+        },
+        "mode": {
+          "shadow": "Modalità ombra: i trigger vengono controllati e registrati, ma l'agente non parte. L'amministratore del server la toglie quando è pronto.",
+          "on": "Attivo: un trigger valido fa partire l'agente, nei limiti del suo livello di autonomia e dei suoi tetti."
+        },
+        "f_kind": "Tipo",
+        "f_name": "Nome (facoltativo)",
+        "f_fields": "Campi del messaggio che l'agente può leggere",
+        "f_fields_hint": "Solo webhook. Separati da virgola; all'agente arrivano solo queste chiavi, il resto viene scartato.",
+        "f_allow": "Mittenti o fonti ammessi",
+        "f_allow_hint": "Mail: obbligatorio, per esempio me, my-domain, @example.org o un indirizzo. Evento: le fonti che possono attivarlo.",
+        "f_rate": "Massimo di avvii al minuto (da 1 a 60)",
+        "created_off": "Viene creato spento. Accendilo quando sei pronto.",
+        "last_fired": "Ultimo avvio: {when}",
+        "never_fired": "Mai scattato",
+        "rate": "Al massimo {n} al minuto",
+        "fields_line": "Campi: {list}",
+        "allow_mail": "Mittenti ammessi: {list}",
+        "allow_event": "Fonti: {list}",
+        "url": "Indirizzo:",
+        "url_hint": "Firma ogni richiesta con HMAC-SHA256 (intestazioni X-Timestamp e X-Signature). Si raggiunge solo dalla rete locale o dalla VPN, non da internet.",
+        "address": "Scrivi a:",
+        "rotating": "In rotazione: il segreto precedente funziona ancora per al massimo {min} minuti.",
+        "enable": "Accendi",
+        "disable": "Spegni",
+        "rotate": "Ruota il segreto",
+        "delete": "Elimina",
+        "enabled": "Trigger acceso.",
+        "disabled": "Trigger spento.",
+        "deleted": "Trigger eliminato.",
+        "rotate_confirm": "Creare un nuovo segreto? Quello vecchio continua a funzionare per 10 minuti, poi smette.",
+        "delete_confirm": "Eliminare questo trigger? Chi gli scrive verrà rifiutato.",
+        "secret_title": "Copia ora il segreto",
+        "secret_new": "Nuovo segreto: copialo ora",
+        "secret_once": "Lo vedi una volta sola e non si può rileggere. Tienilo in chi invia, mai in una chat o in un file di un repository.",
+        "secret_grace": "Il segreto precedente smette di funzionare tra {min} minuti.",
+        "secret_done": "L'ho copiato",
+        "copy_failed": "Non sono riuscito a copiare. Seleziona il segreto e copialo a mano.",
+        "counters": "Contatori del server da quando è acceso, tutti gli agenti ({n})",
+        "reason": {
+          "bad_signature": "firma errata",
+          "expired": "orario scaduto",
+          "replayed": "richiesta ripetuta",
+          "rate_limited": "troppe richieste",
+          "refused": "rifiutato"
+        },
+        "invalid": {
+          "kind": "Scegli un tipo di trigger.",
+          "rate": "Gli avvii al minuto devono essere un numero intero da 1 a 60.",
+          "allow": "Un trigger mail ha bisogno di almeno un mittente ammesso: una lista vuota non accetta nessuno."
+        },
+        "err": {
+          "off": "I trigger non sono attivi su questo server.",
+          "person_only": "I trigger li gestisce una persona, non un token di servizio.",
+          "owner_only": "Solo la persona proprietaria di questo agente può gestirne i trigger.",
+          "not_found": "Questo trigger non esiste più.",
+          "mail_off": "Il trigger via mail non è attivo su questo server.",
+          "limit": "Un agente può avere al massimo 10 trigger. Eliminane uno prima.",
+          "no_key": "Il server non ha la chiave di cifratura dei segreti, quindi non si può creare nessun trigger. Chiedi all'amministratore.",
+          "fields_invalid": "Campi del messaggio: fino a 12 nomi di chiave con lettere, cifre, trattino basso, punto o trattino.",
+          "allow_invalid": "Mittenti ammessi: al massimo 20 voci.",
+          "rate_invalid": "Gli avvii al minuto devono essere un numero intero da 1 a 60.",
+          "kind_invalid": "Il tipo deve essere webhook, evento o mail.",
+          "space_unsupported": "Gli agenti di uno spazio di lavoro non hanno ancora trigger.",
+          "mail_alias": "Dai prima un @alias all'agente: l'indirizzo si costruisce da quello.",
+          "mail_domain": "Il server non ha un dominio mail impostato per gli agenti."
+        }
+      },
+      "board": {
+        "tab": "Lavagna",
+        "lead": "La lavagna degli agenti mostra il lavoro che gli agenti si passano sui ticket, in cinque colonne. È di sola lettura: nulla qui chiude un ticket.",
+        "open": "Apri la lavagna"
       }
     },
     "accessi": {

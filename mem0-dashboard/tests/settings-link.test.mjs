@@ -119,6 +119,7 @@ test('parseSettingsLink: applies alias for sorgenti', () => {
 test('STUDIO_TABS maps tab names to subviews', () => {
   assert.equal(STUDIO_TABS.agents, 'agents');
   assert.equal(STUDIO_TABS.catalog, 'presets');
+  for (const k of ['roster', 'notes', 'triggers', 'board']) assert.equal(STUDIO_TABS[k], k);   // SPEC §428
   assert.equal(STUDIO_TABS.presets, 'presets');
   assert.equal(STUDIO_TABS.hub, 'presets');
   assert.equal(STUDIO_TABS.tools, 'sources');

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
-from . import autonomy, backup, caps, proposals_inbox
+from . import autonomy, backup, caps, proposals_inbox, triggers
 from . import notes as notes_mod
 from . import service as svc
 from . import studio
@@ -76,6 +76,11 @@ async def list_agents(archived: Optional[bool] = False,
     return {"results": [svc.public(a, acc, prefs) for a in rows]}
 
 
+def _handoff_capabilities() -> Dict[str, Any]:
+    from ..tickets import handoff
+    return {"handoff_record": True} if handoff.enabled() else {}
+
+
 @router.get("/tools")
 async def tools(p: Principal = Depends(require_principal)):
     """What the agent editor offers: the caller's tools (checklist) and the
@@ -85,7 +90,9 @@ async def tools(p: Principal = Depends(require_principal)):
             # SPEC §264: the levels the selector may offer this caller (`act` only when the server allows them)
             "autonomy": {"levels": [lv for lv in autonomy.LEVELS if lv != "act" or (
                 autonomy.act_enabled() and bool(getattr(acc, "admin", False)))],
-                         **proposals_inbox.capabilities(), **caps.capabilities(),
+                         **proposals_inbox.capabilities(), **caps.capabilities(), **triggers.capabilities(),
+                         # SPEC §427/§428: the hand-off record (board). Added only while on; a client never probes.
+                         **_handoff_capabilities(),
                          # SPEC §422: the install flag of the per-agent notes (a client never probes the route)
                          **({"agent_notes": True} if notes_mod.enabled() else {})}}
 

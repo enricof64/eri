@@ -44,6 +44,8 @@ import * as proposalsUi from './proposals-ui.js';
 import * as rosterUi from './roster-ui.js';
 import * as alarmUi from './studio-alarm.js';
 import * as notesUi from './studio-notes.js';
+import * as triggersUi from './studio-triggers.js';
+import * as boardUi from './studio-board.js';
 import * as hubUi from './hub-ui.js';
 
 const enc = encodeURIComponent;
@@ -51,6 +53,8 @@ const enc = encodeURIComponent;
 panels.registerPanel(proposalsUi.panel);
 panels.registerPanel(notesUi.panel);
 panels.registerPanel(rosterUi.panel);
+panels.registerPanel(triggersUi.panel);   // SPEC §428: only with `autonomy.triggers`
+panels.registerPanel(boardUi.panel);       // SPEC §428: only with `autonomy.handoff_record`
 // …and one per edit-screen section (SPEC §425: home, alarm clock and limits of an agent)
 panels.registerSection(alarmUi.section);
 // the color input needs a value; the theme accent when it is a plain #rrggbb
@@ -93,7 +97,8 @@ export function configure(c) {
   skillsUi.configure({ assist: c.assist, render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
   panels.configureAll({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && panels.isPanel(ST.sub)) render(); }, errorText: e => c.errorText(e),
     openConversation: id => { if (c.openConversation) c.openConversation(id); },
-    openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
+    openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); },
+    openPanel: id => show(id) });
   hubUi.configure({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && (ST.sub === 'presets' || ST.sub === 'skills')) render(); }, errorText: e => c.errorText(e), reloadAgents: () => c.reloadAgents && c.reloadAgents(), openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
 }
 

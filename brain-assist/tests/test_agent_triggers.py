@@ -626,3 +626,33 @@ def test_signature_helper_is_the_documented_one():
     body, ts = b'{"a":1}', "1763560000"
     exp = "sha256=" + __import__("hmac").new(b"s3", ts.encode() + b"." + body, hashlib.sha256).hexdigest()
     assert triggers.sign("s3", ts, body) == exp
+
+
+# ── SPEC §428: the web panel's server side ──────────────────────────────────
+
+def test_catalogue_carries_the_trigger_and_handoff_flags_only_while_on(client, env, monkeypatch):
+    def aut():
+        return client.get("/v1/agents/tools", headers=HA).json()["autonomy"]
+    monkeypatch.delenv("AGENT_HANDOFF_RECORD", raising=False)
+    assert "triggers" not in aut() and "mail_trigger" not in aut() and "handoff_record" not in aut()
+    monkeypatch.setenv("AGENT_TRIGGERS_ENABLED", "shadow")
+    monkeypatch.setenv("AGENT_HANDOFF_RECORD", "1")
+    assert aut()["triggers"] == "shadow" and aut()["handoff_record"] is True
+
+
+def test_deleting_an_agent_for_good_removes_its_triggers_and_replay_digests(client, env, on):
+    a, b = auto_agent(client), auto_agent(client)
+    ha, _ = webhook(client, a)
+    hb, _ = webhook(client, b)
+    store = agents_svc.store()
+    assert triggers.first_use(ha["id"], "sig-a", time.time()) and triggers.first_use(hb["id"], "sig-b", time.time())
+    # the trash is restorable: the triggers stay while the agent can come back
+    assert client.delete(f"/v1/agents/{a['id']}", headers=HA).status_code == 200
+    assert len(triggers.for_agent(a["id"])) == 1
+    assert client.delete(f"/v1/agents/trash/{a['id']}", headers=HA).status_code in (200, 204)
+    assert triggers.for_agent(a["id"]) == [] and triggers.get(ha["id"]) is None
+    db = sqlite3.connect(store.path)
+    assert db.execute("SELECT COUNT(*) FROM agent_hook_seen WHERE hook_id=?", (ha["id"],)).fetchone()[0] == 0
+    # another agent's trigger and digests are untouched
+    assert triggers.get(hb["id"]) is not None
+    assert db.execute("SELECT COUNT(*) FROM agent_hook_seen WHERE hook_id=?", (hb["id"],)).fetchone()[0] == 1
