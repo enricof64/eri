@@ -1,0 +1,355 @@
+"""«Needs you» («Serve a te», SPEC §421): ONE card per person with what is waiting for
+that person, computed on every read from signals that already exist.
+
+A VIEW, not a store: nothing is saved, nothing is posted into a conversation, a re-read
+is always the current state and an item leaves when its source is resolved. The card is
+scoped to the caller: a person never sees another person's items, and never an
+owner/admin one (server approvals, connectors she cannot manage).
+
+Every source is read on its own (`_safe`, 1.5 s each): a source that fails is reported in
+`degraded`, never as «nothing waiting» and never by dropping the others. Titles are built
+from labels the person already saw in the source, whitespace-collapsed, clipped and
+stripped of anything that looks like a credential.
+
+All of it is behind `NEEDS_YOU_ENABLED` (default off), read at call time.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+import time
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+log = logging.getLogger("assist.needs_you")
+
+KINDS = ("approval", "ask", "agent_proposal", "failed_run", "connector", "draft", "digest", "proposed_done")
+# What the person decides first: a question blocking something, then breakage, then the rest.
+_ORDER = {k: i for i, k in enumerate(("approval", "ask", "failed_run", "connector", "agent_proposal",
+                                      "proposed_done", "draft", "digest"))}
+PREFIX = {"approval": "ap", "ask": "ak", "agent_proposal": "pr", "failed_run": "fr", "connector": "cn",
+          "draft": "dr", "digest": "dg", "proposed_done": "pd"}
+PUSH_KINDS = ("approval", "failed_run", "connector")
+SOURCE_BUDGET_S = 1.5
+HARD_MAX = 12
+DAY = 86400.0
+
+TEXTS: Dict[str, Dict[str, str]] = {
+    "approval": {"it": "{text}", "en": "{text}", "fr": "{text}"},
+    "ask": {"it": "ERI aspetta una tua risposta: {text}", "en": "ERI is waiting for your answer: {text}",
+            "fr": "ERI attend votre réponse : {text}"},
+    "agent_proposal": {"it": "{agent} chiede: {text}", "en": "{agent} asks: {text}",
+                       "fr": "{agent} demande : {text}"},
+    "failed_run": {"it": "Attività non riuscita: {text}", "en": "Scheduled task failed: {text}",
+                   "fr": "Tâche planifiée en échec : {text}"},
+    "connector_auth": {"it": "«{text}» va ricollegato", "en": "«{text}» needs to be reconnected",
+                       "fr": "«{text}» doit être reconnecté"},
+    "connector_blocked": {"it": "«{text}» è bloccato: controlla l'indirizzo o i permessi",
+                          "en": "«{text}» is blocked: check its address or permissions",
+                          "fr": "«{text}» est bloqué : vérifiez son adresse ou ses autorisations"},
+    "draft": {"it": "Bozza in attesa: {text}", "en": "Draft waiting: {text}",
+              "fr": "Brouillon en attente : {text}"},
+    "digest_one": {"it": "1 cosa da sapere dal riepilogo di oggi", "en": "1 thing to know from today's digest",
+                   "fr": "1 chose à savoir du résumé du jour"},
+    "digest_many": {"it": "{n} cose da sapere dal riepilogo di oggi",
+                    "en": "{n} things to know from today's digest",
+                    "fr": "{n} choses à savoir du résumé du jour"},
+    "proposed_done": {"it": "Da verificare: {text}", "en": "To check: {text}", "fr": "À vérifier : {text}"},
+}
+
+
+def lang(want: Optional[str] = None) -> str:
+    v = (want or os.getenv("ASSIST_LANG") or os.getenv("CHAT_HISTORY_LANG") or "it").strip().lower()[:2]
+    return v if v in ("it", "en", "fr") else "en"
+
+
+def t(key: str, lg: str, **kw: Any) -> str:
+    return (TEXTS[key].get(lg) or TEXTS[key]["en"]).format(**kw)
+
+
+# ── flags, read at call time ────────────────────────────────────────────────
+
+def _flag(name: str) -> bool:
+    return os.getenv(name, "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def enabled() -> bool:
+    return _flag("NEEDS_YOU_ENABLED")
+
+
+def brief_enabled() -> bool:
+    return enabled() and _flag("NEEDS_YOU_BRIEF")
+
+
+def push_enabled() -> bool:
+    return enabled() and _flag("NEEDS_YOU_PUSH")
+
+
+def max_items() -> int:
+    """`NEEDS_YOU_MAX_ITEMS` can only LOWER the cap of 12."""
+    try:
+        n = int(os.getenv("NEEDS_YOU_MAX_ITEMS", "") or HARD_MAX)
+    except ValueError:
+        return HARD_MAX
+    return max(1, min(HARD_MAX, n))
+
+
+# ── titles ──────────────────────────────────────────────────────────────────
+
+_SECRET = re.compile(r"(?i)(bearer\s+\S+|\bsk-[A-Za-z0-9_-]{8,}|\b[A-Fa-f0-9]{32,}\b|\b[A-Za-z0-9+/_-]{40,}={0,2}"
+                     r"|\b(?:password|token|secret|apikey|api_key)\s*[=:]\s*\S+"
+                     r"|\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}\b)")
+
+
+def clean(text: Any, limit: int = 120) -> str:
+    """A label as a title: one line, no credential-looking strings, clipped."""
+    s = _SECRET.sub("«…»", " ".join(str(text or "").split()))
+    return s if len(s) <= limit else s[:limit - 1] + "…"
+
+
+def _item(kind: str, src_id: str, title: str, since: float, target: str, *, severity: str = "normal",
+          action_id: Optional[str] = None) -> Dict[str, Any]:
+    return {"id": f"{PREFIX[kind]}:{src_id}", "kind": kind, "title": title, "since": int(since or 0),
+            "action": {"type": "open", "target": target, "id": action_id if action_id is not None else src_id},
+            "severity": severity}
+
+
+# ── who is asking ───────────────────────────────────────────────────────────
+
+class Scope:
+    """The caller as the collectors need them: the person, the work space (None = personal), and
+    whether this is a job reading for the person (the morning brief) rather than the person's own token."""
+
+    def __init__(self, p: Any, lg: str, now: float, job: bool = False):
+        from . import spaces
+        self.p = p
+        self.lang = lg
+        self.now = now
+        self.job = job
+        self.person = spaces.person(p)
+        self.space = spaces.space_id(p)
+
+    @property
+    def owner(self) -> str:
+        return self.p.user_id
+
+
+# ── collectors (sync, each in its own thread and budget) ────────────────────
+
+def _approvals(sc: Scope) -> List[Dict[str, Any]]:
+    from . import approvals as ap
+    from . import authz
+    if not ap.available():
+        return []
+    p = sc.p
+    if not sc.job:
+        pp = ap._as_person(p)
+        if not (ap.can_approve(pp) or ap.web_approver(pp) or (ap.EXECUTORS and ap.is_approver_token(pp))):
+            return []                       # this token cannot see approvals at all: the signal is absent
+    ap.expire_old(sc.now)
+    where, args = ap._mine_sql(p)
+    rows = ap._rows(f"SELECT * FROM approvals WHERE {where} AND status='pending' ORDER BY created DESC LIMIT 50", args)
+    out = []
+    for r in rows:
+        kind = r.get("kind") or "ops"
+        if sc.job:                          # the brief: the same people as the cards, without a token to prove it
+            if kind == "credential" or (kind == "ops" and not authz.is_owner(sc.person, "OPS_OWNERS")):
+                continue
+        elif not ap.viewer_can_approve(r, p):
+            continue
+        out.append(_item("approval", r["id"], t("approval", sc.lang, text=clean(ap._text(r))), r["created"],
+                         "approvals"))
+    return out
+
+
+def _ask(sc: Scope) -> List[Dict[str, Any]]:
+    """Question cards still unanswered: the person's own conversations of the last 24 h whose branch ENDS with an
+    assistant message carrying `ask` (the same rule the clients use to show the card as answerable)."""
+    if sc.space is not None:
+        return []
+    from .history import service as history
+    st = history.store()
+    out = []
+    for c in st.list_conversations(sc.person, archived=False, limit=15):
+        if (c.get("updated_at") or 0) < sc.now - DAY:
+            break                           # newest first
+        leaf = c.get("current_leaf_id")
+        m = st.get_message(leaf) if leaf else None
+        ask = ((m or {}).get("meta") or {}).get("ask")
+        if not m or m.get("role") != "assistant" or not ask:
+            continue
+        qs = (ask.get("questions") if isinstance(ask, dict) else ask) or []
+        q = qs[0] if qs and isinstance(qs[0], dict) else {}
+        text = q.get("question") or q.get("title") or c.get("title") or ""
+        out.append(_item("ask", c["id"], t("ask", sc.lang, text=clean(text)), c.get("updated_at") or sc.now,
+                         "conversation"))
+    return out
+
+
+def _proposals(sc: Scope) -> List[Dict[str, Any]]:
+    from .agents import service as agent_service
+    st = agent_service.store()
+    rows = [r for r in st.proposals(owner=sc.owner, status="pending", limit=100)
+            if (r.get("space_id") or None) == sc.space and (sc.space is None or r.get("person") == sc.person)]
+    if not rows:
+        return []
+    names = {a["id"]: a["name"] for a in st.list([sc.owner], include_public=False, archived=None, space_id="*")}
+    return [_item("agent_proposal", r["id"],
+                  t("agent_proposal", sc.lang, agent=clean(names.get(r["agent_id"], "agent"), 40),
+                    text=clean(r.get("label") or r.get("tool"))), r["created"], "agent_proposals")
+            for r in rows]
+
+
+def _failed_runs(sc: Scope) -> List[Dict[str, Any]]:
+    """A schedule whose LAST run failed or was interrupted in the last 24 h: it leaves when the next run
+    succeeds, when the person disables it, or after the day."""
+    from .schedules import store
+    cond = "owner=? AND enabled=1 AND last_status IN ('failed','interrupted') AND last_run_at>?"
+    args: List[Any] = [sc.owner, sc.now - DAY]
+    if sc.space is None:
+        cond += " AND space_id IS NULL"
+    else:
+        cond += " AND space_id=? AND run_as=?"
+        args += [sc.space, sc.person]
+    rows = store.rows(f"SELECT * FROM schedules WHERE {cond} ORDER BY last_run_at DESC LIMIT 30", tuple(args))
+    return [_item("failed_run", r["id"], t("failed_run", sc.lang, text=clean(r["name"], 80)), r["last_run_at"],
+                  "schedule", severity="warning") for r in rows]
+
+
+_AUTH_ERR = re.compile(r"(?i)(401|403|unauthori[sz]ed|forbidden|mcp\.secret|mcp_oauth\.|needs_reauth)")
+
+
+def _connectors(sc: Scope) -> List[Dict[str, Any]]:
+    """`mcp.blocked` and authentication failures of the connectors this person MANAGES. Read from
+    `mcp_servers.last_error` (written by `registry.refresh` and `call_tool`) and the OAuth row; a
+    per-person connection (`userconn`) deliberately never writes there, so it is not covered."""
+    from .mcp_client import store
+    from .mcp_client.routes import can_manage
+    if not can_manage(sc.p):
+        return []
+    out = []
+    for s in store.for_owners([sc.owner], sc.space):
+        if not s.get("enabled"):
+            continue
+        err = str(s.get("last_error") or "")
+        oauth = store.oauth_get(s["id"]) if s.get("auth_type") == "oauth" else None
+        if oauth and oauth.get("status") == "needs_reauth":
+            err = err or "mcp_oauth.needs_reauth"
+        if err.startswith("mcp.blocked"):
+            key = "connector_blocked"
+        elif err and _AUTH_ERR.search(err):
+            key = "connector_auth"
+        else:
+            continue
+        out.append(_item("connector", s["id"], t(key, sc.lang, text=clean(s["name"], 60)),
+                         s.get("updated_at") or sc.now, "connector", severity="warning"))
+    return out
+
+
+def _proactive(sc: Scope) -> List[Dict[str, Any]]:
+    """Reply drafts and reminders the person may accept (§164.3) and the day's digest (§164.4). Personal only.
+    Server fixes (`fix`) are approvals and calendar `event` rows are information: not listed here."""
+    if sc.space is not None:
+        return []
+    from .proactive import store
+    evs = store.day_events(sc.person, sc.now - 7 * DAY, sc.now + 1, limit=200)
+    out = []
+    for e in evs:
+        a = e.get("action") or {}
+        if a.get("state") == "pending" and a.get("kind") not in ("fix", "event"):
+            out.append(_item("draft", e["id"], t("draft", sc.lang, text=clean(e["title"])), e["created"],
+                             "proactive"))
+    today = time.strftime("%Y-%m-%d", time.localtime(sc.now))
+    waiting = [e for e in evs if e["status"] == "digest" and not e.get("digested")
+               and time.strftime("%Y-%m-%d", time.localtime(e["created"])) == today]
+    if waiting:
+        out.append(_item("digest", today, t("digest_one" if len(waiting) == 1 else "digest_many", sc.lang,
+                                            n=len(waiting)), min(e["created"] for e in waiting),
+                         "proactive", severity="info"))
+    return out
+
+
+# Source name -> collector. `proposed_done` (W3, agent tickets) registers here when it exists.
+COLLECTORS: Dict[str, Callable[[Scope], List[Dict[str, Any]]]] = {
+    "approvals": _approvals, "ask": _ask, "proposals": _proposals, "schedules": _failed_runs,
+    "connectors": _connectors, "proactive": _proactive,
+}
+
+
+async def _safe(name: str, fn: Callable[[Scope], List[Dict[str, Any]]],
+                sc: Scope) -> Tuple[List[Dict[str, Any]], bool]:
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(fn, sc), SOURCE_BUDGET_S), False
+    except Exception as e:  # noqa: BLE001 - one source failing never drops the others
+        log.warning("needs-you source %s unavailable (%s)", name, type(e).__name__)
+        return [], True
+
+
+async def collect(p: Any, *, lg: Optional[str] = None, now: Optional[float] = None,
+                  job: bool = False) -> Dict[str, Any]:
+    """The facts: `{"items": [...], "degraded": [source names]}` for this caller."""
+    sc = Scope(p, lang(lg), now if now is not None else time.time(), job)
+    names = list(COLLECTORS)
+    res = await asyncio.gather(*[_safe(n, COLLECTORS[n], sc) for n in names])
+    items: List[Dict[str, Any]] = []
+    degraded = []
+    for n, (got, bad) in zip(names, res):
+        items += got
+        if bad:
+            degraded.append(n)
+    return {"items": items, "degraded": degraded}
+
+
+def build(facts: Dict[str, Any], now: float, cap: Optional[int] = None) -> Dict[str, Any]:
+    """Pure: the endpoint's JSON from the collected facts. Stable ids, no duplicates, ordered by what the person
+    decides first then by how long it has been waiting, capped (`count` stays the true number)."""
+    seen: Dict[str, Dict[str, Any]] = {}
+    for it in facts.get("items") or []:
+        seen.setdefault(it["id"], it)
+    items = sorted(seen.values(), key=lambda i: (_ORDER.get(i["kind"], 99), i["since"], i["id"]))
+    out: Dict[str, Any] = {"generated_at": int(now), "count": len(items),
+                           "degraded": sorted(facts.get("degraded") or []),
+                           "items": items[:cap if cap is not None else max_items()]}
+    if not items:
+        out["card"] = None                  # clients draw nothing; never an empty card
+    return out
+
+
+async def view(p: Any, *, lg: Optional[str] = None, now: Optional[float] = None) -> Dict[str, Any]:
+    n = now if now is not None else time.time()
+    return build(await collect(p, lg=lg, now=n), n)
+
+
+async def brief_lines(uid: str, now: float, limit: int = 6) -> List[str]:
+    """`facts["serve_a_te"]` of the morning brief: the same wording as the titles, only when something waits."""
+    from .agenda.brief import principal_for
+    p = await principal_for(uid)
+    v = build(await collect(p, now=now, job=True), now, limit)
+    return [i["title"] for i in v["items"]]
+
+
+BRIEF_HINT = (" `serve_a_te` lists what is waiting for the person: quote it as «waiting for you» (in Italian) and "
+              "never add items of your own; do not repeat what `proposte_di_agenti_in_attesa` already says.")
+
+
+# ── push: only a 0 -> >0 transition, never at the first sight ───────────────
+
+_SEEN: Dict[str, int] = {}
+
+
+async def maybe_push(p: Any, v: Dict[str, Any]) -> bool:
+    """`NEEDS_YOU_PUSH`: one notification when the count of approval / failed run / connector items goes from 0
+    to more than 0 while the server is up. The first read after a restart only records the state."""
+    if not push_enabled() or getattr(p, "space", None) is not None:
+        return False
+    hot = [i for i in v["items"] if i["kind"] in PUSH_KINDS]
+    uid = p.user_id
+    before = _SEEN.get(uid)
+    _SEEN[uid] = len(hot)
+    if before is None or before > 0 or not hot:
+        return False
+    from . import notify
+    res = await notify.notify(uid, {"title": hot[0]["title"], "body": "", "deep_link": "brain://today"},
+                              channel="push", category="alert", source="needs_you")
+    return bool(res.delivered)

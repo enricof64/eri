@@ -261,7 +261,18 @@ def _briefing_facts(today: Dict[str, Any], weather: str, sleep: str, now: dateti
 
 def _briefing_fallback(f: Dict[str, Any]) -> str:
     from .agenda.brief import fallback_short
-    return fallback_short(f)
+    txt = fallback_short(f)
+    if f.get("serve_a_te"):     # SPEC §421
+        line = "Serve a te: " + "; ".join(f["serve_a_te"][:3])
+        return line if txt == "Niente in agenda oggi." else txt + "\n" + line
+    return txt
+
+
+def _with_waiting(full: str, lines: List[str]) -> str:
+    """SPEC §421: the «Serve a te» block of the full brief, before its closing invitation."""
+    block = "\n".join(["⏳ **Serve a te**"] + [f"- {x}" for x in lines])
+    head, sep, tail = full.rpartition("\n\n_Rispondimi")
+    return f"{head}\n\n{block}{sep}{tail}" if sep else f"{full}\n\n{block}"
 
 
 async def _weather_line() -> str:
@@ -362,6 +373,16 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
             facts["proposte_di_agenti_in_attesa"] = pend
     except Exception:  # noqa: BLE001 - the brief never fails for this
         log.exception("brief: agent proposals failed")
+    brief_hint = ""
+    try:     # SPEC §421: everything waiting for the person, off unless NEEDS_YOU_BRIEF (never a section when empty)
+        from . import needs_you
+        if needs_you.brief_enabled():
+            waiting = await needs_you.brief_lines(uid, now.timestamp())
+            if waiting:
+                facts["serve_a_te"] = waiting
+                brief_hint = needs_you.BRIEF_HINT
+    except Exception:  # noqa: BLE001 - the brief never fails for this
+        log.exception("brief: needs-you failed")
     # SPEC §71: work tickets, opt-in, read now as the person; kept OUT of the
     # notification text (it may go to WhatsApp) and of later turns' context
     work_lines = None
@@ -373,7 +394,7 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
     name = ((reg.get("users") or {}).get(uid) or {}).get("display_name") or uid.capitalize()
     day = f"{_GIORNI[now.weekday()]} {now.day} {_MESI[now.month - 1]}"
     title = f"Buongiorno — {day}"
-    text = await _one_llm_call(BRIEFING_SYSTEM.format(name=name),
+    text = await _one_llm_call(BRIEFING_SYSTEM.format(name=name) + brief_hint,
                                f"Oggi è {day} {now.year}.\nDati:\n"
                                # calendar invites, mail, tasks: data (SPEC §39)
                                + wrap_untrusted("dati del briefing (calendario, task, posta)",
@@ -382,6 +403,8 @@ async def _briefing_for(uid: str, now: datetime, dry_run: bool) -> Dict[str, Any
     text = text or _briefing_fallback(facts)
     full_facts = facts if work_lines is None else {**facts, "lavoro_ticket": work_lines}
     full = agenda_brief.render_full(full_facts, title)
+    if facts.get("serve_a_te"):
+        full = _with_waiting(full, facts["serve_a_te"])
     omit = [agenda_brief.work_block(work_lines)] if work_lines is not None else None
     if dry_run:
         return {"dry_run": True, "text": text, "full": full, "llm": used_llm, "facts": facts,

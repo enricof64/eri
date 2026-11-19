@@ -60,6 +60,7 @@ from . import app_settings, call_lookup, chat_prefs, features
 from . import earcons
 from .proactive import engine as proactive_engine
 from .proactive.routes import router as proactive_router
+from .needs_you_routes import router as needs_you_router
 from .mail_routes import router as mail_router
 from .skills.routes import router as skills_router
 from .hub.routes import router as hub_router
@@ -327,6 +328,7 @@ app.include_router(code_mod.project_catalog.router)  # project catalog + link ma
 app.include_router(code_mod.new_project.router)  # «Nuovo progetto»: repo/fork + folder + project (SPEC §112)
 app.include_router(code_mod.project_artifacts.router)  # a project's artifacts for ERI Code (SPEC §147)
 app.include_router(code_mod.browse.router)  # read-only file browser of projects and sessions (SPEC §147)
+app.include_router(needs_you_router)  # «Serve a te»: the person's one card, off unless NEEDS_YOU_ENABLED (SPEC §421)
 
 
 @app.exception_handler(StarletteHTTPException)

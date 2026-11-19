@@ -87,7 +87,18 @@ const WORK_TABS = WORK_NAV.flatMap(g => g.items);
  */
 export const HIDDEN_TABS = [
   { id: 'eri', icon: 'auto_awesome', space: true, mobileOnly: true },
+  // «Serve a te» (SPEC §421): reachable always, listed in the menus only while the server has it on (`withNeedsYou`).
+  { id: 'serve-a-te', icon: 'notifications', space: false },
 ];
+
+/** The «Serve a te» entry, offered by the menus only when the server answered the probe (NEEDS_YOU_ENABLED). */
+export const NEEDS_YOU_ITEM = HIDDEN_TABS.find(x => x.id === 'serve-a-te');
+/** `groups` with «Serve a te» right after Oggi when `on`; the same array otherwise (flag off = today's shell). */
+export function withNeedsYou(groups, on) {
+  if (!on) return groups;
+  return groups.map(g => (g.items.some(x => x.id === 'oggi') && !g.items.some(x => x.id === NEEDS_YOU_ITEM.id))
+    ? { ...g, items: g.items.flatMap(x => (x.id === 'oggi' ? [x, NEEDS_YOU_ITEM] : [x])) } : g);
+}
 export const tabDef = id => TABS.find(x => x.id === id) || WORK_TABS.find(x => x.id === id)
   || HIDDEN_TABS.find(x => x.id === id) || null;
 
@@ -160,9 +171,9 @@ export const SETTINGS_ALIASES = { accessi: 'memaccess', gestisci: 'gestisci' };
  * already shows — nothing disappears. Without the lens and with work spaces,
  * projects come first as the entry point (SPEC §95.7).
  */
-export function navGroups(lens, hasWork = false) {
+export function navGroups(lens, hasWork = false, needsYou = false) {
   if (lens && hasWork) return [...WORK_NAV, ...personalRest()];
-  return hasWork ? [PROJECTS_GROUP, ...NAV] : NAV;
+  return withNeedsYou(hasWork ? [PROJECTS_GROUP, ...NAV] : NAV, needsYou);
 }
 
 /** The personal groups minus the sections of the work navigation. */
@@ -255,13 +266,15 @@ export const WORK_MORE = [
  * nothing disappears). Without it and with work spaces, the bar has Progetti
  * instead of Cerca, so Cerca moves to the sheet.
  */
-export function sheetItems(lens, hasWork = false) {
+export function sheetItems(lens, hasWork = false, needsYou = false) {
   const inBar = new Set(bottomItems(lens, hasWork).map(x => x.id).filter(Boolean));
   const toggle = hasWork ? [{ action: 'work-mode', icon: 'work' }] : [];
-  if (!(lens && hasWork)) return [...TABS.filter(x => !inBar.has(x.id)), ...toggle];
+  const ny = needsYou ? [NEEDS_YOU_ITEM] : [];
+  if (!(lens && hasWork)) return [...ny, ...TABS.filter(x => !inBar.has(x.id)), ...toggle];
   const work = WORK_TABS.filter(x => !inBar.has(x.id) && x.id !== 'altro');
   const listed = new Set([...inBar, ...work.map(x => x.id)]);
   return [
+    ...ny,
     ...WORK_MORE.map(x => ({ id: 'altro', ...x })),
     ...work,
     ...TABS.filter(x => !listed.has(x.id)),

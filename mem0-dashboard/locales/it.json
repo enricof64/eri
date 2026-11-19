@@ -83,6 +83,7 @@
     "more": "Altro",
     "tab": {
       "oggi": "Oggi",
+      "serve-a-te": "Serve a te",
       "cerca": "Cerca",
       "memorie": "Memorie",
       "voce": "Voce → Journal",
@@ -210,6 +211,33 @@
     }
   },
   "tab": {
+    "serve-a-te": {
+      "title": "Serve a te",
+      "empty": "Niente in attesa di te.",
+      "open": "Apri",
+      "more": "Altre {n} non mostrate.",
+      "degraded": "Non letto: {sources}. Non vuol dire «niente in attesa».",
+      "error": "Non riesco a caricare cosa aspetta te: {message}",
+      "off": "«Serve a te» non è attivo su questo server.",
+      "kind": {
+        "approval": "Approvazione",
+        "ask": "Domanda",
+        "agent_proposal": "Proposta di un agente",
+        "failed_run": "Attività non riuscita",
+        "connector": "Connettore",
+        "draft": "Bozza",
+        "digest": "Riepilogo",
+        "proposed_done": "Da verificare"
+      },
+      "source": {
+        "approvals": "approvazioni",
+        "ask": "domande",
+        "proposals": "proposte degli agenti",
+        "schedules": "attività pianificate",
+        "connectors": "connettori",
+        "proactive": "bozze e riepilogo"
+      }
+    },
     "cerca": {
       "region": "Ricerca unificata",
       "input_label": "Cerca",

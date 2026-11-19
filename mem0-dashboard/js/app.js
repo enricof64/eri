@@ -385,7 +385,7 @@ function renderNavs() {
   // `x` and not `t` as the map's parameter: `t` would shadow i18n's t().
   const lens = SS.workMode();
   const hw = SS.hasWorkSpaces();
-  const html = SM.navGroups(lens, hw).map(g => `
+  const html = SM.navGroups(lens, hw, needsYouOn).map(g => `
     <div class="nav-group">
       <div class="nav-group-label">${escHtml(t(`nav.group.${g.group}`))}</div>
       ${g.items.map(x => `
@@ -442,7 +442,7 @@ function renderSheet(hasWork = false) {
   const el = document.getElementById('sheet-more');
   if (!el) return;
   const lens = SS.workMode();
-  const tilesHtml = SM.sheetItems(lens, hasWork).map(sheetTile).join('');
+  const tilesHtml = SM.sheetItems(lens, hasWork, needsYouOn).map(sheetTile).join('');
   el.innerHTML = `
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -633,7 +633,22 @@ function setBadge(tabId, n) {
   });
 }
 
+// «Serve a te» (SPEC §421): offered in the menus only while the server answers the card (NEEDS_YOU_ENABLED); a 404
+// or 403 leaves the shell exactly as it was. The same read feeds the badge.
+let needsYouOn = false;
+async function probeNeedsYou() {
+  try {
+    const [{ load }, { badgeCount }] = await Promise.all([import('./tabs/serve-a-te.js'), import('./tabs/serve-a-te-model.js')]);
+    const d = await load();
+    if (!needsYouOn) { needsYouOn = true; renderNavs(); }
+    setBadge('serve-a-te', badgeCount(d));
+  } catch (e) {
+    if (needsYouOn && e && (e.status === 404 || e.status === 403)) { needsYouOn = false; renderNavs(); }
+  }
+}
+
 export async function updateBadges() {
+  await probeNeedsYou();     // first: a menu re-render clears every badge
   let d;
   // The person's own day, also while a section reads a work space's archive.
   try { d = await brainToday(personUser()); }

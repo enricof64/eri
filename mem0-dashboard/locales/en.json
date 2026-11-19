@@ -83,6 +83,7 @@
     "more": "More",
     "tab": {
       "oggi": "Today",
+      "serve-a-te": "Needs you",
       "cerca": "Search",
       "memorie": "Memories",
       "voce": "Voice → Journal",
@@ -210,6 +211,33 @@
     }
   },
   "tab": {
+    "serve-a-te": {
+      "title": "Needs you",
+      "empty": "Nothing is waiting for you.",
+      "open": "Open",
+      "more": "{n} more not shown.",
+      "degraded": "Could not read: {sources}. These are not «nothing waiting».",
+      "error": "Could not load what is waiting for you: {message}",
+      "off": "«Needs you» is not enabled on this server.",
+      "kind": {
+        "approval": "Approval",
+        "ask": "Question",
+        "agent_proposal": "Agent proposal",
+        "failed_run": "Failed task",
+        "connector": "Connector",
+        "draft": "Draft",
+        "digest": "Digest",
+        "proposed_done": "To check"
+      },
+      "source": {
+        "approvals": "approvals",
+        "ask": "questions",
+        "proposals": "agent proposals",
+        "schedules": "scheduled tasks",
+        "connectors": "connectors",
+        "proactive": "drafts and digest"
+      }
+    },
     "cerca": {
       "region": "Unified search",
       "input_label": "Search",
