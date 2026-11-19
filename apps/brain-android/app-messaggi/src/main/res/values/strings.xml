@@ -313,4 +313,14 @@
     <string name="sched_setting_hint">Checks your calendar and offers to add appointments. Off by default.</string>
     <string name="sched_setting_failed">Couldn\'t reach ERI.</string>
     <string name="sched_setting_groups">Also in group chats</string>
+    <string name="voice_summarize_unavailable_cd">%1$s (%2$s)</string>
+    <string name="chat_colors_title">Chat colors</string>
+    <string name="chat_colors_hint">The color of your own bubbles. Saved on this phone only.</string>
+    <string name="chat_colors_pastel">ERI pastel (one per chat)</string>
+    <string name="chat_colors_whatsapp">WhatsApp</string>
+    <string name="chat_colors_imessage">iMessage</string>
+    <string name="chat_colors_minimal">Minimal</string>
+    <string name="chat_colors_salvia">Sage</string>
+    <string name="chat_colors_preview_out">This is how your messages look</string>
+    <string name="chat_colors_preview_in">And this is a reply</string>
 </resources>

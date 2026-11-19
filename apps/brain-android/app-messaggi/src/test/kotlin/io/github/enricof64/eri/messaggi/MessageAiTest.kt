@@ -3,8 +3,7 @@ package io.github.enricof64.eri.messaggi
 import io.github.enricof64.eri.messaggi.ui.AiChipVisualState
 import io.github.enricof64.eri.messaggi.ui.MessageAiState
 import io.github.enricof64.eri.messaggi.ui.aiChipStateFor
-import io.github.enricof64.eri.messaggi.ui.isLongVoiceNote
-import io.github.enricof64.eri.messaggi.ui.MIN_SUMMARY_TRANSCRIPT_CHARS
+import io.github.enricof64.eri.messaggi.ui.MIN_SUMMARY_TRANSCRIPT_WORDS
 import io.github.enricof64.eri.messaggi.ui.VoiceSummaryAvailability
 import io.github.enricof64.eri.messaggi.ui.voiceSummaryAvailability
 import io.github.enricof64.eri.messaggi.ui.voiceTimeLabel
@@ -22,34 +21,22 @@ import kotlin.test.assertTrue
  * chip visual-state mapping ([aiChipStateFor]).
  */
 class MessageAiTest {
-    @Test fun thirtySecondsIsTheLine() {
-        assertFalse(isLongVoiceNote(29_000L))
-        assertTrue(isLongVoiceNote(30_000L))
-        assertFalse(isLongVoiceNote(null))
+    private val longText = "word ".repeat(MIN_SUMMARY_TRANSCRIPT_WORDS)
+
+    // SPEC §411: «Riassumi» is never hidden; with no transcript yet it is enabled (the tap transcribes first).
+    @Test fun noTranscriptYetStillEnabled() {
+        assertEquals(VoiceSummaryAvailability.ENABLED, voiceSummaryAvailability(null))
+        assertEquals(VoiceSummaryAvailability.ENABLED, voiceSummaryAvailability("   "))
     }
 
-    private val longText = "word ".repeat(MIN_SUMMARY_TRANSCRIPT_CHARS)
-
-    @Test fun shortVoiceNoteWithNoDurationAndNoTranscriptHidesSummary() {
-        assertEquals(VoiceSummaryAvailability.HIDDEN, voiceSummaryAvailability(null, null))
-        assertEquals(VoiceSummaryAvailability.HIDDEN, voiceSummaryAvailability(5_000L, null))
-        assertEquals(VoiceSummaryAvailability.HIDDEN, voiceSummaryAvailability(5_000L, "   "))
+    @Test fun transcriptThresholdIsInWords() {
+        assertEquals(VoiceSummaryAvailability.ENABLED, voiceSummaryAvailability(longText))
+        assertEquals(VoiceSummaryAvailability.DISABLED_TOO_SHORT, voiceSummaryAvailability("word ".repeat(MIN_SUMMARY_TRANSCRIPT_WORDS - 1)))
+        assertEquals(VoiceSummaryAvailability.DISABLED_TOO_SHORT, voiceSummaryAvailability("ok"))
     }
 
-    @Test fun longEnoughDurationOffersSummaryEvenWithoutATranscriptYet() {
-        assertEquals(VoiceSummaryAvailability.ENABLED, voiceSummaryAvailability(45_000L, null))
-    }
-
-    // The reported bug: after «Trascrivi» a short or duration-less note had no «Riassumi» at all.
-    @Test fun aTranscriptAlwaysShowsSummaryWhateverTheDuration() {
-        assertEquals(VoiceSummaryAvailability.ENABLED, voiceSummaryAvailability(null, longText))
-        assertEquals(VoiceSummaryAvailability.ENABLED, voiceSummaryAvailability(4_000L, longText))
-        assertEquals(VoiceSummaryAvailability.DISABLED_TOO_SHORT, voiceSummaryAvailability(null, "ciao a tutti"))
-        assertEquals(VoiceSummaryAvailability.DISABLED_TOO_SHORT, voiceSummaryAvailability(60_000L, "ok"))
-    }
-
-    @Test fun anExistingSummaryKeepsTheChipEnabled() {
-        assertEquals(VoiceSummaryAvailability.ENABLED, voiceSummaryAvailability(null, "ok", summary = "A summary."))
+    @Test fun anExistingSummaryKeepsItEnabled() {
+        assertEquals(VoiceSummaryAvailability.ENABLED, voiceSummaryAvailability("ok", summary = "A summary."))
     }
 
     @Test fun timeLabelShowsElapsedAndTotal() {
