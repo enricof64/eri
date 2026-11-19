@@ -339,23 +339,21 @@ def test_approval_notification_is_one_human_sentence_with_open(client, fake, env
     aid, read, write, wargs = _setup(client, env, spec)
     fake.llm_reply("", [(read, {})])
     fake.llm_reply("", [(write, wargs)])
-    fake.llm_reply("Removes «Some Film» from the queue")      # the sentence
+    # §395: a destructive write (name says remove) with opaque ids never asks the model
     fake.llm_reply("Asked on the phone.")
     d = client.post("/v1/assist", headers=H, json={"text": "remove it", "agent_id": aid,
                                                    "client": "chat"}).json()
     p = phone.sent[-1]["payload"]
     assert p["title"] == f"{spec[2]} chiede conferma"
-    assert p["body"].startswith("Removes «Some Film» from the queue\n")
+    assert p["body"].startswith("Bersaglio non indicato dall'anteprima")
+    assert "Some Film" not in p["body"]
     assert "oapi__" not in p["body"] + p["title"] and "{" not in p["body"]
     assert p["approval"]["open_link"] == f"brain://chat/{d['conversation_id']}"
-    # the model was asked with the turn's context (the earlier tool result)
-    ask = fake.llm_requests[-2]["messages"][0]["content"]
-    assert "Recent context" in ask and json.dumps(wargs)[1:-1].split(":")[0].strip('"') in ask
     # the outcome says it too, and is what the continuation reads
     fake.llm_reply("Done.")
     _approve(client, phone)
     msgs = _wait_answer(client, d["conversation_id"], "Done.")
-    assert "Removes «Some Film» from the queue" in [m for m in msgs if m["kind"] == "approval_outcome"][0]["content"]
+    assert "Bersaglio non indicato" in [m for m in msgs if m["kind"] == "approval_outcome"][0]["content"]
 
 
 @pytest.mark.parametrize("reply", ["", "Call oapi__x__y with {\"a\": 1}", "x" * 300, None])
@@ -370,4 +368,5 @@ def test_approval_sentence_falls_back(fake, monkeypatch, reply):
     out = asyncio.run(action_text.summarize(
         ToolContext(principal=ALICE), "PASSO 2 — toglie dalla coda il download (serve il gettone del passo 1)",
         "", {"coda_id": 1777609960}))
-    assert out == "Toglie dalla coda il download — coda id: 1777609960"
+    assert out.endswith("Toglie dalla coda il download — coda id: 1777609960")
+    assert out.startswith("Bersaglio non indicato")     # §395: ids only

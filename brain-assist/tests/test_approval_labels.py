@@ -182,7 +182,7 @@ def test_label_model_and_fallback_never_see_a_secret(monkeypatch):
     monkeypatch.setenv("APPROVAL_TEXT_TIMEOUT_S", "5")
     ctx = _types.SimpleNamespace(messages=[{"role": "tool", "content": "code abcd1234 for item 5"}],
                                  user_text="remove item 5")
-    out = asyncio.run(action_text.summarize(ctx, "Remove item", "", args))
+    out = asyncio.run(action_text.summarize(ctx, "Update item", "", args))
     assert seen and "abcd1234" not in seen[0]
     assert "abcd1234" not in out
 
