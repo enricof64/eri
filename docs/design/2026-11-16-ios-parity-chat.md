@@ -171,6 +171,14 @@ in the conversation header (iOS share sheet), and the second-opinion section of 
 up/down, only the «Not right» verdict (as on Android), so row 16 is one thumb-down action. Still open: work-space chats cannot be reported from
 iOS, and the card/actions must also check the offline copy once agent F's offline cache lands.
 
+## Update 2026-11-19 (phone tools, PDF page viewer, App Shortcuts: gap table rows 22, 23, 28)
+
+Done (SPEC 400, branch `feat/ios-chat-native`), with no server change and nothing that needs the paid Apple account (no App Group, extension or widget):
+row 22 (the agent's `set_timer` as a local notification that «Cancel» on the new timer card also removes, and `current_location` over CoreLocation, asked on
+first use with a precise Settings message when refused), row 23 (iOS had no source preview at all: a tap on a cited Brain document now opens a sheet with the
+passage highlighted and, when the server has the original, a PDFKit page viewer at the page of the passage) and row 28 (App Intents «Ask ERI» and «New ERI chat»
+for Siri, Spotlight and Shortcuts, handed to the chat through an in-memory inbox). Not done: anything while the app is suspended (the device action rides the chat
+socket), a share-sheet target (needs an extension and an App Group), per-agent shortcut entities, «Open with…» for the PDF. Not verified: Siri phrases, a real device.
 ## Update 2026-11-19 (work spaces and focus mode: gap table rows 19 and 21; rows 15 and 20 checked)
 
 Done in common Compose (SPEC 404, branch `feat/ios-chat-spaces`). Row 21 follows the owner's «seamless spaces» decision (SPEC 78): no visible switcher; the

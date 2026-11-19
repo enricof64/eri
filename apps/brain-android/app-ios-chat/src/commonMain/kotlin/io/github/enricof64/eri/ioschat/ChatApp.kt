@@ -31,6 +31,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import io.github.enricof64.eri.chatui.resources.chat_app_name
 import io.github.enricof64.eri.chatui.resources.chat_voice_denied
+import io.github.enricof64.eri.chatui.resources.sources_unavailable
 import io.github.enricof64.eri.chatui.resources.chat_onboarding_subtitle
 import io.github.enricof64.eri.core.onboarding.generated.resources.account_qr_camera_denied
 import io.github.enricof64.eri.core.onboarding.generated.resources.account_qr_invalid
@@ -114,6 +115,16 @@ class ChatAppEnv(
     val devAirplane: Boolean = false,
     /** DEBUG SEAM: the fixture server answers again this many seconds after launch. */
     val devAirplaneBackAfter: Int? = null,
+    /** The phone's timer (a local notification) and location for the server's `device_action` (SPEC §400); null = none declared. */
+    val deviceTools: io.github.enricof64.eri.chatui.phone.ChatDeviceTools? = null,
+    /** PDFKit's page drawing for a cited document's original PDF (SPEC §156, §400); null = no «Open the PDF» button. */
+    val pdf: io.github.enricof64.eri.chatui.sources.PdfPlatform? = null,
+    /** DEBUG SEAM: run this device tool at start (`timer`, `location`) and print its answer on screen. */
+    val devPhone: String? = null,
+    /** DEBUG SEAM: open the fixture's cited document (`doc`) and then its PDF (`pdf`) at start. */
+    val devSource: String? = null,
+    /** DEBUG SEAM: post this prompt to the App Intents' inbox at start, as `Ask ERI` would (`-` = an empty new chat). */
+    val devIntent: String? = null,
     /** Where focus mode is remembered (the device's storage); null = memory only. */
     val focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
     /** DEBUG SEAM: open the work-chat sheet at start (`chat` = on the first project's «shared or private» question, `project` = «New project»). */
@@ -162,7 +173,19 @@ fun ChatApp(env: ChatAppEnv) {
             seenStore = if (env.devFixture) io.github.enricof64.eri.chatui.MemoryChatSeenStore(baseline = kotlin.time.Clock.System.now().epochSeconds - 3500.0) else env.seenStore,
             composerPrefs = if (env.devFixture) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs()
                 else env.composerPrefs ?: io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs(),
+            deviceTools = env.deviceTools,
         )
+        // SPEC §400: «Ask ERI …» from Siri, Spotlight or Shortcuts: a new chat, the question sent as its first message
+        val launchRequest by io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.pending.collectAsState()
+        LaunchedEffect(controller, launchRequest) {
+            if (launchRequest == null) return@LaunchedEffect
+            val r = io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.take() ?: return@LaunchedEffect
+            controller.newChat()
+            if (r.text.isNotBlank()) controller.send(r.text)
+        }
+        LaunchedEffect(env.devIntent) {
+            env.devIntent?.let { io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.post(io.github.enricof64.eri.chatui.shortcuts.LaunchRequest(it.takeIf { t -> t != "-" }.orEmpty())) }
+        }
         LaunchedEffect(controller) {
             env.devFocus?.let { controller.focus?.set(it) }
             controller.spaces?.devStart = when (env.devWorkDialog) {
@@ -202,6 +225,30 @@ fun ChatApp(env: ChatAppEnv) {
                 artifactSource, artifactPlatform, env.hello().lang, sendFollowUp = { controller.send(it) },
             )
         } else null
+        // The cited Brain document (text at the passage) and its original PDF, in the app (SPEC §153.3, §156, §400)
+        val sourceScope = rememberCoroutineScope()
+        val sourceErrors = io.github.enricof64.eri.chatui.rememberChatErrorTexts()
+        val sourceUnavailable = stringResource(ChatRes.string.sources_unavailable)
+        val sources = remember(backend) {
+            if (backend.supportsSources) io.github.enricof64.eri.chatui.sources.SourceViewerModel(sourceScope, backend, { e -> sourceErrors.text(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.OPEN) }, sourceUnavailable) else null
+        }
+        LaunchedEffect(sources, env.devSource) {
+            val m = sources ?: return@LaunchedEffect
+            val dev = env.devSource ?: return@LaunchedEffect
+            m.open(io.github.enricof64.eri.chatui.phone.PhoneFixtures.SOURCE)
+            if (dev == "pdf") { kotlinx.coroutines.delay(1500); m.openPdf() }
+        }
+        val devPhoneText = remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(env.devPhone) {
+            val tools = env.deviceTools ?: return@LaunchedEffect
+            val mode = env.devPhone ?: return@LaunchedEffect
+            kotlinx.coroutines.delay(1500)
+            val args = if (mode == "timer") kotlinx.serialization.json.buildJsonObject {
+                put("seconds", kotlinx.serialization.json.JsonPrimitive(5)); put("label", kotlinx.serialization.json.JsonPrimitive("Tea"))
+            } else kotlinx.serialization.json.JsonObject(emptyMap())
+            val out = tools.run(if (mode == "timer") io.github.enricof64.eri.chatui.phone.PhoneTimerTool.NAME else "current_location", args)
+            devPhoneText.value = "$mode ok=${out.ok} ${out.error.orEmpty()} ${out.result ?: ""} ${out.notice.orEmpty()}"
+        }
         val codeScope = rememberCoroutineScope()
         val codeArea = remember(backend, env.devFixture) { codeArea(env.repository, env.devFixture, codeScope, env.approvalGate) }
         val panel = remember(controller, backend, codeArea, artifacts) {
@@ -233,7 +280,10 @@ fun ChatApp(env: ChatAppEnv) {
         // an artifact of another conversation does not stay open over this one (as Android's `conversationChanged`)
         val openId = controller.state.collectAsState().value.conversation.conversation?.id
         LaunchedEffect(artifacts, openId) { if (openId != null) artifacts?.viewer?.conversationChanged(openId) }
-        androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards provides artifacts) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards provides artifacts,
+            io.github.enricof64.eri.chatui.sources.LocalSourceOpener provides sources?.let { m -> io.github.enricof64.eri.chatui.sources.SourceOpener { s -> m.open(s) } },
+        ) {
             val settingsHost = remember(env.accounts) {
                 io.github.enricof64.eri.chatui.more.ChatSettingsHost(account = env.accounts?.let { m -> { ChatAccountCard(m) } })
             }
@@ -243,6 +293,8 @@ fun ChatApp(env: ChatAppEnv) {
             ChatRoot(controller, panel = panel, settings = settingsHost, startPage = startPage)
         }
         artifacts?.Overlay()
+        sources?.let { io.github.enricof64.eri.chatui.sources.SourceViewerOverlay(it, env.pdf) }
+        devPhoneText.value?.let { t -> androidx.compose.material3.Text(t, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), color = BrainTheme.colors.t1) }
         val voice = env.voice
         if (voice != null) {
             val session by voice.session.collectAsState()

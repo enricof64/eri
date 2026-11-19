@@ -22,6 +22,7 @@ kotlin {
             implementation(project(":core:network"))
             implementation(project(":core:onboarding"))
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)

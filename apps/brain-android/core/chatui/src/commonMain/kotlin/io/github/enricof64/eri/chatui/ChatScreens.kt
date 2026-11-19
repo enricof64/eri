@@ -126,6 +126,8 @@ fun rememberChatController(
     offlineStores: io.github.enricof64.eri.chatui.offline.OfflineStores? = null,
     /** Last-seen times for the list's «unread» dots (the device's storage on iOS); null = kept in memory only. */
     seenStore: ChatSeenStore? = null,
+    /** The phone's timer and location for the server's `device_action` (SPEC §400); null = none declared. */
+    deviceTools: io.github.enricof64.eri.chatui.phone.ChatDeviceTools? = null,
     /** Where focus mode is remembered (the device's storage on iOS); null = memory only. */
     focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
 ): ChatController {
@@ -152,6 +154,7 @@ fun rememberChatController(
             composerPrefs = composerPrefs,
             tools = tools,
             approvalGate = approvalGate,
+            deviceTools = deviceTools,
             offline = offlineStores?.let { o ->
                 io.github.enricof64.eri.chatui.offline.OfflineModel(backend, io.github.enricof64.eri.chatui.offline.PendingStore(o.kv, o.profileId), o.cache, scope, hello)
             },
@@ -601,6 +604,10 @@ private fun AssistantMessage(m: UiMessage, s: ConversationState, labels: ChatMar
             m.mailCard?.let { ref -> io.github.enricof64.eri.chatui.mailcard.MailCardSlotView(ref, Modifier.padding(top = Space.sm)) }
             // SPEC §18: the artifacts of this answer (a chip each, a `ui` card inline); only the host that provides the slot draws them
             io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards.current?.Cards(m, Modifier.padding(top = Space.sm))
+            // SPEC §33, §400: the timers ERI started (a card each, with «Cancel» in a chat the person can write in)
+            if (actions != null && actions.controller.timersEnabled) m.timers.forEach { t ->
+                io.github.enricof64.eri.chatui.phone.TimerCard(t, if (s.conversation?.readOnly == true || s.offlineCopy) null else actions.controller::cancelTimer, Modifier.padding(top = Space.sm))
+            }
             // SPEC §22, §391: the questions ERI asked, as tappable chips (the last message of a chat the person can write in)
             if (actions != null) m.ask?.let { ask -> AssistantAskCard(ask, m, s, actions.controller, Modifier.padding(top = Space.sm)) }
             if (!m.streaming && !m.isError) SourcesRow(m.sources, Modifier.padding(top = Space.sm))

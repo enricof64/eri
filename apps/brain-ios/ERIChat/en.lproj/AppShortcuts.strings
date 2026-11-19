@@ -1,0 +1,5 @@
+/* Siri phrases of ERI Chat (ChatShortcuts.swift); SPEC 400. ${applicationName} is the app's name. */
+"Ask ${applicationName}" = "Ask ${applicationName}";
+"Ask ${applicationName} a question" = "Ask ${applicationName} a question";
+"New chat in ${applicationName}" = "New chat in ${applicationName}";
+"Open ${applicationName}" = "Open ${applicationName}";

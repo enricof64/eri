@@ -117,6 +117,8 @@ class ChatController(
     private val seenStore: ChatSeenStore = MemoryChatSeenStore(),
     /** The device clock in seconds, for «seen» marks. */
     private val nowSeconds: () -> Double = { kotlin.time.Clock.System.now().epochSeconds.toDouble() },
+    /** The phone's timer and location for the server's `device_action` (SPEC §400); null = none declared, none answered. */
+    val deviceTools: io.github.enricof64.eri.chatui.phone.ChatDeviceTools? = null,
     /** Where focus mode is remembered (the device's storage on iOS); memory-only by default. */
     focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
 ) {
@@ -1072,6 +1074,25 @@ class ChatController(
         }
     }
 
+    /** The timer cards are drawn (SPEC §400). */
+    val timersEnabled: Boolean get() = backend.supportsTimers
+
+    /** «Cancel» on a timer card (SPEC §33.2): the server stops the timer, and the phone drops the notification it scheduled for it. */
+    fun cancelTimer(timer: io.github.enricof64.eri.shared.history.ChatTimer) {
+        scope.launch {
+            try {
+                val t = backend.timerAction(timer.id, "cancel")
+                deviceTools?.cancelTimer(timer.id)
+                _state.update { it.copy(conversation = ConversationReducer.timerChanged(it.conversation, t)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE)
+                _state.update { it.copy(conversation = it.conversation.copy(error = msg)) }
+            }
+        }
+    }
+
     /** The one-line notice above the composer was read. */
     fun dismissError() = _state.update { it.copy(conversation = it.conversation.copy(error = null)) }
 
@@ -1202,7 +1223,9 @@ class ChatController(
         connSpace = want
         // client = "chat" on EVERY connection, or the server files the turns under the daily assistant conversation.
         // `cards` only when the screen really draws the email card (otherwise the server asks for the web chat)
-        val conn = backend.connect(hello().copy(client = CHAT_CLIENT, cards = if (mailCards != null) listOf("mail") else null))
+        // `device_tools` only here: this is the connection that answers a device_action (a voice or queue transport would leave the turn waiting)
+        val conn = backend.connect(hello().copy(client = CHAT_CLIENT, cards = if (mailCards != null) listOf("mail") else null,
+            deviceTools = deviceTools?.specs.orEmpty()))
         connection = conn
         reader = scope.launch {
             try {
@@ -1249,6 +1272,14 @@ class ChatController(
         }
         if (m is ServerMessage.TurnState) {
             onTurnState(m)
+            return
+        }
+        // SPEC §33, §40, §400: the server asks the phone for something; off the reader (a location read can wait on a permission dialog)
+        if (m is ServerMessage.DeviceActionRequest) {
+            scope.launch {
+                val res = io.github.enricof64.eri.chatui.phone.DeviceActions.answer(deviceTools, m.id, m.name, m.args, onNotice = { n -> _state.update { it.copy(conversation = it.conversation.copy(error = n)) } })
+                runCatching { connection?.send(res) }
+            }
             return
         }
         // SPEC §153.1, §312.4: the chat changed outside this stream (an approval outcome, a job's report): show what is new

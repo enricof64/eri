@@ -77,6 +77,11 @@ fun MainViewController(): UIViewController {
         },
         devAirplane = dev?.airplane == true,
         devAirplaneBackAfter = dev?.airplaneBackAfter,
+        deviceTools = io.github.enricof64.eri.ioschat.phone.IosPhoneTools(),
+        pdf = io.github.enricof64.eri.ioschat.phone.IosPdfPlatform(),
+        devPhone = dev?.phone,
+        devSource = dev?.source,
+        devIntent = dev?.intent,
         devWorkDialog = dev?.workDialog,
         devFocus = dev?.focus,
     )

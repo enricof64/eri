@@ -290,6 +290,7 @@ class FixtureChatBackend(
                             allowOther = true, multi = true)))),
             )
             io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.CHAT -> io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.messages()
+            io.github.enricof64.eri.chatui.phone.PhoneFixtures.CHAT -> io.github.enricof64.eri.chatui.phone.PhoneFixtures.messages(kotlin.time.Clock.System.now().epochSeconds.toDouble())
             FIXTURE_HISTORY_CHAT -> historyMessages().takeLast(HISTORY_PAGE)
             else -> listOf(
                 HistoryMessage(id = "$id-1", seq = 1, role = "user", content = cv.title),
@@ -315,6 +316,14 @@ class FixtureChatBackend(
     }
 
     override suspend fun connect(hello: ClientMessage.Hello): AssistTransport = FixtureTransport()
+
+    // SPEC §400: timer cards and the cited document with its PDF (the fixture chat `fx-phone`)
+    override val supportsTimers: Boolean get() = filters
+    override val supportsSources: Boolean get() = filters
+    override suspend fun timerAction(id: String, action: String) =
+        io.github.enricof64.eri.shared.history.ChatTimer(id = id, label = "Tea", durationS = 300, state = io.github.enricof64.eri.shared.history.ChatTimer.CANCELLED, phone = true)
+    override suspend fun document(docId: String, userId: String?) = io.github.enricof64.eri.chatui.phone.PhoneFixtures.document()
+    override suspend fun documentFile(fileUrl: String): ByteArray = io.github.enricof64.eri.chatui.phone.PhoneFixtures.pdf()
 
     private suspend fun store(conversationId: String?, text: String) {
         val id = conversationId ?: return

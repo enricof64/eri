@@ -162,6 +162,21 @@ interface ChatBackend {
     /** The projects a chat can be moved to (the side panel's list); empty = no «Move to project». */
     suspend fun projects(): List<io.github.enricof64.eri.shared.history.HistoryProject> = panel?.projects().orEmpty()
 
+    /** Timer cards (SPEC §33) with «Cancel»: ERI Chat on iOS; ERI Brain's Chat tab draws none. */
+    val supportsTimers: Boolean get() = false
+
+    /** `POST /v1/timers/{id}/cancel` (or another [action]); the timer as the server has it now. */
+    suspend fun timerAction(id: String, action: String): io.github.enricof64.eri.shared.history.ChatTimer = throw IllegalStateException("this backend has no timers")
+
+    /** The cited Brain document opens in a sheet, with its original PDF when there is one (SPEC §153.3, §156, §400): ERI Chat on iOS. */
+    val supportsSources: Boolean get() = false
+
+    /** A cited Brain document: title and chunks (`GET /v1/app/document?doc_id=`). */
+    suspend fun document(docId: String, userId: String?): io.github.enricof64.eri.shared.history.BrainDocument = throw IllegalStateException("this backend has no documents")
+
+    /** The original file of a cited document, from the document's `file_url`. */
+    suspend fun documentFile(fileUrl: String): ByteArray = throw IllegalStateException("this backend has no documents")
+
     /** The address of the web app of this profile, for «more settings on the web»; null = not known. */
     suspend fun webUrl(): String? = panel?.webUrl()
 
@@ -228,6 +243,16 @@ class RepositoryChatBackend(
     override val supportsApprovals: Boolean get() = fullActions
 
     override val supportsMessageActions: Boolean get() = fullActions
+
+    override val supportsTimers: Boolean get() = filters
+
+    override val supportsSources: Boolean get() = filters
+
+    override suspend fun document(docId: String, userId: String?) = repository.history().document(docId, userId)
+
+    override suspend fun documentFile(fileUrl: String) = repository.history().documentFile(fileUrl)
+
+    override suspend fun timerAction(id: String, action: String) = repository.history().timerAction(id, action)
 
     override suspend fun switchBranch(id: String, messageId: String) = repository.history().switchBranch(id, messageId)
 

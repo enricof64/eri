@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ERI Chat on iOS: the cited document sheet and the PDF page viewer (SPEC §400; same words as Android's source preview). -->
+<resources>
+    <string name="sources_close">Close</string>
+    <string name="sources_open">Open</string>
+    <string name="sources_no_text">No text available for this document.</string>
+    <string name="sources_unavailable">Could not open the source: the server did not return the document. Check the VPN and try again.</string>
+    <string name="sources_at_quote">At the quoted passage</string>
+    <string name="sources_at_passage">At the passage used</string>
+    <string name="sources_page">Page %1$d</string>
+    <string name="sources_open_pdf">Open the PDF</string>
+    <string name="sources_open_pdf_at">Open the PDF at page %1$d</string>
+    <string name="sources_pdf_unreadable">The PDF cannot be shown: the file is damaged or is not a PDF. The text above is still the document.</string>
+    <string name="sources_pdf_prev">Previous page</string>
+    <string name="sources_pdf_next">Next page</string>
+    <string name="sources_pdf_page_of">Page %1$d of %2$d</string>
+    <string name="sources_chip_page">p. %1$d</string>
+</resources>

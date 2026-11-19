@@ -1,0 +1,8 @@
+/* App Intents of ERI Chat (ChatShortcuts.swift); SPEC 400 */
+"Ask ERI" = "Ask ERI";
+"Starts a new ERI chat with your question." = "Starts a new ERI chat with your question.";
+"Question" = "Question";
+"What do you want to ask ERI?" = "What do you want to ask ERI?";
+"New ERI chat" = "New ERI chat";
+"Opens ERI Chat on a new, empty chat." = "Opens ERI Chat on a new, empty chat.";
+"New chat" = "New chat";

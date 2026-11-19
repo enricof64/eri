@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_sources
+import io.github.enricof64.eri.chatui.resources.sources_chip_page
 import io.github.enricof64.eri.shared.history.ChatSource
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -39,19 +40,30 @@ fun SourcesRow(sources: List<ChatSource>, modifier: Modifier = Modifier) {
     if (sources.isEmpty()) return
     val c = BrainTheme.colors
     val uri = LocalUriHandler.current
+    // SPEC §400: a Brain document opens in the app's own sheet (text, and its PDF page) where the host provides one
+    val opener = io.github.enricof64.eri.chatui.sources.LocalSourceOpener.current
     Column(modifier) {
         Text(stringResource(Res.string.chat_sources).uppercase(), style = BrainType.overline, color = c.t3, modifier = Modifier.padding(bottom = Space.xs))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             sources.forEach { s ->
                 val target = sourceUrl(s)
+                val viewer = opener != null && io.github.enricof64.eri.chat.conversation.ChatSources.action(s) is io.github.enricof64.eri.chat.conversation.SourceAction.OpenDocument
                 Row(
                     Modifier.clip(CircleShape).background(c.s2)
-                        .then(if (target != null) Modifier.clickable(role = Role.Button) { runCatching { uri.openUri(target) } } else Modifier)
+                        .then(when {
+                            viewer -> Modifier.clickable(role = Role.Button) { opener.open(s) }
+                            target != null -> Modifier.clickable(role = Role.Button) { runCatching { uri.openUri(target) } }
+                            else -> Modifier
+                        })
                         .heightIn(min = 36.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text("${s.n}", style = BrainType.meta, color = c.t3)
                     Text(sourceLabel(s), style = BrainType.bodySmall, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+                    // SPEC §156: the page of the passage, «p. 12»
+                    io.github.enricof64.eri.chat.conversation.ChatSources.chipPage(s)?.let { pg ->
+                        Text(stringResource(Res.string.sources_chip_page, pg), style = BrainType.meta, color = c.t3)
+                    }
                 }
             }
         }

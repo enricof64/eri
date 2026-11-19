@@ -13,10 +13,13 @@ shortcuts = ENV['ERI_SHORTCUTS'] != '0'
 
 # name/display/bundle/module/framework: one row per app. mic/camera: Info.plist usage texts (nil = the app never asks).
 # ldflags: SQLite, because the static Kotlin framework does not carry the store's `-lsqlite3` into the app's link.
-# extra: Swift files besides <name>App.swift (ERIBrain: AppShortcuts.swift unless ERI_SHORTCUTS=0).
+# extra: Swift files besides <name>App.swift (ERIBrain: AppShortcuts.swift unless ERI_SHORTCUTS=0; ERIChat: ChatShortcuts.swift, SPEC 400).
+# location: NSLocationWhenInUseUsageDescription (nil = never asks). strings: en/it .strings files of the app folder, as localized resources.
 APPS = [
   { name: 'ERIChat', display: 'ERI Chat', bundle: 'io.github.enricof64.eri.chat.ios', module: 'app-ios-chat',
-    framework: 'ERIChatShared', mic: 'ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.', camera: 'ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.', ldflags: '', extra: [] },
+    framework: 'ERIChatShared', mic: 'ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.', camera: 'ERI Chat uses the camera to take a photo for a message and to scan the QR code of an invitation to pair with your server.', ldflags: '', extra: ['ChatShortcuts.swift'],
+    location: 'ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.',
+    strings: %w[Localizable.strings AppShortcuts.strings] },
   { name: 'ERINote', display: 'ERI Note', bundle: 'io.github.enricof64.eri.notes.ios', module: 'app-ios-note',
     framework: 'ERINoteShared', mic: 'ERI Note listens when you dictate a note.', camera: 'ERI Note scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [] },
   { name: 'ERITask', display: 'ERI Task', bundle: 'io.github.enricof64.eri.tasks.ios', module: 'app-ios-task',
@@ -40,6 +43,24 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
   group = project.main_group.new_group(app[:name], app[:name])
   target.add_file_references(["#{app[:name]}App.swift", *app[:extra]].map { |f| group.new_file(f) })
   group.new_file('Info.plist')   # referenced for the editor only: it is not a bundle resource
+
+  # App Intent titles and Siri phrases: one variant group per .strings file, English and Italian (SPEC 400)
+  (app[:strings] || []).each do |name|
+    variants = project.new(Xcodeproj::Project::Object::PBXVariantGroup)
+    variants.name = name
+    variants.source_tree = '<group>'
+    group << variants
+    %w[en it].each do |lang|
+      ref = project.new(Xcodeproj::Project::Object::PBXFileReference)
+      ref.name = lang
+      ref.path = "#{lang}.lproj/#{name}"
+      ref.last_known_file_type = 'text.plist.strings'
+      ref.source_tree = '<group>'
+      variants << ref
+    end
+    target.resources_build_phase.add_file_reference(variants)
+  end
+  project.root_object.known_regions = %w[en it Base]
 
   # Geist fonts: the same TTFs Android bundles (single source), copied into the app bundle
   fonts_dir = '../brain-android/core/designsystem/src/androidMain/res/font'
@@ -87,6 +108,7 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['INFOPLIST_KEY_NSLocalNetworkUsageDescription'] = "#{app[:display]} connects to your ERI server on your home network."
     s['INFOPLIST_KEY_NSMicrophoneUsageDescription'] = app[:mic] if app[:mic]
     s['INFOPLIST_KEY_NSCameraUsageDescription'] = app[:camera] if app[:camera]
+    s['INFOPLIST_KEY_NSLocationWhenInUseUsageDescription'] = app[:location] if app[:location]
     s['MARKETING_VERSION'] = '0.1.0'
     s['CURRENT_PROJECT_VERSION'] = '1'
     s['SWIFT_VERSION'] = '5.0'

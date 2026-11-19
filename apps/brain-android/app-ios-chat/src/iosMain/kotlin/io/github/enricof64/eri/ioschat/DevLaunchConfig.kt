@@ -34,6 +34,9 @@ import kotlin.native.Platform
  *   ... -eriDevFocus YES|NO           start the conversation in focus mode (or out of it)
  *   ... -eriDevAirplane YES           with -eriDevFixture: the fixture server is unreachable (airplane mode); see SPEC §392
  *   ... -eriDevAirplaneBackAfter 20   with the above: the fixture server answers again after 20 seconds
+ *   ... -eriDevPhone timer|location   run that phone tool at start and print its answer (a 5 s local notification; the location read); SPEC §400
+ *   ... -eriDevSource doc|pdf         with -eriDevFixture: open the fixture's cited document, then (pdf) its PDF at the page of the passage
+ *   ... -eriDevIntent "text"          post «Ask ERI "text"» to the App Intents' inbox at start (`-` = an empty new chat), as Siri would
  *
  * The real profile screen replaces the server and token; the fixture stays for screenshots and tests.
  */
@@ -60,6 +63,9 @@ internal class DevLaunchConfig(
     val page: String? = null,
     val airplane: Boolean = false,
     val airplaneBackAfter: Int? = null,
+    val phone: String? = null,
+    val source: String? = null,
+    val intent: String? = null,
     val workDialog: String? = null,
     val focus: Boolean? = null,
 ) {
@@ -109,10 +115,13 @@ internal class DevLaunchConfig(
                 page = d.stringForKey("eriDevPage")?.takeIf { it in setOf("settings", "archived", "trash") },
                 airplane = d.boolForKey("eriDevAirplane"),
                 airplaneBackAfter = d.stringForKey("eriDevAirplaneBackAfter")?.toIntOrNull(),
+                phone = d.stringForKey("eriDevPhone")?.takeIf { it in setOf("timer", "location") },
+                source = d.stringForKey("eriDevSource")?.takeIf { it in setOf("doc", "pdf") },
+                intent = d.stringForKey("eriDevIntent")?.takeIf { it.isNotBlank() },
                 workDialog = d.stringForKey("eriDevWorkDialog")?.takeIf { it in setOf("chat", "project") },
                 focus = d.stringForKey("eriDevFocus")?.let { it.equals("YES", true) },
             )
-            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew || it.page != null }
+            return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew || it.page != null || it.phone != null || it.source != null || it.intent != null }
         }
     }
 }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ERI Chat on iOS: timer cards and what the phone tells the person when it cannot do a timer or a location (SPEC §400). -->
+<resources>
+    <string name="phone_timer_label">Timer</string>
+    <string name="phone_timer_running">Running</string>
+    <string name="phone_timer_paused">Paused</string>
+    <string name="phone_timer_done">Finished</string>
+    <string name="phone_timer_cancelled">Cancelled</string>
+    <string name="phone_timer_cancel">Cancel</string>
+    <string name="phone_timer_hint_phone">ERI Chat will notify you when it ends.</string>
+    <string name="phone_timer_hint_refused">This iPhone did not set the timer: check that notifications are on for ERI Chat.</string>
+    <string name="phone_timer_hint_server">The server will notify you when it ends.</string>
+    <string name="phone_timer_notification_done">Time is up.</string>
+    <string name="phone_timer_notice_denied">The timer cannot ring: notifications are off for ERI Chat. Turn them on in Settings > Notifications > ERI Chat, then ask again.</string>
+    <string name="phone_timer_notice_failed">The timer could not be set on this iPhone. Try again; if it keeps failing, restart ERI Chat.</string>
+    <string name="phone_location_notice_denied">ERI cannot read your location: it is off for ERI Chat. Turn it on in Settings > ERI Chat > Location, then ask again.</string>
+    <string name="phone_location_notice_services_off">Location Services are off on this iPhone. Turn them on in Settings > Privacy and Security > Location Services, then ask again.</string>
+    <string name="phone_location_notice_timeout">The iPhone could not find your position in time. Check the signal and try again.</string>
+</resources>

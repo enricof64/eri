@@ -16,6 +16,9 @@
 		7905878ED1B4A39E536DDA9E /* geist_semibold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = F3FA6F6F818DCD6B3AE2832D /* geist_semibold.ttf */; };
 		7E88F2D31AFDEDAB0A0848F4 /* geist_mono_medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = DE6338D457352A6FB8324960 /* geist_mono_medium.ttf */; };
 		8864EEEAFD0E6DD6EED3AC3E /* geist_bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 192CC0457CE969B42EC2D85C /* geist_bold.ttf */; };
+		DE6FD66DAD0F5EB9F8B16009 /* ChatShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 096F537C8AEC202B9052BEA1 /* ChatShortcuts.swift */; };
+		BBBB6AB20524F6CBBA20396D /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 11D421F60EBBEF5563FB06B5 /* Localizable.strings */; };
+		69EC2B18D3C75293BD02CFD1 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = CB7D1E8BA3EBC614BD0D3B13 /* AppShortcuts.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +33,11 @@
 		DD67C219C43BBB050D88036B /* ERIChat.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ERIChat.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DE6338D457352A6FB8324960 /* geist_mono_medium.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = geist_mono_medium.ttf; path = "../brain-android/core/designsystem/src/androidMain/res/font/geist_mono_medium.ttf"; sourceTree = "<group>"; };
 		F3FA6F6F818DCD6B3AE2832D /* geist_semibold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = geist_semibold.ttf; path = "../brain-android/core/designsystem/src/androidMain/res/font/geist_semibold.ttf"; sourceTree = "<group>"; };
+		096F537C8AEC202B9052BEA1 /* ChatShortcuts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ChatShortcuts.swift; sourceTree = "<group>"; };
+		7BF9064C9A5FD2656AA4DBA5 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		A7DC5B2C095048732EE719C8 /* it */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/Localizable.strings; sourceTree = "<group>"; };
+		0705D3EE5B93982E7DF1C5EB /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		7667EA87C42DA5CACF46AEC4 /* it */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = it; path = it.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -56,6 +64,9 @@
 			isa = PBXGroup;
 			children = (
 				7EDAEE9B5B4AAF89F350AFE5 /* ERIChatApp.swift */,
+				096F537C8AEC202B9052BEA1 /* ChatShortcuts.swift */,
+				11D421F60EBBEF5563FB06B5 /* Localizable.strings */,
+				CB7D1E8BA3EBC614BD0D3B13 /* AppShortcuts.strings */,
 				B6D256F92D6338B84A0DAB6D /* Info.plist */,
 			);
 			name = ERIChat;
@@ -104,6 +115,27 @@
 		};
 /* End PBXGroup section */
 
+/* Begin PBXVariantGroup section */
+		11D421F60EBBEF5563FB06B5 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				7BF9064C9A5FD2656AA4DBA5 /* en */,
+				A7DC5B2C095048732EE719C8 /* it */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		CB7D1E8BA3EBC614BD0D3B13 /* AppShortcuts.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				0705D3EE5B93982E7DF1C5EB /* en */,
+				7667EA87C42DA5CACF46AEC4 /* it */,
+			);
+			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
 /* Begin PBXNativeTarget section */
 		DCD2C66756A53F02EBD04D84 /* ERIChat */ = {
 			isa = PBXNativeTarget;
@@ -138,6 +170,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				it,
 				Base,
 			);
 			mainGroup = CF57CD3F694749AE8292637B;
@@ -162,6 +195,8 @@
 				3C34E5ECE1C620E2544341FD /* geist_mono_regular.ttf in Resources */,
 				2B44F78CC910F79F65EBF732 /* geist_regular.ttf in Resources */,
 				7905878ED1B4A39E536DDA9E /* geist_semibold.ttf in Resources */,
+				BBBB6AB20524F6CBBA20396D /* Localizable.strings in Resources */,
+				69EC2B18D3C75293BD02CFD1 /* AppShortcuts.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -195,6 +230,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				43B9264AFB5268A846CC55B7 /* ERIChatApp.swift in Sources */,
+				DE6FD66DAD0F5EB9F8B16009 /* ChatShortcuts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -218,6 +254,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ERIChat/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "ERI Chat";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -258,6 +295,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ERIChat/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "ERI Chat";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

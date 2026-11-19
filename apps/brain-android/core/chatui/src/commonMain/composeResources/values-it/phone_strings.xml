@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ERI Chat su iOS: schede timer e cosa dice il telefono quando non può fare un timer o una posizione (SPEC §400). -->
+<resources>
+    <string name="phone_timer_label">Timer</string>
+    <string name="phone_timer_running">In corso</string>
+    <string name="phone_timer_paused">In pausa</string>
+    <string name="phone_timer_done">Finito</string>
+    <string name="phone_timer_cancelled">Annullato</string>
+    <string name="phone_timer_cancel">Annulla</string>
+    <string name="phone_timer_hint_phone">ERI Chat ti avviserà quando finisce.</string>
+    <string name="phone_timer_hint_refused">Questo iPhone non ha impostato il timer: controlla che le notifiche di ERI Chat siano attive.</string>
+    <string name="phone_timer_hint_server">Alla fine ti avvisa il server.</string>
+    <string name="phone_timer_notification_done">Tempo scaduto.</string>
+    <string name="phone_timer_notice_denied">Il timer non può suonare: le notifiche di ERI Chat sono spente. Attivale in Impostazioni > Notifiche > ERI Chat, poi richiedilo.</string>
+    <string name="phone_timer_notice_failed">Non sono riuscito a impostare il timer su questo iPhone. Riprova; se continua a fallire, riavvia ERI Chat.</string>
+    <string name="phone_location_notice_denied">ERI non può leggere la tua posizione: è disattivata per ERI Chat. Attivala in Impostazioni > ERI Chat > Posizione, poi richiedilo.</string>
+    <string name="phone_location_notice_services_off">I Servizi di localizzazione sono spenti su questo iPhone. Attivali in Impostazioni > Privacy e sicurezza > Localizzazione, poi richiedilo.</string>
+    <string name="phone_location_notice_timeout">L'iPhone non ha trovato la posizione in tempo. Controlla il segnale e riprova.</string>
+</resources>
