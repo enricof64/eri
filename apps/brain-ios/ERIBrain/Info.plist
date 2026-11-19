@@ -11,6 +11,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Face ID / Touch ID / passcode in front of an «Approve» in the chat tab (SPEC §403). -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>ERI Brain uses Face ID to confirm that it is you before approving an action that ERI asks about.</string>
 	<!-- brain://… links (pairing invitation, shortcuts). The sign-in redirect `eri://` is taken by ASWebAuthenticationSession itself and needs no entry. -->
 	<key>CFBundleURLTypes</key>
 	<array>

@@ -13,12 +13,13 @@ import kotlin.native.Platform
  *
  *   xcrun simctl launch <udid> <bundle id> -eriDevServer https://host -eriDevToken <token>
  *   ... -eriDevFixture YES            the chat tab and the sections (Notifiche, Memorie, Agenda, Diario) on scripted fakes (no network)
+ *   ... -eriDevOpenChat <id>        opens that conversation in the chat tab (fixture chats: fx-long, fx-trip, fx-bills)
  *   ... -eriDevTab <name>             opens a tab or section at start: today, agenda, agenda-week, agenda-month, eri, memories, more, notifications, journal, settings,
  *                                     health, finance, contacts, wiki, calls, files, system
  *
  * (Today has no fixture: it needs a server. A copy of the one in :app-ios-chat, which stays untouched.)
  */
-internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean, val tab: String? = null) {
+internal class DevLaunchConfig(val server: String?, val token: String?, val fixture: Boolean, val tab: String? = null, val openChat: String? = null) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
         val url = server ?: return
@@ -47,6 +48,7 @@ internal class DevLaunchConfig(val server: String?, val token: String?, val fixt
                 token = d.stringForKey("eriDevToken")?.takeIf { it.isNotBlank() },
                 fixture = d.boolForKey("eriDevFixture"),
                 tab = d.stringForKey("eriDevTab")?.takeIf { it.isNotBlank() },
+                openChat = d.stringForKey("eriDevOpenChat")?.takeIf { it.isNotBlank() },
             )
             return cfg.takeIf { it.server != null || it.fixture || it.tab != null }
         }
