@@ -132,6 +132,7 @@ internal fun TaskEditorScreen(env: TasksEnv, model: TasksModel, events: MutableS
     var listId by remember(localId) { mutableStateOf("") }
     var rrule by remember(localId) { mutableStateOf<String?>(null) }
     var labels by remember(localId) { mutableStateOf<List<String>>(emptyList()) }
+    var assignee by remember(localId) { mutableStateOf<String?>(null) }
     var reminders by remember(localId) { mutableStateOf<List<Reminder>>(emptyList()) }
     var labelDraft by remember(localId) { mutableStateOf("") }
     var picking by remember(localId) { mutableStateOf(false) }
@@ -147,7 +148,7 @@ internal fun TaskEditorScreen(env: TasksEnv, model: TasksModel, events: MutableS
         val t = model.task(localId)
         if (t == null) { onClose(); return@LaunchedEffect }
         task = t; title = t.fields.title; notes = t.fields.notes; priority = t.fields.priority; due = t.fields.due; listId = t.listId; isDone = t.fields.done
-        rrule = t.fields.rrule; labels = t.fields.labels; reminders = t.fields.reminders
+        rrule = t.fields.rrule; labels = t.fields.labels; reminders = t.fields.reminders; assignee = t.fields.assignedTo
         loaded = true
     }
     // What the person sees in the subtask list follows the store (sync and the add field both change it).
@@ -155,10 +156,10 @@ internal fun TaskEditorScreen(env: TasksEnv, model: TasksModel, events: MutableS
     suspend fun save() {
         if (!loaded) return
         env.ops.edit(localId, listId = listId.takeIf { it.isNotEmpty() }) { f ->
-            f.copy(title = title.trim().ifEmpty { f.title }, notes = notes, priority = priority, due = due, rrule = rrule, labels = labels, reminders = if (due == null) emptyList() else reminders)
+            f.copy(title = title.trim().ifEmpty { f.title }, notes = notes, priority = priority, due = due, rrule = rrule, labels = labels, reminders = if (due == null) emptyList() else reminders, assignedTo = assignee)
         }
     }
-    LaunchedEffect(title, notes, priority, due, listId, rrule, labels, reminders) {
+    LaunchedEffect(title, notes, priority, due, listId, rrule, labels, reminders, assignee) {
         if (!loaded) return@LaunchedEffect
         delay(500)
         save()
@@ -207,6 +208,15 @@ internal fun TaskEditorScreen(env: TasksEnv, model: TasksModel, events: MutableS
                 Label(stringResource(Res.string.field_list))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(writable, key = { it.id }) { l -> BrainChip(l.name, listId == l.id, { listId = l.id }) }
+                }
+            }
+            // on a shared list: who does it (the people of the list; «Nobody» clears it)
+            val members = st.lists.firstOrNull { it.id == listId }?.takeIf { it.isShared }?.members?.filter { it.userId != null }.orEmpty()
+            if (members.isNotEmpty()) {
+                Label(stringResource(Res.string.field_assignee))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BrainChip(stringResource(Res.string.assignee_nobody), assignee == null, { assignee = null })
+                    members.forEach { m -> BrainChip(m.displayName.ifBlank { m.initials }, assignee == m.userId, { assignee = m.userId }) }
                 }
             }
             Label(stringResource(Res.string.field_labels))

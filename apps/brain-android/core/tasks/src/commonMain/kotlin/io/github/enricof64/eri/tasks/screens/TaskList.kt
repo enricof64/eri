@@ -124,6 +124,8 @@ private fun viewTitle(v: BoardView, lists: List<LocalList>): String = when (v) {
     BoardView.Inbox -> stringResource(Res.string.view_inbox)
     BoardView.Completed -> stringResource(Res.string.view_completed)
     BoardView.Overdue -> stringResource(Res.string.view_overdue)
+    BoardView.Assigned -> stringResource(Res.string.view_assigned)
+    is BoardView.Label -> "#" + v.name
     is BoardView.InList -> lists.firstOrNull { it.id == v.listId }?.name.orEmpty()
 }
 
@@ -280,7 +282,7 @@ internal fun TasksListScreen(
                         if (searching) {
                             Text(stringResource(if (query.isBlank()) Res.string.search_hint else Res.string.search_none), style = BrainType.body, color = c.t3,
                                 modifier = Modifier.fillMaxWidth().padding(32.dp))
-                        } else EmptyState(if (st.view == BoardView.Today) stringResource(Res.string.empty_today_hint) else null)
+                        } else EmptyState(when (st.view) { BoardView.Today -> stringResource(Res.string.empty_today_hint); BoardView.Assigned -> stringResource(Res.string.assigned_empty); else -> null })
                     }
                 }
                 itemsIndexed(rows, key = { _, r -> when (r) { is BoardRow.Header -> "h:${r.kind}:${r.day}"; is BoardRow.Item -> "t:${r.task.localId}" } }) { i, r ->

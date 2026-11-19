@@ -129,8 +129,10 @@ internal fun TaskRowItem(
             val due: DueValue? = Dues.parse(f.due, zone)
             val late = if (f.done) 0 else lateDays
             val labels = f.labels.take(2)
+            // shared list: who it is assigned to, as the member's initials
+            val assignee = if (list?.isShared == true) f.assignedTo?.let { id -> list.members.firstOrNull { it.userId == id }?.initials?.takeIf { it.isNotBlank() } } else null
             val any = (showList && list != null) || (due != null && ((showDay && due.date != today) || due.time != null)) || late > 0 ||
-                item.childCount > 0 || labels.isNotEmpty() || f.rrule != null || t.dirty
+                item.childCount > 0 || labels.isNotEmpty() || f.rrule != null || t.dirty || assignee != null
             if (any) FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
@@ -158,6 +160,7 @@ internal fun TaskRowItem(
                     Text(stringResource(Res.string.subtasks_count, item.childDone, item.childCount), style = style, color = c.t3)
                 }
                 labels.forEach { l -> Text("#$l", style = style, color = c.t3, maxLines = 1) }
+                assignee?.let { Text(it, style = style, color = c.lilac, maxLines = 1) }
                 if (f.rrule != null) Icon(Icons.Rounded.Repeat, null, tint = c.t3, modifier = Modifier.size(14.dp))
                 if (t.dirty) Icon(Icons.Rounded.CloudOff, stringResource(Res.string.unsynced), tint = c.t3, modifier = Modifier.size(13.dp))
             }

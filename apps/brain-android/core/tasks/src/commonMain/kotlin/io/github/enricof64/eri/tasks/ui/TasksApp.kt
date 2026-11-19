@@ -38,6 +38,8 @@ import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.TaskStore
 import io.github.enricof64.eri.tasks.data.TasksApi
+import io.github.enricof64.eri.tasks.data.WorkTaskRules
+import io.github.enricof64.eri.tasks.data.WorkTasks
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.TaskBoard
@@ -138,6 +140,18 @@ fun TasksApp(env: TasksEnv) {
     var editing by remember { mutableStateOf<LocalList?>(null) }
     var deleting by remember { mutableStateOf<LocalList?>(null) }
     var sharing by remember { mutableStateOf<LocalList?>(null) }
+    // «Work: assigned to me»: read from the server when shown, listed in the drawer only when the person turned it on
+    var work by remember(env) { mutableStateOf<WorkTasks?>(null) }
+    var workError by remember(env) { mutableStateOf<String?>(null) }
+    var workOpen by remember { mutableStateOf(false) }
+    val workFailed = stringResource(Res.string.work_list_error, "%s")
+    suspend fun loadWork() {
+        val api = env.api ?: return
+        try { work = api().work(); workError = null } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            workError = workFailed.replace("%s", (e as? BrainApiException)?.message ?: e.message ?: "?")
+        }
+    }
+    LaunchedEffect(env, workOpen) { if (env.api != null) loadWork() }
     val sync = env.sync?.status?.collectAsState()?.value
     val c = BrainTheme.colors
     val store = if (st.backend?.startsWith("vikunja") == true) stringResource(Res.string.sync_store_vikunja) else stringResource(Res.string.sync_store_nextcloud)
@@ -161,20 +175,22 @@ fun TasksApp(env: TasksEnv) {
             ModalDrawerSheet(drawerContainerColor = c.bg, drawerContentColor = c.t1, drawerShape = RectangleShape, windowInsets = WindowInsets(0), modifier = Modifier.width(296.dp)) {
                 TasksDrawer(
                     st, stringResource(Res.string.app_title), online = env.api != null && sync?.offline != true, syncLine = syncLine, syncDot = syncDot,
-                    onPick = { v -> model.select(v); model.search(null); scope.launch { drawer.close() } },
+                    onPick = { v -> workOpen = false; model.select(v); model.search(null); scope.launch { drawer.close() } },
                     onNewList = { newList = true }, onEdit = { editing = it }, onDelete = { deleting = it }, onShare = { sharing = it; scope.launch { drawer.close() } },
                     onSettings = { settings = true; scope.launch { drawer.close() } },
+                    workCount = work?.takeIf(WorkTaskRules::inDrawer)?.items?.size, workOpen = workOpen,
+                    onWork = { workOpen = true; scope.launch { drawer.close() } },
                 )
             }
         },
     ) {
         Box(Modifier.fillMaxSize().background(c.bg)) {
             // the list stays composed under the editor: the snackbar of a delete (with its Undo) lands on it
-            TasksListScreen(env, model, plan, events, sheetId, onSheet = { sheetId = it }, onEdit = { sheetId = null; editId = it }, onMenu = { scope.launch { drawer.open() } })
+            if (workOpen) WorkListScreen(work, workError, onMenu = { scope.launch { drawer.open() } }) else TasksListScreen(env, model, plan, events, sheetId, onSheet = { sheetId = it }, onEdit = { sheetId = null; editId = it }, onMenu = { scope.launch { drawer.open() } })
             editId?.let { id ->
                 Box(Modifier.fillMaxSize().background(c.bg)) { TaskEditorScreen(env, model, events, id, onClose = { editId = null }) }
             }
-            if (settings) Box(Modifier.fillMaxSize().background(c.bg)) { TaskSettingsScreen(env, model, onBack = { settings = false }, reminders = env.remindersSection) }
+            if (settings) Box(Modifier.fillMaxSize().background(c.bg)) { TaskSettingsScreen(env, model, onBack = { settings = false }, reminders = env.remindersSection, onWorkChanged = { w -> work = w; if (!WorkTaskRules.inDrawer(w)) workOpen = false }) }
         }
     }
     val afterListChange: () -> Unit = { scope.launch { runCatching { env.sync?.syncNow(force = true) } } }
