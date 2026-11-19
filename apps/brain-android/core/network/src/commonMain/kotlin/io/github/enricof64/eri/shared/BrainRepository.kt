@@ -10,6 +10,7 @@ import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.net.CodeApi
 import io.github.enricof64.eri.shared.net.HistoryApi
 import io.github.enricof64.eri.shared.net.NotesApi
+import io.github.enricof64.eri.shared.net.PersonPrefsApi
 import io.github.enricof64.eri.shared.net.PairingRedeemed
 import io.github.enricof64.eri.shared.net.ProjectFoldersApi
 import io.github.enricof64.eri.shared.net.SectionsApi
@@ -115,6 +116,15 @@ class BrainRepository(
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
         return NotesApi(p.serverUrl, token, http, notesPushDevice)
+    }
+
+    /** The person's server settings (SPEC §188) of EXACTLY [profileId]: ERI Note's reminders, like [notesFor], never the active profile's. */
+    suspend fun personPrefsFor(profileId: String): PersonPrefsApi {
+        val p = profiles.state.value.profiles.firstOrNull { it.id == profileId }
+            ?: throw BrainApiException(0, "no_profile", "Profilo non più presente")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return PersonPrefsApi(p.serverUrl, token, http)
     }
 
     /** ERI Note's push device id, sent with its note writes (SPEC brain-assist §188.2); null in the other apps. */

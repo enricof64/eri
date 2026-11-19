@@ -21,6 +21,7 @@ import kotlin.native.Platform
  *   ... -eriDevScreen trash|settings   start on that screen
  *   ... -eriDevEri YES               open the «Ask ERI» popup when a note opens (with -eriDevOpen; the fixture answers)
  *   ... -eriDevCanned YES         the photo and mic buttons use canned data (fixture only: no picker, no microphone)
+ *   ... -eriDevRemind YES        open the «Remind me» dialog when a note opens (with -eriDevOpen)
  *   ... -eriDevNewText "text"         start a new note with this text at start
  */
 internal class DevLaunchConfig(
@@ -35,6 +36,7 @@ internal class DevLaunchConfig(
     val screen: String? = null,
     val eri: Boolean = false,
     val canned: Boolean = false,
+    val remind: Boolean = false,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -71,6 +73,7 @@ internal class DevLaunchConfig(
                 screen = d.stringForKey("eriDevScreen")?.takeIf { it.isNotBlank() },
                 eri = d.boolForKey("eriDevEri"),
                 canned = d.boolForKey("eriDevCanned"),
+                remind = d.boolForKey("eriDevRemind"),
             )
             return cfg.takeIf { it.server != null || it.fixture || it.open != null || it.search != null || it.newText != null }
         }

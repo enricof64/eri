@@ -196,4 +196,21 @@
     <string name="error_auth">The server refused the token of this profile. Change the token in Settings → Account.</string>
     <string name="error_generic">Sync error: %1$s</string>
     <string name="logout_body">Your notes on this phone are deleted. Notes not synced yet are never deleted without asking you.</string>
+    <string name="remind_me">Remind me</string>
+    <string name="remind_body">ERI Note shows a notification on this phone at that time. With a connection the reminder is also saved on the server, so your other devices list it.</string>
+    <string name="remind_in_an_hour">In an hour</string>
+    <string name="remind_this_evening">This evening at 18:00</string>
+    <string name="remind_tomorrow">Tomorrow at 9:00</string>
+    <string name="remind_pick">Pick date and time…</string>
+    <string name="remind_set">Already set</string>
+    <string name="remind_cancel">Cancel</string>
+    <string name="remind_error">Reminder failed: %1$s</string>
+    <string name="remind_close">Close</string>
+    <string name="remind_next">Next</string>
+    <string name="remind_notif_title">Reminder</string>
+    <string name="remind_set_server">Set. It is on this phone and on the server.</string>
+    <string name="remind_set_phone">Set on this phone only: the server was not reachable, or the note is not on it yet.</string>
+    <string name="remind_denied">Saved, but notifications are off for ERI Note on this phone: turn them on in Settings → Notifications → ERI Note.</string>
+    <string name="remind_needs_server">This reminder is also on the server: connect to cancel it, or it would come back.</string>
+    <string name="remind_past">Pick a time in the future.</string>
 </resources>

@@ -41,7 +41,7 @@ internal fun NotesSyncEffects(env: NotesEnv, onConflicts: (ConflictNotice) -> Un
     val sync = env.sync ?: return
     // a sync already running is never cancelled mid-write (the engine's own lock queues the next one)
     LifecycleResumeEffect(sync) {
-        env.scope.launch { sync.refresh(); sync.syncNow() }
+        env.scope.launch { sync.refresh(); sync.syncNow(); env.reminders?.reconcile() }
         onPauseOrDispose { }
     }
     env.reachability?.let { reach ->

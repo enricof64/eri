@@ -92,6 +92,13 @@ class FixtureNotesRemote(private val clock: () -> Long) : NotesRemote {
         notes.remove(id) ?: throw BrainApiException(404, "notes.not_found", "not found")
         version++
     }
+
+    // «Remind me»: the fixture keeps the server's reminders in memory
+    private val reminderRows = mutableListOf<io.github.enricof64.eri.notes.reminders.ServerReminder>()
+    override suspend fun noteReminders(noteId: Long?) = reminderRows.filter { noteId == null || it.noteId == noteId }.sortedBy { it.at }
+    override suspend fun addNoteReminder(noteId: Long, title: String, at: Long) =
+        io.github.enricof64.eri.notes.reminders.ServerReminder("fx-r${reminderRows.size}", noteId, title, at).also { reminderRows += it }
+    override suspend fun deleteNoteReminder(id: String) { reminderRows.removeAll { it.id == id } }
 }
 
 /** DEBUG SEAM: ERI's answers without a server (screenshots and tests): a brief, a summary and two task proposals. */

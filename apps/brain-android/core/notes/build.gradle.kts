@@ -17,6 +17,7 @@ kotlin {
             api(project(":core:sync"))
             api(project(":core:designsystem"))
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(compose.runtime)

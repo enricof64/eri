@@ -104,6 +104,7 @@ import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Mic
@@ -154,6 +155,12 @@ class NotesEnv(
     val reachability: io.github.enricof64.eri.shared.net.ServerReachability? = null,
     /** The account card of the settings page (the shared one from `:core:onboarding`, which this module does not depend on); null = none. */
     val accountCard: (@Composable () -> Unit)? = null,
+    /** «Remind me» (local notifications + the server's record, SPEC §410); null = no such menu item. */
+    val reminders: io.github.enricof64.eri.notes.reminders.NoteReminders? = null,
+    /** Notes the system asks to open (a tapped reminder): a local id or `r:<remote id>`; each value is delivered once. */
+    val openRequests: kotlinx.coroutines.flow.Flow<String>? = null,
+    /** DEBUG SEAM: open the «Remind me» dialog when a note opens. */
+    val devRemind: Boolean = false,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
@@ -172,6 +179,16 @@ fun NotesApp(env: NotesEnv) {
             val n = env.store.list(NoteQuery()).firstOrNull { it.title == want || it.localId == want }
             if (n != null) { openId = n.localId; return@LaunchedEffect }
             kotlinx.coroutines.delay(250)
+        }
+    }
+    LaunchedEffect(env.openRequests) {
+        env.openRequests?.collect { key ->
+            // a reminder carries `r:<remote id>` or `l:<local id>`; a note the sync has not brought yet is looked for a few seconds
+            repeat(20) {
+                val n = noteForKey(env.store.list(NoteQuery()), key)
+                if (n != null) { openId = n.localId; screen = null; return@collect }
+                kotlinx.coroutines.delay(250)
+            }
         }
     }
     LaunchedEffect(env.devNewText) {
@@ -317,6 +334,8 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
     LaunchedEffect(env.devPreview) { if (env.devPreview) vm.togglePreview() }
     var confirmDelete by remember { mutableStateOf(false) }
     var folderDialog by remember { mutableStateOf(false) }
+    var remindDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(env.devRemind, st.note != null) { if (env.devRemind && st.note != null) remindDialog = true }
     var menu by remember { mutableStateOf(false) }
     var folders by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(folderDialog) { if (folderDialog) folders = env.store.folders().map { it.path } }
@@ -504,6 +523,11 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
                                 leadingIcon = { Icon(Icons.Rounded.Psychology, null) },
                                 onClick = { menu = false; if (eriOn) eri.open() else eri.show() })
                         }
+                        if (note != null && !readOnly && env.reminders?.available == true) {
+                            DropdownMenuItem(text = { Text(stringResource(Res.string.remind_me)) },
+                                leadingIcon = { Icon(Icons.Rounded.NotificationsActive, null) },
+                                onClick = { menu = false; remindDialog = true })
+                        }
                         if (note != null && !readOnly) {
                             DropdownMenuItem(text = { Text(stringResource(Res.string.move_folder)) },
                                 leadingIcon = { Icon(Icons.Rounded.DriveFileMove, null) },
@@ -582,6 +606,14 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
             text = { Text(stringResource(Res.string.delete_note_text, note?.title?.ifBlank { untitled } ?: untitled)) },
             confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete(); onClose() }) { Text(stringResource(Res.string.delete), color = c.rose) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(Res.string.cancel), color = c.t2) } },
+        )
+    }
+    val remind = env.reminders
+    if (remindDialog && remind != null && note != null) {
+        NoteReminderDialog(
+            remind, localId = localId, remoteId = note.remoteId, title = note.title.ifBlank { untitled },
+            online = env.sync?.status?.value?.offline != true, now = env.clock, dates = env.dates,
+            onDismiss = { remindDialog = false },
         )
     }
     if (folderDialog) {
@@ -746,4 +778,11 @@ private fun PillTool(icon: ImageVector, label: String, enabled: Boolean = true, 
         Modifier.size(40.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = if (enabled) c.t1 else c.t3, modifier = Modifier.size(21.dp)) }
+}
+
+/** The note a reminder's tap means: `r:<remote id>` or `l:<local id>` (a bare local id works too). */
+internal fun noteForKey(notes: List<LocalNote>, key: String): LocalNote? = when {
+    key.startsWith("r:") -> key.removePrefix("r:").toLongOrNull()?.let { id -> notes.firstOrNull { it.remoteId == id } }
+    key.startsWith("l:") -> notes.firstOrNull { it.localId == key.removePrefix("l:") }
+    else -> notes.firstOrNull { it.localId == key }
 }

@@ -59,6 +59,8 @@ class NoteAppEnv(
     val settings: NoteSettings? = null,
     val devScreen: String? = null,
     val devEri: Boolean = false,
+    /** DEBUG SEAM: open the «Remind me» dialog when a note opens. */
+    val devRemind: Boolean = false,
     /** Change token, log out, switch profile (SPEC §409); null = no account card (tests). */
     val accounts: AccountManager? = null,
     /** What logging out means for the notes ([io.github.enricof64.eri.notes.ui.NotesLogoutHooks]). */
@@ -109,6 +111,7 @@ fun NoteApp(env: NoteAppEnv) {
                 devOpen = env.devOpen, devSearch = env.devSearch, devNewText = env.devNewText, dates = env.dates,
                 devDrawer = env.devDrawer, share = env.share, devPreview = env.devPreview, remote = s.env.remote,
                 settings = env.settings, devScreen = env.devScreen, eri = s.env.eri, devEri = env.devEri, tools = s.env.tools, reachability = s.env.reachability,
+                reminders = s.env.reminders, openRequests = s.env.openRequests, devRemind = env.devRemind,
                 accountCard = account?.let { vm ->
                     {
                         val online = (s.env.reachability?.onlineFlow ?: remember { MutableStateFlow(true) }).collectAsState().value

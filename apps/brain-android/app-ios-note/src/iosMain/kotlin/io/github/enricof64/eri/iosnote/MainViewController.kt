@@ -12,7 +12,10 @@ import io.github.enricof64.eri.shared.net.ServerReachability
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.github.enricof64.eri.notes.data.LocalNote
 import io.github.enricof64.eri.notes.ui.NoteSettings
+import io.github.enricof64.eri.notes.reminders.NoteReminders
 import io.github.enricof64.eri.notes.ui.NotesLogoutHooks
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
 import io.github.enricof64.eri.shared.profile.SessionWatch
@@ -55,6 +58,9 @@ fun MainViewController(): UIViewController {
     val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe))
     val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
     val sessions = OpenNoteSessions()
+    // a tapped reminder: each tap is delivered once, to whichever session is open (a tap before the UI exists waits in the channel)
+    val taps = Channel<String>(Channel.BUFFERED)
+    val scheduler = IosReminderScheduler { taps.trySend(it) }
     val logoutHooks = NotesLogoutHooks(
         activeId = { profiles.state.value.active?.id },
         liveStore = { sessions.get(it)?.env?.store },
@@ -64,7 +70,7 @@ fun MainViewController(): UIViewController {
     )
     val env = NoteAppEnv(
         repository = repository,
-        openSession = { profileId -> openSession(repository, profileId, fixture = dev?.fixture == true, canned = dev?.canned == true) },
+        openSession = { profileId -> openSession(repository, profileId, fixture = dev?.fixture == true, canned = dev?.canned == true, scheduler = scheduler, taps = taps) },
         devPrepare = { dev?.seed(profiles) },
         devOpen = dev?.open,
         devSearch = dev?.search,
@@ -76,6 +82,7 @@ fun MainViewController(): UIViewController {
         settings = NoteSettings(UserDefaultsKeyValueStorage()),
         devScreen = dev?.screen,
         devEri = dev?.eri == true,
+        devRemind = dev?.remind == true,
         accounts = accounts,
         logoutHooks = logoutHooks,
         sessions = sessions,
@@ -107,7 +114,10 @@ private suspend fun deleteNotesFiles(profileId: String) {
 
 /** The notes of [profileId]: their SQLite file (one per profile) and their sync. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-private fun openSession(repository: BrainRepository, profileId: String, fixture: Boolean, canned: Boolean): NotesSession {
+private fun openSession(
+    repository: BrainRepository, profileId: String, fixture: Boolean, canned: Boolean,
+    scheduler: IosReminderScheduler, taps: Channel<String>,
+): NotesSession {
     val dir = notesDirectory()
     // A fixture run never touches the real profile's file.
     val file = if (fixture) "$dir/fixture-${nowSeconds()}.db" else notesFile(profileId)
@@ -129,6 +139,8 @@ private fun openSession(repository: BrainRepository, profileId: String, fixture:
         env = NotesEnv(
             store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote, reachability = reachability,
             tools = IosNoteTools(cannedImage = if (fixture && canned) fixturePng() else null),
+            reminders = NoteReminders(scheduler, remote, ::nowSeconds, newId = { NSUUID().UUIDString }),
+            openRequests = taps.receiveAsFlow(),
             eri = if (fixture) FixtureEriBackend() else RepositoryEriBackend(repository) { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-") ?: "en" },
         ),
         close = { sync.stop(); scope.cancel(); store.close() },

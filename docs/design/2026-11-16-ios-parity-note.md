@@ -93,6 +93,16 @@ Not in the old table and **not** a gap: the grey `##` (same as Android), Italian
 2. **PR 2 (SPEC 409)**: the account card and the token banner (change token, log out, switch profile), the sync error text per cause.
 3. **PR 3 (SPEC 410)**: «Remind me» with local notifications (UNUserNotificationCenter from Kotlin) plus the server record; a tapped reminder opens its note.
 
+### Status after the three PRs (2026-11-19)
+
+| Row | State |
+|-----|-------|
+| Sync on return / when the server is back; conflict notice; gear in the header | **done** (SPEC 402) |
+| Account card, token banner, sync error text | **done** (SPEC 409); not done: «keep the notes on this phone» at logout |
+| «Remind me» | **done** as local notifications + the server record (SPEC 410); a reminder set elsewhere reaches iOS only when the app is opened |
+| Left for later (free account): wide layout (iPad), App Shortcut «New note» (Swift, App Intent in the main app), drawing «more room» and local drafts, web-synced settings, Ask ERI «open in chat» | open, P2-P3 |
+| Left for the paid account: push (Notifiche card), share extension, widget | open |
+
 ### What needs the paid Apple Developer account
 
 Push (APNs: Notifiche card, server-side reminders delivered while the app is closed on any device), Share Extension (App Group to pass the
