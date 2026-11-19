@@ -27,6 +27,8 @@ class FixtureChatBackend(
     mailState: String = "draft",
     /** The All / Chat / Voice / Code filter row, with a voice chat and a Code session added to the sample chats (ERI Chat on iOS). */
     private val filters: Boolean = false,
+    /** Message actions, archive and trash without the filter row (ERI Brain's Chat tab, SPEC §403). */
+    private val fullActions: Boolean = filters,
 ) : ChatBackend {
     override val supportsFilters: Boolean get() = filters
 
@@ -116,7 +118,9 @@ class FixtureChatBackend(
     )
     private var prefs = io.github.enricof64.eri.shared.history.ChatPrefs(showThinking = true, reasoningDefault = false)
 
-    override val supportsLibrary: Boolean get() = filters
+    override val supportsLibrary: Boolean get() = fullActions
+
+    override suspend fun webUrl(): String? = panel?.webUrl() ?: if (fullActions) "https://eri.example" else null
     override suspend fun archivedConversations() = archivedChats.toList()
     override suspend fun trash() = io.github.enricof64.eri.shared.history.ChatTrashPage(30, trashed.toList())
     override suspend fun restoreFromTrash(id: String): HistoryConversation {
@@ -170,7 +174,7 @@ class FixtureChatBackend(
     override suspend fun chatModels() = FIXTURE_MODELS
 
     // SPEC §381: a screenshot run can open FIXTURE_BRANCH_CHAT to see the «1/2» switcher and a quoted reply
-    override val supportsMessageActions: Boolean get() = filters
+    override val supportsMessageActions: Boolean get() = fullActions
 
     private var otherBranch = false
 
