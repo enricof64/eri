@@ -67,6 +67,18 @@ data class ChatAgent(
     @SerialName("unmapped_tools") val unmappedTools: List<String> = emptyList(),
     /** Where it was installed from (SPEC §42.12): a hub or a packaged preset; null = made here. */
     val hub: AgentHubRef? = null,
+    /** SPEC §425: the autonomy level (`off|read|propose|act`) and, when the server has caps on and some are set, the caps. */
+    val autonomy: String = "off",
+    val caps: AgentCaps? = null,
+)
+
+/** Per-agent caps (SPEC §425): they stop only UNATTENDED work, before it starts; a person's message always runs. */
+@Serializable
+data class AgentCaps(
+    @SerialName("daily_runs") val dailyRuns: Int? = null,
+    @SerialName("monthly_tokens") val monthlyTokens: Long? = null,
+    @SerialName("monthly_amount") val monthlyAmount: Double? = null,
+    val stops: String = "unattended",
 )
 
 /** `hub` of an agent: the catalog item it came from and the sha256 of what was installed. */
@@ -166,6 +178,11 @@ data class AgentCatalogue(
 data class AgentAutonomyCaps(
     val levels: List<String> = emptyList(),
     @SerialName("proposals_inbox") val proposalsInbox: Boolean = false,
+    /** SPEC §425: the agent roster, the home channel and the per-agent caps (a flag is the server's, never inferred). */
+    val roster: Boolean = false,
+    @SerialName("home_channel") val homeChannel: Boolean = false,
+    val caps: Boolean = false,
+    @SerialName("caps_enforced") val capsEnforced: Boolean = false,
 )
 
 /**
@@ -328,3 +345,85 @@ data class ProposalSummary(
     val pending: Int = 0,
     @SerialName("by_agent") val byAgent: List<ProposalAgentCount> = emptyList(),
 )
+
+// Agent roster with live status (SPEC §425). The state is the server's, derived from schedules, runs, proposals and
+// approvals; a state this build does not know is shown as idle ([RosterState]). Caps are read-only in the apps:
+// settings are edited on the web.
+
+@Serializable
+data class RosterPending(val approvals: Int = 0, val proposals: Int = 0) {
+    val total: Int get() = approvals + proposals
+}
+
+@Serializable
+data class RosterLastRun(val status: String = "", val at: Double? = null)
+
+@Serializable
+data class RosterUsage(
+    @SerialName("runs_today") val runsToday: Int = 0,
+    @SerialName("cap_runs") val capRuns: Int? = null,
+    @SerialName("month_tokens") val monthTokens: Long = 0,
+    @SerialName("cap_tokens") val capTokens: Long? = null,
+    @SerialName("cap_amount") val capAmount: Double? = null,
+    val warn: Boolean = false,
+    val blocked: Boolean = false,
+) {
+    /** 0..100 of the daily runs, null without a cap. */
+    val runsPercent: Int? get() = percent(runsToday.toLong(), capRuns?.toLong())
+
+    /** 0..100 of the monthly tokens, null without a cap. */
+    val tokensPercent: Int? get() = percent(monthTokens, capTokens)
+
+    private fun percent(used: Long, cap: Long?): Int? =
+        if (cap == null || cap <= 0) null else (100L * used / cap).coerceIn(0L, 100L).toInt()
+}
+
+@Serializable
+data class AgentRosterEntry(
+    val id: String,
+    val name: String = "",
+    val emoji: String? = null,
+    val color: String? = null,
+    val state: String = "idle",
+    val detail: String = "",
+    val autonomy: String = "off",
+    val pending: RosterPending = RosterPending(),
+    @SerialName("last_run") val lastRun: RosterLastRun? = null,
+    @SerialName("last_error") val lastError: String? = null,
+    @SerialName("next_run") val nextRun: Double? = null,
+    @SerialName("home_conversation") val homeConversation: String? = null,
+    val usage: RosterUsage = RosterUsage(),
+) {
+    val rosterState: RosterState get() = RosterState.of(state)
+}
+
+@Serializable
+data class AgentRoster(val agents: List<AgentRosterEntry> = emptyList())
+
+/** `POST /v1/agents/{id}/home`: the agent's home conversation, created and pinned if it did not exist. */
+@Serializable
+data class AgentHome(
+    @SerialName("conversation_id") val conversationId: String = "",
+    val pinned: Boolean = false,
+)
+
+/** In display order: what needs a look first. An unknown state is [Idle]. */
+enum class RosterState {
+    Working, WaitingForYou, Idle, Paused;
+
+    companion object {
+        fun of(state: String?): RosterState = when (state) {
+            "working" -> Working
+            "waiting_for_you" -> WaitingForYou
+            "paused" -> Paused
+            else -> Idle
+        }
+
+        /** Working first, then waiting for you, idle, paused; by name inside a state. Never mutates [rows]. */
+        fun sorted(rows: List<AgentRosterEntry>): List<AgentRosterEntry> =
+            rows.sortedWith(compareBy<AgentRosterEntry>({ of(it.state).ordinal }, { it.name.lowercase() }))
+
+        /** How many agents wait for the person (the badge). */
+        fun waiting(rows: List<AgentRosterEntry>): Int = rows.count { of(it.state) == WaitingForYou }
+    }
+}

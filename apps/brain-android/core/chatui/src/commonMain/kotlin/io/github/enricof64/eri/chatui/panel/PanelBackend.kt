@@ -4,6 +4,7 @@ import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.automation.McpServer
 import io.github.enricof64.eri.shared.automation.Schedule
 import io.github.enricof64.eri.shared.automation.SchedulePatch
+import io.github.enricof64.eri.shared.history.AgentRosterEntry
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.ConversationScope
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -33,6 +34,12 @@ interface PanelBackend {
 
     /** The address of the web app of this profile (for «open on the web»), or null. */
     suspend fun webUrl(): String?
+
+    /** SPEC §425: the agents with their live state, or null when the server has the roster off (the page is then as before). */
+    suspend fun roster(): List<AgentRosterEntry>? = null
+
+    /** SPEC §425: the id of the agent's home conversation (created and pinned if missing), or null when the server has it off. */
+    suspend fun openHome(agentId: String): String? = null
 }
 
 /** The real backend: the active profile of [repository]. */
@@ -62,4 +69,13 @@ class RepositoryPanelBackend(private val repository: BrainRepository) : PanelBac
     override suspend fun sources(): List<McpServer> = repository.automation().mcpServers().servers
 
     override suspend fun webUrl(): String? = repository.profiles.state.value.active?.serverUrl
+
+    override suspend fun roster(): List<AgentRosterEntry>? {
+        val api = repository.agents()
+        if (!api.catalogue().autonomy.roster) return null        // the flag is the server's, never inferred
+        return api.roster().agents
+    }
+
+    override suspend fun openHome(agentId: String): String? =
+        repository.agents().openHome(agentId).conversationId.ifBlank { null }
 }

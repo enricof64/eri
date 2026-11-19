@@ -56,4 +56,16 @@
     <string name="panel_studio_tools">%1$d tools</string>
     <string name="panel_studio_off">Off</string>
     <string name="panel_studio_empty">Nothing here yet.</string>
+    <string name="panel_roster_title">Live status</string>
+    <string name="panel_roster_state_working">Working</string>
+    <string name="panel_roster_state_waiting">Waiting for you</string>
+    <string name="panel_roster_state_idle">Idle</string>
+    <string name="panel_roster_state_paused">Paused</string>
+    <string name="panel_roster_working_on">Working on: %1$s</string>
+    <string name="panel_roster_pending">%1$d to approve, %2$d proposals</string>
+    <string name="panel_roster_usage_runs">Runs today: %1$d of %2$d</string>
+    <string name="panel_roster_usage_blocked">Limit reached: automatic runs are paused until the period ends. Your messages still get an answer.</string>
+    <string name="panel_roster_usage_warn">Close to a limit.</string>
+    <string name="panel_roster_open_home">Open home</string>
+    <string name="panel_roster_limits_web">Limits are set on the web.</string>
 </resources>

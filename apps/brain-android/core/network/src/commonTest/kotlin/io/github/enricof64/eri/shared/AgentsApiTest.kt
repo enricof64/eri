@@ -193,6 +193,21 @@ class AgentsApiTest {
         assertEquals("agents.preset_installed", e.code)
     }
 
+    @Test fun rosterAndHomeCalls() = runTest {
+        val r = api(body = """{"agents":[{"id":"a1","name":"Weekly","state":"waiting_for_you","pending":{"approvals":1,"proposals":0}}]}""").roster()
+        assertEquals("/v1/agents/roster", seen.single().url.encodedPath)
+        assertEquals(HttpMethod.Get, seen.single().method)
+        assertEquals("waiting_for_you", r.agents.single().state)
+        val h = api(body = """{"conversation_id":"c_9","pinned":true}""").openHome("a 1")
+        assertEquals(HttpMethod.Post, seen.last().method)
+        assertEquals("/v1/agents/a%201/home", seen.last().url.encodedPath)
+        assertEquals("c_9", h.conversationId)
+        val e = assertFailsWith<BrainApiException> {
+            api(HttpStatusCode.NotFound, """{"error":{"code":"agents.roster_off","message":"x"}}""").roster()
+        }
+        assertEquals("agents.roster_off", e.code)
+    }
+
     @Test fun knowledgeLines() {
         assertEquals("nextcloud", AgentKnowledge.fromLine(" /Docs ")!!.type)
         assertEquals("d1", AgentKnowledge.fromLine("d1")!!.id)

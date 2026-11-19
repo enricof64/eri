@@ -69,7 +69,7 @@ import io.github.enricof64.eri.shared.history.HistoryProject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH }
+private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER }
 
 /** Whose folders the open picker edits (SPEC §21.7, §21.11). */
 private sealed interface FolderPick {
@@ -146,6 +146,8 @@ fun ChatHome(
     spaces: ChatSpaces? = null,
     /** The person using the app (`/v1/me` user id): «Non va» only on their own chats (SPEC §152). */
     personId: String? = null,
+    /** The agent roster with live status and the agents' home chats (SPEC §425); null = not offered. */
+    roster: io.github.enricof64.eri.chat.agents.RosterViewModel? = null,
 ) {
     val context = LocalContext.current
     val localRes = LocalResources.current
@@ -181,6 +183,9 @@ fun ChatHome(
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<Dialog?>(null) }
     var settings by remember { mutableStateOf<SettingsPage?>(null) }
+    // SPEC §425: the roster page, and the agent whose home page is open inside it
+    var rosterAgent by remember { mutableStateOf<String?>(null) }
+    val rs = roster?.state?.collectAsStateWithLifecycle()?.value
     var studioTab by remember { mutableStateOf(io.github.enricof64.eri.chat.studio.StudioTab.AGENTS) }
     var studioDialog by remember { mutableStateOf<StudioDialog?>(null) }
     val sts = studio?.state?.collectAsStateWithLifecycle()?.value
@@ -434,6 +439,7 @@ fun ChatHome(
     }
     LaunchedEffect(Unit) { agents.notices.collect { toast(it) } }
     LaunchedEffect(studio) { studio?.notices?.collect { toast(it) } }
+    LaunchedEffect(roster) { roster?.notices?.collect { toast(it) } }
     // Back online: reload what was shown from the offline copy.
     LaunchedEffect(online) {
         if (online) {
@@ -836,10 +842,13 @@ fun ChatHome(
     }
     val closePage: () -> Unit = {
         if (settings == SettingsPage.PROJECTS) history.setProject(null)
+        rosterAgent = null
         settings = null
     }
     BackHandler(enabled = settings != null && !viewer.open) {
-        if (settings == SettingsPage.PROJECTS && hs.filter.projectId != null) history.setProject(null) else closePage()
+        if (settings == SettingsPage.PROJECTS && hs.filter.projectId != null) history.setProject(null)
+        else if (settings == SettingsPage.ROSTER && rosterAgent != null) rosterAgent = null
+        else closePage()
     }
 
     val installedText = stringResource(R.string.studio_installed)
@@ -962,6 +971,15 @@ fun ChatHome(
                 TrashPage(ts, TrashActions(onClose = closePage, onLoad = history::loadTrash, onRestore = history::restore,
                     onPurge = history::purge, onEmpty = history::emptyTrash), modifier = modifier)
             }
+            SettingsPage.ROSTER -> if (roster != null && rs != null) {
+                val open = rs.find(rosterAgent)
+                if (open == null) RosterScreen(rs, RosterActions(onClose = closePage, onRetry = roster::refresh, onOpen = { e -> rosterAgent = e.id }), modifier = modifier)
+                else AgentHomeScreen(open, AgentHomeActions(
+                    onBack = { rosterAgent = null },
+                    onOpenHome = { e -> roster.openHome(e) { id -> rosterAgent = null; settings = null; conversation.open(id) } },
+                    onEditOnWeb = WebLinks.of(sts?.integrations?.webBase, "/chat.html")?.let { link -> { context.openHttps(link) } },
+                ), modifier = modifier)
+            } else return false
             SettingsPage.AGENTS -> AgentGalleryPage(
                 ags, assistantName, currentId = cs.agentId, resume = galleryResume,
                 actions = AgentGalleryActions(
@@ -987,8 +1005,10 @@ fun ChatHome(
                             io.github.enricof64.eri.chat.agents.GalleryAction.DELETE -> dialog = Dialog.DeleteAgent(a)
                         }
                     },
-                    onRetry = agents::refresh,
+                    onRetry = { agents.refresh(); if (roster != null) agents.loadCatalogue() },
                     onResume = { on -> galleryResume = on; io.github.enricof64.eri.chat.settings.ChatUiPrefs.setGalleryResume(context, on) },
+                    // SPEC §425: only when the server says it has the roster on (never inferred)
+                    onRoster = if (roster != null && ags.catalogue?.autonomy?.roster == true) { { settings = SettingsPage.ROSTER } } else null,
                 ),
                 modifier = modifier,
             )

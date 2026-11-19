@@ -4,7 +4,10 @@ import io.github.enricof64.eri.shared.automation.McpServer
 import io.github.enricof64.eri.shared.automation.Schedule
 import io.github.enricof64.eri.shared.automation.ScheduleKind
 import io.github.enricof64.eri.shared.automation.ScheduleSpec
+import io.github.enricof64.eri.shared.history.AgentRosterEntry
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.RosterPending
+import io.github.enricof64.eri.shared.history.RosterUsage
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.shared.history.KnowledgeFolder
@@ -39,6 +42,14 @@ class FixturePanelBackend : PanelBackend {
     )
 
     override suspend fun webUrl(): String? = "https://eri.example"
+
+    override suspend fun roster(): List<AgentRosterEntry>? = listOf(
+        AgentRosterEntry(id = "a-chef", name = "Chef", emoji = "\uD83C\uDF73", state = "working", detail = "Weekly menu", autonomy = "propose",
+            homeConversation = "fx-trip", usage = RosterUsage(runsToday = 3, capRuns = 6)),
+        AgentRosterEntry(id = "a-coach", name = "Writing coach", state = "waiting_for_you", autonomy = "propose", pending = RosterPending(proposals = 2)),
+    )
+
+    override suspend fun openHome(agentId: String): String? = "fx-trip"
 
     companion object {
         private fun now(): Double = kotlin.time.Clock.System.now().epochSeconds.toDouble()

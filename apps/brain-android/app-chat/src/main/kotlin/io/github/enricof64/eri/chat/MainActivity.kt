@@ -370,6 +370,8 @@ private fun ChatApp(
         )
     }
     val agents = viewModel(key = "agents-$vmKey") { AgentsViewModel(app.agents, describe) }
+    // SPEC §425: the roster page (offered only when the server's catalogue says so)
+    val roster = viewModel(key = "roster-$vmKey") { io.github.enricof64.eri.chat.agents.RosterViewModel(app.agents, describe) }
     // The recent agents become launcher / Direct Share shortcuts and the buttons of the «ERI rapido» widget.
     val agentList = agents.state.collectAsStateWithLifecycle().value.agents
     LaunchedEffect(active.id, agentList) {
@@ -508,6 +510,7 @@ private fun ChatApp(
         onOpenRequestHandled = onOpenHandled,
         mcp = mcp,
         schedules = schedules,
+        roster = roster,
         studio = studio,
         projectFolders = projectFolders,
         library = library,

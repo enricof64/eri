@@ -1,6 +1,8 @@
 package io.github.enricof64.eri.shared.net
 
 import io.github.enricof64.eri.shared.history.AgentCatalogue
+import io.github.enricof64.eri.shared.history.AgentHome
+import io.github.enricof64.eri.shared.history.AgentRoster
 import io.github.enricof64.eri.shared.history.AgentList
 import io.github.enricof64.eri.shared.history.AgentProposal
 import io.github.enricof64.eri.shared.history.AgentProposalList
@@ -103,6 +105,16 @@ class AgentsApi(
 
     suspend fun rejectProposal(id: String): AgentProposal =
         decode(call { http.post("$baseUrl/v1/agents/proposals/${id.encodeURLPathPart()}/reject") { auth() } }, AgentProposal.serializer())
+
+    // ── Roster and home channel (SPEC §425) ─────────────────────────────────
+
+    /** The agents with their live state. [BrainApiException] 404 `agents.roster_off` when the server has the roster off. */
+    suspend fun roster(): AgentRoster =
+        decode(call { http.get("$baseUrl/v1/agents/roster") { auth() } }, AgentRoster.serializer())
+
+    /** The agent's home conversation (created and pinned when missing). 404 `agents.home_off` when the server has it off. */
+    suspend fun openHome(id: String): AgentHome =
+        decode(call { http.post("$baseUrl/v1/agents/${id.encodeURLPathPart()}/home") { auth() } }, AgentHome.serializer())
 
     // ── Agent Studio (SPEC §17.7) ───────────────────────────────────────────
 

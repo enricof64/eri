@@ -91,6 +91,8 @@ class AgentGalleryActions(
     val onRetry: () -> Unit,
     /** «Riprendi l'ultima chat»: tapping a card reopens the agent's last chat. */
     val onResume: (Boolean) -> Unit,
+    /** SPEC §425: «Stato in diretta» (the roster); null = the server has it off, no entry. */
+    val onRoster: (() -> Unit)? = null,
 )
 
 @Composable
@@ -117,6 +119,10 @@ fun AgentGalleryPage(
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             io.github.enricof64.eri.ui.components.BrainSearchField(query, { query = it }, stringResource(R.string.gallery_search), Modifier.weight(1f))
             if (query.isNotEmpty()) ChatIconButton(Icons.Rounded.Clear, stringResource(R.string.gallery_search_clear), { query = "" }, size = 40.dp)
+        }
+        actions.onRoster?.let { go ->
+            Text(stringResource(R.string.roster_open), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
         }
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Switch) { actions.onResume(!resume) }

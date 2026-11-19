@@ -56,4 +56,16 @@
     <string name="panel_studio_tools">%1$d strumenti</string>
     <string name="panel_studio_off">Spenta</string>
     <string name="panel_studio_empty">Ancora niente.</string>
+    <string name="panel_roster_title">Stato in diretta</string>
+    <string name="panel_roster_state_working">Al lavoro</string>
+    <string name="panel_roster_state_waiting">Serve a te</string>
+    <string name="panel_roster_state_idle">A riposo</string>
+    <string name="panel_roster_state_paused">In pausa</string>
+    <string name="panel_roster_working_on">Sta lavorando a: %1$s</string>
+    <string name="panel_roster_pending">%1$d da approvare, %2$d proposte</string>
+    <string name="panel_roster_usage_runs">Esecuzioni oggi: %1$d su %2$d</string>
+    <string name="panel_roster_usage_blocked">Limite raggiunto: le esecuzioni automatiche sono ferme fino alla fine del periodo. I tuoi messaggi ricevono comunque risposta.</string>
+    <string name="panel_roster_usage_warn">Vicino a un limite.</string>
+    <string name="panel_roster_open_home">Apri la casa</string>
+    <string name="panel_roster_limits_web">I limiti si impostano sul web.</string>
 </resources>

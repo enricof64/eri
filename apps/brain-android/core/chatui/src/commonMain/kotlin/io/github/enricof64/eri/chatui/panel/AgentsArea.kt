@@ -40,7 +40,9 @@ import io.github.enricof64.eri.chatui.resources.panel_agents_group_published
 import io.github.enricof64.eri.chatui.resources.panel_agents_group_shared
 import io.github.enricof64.eri.chatui.resources.panel_agents_sub
 import io.github.enricof64.eri.chatui.resources.panel_nav_agents
+import io.github.enricof64.eri.chatui.resources.panel_roster_title
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.RosterState
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -65,6 +67,9 @@ class AgentsArea : PanelArea {
         val c = BrainTheme.colors
         val load = rememberPanelLoad("agents") { PanelRules.galleryAgents(ctx.backend.agents()) }
         var picked by remember { mutableStateOf<ChatAgent?>(null) }
+        // SPEC §425: the live roster, only when the server has it on (null/empty = this page is exactly as before)
+        val roster = rememberPanelLoad("roster") { ctx.backend.rosterOrEmpty() }
+        val live = RosterState.sorted((roster.state as? PanelLoad.Ok)?.value.orEmpty())
         Column(Modifier.fillMaxSize().background(c.bg)) {
             PanelPageHeader(stringResource(Res.string.panel_nav_agents), ctx.close, subtitle = stringResource(Res.string.panel_agents_sub))
             load.Body { agents ->
@@ -73,6 +78,10 @@ class AgentsArea : PanelArea {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (live.isNotEmpty()) {
+                        item("live-h") { Overline(stringResource(Res.string.panel_roster_title), Modifier.padding(top = 10.dp, bottom = 2.dp)) }
+                        items(live, key = { "live-" + it.id }) { e -> RosterRow(e, ctx) }
+                    }
                     agents.groupBy { PanelRules.group(it) }.entries.sortedBy { it.key }.forEach { (g, list) ->
                         item("h$g") {
                             Overline(stringResource(when (g) {
