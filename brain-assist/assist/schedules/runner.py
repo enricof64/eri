@@ -39,7 +39,7 @@ from .. import notify, prompt, workers
 from ..auth import Principal
 from ..config import settings
 from ..errors import ApiError
-from . import store
+from . import checks, reliability, store
 from .cron import Cron
 from .texts import t
 
@@ -312,9 +312,11 @@ async def _loop(p: Principal, sch: Dict[str, Any], agent: AgentSpec, c: Dict[str
     if sch.get("last_result"):
         parts.append(f"[Previous run of this task, for comparison: {sch['last_result'][:1500]}]")
     parts.append(f"Task: {sch['prompt']}")
+    if sch.get("_checks_block"):                  # SPEC §424: the items the checks found, as data
+        parts.append(sch["_checks_block"])
     messages: List[dict] = [{"role": "system", "content": system},
                             {"role": "user", "content": "\n".join(parts)}]
-    model = agent.model or c["model"]
+    model = checks.model_for(sch, agent.model or c["model"])
     # Scheduled job LLM work goes through the background lane (2026-10-25).
     with llm.background():
         text, steps, used = await unattended.run(ctx, messages, tools, offered, model, c["steps"], 3000, usage=usage,
@@ -348,14 +350,19 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
 
     c = cfg()
     p = principal_of(sch)
+    # SPEC §424 hook 1: the items the checks found (ticks that found nothing never get here)
+    chk = run if checks.active(sch) and "items" in (run.get("checks_result") or {}) else None
+    if chk is not None:
+        sch = {**sch, "_checks_block": "" if (chk["checks_result"].get("read_failed")) else checks.build_block(sch, chk)}
     status, text, error, steps, used, model = "ok", "", None, 0, [], None
+    quiet_answer = accepted = False
     cid = mid = None
     autonomous, agent = False, None
     um: Optional[Dict[str, Any]] = None
     usage_dict: Optional[Dict[str, Any]] = None
 
     # Track usage for work_budget if in a project
-    if sch.get("space_id") and sch.get("project_id"):
+    if (sch.get("space_id") and sch.get("project_id")) or chk is not None:
         usage_dict = {}
 
     try:
@@ -373,10 +380,14 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
         cid = ensure_agent_conversation(sch, agent) if autonomous else ensure_conversation(sch)
         st = history.store()
         conv = st.get_conversation(cid) or {}
-        um = st.add_message(cid, "user", sch["prompt"], conv.get("current_leaf_id"), channel="schedule",
-                            meta={"kind": "scheduled_prompt", "schedule_id": sch["id"], "run_id": rid})
+        um = None if chk is not None else st.add_message(     # a checked run posts only its result
+            cid, "user", sch["prompt"], conv.get("current_leaf_id"), channel="schedule",
+            meta={"kind": "scheduled_prompt", "schedule_id": sch["id"], "run_id": rid})
         if agent_err is not None:
             raise agent_err
+        if chk is not None and chk["checks_result"].get("read_failed"):
+            # a failed read is never «nothing new»: the run fails, without a model call
+            raise ApiError(503, "schedule.check_failed", checks.failure_text(chk))
         limit = min(float(sch.get("max_runtime_s") or c["default_runtime"]), c["max_runtime"])
         if autonomous:
             from ..agents import autonomy
@@ -385,13 +396,14 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
             c = {**c, "steps": min(int(c["steps"]), int(ac["steps"])), "token_cap": int(ac["tokens"])}
             if usage_dict is None:
                 usage_dict = {}
-            model = agent.model or c["model"]
+            model = checks.model_for(sch, agent.model or c["model"])
             stop = autonomy.budget_block(agent.extra["agent"], model, spaces_person(p, sch))
             if stop:
                 # the cap is reached: no model call, one clean line in the agent's chat
                 status, error, text = "skipped", stop, ""
                 raise _Stop(stop)
         try:
+            await reliability.wait_idle()                   # SPEC §424: a person's turn goes first
             text, steps, used, model = await asyncio.wait_for(
                 _loop(p, sch, agent, c, cid, usage=usage_dict, run_id=rid), timeout=limit)
             if not text:
@@ -405,9 +417,17 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
     except Exception as e:  # noqa: BLE001 - a failure is reported, never lost
         log.exception("scheduled task %s failed", sch["id"])
         status, error = "failed", type(e).__name__
+    if chk is not None and status == "ok":
+        # SPEC §424 hook 2: the answer must be strict JSON, else the run fails and nothing is posted
+        v = checks.parse_answer(text, checks.offered_ids(chk))
+        if v.ok:
+            text, quiet_answer, accepted = v.text, v.quiet, True
+        else:
+            status, error, text = "failed", v.error, ""
+    notice = reliability.on_result(sch, status, now or time.time())
     text = (text or "")[:RESULT_CHARS]
     body = text if status == "ok" else (t("stopped", reason=error) if status == "skipped" else t("failed_body", error=error))
-    if cid:
+    if cid and not quiet_answer:
         try:
             from ..history import service as history
             st = history.store()
@@ -421,7 +441,7 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
             log.exception("scheduled task %s: result not stored in the conversation", sch["id"])
     notified = None
     policy = sch.get("notify") or "always"
-    if policy == "always" or (policy == "failure" and status != "ok"):
+    if not quiet_answer and notice and (policy == "always" or (policy == "failure" and status != "ok")):
         title = sch["name"][:80] if status in ("ok", "skipped") else t("failed", name=sch["name"][:80])
         payload = {"title": title, "body": body, "type": "system",
                    "deep_link": f"brain://chat/{cid}" if cid else "brain://notifications"}
@@ -434,6 +454,8 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
             log.exception("scheduled task %s: notification failed", sch["id"])
             notified = False
 
+    if accepted and (quiet_answer or mid):
+        checks.commit(sch, chk, time.time())           # cursors move only after the answer was accepted and posted
     if autonomous and agent is not None and usage_dict and status != "skipped":
         # SPEC §264: charged to the agent's budget even when the run timed out or failed after spending
         try:
@@ -457,7 +479,9 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
     fin = time.time()
     store.update_run(rid, {"status": status, "finished": fin, "conversation_id": cid, "message_id": mid,
                            "result": text[:600], "error": error, "notified": notified, "steps": steps,
-                           "tools": sorted(set(used)), "model": model})
+                           "tools": sorted(set(used)), "model": model,
+                           **({"tokens": int((usage_dict or {}).get("prompt_tokens", 0))
+                               + int((usage_dict or {}).get("completion_tokens", 0))} if chk is not None else {})})
     fields: Dict[str, Any] = {"last_run_at": fin, "last_status": status, "last_error": error}
     if status == "ok":
         fields["last_result"] = text[:2000]
@@ -472,9 +496,14 @@ def next_run_for(sch: Dict[str, Any], after: float) -> Optional[float]:
     return Cron.parse(sch["cron"]).next_after(after, cfg()["tz"])
 
 
-def tick(now: Optional[float] = None) -> List[str]:
+def tick(now: Optional[float] = None, gates: Optional[Dict[str, "checks.Gate"]] = None) -> List[str]:
     """Claim every due slot (persisted before anything runs). Returns the ids
-    of the runs queued now."""
+    of the runs queued now.
+
+    SPEC §424: with `AGENT_CHECKS_ENABLED`, `gates` (from `tick_gated`) hold the result of each schedule's checks.
+    They are looked at BEFORE `store.claim`: a quiet schedule is not claimed (no run row, no model call): its
+    `next_run` moves on and `last_checked_at`/`quiet_streak` are updated. Without gates, and with the catch-up /
+    backoff flags off, this is the function it always was."""
     now = now if now is not None else time.time()
     c = cfg()
     out = []
@@ -486,12 +515,54 @@ def tick(now: Optional[float] = None) -> List[str]:
             store.update(sch["id"], {"enabled": False, "last_error": "invalid cron"}, touch=False)
             continue
         late = now - float(sch["next_run"])
-        status = "missed" if late > c["grace"] else "queued"
-        rid = store.claim(sch["id"], float(sch["next_run"]), nxt, status, now)
+        if reliability.overlaps(sch):
+            store.advance(sch["id"], float(sch["next_run"]), nxt)       # one run at a time: this slot is skipped
+            continue
+        until = reliability.blocked_until(sch, now)
+        if until is not None:
+            store.advance(sch["id"], float(sch["next_run"]), min(until, nxt) if nxt else until)
+            continue
+        merged = reliability.merges(late, c["grace"])
+        status = "missed" if late > c["grace"] and not merged else "queued"
+        gate = (gates or {}).get(sch["id"]) if status == "queued" else None
+        if gate is not None and gate.quiet:
+            if store.advance(sch["id"], float(sch["next_run"]), nxt, checks.quiet_fields(sch, now)):
+                checks.record_quiet(sch, gate)
+            continue
+        result = gate.as_result() if gate is not None else None
+        if merged:
+            n = reliability.missed_slots(float(sch["next_run"]), now, lambda x: next_run_for(sch, x))
+            result = {**(result or {}), "merged_slots": n}
+        rid = store.claim(sch["id"], float(sch["next_run"]), nxt, status, now, result)
         if rid and status == "queued":
             out.append(rid)
         elif rid:
             log.warning("schedule %s: slot missed by %.0f s (server down?)", sch["id"], late)
+    return out
+
+
+async def tick_gated(now: Optional[float] = None) -> List[str]:
+    """`tick` with the checks run first (the readers are async). Flag off: exactly `tick`."""
+    now = now if now is not None else time.time()
+    gates: Dict[str, checks.Gate] = {}
+    if checks.enabled():
+        for sch in store.due(now):
+            if checks.active(sch):
+                try:
+                    gates[sch["id"]] = await checks.gate(sch, now)
+                except Exception:  # noqa: BLE001 - never «quiet» by accident: no gate = a normal run
+                    log.exception("schedule %s: checks", sch["id"])
+    out = tick(now, gates)
+    if out and reliability.guards_enabled():
+        for owner in {(store.get_run(r) or {}).get("owner") for r in out} - {None}:
+            warn, n = reliability.should_warn(owner, now)
+            if warn:
+                try:
+                    await notify.notify(owner, {"title": t("cap_title"), "body": t("cap_body", n=n,
+                                        cap=reliability.daily_cap()), "type": "system",
+                                        "deep_link": "brain://notifications"}, category="job", source="schedule")
+                except Exception:  # noqa: BLE001
+                    log.exception("schedule cap warning")
     return out
 
 
@@ -550,7 +621,7 @@ async def _worker() -> None:
         workers.beat("scheduler")
         delay = 30.0
         try:
-            tick()
+            await tick_gated()
             await run_pending()
             # B2: next_due() reads SQLite too: outside the try, one locked or
             # broken read stopped the scheduler for good

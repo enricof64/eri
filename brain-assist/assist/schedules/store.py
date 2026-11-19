@@ -35,6 +35,10 @@ _SCHEMA = [
   steps INTEGER, tools TEXT, model TEXT)""",
     "CREATE INDEX IF NOT EXISTS schedule_runs_sched ON schedule_runs (schedule_id, created)",
     "CREATE INDEX IF NOT EXISTS schedules_due ON schedules (enabled, next_run)",
+    # SPEC §424: per schedule and check, what has been seen (ids and times only, never content)
+    """CREATE TABLE IF NOT EXISTS schedule_cursors (
+  schedule_id TEXT NOT NULL, check_id TEXT NOT NULL, cursor TEXT, seen_ids TEXT, updated REAL,
+  PRIMARY KEY (schedule_id, check_id))""",
 ]
 
 
@@ -46,7 +50,11 @@ _SCHEMA = [
 # `kind` defaults to 'task' for backward compatibility; `template` is JSON
 # (for routines, SPEC §3).
 _ADDED = (("space_id", "TEXT"), ("project_id", "TEXT"), ("trigger", "TEXT NOT NULL DEFAULT 'cron'"),
-          ("run_as", "TEXT"), ("kind", "TEXT NOT NULL DEFAULT 'task'"), ("template", "TEXT"))
+          ("run_as", "TEXT"), ("kind", "TEXT NOT NULL DEFAULT 'task'"), ("template", "TEXT"),
+          # SPEC §424 (checks before the model); NULL / 0 = today's behaviour
+          ("checks", "TEXT"), ("model_override", "TEXT"), ("failures", "INTEGER NOT NULL DEFAULT 0"),
+          ("backoff_until", "REAL"), ("last_checked_at", "REAL"), ("quiet_streak", "INTEGER NOT NULL DEFAULT 0"))
+_ADDED_RUNS = (("tokens", "INTEGER"), ("checks_result", "TEXT"))
 _MIGRATED: set = set()
 
 
@@ -66,6 +74,10 @@ def _db() -> sqlite3.Connection:
         for col, decl in _ADDED:
             if col not in have:
                 c.execute(f"ALTER TABLE schedules ADD COLUMN {col} {decl}")
+        have = {r[1] for r in c.execute("PRAGMA table_info(schedule_runs)").fetchall()}
+        for col, decl in _ADDED_RUNS:
+            if col not in have:
+                c.execute(f"ALTER TABLE schedule_runs ADD COLUMN {col} {decl}")
         _MIGRATED.add(p)
     return c
 
@@ -78,6 +90,14 @@ def _decode(r: sqlite3.Row) -> Dict[str, Any]:
                 d[k] = json.loads(d[k] or ("[]" if k == "tools" else "{}"))
             except ValueError:
                 d[k] = [] if k == "tools" else {}
+    for k in ("checks", "checks_result"):            # NULL stays None (SPEC §424)
+        if d.get(k):
+            try:
+                d[k] = json.loads(d[k])
+            except ValueError:
+                d[k] = None
+        elif k in d:
+            d[k] = None
     if "enabled" in d:
         d["enabled"] = bool(d["enabled"])
     if "notified" in d and d["notified"] is not None:
@@ -103,8 +123,8 @@ def write(sql: str, args: tuple = ()) -> int:
 
 def _enc(fields: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(fields)
-    for k in ("spec", "principal", "tools", "template"):
-        if k in out and not isinstance(out[k], str):
+    for k in ("spec", "principal", "tools", "template", "checks", "checks_result"):
+        if k in out and out[k] is not None and not isinstance(out[k], str):
             out[k] = json.dumps(out[k], ensure_ascii=False)
     for k in ("enabled", "notified"):
         if k in out and isinstance(out[k], bool):
@@ -167,6 +187,7 @@ def delete(sid: str) -> bool:
     try:
         c.execute("BEGIN IMMEDIATE")
         n = c.execute("DELETE FROM schedules WHERE id=?", (sid,)).rowcount
+        c.execute("DELETE FROM schedule_cursors WHERE schedule_id=?", (sid,))
         c.execute("DELETE FROM schedule_runs WHERE schedule_id=? AND status='queued'", (sid,))
         c.execute("COMMIT")
         return n == 1
@@ -185,7 +206,7 @@ def next_due() -> Optional[float]:
 
 
 def claim(sid: str, expected: float, new_next: Optional[float], status: str,
-          now: float) -> Optional[str]:
+          now: float, checks_result: Optional[Dict[str, Any]] = None) -> Optional[str]:
     """Atomically move `next_run` from `expected` to `new_next` and write the
     run row (`queued`, or `missed` for a slot too old to run). Returns the run
     id, or None if someone else claimed the slot first."""
@@ -200,8 +221,9 @@ def claim(sid: str, expected: float, new_next: Optional[float], status: str,
         owner = c.execute("SELECT owner FROM schedules WHERE id=?", (sid,)).fetchone()[0]
         rid = uuid.uuid4().hex[:16]
         c.execute("INSERT INTO schedule_runs (id, schedule_id, owner, trigger, status, scheduled_for, "
-                  "created, finished) VALUES (?,?,?,?,?,?,?,?)",
-                  (rid, sid, owner, "cron", status, expected, now, now if status == "missed" else None))
+                  "created, finished, checks_result) VALUES (?,?,?,?,?,?,?,?,?)",
+                  (rid, sid, owner, "cron", status, expected, now, now if status == "missed" else None,
+                   json.dumps(checks_result, ensure_ascii=False) if checks_result else None))
         if status == "missed":
             c.execute("UPDATE schedules SET last_status='missed' WHERE id=?", (sid,))
         c.execute("COMMIT")
@@ -214,6 +236,42 @@ def claim(sid: str, expected: float, new_next: Optional[float], status: str,
         raise
     finally:
         c.close()
+
+
+def advance(sid: str, expected: float, new_next: Optional[float],
+            fields: Optional[Dict[str, Any]] = None) -> bool:
+    """Move `next_run` from `expected` to `new_next` WITHOUT a run row (a quiet check, a skipped overlap, a
+    backoff): the same conditional update as `claim`, so the slot is still taken once. `fields` (the schedule's
+    `last_checked_at`, `quiet_streak`...) are written in the same statement."""
+    f = _enc(fields or {})
+    sets = ", ".join(["next_run=?"] + [f"{k}=?" for k in f])
+    return write(f"UPDATE schedules SET {sets} WHERE id=? AND enabled=1 AND next_run=?",
+                 (new_next, *f.values(), sid, expected)) == 1
+
+
+# ── cursors (SPEC §424) ─────────────────────────────────────────────────────
+
+def cursor_get(sid: str, check_id: str) -> Dict[str, Any]:
+    r = rows("SELECT cursor, seen_ids FROM schedule_cursors WHERE schedule_id=? AND check_id=?", (sid, check_id))
+    if not r:
+        return {"cursor": None, "seen": []}
+    try:
+        seen = json.loads(r[0]["seen_ids"] or "[]")
+    except ValueError:
+        seen = []
+    return {"cursor": r[0]["cursor"], "seen": [str(x) for x in seen] if isinstance(seen, list) else []}
+
+
+def cursor_set(sid: str, check_id: str, cursor: Optional[str], seen: List[str]) -> None:
+    write("INSERT INTO schedule_cursors (schedule_id, check_id, cursor, seen_ids, updated) VALUES (?,?,?,?,?) "
+          "ON CONFLICT(schedule_id, check_id) DO UPDATE SET cursor=excluded.cursor, seen_ids=excluded.seen_ids, "
+          "updated=excluded.updated", (sid, check_id, cursor, json.dumps(seen[-500:]), time.time()))
+
+
+def runs_since(owner: str, since: float, trigger: str = "cron") -> int:
+    r = rows("SELECT COUNT(*) AS n FROM schedule_runs WHERE owner=? AND trigger=? AND created>=? "
+             "AND status NOT IN ('missed')", (owner, trigger, since))
+    return int(r[0]["n"]) if r else 0
 
 
 # ── runs ────────────────────────────────────────────────────────────────────

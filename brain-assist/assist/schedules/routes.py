@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import runner, store
+from . import checks, runner, store
 from .cron import Cron, CronError, min_gap, to_cron
 
 router = APIRouter(prefix="/v1/schedules")
@@ -50,6 +50,9 @@ class ScheduleIn(BaseModel):
     enabled: bool = True
     # SPEC §54.5, work spaces only: the brain project the task belongs to
     project_id: Optional[str] = Field(None, max_length=64)
+    # SPEC §424 (ignored while AGENT_CHECKS_ENABLED is off)
+    checks: Optional[list] = Field(None, max_length=checks.MAX_CHECKS)
+    model_override: Optional[str] = Field(None, max_length=120)
 
 
 class SchedulePatch(BaseModel):
@@ -61,6 +64,8 @@ class SchedulePatch(BaseModel):
     notify: Optional[Literal["always", "failure", "never"]] = None
     max_runtime_s: Optional[float] = Field(None, ge=30)
     enabled: Optional[bool] = None
+    checks: Optional[list] = Field(None, max_length=checks.MAX_CHECKS)
+    model_override: Optional[str] = Field(None, max_length=120)
 
 
 class PreviewIn(BaseModel):
@@ -104,6 +109,16 @@ async def _agent_ok(p: Principal, agent_id: Optional[str]) -> Optional[str]:
     if runner.resolver_available():
         await runner.resolve_agent(p, agent_id)
     return agent_id
+
+
+def _model_ok(p: Principal, model: Optional[str]) -> Optional[str]:
+    m = (model or "").strip()
+    if not m:
+        return None
+    from ..agents import service as agents
+    if not agents.model_ok(m, p):
+        raise ApiError(422, "schedule.model_invalid", f"model '{m}' is not available to you")
+    return m
 
 
 async def _conversation_ok(p: Principal, cid: Optional[str]) -> Optional[str]:
@@ -160,6 +175,10 @@ def _iso(ts: Optional[float], tz: str) -> Optional[str]:
 def public(s: Dict[str, Any]) -> Dict[str, Any]:
     tz = runner.cfg()["tz"]
     out = _public(s, tz)
+    if checks.enabled():              # SPEC §424: additive, only while the flag is on
+        out.update(checks=s.get("checks") or [], model_override=s.get("model_override"),
+                   last_checked_at=s.get("last_checked_at"), quiet_streak=int(s.get("quiet_streak") or 0),
+                   failures=int(s.get("failures") or 0), backoff_until=s.get("backoff_until"))
     if s.get("space_id"):              # SPEC §54.5 (personal rows: shape unchanged)
         out.update(space_id=s["space_id"], project_id=s.get("project_id"), run_as=s.get("run_as"),
                    trigger=s.get("trigger") or "cron")
@@ -221,6 +240,14 @@ async def list_schedules(p: Principal = Depends(require_principal)):
             "agents_available": runner.resolver_available()}
 
 
+@router.get("/checks")
+async def checks_catalogue(p: Principal = Depends(require_principal)):
+    _guard(p)
+    if not checks.enabled():
+        raise ApiError(404, "schedule.checks_off", "checks before the model are not enabled on this server")
+    return {"checks": checks.catalogue()}
+
+
 @router.post("/preview")
 async def preview(req: PreviewIn, p: Principal = Depends(require_principal)):
     c = _guard(p)
@@ -249,7 +276,9 @@ async def create(req: ScheduleIn, p: Principal = Depends(require_principal)):
                       "spec": req.schedule.model_dump(exclude_none=True), "cron": expr,
                       "agent_id": agent_id, "conversation_id": cid, "notify": req.notify,
                       "max_runtime_s": _runtime(req.max_runtime_s, c), "enabled": req.enabled,
-                      "next_run": nxt, "principal": {}, **work})
+                      "next_run": nxt, "principal": {}, **work,
+                      **({"checks": checks.validate(req.checks), "model_override": _model_ok(p, req.model_override)}
+                         if checks.enabled() else {})})
     store.update(s["id"], {"principal": runner.principal_snapshot(p, s["id"])}, touch=False)
     runner.wake()
     return public(store.get(s["id"]) or s)
@@ -279,6 +308,13 @@ async def patch(sid: str, req: SchedulePatch, p: Principal = Depends(require_pri
         f["agent_id"] = await _agent_ok(p, req.agent_id)
     if "conversation_id" in sent:
         f["conversation_id"] = await _conversation_ok(p, req.conversation_id)
+    if checks.enabled():
+        if "checks" in sent:
+            f["checks"] = checks.validate(req.checks)
+            if f["checks"] is None:
+                f["quiet_streak"] = 0
+        if "model_override" in sent:
+            f["model_override"] = _model_ok(p, req.model_override)
     expr = s["cron"]
     if req.schedule is not None:
         expr = _cron_of(req.schedule, c)

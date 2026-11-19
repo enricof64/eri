@@ -21,6 +21,18 @@ TEXTS = {
               "fr": "le modèle n'a produit aucun compte rendu"},
     "stopped": {"it": "Fermata, non è partita: {reason}.", "en": "Stopped, it did not start: {reason}.",
                 "fr": "Arrêtée, elle n'a pas démarré : {reason}."},
+    # SPEC §424
+    "check_failed": {"it": "non ho potuto controllare ({what}): lettura fallita",
+                     "en": "could not check ({what}): the read failed",
+                     "fr": "contrôle impossible ({what}) : la lecture a échoué"},
+    "answer_unreadable": {"it": "risposta del modello non leggibile: non pubblicata",
+                          "en": "the model's answer was not readable: not posted",
+                          "fr": "réponse du modèle illisible : non publiée"},
+    "cap_title": {"it": "Molte attività automatiche oggi", "en": "Many unattended runs today",
+                  "fr": "Beaucoup d'exécutions automatiques aujourd'hui"},
+    "cap_body": {"it": "Oggi sono partite {n} esecuzioni automatiche (soglia {cap}). Non le fermo: controlla le attività pianificate.",
+                 "en": "{n} unattended runs started today (threshold {cap}). Nothing is stopped: review your scheduled tasks.",
+                 "fr": "{n} exécutions automatiques aujourd'hui (seuil {cap}). Rien n'est arrêté : vérifiez vos tâches planifiées."},
 }
 
 
