@@ -2,6 +2,9 @@ package io.github.enricof64.eri.shared.net
 
 import io.github.enricof64.eri.shared.history.AgentCatalogue
 import io.github.enricof64.eri.shared.history.AgentList
+import io.github.enricof64.eri.shared.history.AgentProposal
+import io.github.enricof64.eri.shared.history.AgentProposalList
+import io.github.enricof64.eri.shared.history.ProposalSummary
 import io.github.enricof64.eri.shared.history.AgentTemplates
 import io.github.enricof64.eri.shared.history.AgentVersion
 import io.github.enricof64.eri.shared.history.AgentVersionList
@@ -82,6 +85,24 @@ class AgentsApi(
                 owner?.let { put("owner", JsonPrimitive(it)) }
             })
         } }, ChatAgent.serializer())
+
+    // ── Proposals inbox (SPEC §264, §423) ───────────────────────────────────
+
+    /** What waits for this person, by agent. [BrainApiException] 404 `agents.proposals_inbox_off` when the server has it off. */
+    suspend fun proposalSummary(): ProposalSummary =
+        decode(call { http.get("$baseUrl/v1/agents/proposals/summary") { auth() } }, ProposalSummary.serializer())
+
+    /** Proposals of all the agents ([status]: pending|approved|rejected|executed|failed|all). */
+    suspend fun proposals(status: String = "pending"): List<AgentProposal> =
+        decode(call { http.get("$baseUrl/v1/agents/proposals") { auth(); parameter("status", status) } },
+            AgentProposalList.serializer()).results
+
+    /** Approves: the server runs the frozen call as the person. 403 unless the token is the owner's app/web login; 409 when already decided. */
+    suspend fun approveProposal(id: String): AgentProposal =
+        decode(call { http.post("$baseUrl/v1/agents/proposals/${id.encodeURLPathPart()}/approve") { auth() } }, AgentProposal.serializer())
+
+    suspend fun rejectProposal(id: String): AgentProposal =
+        decode(call { http.post("$baseUrl/v1/agents/proposals/${id.encodeURLPathPart()}/reject") { auth() } }, AgentProposal.serializer())
 
     // ── Agent Studio (SPEC §17.7) ───────────────────────────────────────────
 

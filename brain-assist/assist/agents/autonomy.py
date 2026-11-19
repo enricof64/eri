@@ -234,9 +234,12 @@ def add_proposal(store: Any, agent_id: str, owner: str, space_id: Optional[str],
     if len(pend) >= MAX_PENDING or any(p["server_id"] == server_id and p["tool"] == tool and p["args"] == raw
                                        for p in pend):
         return None
-    return store.add_proposal({"agent_id": agent_id, "owner": owner, "space_id": space_id, "person": person,
-                               "server_id": server_id, "tool": tool, "args": raw, "label": label[:200],
-                               "run_id": run_id, "created": time.time()})
+    row = store.add_proposal({"agent_id": agent_id, "owner": owner, "space_id": space_id, "person": person,
+                              "server_id": server_id, "tool": tool, "args": raw, "label": label[:200],
+                              "run_id": run_id, "created": time.time()})
+    from . import proposals_inbox      # SPEC §423: one push per run, behind AGENT_PROPOSALS_PUSH (off = nothing)
+    proposals_inbox.schedule_push(store, agent_id, person or owner, space_id, run_id)
+    return row
 
 
 def proposal_public(r: Dict[str, Any]) -> Dict[str, Any]:

@@ -41,6 +41,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import httpx
 from fastapi import APIRouter, Body, Depends, Query, Request
+from fastapi.responses import JSONResponse
 
 from .. import approvals, brain, http, spaces
 from ..auth import Principal, require_principal
@@ -70,6 +71,16 @@ _TOKEN_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,60}")
 
 
 # ── policy store ─────────────────────────────────────────────────────────────
+
+PROPOSED_DONE_ENV = "AGENT_PROPOSED_DONE"
+PROPOSED_LABEL = "proposed-done"
+_FINAL = ("done", "cancelled")
+
+
+def proposed_done_enabled() -> bool:
+    """SPEC §423: agents may only PROPOSE that a ticket is done; a person closes it. Off (default) = today."""
+    return os.getenv(PROPOSED_DONE_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
 
 def _path() -> str:
     explicit = os.getenv("AGENT_POLICY_STORE", "").strip()
@@ -270,6 +281,9 @@ async def _write(agent: Agent, ops: List[str], method: str, path: str, *, json_b
                  headers: Optional[Dict[str, str]] = None, summary: str, target: str) -> Any:
     """Allow → now; approve → an approval for the token's person; deny → 403."""
     _need(agent, "tickets.write")
+    if "close" in ops and proposed_done_enabled():
+        # SPEC §423: whatever the space's policy says (even `allow`), no agent token ever sets a final state
+        raise ApiError(403, "agent.close_human_only", "agents propose that a ticket is done; a person closes it")
     policy = get_policy(agent.space_id)
     verdict = decide(policy, ops, _burst(agent, int(policy.get("max_writes_10m") or 0)))
     if verdict == "deny":
@@ -395,6 +409,60 @@ async def agent_claim(ref: str, agent: Agent = Depends(agent_caller)):
                         summary=f"prendere in carico {t['key']}", target=t["key"])
 
 
+async def _push_proposed_done(agent: Agent, t: Dict[str, Any], note: str) -> None:
+    """One push to the ticket's reporter / assignee (else the token's person), always carrying the work space.
+    A person who is no longer a member is skipped (a work notice never reaches a former member). Never raises."""
+    from .. import notify, user_texts
+    who = agent.token_name or user_texts.t("an_agent")
+    people = [x for x in dict.fromkeys(str(t.get(k) or "").strip() for k in ("reporter", "assignee")) if x]
+    for person in people or [agent.person]:
+        try:
+            sp = spaces.notify_space(await spaces.for_person(person, agent.space_id, agent.token_name or "agent"))
+            await notify.notify(person, {"title": user_texts.t("proposed_done_title", ref=t["key"]),
+                                         "body": user_texts.t("proposed_done_body", agent=who, ref=t["key"]),
+                                         **({"note": note} if note else {})},
+                                category="job", source="agent:proposed-done", space=sp)
+        except Exception:  # noqa: BLE001 - not a member any more, or the push failed: the proposal stands
+            log.warning("proposed-done push skipped for one person", exc_info=True)
+
+
+async def _propose_done(agent: Agent, t: Dict[str, Any], wf: List[Dict[str, Any]], st: Dict[str, Any],
+                        note: str) -> Any:
+    """SPEC §423: an agent's move to done/cancelled becomes «proposed done»: the ticket goes to a `review`
+    status (else the first `started` one plus the label), a comment says so, the person gets one push. The final
+    state is never written here and no approval card is made: only a person closes, from the normal UI."""
+    note = " ".join(note.split())[:500]
+    labels = [str(x) for x in (t.get("labels") or [])]
+    cur = next((s for s in wf if s["id"] == t.get("status")), None)
+    already = t.get("status_category") == "review" or PROPOSED_LABEL in labels
+    review = next((s for s in wf if s.get("category") == "review"), None)
+    target = review or next((s for s in wf if s.get("category") == "started"), None)
+    out: Dict[str, Any] = {"state": "proposed_done", "ticket": t["key"],
+                           "moved_to": (cur or {}).get("name") or t.get("status")}
+    _need(agent, "tickets.write")                                    # a read-only token proposes nothing
+    if already:
+        return JSONResponse(out, status_code=202)                    # a second proposal changes nothing
+    fields: Dict[str, Any] = {"version": t["version"]}
+    if target is not None and target["id"] != t.get("status"):
+        fields["status"] = target["id"]
+    if review is None:
+        fields["labels"] = sorted({*labels, PROPOSED_LABEL})
+    res = await _write(agent, ["transition"], "PATCH", _sp(agent, "tickets", t["id"]), json_body=fields,
+                       summary=f"proporre {t['key']} come fatto", target=t["key"])
+    if isinstance(res, dict) and res.get("status") == "approval_pending":
+        return res                                                   # even the move waits for the person
+    if "status" in fields and target is not None:
+        out["moved_to"] = target.get("name") or target["id"]
+    try:
+        await _write(agent, ["comment"], "POST", _sp(agent, "tickets", t["id"], "comments"),
+                     json_body={"body": f"proposed done: {note}" if note else "proposed done"},
+                     summary=f"commentare {t['key']}", target=t["key"])
+    except ApiError:
+        out["comment_posted"] = False
+    await _push_proposed_done(agent, t, note)
+    return JSONResponse(out, status_code=202)
+
+
 @router.post("/v1/work/agent/tickets/{ref}/transition")
 async def agent_transition(ref: str, body: Dict[str, Any] = Body(...), agent: Agent = Depends(agent_caller)):
     t = await _ticket(agent, ref)
@@ -403,7 +471,9 @@ async def agent_transition(ref: str, body: Dict[str, Any] = Body(...), agent: Ag
     st = next((s for s in wf if s["id"] == want or str(s.get("name") or "").lower() == want), None)
     if st is None:
         raise ApiError(422, "tickets.bad_status", "unknown status: " + ", ".join(s["id"] for s in wf))
-    op = "close" if st["category"] in ("done", "cancelled") else "transition"
+    op = "close" if st["category"] in _FINAL else "transition"
+    if op == "close" and proposed_done_enabled():
+        return await _propose_done(agent, t, wf, st, str(body.get("note") or ""))
     return await _write(agent, [op], "PATCH", _sp(agent, "tickets", t["id"]),
                         json_body={"status": st["id"], "version": t["version"]},
                         summary=f"spostare {t['key']} in «{st.get('name') or st['id']}»", target=t["key"])

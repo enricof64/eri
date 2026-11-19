@@ -2,6 +2,7 @@ package io.github.enricof64.eri.shared.history
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 // Custom agents API v1 (`/v1/agents`, SPEC §17). Every field the server may
 // omit has a default, like the history models.
@@ -154,7 +155,18 @@ data class AgentModel(val id: String, val kind: String = "other", val label: Str
 }
 
 @Serializable
-data class AgentCatalogue(val tools: List<AgentTool> = emptyList(), val models: List<AgentModel> = emptyList())
+data class AgentCatalogue(
+    val tools: List<AgentTool> = emptyList(),
+    val models: List<AgentModel> = emptyList(),
+    val autonomy: AgentAutonomyCaps = AgentAutonomyCaps(),
+)
+
+/** What the server offers for autonomous agents (SPEC §264, §423). A flag is the server's, never inferred by the app. */
+@Serializable
+data class AgentAutonomyCaps(
+    val levels: List<String> = emptyList(),
+    @SerialName("proposals_inbox") val proposalsInbox: Boolean = false,
+)
 
 /**
  * Create/update body. [tools] must be able to say "all tools" (JSON null), so
@@ -260,3 +272,59 @@ data class InstructionsRequest(
 
 @Serializable
 data class InstructionsResult(val instructions: String = "")
+
+// Proposals of unattended agent runs (SPEC §264, §423). Nothing here runs a proposal: the server executes it only
+// when the owner approves from the app or the web. A status this build does not know is shown as «open» ([ProposalState]).
+
+@Serializable
+data class AgentProposal(
+    val id: String,
+    @SerialName("agent_id") val agentId: String = "",
+    @SerialName("agent_name") val agentName: String = "",
+    val label: String = "",
+    val tool: String = "",
+    /** The frozen call, already redacted by the server. */
+    val params: JsonObject = JsonObject(emptyMap()),
+    val status: String = "pending",
+    val created: Double = 0.0,
+    @SerialName("decided_at") val decidedAt: Double? = null,
+    val result: String = "",
+    /** Seconds since it was proposed, when the inbox flag is on. */
+    @SerialName("age_s") val ageSeconds: Long? = null,
+) {
+    val state: ProposalState get() = ProposalState.of(status)
+    val canDecide: Boolean get() = state == ProposalState.Pending
+}
+
+@Serializable
+data class AgentProposalList(val results: List<AgentProposal> = emptyList())
+
+enum class ProposalState {
+    Pending, Approved, Rejected, Executed, Failed, Open;
+
+    companion object {
+        fun of(status: String?): ProposalState = when (status) {
+            "pending" -> Pending
+            "approved" -> Approved
+            "rejected" -> Rejected
+            "executed" -> Executed
+            "failed" -> Failed
+            else -> Open
+        }
+    }
+}
+
+@Serializable
+data class ProposalAgentCount(
+    @SerialName("agent_id") val agentId: String = "",
+    val name: String = "",
+    val pending: Int = 0,
+    val oldest: Long? = null,
+)
+
+/** `GET /v1/agents/proposals/summary`: 404 `agents.proposals_inbox_off` when the server has the inbox off. */
+@Serializable
+data class ProposalSummary(
+    val pending: Int = 0,
+    @SerialName("by_agent") val byAgent: List<ProposalAgentCount> = emptyList(),
+)

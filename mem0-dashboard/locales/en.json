@@ -5081,6 +5081,32 @@
           "rejected": "Rejected"
         }
       },
+      "proposals": {
+        "tab": "Proposals",
+        "lead": "Things your agents wanted to do while you were away. Nothing runs unless you approve it here.",
+        "off": "The proposals inbox is not enabled on this server.",
+        "empty": "Nothing is waiting for you.",
+        "agent": "Agent",
+        "count": "{n} waiting",
+        "age": {
+          "m": "{n} min ago",
+          "h": "{n} h ago",
+          "d": "{n} d ago"
+        },
+        "state": {
+          "pending": "waiting",
+          "approved": "approved",
+          "rejected": "rejected",
+          "executed": "done",
+          "failed": "failed",
+          "open": "open"
+        },
+        "err": {
+          "decided": "Someone already decided this proposal.",
+          "forbidden": "Only the owner's app or web login of the person this run acted for can decide. If you are on the VPN from a browser, sign in on the web first.",
+          "gone": "This proposal no longer exists."
+        }
+      },
       "hub": {
         "lead": "One catalogue of the agents and skills shipped with ERI and of the hubs your administrator added. Before installing you see what each item can do and tick what it may use.",
         "hub_error": "This hub cannot be read right now ({code}).",

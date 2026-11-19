@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
-from . import autonomy, backup
+from . import autonomy, backup, proposals_inbox
 from . import service as svc
 from . import studio
 
@@ -79,7 +79,8 @@ async def tools(p: Principal = Depends(require_principal)):
     return {"tools": svc.catalogue(p, for_picker=True), "models": svc.models(p),
             # SPEC §264: the levels the selector may offer this caller (`act` only when the server allows them)
             "autonomy": {"levels": [lv for lv in autonomy.LEVELS if lv != "act" or (
-                autonomy.act_enabled() and bool(getattr(acc, "admin", False)))]}}
+                autonomy.act_enabled() and bool(getattr(acc, "admin", False)))],
+                         **proposals_inbox.capabilities()}}
 
 
 # ── Agent Studio (SPEC §17.7): templates, presets, import, writer ──────────
@@ -379,8 +380,27 @@ async def my_proposals(status: str = Query("pending", pattern="^(pending|approve
     for r in rows:
         a = svc.store().get(r["agent_id"])
         if a is not None and svc.can_edit(a, acc):
-            out.append({**autonomy.proposal_public(r), "agent_name": a["name"]})
+            out.append(proposals_inbox.decorate({**autonomy.proposal_public(r), "agent_name": a["name"]}))
     return {"results": out}
+
+
+@router.get("/proposals/summary")
+async def proposals_summary(p: Principal = Depends(require_principal)):
+    """SPEC §423: what waits for THIS person in THIS space, grouped by agent (the apps' badge and inbox)."""
+    if not proposals_inbox.inbox_enabled():
+        raise ApiError(404, "agents.proposals_inbox_off", "the proposals inbox is not enabled")
+    from .. import spaces
+    acc = await history.access(p)
+    me, sid = str(spaces.person(p) or p.user_id), spaces.space_id(p)
+    st = svc.store()
+    rows, names = [], {}
+    for r in st.proposals(status="pending", limit=300, owners=list(acc.owners)):
+        a = st.get(r["agent_id"])
+        if a is not None and svc.can_edit(a, acc) and str(r.get("person") or r["owner"]) == me \
+                and (r.get("space_id") or None) == sid:
+            rows.append(r)
+            names[r["agent_id"]] = a["name"]
+    return proposals_inbox.summary(rows, names)
 
 
 @router.get("/{aid}/proposals")

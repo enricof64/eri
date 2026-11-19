@@ -99,6 +99,17 @@ TEXTS = {
     },
     "pages": {"it": ", {n} pagine", "en": ", {n} pages", "fr": ", {n} pages"},
     "one_page": {"it": ", 1 pagina", "en": ", 1 page", "fr": ", 1 page"},
+    # SPEC §423: proposals inbox push, «proposed done» push
+    "proposal_push_title": {"it": "Proposta in attesa", "en": "Proposal waiting", "fr": "Proposition en attente"},
+    "proposal_push_body": {"it": "{agent} ha una proposta che aspetta la tua decisione.",
+                           "en": "{agent} has a proposal waiting for your decision.",
+                           "fr": "{agent} a une proposition qui attend ta décision."},
+    "proposed_done_title": {"it": "{ref}: proposta di chiusura", "en": "{ref}: proposed as done",
+                            "fr": "{ref} : proposé comme terminé"},
+    "proposed_done_body": {"it": "{agent} pensa che {ref} sia fatto. Lo chiudi tu.",
+                           "en": "{agent} thinks {ref} is done. Closing it is up to you.",
+                           "fr": "{agent} pense que {ref} est terminé. C'est à toi de le clore."},
+    "an_agent": {"it": "Un agente", "en": "An agent", "fr": "Un agent"},
 }
 
 

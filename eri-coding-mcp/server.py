@@ -716,7 +716,10 @@ async def claim_ticket(key: str) -> str:
 @mcp.tool()
 async def transition_ticket(key: str, status: str) -> str:
     """Move a ticket to a status (id or name). Closing (done/cancelled) usually waits for
-    the person's approval on their phone: then call wait_approval."""
+    the person's approval on their phone: then call wait_approval. Where the server runs
+    «human-only completion», asking for done/cancelled does NOT close the ticket: it moves
+    to review as «proposed done» (the answer says state=proposed_done) and only a person
+    closes it; do not retry and do not look for another way to close it."""
     return await _agent("POST", f"/tickets/{key}/transition", json={"status": status})
 
 

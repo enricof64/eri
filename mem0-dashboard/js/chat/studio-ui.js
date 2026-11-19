@@ -39,9 +39,13 @@ import * as SX from './studio.js';
 import * as OA from './mcp-oauth-model.js';
 import { workSpaces, spaceById } from '../space-state.js';
 import * as skillsUi from './skills-ui.js';
+import * as panels from './studio-panels.js';
+import * as proposalsUi from './proposals-ui.js';
 import * as hubUi from './hub-ui.js';
 
 const enc = encodeURIComponent;
+// Studio panels (studio-panels.js): one registration per extra tab, each in its own module (SPEC §423)
+panels.registerPanel(proposalsUi.panel);
 // the color input needs a value; the theme accent when it is a plain #rrggbb
 const FALLBACK_COLOR = '#7c5cff';
 let ctx = null;        // {me(), agents(), reloadAgents(), errorText(e), startChat(id), sideButton(), assist?, spaceId?}
@@ -80,6 +84,7 @@ const when = v => { try { return fmtIn(new Date(v * 1000)); } catch { return '';
 export function configure(c) {
   ctx = c;
   skillsUi.configure({ assist: c.assist, render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
+  panels.configureAll({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && panels.isPanel(ST.sub)) render(); }, errorText: e => c.errorText(e) });
   hubUi.configure({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && (ST.sub === 'presets' || ST.sub === 'skills')) render(); }, errorText: e => c.errorText(e), reloadAgents: () => c.reloadAgents && c.reloadAgents(), openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
 }
 
@@ -118,9 +123,10 @@ export function refresh() {
  * @param {string} focus - Optional id or key to focus after render
  */
 export function show(sub, focus) {
-  if (SX.SUBVIEWS.includes(sub)) ST.sub = sub;
+  if (SX.SUBVIEWS.includes(sub) || panels.isPanel(sub)) ST.sub = sub;
   ST.focus = focus || null;
   skillsUi.reset();
+  panels.resetAll();
   hubUi.reset();
   leaveBuilder();
   ST.page = 'list';
@@ -153,9 +159,10 @@ async function loadBasics() {
   if (!ST.agentTpl) jobs.push(assist(`/v1/agents/templates?lang=${enc(lang)}`).then(d => { ST.agentTpl = d; }).catch(() => { ST.agentTpl = { templates: [], presets: [] }; }));
   if (ST.sub === 'sources' || ST.page === 'source') jobs.push(loadSources());
   if (ST.sub === 'agents' && (!ST.trash || !ST.backup)) jobs.push(loadBackups());
-  if (!jobs.length) return;
+  const had = jobs.length;
+  jobs.push(loadCatalogue().then(c => panels.setCapsAll((c && c.autonomy) || {})).catch(() => {}));   // which extra tabs the server offers (feature flags)
   await Promise.all(jobs);
-  if (alive()) render();
+  if (alive() && (had || ST.page === 'list')) render();
 }
 
 async function loadSources() {
@@ -203,6 +210,7 @@ function render() {
   else if (ST.sub === 'agents') body = agentsHtml();
   else if (ST.sub === 'presets') body = presetsHtml();
   else if (ST.sub === 'skills') body = skillsUi.html() + hubUi.skillsHtml();
+  else if (panels.isPanel(ST.sub)) body = panels.getPanel(ST.sub).html();
   else body = sourcesHtml();
   root.innerHTML = headHtml() + body;
   applyFocus();
@@ -234,7 +242,8 @@ function headHtml() {
     <p class="chat-auto-dim st-lead">${escHtml(t('tab.chat.studio.lead'))}</p>
     <nav class="st-tabs" role="tablist" aria-label="${escHtml(t('tab.chat.studio.title'))}">`
     + tab('agents', t('tab.chat.studio.sub.agents')) + tab('presets', t('tab.chat.studio.sub.presets'))
-    + tab('sources', t('tab.chat.studio.sub.sources')) + tab('skills', t('tab.chat.studio.sub.skills')) + `</nav>
+    + tab('sources', t('tab.chat.studio.sub.sources')) + tab('skills', t('tab.chat.studio.sub.skills'))
+    + panels.visiblePanels().map(p => tab(p.id, t(p.labelKey) + (p.badge && p.badge() ? ` (${p.badge()})` : ''))).join('') + `</nav>
     <input type="file" accept="application/json,.json" class="st-file" hidden>`;
 }
 
@@ -1441,11 +1450,13 @@ async function onClick(e) {
     if (to === 'sources') loadSources().then(() => { if (alive() && ST.sub === 'sources' && ST.page === 'list') render(); });
     if (to === 'presets') reloadPresets().then(() => { if (alive() && ST.sub === 'presets' && ST.page === 'list') render(); });
     if (to === 'skills') skillsUi.load();
+    if (panels.isPanel(to)) { const pn = panels.getPanel(to); if (pn.load) pn.load(); }
     if (to === 'agents') loadBackups().then(() => { if (alive() && ST.sub === 'agents' && ST.page === 'list') render(); });
     return;
   }
   if ((ST.sub === 'presets' || ST.sub === 'skills') && hubUi.onClick(e)) return;
   if (ST.sub === 'skills' && skillsUi.onClick(e)) return;
+  if (panels.onClick(ST.sub, e)) return;
   const b = x.closest('[data-st]');
   if (!b) return;
   const id = b.dataset.id;

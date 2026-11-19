@@ -61,6 +61,7 @@ export const STUDIO_TABS = {
   tools: 'sources',
   sources: 'sources',
   skills: 'skills',
+  proposals: 'proposals',
 };
 
 /**
