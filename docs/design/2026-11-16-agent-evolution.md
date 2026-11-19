@@ -1,6 +1,6 @@
 # Evolving agents in place: MyGPT, callable, proactive
 
-Status: design, 2026-11-16. Nothing in this file is implemented except what section 11 lists as P1.
+Status: design, 2026-11-16. **Updated 2026-11-19: see section 14 (what is already built, research merged, corrected phases). Work contracts: `2026-11-19-agents-proactive-contracts.md`.** Sections 1-13 are the original text and are partly stale (P2, the autonomy levels, proposals and the Studio selector shipped in #380).
 
 ## Riepilogo in italiano
 
@@ -18,6 +18,7 @@ Status: design, 2026-11-16. Nothing in this file is implemented except what sect
 - **Proattivo**: sola lettura senza approvazioni; modifiche reversibili con notifica e finestra di annullamento (undo log);
   tutto il resto diventa **proposta** nel digest del mattino, non una scheda che scade di notte. Budget per agente.
   Prima va chiusa la lacuna F1 della lista `never` dell'approval policy.
+- **Aggiornamento 2026-11-19** (sezione 14): la ricerca su prodotti simili (open source e chiusi) è confluita nel piano; molto di P2/P3 esiste già (livelli di autonomia, proposte, alias, selettore nello Studio). Restano 8 pacchetti di lavoro W0-W7 con contratti in `2026-11-19-agents-proactive-contracts.md`. Regola di rilascio: tutto dietro flag spenti; nessun cambio di comportamento degli agenti in produzione prima dell'onboarding della compagna del titolare (21-22/11); W0 e W1 sono i primi ad accendersi.
 - Fasi: P1 selezione per connettore + associazione spazio + Studio + template (7 g), P2 richiamabile + @menzioni (4 g),
   P3 autonomia/sveglie (6 g), P4 trigger evento/webhook (6 g), P5 blocco appunti per agente + proposte (6 g).
 
@@ -263,4 +264,72 @@ is a separate decision (section 12).
 ## 13. Not verified
 
 Vendor endpoints marked unverified; that the Contentful URL is served as documented (search result only); the claim that scheduled agent
-runs can post into the agent's own conversation (the schedule store's output target was not read); the 39/42 expiry figures are taken from the approval-policy design.
+runs can post into the agent's own conversation (RESOLVED 2026-11-19: they do, channel key `agent:<id>:auto`, `schedules/runner.py:234`); the 39/42 expiry figures are taken from the approval-policy design.
+
+## 14. Update 2026-11-19: research merged into P1-P5
+
+Two research notes (open-source "AI teammate" products, and closed assistant products; read as claims, not as verified facts) were merged
+into this plan. Ideas only: the open-source repos' code is **not** copied, and two of them are source-available under a non-commercial licence
+(PolyForm NC), which cannot be mixed into an AGPL project: their ideas are used, nothing else. The implementation contracts, one per work package,
+are in [`2026-11-19-agents-proactive-contracts.md`](2026-11-19-agents-proactive-contracts.md).
+
+### 14.1 What the earlier text got wrong (code-verified on `main` at `a57cc0a7`)
+
+| Claim in sections 1-13 | Reality today | Evidence |
+|---|---|---|
+| «Nothing is implemented except P1» | P2 and the core of P3 shipped in #380 (SPEC §264): autonomy levels `off/read/propose/act`, per-run caps, `agent_proposals`, `@alias`, consult opt-in, memory-feed opt-in, monthly budget stop, proposals in the morning brief, Studio selector and Approve/Reject | `agents/autonomy.py`, `agents/store.py:122`, `agents/routes.py:373-430`, `jobs.py:362`, `mem0-dashboard/js/chat/studio-ui.js:929-962,1562` |
+| `agent_proposals` is migration 8 and the scratchpad migration 7 | `agent_proposals` is migration **7**. The next free migration in `agents.sqlite` is 8 (planned for `agent_hooks`). The scratchpad no longer needs a table (W2 uses the memory layer) | `agents/store.py:122` |
+| §13: «not verified that scheduled runs post into the agent's own conversation» | They do: channel key `agent:<id>:auto`, created on first use and bound to the agent. This is the agent's **home channel**; what is missing is pinning it, a roster and a status line | `schedules/runner.py:234-251` |
+| F1 (approval policy `never` list gap) is a prerequisite still open | **Closed** by #375 (`157f4435`): `auto` needs the server's `readOnlyHint`, the missing verbs are in `NEVER_VERB_RX`. Residual notes in 14.4 | `approval_policy.py:72-82,209-210`, `tests/test_approval_policy.py:267-306` |
+| The Studio autonomy toggle is future work (P3) | The selector exists in the web Studio. The Android and iOS clients have **no** autonomy, alias or proposals fields | `studio-ui.js:929`; no hit under `apps/brain-android/**` |
+| «Autonomous agents: write becomes proposal, the person decides» is the only close path | Tickets: an agent token can already move a ticket; closing (`close`) defaults to an approval card via the space agent policy, but an owner can set it to `allow` | `tickets/agent_gateway.py:57-61`, `eri-coding-mcp/server.py` `transition_ticket` |
+| A late schedule slot is caught up | A slot later than the grace period is recorded `missed` and skipped; nothing merges missed ticks | `schedules/runner.py:489`, `schedules/store.py:21` |
+
+### 14.2 Idea by idea: exists today / planned / new from the research
+
+«Package» is the work package of the contracts file. «Origin»: P1-P5 = this plan; R-OS = open-source research; R-CL = closed-product research.
+
+| # | Idea | Exists today (code-verified) | Planned before | New from the research | Package |
+|---|---|---|---|---|---|
+| 1 | Check the outcome of a confirmed action against what the person approved | Preview is stored in memory and labels the card (`registry._remember_preview`, §394/§395); card carries a fingerprint (§312) and the outcome row is built from the result (`approvals._outcome`). **No comparison of the result with the preview.** `_PREVIEWS` is an in-process dict: lost on restart/expiry | none | deterministic reviewer after execution; red outcome and push on a confirmed mismatch (R-CL: out-of-band reviewer, dots/Duet/Muse) | W0 |
+| 2 | One «Needs you» card per person | Every source exists separately: pending approvals (`GET /v1/app/approvals`), ask cards (stored on the message), `agent_proposals`, `schedule_runs.status`, connector `last_error` (`mcp_client/store.py:23`), proactive proposals (§164.3), brief (`jobs.py`). No aggregation, no endpoint | §164.4 digest (evening, proactive only) | single card built from existing signals, never posted empty, scoped per person, in the brief (R-OS OpenMausBot brief; R-CL Duet «waiting on you» lane) | W1 |
+| 3 | Per-agent scratchpad memory | Memories have tags, `archived`/`superseded` handling, provenance, review (`mem0api/memories.py`, `memory_review.py`); no per-agent scope; agents write the person's layer through `remember` | P5: 4 KB text in a new table | budget + archive-before-removal, one fact per line rewritten not appended, credential redaction, change journal with undo, gauge, per-agent switch (R-OS MEMORY.md, Rakazo). **Corrected:** a tag/scope on the existing layer, not a new table or a fifth layer | W2 |
+| 4 | Proposals queue and human-only closure | `agent_proposals` + REST + web Approve/Reject inside the agent's edit screen + brief lines. No inbox view across agents, no app UI, no push | P5 (queue + digest) | «agent may suggest done, only the person closes» (R-CL Duet) as one state `proposed-done`; agents stop at the `review` category | W3 |
+| 5 | Checks in plain code before any model call | Proactive stage 1 is rules before the model for **events** (§164.2). Schedules always start a model run; no checks, no quiet tick, no cursors, no backoff, `missed` instead of catch-up. Background lane and `interactive_busy` exist (`llm.py:619,653`) | none for schedules | checks, quiet tick = no run, structured `{"quiet":true}`, cursors advance after acceptance, failed read ≠ nothing new, per-job model, no overlap, merged catch-up, backoff + jitter (R-OS OpenMausBot) | W4 |
+| 6 | Autonomy UI, alarm clock, home channel, roster, caps | Toggle (web), caps per run, monthly paid-model cap, home conversation (unpinned), schedules API with `agent_id` | P3 | alarm clock inside the edit screen, pinned home channel, roster with live status, `stops: unattended` caps with 80% warning (R-OS usage caps; R-CL roster/Activity view) | W5 |
+| 7 | Event and webhook triggers, email-to-agent | Funnel (§226) with sources infra/mail/documents/calendar; webhook `push/infra` (HMAC); `mail_autoreply` for the assistant's own address. No per-agent trigger | P4 | per-agent HMAC secret, payload as data, email to the agent's own address with DKIM/allowlist, BCC ignored (R-OS Rakazo) | W6 |
+| 8 | One hand-off record between agents | Tickets: `parent_id`, `assignee`, `origin`, append-only `brain_ticket_events`, links, claim/transition (`mem0-api/tickets.py`, `0007_tickets.sql:166`); agent gateway with policy. No requester/mode/restart rule | none (§6.4 consult only) | one assignment record, origin person/routine/outside, mode work/consult/notify, restart once with «check what you already did» (R-OS runtime contract) | W7 |
+| 9 | Question card with a named default, non-blocking | Ask cards exist (`ask_user.py`); approval cards are non-blocking and batched (§312) | none | named default as one-tap choice; expiry says «not done» | not in this round (candidate) |
+| 10 | Out-of-process Sentinel (no-LLM health scan) | Daily server status and healthchecks exist (outside brain-assist) | none | group failures into issues, deduplicated ERI Task | not in this round (candidate) |
+| 11 | Agent-proposed rules, grant durations; independent LLM reviewer | Policy is deterministic (§225); no rule proposals | none | rule proposals the person accepts (R-CL dots/Muse) | not in this round: W0 is the deterministic first step |
+
+### 14.3 Corrected phase plan
+
+The original P1-P5 labels stay as history. What is left to build is the following, in dependency order (details and file ownership in the contracts file).
+
+| Order | Package | Replaces | Depends on | Effort |
+|---|---|---|---|---|
+| 1 | **W0** Outcome check (+ F4 hardening) | new | none | M |
+| 1 | **W1** Needs you | new | none | L |
+| 2 | **W3** Proposals queue + human-only close | P5 (part) | none (reuses #380) | M |
+| 2 | **W2** Per-agent scratchpad memory | P5 (part) | none | M |
+| 2 | **W4** Checks before model | new, extends §164 | none | L |
+| 3 | **W5** Autonomy UI + home channel + roster + caps | P3 | W4 (runner.py), W3 (Studio hook) | L |
+| 4 | **W6** Triggers | P4 | W4, W5 (runner.py, caps) | L |
+| 4 | **W7** Hand-off record | new | W3 (gateway, closure rule) | L |
+
+P1 (tool selection, copy-to-space, templates) and P2 (consult, alias) are unchanged and out of scope here. P3's precondition (F1) is met.
+
+### 14.4 F1: state in the code
+
+Closed. `approval_policy.evaluate()` returns `ask` with «the tool does not declare readOnlyHint» before any rule is read (lines 209-210); `never()` also uses `NEVER_VERB_RX` (lines 72-82, anchored at the start of the tool name) for the verbs the review listed; tests at `tests/test_approval_policy.py:267-306`. Two honest limits: (a) the gate is in `evaluate()`, not in `apply()`: `PUT /v1/app/approval-policy` still stores an `auto` rule for a name the lists do not cover (harmless, it is not honoured without `readOnlyHint`, but the UI may show a rule that never fires); (b) F4 stays open: `INTERACTIVE_CHANNELS` contains `""` (line 191). Autonomous runs use channel `schedule`, so P3 is not blocked; the hardening is a W0 task. F5/F6 (rule not pinned to the tool's schema; an `auto` read tool as an egress channel) stay plausible and are untouched.
+
+### 14.5 What the owner decided in chat, 2026-11-18/19 (as relayed in the work order)
+
+1. The research is merged into the existing plan (this section), and each package gets an implementation contract.
+2. Agent memory is **not a fifth layer**: a scope/tag on the existing memory layer, per agent switchable.
+3. «Needs you» is built **only from existing signals**; no new store; never posted empty; per person.
+4. **Only the person closes** a ticket or task; an agent may propose «done».
+5. Autonomy keeps the rule «never auto-execute»: proposals are executed only through the person's approval path.
+6. Everything ships behind flags **OFF by default**. **No change of agent behaviour in production before the owner's partner is onboarded on 2026-11-21/22** (her path is web + Mac, so stability of brain-assist and the dashboard comes first). W0 and W1 are the first to be switched on afterwards.
+7. Autonomy (P3) does not start before F1 is closed (it is: 14.4).
