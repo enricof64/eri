@@ -213,6 +213,8 @@ internal fun NotesListContent(
     onOpen: (String) -> Unit,
     onNew: () -> Unit,
     onMenu: () -> Unit,
+    /** The gear next to the cloud (Android has it; the drawer has the same entry). Null = no settings page. */
+    onSettings: (() -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     val q = state.query
@@ -232,7 +234,10 @@ internal fun NotesListContent(
                     IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(Res.string.menu), tint = c.t1, modifier = Modifier.size(23.dp)) }
                     Spacer(Modifier.weight(1f))
                     if ((status?.pending ?: 0) > 0 || status?.offline == true) {
-                        Icon(Icons.Rounded.CloudOff, stringResource(Res.string.badge_unsynced), tint = c.t3, modifier = Modifier.padding(end = 14.dp).size(20.dp))
+                        Icon(Icons.Rounded.CloudOff, stringResource(Res.string.badge_unsynced), tint = c.t3, modifier = Modifier.padding(end = if (onSettings != null) 6.dp else 14.dp).size(20.dp))
+                    }
+                    if (onSettings != null) IconButton(onClick = onSettings) {
+                        Icon(Icons.Rounded.Settings, stringResource(Res.string.settings), tint = c.t1, modifier = Modifier.size(22.dp))
                     }
                 }
             }

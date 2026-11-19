@@ -33,6 +33,16 @@ interface NotesRemote {
         throw UnsupportedOperationException("drawings")
     suspend fun drawing(id: Long, path: String): String = throw UnsupportedOperationException("drawings")
     suspend fun transcribe(audio: ByteArray, mime: String, lang: String?): String = throw UnsupportedOperationException("dictation")
+
+    /** `GET /v1/notes/status`: is the notes store linked for this person? null = the platform does not ask (fixtures). */
+    suspend fun status(): io.github.enricof64.eri.shared.notes.NotesStatus? = null
+
+    /** The note reminders of the person (SPEC §188.2): all of them when [noteId] is null. Default: the platform has none. */
+    suspend fun noteReminders(noteId: Long?): List<io.github.enricof64.eri.notes.reminders.ServerReminder> =
+        throw UnsupportedOperationException("reminders")
+    suspend fun addNoteReminder(noteId: Long, title: String, at: Long): io.github.enricof64.eri.notes.reminders.ServerReminder =
+        throw UnsupportedOperationException("reminders")
+    suspend fun deleteNoteReminder(id: String): Unit = throw UnsupportedOperationException("reminders")
 }
 
 /**
@@ -55,4 +65,14 @@ class ApiNotesRemote(private val repository: BrainRepository, private val profil
     override suspend fun saveDrawing(id: Long, png: ByteArray, ink: String) = api().saveDrawing(id, png, ink)
     override suspend fun drawing(id: Long, path: String) = api().drawing(id, path)
     override suspend fun transcribe(audio: ByteArray, mime: String, lang: String?) = api().transcribe(audio, mime, lang)
+    override suspend fun status() = api().status()
+
+    private suspend fun prefs() = repository.personPrefsFor(profileId)
+    override suspend fun noteReminders(noteId: Long?) = io.github.enricof64.eri.notes.reminders.ReminderPlan.parse(prefs().noteReminders(noteId))
+    override suspend fun addNoteReminder(noteId: Long, title: String, at: Long): io.github.enricof64.eri.notes.reminders.ServerReminder {
+        val d = prefs().addNoteReminder(noteId, title, at)
+        return io.github.enricof64.eri.notes.reminders.ReminderPlan.parse(kotlinx.serialization.json.JsonObject(mapOf("reminders" to kotlinx.serialization.json.JsonArray(listOf(d)))))
+            .firstOrNull() ?: throw io.github.enricof64.eri.shared.net.BrainApiException(500, "bad_reminder", "The server's answer has no reminder.")
+    }
+    override suspend fun deleteNoteReminder(id: String) = prefs().deleteNoteReminder(id)
 }

@@ -53,6 +53,10 @@
     <string name="menu">Menu</string>
     <string name="clear_search">Cancella la ricerca</string>
     <string name="badge_unsynced">Non sincronizzata</string>
+    <plurals name="conflicts_made">
+        <item quantity="one">Una nota è stata modificata in due posti: la tua versione è stata salvata come nota a parte.</item>
+        <item quantity="other">%1$d note sono state modificate in due posti: le tue versioni sono state salvate come note a parte.</item>
+    </plurals>
     <plurals name="notes_count">
         <item quantity="one">%1$d nota</item>
         <item quantity="many">%1$d note</item>
@@ -190,4 +194,27 @@
     <string name="drawing_offline">Per salvare un disegno serve la connessione: resta qui, riprova quando sei online</string>
     <string name="drawing_needs_sync">La nota non è ancora sul server: riprova tra un attimo</string>
     <string name="drawing_failed">Disegno non salvato: %1$s</string>
+    <string name="error_not_linked">Nextcloud non è collegato per questo utente: collegalo nelle impostazioni di ERI Brain (I miei collegamenti → Nextcloud).</string>
+    <string name="error_shared_account">Le note sono personali: questo profilo non ha un account Nextcloud suo.</string>
+    <string name="error_unavailable">L’app Note non è attiva su Nextcloud.</string>
+    <string name="error_auth">Il server ha rifiutato il token di questo profilo. Cambia il token in Impostazioni → Account.</string>
+    <string name="error_generic">Errore di sincronizzazione: %1$s</string>
+    <string name="logout_body">Le note su questo telefono vengono cancellate. Quelle non ancora sincronizzate non vengono mai cancellate senza chiedertelo.</string>
+    <string name="remind_me">Ricordamelo</string>
+    <string name="remind_body">ERI Note mostra una notifica su questo telefono a quell’ora. Con la connessione il promemoria è salvato anche sul server, così lo vedono gli altri tuoi dispositivi.</string>
+    <string name="remind_in_an_hour">Tra un’ora</string>
+    <string name="remind_this_evening">Stasera alle 18:00</string>
+    <string name="remind_tomorrow">Domani alle 9:00</string>
+    <string name="remind_pick">Scegli data e ora…</string>
+    <string name="remind_set">Già impostati</string>
+    <string name="remind_cancel">Annulla</string>
+    <string name="remind_error">Promemoria non riuscito: %1$s</string>
+    <string name="remind_close">Chiudi</string>
+    <string name="remind_next">Avanti</string>
+    <string name="remind_notif_title">Promemoria</string>
+    <string name="remind_set_server">Impostato. È su questo telefono e sul server.</string>
+    <string name="remind_set_phone">Impostato solo su questo telefono: il server non era raggiungibile, o la nota non è ancora sul server.</string>
+    <string name="remind_denied">Salvato, ma le notifiche di ERI Note sono spente su questo telefono: accendile in Impostazioni → Notifiche → ERI Note.</string>
+    <string name="remind_needs_server">Questo promemoria è anche sul server: collegati per annullarlo, altrimenti tornerebbe.</string>
+    <string name="remind_past">Scegli un momento nel futuro.</string>
 </resources>

@@ -60,7 +60,8 @@ class PersonPrefsApi(
         ?.takeIf { it.startsWith("https://") }?.trimEnd('/')
 
     // ── ERI Note reminders (§188.2) ──
-    suspend fun noteReminders(noteId: Long): JsonObject = get("/v1/note-reminders?note_id=$noteId")
+    /** One note's reminders, or all of the person's when [noteId] is null. */
+    suspend fun noteReminders(noteId: Long? = null): JsonObject = get("/v1/note-reminders" + (noteId?.let { "?note_id=$it" } ?: ""))
     suspend fun addNoteReminder(noteId: Long, title: String, atEpochSeconds: Long): JsonObject =
         send("/v1/note-reminders", Verb.POST, JsonObject(mapOf(
             "note_id" to kotlinx.serialization.json.JsonPrimitive(noteId),

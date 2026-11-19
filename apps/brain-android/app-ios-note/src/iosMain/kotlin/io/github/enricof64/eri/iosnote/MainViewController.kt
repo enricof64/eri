@@ -12,7 +12,13 @@ import io.github.enricof64.eri.shared.net.ServerReachability
 import io.github.enricof64.eri.shared.net.brainHttpClient
 import io.github.enricof64.eri.notes.data.LocalNote
 import io.github.enricof64.eri.notes.ui.NoteSettings
+import io.github.enricof64.eri.notes.reminders.NoteReminders
+import io.github.enricof64.eri.notes.ui.NotesLogoutHooks
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
+import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
 import io.github.enricof64.eri.store.NotesSchema
@@ -47,10 +53,24 @@ fun MainViewController(): UIViewController {
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
     val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
-    val repository = BrainRepository(profiles, brainHttpClient())
+    // sees every authenticated answer, so the account card and the banner can say when the server refuses the token
+    val session = SessionWatch(profiles) { nowSeconds() * 1000 }
+    val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe))
+    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    val sessions = OpenNoteSessions()
+    // a tapped reminder: each tap is delivered once, to whichever session is open (a tap before the UI exists waits in the channel)
+    val taps = Channel<String>(Channel.BUFFERED)
+    val scheduler = IosReminderScheduler { taps.trySend(it) }
+    val logoutHooks = NotesLogoutHooks(
+        activeId = { profiles.state.value.active?.id },
+        liveStore = { sessions.get(it)?.env?.store },
+        liveSync = { sessions.get(it)?.env?.sync },
+        unsyncedOnDisk = ::unsyncedOnDisk,
+        deleteLocal = ::deleteNotesFiles,
+    )
     val env = NoteAppEnv(
         repository = repository,
-        openSession = { profileId -> openSession(repository, profileId, fixture = dev?.fixture == true, canned = dev?.canned == true) },
+        openSession = { profileId -> openSession(repository, profileId, fixture = dev?.fixture == true, canned = dev?.canned == true, scheduler = scheduler, taps = taps) },
         devPrepare = { dev?.seed(profiles) },
         devOpen = dev?.open,
         devSearch = dev?.search,
@@ -62,18 +82,45 @@ fun MainViewController(): UIViewController {
         settings = NoteSettings(UserDefaultsKeyValueStorage()),
         devScreen = dev?.screen,
         devEri = dev?.eri == true,
+        devRemind = dev?.remind == true,
+        accounts = accounts,
+        logoutHooks = logoutHooks,
+        sessions = sessions,
     )
     return ComposeUIViewController { NoteApp(env) }
 }
 
 private fun nowSeconds(): Long = NSDate().timeIntervalSince1970.toLong()
 
+/** The SQLite file of [profileId] and its side files. */
+private fun notesFiles(profileId: String): List<String> = notesFile(profileId).let { f -> listOf(f, "$f-wal", "$f-shm", "$f-journal") }
+
+private fun notesFile(profileId: String) = "${notesDirectory()}/notes-$profileId.db"
+
+/** Unsent notes of a profile that is not open now (the person is about to log it out); 0 when it has no file. */
+@OptIn(ExperimentalForeignApi::class)
+private suspend fun unsyncedOnDisk(profileId: String): Int {
+    val file = notesFile(profileId)
+    if (!NSFileManager.defaultManager.fileExistsAtPath(file)) return 0
+    val store = SqliteNoteStore(openIosSqlDb(file, NotesSchema))
+    return try { store.dirty().size } finally { store.close() }
+}
+
+/** Logging out deletes the notes of that profile from the phone (they stay on the server). */
+@OptIn(ExperimentalForeignApi::class)
+private suspend fun deleteNotesFiles(profileId: String) {
+    notesFiles(profileId).forEach { NSFileManager.defaultManager.removeItemAtPath(it, null) }
+}
+
 /** The notes of [profileId]: their SQLite file (one per profile) and their sync. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-private fun openSession(repository: BrainRepository, profileId: String, fixture: Boolean, canned: Boolean): NotesSession {
+private fun openSession(
+    repository: BrainRepository, profileId: String, fixture: Boolean, canned: Boolean,
+    scheduler: IosReminderScheduler, taps: Channel<String>,
+): NotesSession {
     val dir = notesDirectory()
     // A fixture run never touches the real profile's file.
-    val file = if (fixture) "$dir/fixture-${nowSeconds()}.db" else "$dir/notes-$profileId.db"
+    val file = if (fixture) "$dir/fixture-${nowSeconds()}.db" else notesFile(profileId)
     val store = SqliteNoteStore(openIosSqlDb(file, NotesSchema))
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     if (fixture) seedFixtureLocal(store)
@@ -90,8 +137,10 @@ private fun openSession(repository: BrainRepository, profileId: String, fixture:
     val sync = SyncCoordinator(store, engine, reachability, scope)
     return NotesSession(
         env = NotesEnv(
-            store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote,
+            store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote, reachability = reachability,
             tools = IosNoteTools(cannedImage = if (fixture && canned) fixturePng() else null),
+            reminders = NoteReminders(scheduler, remote, ::nowSeconds, newId = { NSUUID().UUIDString }),
+            openRequests = taps.receiveAsFlow(),
             eri = if (fixture) FixtureEriBackend() else RepositoryEriBackend(repository) { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-") ?: "en" },
         ),
         close = { sync.stop(); scope.cancel(); store.close() },
