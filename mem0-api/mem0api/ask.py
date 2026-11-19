@@ -31,6 +31,7 @@ from typing import Any, Dict, List
 from fastapi import APIRouter
 from .config import MONICA_URL, RAG_API, SIYUAN_OWNER, SIYUAN_URL, _REST_H, _siyuan_headers
 from .store import memory
+from . import agent_notes as _agent_notes
 from . import provenance as _prov
 from .memory_review import on_access as _conflict_check
 from .identity import _clamp_users, merge_scopes, norm_user, registry
@@ -155,6 +156,8 @@ async def ask_brain(req: AskRequest):
             # principale degli assistenti. Alla domanda "quando sono nato"
             # rispondeva con cinque fatti ritirati su sei.
             if "superseded" in tags or "archived" in tags:
+                continue
+            if _agent_notes.memory_is_note(m):      # SPEC §422: an agent's scratchpad is never an answer
                 continue
             layer = meta.get("type") if meta.get("type") in ("journal", "coding_session") else "memory"
             # salta journal infra-daily (rumore di monitoraggio)

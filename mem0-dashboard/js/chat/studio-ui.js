@@ -41,11 +41,13 @@ import { workSpaces, spaceById } from '../space-state.js';
 import * as skillsUi from './skills-ui.js';
 import * as panels from './studio-panels.js';
 import * as proposalsUi from './proposals-ui.js';
+import * as notesUi from './studio-notes.js';
 import * as hubUi from './hub-ui.js';
 
 const enc = encodeURIComponent;
 // Studio panels (studio-panels.js): one registration per extra tab, each in its own module (SPEC §423)
 panels.registerPanel(proposalsUi.panel);
+panels.registerPanel(notesUi.panel);
 // the color input needs a value; the theme accent when it is a plain #rrggbb
 const FALLBACK_COLOR = '#7c5cff';
 let ctx = null;        // {me(), agents(), reloadAgents(), errorText(e), startChat(id), sideButton(), assist?, spaceId?}

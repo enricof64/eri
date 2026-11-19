@@ -321,6 +321,10 @@ def public(a: Dict[str, Any], acc: Any = None,
         out["hidden"] = bool(mine.get("hidden"))
         out["last_used_at"] = mine.get("last_used_at")
         out["last_conversation_id"] = mine.get("last_conversation_id")
+    from . import notes as _notes
+    nf = _notes.public_field(meta)          # SPEC §422: only while AGENT_NOTES_ENABLED is on
+    if nf is not None:
+        out["notes"] = nf
     from . import autonomy as _auto
     out.update(_auto.public_fields(meta))          # SPEC §264: autonomy, alias, callable, can_consult, budget
     if meta.get("summary"):
@@ -701,6 +705,11 @@ class AgentTurn:
     meta: Dict[str, Any] = field(default_factory=dict)
 
     def allows(self, name: str, device: bool = False) -> bool:
+        if name == "agent_notes_rewrite":
+            # SPEC §422: only this agent's own real turn, with its notes on (never a consult sub-turn, a
+            # Studio test chat or plain ERI): checked again at execution, whatever the allowlist says
+            from . import notes
+            return (not self.consult and not self.draft and not device and notes.notes_on(self.meta))
         if name == CONSULT_TOOL and self.can_consult and not self.consult and not device:
             # opt-in per agent (SPEC §264): depth stays 1 (a consulted sub-turn has `consult` set), the
             # callee must be `callable` (checked in consult.run against the store, not from here)

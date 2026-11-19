@@ -5185,6 +5185,25 @@
           "reject": "Rifiuta",
           "approved": "Approvata",
           "rejected": "Rifiutata"
+        },
+        "notes": {
+          "title": "Note",
+          "intro": "Poche note brevi che questo agente tiene tra un'esecuzione e l'altra (le cifre dell'ultimo rapporto, cosa controllare la prossima volta). Si caricano all'inizio di ogni suo turno e non fanno mai parte dei tuoi ricordi né delle ricerche. Sono il suo blocco appunti: leggile e correggile qui.",
+          "switch": "Lascia che questo agente tenga delle note",
+          "tampered": "Queste note sono state modificate fuori da ERI e non vengono caricate. Salva un testo nuovo per sostituirle.",
+          "gauge": "{loaded} righe su {total} caricate (fino a {max})",
+          "gauge_over": "{n, plural, one {# riga non caricata} many {# righe non caricate} other {# righe non caricate}}",
+          "bytes": "{n} di {max} byte",
+          "secrets": "Un fatto per riga, dalla più vecchia. Password, chiavi e numeri di conto vengono sostituiti da «redacted» al salvataggio. Le righe oltre il limite vanno in archivio, le più vecchie per prime.",
+          "undo": "Annulla l'ultima modifica",
+          "journal": "Modifiche",
+          "on": "Le note sono attive per questo agente.",
+          "off": "Le note sono spente. Quelle esistenti restano.",
+          "saved": "Note salvate.",
+          "undone": "Ultima modifica annullata.",
+          "tab": "Note",
+          "pick": "Scegli un agente per leggere, correggere o annullare ciò che tiene tra un'esecuzione e l'altra.",
+          "none": "Nessun tuo agente può ancora tenere note. Attivale nelle impostazioni dell'agente o chiedi al tuo amministratore."
         }
       },
       "proposals": {

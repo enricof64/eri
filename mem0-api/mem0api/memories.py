@@ -23,10 +23,17 @@ from .identity import (
     require_known_user,
     require_writable_user,
 )
+from . import agent_notes as _notes
 from . import provenance as _prov
 from .models import AddRequest, PatchRequest, SearchRequest, _build_metadata, _match_meta
 
 router = APIRouter()
+
+
+def _exclude_agent_notes(rows):
+    """SPEC §422: an agent's scratchpad notes never come out of a general read. Identity (the same list)
+    while AGENT_NOTES_ENABLED is off."""
+    return _notes.exclude(rows)
 
 # ── Supersession trail (Graphiti-inspired): facts are invalidated, not lost.
 # Whenever mem0's ADD/UPDATE logic rewrites or deletes an existing memory, the
@@ -242,6 +249,7 @@ def _with_extraction_error(res, err):
 @router.post("/v1/memories/")
 def add_memory(req: AddRequest):
     _require_project_tag(req.project or (req.metadata or {}).get("project"))
+    _notes.refuse_forged(req.metadata, req.tags)
     req.user_id = require_writable_user(req.user_id, project_filtered=True)
     try:
         # infer=True lets mem0 UPDATE/DELETE existing memories — snapshot first
@@ -311,7 +319,7 @@ def search_memories(req: SearchRequest):
         fetch = req.limit * 5 if has_filters else max(req.limit * 2, 15)
         res = memory.search(req.query, filters={"user_id": norm_user(req.user_id, project_filtered=True)},
                             limit=fetch)
-        results = _project_visible(res.get("results", []))
+        results = _exclude_agent_notes(_project_visible(res.get("results", [])))
         # Ritirate fuori, e con loro le tracce di supersessione: dicono "X e'
         # stato sostituito da Y", quindi contengono il testo di entrambi e
         # somigliano alla domanda piu' della risposta. Misurato il 2026-08-01
@@ -372,7 +380,7 @@ def get_all(user_id: str = "", category: Optional[str] = None,
     try:
         # mem0's get_all caps at top_k=20 by default — pass it explicitly
         res = memory.get_all(filters={"user_id": norm_user(user_id, project_filtered=True)}, top_k=limit)
-        res = {**res, "results": [_prov.attach(m) for m in _project_visible(res.get("results", []))
+        res = {**res, "results": [_prov.attach(m) for m in _exclude_agent_notes(_project_visible(res.get("results", [])))
                                    if not ({"superseded", "archived"} & set((m.get("metadata") or {}).get("tags") or []))]}
         if category or project or type:
             results = [m for m in res.get("results", [])

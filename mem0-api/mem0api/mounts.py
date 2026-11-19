@@ -4,6 +4,7 @@ from brain_core.auth.deps import require_actor as any_actor, require_admin as ad
 from typing import Any, Dict, List
 from fastapi import APIRouter
 from .store import get_pg_conn, memory
+from . import agent_notes as _agent_notes
 from .identity import _refresh_registry, _space_store, registry, require_service
 from .audit import _audit
 from .tokens import TokenCreateRequest, _ensure_mcp_tokens_table, create_mcp_token
@@ -75,6 +76,7 @@ import spaces as _spaces_api  # noqa: E402
 def _list_space_memories(scope: str, limit: int) -> List[Dict[str, Any]]:
     res = memory.get_all(filters={"user_id": scope}, top_k=limit)
     rows = res.get("results", res) if isinstance(res, dict) else res
+    rows = _agent_notes.exclude(list(rows or []))      # SPEC §422: a space agent's scratchpad is not a space memory
     return [{"id": m.get("id"), "memory": m.get("memory"), "created_at": m.get("created_at"),
              "metadata": {k: v for k, v in (m.get("metadata") or {}).items()
                           if k in ("project", "type", "source_ui")}}

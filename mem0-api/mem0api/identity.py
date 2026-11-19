@@ -396,6 +396,11 @@ def _guard_memory(act, mem: Dict[str, Any], write: bool = False):
     chiunque possieda un token valido, qualunque ne sia lo scope, potrebbe
     leggere o cancellare la memoria di un altro conoscendone l'id."""
     owner = (mem or {}).get("user_id") or ((mem or {}).get("metadata") or {}).get("user_id")
+    from . import agent_notes as _agent_notes
+    if _agent_notes.memory_is_note(mem):
+        # SPEC §422: an agent's scratchpad row is not reachable by id from a general route (get, patch,
+        # delete, history, review): the notes service is its only door
+        raise HTTPException(404, "memory not found")
     if owner:
         o = str(owner).strip().lower()
         act.ensure_scope(o)

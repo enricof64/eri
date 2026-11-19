@@ -34,6 +34,8 @@ from .tickets import tools as ticket_tools
 from .tools import code_task as code_task_tool
 from .tools import code_arch, code_diagram
 from .tools import packs as packs_mod
+from .tools import agent_notes as agent_notes_tool
+from .agents import notes as agent_notes
 from .tools import github as github_tools
 from .mcp_client import broker as broker_mod
 from .config import settings, tool_packs_mode
@@ -707,6 +709,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             r.server_tools = followups.offer(r.server_tools, history.channel_of(sess, channel))
             # OpenUI cards (#354): LAST, chat clients, only with OPENUI_ENABLED.
             r.server_tools = openui.offer(r.server_tools, history.channel_of(sess, channel))
+            # SPEC §422: an agent with its scratchpad notes on gets agent_notes_rewrite, last (a real turn of
+            # that agent only; AgentTurn.allows refuses it again at execution)
+            if agent_notes.turn_has_notes(agent):
+                r.server_tools = agent_notes_tool.offer(r.server_tools, agent)
         r.device_tools = timers.hide_device_timer(r.server_tools, r.device_tools, agent)
         if device_allowed is not None:
             r.device_tools = [n for n in r.device_tools if n in device_allowed]
@@ -872,6 +878,8 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             packed=sorted(pk.tools()) if pk is not None else ()))
         know_task = (asyncio.create_task(agents.knowledge_block(agent, p.user_id, text))
                      if agent is not None and agent.knowledge else None)
+        notes_task = (asyncio.create_task(agent_notes.load_block(agent, ctx))
+                      if agent_notes.turn_has_notes(agent) else None)
         proj_task = (asyncio.create_task(project_folders.context_block(proj, reach, text))
                      if proj is not None else None)
         brain_task = None
@@ -905,6 +913,10 @@ async def start_turn(p: Principal, sess: Session, text: str, context: Optional[d
             kb = await know_task
             if kb:
                 blocks.append(kb)
+        if notes_task is not None:
+            nb = await notes_task
+            if nb:
+                blocks.append(nb)
         if proj_task is not None:
             pb = await proj_task
             if pb:

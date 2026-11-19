@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from typing import Any, Dict, List, Optional
 from .config import DEFAULT_USER, SIYUAN_OWNER, SIYUAN_TOKEN, SIYUAN_URL, _siyuan_headers
 from .store import get_pg_conn, memory
+from . import agent_notes as _agent_notes
 from .identity import _lc, default_user, merge_scopes, norm_user, registry
 from .llm import _extract_json, llm_conf
 from .models import extract_entities
@@ -28,7 +29,8 @@ def get_graph(user_id: str = ""):
     try:
         conn = get_pg_conn()
         cur = conn.cursor()
-        cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = %s", (norm_user(user_id),))
+        cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = %s"
+                    + _agent_notes.sql_not_note(), (norm_user(user_id),))
         rows = cur.fetchall()
         cur.close(); conn.close()
 
@@ -463,8 +465,8 @@ def _build_graph(user_id: str) -> dict:
     _ensure_graph_cache()
     conn = get_pg_conn(); cur = conn.cursor()
     # include the user's own + shared-scope memories in one graph
-    cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = ANY(%s)",
-                (merge_scopes(user),))
+    cur.execute("SELECT id, payload FROM mem0_memories WHERE payload->>'user_id' = ANY(%s)"
+                + _agent_notes.sql_not_note(), (merge_scopes(user),))
     rows = cur.fetchall()
     cur.execute("SELECT memory_id, content_hash, entities, relations FROM mem_graph_cache")
     cache = {str(r[0]): (r[1], r[2], r[3]) for r in cur.fetchall()}
@@ -838,7 +840,7 @@ def graph_entity(name: str, user_id: str = "", limit: int = 25,
         try:
             res = memory.search(ename, filters={"user_id": norm_user(user_id)}, limit=5)
             mems = [{"id": m.get("id"), "text": m.get("memory", ""), "score": m.get("score")}
-                    for m in res.get("results", [])]
+                    for m in _agent_notes.exclude(res.get("results", []))]
         except Exception:
             pass
         return {"entity": {"name": ename, "type": etype, "mentions": ecnt},

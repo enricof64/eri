@@ -154,7 +154,7 @@ NO_EFFECT = (
     "code_architecture", "consult_agent", "conta_documenti", "contact_info", "convert_file",
     "elenca_documenti", "estrai_da_documenti", "github_issue", "github_issues", "github_repo",
     "github_repos", "home_state", "isocrona", "leggi_documento", "leggi_wiki", "load_skill", "load_tools",
-    "location", "mail_accounts", "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places",
+    "agent_notes_rewrite", "location", "mail_accounts", "mail_read", "mail_search", "mail_triage", "mostra_ui", "nearby_places",
     "percorso", "project_diagram", "project_diagrams", "project_files", "python", "read_url",
     "research_status", "stato_server", "task_list", "ticket_get", "ticket_list", "use_tool", "weather",
     "web_search",

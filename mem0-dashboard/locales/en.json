@@ -5107,6 +5107,25 @@
           "reject": "Reject",
           "approved": "Approved",
           "rejected": "Rejected"
+        },
+        "notes": {
+          "title": "Notes",
+          "intro": "A few short notes this agent keeps between its runs (the figures of its last report, what to check next time). They are loaded at the start of each of its turns and are never part of your memories or searches. Treat them as the agent's own scratchpad: read and correct them here.",
+          "switch": "Let this agent keep notes",
+          "tampered": "These notes were changed outside ERI and are not loaded. Save a new text to replace them.",
+          "gauge": "{loaded} of {total} lines loaded (up to {max})",
+          "gauge_over": "{n, plural, one {# line not loaded} other {# lines not loaded}}",
+          "bytes": "{n} of {max} bytes",
+          "secrets": "One fact per line, oldest first. Passwords, keys and account numbers are replaced by «redacted» when saved. Lines over the limit move to an archive, oldest first.",
+          "undo": "Undo last change",
+          "journal": "Changes",
+          "on": "Notes are on for this agent.",
+          "off": "Notes are off. Existing notes are kept.",
+          "saved": "Notes saved.",
+          "undone": "Last change undone.",
+          "tab": "Notes",
+          "pick": "Pick an agent to read, correct or undo what it keeps between runs.",
+          "none": "No agent of yours can keep notes yet. Switch it on in the agent's settings or ask your administrator."
         }
       },
       "proposals": {

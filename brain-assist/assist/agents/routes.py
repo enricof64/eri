@@ -15,6 +15,7 @@ from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
 from . import autonomy, backup, proposals_inbox
+from . import notes as notes_mod
 from . import service as svc
 from . import studio
 
@@ -47,6 +48,8 @@ class AgentIn(BaseModel):
     callable: Optional[bool] = None
     can_consult: Optional[bool] = None
     budget: Optional[Dict[str, Any]] = None
+    # SPEC §422: the agent's own scratchpad notes switch, {"enabled": bool} (404 while the install flag is off)
+    notes: Optional[Dict[str, Any]] = None
     # the caller (default) or a shared account it belongs to (create only)
     owner: Optional[str] = Field(None, max_length=64)
 
@@ -80,7 +83,9 @@ async def tools(p: Principal = Depends(require_principal)):
             # SPEC §264: the levels the selector may offer this caller (`act` only when the server allows them)
             "autonomy": {"levels": [lv for lv in autonomy.LEVELS if lv != "act" or (
                 autonomy.act_enabled() and bool(getattr(acc, "admin", False)))],
-                         **proposals_inbox.capabilities()}}
+                         **proposals_inbox.capabilities(),
+                         # SPEC §422: the install flag of the per-agent notes (a client never probes the route)
+                         **({"agent_notes": True} if notes_mod.enabled() else {})}}
 
 
 # ── Agent Studio (SPEC §17.7): templates, presets, import, writer ──────────
@@ -229,6 +234,7 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     summary = data.pop("summary", None)
     keywords = data.pop("keywords", None)
     agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
+    has_notes, notes_raw = "notes" in data, data.pop("notes", None)
     fields = svc.validate(data, p)
     if summary:
         fields["meta"] = svc.with_summary(fields.get("meta"), summary)
@@ -237,6 +243,8 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     if agency:
         fields["meta"] = autonomy.with_agency(fields.get("meta"), agency, acc=acc, store=svc.store(), owner=owner,
                                               space_id=acc.space_id)
+    if has_notes:
+        fields["meta"] = notes_mod.with_notes(fields.get("meta"), notes_raw)
     a = svc.store().create(owner, fields, **svc.space_fields(p))
     studio.record_version(a, p.user_id, "create")
     return svc.public(a, acc)
@@ -470,6 +478,7 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
     has_summary, summary = "summary" in data, data.pop("summary", None)
     has_kw, keywords = "keywords" in data, data.pop("keywords", None)
     agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
+    has_notes, notes_raw = "notes" in data, data.pop("notes", None)
     fields: Dict[str, Any] = svc.validate(data, p, partial=True)
     if has_summary:
         fields["meta"] = svc.with_summary(before.get("meta"), summary)
@@ -479,6 +488,8 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
         fields["meta"] = autonomy.with_agency(fields.get("meta", before.get("meta")), agency, acc=acc,
                                               store=svc.store(), owner=before["owner"],
                                               space_id=before.get("space_id"), aid=aid)
+    if has_notes:
+        fields["meta"] = notes_mod.with_notes(fields.get("meta", before.get("meta")), notes_raw)
     studio.ensure_baseline(before)
     svc.store().update(aid, fields)
     a = svc.store().get(aid)

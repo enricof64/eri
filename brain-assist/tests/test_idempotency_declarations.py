@@ -37,7 +37,7 @@ KEY = {
 }
 # "natural": read-only, or doing it again leaves the same state.
 NATURAL = {
-    "aderenza_terapia", "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status",
+    "aderenza_terapia", "agent_notes_rewrite", "agenda_brief", "artifact", "ask_brain", "ask_user", "background_task_status",
     "browser_back", "browser_close", "browser_download", "browser_look", "browser_open", "browser_read",
     "browser_scroll", "browser_wait", "calendar_free", "calendar_list", "calendar_move", "camera_look",
     "camera_privacy", "cerca_wiki", "check_availability", "code_architecture", "consult_agent",
