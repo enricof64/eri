@@ -78,7 +78,7 @@ class ReminderController(
     }
 
     suspend fun refresh() = lock.withLock {
-        val alarms = ReminderPlan.alarms(store.all(), clock(), zone())
+        val alarms = ReminderSchedule.alarms(store.all(), clock(), zone())
         var p = platform.permission()
         if (p == ReminderPermission.UNKNOWN && alarms.isNotEmpty() && !asked) {
             asked = true
@@ -108,7 +108,7 @@ class ReminderController(
                 platform.cancel(e.localId)
                 val t = store.get(e.localId)?.takeIf { !it.deleted && !it.fields.done } ?: return
                 val at = clock() + SNOOZE_MS
-                platform.scheduleOne(ReminderAlarm(t.localId, 0, at, t.fields.title, ReminderPlan.body(t, zone())), ReminderAlarm.snoozeId(t.localId))
+                platform.scheduleOne(ReminderAlarm(t.localId, 0, at, t.fields.title, ReminderSchedule.body(t, zone())), ReminderAlarm.snoozeId(t.localId))
             }
         }
         _state.update { it.copy(scheduled = platform.pendingCount()) }

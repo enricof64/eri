@@ -7,8 +7,8 @@ when it came back to the front, and there was no way to sign out. This section i
 
 ### 401.1 Contract
 
-- **Local reminders, no entitlement.** `:core:tasks` `reminders/ReminderPlan` (common, kotlinx-datetime) turns the open tasks into
-  the notifications to schedule, with the rules of Android's `ReminderPlan`: `at` as given, `before_min` from the due time, a
+- **Local reminders, no entitlement.** `:core:tasks` `reminders/ReminderSchedule` (common, kotlinx-datetime) turns the open tasks into
+  the notifications to schedule, with the rules of Android's `ReminderSchedule`: `at` as given, `before_min` from the due time, a
   due day without a time counts from 09:00, only the future, within 60 days, the earliest 60 (iOS keeps 64 pending per app).
   `ReminderController` keeps the phone's notifications equal to that plan: on every store change (debounced 1 s), after a
   sync, and when the app returns to the front. `ReminderPlatform` is the notification centre; the iOS one is
