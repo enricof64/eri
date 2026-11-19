@@ -27,10 +27,16 @@ class FixtureChatBackend(
     mailState: String = "draft",
     /** The All / Chat / Voice / Code filter row, with a voice chat and a Code session added to the sample chats (ERI Chat on iOS). */
     private val filters: Boolean = false,
+    /** Whether the fixture's work-space server answers (the airplane switch of `-eriDevAirplane`). */
+    spacesReachable: () -> Boolean = { true },
     /** Message actions, archive and trash without the filter row (ERI Brain's Chat tab, SPEC §403). */
     private val fullActions: Boolean = filters,
 ) : ChatBackend {
     override val supportsFilters: Boolean get() = filters
+
+    /** Work spaces (SPEC §404): one space «Acme» with two projects, and two work chats in the list. */
+    override val spaces: io.github.enricof64.eri.chatui.spaces.FixtureSpacesBackend? =
+        if (filters) io.github.enricof64.eri.chatui.spaces.FixtureSpacesBackend(spacesReachable) else null
 
     override val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? =
         if (filters) io.github.enricof64.eri.chatui.panel.FixturePanelBackend() else null
@@ -298,7 +304,12 @@ class FixtureChatBackend(
         HistoryConversation(id = "fx-new-${created.size + 1}", title = "").also { created.add(0, it) }
 
     override suspend fun create(body: io.github.enricof64.eri.shared.history.ConversationCreate): HistoryConversation {
-        val c = create().copy(knowledgeFolders = body.knowledgeFolders.orEmpty())
+        val work = body.visibility != null
+        val c = create().copy(
+            knowledgeFolders = body.knowledgeFolders.orEmpty(), projectId = body.projectId, visibility = body.visibility,
+            spaceId = if (work) io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_SPACE else null,
+            space = if (work) io.github.enricof64.eri.shared.history.SpaceRef(io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_SPACE, io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_NAME) else null,
+        )
         created[0] = c
         return c
     }
@@ -412,6 +423,13 @@ class FixtureChatBackend(
             HistoryConversation(id = "fx-shared", title = "Summer holiday plan", preview = "Flights are booked, the flat is still open.", updatedAt = ago(4000),
                 shared = true, owner = "Chiara", readOnly = true),
             HistoryConversation(id = "fx-api", title = "Nightly report", preview = "Three jobs finished, one retried.", updatedAt = ago(30_000), channel = "api", category = "api"),
+            // SPEC §404: two chats of the work space «Acme»: one shared with its project, one private to its author
+            HistoryConversation(id = "fx-work-shared", title = "Launch plan review", preview = "The checklist is two items short.", updatedAt = ago(1500),
+                spaceId = io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_SPACE, visibility = "project",
+                space = io.github.enricof64.eri.shared.history.SpaceRef(io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_SPACE, io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_NAME)),
+            HistoryConversation(id = "fx-work-private", title = "Draft of the board note", preview = "Only I see this one.", updatedAt = ago(6000),
+                spaceId = io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_SPACE, visibility = "private",
+                space = io.github.enricof64.eri.shared.history.SpaceRef(io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_SPACE, io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_NAME)),
             HistoryConversation(id = FIXTURE_HISTORY_CHAT, title = "Moving to the new flat", preview = "Answer number 60: here is what I would do first.", updatedAt = ago(2500)),
         )
 

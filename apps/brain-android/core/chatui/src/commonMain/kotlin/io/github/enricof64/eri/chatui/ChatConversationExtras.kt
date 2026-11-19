@@ -62,6 +62,8 @@ import io.github.enricof64.eri.chatui.resources.chat_read_only_here
 import io.github.enricof64.eri.chatui.resources.chat_read_only_label
 import io.github.enricof64.eri.chatui.resources.list_shared
 import io.github.enricof64.eri.chatui.resources.list_shared_by
+import io.github.enricof64.eri.chatui.resources.spaces_work_chip
+import io.github.enricof64.eri.chatui.resources.spaces_work_offline
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.ui.components.Overline
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -81,8 +83,14 @@ internal fun ConversationSubtitle(controller: ChatController, s: ConversationSta
     LaunchedEffect(picker) { if (picker) controller.loadAgents() }
     var sheet by remember { mutableStateOf(false) }
     val agents by controller.agents.collectAsState()
-    if (cv?.shared != true && cv?.readOnly != true && !picker) return
+    val workName = cv?.let { io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(it) }?.let { id -> cv.space?.name?.takeIf { it.isNotBlank() } ?: controller.spaces?.nameOf(id) }
+    if (cv?.shared != true && cv?.readOnly != true && !picker && workName == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // SPEC §404: the space of this chat, and the lock of a private one
+        if (workName != null) {
+            Text(stringResource(Res.string.spaces_work_chip, workName), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.isPrivate(cv)) io.github.enricof64.eri.chatui.spaces.PrivateMark()
+        }
         if (cv?.shared == true) Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Groups, stringResource(Res.string.list_shared), Modifier.size(14.dp), tint = c.t3)
             Text(stringResource(Res.string.list_shared_by, cv.owner.orEmpty()), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 3.dp))
@@ -177,7 +185,9 @@ internal fun ReadOnlyBar(controller: ChatController, s: ConversationState) {
             .border(BorderStroke(1.dp, c.line), RoundedCornerShape(14.dp)).padding(horizontal = Space.md, vertical = Space.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(Res.string.chat_read_only_here), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.weight(1f))
+        // a work chat shown from the offline copy: it cannot wait in the queue, and the sentence says why (SPEC §404.5)
+        val workOffline = s.offlineCopy && controller.workChat(s)
+        Text(stringResource(if (workOffline) Res.string.spaces_work_offline else Res.string.chat_read_only_here), style = BrainType.bodySmall, color = c.t2, modifier = Modifier.weight(1f))
         if (s.canPromote && controller.supportsPromote) TextButton(onClick = controller::promote, enabled = !s.busy) {
             Text(stringResource(Res.string.chat_promote), color = c.t1)
         }

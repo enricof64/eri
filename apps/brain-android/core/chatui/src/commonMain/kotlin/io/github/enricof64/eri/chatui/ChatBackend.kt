@@ -161,6 +161,12 @@ interface ChatBackend {
 
     /** The address of the web app of this profile, for «more settings on the web»; null = not known. */
     suspend fun webUrl(): String? = panel?.webUrl()
+
+    /**
+     * Work spaces (SPEC §404): the space of the open chat rides on its requests, the list shows every space, a work project
+     * starts shared or private chats. Null (the default: ERI Brain's Chat tab, and iOS without a space store) = personal only, as before.
+     */
+    val spaces: io.github.enricof64.eri.chatui.spaces.ChatSpacesBackend? get() = null
 }
 
 /** The real backend: the active profile of [repository]. */
@@ -191,13 +197,26 @@ class RepositoryChatBackend(
 
     override suspend fun create(body: ConversationCreate): HistoryConversation = repository.history().createConversation(body)
 
-    override suspend fun conversations(q: String?, view: ChatListView): List<HistoryConversation> =
-        if (!filters || view.isPlain) super.conversations(q, view) else repository.history().conversations(view.query(q)).results
-
     override suspend fun older(id: String, beforeSeq: Int?) = repository.history().messages(id, beforeSeq)
 
     override suspend fun promote(id: String, request: io.github.enricof64.eri.shared.history.PromoteRequest) =
         repository.history().promote(id, request).conversation ?: throw IllegalStateException("the server created no conversation")
+
+    override val spaces: io.github.enricof64.eri.chatui.spaces.ChatSpacesBackend? =
+        if (filters && repository.spaces != null) io.github.enricof64.eri.chatui.spaces.RepositorySpacesBackend(repository) else null
+
+    /** The cross-space list (no space header) when the person has a work space; a search or a narrowed view stays in their own space. */
+    override suspend fun conversations(q: String?, view: ChatListView): List<HistoryConversation> {
+        val sp = spaces ?: return conversationsInOwnSpace(q, view)
+        sp.enter(null)
+        val query = view.query(q)
+        val across = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.acrossSpaces(sp.workSpaces().isNotEmpty(), q, view)
+        val rows = repository.history().conversations(if (across) query.copy(everywhere = true) else query).results
+        return io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.visible(rows)
+    }
+
+    private suspend fun conversationsInOwnSpace(q: String?, view: ChatListView): List<HistoryConversation> =
+        if (!filters || view.isPlain) super.conversations(q, view) else repository.history().conversations(view.query(q)).results
 
     override val supportsApprovals: Boolean get() = fullActions
 
@@ -229,7 +248,8 @@ class RepositoryChatBackend(
 
     override suspend fun create(): HistoryConversation = repository.history().createConversation(ConversationCreate())
 
-    override suspend fun connect(hello: ClientMessage.Hello): AssistTransport = repository.assistSocket().connect(hello)
+    // SPEC §404: a chat of a work space connects in that space (`hello.space_id`); the Brain tab and a personal chat do not
+    override suspend fun connect(hello: ClientMessage.Hello): AssistTransport = repository.assistSocket(inSpace = spaces != null).connect(hello)
 
     override suspend fun patch(id: String, patch: ConversationPatch): HistoryConversation = repository.history().patchConversation(id, patch)
 

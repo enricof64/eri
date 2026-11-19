@@ -170,3 +170,14 @@ card for several or multiple choice, answer sent as `ask_answer`), «Not right»
 in the conversation header (iOS share sheet), and the second-opinion section of the model menu. No server change. The server has no thumbs
 up/down, only the «Not right» verdict (as on Android), so row 16 is one thumb-down action. Still open: work-space chats cannot be reported from
 iOS, and the card/actions must also check the offline copy once agent F's offline cache lands.
+
+## Update 2026-11-19 (work spaces and focus mode: gap table rows 19 and 21; rows 15 and 20 checked)
+
+Done in common Compose (SPEC 404, branch `feat/ios-chat-spaces`). Row 21 follows the owner's «seamless spaces» decision (SPEC 78): no visible switcher; the
+list shows every space (a quiet «Work · Acme» marker, a lock on private chats, space chips), a chat opens in its own space, «New work chat» asks the
+work project and shared or private, «New project» creates a project of the work space. Row 19: focus mode (header and composer controls hidden, back and
+a way out kept), remembered on the device; the floating mini-chat popup is an Android window feature and is not ported. The reason row 21 was bigger than it
+looked: iOS had no space store and no `X-Brain-Space` header at all, so a work chat would have run as personal; that plumbing is in. Row 15 was already
+in (SPEC 390) and the 391 remark «work-space chats cannot be reported from iOS» is closed (the chat's space rides on «Not right»). Row 20: the Scheduled page
+now has «Open Scheduled on the web» like Studio. Not done: a work space's ERI Code sessions, cross-space search, the voice overlay in a work space,
+focus mirrored on the server. Not verified: a real server with a work space; the simulator (Mac checklist in SPEC 404.9).

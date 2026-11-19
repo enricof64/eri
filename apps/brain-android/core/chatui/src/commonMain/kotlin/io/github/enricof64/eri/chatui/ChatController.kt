@@ -117,6 +117,8 @@ class ChatController(
     private val seenStore: ChatSeenStore = MemoryChatSeenStore(),
     /** The device clock in seconds, for «seen» marks. */
     private val nowSeconds: () -> Double = { kotlin.time.Clock.System.now().epochSeconds.toDouble() },
+    /** Where focus mode is remembered (the device's storage on iOS); memory-only by default. */
+    focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
 ) {
     private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
 
@@ -138,6 +140,16 @@ class ChatController(
 
     private val _state = MutableStateFlow(ChatScreenState())
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
+
+    /** Work spaces (SPEC §404): the list's space chips and the work-chat starts; null on a backend without spaces. */
+    val spaces: io.github.enricof64.eri.chatui.spaces.ChatSpacesModel? = backend.spaces?.let { io.github.enricof64.eri.chatui.spaces.ChatSpacesModel(it, scope) }
+
+    /** Focus mode of a conversation (SPEC §404.4); null on a backend without the library (ERI Brain's Chat tab). */
+    val focus: io.github.enricof64.eri.chatui.focus.ChatFocus? =
+        if (backend.supportsLibrary) io.github.enricof64.eri.chatui.focus.ChatFocus(focusStore ?: io.github.enricof64.eri.chatui.focus.MemoryFocusStore()) else null
+
+    /** The work space the next first message creates its chat in (a new chat started from a work project); null = personal. */
+    private var pendingSpace: String? = null
 
     /** The edit and the quote the composer holds (SPEC §350 + the edit of a sent question); empty on a backend without message actions. */
     val drafts = MessageDrafts()
@@ -263,6 +275,8 @@ class ChatController(
     init {
         offline?.let { o ->
             o.listener = io.github.enricof64.eri.chatui.offline.OfflineListener { cid, key -> offlineSettled(cid, key) }
+            // the queue holds personal messages only and goes out in the personal space: it waits while a work chat is the one acting
+            o.hold = { backend.spaces?.active() != null }
             o.start()
             // the server answers again: the offline copy on screen becomes the real one
             scope.launch { o.reachable.collect { ok -> if (ok == true) backOnline() } }
@@ -354,10 +368,14 @@ class ChatController(
     }
 
     fun refreshList() {
+        // a work chat is the one acting: the list is not on screen and reading it would take the chat's space away; going back reads it
+        if (_state.value.open && backend.spaces?.active() != null) return
         listJob?.cancel()
         val q = _state.value.list.query
         val view = _state.value.list.view
         _state.update { it.copy(list = it.list.copy(loading = true, error = null, offline = false)) }
+        // the person's spaces, asked off the list's path and never while the server is known to be unreachable (SPEC §404.5)
+        spaces?.refreshInBackground(reachable = !_state.value.list.fromCache && offline?.reachable?.value != false, now = nowSeconds().toLong() * 1000) { reloadList() }
         listJob = scope.launch {
             try {
                 val items = backend.conversations(q, view)
@@ -407,7 +425,7 @@ class ChatController(
 
     /** The projects a chat can be moved to, or why they could not be read (SPEC §312.6). */
     suspend fun projectChoices(): io.github.enricof64.eri.chatui.more.ProjectChoices = try {
-        io.github.enricof64.eri.chatui.more.ProjectChoices(backend.projects())
+        io.github.enricof64.eri.chatui.more.ProjectChoices(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.movable(backend.projects()))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -434,7 +452,7 @@ class ChatController(
         if (listOffline()) return
         removeLocally(cv.id)
         scope.launch {
-            try { backend.delete(cv.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
+            try { inSpaceOf(cv) { backend.delete(cv.id) } } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
         }
     }
 
@@ -444,7 +462,7 @@ class ChatController(
         if (remove) removeLocally(cv.id)
         else _state.update { s -> s.copy(list = s.list.copy(items = s.list.items.map { if (it.id == cv.id) local(it) else it }.sortedByDescending { it.pinned }, actionError = null)) }
         scope.launch {
-            try { backend.patch(cv.id, patch) } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
+            try { inSpaceOf(cv) { backend.patch(cv.id, patch) } } catch (e: CancellationException) { throw e } catch (e: Exception) { failedAction(e) }
         }
     }
 
@@ -467,9 +485,20 @@ class ChatController(
     private var pendingCreate: ConversationCreate? = null
 
     /** A new chat in [projectId] and/or with the agent [agentId]; [label] is shown on the empty chat. */
-    fun newChat(projectId: String?, agentId: String?, label: String?) {
+    fun newChat(projectId: String?, agentId: String?, label: String?) = startChat(projectId, agentId, label, null, null)
+
+    /**
+     * A new chat in the work project whose chat folder is [folderId], in [spaceId] (SPEC §404.2): shared with the project, or [private]
+     * to its author. Nothing is created until the first message; a server that cannot be reached is the caller's to check ([workChatBlocked]).
+     */
+    fun newWorkChat(spaceId: String, folderId: String, agentId: String?, private: Boolean, label: String?) =
+        startChat(folderId, agentId, label, io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.create(folderId, agentId, private), spaceId)
+
+    private fun startChat(projectId: String?, agentId: String?, label: String?, create: ConversationCreate?, space: String?) {
         openJob?.cancel()
-        pendingCreate = if (projectId == null && agentId == null) null else ConversationCreate(projectId = projectId, agentId = agentId)
+        pendingCreate = create ?: if (projectId == null && agentId == null) null else ConversationCreate(projectId = projectId, agentId = agentId)
+        pendingSpace = space
+        if (backend.spaces != null) scope.launch { enterSpace(space) }
         newChatKey = newTurnId()
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
         drafts.clear()
@@ -477,7 +506,12 @@ class ChatController(
         composer?.enter(null)
     }
 
-    fun open(id: String) {
+    fun open(id: String) = openChat(id, null, false)
+
+    /** Opens [id], a chat the list does not hold (a project's), in [spaceId] (null = personal): its page request already needs the space. */
+    fun openInSpace(id: String, spaceId: String?) = openChat(id, spaceId, true)
+
+    private fun openChat(id: String, space: String?, spaceGiven: Boolean) {
         openJob?.cancel()
         refreshPrefs() // changed on the web meanwhile
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
@@ -485,8 +519,12 @@ class ChatController(
         pendingCreate = null
         drafts.clear()
         _state.update { it.copy(open = true, openOffline = false, handBack = null, newIn = null, conversation = ConversationState(loading = true)) }
-        markSeen(id, _state.value.list.items.firstOrNull { it.id == id }?.updatedAt ?: 0.0)
-        openJob = scope.launch { load(id) }
+        val known = _state.value.list.items.firstOrNull { it.id == id }
+        markSeen(id, known?.updatedAt ?: 0.0)
+        // SPEC §404.2: a chat opens in ITS space (the page request itself carries it); an id the list does not know stays where it is
+        val target = when { spaceGiven -> space; known != null -> io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(known); else -> backend.spaces?.active() }
+        pendingSpace = null
+        openJob = scope.launch { if (enterOrFail(target)) load(id) }
         composer?.enter(id)
     }
 
@@ -532,8 +570,68 @@ class ChatController(
         pendingCreate = null
         drafts.clear()
         _approvals.value = io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.cleared()
+        pendingSpace = null
         _state.update { it.copy(open = false, handBack = null, newIn = null) }
+        // the list and its pages are the person's own space again (the connection of a work chat is let go when the next one needs another)
+        if (backend.spaces != null) scope.launch { enterSpace(null) }
         refreshList()
+    }
+
+    // ── work spaces (SPEC §404) ─────────────────────────────────────────────
+
+    /** Acts in [id]'s space from now on (null = personal). No network for a space the device knows; a failure is reported by the next call. */
+    suspend fun enterSpace(id: String?) {
+        try { backend.spaces?.enter(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+    }
+
+    /** [enterSpace] for opening a chat: if the space cannot be entered the chat is not asked for under the wrong one, and the reason is shown. */
+    private suspend fun enterOrFail(id: String?): Boolean {
+        val sp = backend.spaces ?: return true
+        return try { sp.enter(id); true } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            _state.update { it.copy(openOffline = isNetwork(e), conversation = it.conversation.copy(loading = false, error = say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.OPEN))) }
+            false
+        }
+    }
+
+    /** Runs [block] in the space of the list row [cv] and puts the person's own space back (the list always stands in it). */
+    private suspend fun <T> inSpaceOf(cv: HistoryConversation, block: suspend () -> T): T {
+        val sp = backend.spaces ?: return block()
+        sp.enter(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(cv))
+        try { return block() } finally { runCatching { sp.enter(null) } }
+    }
+
+    /** True while a work chat (open, or about to be created) is the one acting: it is never queued and its connection is its own. */
+    private fun inWork(): Boolean = backend.spaces?.active() != null || pendingSpace != null
+
+    /**
+     * A work chat or a work project needs the server (it is created there, with its folder): while the list is the offline copy or
+     * the server did not answer, the person gets the same precise sentence a failed save gives, and nothing is sent (SPEC §404.5).
+     * Null = fine to go ahead.
+     */
+    fun workChatBlocked(): String? {
+        val down = _state.value.list.fromCache || offline?.reachable?.value == false
+        return if (down) say(io.github.enricof64.eri.shared.net.BrainApiException(0, "network", "offline"), io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE) else null
+    }
+
+    /**
+     * «New chat» in [project] of the work space [spaceId], shared with the project or [private]: its chat folder is found or created, then
+     * the empty chat opens. Returns the reason in words when it did not start, null when it did.
+     */
+    suspend fun startWorkChat(spaceId: String, project: io.github.enricof64.eri.shared.spaces.SpaceProject, private: Boolean): String? {
+        workChatBlocked()?.let { return it }
+        val sp = backend.spaces ?: return null
+        return try {
+            val folder = sp.folderFor(spaceId, project)
+            newWorkChat(spaceId, folder.id, folder.defaultAgentId, private, project.name)
+            null
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE) }
+    }
+
+    /** A new project of a work space; returns it, or why it could not be made. */
+    suspend fun createWorkProject(spaceId: String, name: String): Pair<io.github.enricof64.eri.shared.spaces.SpaceProject?, String?> {
+        workChatBlocked()?.let { return null to it }
+        val sp = backend.spaces ?: return null to null
+        return try { sp.createProject(spaceId, name.trim()) to null } catch (e: CancellationException) { throw e } catch (e: Exception) { null to say(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.SAVE) }
     }
 
     /** The composer took the handed-back text. */
@@ -563,7 +661,7 @@ class ChatController(
         val before = _state.value.conversation
         // SPEC §392: a message that can wait (no files, not an edit) is kept on disk from now on
         // (an answer to a question card carries a structured answer the queue does not keep: it is not queued)
-        val queueable = offline != null && files.isEmpty() && out.edit == null && askAnswer == null
+        val queueable = offline != null && files.isEmpty() && out.edit == null && askAnswer == null && !inWork()
         val record = if (queueable) io.github.enricof64.eri.chatui.offline.PendingMessage(
             turnId = turnId, conversationId = before.conversation?.id, draftKey = if (before.conversation == null) newChatKey else null,
             create = if (before.conversation == null) createRequest() else null, text = clean, model = turn.model, mode = turn.mode,
@@ -979,8 +1077,12 @@ class ChatController(
 
     /** A new message may be written here although the chat is the offline copy: it waits in the queue. */
     fun canQueue(s: ConversationState): Boolean =
-        offline != null && s.offlineCopy && !s.loading && s.conversation?.readOnly != true &&
+        offline != null && s.offlineCopy && !s.loading && s.conversation?.readOnly != true && !workChat(s) &&
             (s.conversation == null || s.conversation.effectiveCategory in ConversationState.CONTINUABLE)
+
+    /** The chat on screen is a work chat (or a new one for a work project): it is never kept in the offline queue (SPEC §404.5). */
+    fun workChat(s: ConversationState): Boolean =
+        if (s.conversation != null) io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(s.conversation) != null else pendingSpace != null
 
     /** Of [all] (the queue), the messages waiting to go in the chat on screen: the open conversation, or the new chat not shown as created yet. */
     fun pendingHere(all: List<io.github.enricof64.eri.chatui.offline.PendingMessage>, s: ConversationState): List<io.github.enricof64.eri.chatui.offline.PendingMessage> =
@@ -1036,16 +1138,32 @@ class ChatController(
         // folders picked before the first message are linked at creation, so the first answer can already use them
         val folders = _newChatFolders.value.takeIf { it.isNotEmpty() }
         val request = if (folders == null) pendingCreate else (pendingCreate ?: ConversationCreate()).copy(knowledgeFolders = folders)
+        // SPEC §404: the chat is created in the space it was started for (a work project's), else in the person's own
+        if (backend.spaces != null) backend.spaces?.enter(pendingSpace)
         val created = request?.let { backend.create(it) } ?: backend.create()
         pendingCreate = null
+        pendingSpace = null
         composer?.adopt(created.id)
         _newChatFolders.value = emptyList()
         _state.update { it.copy(conversation = it.conversation.copy(conversation = created)) }
         return created.id
     }
 
+    /** A connection let go because the next chat acts in another space: its closing is not a lost connection of the chat now on screen. */
+    private var retiredConn: AssistTransport? = null
+    private var connSpace: String? = null
+
     private suspend fun connected(): AssistTransport = connectLock.withLock {
-        connection?.let { return it }
+        // SPEC §404.2: the space is fixed when the socket opens (`hello.space_id`), so a chat of another space needs its own
+        val want = backend.spaces?.active()
+        connection?.let { open ->
+            if (backend.spaces == null || connSpace == want) return open
+            retiredConn = open
+            connection = null
+            reader?.cancel()
+            runCatching { open.close() }
+        }
+        connSpace = want
         // client = "chat" on EVERY connection, or the server files the turns under the daily assistant conversation.
         // `cards` only when the screen really draws the email card (otherwise the server asks for the web chat)
         val conn = backend.connect(hello().copy(client = CHAT_CLIENT, cards = if (mailCards != null) listOf("mail") else null))
@@ -1060,7 +1178,9 @@ class ChatController(
             } finally {
                 if (connection === conn) connection = null
                 val s = _state.value.conversation
-                if (s.busy && s.turnId != null && s.conversation != null) {
+                if (retiredConn === conn) {
+                    retiredConn = null
+                } else if (s.busy && s.turnId != null && s.conversation != null) {
                     // the server keeps answering without us (SPEC §16.8): not an error, attach again
                     _state.update { it.copy(conversation = ConversationReducer.detached(it.conversation)) }
                     scheduleReattach()

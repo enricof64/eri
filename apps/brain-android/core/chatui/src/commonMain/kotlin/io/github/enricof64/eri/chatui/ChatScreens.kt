@@ -126,6 +126,8 @@ fun rememberChatController(
     offlineStores: io.github.enricof64.eri.chatui.offline.OfflineStores? = null,
     /** Last-seen times for the list's «unread» dots (the device's storage on iOS); null = kept in memory only. */
     seenStore: ChatSeenStore? = null,
+    /** Where focus mode is remembered (the device's storage on iOS); null = memory only. */
+    focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
 ): ChatController {
     val scope = rememberCoroutineScope()
     val errs = rememberChatErrorTexts()
@@ -145,6 +147,7 @@ fun rememberChatController(
             reconnectFailed = failed,
             replyNotFound = replyNotFound,
             seenStore = seenStore ?: MemoryChatSeenStore(),
+            focusStore = focusStore,
             voice = voice,
             composerPrefs = composerPrefs,
             tools = tools,
@@ -249,6 +252,8 @@ fun ChatListScreen(
         if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
         if (controller.supportsFilters) {
             ChatListFilterBar(if (list.category == null) list.filter else null, controller::setFilter)
+            // SPEC §404: «All spaces · Personal · Acme» over the one list, only for a person with a work space
+            io.github.enricof64.eri.chatui.spaces.SpaceFilterRow(controller)
             var moreFilters by remember { mutableStateOf(false) }
             ChatListMoreFilters(controller, list, moreFilters, onToggle = { moreFilters = !moreFilters })
         }
@@ -273,7 +278,9 @@ fun ChatListScreen(
             list.items.isEmpty() -> EmptyList(controller)
             else -> {
                 val seen by controller.seen.collectAsState()
-                val sections = remember(list.items, list.query) { ChatListSections.of(list.items, searching = list.query.isNotBlank()) }
+                val spaceChoice = controller.spaces?.selected?.collectAsState()?.value
+                val rows = remember(list.items, spaceChoice) { if (spaceChoice == null) list.items else list.items.filter { io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.matches(it, spaceChoice) } }
+                val sections = remember(rows, list.query) { ChatListSections.of(rows, searching = list.query.isNotBlank()) }
                 LazyColumn(Modifier.fillMaxSize()) {
                     // SPEC §390: «Pinned» then «Recent» once something is pinned (a plain list needs no headings)
                     if (sections.titled) item("pinned-head") { ChatListSectionLabel(stringResource(Res.string.list_section_pinned)) }
@@ -356,6 +363,7 @@ private fun ConversationRow(cv: HistoryConversation, controller: ChatController,
             val sharedBy = if (cv.shared) stringResource(Res.string.list_shared_by, cv.owner.orEmpty()) else null
             val meta = listOfNotNull(age, sharedBy).joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 2.dp))
+            io.github.enricof64.eri.chatui.spaces.SpaceChatMarker(cv, controller)
             val sub = cv.preview.ifBlank { cv.summary }
             if (sub.isNotBlank()) Text(sub, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
@@ -369,7 +377,9 @@ private fun ConversationRow(cv: HistoryConversation, controller: ChatController,
                     onClick = { menu = false; controller.pin(cv) })
                 androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.chat_rename)) }, onClick = { menu = false; renaming = true })
                 // SPEC §312.6: only where the list has the library (ERI Chat on iOS); not for a Code session or a chat the person cannot edit
-                if (controller.more != null && !cv.readOnly && cv.effectiveCategory != io.github.enricof64.eri.shared.history.ChatCategory.CODE) {
+                // a chat does not change space: a work chat has no «Move to project» (SPEC §404.2)
+                if (controller.more != null && !cv.readOnly && cv.effectiveCategory != io.github.enricof64.eri.shared.history.ChatCategory.CODE &&
+                    io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(cv) == null) {
                     androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.move_to_project)) }, onClick = { menu = false; moving = true })
                 }
                 androidx.compose.material3.DropdownMenuItem(text = { Text(stringResource(Res.string.chat_archive)) }, onClick = { menu = false; controller.archive(cv) })
@@ -411,10 +421,16 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
     var notShown by remember { mutableStateOf(false) }
     LaunchedEffect(notShown) { if (notShown) { delay(6000); notShown = false } }
     val waiting = controller.pendingHere(controller.offlinePending.collectAsState().value, s)
+    // SPEC §404.4: focus mode keeps only the conversation and the message field (and the way back and out)
+    val focusOn = controller.focus?.on?.collectAsState()?.value == true
     Column(Modifier.fillMaxSize()) {
-        ConversationHeader(s, onBack = controller::back, subtitle = { ConversationSubtitle(controller, s) }, trailing = { io.github.enricof64.eri.chatui.extras.ExportChatButton(controller, s) })
+        if (focusOn) io.github.enricof64.eri.chatui.focus.FocusBar(controller, onBack = controller::back)
+        else ConversationHeader(s, onBack = controller::back, subtitle = { ConversationSubtitle(controller, s) }, trailing = {
+            io.github.enricof64.eri.chatui.extras.ExportChatButton(controller, s)
+            io.github.enricof64.eri.chatui.focus.FocusToggleButton(controller)
+        })
         if (s.offlineCopy && controller.offline != null) io.github.enricof64.eri.chatui.offline.OfflineBanner(stringResource(Res.string.offline_banner_chat))
-        if (s.conversation == null && screen.newIn != null) Text(
+        if (!focusOn && s.conversation == null && screen.newIn != null) Text(
             screen.newIn, style = BrainType.meta, color = c.t3,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs),
         )
@@ -441,7 +457,7 @@ fun ConversationScreen(controller: ChatController, screen: ChatScreenState) {
         if (notShown) NoticeLine(stringResource(Res.string.chat_reply_not_shown), onDismiss = { notShown = false })
         io.github.enricof64.eri.chatui.approval.ApprovalNoticeLine(controller, remember { io.github.enricof64.eri.chatui.approval.ApprovalStrings.forLanguage(controller.language) })
         ReadOnlyBar(controller, s)
-        io.github.enricof64.eri.chatui.composer.ComposerControls(controller, s)
+        if (!focusOn) io.github.enricof64.eri.chatui.composer.ComposerControls(controller, s)
         Composer(controller, s, screen.handBack)
     }
 }

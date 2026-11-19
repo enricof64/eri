@@ -30,6 +30,8 @@ import kotlin.native.Platform
  *   ... -eriDevArtifactMode code|preview        the viewer's mode at start
  *   ... -eriDevPage settings|archived|trash    open that page of the list's ⋮ menu at start
  *   ... -eriDevAutoSend "text"        start a new chat and send the text at start
+ *   ... -eriDevWorkDialog chat|project  with the fixture: open the work-chat sheet at start (`chat` also asks «shared or private» for the first project); use with -eriDevPanel projects; see SPEC §404
+ *   ... -eriDevFocus YES|NO           start the conversation in focus mode (or out of it)
  *   ... -eriDevAirplane YES           with -eriDevFixture: the fixture server is unreachable (airplane mode); see SPEC §392
  *   ... -eriDevAirplaneBackAfter 20   with the above: the fixture server answers again after 20 seconds
  *
@@ -58,6 +60,8 @@ internal class DevLaunchConfig(
     val page: String? = null,
     val airplane: Boolean = false,
     val airplaneBackAfter: Int? = null,
+    val workDialog: String? = null,
+    val focus: Boolean? = null,
 ) {
     /** Saves the launch-argument profile as the active one (same server = same profile, token updated). */
     suspend fun seed(profiles: ProfileStore) {
@@ -105,6 +109,8 @@ internal class DevLaunchConfig(
                 page = d.stringForKey("eriDevPage")?.takeIf { it in setOf("settings", "archived", "trash") },
                 airplane = d.boolForKey("eriDevAirplane"),
                 airplaneBackAfter = d.stringForKey("eriDevAirplaneBackAfter")?.toIntOrNull(),
+                workDialog = d.stringForKey("eriDevWorkDialog")?.takeIf { it in setOf("chat", "project") },
+                focus = d.stringForKey("eriDevFocus")?.let { it.equals("YES", true) },
             )
             return cfg.takeIf { it.server != null || it.fixture || it.openChat != null || it.autoSend != null || it.newChat || it.search != null || it.connect != null || it.filter != null || it.panel != null || it.artifact != null || it.codeSession != null || it.codeNew || it.page != null }
         }

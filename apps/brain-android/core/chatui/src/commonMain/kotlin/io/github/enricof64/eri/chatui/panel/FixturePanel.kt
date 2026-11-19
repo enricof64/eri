@@ -48,7 +48,7 @@ class FixturePanelBackend : PanelBackend {
                 conversationCount = 4, defaultAgentId = "a-chef",
                 knowledgeFolders = listOf(KnowledgeFolder(path = "/Home/Renovation"), KnowledgeFolder(path = "/Home/Quotes"))),
             HistoryProject(id = "p-launch", name = "Product launch", description = "Plan, copy and the launch checklist.", color = "#3a7fc0",
-                conversationCount = 12, spaceId = "ws_fixture", space = SpaceRef("ws_fixture", "Acme")),
+                conversationCount = 12, spaceId = io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_SPACE, space = SpaceRef(io.github.enricof64.eri.chatui.spaces.FIXTURE_WORK_SPACE, "Acme"), brainProjectId = "pr-launch"),
             HistoryProject(id = "p-trip", name = "Trip to Japan", color = "#4aa066", conversationCount = 2),
         )
 

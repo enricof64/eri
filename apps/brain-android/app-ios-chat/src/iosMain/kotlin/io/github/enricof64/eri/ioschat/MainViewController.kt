@@ -9,6 +9,7 @@ import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
+import kotlinx.coroutines.launch
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.NSBundle
@@ -28,13 +29,16 @@ fun MainViewController(): UIViewController {
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
     // sees every authenticated answer, so the account card can say when the server rejects the token
     val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
-    val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe))
+    // SPEC §404: the space of the open chat (in memory) rides on its requests as `X-Brain-Space`, as on Android
+    val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(UserDefaultsKeyValueStorage(), profiles)
+    val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe, spaces = spaces::headerFor), spaces)
     val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
     val offlineStorage = IosOfflineStorage(UserDefaultsKeyValueStorage())
     val env = ChatAppEnv(
         repository = repository,
         hello = ::iosHello,
         composerPrefs = io.github.enricof64.eri.chatui.composer.KeyValueComposerPrefs(UserDefaultsKeyValueStorage()),
+        focusStore = io.github.enricof64.eri.chatui.focus.KeyValueFocusStore(UserDefaultsKeyValueStorage()),
         seenStore = io.github.enricof64.eri.chatui.KeyValueChatSeenStore(UserDefaultsKeyValueStorage()) { NSDate().timeIntervalSince1970 },
         // the microphone: the fixture has no audio (its button only shows the permission notice)
         voice = if (dev?.fixture == true) FixtureVoiceHost() else IosChatVoice(
@@ -64,9 +68,17 @@ fun MainViewController(): UIViewController {
         accounts = accounts,
         devPage = dev?.page,
         offline = offlineStorage::forProfile,
-        offlineRetain = offlineStorage::retain,
+        offlineRetain = { ids ->
+            offlineStorage.retain(ids)
+            // a profile that is gone takes its list of work spaces with it
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+                spaces.state.value.keys.filter { it !in ids }.forEach { spaces.forget(it) }
+            }
+        },
         devAirplane = dev?.airplane == true,
         devAirplaneBackAfter = dev?.airplaneBackAfter,
+        devWorkDialog = dev?.workDialog,
+        devFocus = dev?.focus,
     )
     return ComposeUIViewController { ChatApp(env) }
 }

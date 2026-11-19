@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spaces_work_chip">Lavoro · %1$s</string>
+    <string name="spaces_filter_all">Tutti gli spazi</string>
+    <string name="spaces_filter_personal">Personale</string>
+    <string name="spaces_private_label">Privata</string>
+    <string name="spaces_private_hint">Solo tu vedi questa chat.</string>
+    <string name="spaces_shared_hint">Tutti nel progetto vedono questa chat.</string>
+    <string name="spaces_chat_private">Chat privata</string>
+    <string name="spaces_new_chat_in">Nuova chat in %1$s</string>
+    <string name="spaces_start">Inizia</string>
+    <string name="spaces_cancel">Annulla</string>
+    <string name="spaces_new_work_chat">Nuova chat di lavoro</string>
+    <string name="spaces_new_work_chat_sub">Scegli un progetto di lavoro</string>
+    <string name="spaces_new_project">Nuovo progetto di lavoro</string>
+    <string name="spaces_new_project_in">Nuovo progetto in %1$s</string>
+    <string name="spaces_project_name">Nome del progetto</string>
+    <string name="spaces_create">Crea</string>
+    <string name="spaces_projects_loading">Carico i progetti…</string>
+    <string name="spaces_projects_empty">Questo spazio non ha ancora progetti. Creane uno per iniziare una chat.</string>
+    <string name="spaces_projects_failed">Non riesco a leggere i progetti di questo spazio. Controlla la VPN e riprova.</string>
+    <string name="spaces_retry">Riprova</string>
+    <string name="spaces_work_offline">Una chat di lavoro non può restare in coda offline: esiste solo sul server. Riconnettiti (VPN) per scriverci.</string>
+    <string name="spaces_hint_offline">Le chat e i progetti di lavoro hanno bisogno del server. Riconnettiti (VPN) per iniziarne uno.</string>
+    <string name="focus_on">Modalità concentrazione</string>
+    <string name="focus_off">Esci dalla modalità concentrazione</string>
+    <string name="panel_sched_open_web">Apri le attività sul web</string>
+</resources>

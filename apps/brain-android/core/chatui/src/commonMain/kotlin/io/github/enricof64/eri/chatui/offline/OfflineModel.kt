@@ -53,6 +53,9 @@ class OfflineModel(
 ) {
     var listener: OfflineListener? = null
 
+    /** True = hold the delivery pass (SPEC §404.5): a work chat is acting, and the queue only holds personal messages. */
+    var hold: () -> Boolean = { false }
+
     private val _pending = MutableStateFlow<List<PendingMessage>>(emptyList())
     /** The messages to draw as «waiting to send», oldest first (the live ones are ordinary bubbles). */
     val pending: StateFlow<List<PendingMessage>> = _pending.asStateFlow()
@@ -158,6 +161,7 @@ class OfflineModel(
 
     /** One delivery pass over every chat; true = something is left that waiting can fix. */
     private suspend fun pass(): Boolean {
+        if (hold()) return true
         var again = false
         val groups = LinkedHashMap<String, MutableList<PendingMessage>>()
         store.all().forEach { groups.getOrPut(it.group) { mutableListOf() } += it }

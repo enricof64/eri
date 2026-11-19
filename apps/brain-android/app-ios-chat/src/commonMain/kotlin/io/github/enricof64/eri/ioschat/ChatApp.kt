@@ -114,6 +114,12 @@ class ChatAppEnv(
     val devAirplane: Boolean = false,
     /** DEBUG SEAM: the fixture server answers again this many seconds after launch. */
     val devAirplaneBackAfter: Int? = null,
+    /** Where focus mode is remembered (the device's storage); null = memory only. */
+    val focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
+    /** DEBUG SEAM: open the work-chat sheet at start (`chat` = on the first project's «shared or private» question, `project` = «New project»). */
+    val devWorkDialog: String? = null,
+    /** DEBUG SEAM: start in focus mode (`YES`) or out of it (`NO`). */
+    val devFocus: Boolean? = null,
 )
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
@@ -136,7 +142,7 @@ fun ChatApp(env: ChatAppEnv) {
         }
         val backend: ChatBackend? = remember(active?.id, env.devFixture, env.devMailState, airplane) {
             when {
-                env.devFixture -> FixtureChatBackend(mailState = env.devMailState ?: "draft", filters = true)
+                env.devFixture -> FixtureChatBackend(mailState = env.devMailState ?: "draft", filters = true, spacesReachable = { !airplane.on.value })
                     .let { if (env.devAirplane) io.github.enricof64.eri.chatui.offline.AirplaneBackend(it, airplane.on) else it }
                 active != null -> RepositoryChatBackend(env.repository, filters = true)
                 else -> null
@@ -152,11 +158,18 @@ fun ChatApp(env: ChatAppEnv) {
         val controller = rememberChatController(
             backend, env.hello, env.voice, tools = env.tools, approvalGate = env.approvalGate, offlineStores = offlineStores,
             // the fixture's recent chats start unread so a screenshot shows the dots
+            focusStore = env.focusStore,
             seenStore = if (env.devFixture) io.github.enricof64.eri.chatui.MemoryChatSeenStore(baseline = kotlin.time.Clock.System.now().epochSeconds - 3500.0) else env.seenStore,
             composerPrefs = if (env.devFixture) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs()
                 else env.composerPrefs ?: io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs(),
         )
         LaunchedEffect(controller) {
+            env.devFocus?.let { controller.focus?.set(it) }
+            controller.spaces?.devStart = when (env.devWorkDialog) {
+                "chat" -> io.github.enricof64.eri.chatui.spaces.StartDialog.CHAT
+                "project" -> io.github.enricof64.eri.chatui.spaces.StartDialog.PROJECT
+                else -> null
+            }
             env.devFilter?.let { f -> ChatListFilter.entries.firstOrNull { it.name.equals(f, true) }?.let(controller::setFilter) }
             when {
                 env.devAutoSend != null -> { controller.newChat(); controller.send(env.devAutoSend) }

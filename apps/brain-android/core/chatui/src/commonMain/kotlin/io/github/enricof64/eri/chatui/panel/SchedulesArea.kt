@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -41,6 +43,7 @@ import io.github.enricof64.eri.chatui.resources.panel_sched_every_day
 import io.github.enricof64.eri.chatui.resources.panel_sched_every_hour
 import io.github.enricof64.eri.chatui.resources.panel_sched_every_n_hours
 import io.github.enricof64.eri.chatui.resources.panel_sched_edit_web
+import io.github.enricof64.eri.chatui.resources.panel_sched_open_web
 import io.github.enricof64.eri.chatui.resources.panel_sched_empty
 import io.github.enricof64.eri.chatui.resources.panel_sched_failed
 import io.github.enricof64.eri.chatui.resources.panel_sched_next
@@ -81,6 +84,15 @@ class SchedulesArea : PanelArea {
         var overrides by mutableStateOf(emptyMap<String, Boolean>())
         Column(Modifier.fillMaxSize().background(c.bg)) {
             PanelPageHeader(stringResource(Res.string.panel_nav_scheduled), ctx.close, subtitle = stringResource(Res.string.panel_sched_edit_web))
+            // «open on the web» as Studio has it (SPEC §404.7): the page says editing is on the web, so it also gets the way there
+            val uri = androidx.compose.ui.platform.LocalUriHandler.current
+            val web = rememberPanelLoad("web") { ctx.backend.webUrl() }
+            (web.state as? PanelLoad.Ok)?.value?.let { base ->
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.panel_sched_open_web), onClick = { runCatching { uri.openUri(base.trimEnd('/') + "/chat.html") } },
+                        filled = false, icon = Icons.Rounded.OpenInBrowser, height = 40.dp)
+                }
+            }
             load.Body { list ->
                 if (list.isEmpty()) Text(stringResource(Res.string.panel_sched_empty), style = BrainType.body, color = c.t3, modifier = Modifier.padding(Space.xl))
                 else LazyColumn(

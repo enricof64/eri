@@ -77,6 +77,8 @@ private fun ProjectList(ctx: PanelContext, onSelect: (HistoryProject) -> Unit) {
     val load = rememberPanelLoad("projects") { ctx.backend.projects() }
     Column(Modifier.fillMaxSize().background(c.bg)) {
         PanelPageHeader(stringResource(Res.string.panel_nav_projects), ctx.close, subtitle = stringResource(Res.string.panel_projects_sub))
+        // SPEC §404: a person with a work space starts a work chat (or a new work project) from here
+        io.github.enricof64.eri.chatui.spaces.NewWorkChatButton(ctx.controller, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), ctx.controller.spaces?.devStart)
         load.Body { projects ->
             if (projects.isEmpty()) {
                 Text(stringResource(Res.string.panel_projects_empty), style = BrainType.body, color = c.t3, modifier = Modifier.padding(Space.xl))
@@ -117,7 +119,13 @@ private fun ProjectCard(p: HistoryProject, onClick: () -> Unit) {
 private fun ProjectDetail(ctx: PanelContext, p: HistoryProject, onBack: () -> Unit) {
     val c = BrainTheme.colors
     val agents = rememberPanelLoad("agents-of-${p.id}") { if (p.defaultAgentId != null) ctx.backend.agents() else emptyList() }
-    val chats = rememberPanelLoad("chats-of-${p.id}") { ctx.backend.projectChats(p.id) }
+    // SPEC §404.2: the chats of a work project are read in ITS space
+    val chats = rememberPanelLoad("chats-of-${p.id}") {
+        ctx.controller.enterSpace(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(p))
+        try { ctx.backend.projectChats(p.id) } finally { ctx.controller.enterSpace(null) }
+    }
+    val workSpace = io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.spaceOf(p)
+    var asking by androidx.compose.runtime.remember(p.id) { mutableStateOf(false) }
     val agentName = (agents.state as? PanelLoad.Ok)?.value?.firstOrNull { it.id == p.defaultAgentId }?.name
     val newIn = listOfNotNull(p.name, agentName).joinToString(" · ")
     Column(Modifier.fillMaxSize().background(c.bg)) {
@@ -134,7 +142,7 @@ private fun ProjectDetail(ctx: PanelContext, p: HistoryProject, onBack: () -> Un
                     }
                     BrainButton(
                         stringResource(Res.string.panel_project_new_chat),
-                        onClick = { ctx.controller.newChat(p.id, p.defaultAgentId, newIn) },
+                        onClick = { if (workSpace != null && ctx.controller.spaces != null) asking = true else ctx.controller.newChat(p.id, p.defaultAgentId, newIn) },
                         icon = Icons.Rounded.Add, height = 40.dp,
                     )
                 }
@@ -159,12 +167,18 @@ private fun ProjectDetail(ctx: PanelContext, p: HistoryProject, onBack: () -> Un
                 is PanelLoad.Ok -> if (s.value.isEmpty()) item("empty") {
                     Text(stringResource(Res.string.panel_project_no_chats), Modifier.padding(horizontal = 20.dp), style = BrainType.bodySmall, color = c.t3)
                 } else items(s.value, key = { it.id }) { cv ->
-                    Column(Modifier.fillMaxWidth().clickable { ctx.controller.open(cv.id) }.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                    Column(Modifier.fillMaxWidth().clickable { ctx.controller.openInSpace(cv.id, workSpace) }.padding(horizontal = 20.dp, vertical = 10.dp)) {
                         Text(cv.title.ifBlank { stringResource(Res.string.chat_untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         relativeAge(cv.updatedAt)?.let { Text(it, style = BrainType.meta, color = c.t3) }
                     }
                 }
             }
         }
+        if (asking && workSpace != null) io.github.enricof64.eri.chatui.spaces.WorkChatVisibilityDialog(
+            projectName = p.name, spaceName = p.space?.name?.takeIf { ctx.controller.spaces?.workSpaces?.value?.size.let { n -> n != null && n > 1 } },
+            blocked = ctx.controller.workChatBlocked(),
+            onStart = { private -> asking = false; ctx.controller.newWorkChat(workSpace, p.id, p.defaultAgentId, private, newIn) },
+            onDismiss = { asking = false },
+        )
     }
 }
