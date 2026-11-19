@@ -36,7 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.core.sync.SyncStatus
+import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.tasks.data.TasksStatus
+import io.github.enricof64.eri.tasks.data.WorkTasks
 import io.github.enricof64.eri.tasks.domain.TaskBoard
 import io.github.enricof64.eri.tasks.resources.Res
 import io.github.enricof64.eri.tasks.resources.*
@@ -55,16 +57,19 @@ import kotlin.time.Instant
  * per-list notification switch of the shared ones, and the reminders section ([reminders], null = not offered).
  */
 @Composable
-internal fun TaskSettingsScreen(env: TasksEnv, model: TasksModel, onBack: () -> Unit, reminders: (@Composable () -> Unit)? = null) {
+internal fun TaskSettingsScreen(env: TasksEnv, model: TasksModel, onBack: () -> Unit, reminders: (@Composable () -> Unit)? = null, onWorkChanged: (WorkTasks) -> Unit = {}) {
     val c = BrainTheme.colors
     val st by model.state.collectAsState()
     val status = env.sync?.status?.collectAsState()?.value
     val scope = rememberCoroutineScope()
     var server by remember { mutableStateOf<TasksStatus?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var work by remember { mutableStateOf<WorkTasks?>(null) }
+    val workFailed = stringResource(Res.string.work_list_failed, "%s")
     LaunchedEffect(env) {
         env.sync?.refresh()
         server = runCatching { env.api?.invoke()?.status() }.getOrNull()
+        work = runCatching { env.api?.invoke()?.work() }.getOrNull()
     }
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -90,6 +95,26 @@ internal fun TaskSettingsScreen(env: TasksEnv, model: TasksModel, onBack: () -> 
                     if (env.sync != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BrainButton(stringResource(Res.string.sync_now), onClick = { scope.launch { env.sync.syncNow(force = true) } }, icon = Icons.Rounded.Sync,
                             enabled = status?.running != true)
+                    }
+                }
+            }
+            work?.let { w ->
+                BrainCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(Res.string.work_list_setting), Modifier.weight(1f), style = BrainType.body, color = c.t1)
+                            BrainSwitch(w.enabled, enabled = env.api != null, onCheckedChange = { on ->
+                                scope.launch {
+                                    try {
+                                        env.api?.invoke()?.setWork(on)
+                                        val fresh = env.api?.invoke()?.work()
+                                        if (fresh != null) { work = fresh; onWorkChanged(fresh) }
+                                        message = null
+                                    } catch (e: Exception) { message = workFailed.replace("%s", (e as? BrainApiException)?.message ?: e.message ?: "?") }
+                                }
+                            })
+                        }
+                        Text(stringResource(if (w.enabled && w.available == false) Res.string.work_list_unavailable else Res.string.work_list_setting_hint), style = BrainType.meta, color = c.t3)
                     }
                 }
             }
@@ -120,7 +145,9 @@ internal fun TaskSettingsScreen(env: TasksEnv, model: TasksModel, onBack: () -> 
                     message?.let { Text(it, style = BrainType.meta, color = c.rose) }
                 }
             }
+            env.reminders?.let { RemindersCard(it) }
             reminders?.invoke()
+            env.accountSection?.invoke()
             Box(Modifier.padding(bottom = 24.dp))
         }
     }

@@ -40,6 +40,12 @@ data class TasksState(
     val progress: Pair<Int, Int> = 0 to 0,
     /** The store behind the lists (`nextcloud`, `vikunja`…), once synced. */
     val backend: String? = null,
+    /** The labels in use, for the drawer. */
+    val labels: List<String> = emptyList(),
+    /** Some list is shared with somebody: assignment and the Assigned view apply. */
+    val anyShared: Boolean = false,
+    /** My user id on this server (null before the first sync). */
+    val me: String? = null,
 )
 
 /**
@@ -89,7 +95,8 @@ class TasksModel(
         val progress = dueToday.count { it.fields.done } to dueToday.size
         // what the header counts: the open tasks of a view; the Done view counts what it lists (they are all done)
         val open = rows.count { it is BoardRow.Item && (v == BoardView.Completed || !it.task.fields.done) }
-        return TasksState(true, v, rows, lists, TaskBoard.counts(tasks, def, now, tz, me), def, addTo, late, children, q, open, progress, store.meta(SyncEngine.META_BACKEND))
+        return TasksState(true, v, rows, lists, TaskBoard.counts(tasks, def, now, tz, me), def, addTo, late, children, q, open, progress, store.meta(SyncEngine.META_BACKEND),
+            TaskBoard.labels(tasks), lists.any { it.isShared }, me)
     }
 
     private fun searchRows(q: String, tasks: List<LocalTask>, tz: TimeZone): List<BoardRow> {

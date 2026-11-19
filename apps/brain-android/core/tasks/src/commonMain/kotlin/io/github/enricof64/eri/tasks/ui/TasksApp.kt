@@ -30,12 +30,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.tasks.data.DayPlan
 import io.github.enricof64.eri.tasks.data.LocalTask
 import io.github.enricof64.eri.tasks.data.TaskFields
 import io.github.enricof64.eri.tasks.data.TaskStore
 import io.github.enricof64.eri.tasks.data.TasksApi
+import io.github.enricof64.eri.tasks.data.WorkTaskRules
+import io.github.enricof64.eri.tasks.data.WorkTasks
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.TaskBoard
@@ -76,6 +80,10 @@ class TasksEnv(
     val api: (suspend () -> TasksApi)? = null,
     /** Extra block of the settings screen (reminders on iOS); null = none. */
     val remindersSection: (@Composable () -> Unit)? = null,
+    /** The phone's notifications for the reminders of the tasks (SPEC §401); null = none (the dev fixture, tests). */
+    val reminders: io.github.enricof64.eri.tasks.reminders.ReminderController? = null,
+    /** The account card of the settings screen (who is signed in, change token, sign out); null = none. */
+    val accountSection: (@Composable () -> Unit)? = null,
 )
 
 /** Where a debug run opens: a view key (`inbox`, `list:<id>`…), a search text, a quick-add draft, a task title to open (sheet, or [editor]). */
@@ -113,6 +121,16 @@ fun TasksApp(env: TasksEnv) {
         sync.refresh()
         sync.syncNow()
     }
+    // A tap on a reminder opens its task.
+    LaunchedEffect(env) { env.reminders?.opened?.collect { id -> editId = null; sheetId = id } }
+    // Coming back to the front: pull what other devices changed (iOS cannot sync in the background without push) and
+    // redo the notifications (the permission may have changed in the system settings).
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        env.scope.launch {
+            runCatching { env.sync?.syncNow() }
+            runCatching { env.reminders?.refresh() }
+        }
+    }
     val events = remember(env) { MutableSharedFlow<TasksEvent>(extraBufferCapacity = 8) }
     val st by model.state.collectAsState()
     val drawer = rememberDrawerState(if (env.dev?.drawer == true) DrawerValue.Open else DrawerValue.Closed)
@@ -121,6 +139,19 @@ fun TasksApp(env: TasksEnv) {
     var newList by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LocalList?>(null) }
     var deleting by remember { mutableStateOf<LocalList?>(null) }
+    var sharing by remember { mutableStateOf<LocalList?>(null) }
+    // «Work: assigned to me»: read from the server when shown, listed in the drawer only when the person turned it on
+    var work by remember(env) { mutableStateOf<WorkTasks?>(null) }
+    var workError by remember(env) { mutableStateOf<String?>(null) }
+    var workOpen by remember { mutableStateOf(false) }
+    val workFailed = stringResource(Res.string.work_list_error, "%s")
+    suspend fun loadWork() {
+        val api = env.api ?: return
+        try { work = api().work(); workError = null } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            workError = workFailed.replace("%s", (e as? BrainApiException)?.message ?: e.message ?: "?")
+        }
+    }
+    LaunchedEffect(env, workOpen) { if (env.api != null) loadWork() }
     val sync = env.sync?.status?.collectAsState()?.value
     val c = BrainTheme.colors
     val store = if (st.backend?.startsWith("vikunja") == true) stringResource(Res.string.sync_store_vikunja) else stringResource(Res.string.sync_store_nextcloud)
@@ -144,20 +175,22 @@ fun TasksApp(env: TasksEnv) {
             ModalDrawerSheet(drawerContainerColor = c.bg, drawerContentColor = c.t1, drawerShape = RectangleShape, windowInsets = WindowInsets(0), modifier = Modifier.width(296.dp)) {
                 TasksDrawer(
                     st, stringResource(Res.string.app_title), online = env.api != null && sync?.offline != true, syncLine = syncLine, syncDot = syncDot,
-                    onPick = { v -> model.select(v); model.search(null); scope.launch { drawer.close() } },
-                    onNewList = { newList = true }, onEdit = { editing = it }, onDelete = { deleting = it },
+                    onPick = { v -> workOpen = false; model.select(v); model.search(null); scope.launch { drawer.close() } },
+                    onNewList = { newList = true }, onEdit = { editing = it }, onDelete = { deleting = it }, onShare = { sharing = it; scope.launch { drawer.close() } },
                     onSettings = { settings = true; scope.launch { drawer.close() } },
+                    workCount = work?.takeIf(WorkTaskRules::inDrawer)?.items?.size, workOpen = workOpen,
+                    onWork = { workOpen = true; scope.launch { drawer.close() } },
                 )
             }
         },
     ) {
         Box(Modifier.fillMaxSize().background(c.bg)) {
             // the list stays composed under the editor: the snackbar of a delete (with its Undo) lands on it
-            TasksListScreen(env, model, plan, events, sheetId, onSheet = { sheetId = it }, onEdit = { sheetId = null; editId = it }, onMenu = { scope.launch { drawer.open() } })
+            if (workOpen) WorkListScreen(work, workError, onMenu = { scope.launch { drawer.open() } }) else TasksListScreen(env, model, plan, events, sheetId, onSheet = { sheetId = it }, onEdit = { sheetId = null; editId = it }, onMenu = { scope.launch { drawer.open() } })
             editId?.let { id ->
                 Box(Modifier.fillMaxSize().background(c.bg)) { TaskEditorScreen(env, model, events, id, onClose = { editId = null }) }
             }
-            if (settings) Box(Modifier.fillMaxSize().background(c.bg)) { TaskSettingsScreen(env, model, onBack = { settings = false }, reminders = env.remindersSection) }
+            if (settings) Box(Modifier.fillMaxSize().background(c.bg)) { TaskSettingsScreen(env, model, onBack = { settings = false }, reminders = env.remindersSection, onWorkChanged = { w -> work = w; if (!WorkTaskRules.inDrawer(w)) workOpen = false }) }
         }
     }
     val afterListChange: () -> Unit = { scope.launch { runCatching { env.sync?.syncNow(force = true) } } }
@@ -168,6 +201,7 @@ fun TasksApp(env: TasksEnv) {
             if (id != null) { model.select(BoardView.InList(id)); drawer.close() }
         }
     }
+    sharing?.let { l -> ShareListDialog(env.api, l) { sharing = null; afterListChange() } }
     editing?.let { l -> EditListDialog(env.api, l) { changed -> editing = null; if (changed) afterListChange() } }
     deleting?.let { l ->
         DeleteListDialog(env.api, l, st.counts["list:" + l.id] ?: 0) { deleted ->

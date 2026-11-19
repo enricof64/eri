@@ -4,16 +4,22 @@ import androidx.compose.ui.window.ComposeUIViewController
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.ServerReachability
 import io.github.enricof64.eri.shared.net.brainHttpClient
+import io.github.enricof64.eri.shared.profile.AccountManager
 import io.github.enricof64.eri.shared.profile.KeychainSecretStorage
+import io.github.enricof64.eri.shared.profile.LogoutHooks
+import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
 import io.github.enricof64.eri.store.TasksSchema
 import io.github.enricof64.eri.store.openIosSqlDb
 import io.github.enricof64.eri.tasks.data.SqliteTaskStore
+import io.github.enricof64.eri.tasks.data.dirty
 import io.github.enricof64.eri.tasks.domain.TaskOps
 import io.github.enricof64.eri.tasks.sync.ApiTasksRemote
 import io.github.enricof64.eri.tasks.sync.SyncCoordinator
 import io.github.enricof64.eri.tasks.sync.SyncEngine
+import io.github.enricof64.eri.tasks.reminders.IosReminders
+import io.github.enricof64.eri.tasks.reminders.ReminderController
 import io.github.enricof64.eri.tasks.ui.TasksEnv
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -34,21 +40,62 @@ import platform.Foundation.NSUserDomainMask
 import platform.UIKit.UIViewController
 import kotlin.time.Clock
 
+/**
+ * Called from the SwiftUI `App.init`, before the first screen: the notification delegate must exist when the system hands
+ * over a tap that launched the app (SPEC §401).
+ */
+fun installReminders() = IosReminders.install()
+
 /** The Compose UI as a view controller, hosted by the SwiftUI app (apps/brain-ios). */
 fun MainViewController(): UIViewController {
+    IosReminders.install()
     val dev = DevLaunchConfig.read()
     val keychain = KeychainSecretStorage()
     // DEBUG SEAM: an unsigned simulator build may be refused by the Keychain; a dev run then keeps the token in memory too.
     val secrets = if (dev != null) DevLaunchConfig.MemoryFallback(keychain) else keychain
     val profiles = PersistentProfileStore(UserDefaultsKeyValueStorage(), secrets)
-    val http = brainHttpClient()
+    // sees every authenticated answer, so the account card can say when the server rejects the token
+    val watch = SessionWatch(profiles, ::nowMillis)
+    val http = brainHttpClient(observer = watch::observe)
     val repository = BrainRepository(profiles, http)
+    val accounts = AccountManager(profiles, repository::verify, watch) { server, code -> repository.redeemPairing(server, code).token }
+    val hooks = TaskLogoutHooks(
+        unsyncedOf = { p -> unsynced(p.id) },
+        syncOf = { p -> live[p.id]?.env?.sync?.syncNow(force = true); unsynced(p.id) },
+        cleanupOf = { p -> deleteFiles(p.id) },
+    )
     val env = TaskAppEnv(
         repository = repository,
-        openSession = { profileId -> openSession(repository, http, profileId, dev?.fixture == true, dev?.keep == true) },
+        openSession = { profileId ->
+            val s = openSession(repository, http, profileId, dev?.fixture == true, dev?.keep == true, accounts, hooks)
+            live[profileId] = s
+            TasksSession(s.env, close = { live.remove(profileId); s.close() }, prepare = s.prepare)
+        },
         devPrepare = { dev?.seed(profiles) },
     )
     return ComposeUIViewController { TaskApp(env) }
+}
+
+/** The open session of each profile (the account card counts and syncs its unsent tasks). */
+private val live = mutableMapOf<String, TasksSession>()
+
+/** One profile's SQLite file (`Application Support/ERITask`). */
+private fun dbFile(profileId: String) = "${tasksDirectory()}/tasks-${profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.db"
+
+/** Tasks of [profileId] that are not on the server yet: from its open session, else from its file. */
+private suspend fun unsynced(profileId: String): Int {
+    live[profileId]?.let { return it.env.store.dirty().size }
+    val file = dbFile(profileId)
+    if (!NSFileManager.defaultManager.fileExistsAtPath(file)) return 0
+    val store = SqliteTaskStore(openIosSqlDb(file, TasksSchema))
+    return try { store.dirty().size } finally { store.close() }
+}
+
+/** Signing out: the profile's tasks do not stay on the phone. */
+@OptIn(ExperimentalForeignApi::class)
+private fun deleteFiles(profileId: String) {
+    val file = dbFile(profileId)
+    listOf("", "-wal", "-shm", "-journal").forEach { NSFileManager.defaultManager.removeItemAtPath(file + it, null) }
 }
 
 private fun deviceLanguage(): String = NSLocale.preferredLanguages.firstOrNull()?.toString()?.take(2) ?: "en"
@@ -57,8 +104,12 @@ private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 /** The tasks of [profileId]: their SQLite file (one per profile) and their sync. */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpClient, profileId: String, fixture: Boolean = false, keep: Boolean = false): TasksSession {
-    val file = "${tasksDirectory()}/tasks-${profileId.replace(Regex("[^A-Za-z0-9_-]"), "_")}.db"
+private fun openSession(
+    repository: BrainRepository, http: io.ktor.client.HttpClient, profileId: String, fixture: Boolean = false, keep: Boolean = false,
+    accounts: AccountManager, hooks: LogoutHooks,
+): TasksSession {
+    val file = dbFile(profileId)
+    val account: @androidx.compose.runtime.Composable () -> Unit = { TaskAccountCard(accounts, hooks) }
     // DEBUG SEAM (-eriDevFixture): a throwaway file with invented tasks and no sync; never in release builds.
     if (fixture && !keep) NSFileManager.defaultManager.removeItemAtPath(file, null)
     val store = SqliteTaskStore(openIosSqlDb(file, TasksSchema))
@@ -66,10 +117,11 @@ private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpCl
     val newId = { NSUUID().UUIDString }
     if (fixture) {
         val ops = TaskOps(store, ::nowMillis, newId)
+        val reminders = ReminderController(store, IosReminders.Platform(), scope, ::nowMillis, ops = ops).also { it.start(IosReminders.events) }
         return TasksSession(
             env = TasksEnv(
                 store, ops, null, scope, ::nowMillis, dev = DevLaunchConfig.readState(), assistantName = "ERI",
-                planner = { TaskFixture.plan(::nowMillis) }, splitter = { TaskFixture.steps(it) },
+                planner = { TaskFixture.plan(::nowMillis) }, splitter = { TaskFixture.steps(it) }, reminders = reminders, accountSection = account,
             ),
             close = { scope.cancel(); store.close() },
             prepare = { if (!keep || store.all().isEmpty()) TaskFixture.seed(store, ::nowMillis) },
@@ -79,9 +131,11 @@ private fun openSession(repository: BrainRepository, http: io.ktor.client.HttpCl
     val engine = SyncEngine(store, ApiTasksRemote(api), ::nowMillis, newId)
     val sync = SyncCoordinator(store, engine, ServerReachability(clock = ::nowMillis), scope)
     val ops = TaskOps(store, ::nowMillis, newId, onLocalChange = { sync.requestSoon() })
+    // the phone's notifications follow the reminders of the tasks (SPEC §401): local, no server, no entitlement
+    val reminders = ReminderController(store, IosReminders.Platform(), scope, ::nowMillis, ops = ops).also { it.start(IosReminders.events) }
     return TasksSession(
         env = TasksEnv(
-            store, ops, sync, scope, ::nowMillis,
+            store, ops, sync, scope, ::nowMillis, reminders = reminders, accountSection = account,
             // «Plan the day» and «Break into steps»: the server's model (SPEC §44); both throw `network` when offline
             api = api,
             planner = { api().plan(Clock.System.now().toString(), deviceLanguage()) },

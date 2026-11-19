@@ -3,6 +3,11 @@ import ERITaskShared
 
 @main
 struct ERITaskApp: App {
+    init() {
+        // Early on purpose: a tap on a reminder that launches the app is delivered to the notification delegate (SPEC 401).
+        MainViewControllerKt.installReminders()
+    }
+
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea(.all)

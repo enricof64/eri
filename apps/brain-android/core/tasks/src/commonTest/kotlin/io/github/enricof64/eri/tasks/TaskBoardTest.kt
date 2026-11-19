@@ -98,3 +98,34 @@ class TaskBoardTest {
         assertEquals(0, c.depth)
     }
 }
+
+/** Assigned and Label views (SPEC §406). */
+class TaskBoardAssignedLabelTest {
+    private val zone = TimeZone.of("Europe/Rome")
+    private val now = LocalDateTime(2026, 10, 13, 10, 0).toInstant(zone)
+    private fun t(id: String, assigned: String? = null, labels: List<String> = emptyList(), done: Boolean = false, due: String? = null) =
+        LocalTask(id, "L1", id, TaskFields(id, assignedTo = assigned, labels = labels, done = done, due = due))
+    private val tasks = listOf(
+        t("mine", "alice", due = "2026-10-14"), t("bobs", "bob"), t("free"), t("mineDone", "alice", done = true),
+        t("home1", labels = listOf("Home")), t("home2", labels = listOf("home", "x")), t("homeDone", labels = listOf("home"), done = true),
+    )
+    private fun ids(r: List<BoardRow>) = r.filterIsInstance<BoardRow.Item>().map { it.task.localId }
+
+    @Test fun assignedIsMineAndOpenOnly() {
+        assertEquals(listOf("mine"), ids(TaskBoard.rows(BoardView.Assigned, tasks, "L1", now, zone, "alice")))
+        assertEquals(emptyList(), ids(TaskBoard.rows(BoardView.Assigned, tasks, "L1", now, zone, null)))
+        assertEquals(1, TaskBoard.counts(tasks, "L1", now, zone, "alice")["assigned"])
+    }
+
+    @Test fun labelViewIgnoresCaseAndDone() {
+        assertEquals(setOf("home1", "home2"), ids(TaskBoard.rows(BoardView.Label("HOME"), tasks, "L1", now, zone)).toSet())
+        assertEquals(2, TaskBoard.counts(tasks, "L1", now, zone)["label:home"])
+        assertEquals(listOf("Home", "x"), TaskBoard.labels(tasks))
+    }
+
+    @Test fun viewKeysRoundTrip() {
+        listOf(BoardView.Assigned, BoardView.Label("home"), BoardView.Overdue, BoardView.InList("a:b")).forEach {
+            assertEquals(it, BoardView.of(it.key()))
+        }
+    }
+}

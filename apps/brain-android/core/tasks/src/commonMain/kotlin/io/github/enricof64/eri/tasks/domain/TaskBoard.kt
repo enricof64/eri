@@ -16,11 +16,16 @@ sealed interface BoardView {
     data object Inbox : BoardView
     data object Completed : BoardView
     data object Overdue : BoardView
+    /** Open tasks assigned to me on shared lists. */
+    data object Assigned : BoardView
+    /** Open tasks carrying a label (case-insensitive). */
+    data class Label(val name: String) : BoardView
     data class InList(val listId: String) : BoardView
 
     /** Serialised for the selected-view memory. */
     fun key(): String = when (this) {
-        Today -> "today"; Upcoming -> "upcoming"; Inbox -> "inbox"; Completed -> "completed"; Overdue -> "overdue"; is InList -> "list:$listId"
+        Today -> "today"; Upcoming -> "upcoming"; Inbox -> "inbox"; Completed -> "completed"; Overdue -> "overdue"; Assigned -> "assigned"
+        is Label -> "label:$name"; is InList -> "list:$listId"
     }
 
     companion object {
@@ -29,6 +34,8 @@ sealed interface BoardView {
             key == "inbox" -> Inbox
             key == "completed" -> Completed
             key == "overdue" -> Overdue
+            key == "assigned" -> Assigned
+            key != null && key.startsWith("label:") -> Label(key.removePrefix("label:"))
             key != null && key.startsWith("list:") -> InList(key.removePrefix("list:"))
             else -> Today
         }
@@ -119,6 +126,8 @@ object TaskBoard {
                 }
             }
             BoardView.Overdue -> nest(open.filter { isOverdue(it, now, zone) }.sortedWith(byDue(zone)), live)
+            BoardView.Assigned -> if (me == null) emptyList() else nest(listOpen.filter { it.fields.assignedTo == me }.sortedWith(byDue(zone)), live)
+            is BoardView.Label -> nest(open.filter { t -> t.fields.labels.any { it.equals(view.name, ignoreCase = true) } }.sortedWith(byDue(zone)), live)
             BoardView.Completed -> live.filter { it.fields.done }.sortedByDescending { it.fields.completedAt ?: "" }.map { BoardRow.Item(it) }
             BoardView.Inbox -> tree(open.filter { it.listId == defaultListId }, live, zone)
             is BoardView.InList -> tree(live.filter { it.listId == view.listId && (showDone || !it.fields.done) }, live, zone)
@@ -170,8 +179,14 @@ object TaskBoard {
             "inbox" to open.count { it.listId == defaultListId },
             "overdue" to mine.count { isOverdue(it, now, zone) },
             "completed" to tasks.count { !it.deleted && it.fields.done },
-        ) + open.groupBy { it.listId }.mapKeys { "list:" + it.key }.mapValues { it.value.size }
+            "assigned" to (if (me == null) 0 else open.count { it.fields.assignedTo == me }),
+        ) + open.flatMap { t -> t.fields.labels.map { "label:" + it.lowercase() } }.groupingBy { it }.eachCount() + open.groupBy { it.listId }.mapKeys { "list:" + it.key }.mapValues { it.value.size }
     }
+
+    /** The labels in use (one spelling each, sorted), for the drawer. */
+    fun labels(tasks: List<LocalTask>): List<String> =
+        tasks.filter { !it.deleted && !it.fields.done }.flatMap { it.fields.labels }.groupBy { it.lowercase() }
+            .map { it.value.first() }.sortedBy { it.lowercase() }
 
     /** The lists the person can add to, in the server's order. */
     fun writable(lists: List<LocalList>): List<LocalList> = lists.filter { !it.readonly }
