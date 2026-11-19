@@ -208,7 +208,7 @@
     <string name="done_msg">Task completed</string>
     <string name="snoozed_msg">Moved to tomorrow</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_lists_hint">Long-press a list in the menu to rename or delete it.</string>
+    <string name="settings_lists_hint">Long-press a list in the menu to rename, share or delete it.</string>
     <string name="open_menu">Menu</string>
     <string name="last_sync">Last sync: %1$s</string>
     <string name="reminders_title">Reminders</string>
@@ -223,4 +223,11 @@
     <string name="reminders_open_settings">Open Settings</string>
     <string name="reminders_note">Reminders come from the times saved in your tasks (up to 60 upcoming ones). A change made on another device reaches this iPhone when you open the app.</string>
     <string name="action_snooze_hour">In 1 hour</string>
+    <string name="share">Share</string>
+    <string name="share_title">Share «%1$s»</string>
+    <string name="share_can_edit">Can edit</string>
+    <string name="share_not_possible">%1$s has no account on your task server yet.</string>
+    <string name="share_unsupported">This task store cannot share lists. Ask the person who runs your server to move the lists to CalDAV.</string>
+    <string name="share_pending">Waiting: %1$s gets it when they link Nextcloud.</string>
+    <string name="share_failed">Could not change the sharing (%1$s). Check the VPN or your connection and try again.</string>
 </resources>

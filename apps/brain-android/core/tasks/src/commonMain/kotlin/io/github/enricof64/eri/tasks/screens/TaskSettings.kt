@@ -122,6 +122,7 @@ internal fun TaskSettingsScreen(env: TasksEnv, model: TasksModel, onBack: () -> 
             }
             env.reminders?.let { RemindersCard(it) }
             reminders?.invoke()
+            env.accountSection?.invoke()
             Box(Modifier.padding(bottom = 24.dp))
         }
     }

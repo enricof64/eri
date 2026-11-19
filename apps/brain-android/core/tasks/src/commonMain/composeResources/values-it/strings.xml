@@ -209,7 +209,7 @@
     <string name="done_msg">Task completato</string>
     <string name="snoozed_msg">Spostato a domani</string>
     <string name="settings_title">Impostazioni</string>
-    <string name="settings_lists_hint">Tieni premuta una lista nel menu per rinominarla o eliminarla.</string>
+    <string name="settings_lists_hint">Tieni premuto su una lista nel menu per rinominarla, condividerla o eliminarla.</string>
     <string name="open_menu">Menu</string>
     <string name="last_sync">Ultima sincronizzazione: %1$s</string>
     <string name="reminders_title">Promemoria</string>
@@ -224,4 +224,11 @@
     <string name="reminders_open_settings">Apri Impostazioni</string>
     <string name="reminders_note">I promemoria vengono dagli orari salvati nei task (fino a 60 prossimi). Una modifica fatta su un altro dispositivo arriva su questo iPhone quando apri l’app.</string>
     <string name="action_snooze_hour">Tra 1 ora</string>
+    <string name="share">Condividi</string>
+    <string name="share_title">Condividi «%1$s»</string>
+    <string name="share_can_edit">Può modificare</string>
+    <string name="share_not_possible">%1$s non ha ancora un account sul tuo server dei task.</string>
+    <string name="share_unsupported">Questo archivio non può condividere liste. Chiedi a chi gestisce il server di passare le liste a CalDAV.</string>
+    <string name="share_pending">In attesa: %1$s la riceve quando collega Nextcloud.</string>
+    <string name="share_failed">Impossibile cambiare la condivisione (%1$s). Controlla la VPN o la connessione e riprova.</string>
 </resources>

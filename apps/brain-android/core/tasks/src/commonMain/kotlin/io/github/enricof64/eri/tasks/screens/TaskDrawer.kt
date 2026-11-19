@@ -71,7 +71,7 @@ internal enum class SyncDot { OK, OFFLINE, ERROR }
 /**
  * The drawer (296 dp, as Android's `TasksDrawer`): orb + app name, the main places with their counts (filled icon on the
  * active one), LISTS with a colour dot and the open count (long press: edit / delete), «+ New list», settings, and the sync
- * line at the bottom. (Shopping, work tickets and labels are Android-only for now.)
+ * line at the bottom. (Shopping, work tickets and labels are Android-only for now; «Share» of a list of mine is in the long-press menu.)
  */
 @Composable
 internal fun TasksDrawer(
@@ -84,6 +84,7 @@ internal fun TasksDrawer(
     onNewList: () -> Unit,
     onEdit: (LocalList) -> Unit,
     onDelete: (LocalList) -> Unit,
+    onShare: (LocalList) -> Unit,
     onSettings: () -> Unit,
 ) {
     val c = BrainTheme.colors
@@ -107,7 +108,7 @@ internal fun TasksDrawer(
             GroupOverline(stringResource(Res.string.lists), Modifier.padding(start = 10.dp, top = 14.dp, bottom = 4.dp))
             st.lists.forEach { l ->
                 ListItem(l, active = st.view == BoardView.InList(l.id), count = st.counts["list:" + l.id], online = online,
-                    onClick = { onPick(BoardView.InList(l.id)) }, onEdit = { onEdit(l) }, onDelete = { onDelete(l) })
+                    onClick = { onPick(BoardView.InList(l.id)) }, onEdit = { onEdit(l) }, onDelete = { onDelete(l) }, onShare = { onShare(l) })
             }
             DrawerItem(stringResource(Res.string.new_list_drawer), false, null, leading = { Icon(Icons.Rounded.Add, null, tint = c.t2, modifier = Modifier.size(21.dp)) }, onClick = onNewList)
             if (!online) Text(stringResource(Res.string.online_only), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
@@ -152,12 +153,13 @@ private fun DrawerItem(
 
 /** A list in the drawer: dot, name, open count; long press = edit / delete. */
 @Composable
-private fun ListItem(l: LocalList, active: Boolean, count: Int?, online: Boolean, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun ListItem(l: LocalList, active: Boolean, count: Int?, online: Boolean, onClick: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onShare: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
         DrawerItem(l.name, active, count, leading = { Box(Modifier.size(9.dp).clip(CircleShape).background(listDot(l))) }, onClick = onClick, onLongClick = { menu = true })
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (!l.shared) DropdownMenuItem(text = { Text(stringResource(Res.string.list_edit)) }, enabled = online, onClick = { menu = false; onEdit() })
+            if (!l.shared) DropdownMenuItem(text = { Text(stringResource(Res.string.share)) }, enabled = online, onClick = { menu = false; onShare() })
             DropdownMenuItem(text = { Text(stringResource(Res.string.delete)) }, enabled = online || l.shared, onClick = { menu = false; onDelete() })
         }
     }

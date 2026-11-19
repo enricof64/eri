@@ -80,6 +80,8 @@ class TasksEnv(
     val remindersSection: (@Composable () -> Unit)? = null,
     /** The phone's notifications for the reminders of the tasks (SPEC §401); null = none (the dev fixture, tests). */
     val reminders: io.github.enricof64.eri.tasks.reminders.ReminderController? = null,
+    /** The account card of the settings screen (who is signed in, change token, sign out); null = none. */
+    val accountSection: (@Composable () -> Unit)? = null,
 )
 
 /** Where a debug run opens: a view key (`inbox`, `list:<id>`…), a search text, a quick-add draft, a task title to open (sheet, or [editor]). */
@@ -135,6 +137,7 @@ fun TasksApp(env: TasksEnv) {
     var newList by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<LocalList?>(null) }
     var deleting by remember { mutableStateOf<LocalList?>(null) }
+    var sharing by remember { mutableStateOf<LocalList?>(null) }
     val sync = env.sync?.status?.collectAsState()?.value
     val c = BrainTheme.colors
     val store = if (st.backend?.startsWith("vikunja") == true) stringResource(Res.string.sync_store_vikunja) else stringResource(Res.string.sync_store_nextcloud)
@@ -159,7 +162,7 @@ fun TasksApp(env: TasksEnv) {
                 TasksDrawer(
                     st, stringResource(Res.string.app_title), online = env.api != null && sync?.offline != true, syncLine = syncLine, syncDot = syncDot,
                     onPick = { v -> model.select(v); model.search(null); scope.launch { drawer.close() } },
-                    onNewList = { newList = true }, onEdit = { editing = it }, onDelete = { deleting = it },
+                    onNewList = { newList = true }, onEdit = { editing = it }, onDelete = { deleting = it }, onShare = { sharing = it; scope.launch { drawer.close() } },
                     onSettings = { settings = true; scope.launch { drawer.close() } },
                 )
             }
@@ -182,6 +185,7 @@ fun TasksApp(env: TasksEnv) {
             if (id != null) { model.select(BoardView.InList(id)); drawer.close() }
         }
     }
+    sharing?.let { l -> ShareListDialog(env.api, l) { sharing = null; afterListChange() } }
     editing?.let { l -> EditListDialog(env.api, l) { changed -> editing = null; if (changed) afterListChange() } }
     deleting?.let { l ->
         DeleteListDialog(env.api, l, st.counts["list:" + l.id] ?: 0) { deleted ->
