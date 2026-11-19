@@ -11,7 +11,7 @@ import io.github.enricof64.eri.tasks.reminders.ReminderAlarm
 import io.github.enricof64.eri.tasks.reminders.ReminderController
 import io.github.enricof64.eri.tasks.reminders.ReminderEvent
 import io.github.enricof64.eri.tasks.reminders.ReminderPermission
-import io.github.enricof64.eri.tasks.reminders.ReminderPlan
+import io.github.enricof64.eri.tasks.reminders.ReminderSchedule
 import io.github.enricof64.eri.tasks.reminders.ReminderPlatform
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -38,13 +38,13 @@ class RemindersTest {
     )
 
     @Test fun alarmTimes() {
-        val plan = ReminderPlan.alarms(tasks, now, zone)
+        val plan = ReminderSchedule.alarms(tasks, now, zone)
         assertEquals(listOf("c" to ms(12, 0), "a" to ms(17, 30), "a" to ms(18, 0), "b" to ms(9, 0, 14)), plan.map { it.localId to it.atMillis })
         assertEquals(plan.size, plan.map { it.id }.toSet().size, "one request id per alarm")
     }
 
     @Test fun bodyIsTheTimeOrTheFirstLineOfTheNotes() {
-        val plan = ReminderPlan.alarms(tasks, now, zone).associateBy { it.localId + it.index }
+        val plan = ReminderSchedule.alarms(tasks, now, zone).associateBy { it.localId + it.index }
         assertEquals("18:00", plan["a0"]!!.body)
         assertEquals("first line", plan["b0"]!!.body)
         assertEquals("", plan["c0"]!!.body)
@@ -52,9 +52,9 @@ class RemindersTest {
 
     @Test fun onlyTheEarliestWithinTheLimitAndHorizon() {
         val many = (1..100).map { i -> t("t$i", TaskFields("T$i", due = "2026-10-14T08:00:00+02:00", reminders = listOf(Reminder(beforeMin = i)))) }
-        assertEquals(60, ReminderPlan.alarms(many, now, zone).size)
+        assertEquals(60, ReminderSchedule.alarms(many, now, zone).size)
         val far = listOf(t("x", TaskFields("far", due = "2027-03-01T08:00:00+01:00", reminders = listOf(Reminder(beforeMin = 0)))))
-        assertTrue(ReminderPlan.alarms(far, now, zone).isEmpty())
+        assertTrue(ReminderSchedule.alarms(far, now, zone).isEmpty())
     }
 
     /** A notification centre that records what it was given. */

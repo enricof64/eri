@@ -22,11 +22,11 @@ data class ReminderAlarm(val localId: String, val index: Int, val atMillis: Long
 }
 
 /**
- * When the reminders of the open tasks ring (pure, as Android's `ReminderPlan`): `at` as given; `before_min` relative to
+ * When the reminders of the open tasks ring (pure, as Android's `ReminderSchedule`): `at` as given; `before_min` relative to
  * the due time (a due day without a time counts from [dayHour], 9:00); only the future, within [horizonDays], the earliest
  * [limit] (iOS keeps at most 64 pending local notifications).
  */
-object ReminderPlan {
+object ReminderSchedule {
     fun alarms(tasks: List<LocalTask>, nowMillis: Long, zone: TimeZone, dayHour: Int = 9, horizonDays: Int = 60, limit: Int = 60): List<ReminderAlarm> {
         val end = nowMillis + horizonDays * 86_400_000L
         val out = ArrayList<ReminderAlarm>()

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,9 +26,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridOn
@@ -38,8 +39,14 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -67,6 +74,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -203,12 +212,9 @@ fun VideoBubble(msg: ChatMessage, onOpen: (mxcUrl: String) -> Unit) {
  * spinner until that finishes. [controller] is one shared player for the whole screen (see its own
  * doc): starting this bubble stops whichever other one was playing.
  *
- * Roadmap item 5 (on-demand transcription + summary): a "Trascrivi" chip (real backend now, see
- * [ConversationViewModel.transcribe]'s own doc — this is the PR that wires it up; it used to be a
- * permanent "not yet available" label) plus a "Riassumi" chip that appears ALONGSIDE it once
- * [shouldOfferVoiceSummary] says this is a long enough voice note — see that function's own doc on
- * the 30s threshold and the no-duration-metadata fallback. [aiState] renders a transcript and/or
- * summary block under the controls, separated by a thin divider, in the bubble's own [fg] at
+ * SPEC §411: «Trascrivi»/«Riassumi» are NOT in this bubble any more: two round icon buttons beside it
+ * ([VoiceAiActions]); [aiState] still renders the transcript and/or summary block under the controls, in
+ * the bubble's own [fg] at
  * reduced opacity (never the screen's default `t2`/`t3`, which disappear on a sent `t1` bubble —
  * same reasoning [fg] itself already documents). */
 @Composable
@@ -249,13 +255,14 @@ fun AudioBubble(
     val playedFraction = if (durationMillis > 0) (positionMillis.toFloat() / durationMillis).coerceIn(0f, 1f) else 0f
 
     val doneState = aiState as? MessageAiState.Done
-    val availability = voiceSummaryAvailability(msg.mediaDurationMillis, doneState?.transcript, doneState?.summary)
     val view = LocalView.current
-    Column(Modifier.width(width)) {
+    // SPEC §411: ONE compact row (play, waveform, time, speed chip); «Trascrivi»/«Riassumi» are the two
+    // round side buttons beside the bubble ([VoiceAiActions]), the transcript/summary text stays below.
+    Column(Modifier.widthIn(max = width).fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Colour-inverted play button (DESIGN.md §3): the bubble's own background becomes the
             // button's fill, and [fg] (the bubble's text colour) becomes the button's icon colour
-            // on it. 48 dp: a real touch target (it was 38 dp).
+            // on it.
             IconButton(
                 onClick = { file?.let { controller.toggle(msg.eventId, it) } },
                 enabled = file != null,
@@ -263,31 +270,26 @@ fun AudioBubble(
             ) {
                 when {
                     file == null && !failed -> CircularProgressIndicator(color = bubbleBg, modifier = Modifier.size(18.dp))
-                    isThis && controller.isPlaying -> Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.audio_pause), tint = bubbleBg, modifier = Modifier.size(28.dp))
-                    else -> Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.audio_play), tint = bubbleBg, modifier = Modifier.size(28.dp))
+                    isThis && controller.isPlaying -> Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.audio_pause), tint = bubbleBg, modifier = Modifier.size(24.dp))
+                    else -> Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.audio_play), tint = bubbleBg, modifier = Modifier.size(24.dp))
                 }
             }
-            // The scrubber: a 48 dp tall hit area (bars stay 32 dp tall inside it) with a visible handle.
+            // The scrubber: bars stay inside the row height, with a visible handle.
             WaveformBars(
                 waveform = waveform, playedFraction = playedFraction, fg = fg,
                 onSeek = { fraction ->
                     if (isThis && durationMillis > 0) controller.seekTo((fraction * durationMillis).toInt())
                 },
                 modifier = Modifier.weight(1f).height(VOICE_PLAY_BUTTON_SIZE),
-                showHandle = isThis, barInset = 8.dp,
+                showHandle = isThis, barInset = 4.dp,
             )
-        }
-        // elapsed / total on the left, the speed chip (1× → 1.5× → 2×) on the right.
-        Row(Modifier.padding(start = VOICE_PLAY_BUTTON_SIZE + 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 // Idle bubbles show just the length; «elapsed / total» only on the loaded one.
                 if (isThis) voiceTimeLabel(positionMillis.toLong(), durationMillis.toLong()) else formatDuration(durationMillis.toLong()),
-                style = BrainType.mono.copy(fontSize = 11.sp), color = fg.copy(alpha = 0.7f),
-                modifier = Modifier.weight(1f),
+                style = BrainType.mono.copy(fontSize = 11.sp), color = fg.copy(alpha = 0.7f), maxLines = 1,
             )
-            // WhatsApp-style playback speed, on the loaded bubble only (playing OR paused). A real chip with
-            // a 48 dp hit area and a haptic tick; cycles the ACTUAL MediaPlayer rate (see
-            // AudioPlaybackController.cycleSpeed).
+            // WhatsApp-style playback speed, on the loaded bubble only (playing OR paused): cycles the
+            // ACTUAL MediaPlayer rate (see AudioPlaybackController.cycleSpeed).
             if (isThis) {
                 SpeedChip(
                     label = speedLabel(controller.playbackSpeed), fg = fg,
@@ -297,44 +299,82 @@ fun AudioBubble(
                         controller.cycleSpeed()
                     },
                 )
-            } else {
-                // Same height as the chip's 48 dp slot: the bubble must not jump when it becomes the loaded one.
-                Spacer(Modifier.height(VOICE_PLAY_BUTTON_SIZE))
-            }
-        }
-        Row(Modifier.padding(top = 2.dp, start = VOICE_PLAY_BUTTON_SIZE + 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AiChip(
-                label = stringResource(R.string.transcribe_chip), loadingLabel = stringResource(R.string.transcribing_chip),
-                failedLabel = stringResource(R.string.transcribe_failed), state = aiState, forTranscript = true,
-                fg = fg, onClick = onTranscribe,
-            )
-            if (availability != VoiceSummaryAvailability.HIDDEN) {
-                AiChip(
-                    label = stringResource(R.string.summarize_chip), loadingLabel = stringResource(R.string.summarizing_chip),
-                    failedLabel = stringResource(R.string.summarize_failed), state = aiState, forTranscript = false,
-                    fg = fg, onClick = onSummarize, enabled = availability == VoiceSummaryAvailability.ENABLED,
-                )
             }
         }
         val failedFor = (doneState?.failure?.forTranscript ?: true)
         AiFailureLine(
             aiState, if (failedFor) stringResource(R.string.transcribe_failed) else stringResource(R.string.summarize_failed), fg,
-            Modifier.padding(top = 2.dp, start = VOICE_PLAY_BUTTON_SIZE + 8.dp),
+            Modifier.padding(top = 2.dp),
         )
-        if (availability == VoiceSummaryAvailability.DISABLED_TOO_SHORT) {
-            Text(
-                stringResource(R.string.summarize_too_short), style = BrainType.meta, color = fg.copy(alpha = 0.6f),
-                modifier = Modifier.padding(top = 2.dp, start = VOICE_PLAY_BUTTON_SIZE + 8.dp),
-            )
-        }
         if (doneState != null && (doneState.transcript != null || doneState.summary != null)) {
-            AiResultBlock(transcript = doneState.transcript, summary = doneState.summary, fg = fg, modifier = Modifier.padding(top = 6.dp, start = VOICE_PLAY_BUTTON_SIZE + 8.dp))
+            AiResultBlock(transcript = doneState.transcript, summary = doneState.summary, fg = fg, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }
 
-/** The play/pause button of a voice note: 48 dp, the minimum comfortable touch target. */
-internal val VOICE_PLAY_BUTTON_SIZE = 48.dp
+/** Diameter of the two round «Trascrivi»/«Riassumi» buttons beside a voice bubble. */
+internal val VOICE_ACTION_SIZE = 40.dp
+
+/**
+ * The two icon-only round buttons beside a voice message (SPEC §411): «Trascrivi» and «Riassumi», stacked
+ * vertically and centred against the bubble, to its right, for incoming and outgoing alike. Each has a
+ * spoken label (contentDescription) and a long-press tooltip with the same words. «Riassumi» is always
+ * present: with no transcript yet it transcribes first (see `summarizeVoiceNote`); once a transcript
+ * exists it is dimmed and inert only when [voiceSummaryAvailability] says it is too short.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VoiceAiActions(msg: ChatMessage, aiState: MessageAiState, onTranscribe: () -> Unit, onSummarize: () -> Unit, modifier: Modifier = Modifier) {
+    val doneState = aiState as? MessageAiState.Done
+    val availability = voiceSummaryAvailability(doneState?.transcript, doneState?.summary)
+    val summarizeLabel = stringResource(R.string.summarize_chip)
+    val summarizeDesc = if (availability == VoiceSummaryAvailability.DISABLED_TOO_SHORT) {
+        stringResource(R.string.voice_summarize_unavailable_cd, summarizeLabel, stringResource(R.string.summarize_too_short))
+    } else summarizeLabel
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        VoiceActionButton(
+            Icons.Rounded.Subtitles, stringResource(R.string.transcribe_chip), aiChipStateFor(aiState, true),
+            enabled = true, onClick = onTranscribe,
+        )
+        VoiceActionButton(
+            Icons.Rounded.AutoAwesome, summarizeDesc, aiChipStateFor(aiState, false),
+            enabled = availability == VoiceSummaryAvailability.ENABLED, onClick = onSummarize,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceActionButton(icon: ImageVector, label: String, visual: AiChipVisualState, enabled: Boolean, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val clickable = enabled && visual != AiChipVisualState.LOADING
+    val alpha = when {
+        !enabled -> 0.38f
+        visual == AiChipVisualState.DONE -> 0.55f
+        else -> 1f
+    }
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        Box(
+            Modifier.size(VOICE_ACTION_SIZE).clip(CircleShape).background(c.s2).border(1.dp, c.line, CircleShape)
+                .clickable(enabled = clickable, role = Role.Button, onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (visual == AiChipVisualState.LOADING) {
+                CircularProgressIndicator(color = c.t1, strokeWidth = 1.5.dp, modifier = Modifier.size(16.dp))
+            } else {
+                Icon(icon, contentDescription = null, tint = (if (visual == AiChipVisualState.FAILED) c.rose else c.t1).copy(alpha = alpha), modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+/** The play/pause button of a voice note: 40 dp (compact, SPEC §411). */
+internal val VOICE_PLAY_BUTTON_SIZE = 40.dp
 
 /** «0:12 / 0:45»; with no known total just the elapsed part. */
 internal fun voiceTimeLabel(positionMillis: Long, durationMillis: Long): String =
@@ -362,37 +402,24 @@ internal fun SpeedChip(label: String, fg: Color, description: String, onClick: (
  * stage 5). */
 internal val VOICE_BUBBLE_WIDTH = 250.dp
 
-/** Roadmap item 5: the long-voice-note threshold for offering "Riassumi" ALONGSIDE "Trascrivi"
- * (never instead of it — see [AudioBubble]'s own doc) — a judgment call within the task's given
- * 30-45s range: 30s, the low end, errs toward offering the chip rather than withholding it, since
- * a false positive here only ever adds one extra chip, never a wrong result. */
-internal const val LONG_VOICE_NOTE_MILLIS = 30_000L
+/** Fewer words than this in a transcript make «Riassumi» dimmed and inert (SPEC §411): a 10-word note
+ * is not worth summarising. Applied the same way to every voice message, whatever the chat or direction. */
+internal const val MIN_SUMMARY_TRANSCRIPT_WORDS = 15
 
-internal fun isLongVoiceNote(durationMillis: Long?): Boolean = durationMillis != null && durationMillis >= LONG_VOICE_NOTE_MILLIS
-
-/** Below this many characters a transcript is not worth summarising («Riassumi» is shown but disabled). */
-internal const val MIN_SUMMARY_TRANSCRIPT_CHARS = 60
-
-enum class VoiceSummaryAvailability { HIDDEN, ENABLED, DISABLED_TOO_SHORT }
+enum class VoiceSummaryAvailability { ENABLED, DISABLED_TOO_SHORT }
 
 /**
- * Root cause of the reported «sometimes I don't have Riassumi»: the chip used to need a duration of
- * 30 s or more (`info.duration`, which bridged notes often do not even carry) OR a transcript of 280+
- * characters, and the transcript lived only in the ViewModel (gone on reopening the chat; and swallowed
- * by a «loading»/«failed» state while summarising). So a short or duration-less note, or any note after
- * reopening, had no chip even though a transcript existed.
- *
- * Now: a transcript (or an existing summary) ALWAYS makes the chip appear — enabled when the transcript is
- * at least [MIN_SUMMARY_TRANSCRIPT_CHARS] long, otherwise disabled with a hint. Without a transcript yet
- * it appears for notes of 30 s or more (it chains the transcription), and stays hidden for short ones —
- * «Trascrivi» comes first there, and the chip shows up right after it.
+ * SPEC §411. «Riassumi» is NEVER hidden on a voice message. Root cause of the old «sometimes I don't have
+ * it»: with no transcript yet it only showed for notes of 30 s or more by `info.duration` (bridged notes
+ * often carry none), then needed 60+ characters of transcript. Now: no transcript yet (length unknown) or
+ * a summary exists, enabled (the tap transcribes first); a transcript of [MIN_SUMMARY_TRANSCRIPT_WORDS]
+ * words or more, enabled; a shorter transcript, [VoiceSummaryAvailability.DISABLED_TOO_SHORT].
  */
-fun voiceSummaryAvailability(durationMillis: Long?, transcript: String?, summary: String? = null): VoiceSummaryAvailability = when {
+fun voiceSummaryAvailability(transcript: String?, summary: String? = null): VoiceSummaryAvailability = when {
     summary != null -> VoiceSummaryAvailability.ENABLED
-    !transcript.isNullOrBlank() ->
-        if (transcript.trim().length >= MIN_SUMMARY_TRANSCRIPT_CHARS) VoiceSummaryAvailability.ENABLED else VoiceSummaryAvailability.DISABLED_TOO_SHORT
-    isLongVoiceNote(durationMillis) -> VoiceSummaryAvailability.ENABLED
-    else -> VoiceSummaryAvailability.HIDDEN
+    transcript.isNullOrBlank() -> VoiceSummaryAvailability.ENABLED
+    transcript.trim().split(Regex("\\s+")).size >= MIN_SUMMARY_TRANSCRIPT_WORDS -> VoiceSummaryAvailability.ENABLED
+    else -> VoiceSummaryAvailability.DISABLED_TOO_SHORT
 }
 
 /** Visual state of one "AI chip" (Trascrivi/Riassumi — see [AiChip]), derived from the message's
@@ -1005,3 +1032,22 @@ private fun FileBubbleNonPdfPreviewDarkPreview() {
 private fun FileBubbleNonPdfPreviewLightPreview() {
     BrainTheme(ThemeMode.LIGHT) { FileBubblePreviewRow(withPdfThumbnail = false) }
 }
+
+@Preview(name = "Voice side buttons — light", showBackground = true, backgroundColor = 0xFFF7F7F5)
+@Composable
+private fun VoiceAiActionsLightPreview() {
+    BrainTheme(ThemeMode.LIGHT) { VoiceAiActions(previewVoiceMessage, MessageAiState.Idle, {}, {}, Modifier.padding(8.dp)) }
+}
+
+@Preview(name = "Voice side buttons — dark, transcribed", showBackground = true, backgroundColor = 0xFF0C0D0F)
+@Composable
+private fun VoiceAiActionsDarkPreview() {
+    BrainTheme(ThemeMode.DARK) {
+        VoiceAiActions(previewVoiceMessage, MessageAiState.Done(transcript = "ciao a tutti"), {}, {}, Modifier.padding(8.dp))
+    }
+}
+
+private val previewVoiceMessage = ChatMessage(
+    eventId = "\$preview", roomId = "!preview:example.org", sender = "@alice:example.org", senderName = "Alice", body = "voice",
+    timestampMillis = 0L, mine = false, msgtype = "m.audio", mediaUrl = "mxc://example.org/preview",
+)
