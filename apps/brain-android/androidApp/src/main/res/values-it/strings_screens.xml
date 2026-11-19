@@ -103,6 +103,12 @@
     <string name="card_weather">Meteo</string>
     <string name="card_weather_feels">percepita %1$s</string>
     <string name="card_weather_wind">vento %1$d km/h</string>
+    <string name="needs_you_title">Serve a te</string>
+    <plurals name="needs_you_more">
+        <item quantity="one">+%1$d altra</item>
+        <item quantity="other">+%1$d altre</item>
+    </plurals>
+    <string name="needs_you_partial">Alcune fonti non si sono potute leggere: potrebbe esserci altro in attesa.</string>
     <string name="card_notif_new">%1$d nuove</string>
     <string name="card_people">Persone</string>
     <string name="card_age_years">%1$d anni</string>

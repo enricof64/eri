@@ -141,6 +141,29 @@ class ChatController(
     private val _state = MutableStateFlow(ChatScreenState())
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
 
+    private val _needsYou = MutableStateFlow<io.github.enricof64.eri.shared.needsyou.NeedsYou?>(null)
+    /** The «Needs you» card above the chat list (SPEC §421); null = not offered, not loaded or failed to load. */
+    val needsYou: StateFlow<io.github.enricof64.eri.shared.needsyou.NeedsYou?> = _needsYou.asStateFlow()
+    private var needsYouJob: Job? = null
+
+    /** A row of the card was tapped: a conversation opens; anything else is answered where it lives (the card says what it is). */
+    fun openNeedsYou(item: io.github.enricof64.eri.shared.needsyou.NeedsYouItem) {
+        if (item.action.target == "conversation" && item.action.id.isNotBlank()) open(item.action.id)
+    }
+
+    private fun refreshNeedsYou() {
+        needsYouJob?.cancel()
+        needsYouJob = scope.launch {
+            try {
+                _needsYou.value = backend.needsYou()          // null = the server stopped offering it: gone
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // a failed read keeps what was shown; «could not load» is never «nothing waiting»
+            }
+        }
+    }
+
     /** Work spaces (SPEC §404): the list's space chips and the work-chat starts; null on a backend without spaces. */
     val spaces: io.github.enricof64.eri.chatui.spaces.ChatSpacesModel? = backend.spaces?.let { io.github.enricof64.eri.chatui.spaces.ChatSpacesModel(it, scope) }
 
@@ -370,6 +393,7 @@ class ChatController(
     fun refreshList() {
         // a work chat is the one acting: the list is not on screen and reading it would take the chat's space away; going back reads it
         if (_state.value.open && backend.spaces?.active() != null) return
+        refreshNeedsYou()
         listJob?.cancel()
         val q = _state.value.list.query
         val view = _state.value.list.view

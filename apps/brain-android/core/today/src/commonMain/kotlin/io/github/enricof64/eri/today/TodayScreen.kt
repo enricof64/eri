@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetDay
+import io.github.enricof64.eri.shared.needsyou.NeedsYouItem
+import io.github.enricof64.eri.shared.needsyou.NeedsYouRules
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetEvent
 import io.github.enricof64.eri.shared.agenda.AgendaWidgetTask
 import io.github.enricof64.eri.today.resources.Res
@@ -80,6 +82,8 @@ fun TodayScreen(
     unread: Int = 0,
     onOpenNotifications: () -> Unit = {},
     onOpenJournal: () -> Unit = {},
+    /** A «Needs you» row was tapped; the default opens its conversation, anything else the ERI chat (where approvals and questions are answered). */
+    onOpenNeedsYou: (NeedsYouItem) -> Unit = { if (it.action.target == "conversation" && it.action.id.isNotBlank()) onOpenConversation(it.action.id) else onOpenChat() },
 ) {
     val ui by controller.state.collectAsState()
     val extras by controller.extras.collectAsState()
@@ -106,6 +110,7 @@ fun TodayScreen(
         unread = unread,
         onOpenNotifications = onOpenNotifications,
         onOpenJournal = onOpenJournal,
+        onOpenNeedsYou = onOpenNeedsYou,
     )
 }
 
@@ -129,6 +134,7 @@ internal fun TodayContent(
     unread: Int = 0,
     onOpenNotifications: () -> Unit = {},
     onOpenJournal: () -> Unit = {},
+    onOpenNeedsYou: (NeedsYouItem) -> Unit = {},
 ) {
     Box(modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         when (ui) {
@@ -150,7 +156,7 @@ internal fun TodayContent(
                 )
             }
             is TodayUi.Loaded -> PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-                Loaded(ui, done, taskErrorText, displayName, tod, nowSec(), onToggleTask, onOpenConversation, onOpenChat, topBar, extras, unread, onOpenNotifications, onOpenJournal)
+                Loaded(ui, done, taskErrorText, displayName, tod, nowSec(), onToggleTask, onOpenConversation, onOpenChat, topBar, extras, unread, onOpenNotifications, onOpenJournal, onOpenNeedsYou)
             }
         }
     }
@@ -172,6 +178,7 @@ private fun Loaded(
     unread: Int,
     onOpenNotifications: () -> Unit,
     onOpenJournal: () -> Unit,
+    onOpenNeedsYou: (NeedsYouItem) -> Unit,
 ) {
     val day = ui.day
     val c = BrainTheme.colors
@@ -188,6 +195,8 @@ private fun Loaded(
                 Text(stringResource(Res.string.today_sections_failed, names), style = BrainType.meta, color = c.rose, modifier = Modifier.padding(horizontal = 6.dp))
             }
         }
+        // the one card of what waits for the person: first thing under the greeting, absent when empty or not offered
+        extras.needsYou?.takeIf { NeedsYouRules.shown(it) }?.let { n -> item { NeedsYouCard(n, onOpenNeedsYou) } }
         TodayRules.brief(day)?.let { b ->
             item { BriefCard(b, onOpenConversation, onOpenChat) }
         }

@@ -68,6 +68,15 @@ class BrainRepository(
         return AgendaApi(p.serverUrl, token, http)
     }
 
+    /** «Needs you» (brain-assist SPEC §421) of the active profile: the one card of what is waiting for the person. */
+    suspend fun needsYou(): io.github.enricof64.eri.shared.net.NeedsYouApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return io.github.enricof64.eri.shared.net.NeedsYouApi(p.serverUrl, token, http)
+    }
+
     /** The sections client (memories, journal, calendar, notifications) of the active profile; additive for the iOS shell (SPEC §239). */
     suspend fun sections(): SectionsApi {
         val p = profiles.state.value.active

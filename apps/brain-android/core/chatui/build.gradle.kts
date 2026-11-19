@@ -15,6 +15,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":core:network"))
             api(project(":core:designsystem"))
+            // the «Needs you» card (brain-assist SPEC §421) is drawn by the same composable as ERI Brain's Today
+            implementation(project(":core:today"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(compose.runtime)

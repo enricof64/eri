@@ -8,6 +8,7 @@ import io.github.enricof64.eri.shared.model.InboxPage
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.TaskUpdate
 import io.github.enricof64.eri.shared.model.Weather
+import io.github.enricof64.eri.shared.needsyou.NeedsYou
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,6 +29,8 @@ interface TodayBackend {
     suspend fun journal(): JournalEntry? = null
     suspend fun finance(): Finance? = null
     suspend fun health(): Health? = null
+    /** «Needs you» (brain-assist SPEC §421): the person's one card; null = the server does not offer it (off, or older). */
+    suspend fun needsYou(): NeedsYou? = null
 }
 
 /** What the cards under the day show; a null/false member = that card is not shown (not loaded yet, failed, or the person has none). */
@@ -39,6 +42,8 @@ data class TodayExtras(
     val journal: JournalEntry? = null,
     val finance: Finance? = null,
     val health: Health? = null,
+    /** The «Needs you» card; null = not offered, not loaded yet or empty (see [NeedsYouRules.shown]). */
+    val needsYou: NeedsYou? = null,
 )
 
 /** The real backend: the active profile of [repository]. No `device_id` is sent (no «today changed» push exists on iOS). */
@@ -52,6 +57,7 @@ class RepositoryTodayBackend(private val repository: BrainRepository) : TodayBac
     override suspend fun journal(): JournalEntry? = withUiTimeout { repository.sections().journal(limit = 1) }.firstOrNull()
     override suspend fun finance(): Finance = withUiTimeout { repository.sections().finance(historyDays = 31) }
     override suspend fun health(): Health = withUiTimeout { repository.sections().health(limit = 7) }
+    override suspend fun needsYou(): NeedsYou? = withUiTimeout { repository.needsYou().get() }
 }
 
 sealed interface TodayUi {
@@ -145,6 +151,8 @@ class TodayController(
             one(backend::journal) { v, ok -> if (ok) copy(journalLoaded = true, journal = v) else this }
             one(backend::finance) { v, _ -> copy(finance = v ?: finance) }
             one(backend::health) { v, _ -> copy(health = v ?: health) }
+            // a server that stopped offering the card (null) clears it; a failed read keeps what was shown
+            one(backend::needsYou) { v, ok -> if (ok) copy(needsYou = v) else this }
         }
     }
 

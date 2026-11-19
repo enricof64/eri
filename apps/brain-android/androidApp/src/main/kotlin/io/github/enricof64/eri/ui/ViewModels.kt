@@ -69,6 +69,8 @@ data class TodayExtras(
     val health: Extra<io.github.enricof64.eri.shared.model.Health> = Extra(),
     val location: Extra<io.github.enricof64.eri.shared.model.CurrentLocation> = Extra(),
     val notifications: Extra<io.github.enricof64.eri.shared.model.InboxPage> = Extra(),
+    /** «Needs you» (brain-assist SPEC §421): hidden when the server does not offer it (404/403). */
+    val needsYou: Extra<io.github.enricof64.eri.shared.needsyou.NeedsYou> = Extra(),
 )
 
 class TodayViewModel(private val app: AppContainer) : ViewModel() {
@@ -161,6 +163,10 @@ class TodayViewModel(private val app: AppContainer) : ViewModel() {
             one({ health }, { copy(health = it) }) { api.health(limit = 7) }
             one({ location }, { copy(location = it) }) { api.currentLocation() }
             one({ notifications }, { copy(notifications = it) }) { api.notifications(limit = 3) }
+            // null = the server does not have the card (off, or older): hidden, not an error
+            one({ needsYou }, { copy(needsYou = it) }) {
+                app.repository.needsYou().get() ?: throw BrainApiException(404, "needs_you.disabled", "not offered")  // i18n-ok: never shown, the card is hidden on 404
+            }
         }
     }
 }

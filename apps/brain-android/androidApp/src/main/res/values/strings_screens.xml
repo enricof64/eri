@@ -103,6 +103,12 @@
     <string name="card_weather">Weather</string>
     <string name="card_weather_feels">feels like %1$s</string>
     <string name="card_weather_wind">wind %1$d km/h</string>
+    <string name="needs_you_title">Needs you</string>
+    <plurals name="needs_you_more">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
+    <string name="needs_you_partial">Some sources could not be read, so more may be waiting.</string>
     <string name="card_notif_new">%1$d new</string>
     <string name="card_people">People</string>
     <string name="card_age_years">%1$d years</string>

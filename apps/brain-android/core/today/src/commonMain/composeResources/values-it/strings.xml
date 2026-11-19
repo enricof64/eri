@@ -75,6 +75,12 @@
     <string name="today_weather_title">Meteo</string>
     <string name="today_weather_feels">percepita %1$s</string>
     <string name="today_weather_wind">vento %1$d km/h</string>
+    <string name="today_needs_you_title">Serve a te</string>
+    <plurals name="today_needs_you_more">
+        <item quantity="one">+%1$d altra</item>
+        <item quantity="other">+%1$d altre</item>
+    </plurals>
+    <string name="today_needs_you_partial">Alcune fonti non si sono potute leggere: potrebbe esserci altro in attesa.</string>
     <string name="today_notifications_title">Notifiche</string>
     <string name="today_notifications_new">%1$d nuove</string>
     <string name="today_finance_title">Patrimonio</string>

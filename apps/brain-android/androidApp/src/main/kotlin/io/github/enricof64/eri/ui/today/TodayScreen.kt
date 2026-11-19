@@ -73,7 +73,12 @@ import io.github.enricof64.eri.ui.theme.TimeOfDay
  * [topBar] scorre col contenuto, sopra lo stesso halo.
  */
 @Composable
-fun TodayScreen(vm: TodayViewModel, displayName: String?, modifier: Modifier = Modifier, topBar: @Composable () -> Unit = {}) {
+fun TodayScreen(
+    vm: TodayViewModel, displayName: String?, modifier: Modifier = Modifier,
+    /** A «Needs you» row was tapped: ERI (approvals and questions are answered there). */
+    onOpenNeedsYou: (io.github.enricof64.eri.shared.needsyou.NeedsYouItem) -> Unit = ::openNeedsYou,
+    topBar: @Composable () -> Unit = {},
+) {
     val ui by vm.state.collectAsStateWithLifecycle()
     val extras by vm.extras.collectAsStateWithLifecycle()
     val done by vm.doneTasks.collectAsStateWithLifecycle()
@@ -84,7 +89,7 @@ fun TodayScreen(vm: TodayViewModel, displayName: String?, modifier: Modifier = M
     androidx.compose.runtime.LaunchedEffect(taskError) {
         taskError?.let { android.widget.Toast.makeText(ctx, res.getString(R.string.today_task_not_updated, it), android.widget.Toast.LENGTH_LONG).show(); vm.consumeTaskError() }
     }
-    TodayContent(ui, extras, unread, done, displayName, onRefresh = vm::refresh, onToggleTask = vm::toggleTask, modifier = modifier, topBar = topBar)
+    TodayContent(ui, extras, unread, done, displayName, onRefresh = vm::refresh, onToggleTask = vm::toggleTask, modifier = modifier, topBar = topBar, onOpenNeedsYou = onOpenNeedsYou)
 }
 
 /** The screen from plain state (also used by the debug design gallery with sample data). */
@@ -101,6 +106,7 @@ internal fun TodayContent(
     modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit = {},
     tod: TimeOfDay = remember { TimeOfDay.now() },
+    onOpenNeedsYou: (io.github.enricof64.eri.shared.needsyou.NeedsYouItem) -> Unit = ::openNeedsYou,
 ) {
     AnimatedContent(
         targetState = ui,
@@ -131,7 +137,7 @@ internal fun TodayContent(
                 isRefreshing = state.refreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
-            ) { TodayGrid(state.today, displayName, state.refreshError, extras, unread, done, onToggleTask, topBar, tod) }
+            ) { TodayGrid(state.today, displayName, state.refreshError, extras, unread, done, onToggleTask, topBar, tod, onOpenNeedsYou) }
         }
     }
 }
@@ -147,6 +153,7 @@ private fun TodayGrid(
     onToggleTask: (BrainTask) -> Unit,
     topBar: @Composable () -> Unit,
     tod: TimeOfDay,
+    onOpenNeedsYou: (io.github.enricof64.eri.shared.needsyou.NeedsYouItem) -> Unit,
 ) {
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Adaptive(340.dp),
@@ -162,6 +169,9 @@ private fun TodayGrid(
                 Header(today, displayName, refreshError, extras.weather.value, tod)
             }
         }
+        // the one card of what waits for the person: right under the greeting, absent when empty, off or not offered
+        extras.needsYou.value?.takeIf { !extras.needsYou.hidden && io.github.enricof64.eri.shared.needsyou.NeedsYouRules.shown(it) }
+            ?.let { n -> item(key = "needs-you") { NeedsYouHomeCard(n, onOpenNeedsYou) } }
         item(key = "agenda") { AgendaCard(today.events) }
         item(key = "tasks") { TasksCard(today.tasks, done, onToggleTask) }
         item(key = "weather") { WeatherCard(extras.weather) }

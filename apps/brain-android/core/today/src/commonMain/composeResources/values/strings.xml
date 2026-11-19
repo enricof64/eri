@@ -76,6 +76,12 @@
     <string name="today_weather_title">Weather</string>
     <string name="today_weather_feels">feels like %1$s</string>
     <string name="today_weather_wind">wind %1$d km/h</string>
+    <string name="today_needs_you_title">Needs you</string>
+    <plurals name="today_needs_you_more">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
+    <string name="today_needs_you_partial">Some sources could not be read, so more may be waiting.</string>
     <string name="today_notifications_title">Notifications</string>
     <string name="today_notifications_new">%1$d new</string>
     <string name="today_finance_title">Net worth</string>

@@ -247,6 +247,12 @@ fun ChatListScreen(
             }
         }
         panel?.Tiles()
+        // SPEC §421: what is waiting for the person, above the list; nothing at all when empty or not offered
+        controller.needsYou.collectAsState().value?.takeIf { io.github.enricof64.eri.shared.needsyou.NeedsYouRules.shown(it) }?.let { n ->
+            Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)) {
+                io.github.enricof64.eri.today.NeedsYouCard(n, controller::openNeedsYou)
+            }
+        }
         if (list.fromCache) io.github.enricof64.eri.chatui.offline.OfflineBanner(stringResource(Res.string.offline_banner_list))
         io.github.enricof64.eri.chatui.offline.PendingListSection(controller.offlinePending.collectAsState().value, rememberChatErrorTexts(), controller)
         if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
