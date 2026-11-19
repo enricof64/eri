@@ -17,7 +17,7 @@ class NotesAccountTest {
     private val bob = Profile(id = "p-bob", name = "Bob", serverUrl = "https://eri.example")
 
     @Test
-    fun `the problem is what the person can act on, the server status first`() {
+    fun `the problem is what the person can act on with the server status first`() {
         assertEquals(SyncProblem.SharedAccount, SyncProblem.of(null, NotesStatus(configured = false, reason = "shared_account")))
         assertEquals(SyncProblem.NotLinked, SyncProblem.of(null, NotesStatus(configured = false, reason = "not_linked")))
         assertEquals(SyncProblem.NotLinked, SyncProblem.of("notes.not_configured", null))
