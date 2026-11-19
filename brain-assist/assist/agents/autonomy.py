@@ -163,15 +163,23 @@ def with_agency(meta: Optional[Dict[str, Any]], data: Dict[str, Any], *, acc: An
             out["budget"] = b
         else:
             out.pop("budget", None)
+    if "caps" in data:                      # SPEC §425 (404 while no W5 flag is on)
+        from . import caps
+        out = caps.apply(out, data["caps"])
     return out
 
 
 def public_fields(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     m = meta or {}
     b = m.get("budget") if isinstance(m.get("budget"), dict) else None
-    return {"autonomy": level_of(m), "autonomy_effective": effective(m), "alias": m.get("alias") or None,
-            "callable": bool(m.get("callable")), "can_consult": bool(m.get("can_consult")),
-            "budget": {"monthly": b.get("monthly")} if b else None}
+    out = {"autonomy": level_of(m), "autonomy_effective": effective(m), "alias": m.get("alias") or None,
+           "callable": bool(m.get("callable")), "can_consult": bool(m.get("can_consult")),
+           "budget": {"monthly": b.get("monthly")} if b else None}
+    from . import caps
+    c = caps.public(m)                      # SPEC §425: only while a W5 flag is on and something is set
+    if c:
+        out["caps"] = c
+    return out
 
 
 def mention(text: str) -> Optional[tuple]:

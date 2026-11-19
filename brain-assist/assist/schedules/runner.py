@@ -39,6 +39,8 @@ from .. import notify, prompt, workers
 from ..auth import Principal
 from ..config import settings
 from ..errors import ApiError
+from ..agents import caps as agents_caps
+from ..agents import home as agents_home
 from . import checks, reliability, store
 from .cron import Cron
 from .texts import t
@@ -376,11 +378,14 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
             agent, agent_err = AgentSpec(id=str(sch.get("agent_id") or "")), e
         level = (agent.extra or {}).get("autonomy")
         autonomous = level in ("read", "propose", "act")
+        # SPEC §425 hook 1: a cap of the agent stops an UNATTENDED run before it starts (off: None, nothing else changes)
+        cap_stop = (agents_caps.check_unattended(run, (agent.extra or {}).get("agent"), time.time())
+                    if autonomous and agent_err is None else None)
         # SPEC §264: an autonomous agent reports into ITS OWN conversation, not the schedule's
         cid = ensure_agent_conversation(sch, agent) if autonomous else ensure_conversation(sch)
         st = history.store()
         conv = st.get_conversation(cid) or {}
-        um = None if chk is not None else st.add_message(     # a checked run posts only its result
+        um = None if (chk is not None or cap_stop is not None) else st.add_message(     # a checked run posts only its result
             cid, "user", sch["prompt"], conv.get("current_leaf_id"), channel="schedule",
             meta={"kind": "scheduled_prompt", "schedule_id": sch["id"], "run_id": rid})
         if agent_err is not None:
@@ -388,6 +393,10 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
         if chk is not None and chk["checks_result"].get("read_failed"):
             # a failed read is never «nothing new»: the run fails, without a model call
             raise ApiError(503, "schedule.check_failed", checks.failure_text(chk))
+        if cap_stop is not None:
+            # told ONCE per period (a line and a push); the later skips of the period are silent
+            status, error, text, quiet_answer = "skipped", cap_stop.reason, "", not cap_stop.first
+            raise _Stop(cap_stop.reason)
         limit = min(float(sch.get("max_runtime_s") or c["default_runtime"]), c["max_runtime"])
         if autonomous:
             from ..agents import autonomy
@@ -403,6 +412,9 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
                 status, error, text = "skipped", stop, ""
                 raise _Stop(stop)
         try:
+            if autonomous:
+                # SPEC §425: the run counts in today's runs only now, past every check that can skip it (off: no-op)
+                agents_caps.note_start(agent.id, time.time())
             await reliability.wait_idle()                   # SPEC §424: a person's turn goes first
             text, steps, used, model = await asyncio.wait_for(
                 _loop(p, sch, agent, c, cid, usage=usage_dict, run_id=rid), timeout=limit)
@@ -481,11 +493,17 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
                            "result": text[:600], "error": error, "notified": notified, "steps": steps,
                            "tools": sorted(set(used)), "model": model,
                            **({"tokens": int((usage_dict or {}).get("prompt_tokens", 0))
-                               + int((usage_dict or {}).get("completion_tokens", 0))} if chk is not None else {})})
+                               + int((usage_dict or {}).get("completion_tokens", 0))}
+                              if chk is not None or (autonomous and agents_caps.surface()) else {})})
     fields: Dict[str, Any] = {"last_run_at": fin, "last_status": status, "last_error": error}
     if status == "ok":
         fields["last_result"] = text[:2000]
     store.update(sch["id"], fields, touch=False)
+    if autonomous and agent is not None:
+        # SPEC §425 hook 2: usage counters, the home channel's pin and the cap warning (flags off: returns at once)
+        await agents_home.after_run(sch, agent.id, agent.name, cid, status,
+                                    int((usage_dict or {}).get("prompt_tokens", 0))
+                                    + int((usage_dict or {}).get("completion_tokens", 0)), fin)
     store.prune()
     return store.get_run(rid)
 

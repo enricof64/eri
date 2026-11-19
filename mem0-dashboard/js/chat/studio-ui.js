@@ -41,6 +41,8 @@ import { workSpaces, spaceById } from '../space-state.js';
 import * as skillsUi from './skills-ui.js';
 import * as panels from './studio-panels.js';
 import * as proposalsUi from './proposals-ui.js';
+import * as rosterUi from './roster-ui.js';
+import * as alarmUi from './studio-alarm.js';
 import * as notesUi from './studio-notes.js';
 import * as hubUi from './hub-ui.js';
 
@@ -48,6 +50,9 @@ const enc = encodeURIComponent;
 // Studio panels (studio-panels.js): one registration per extra tab, each in its own module (SPEC §423)
 panels.registerPanel(proposalsUi.panel);
 panels.registerPanel(notesUi.panel);
+panels.registerPanel(rosterUi.panel);
+// …and one per edit-screen section (SPEC §425: home, alarm clock and limits of an agent)
+panels.registerSection(alarmUi.section);
 // the color input needs a value; the theme accent when it is a plain #rrggbb
 const FALLBACK_COLOR = '#7c5cff';
 let ctx = null;        // {me(), agents(), reloadAgents(), errorText(e), startChat(id), sideButton(), assist?, spaceId?}
@@ -86,7 +91,9 @@ const when = v => { try { return fmtIn(new Date(v * 1000)); } catch { return '';
 export function configure(c) {
   ctx = c;
   skillsUi.configure({ assist: c.assist, render: () => { if (alive() && ST.sub === 'skills' && ST.page === 'list') render(); }, errorText: e => c.errorText(e) });
-  panels.configureAll({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && panels.isPanel(ST.sub)) render(); }, errorText: e => c.errorText(e) });
+  panels.configureAll({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && panels.isPanel(ST.sub)) render(); }, errorText: e => c.errorText(e),
+    openConversation: id => { if (c.openConversation) c.openConversation(id); },
+    openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
   hubUi.configure({ assist: c.assist, render: () => { if (alive() && ST.page === 'list' && (ST.sub === 'presets' || ST.sub === 'skills')) render(); }, errorText: e => c.errorText(e), reloadAgents: () => c.reloadAgents && c.reloadAgents(), openAgent: id => { const a = findAgent(id); if (a) openBuilder(a); } });
 }
 
@@ -147,9 +154,11 @@ export async function openBuilder(a, { draft = null } = {}) {
   ST.builder = { agent: a || null, base: form, selected: form.tools.slice(), mode: form.toolsMode,
     prevInstr: null, busy: false, unmapped: (a && a.unmapped_tools) || [] };
   if (root) render();
-  try { await loadCatalogue(); } catch (e) { fail(e); }
-  // SPEC §264: the autonomy selector offers `act` only once the server said so
-  if (root && ST.page === 'builder' && ((ST.catalogue && ST.catalogue.autonomy && ST.catalogue.autonomy.levels) || []).includes('act')) render();
+  const hadSections = panels.hasSections();
+  try { await loadCatalogue(); await panels.setCapsAll((ST.catalogue && ST.catalogue.autonomy) || {}); } catch (e) { fail(e); }
+  // SPEC §264: the autonomy selector offers `act` only once the server said so; SPEC §425: so do the sections
+  if (root && ST.page === 'builder' && (((ST.catalogue && ST.catalogue.autonomy && ST.catalogue.autonomy.levels) || []).includes('act')
+    || (!hadSections && panels.hasSections()))) render();
   else if (root && ST.page === 'builder') renderPicker();
 }
 
@@ -921,7 +930,7 @@ function builderHtml() {
         </select>
         <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.vis_hint'))}</small>
       </fieldset>
-      ` + autonomyBlock(f, editable, a) + `
+      ` + autonomyBlock(f, editable, a) + panels.sectionsHtml(a, editable) + `
       <div class="chat-form-actions st-actions">`
         + (a && a.deletable ? `<button type="button" class="btn btn--danger" data-st="delete">${escHtml(t('tab.chat.delete'))}</button>` : '')
         + (a && editable ? `<button type="button" class="btn" data-st="versions">${escHtml(t('tab.chat.studio.b.versions'))}</button>` : '')
@@ -995,7 +1004,11 @@ function agentScopeLine(a) {
   return t('tab.chat.studio.b.owned_by', { who });
 }
 
-function afterBuilderRender() { renderPicker(); loadProposals(); }
+function afterBuilderRender() {
+  renderPicker(); loadProposals();
+  const a = ST.builder && ST.builder.agent;
+  panels.mountSections(root, a, !a || a.editable);       // SPEC §425: home, alarm clock and limits
+}
 
 /** The tool picker, grouped by source, re-rendered alone (the form keeps its values). */
 function renderPicker() {

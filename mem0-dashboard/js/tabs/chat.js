@@ -301,6 +301,7 @@ export async function init(el) {
   studioUi.configure({
     me: () => S.me, agents: () => S.agents, reloadAgents: () => loadAgents(), errorText, assist, spaceId: viewSpaceId,
     startChat: id => { showView('chat'); pickFromGallery(id); },
+    openConversation: id => { showView('chat'); openConversation(id); },       // SPEC §425: an agent's home chat
     sideButton: () => menuButton(),
   });
   codeUi.configure({ assist, spaceId: viewSpaceId, base: BASE, t, escHtml, toast, errorText, pageHead, stepsHtml, lang: () => lang,

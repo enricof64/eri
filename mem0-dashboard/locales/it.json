@@ -5233,6 +5233,104 @@
           "gone": "Questa proposta non esiste più."
         }
       },
+      "roster": {
+        "tab": "Elenco",
+        "lead": "I tuoi agenti e cosa sta facendo ognuno adesso. L'elenco si aggiorna da solo.",
+        "off": "L'elenco degli agenti non è attivo su questo server.",
+        "empty": "Nessun agente ancora. Creane uno nella scheda Agenti.",
+        "state": {
+          "working": "Al lavoro",
+          "waiting_for_you": "Serve a te",
+          "idle": "A riposo",
+          "paused": "In pausa"
+        },
+        "working_on": "Sta lavorando a: {what}",
+        "waiting": "{a} da approvare, {p} proposte",
+        "autonomy": "Autonomia: {level}",
+        "last_run": "Ultima esecuzione: {status}, {when}",
+        "last_error": "Ultimo errore: {error}",
+        "next_run": "Prossima esecuzione: {when}",
+        "never": "Non è ancora partito.",
+        "run_status": {
+          "ok": "riuscita",
+          "failed": "non riuscita",
+          "skipped": "saltata",
+          "interrupted": "interrotta",
+          "missed": "persa"
+        },
+        "open_home": "Apri la casa",
+        "settings": "Impostazioni",
+        "home_err": "Non riesco ad aprire la chat di casa: {error}",
+        "usage": {
+          "runs": "Esecuzioni oggi: {used} su {cap}",
+          "runs_nocap": "Esecuzioni oggi: {used}",
+          "tokens": "Token questo mese: {used} su {cap}",
+          "tokens_nocap": "Token questo mese: {used}",
+          "warn": "Vicino a un limite.",
+          "blocked": "Limite raggiunto: le esecuzioni automatiche sono ferme fino alla fine del periodo. I tuoi messaggi ricevono comunque risposta."
+        }
+      },
+      "alarm": {
+        "title": "Casa, sveglia e limiti",
+        "home": {
+          "title": "Casa",
+          "hint": "La chat dell'agente: cosa ha fatto da solo e cosa aspetta te.",
+          "open": "Apri la casa"
+        },
+        "clock": {
+          "title": "Sveglia",
+          "hint": "Quando questo agente si sveglia da solo. A ogni sveglia esegue il compito qui sotto.",
+          "empty": "Nessuna sveglia ancora.",
+          "add": "Aggiungi una sveglia",
+          "name": "Nome",
+          "prompt": "Cosa deve fare ogni volta?",
+          "preset": "Ogni quanto",
+          "time": "Ora",
+          "presets": {
+            "daily": "Ogni giorno",
+            "weekdays": "Giorni feriali",
+            "monday": "Ogni lunedì",
+            "hourly4": "Ogni 4 ore",
+            "custom": "Pianificazione personalizzata"
+          },
+          "next": "Prossima: {when}",
+          "next_three": "Le prossime tre: {when}",
+          "none_next": "Non pianificata",
+          "paused": "in pausa",
+          "pause": "Metti in pausa",
+          "resume": "Riprendi",
+          "delete": "Elimina",
+          "confirm_delete": "Eliminare questa sveglia?",
+          "save": "Salva la sveglia",
+          "saved": "Sveglia salvata",
+          "deleted": "Sveglia eliminata",
+          "autonomy_off": "L'autonomia è Spenta, quindi parte come una semplice attività pianificata. Scegli Leggi o Proponi qui sopra perché l'agente lavori da solo.",
+          "err": {
+            "prompt": "Descrivi cosa deve fare ogni volta.",
+            "time": "Inserisci un'ora come 08:00.",
+            "preset": "Scegli ogni quanto."
+          }
+        },
+        "checked": "Controllato alle {time}",
+        "checked_quiet": "Controllato alle {time}, niente di nuovo",
+        "caps": {
+          "title": "Limiti",
+          "hint": "I limiti fermano solo il lavoro che l'agente avvia da solo. I tuoi messaggi ricevono sempre risposta e un turno già iniziato non viene mai interrotto.",
+          "daily_runs": "Esecuzioni automatiche al giorno",
+          "monthly_tokens": "Token al mese",
+          "money_note": "Denaro al mese: {amount}. È il «Budget mensile» qui sopra: modificalo lì.",
+          "empty_hint": "Lascia vuoto per nessun limite.",
+          "save": "Salva i limiti",
+          "saved": "Limiti salvati",
+          "not_enforced": "I limiti si vedono e si contano, ma questo server non li fa ancora rispettare.",
+          "err": {
+            "daily_runs": "Le esecuzioni al giorno devono essere un numero intero maggiore di 0.",
+            "monthly_tokens": "I token al mese devono essere un numero intero maggiore di 0.",
+            "invalid": "Il server non ha accettato questi limiti.",
+            "off": "I limiti non sono attivi su questo server."
+          }
+        }
+      },
       "hub": {
         "lead": "Un solo catalogo degli agenti e delle skill inclusi in ERI e degli hub aggiunti dall'amministratore. Prima di installare vedi cosa può fare ogni elemento e spunti cosa può usare.",
         "hub_error": "Questo hub ora non si legge ({code}).",

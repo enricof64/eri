@@ -1174,6 +1174,18 @@ button.chat-title:hover { color: var(--accent); }
 .st-prop { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-2); border: 1px solid var(--border);
   border-radius: var(--radius-s); margin-top: var(--s-2); }
 .st-prop code { display: block; font-size: var(--f-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+/* SPEC §425: roster rows, usage meters, the edit screen's home / alarm clock / limits section */
+.rs-row { display: flex; flex-direction: column; gap: var(--s-2); }
+.rs-head { display: flex; align-items: center; gap: var(--s-2); }
+.rs-line { color: var(--text-muted); font-size: var(--f-xs); }
+.rs-use { display: flex; flex-direction: column; gap: 2px; }
+.rs-meter { display: block; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.rs-meter > span { display: block; height: 100%; background: var(--green); }
+.rs-meter[data-tone="warn"] > span { background: var(--amber); }
+.rs-meter[data-tone="err"] > span { background: var(--red); }
+.st-section { display: contents; }
+.al-add { margin-top: var(--s-2); }
+.al-add > summary { cursor: pointer; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .st-auto-opt { transition: none; } }
 .st-row { display: flex; gap: var(--s-3); align-items: flex-end; flex-wrap: wrap; }
 .st-row--wrap .chat-field { min-width: 200px; }

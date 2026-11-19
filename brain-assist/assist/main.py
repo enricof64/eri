@@ -52,6 +52,7 @@ from .notes import router as notes_router
 from .tasks.routes import router as tasks_router
 from .tasks.internal_api import router as tasks_internal_router
 from .agents import router as agents_router
+from .agents.roster_routes import router as agents_roster_router
 from .agents.notes_routes import router as agent_notes_router
 from .browser.routes import router as browser_router
 from .browser.credentials import router as credential_router
@@ -305,6 +306,7 @@ app.include_router(feedback_router)     # «Non va» on an answer → diagnosis 
 app.include_router(self_review_router)  # the weekly review: recurring problems → proposals (SPEC §168)
 app.include_router(history_router)      # conversation history (SPEC §16)
 app.include_router(live_router)         # Live Brain View: SSE + memory->node resolver, off by default (SPEC §221)
+app.include_router(agents_roster_router)  # agent roster and home channel (SPEC §425): BEFORE `/v1/agents/{id}`
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(agent_notes_router)  # an agent's scratchpad notes: view, edit, undo (SPEC §422)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)

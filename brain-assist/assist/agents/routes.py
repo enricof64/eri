@@ -14,13 +14,13 @@ from pydantic import BaseModel, Field
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
-from . import autonomy, backup, proposals_inbox
+from . import autonomy, backup, caps, proposals_inbox
 from . import notes as notes_mod
 from . import service as svc
 from . import studio
 
 router = APIRouter(prefix="/v1/agents")
-AGENCY_KEYS = ("autonomy", "alias", "callable", "can_consult", "budget")
+AGENCY_KEYS = ("autonomy", "alias", "callable", "can_consult", "budget", "caps")
 
 
 class AgentIn(BaseModel):
@@ -48,6 +48,8 @@ class AgentIn(BaseModel):
     callable: Optional[bool] = None
     can_consult: Optional[bool] = None
     budget: Optional[Dict[str, Any]] = None
+    # SPEC §425: per-agent caps {daily_runs, monthly_tokens, monthly_amount, stops: "unattended"} (404 while off)
+    caps: Optional[Dict[str, Any]] = None
     # SPEC §422: the agent's own scratchpad notes switch, {"enabled": bool} (404 while the install flag is off)
     notes: Optional[Dict[str, Any]] = None
     # the caller (default) or a shared account it belongs to (create only)
@@ -83,7 +85,7 @@ async def tools(p: Principal = Depends(require_principal)):
             # SPEC §264: the levels the selector may offer this caller (`act` only when the server allows them)
             "autonomy": {"levels": [lv for lv in autonomy.LEVELS if lv != "act" or (
                 autonomy.act_enabled() and bool(getattr(acc, "admin", False)))],
-                         **proposals_inbox.capabilities(),
+                         **proposals_inbox.capabilities(), **caps.capabilities(),
                          # SPEC §422: the install flag of the per-agent notes (a client never probes the route)
                          **({"agent_notes": True} if notes_mod.enabled() else {})}}
 

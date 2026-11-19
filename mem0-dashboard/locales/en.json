@@ -5155,6 +5155,104 @@
           "gone": "This proposal no longer exists."
         }
       },
+      "roster": {
+        "tab": "Roster",
+        "lead": "Your agents and what each one is doing right now. This list refreshes by itself.",
+        "off": "The agent roster is not enabled on this server.",
+        "empty": "No agents yet. Create one in the Agents tab.",
+        "state": {
+          "working": "Working",
+          "waiting_for_you": "Waiting for you",
+          "idle": "Idle",
+          "paused": "Paused"
+        },
+        "working_on": "Working on: {what}",
+        "waiting": "{a} to approve, {p} proposals",
+        "autonomy": "Autonomy: {level}",
+        "last_run": "Last run: {status}, {when}",
+        "last_error": "Last error: {error}",
+        "next_run": "Next run: {when}",
+        "never": "It has not run yet.",
+        "run_status": {
+          "ok": "ok",
+          "failed": "failed",
+          "skipped": "skipped",
+          "interrupted": "interrupted",
+          "missed": "missed"
+        },
+        "open_home": "Open home",
+        "settings": "Settings",
+        "home_err": "Could not open the home chat: {error}",
+        "usage": {
+          "runs": "Runs today: {used} of {cap}",
+          "runs_nocap": "Runs today: {used}",
+          "tokens": "Tokens this month: {used} of {cap}",
+          "tokens_nocap": "Tokens this month: {used}",
+          "warn": "Close to a limit.",
+          "blocked": "Limit reached: automatic runs are paused until the period ends. Your own messages still get an answer."
+        }
+      },
+      "alarm": {
+        "title": "Home, alarm clock and limits",
+        "home": {
+          "title": "Home",
+          "hint": "The agent's own chat: what it did on its own and what waits for you.",
+          "open": "Open home"
+        },
+        "clock": {
+          "title": "Alarm clock",
+          "hint": "When this agent wakes up on its own. Each wake-up runs the task below.",
+          "empty": "No alarm clock yet.",
+          "add": "Add an alarm clock",
+          "name": "Name",
+          "prompt": "What should it do each time?",
+          "preset": "How often",
+          "time": "Time",
+          "presets": {
+            "daily": "Every day",
+            "weekdays": "Weekdays",
+            "monday": "Every Monday",
+            "hourly4": "Every 4 hours",
+            "custom": "Custom schedule"
+          },
+          "next": "Next: {when}",
+          "next_three": "Next three: {when}",
+          "none_next": "Not scheduled",
+          "paused": "paused",
+          "pause": "Pause",
+          "resume": "Resume",
+          "delete": "Delete",
+          "confirm_delete": "Delete this alarm clock?",
+          "save": "Save alarm clock",
+          "saved": "Alarm clock saved",
+          "deleted": "Alarm clock deleted",
+          "autonomy_off": "Autonomy is Off, so this runs as a plain scheduled task. Choose Read or Propose above to let the agent work on its own.",
+          "err": {
+            "prompt": "Describe what it should do each time.",
+            "time": "Enter a time like 08:00.",
+            "preset": "Pick how often."
+          }
+        },
+        "checked": "Checked {time}",
+        "checked_quiet": "Checked {time}, nothing new",
+        "caps": {
+          "title": "Limits",
+          "hint": "Limits only stop work the agent starts on its own. Your messages to it always get an answer, and a turn that has started is never cut.",
+          "daily_runs": "Automatic runs per day",
+          "monthly_tokens": "Tokens per month",
+          "money_note": "Money per month: {amount}. It is the «Monthly budget» above; change it there.",
+          "empty_hint": "Leave empty for no limit.",
+          "save": "Save limits",
+          "saved": "Limits saved",
+          "not_enforced": "Limits are shown and counted but not enforced on this server yet.",
+          "err": {
+            "daily_runs": "Runs per day must be a whole number above 0.",
+            "monthly_tokens": "Tokens per month must be a whole number above 0.",
+            "invalid": "The server did not accept these limits.",
+            "off": "Limits are not enabled on this server."
+          }
+        }
+      },
       "hub": {
         "lead": "One catalogue of the agents and skills shipped with ERI and of the hubs your administrator added. Before installing you see what each item can do and tick what it may use.",
         "hub_error": "This hub cannot be read right now ({code}).",
