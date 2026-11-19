@@ -1953,8 +1953,11 @@ private fun MessageBubble(
     val canReact = reactionsEnabled && !msg.eventId.startsWith(LOCAL_SMS_EVENT_ID_PREFIX)
     // DESIGN.md §3 "Bubbles": received = `s1` bg, radius 20/20/20/6 (tail bottom-left); sent =
     // `t1` bg with `bg`-colour text, radius 20/20/6/20 (tail bottom-right).
-    val bg = if (msg.mine) c.t1 else c.s1
-    val fg = if (msg.mine) c.bg else c.t1
+    // SPEC §411: a sent bubble takes the chat's tone from the preset in force (pastel per chat by default);
+    // «Minimal» (no tone) keeps the original `t1` bubble with `bg` text.
+    val tone = if (msg.mine) LocalChatColorPreset.current.toneFor(msg.roomId) else null
+    val bg = if (!msg.mine) c.s1 else tone?.bg(c.isDark) ?: c.t1
+    val fg = if (!msg.mine) c.t1 else tone?.fg(c.isDark) ?: c.bg
     val shape = if (msg.mine) {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp)
     } else {
@@ -1993,9 +1996,12 @@ private fun MessageBubble(
         // above is keyed by its own `event_id` (see [TimelineItem.Message.key]), so this slot never
         // bleeds into a different message's menu across recomposition/reordering.
         var reactionMenuOpen by remember { mutableStateOf(false) }
+        // SPEC §411: a voice message has its two round AI buttons to the right of the bubble.
+        val voiceActions = msg.msgtype == "m.audio" && msg.mediaUrl != null
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
             Box(
-                Modifier.widthIn(max = maxWidth).clip(shape).background(bg)
+                Modifier.widthIn(max = if (voiceActions) maxWidth - VOICE_ACTION_SIZE - 6.dp else maxWidth).clip(shape).background(bg)
                     // `combinedClickable` still needs an `onClick` even when there is nothing to
                     // do with a plain tap on a bubble. `null` (no long-press feedback at all,
                     // today's exact pre-reaction behaviour) only when NEITHER editing NOR reacting
@@ -2098,6 +2104,10 @@ private fun MessageBubble(
                     )
                 }
             }
+        }
+        if (voiceActions) {
+            VoiceAiActions(msg, aiState, onTranscribe = onTranscribe, onSummarize = onSummarizeVoice)
+        }
         }
         // The small "👍 2"-style pills (feature request: `m.reaction` support) — only when this
         // message actually has at least one, same "never shown for the overwhelming common case"

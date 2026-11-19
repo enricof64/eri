@@ -145,6 +145,14 @@ class BrainShellEnv(
     val todayBackend: (BrainRepository) -> TodayBackend = { RepositoryTodayBackend(it) },
     /** Today's local date `YYYY-MM-DD`; the platform knows the time zone, the default is UTC. */
     val today: () -> String = { SectionDates.utcDate(kotlin.time.Clock.System.now().epochSeconds) },
+    /** The unlock in front of an «Approve» in the chat tab (Face ID, Touch ID or the passcode); null = the card offers «Deny» only. */
+    val approvalGate: io.github.enricof64.eri.chatui.code.ApprovalGate? = null,
+    /** The chat tab's offline copy and queue of waiting messages, per profile id (SPEC §392); null = none. */
+    val chatOffline: ((profileId: String) -> io.github.enricof64.eri.chatui.offline.OfflineStores)? = null,
+    /** Drops the offline data of profiles that no longer exist. */
+    val chatOfflineRetain: ((profileIds: Collection<String>) -> Unit)? = null,
+    /** Last-seen times of the chats (the «unread» dot of the list); null = kept in memory only. */
+    val chatSeen: io.github.enricof64.eri.chatui.ChatSeenStore? = null,
 )
 
 /**
@@ -166,11 +174,14 @@ fun BrainShell(env: BrainShellEnv, router: ShellRouter) {
             state.linkProblem?.let { toast("$linkInvalid: $it"); router.linkProblemShown() }
         }
         val active = profiles.active
+        // a profile that is gone takes its offline copy and queue with it
+        val profileIds = profiles.profiles.map { it.id }
+        LaunchedEffect(profileIds) { env.chatOfflineRetain?.invoke(profileIds) }
         if (active == null || state.addingProfile) {
             Pairing(env, router, firstProfile = active == null)
         } else {
             // a new profile = new controllers (the chat and the day belong to one server)
-            key(active.id) { Main(env, router, active.displayName ?: active.name, active.initials, theme) { theme = it; ThemePrefs.write(env.prefs, it) } }
+            key(active.id) { Main(env, router, active.id, active.displayName ?: active.name, active.initials, theme) { theme = it; ThemePrefs.write(env.prefs, it) } }
         }
     }
 }
@@ -210,13 +221,14 @@ private fun Pairing(env: BrainShellEnv, router: ShellRouter, firstProfile: Boole
 }
 
 @Composable
-private fun Main(env: BrainShellEnv, router: ShellRouter, displayName: String, initials: String, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
+private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, displayName: String, initials: String, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
     val state by router.state.collectAsState()
     val scope = rememberCoroutineScope()
     val chatBackend = remember { env.chatBackend(env.repository) }
     val voiceHost = remember(env) { env.voicePlatform?.let { VoiceHost(it, chatBackend::connect, env.hello, scope) } }
     DisposableEffect(voiceHost) { onDispose { voiceHost?.end() } }
-    val chat = rememberChatController(chatBackend, env.hello, voiceHost)
+    val offlineStores = remember(profileId) { env.chatOffline?.invoke(profileId) }
+    val chat = rememberChatController(chatBackend, env.hello, voiceHost, approvalGate = env.approvalGate, offlineStores = offlineStores, seenStore = env.chatSeen)
     val voiceSession = voiceHost?.session?.collectAsState()?.value
     val voiceProblem = voiceHost?.problem?.collectAsState()?.value
     val micDenied = stringResource(Res.string.voice_mic_denied)

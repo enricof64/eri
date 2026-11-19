@@ -307,4 +307,14 @@
     <string name="sched_setting_hint">Controlla la tua agenda e propone di aggiungere gli appuntamenti. Spento di default.</string>
     <string name="sched_setting_failed">Non riesco a raggiungere ERI.</string>
     <string name="sched_setting_groups">Anche nelle chat di gruppo</string>
+    <string name="voice_summarize_unavailable_cd">%1$s (%2$s)</string>
+    <string name="chat_colors_title">Colori delle chat</string>
+    <string name="chat_colors_hint">Il colore dei tuoi messaggi. Salvato solo su questo telefono.</string>
+    <string name="chat_colors_pastel">Pastello ERI (per chat)</string>
+    <string name="chat_colors_whatsapp">WhatsApp</string>
+    <string name="chat_colors_imessage">iMessage</string>
+    <string name="chat_colors_minimal">Minimal</string>
+    <string name="chat_colors_salvia">Salvia</string>
+    <string name="chat_colors_preview_out">Così appaiono i tuoi messaggi</string>
+    <string name="chat_colors_preview_in">E questa è una risposta</string>
 </resources>

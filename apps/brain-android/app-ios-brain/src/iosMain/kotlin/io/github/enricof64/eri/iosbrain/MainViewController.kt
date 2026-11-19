@@ -51,18 +51,24 @@ fun MainViewController(): UIViewController {
     val repository = BrainRepository(profiles, http)
     val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
     val iosVoice = IosVoiceAudio()
+    val offlineStorage = IosOfflineStorage(UserDefaultsKeyValueStorage())
     val env = BrainShellEnv(
         repository = repository,
         accounts = accounts,
         hello = ::iosHello,
         appVersion = appVersion(),
-        devPrepare = { dev?.seed(profiles); dev?.tab?.let { devOpen(it) } },
+        devPrepare = { dev?.seed(profiles); dev?.tab?.let { devOpen(it) }; dev?.openChat?.let { router.openConversation(it) } },
         today = ::iosToday,
         voicePlatform = if (dev?.fixture == true) null else iosVoice.let { v -> VoicePlatform({ v.kit() }, v.permission) },
         prefs = UserDefaultsKeyValueStorage(),
         todayBackend = if (dev?.fixture == true) { _ -> FixtureTodayBackend(::iosToday) } else { r -> RepositoryTodayBackend(r) },
         sections = if (dev?.fixture == true) { _ -> FixtureSectionsBackend(::iosToday) } else { r -> RepositorySectionsBackend(r) },
-        chatBackend = if (dev?.fixture == true) { _ -> FixtureChatBackend() } else { r -> io.github.enricof64.eri.chatui.RepositoryChatBackend(r) },
+        // SPEC §403: the chat tab has ERI Chat's message actions, approvals, archive and trash (not its filter row or side panel)
+        chatBackend = if (dev?.fixture == true) { _ -> FixtureChatBackend(fullActions = true) } else { r -> io.github.enricof64.eri.chatui.RepositoryChatBackend(r, fullActions = true) },
+        approvalGate = IosApprovalGate(),
+        chatOffline = if (dev?.fixture == true) null else offlineStorage::forProfile,
+        chatOfflineRetain = if (dev?.fixture == true) null else offlineStorage::retain,
+        chatSeen = io.github.enricof64.eri.chatui.KeyValueChatSeenStore(UserDefaultsKeyValueStorage()) { NSDate().timeIntervalSince1970 },
     )
     return ComposeUIViewController { BrainShell(env, router) }
 }

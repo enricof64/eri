@@ -101,6 +101,9 @@ class MessaggiContainer(context: Context) {
     val staticMaps = StaticMapLoader()
     val composerPrefs = ComposerPrefs(context)
 
+    /** Bubble-colour preset (SPEC §411). */
+    val chatColorPrefs = io.github.enricof64.eri.messaggi.data.ChatColorPrefs(context)
+
     /** «Read SMS from this phone»: the local, read-only mirror of the Telephony provider (OFF until
      * the person turns it on in Settings). Never persisted, never uploaded — see
      * [LocalSmsRepository]'s own doc. */

@@ -168,6 +168,12 @@ class RepositoryChatBackend(
     private val repository: BrainRepository,
     /** Show the All / Chat / Voice / Code filter (ERI Chat on iOS); false = the chats only (ERI Brain's Chat tab). */
     private val filters: Boolean = false,
+    /**
+     * The chat's full set of actions without the rest of ERI Chat's chrome (SPEC §403): edit, branches, quote, «Not right», export,
+     * approvals in the chat, archive and trash. ERI Brain's Chat tab turns it on; the filter row, the side panel and the artifacts
+     * stay with [filters].
+     */
+    private val fullActions: Boolean = filters,
 ) : ChatBackend {
     override val supportsFilters: Boolean get() = filters
 
@@ -193,9 +199,9 @@ class RepositoryChatBackend(
     override suspend fun promote(id: String, request: io.github.enricof64.eri.shared.history.PromoteRequest) =
         repository.history().promote(id, request).conversation ?: throw IllegalStateException("the server created no conversation")
 
-    override val supportsApprovals: Boolean get() = filters
+    override val supportsApprovals: Boolean get() = fullActions
 
-    override val supportsMessageActions: Boolean get() = filters
+    override val supportsMessageActions: Boolean get() = fullActions
 
     override suspend fun switchBranch(id: String, messageId: String) = repository.history().switchBranch(id, messageId)
 
@@ -233,10 +239,13 @@ class RepositoryChatBackend(
 
     override suspend fun mailCards(): MailCardApi = repository.mailCards()
 
-    override val supportsLibrary: Boolean get() = filters
+    override val supportsLibrary: Boolean get() = fullActions
 
     override suspend fun archivedConversations(): List<HistoryConversation> =
         repository.history().conversations(ConversationQuery(archived = true, limit = 100)).results
+
+    // the settings page's «more on the web» link also exists without the side panel (ERI Brain's Chat tab)
+    override suspend fun webUrl(): String? = panel?.webUrl() ?: repository.profiles.state.value.active?.serverUrl
 
     override suspend fun trash() = repository.history().trash()
 
