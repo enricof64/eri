@@ -111,7 +111,8 @@
       "lavoro": "Today",
       "progetti": "Projects",
       "ticket": "Tickets",
-      "altro": "More"
+      "altro": "More",
+      "lavagna-agente": "Agent board"
     },
     "ask_the_brain": "Ask the brain…",
     "beta": "BETA",
@@ -6812,5 +6813,36 @@
         "help": "Only makes the introduction appear again at the person's next sign-in. It never fills it in for them."
       }
     }
+  },
+  "agentboard": {
+    "title": "Agent board",
+    "kicker": "Hand-offs between agents",
+    "agent": "Agent",
+    "no_space": "No work space.",
+    "none": "No hand-offs yet.",
+    "off": "Hand-off records are not enabled on this server.",
+    "col": {
+      "todo": "To do",
+      "in_progress": "In progress",
+      "in_review": "In review",
+      "blocked": "Blocked",
+      "done": "Done"
+    },
+    "mode": {
+      "work": "work",
+      "consult": "consult",
+      "notify": "notify"
+    },
+    "origin": {
+      "person": "a person asked",
+      "routine": "routine",
+      "outside": "from outside"
+    },
+    "from": "from {who}",
+    "depth": "step {n}",
+    "no_goal": "Hand-off",
+    "restarted": "Restarted once after an interruption",
+    "proposed_done": "Proposed as done",
+    "done_note": "A hand-off is Done only when a person has closed the ticket."
   }
 }

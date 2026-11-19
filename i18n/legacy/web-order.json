@@ -16,7 +16,8 @@
     "desktoplogin",
     "live",
     "onboarding",
-    "settings2"
+    "settings2",
+    "agentboard"
   ],
   "it": [
     "chatpage",
@@ -36,6 +37,7 @@
     "desktoplogin",
     "live",
     "onboarding",
-    "settings2"
+    "settings2",
+    "agentboard"
   ]
 }

@@ -110,6 +110,17 @@ TEXTS = {
                            "en": "{agent} thinks {ref} is done. Closing it is up to you.",
                            "fr": "{agent} pense que {ref} est terminé. C'est à toi de le clore."},
     "an_agent": {"it": "Un agente", "en": "An agent", "fr": "Un agent"},
+    # SPEC §427: a hand-off that is blocked or failed
+    "handoff_blocked_title": {"it": "{ref}: un agente è bloccato", "en": "{ref}: an agent is blocked",
+                              "fr": "{ref} : un agent est bloqué"},
+    "handoff_blocked_body": {"it": "{agent} non può andare avanti su {ref} e aspetta te.",
+                             "en": "{agent} cannot go on with {ref} and is waiting for you.",
+                             "fr": "{agent} ne peut pas avancer sur {ref} et t'attend."},
+    "handoff_failed_title": {"it": "{ref}: passaggio non riuscito", "en": "{ref}: hand-off failed",
+                             "fr": "{ref} : transmission échouée"},
+    "handoff_failed_body": {"it": "{agent} non è riuscito a finire il passaggio su {ref}: alcuni passi potrebbero essere già stati eseguiti.",
+                            "en": "{agent} could not finish the hand-off on {ref}: some steps may already have taken effect.",
+                            "fr": "{agent} n'a pas pu terminer la transmission sur {ref} : certaines étapes ont peut-être déjà été exécutées."},
 }
 
 

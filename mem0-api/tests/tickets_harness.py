@@ -30,6 +30,7 @@ from brain_core.scopes import tickets as tk
 import projects as projects_api
 import spaces as spaces_api
 import tickets as api
+from brain_core.scopes import assignments as asg
 
 
 def _iso(v):
@@ -53,6 +54,7 @@ class MemoryTicketStore:
         self._seq = itertools.count(1)
         self._clock = itertools.count(1)
         self.atts: Dict[str, Dict[str, Any]] = {}
+        self.asg: Dict[str, Dict[str, Any]] = {}
         #: SPEC §74: tests move time forward to expire the trash
         self.shift = timedelta(0)
 
@@ -297,6 +299,68 @@ class MemoryTicketStore:
             self._labels(t["project_id"], fields["labels"])
         self._event({**event, "ticket_id": tid, "project_id": t["project_id"]})
         return True
+
+    # SPEC §427: hand-off records (the double of PgTicketStore's assignment methods)
+    def _asg_row(self, a) -> Dict[str, Any]:
+        t = self.tickets[a["ticket_id"]]
+        p = self.sp.projects[t["project_id"]]
+        d = copy.deepcopy(a)
+        d.update(ticket=f"{p.get('key')}-{t['number']}", project_id=t["project_id"], space_id=p["space_id"],
+                 ticket_category=t["status_category"],
+                 proposed_done=asg.PROPOSED_LABEL in (t.get("labels") or []))
+        return d
+
+    def get_assignment(self, space_id, aid):
+        a = self.asg.get(aid)
+        r = self._asg_row(a) if a else None
+        return r if r and r["space_id"] == space_id else None
+
+    def ticket_assignments(self, ticket_id):
+        return [self._asg_row(a) for a in self.asg.values() if a["ticket_id"] == ticket_id]
+
+    def list_assignments(self, space_id, project_ids, assignee, status, limit):
+        rows = [self._asg_row(a) for a in self.asg.values()]
+        return [r for r in rows if r["space_id"] == space_id
+                and (project_ids is None or r["project_id"] in project_ids)
+                and (not assignee or r["assignee"] == assignee) and (not status or r["status"] == status)][:limit]
+
+    def _asg_ev(self, ev):
+        self.events_.append({"seq": next(self._seq), "ticket_id": ev["ticket_id"], "project_id": ev["project_id"],
+                             "actor": ev["actor"], "via": ev.get("via"), "kind": ev["kind"],
+                             "diff": copy.deepcopy(ev.get("diff") or {}), "at": self._now()})
+
+    def create_assignment(self, row, event):
+        if row.get("parent_id"):
+            if sum(1 for a in self.asg.values() if a.get("parent_id") == row["parent_id"]) >= asg.MAX_FANOUT:
+                raise asg.AssignmentError("too wide", "handoff.too_wide")
+        self.asg[row["id"]] = {**row, "status": "queued", "outcome": None, "result": None, "restarts": 0,
+                               "created_at": "t0", "updated_at": "t0"}
+        self._asg_ev(event)
+        return self._asg_row(self.asg[row["id"]])
+
+    def update_assignment(self, aid, expect_status, fields, event):
+        a = self.asg.get(aid)
+        if not a or a["status"] != expect_status:
+            return None
+        a.update(fields)
+        self._asg_ev(event)
+        return self._asg_row(a)
+
+    def restart_assignment(self, aid, ev_rerun, ev_fail):
+        a = self.asg.get(aid)
+        if not a:
+            return "ignore", None
+        d = asg.restart_decision(a["status"], a["restarts"])
+        if d == "rerun":
+            a.update(status="queued", restarts=a["restarts"] + 1)
+            self._asg_ev(ev_rerun)
+        elif d == "fail":
+            a.update(status="failed", outcome=asg.FAIL_WARNING)
+            self._asg_ev(ev_fail)
+        return d, self._asg_row(a)
+
+    def running_assignments(self, limit):
+        return [{**self._asg_row(a), "person": "bob"} for a in self.asg.values() if a["status"] == "running"][:limit]
 
     def delete_ticket(self, tid):
         t = self.tickets.pop(tid, None)

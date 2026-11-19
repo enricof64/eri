@@ -46,7 +46,7 @@ from fastapi.responses import JSONResponse
 from .. import approvals, brain, http, spaces
 from ..auth import Principal, require_principal
 from ..errors import ApiError
-from . import client
+from . import client, handoff
 from .client import TicketError
 
 log = logging.getLogger("brain-assist.tickets.agents")
@@ -507,6 +507,113 @@ async def agent_link(ref: str, body: Dict[str, Any] = Body(...), agent: Agent = 
         raise ApiError(422, "agent.bad_link", "agents link pr, commit, branch or url")
     return await _write(agent, ["link"], "POST", _sp(agent, "tickets", t["id"], "links"), json_body=link,
                         summary=f"collegare {link.get('kind')} a {t['key']}", target=t["key"])
+
+
+# ── hand-off records (SPEC §427): new routes only, all 404 while AGENT_HANDOFF_RECORD is off ───────────────────
+# An agent hands a ticket step to another agent it may consult; the record, its events and the assignee's reports
+# live in mem0-api. A report never touches the ticket: a person closes it (SPEC §423).
+
+async def _speaker(agent: Agent) -> Dict[str, Any]:
+    """The stored agent this token speaks for (its identity on the record), else 403."""
+    return await handoff.agent_of_token(agent.person, agent.space_id, agent.token_name)
+
+
+async def _hcall(agent: Agent, method: str, path: str, ident: str, **kw) -> Any:
+    return await client.call(method, path, as_user=agent.person, via=handoff.via_of(ident), **kw)
+
+
+@router.post("/v1/work/agent/tickets/{ref}/handoff", status_code=201)
+async def agent_handoff(ref: str, body: Dict[str, Any] = Body(...), agent: Agent = Depends(agent_caller)):
+    handoff.need()
+    _need(agent, "tickets.write")
+    t = await _ticket(agent, ref)
+    to = str(body.get("to") or "")
+    if not to.strip():
+        raise ApiError(422, "handoff.bad_agent", "to: the agent to hand the step to")
+    who = await handoff.allowed_target(agent.person, agent.space_id, agent.token_name, to)
+    caller, callee = who["caller"], who["callee"]
+    payload = {"to": callee["id"], "mode": body.get("mode") or "work", "done_when": body.get("done_when"),
+               "parent_assignment": body.get("parent_assignment"), "origin": body.get("origin")}
+    d = await _hcall(agent, "POST", _sp(agent, "tickets", t["id"], "assignments"), caller["id"],
+                     json={k: v for k, v in payload.items() if v is not None})
+    a = (d or {}).get("assignment") or {}
+    out: Dict[str, Any] = {"assignment": a}
+    message = " ".join(str(body.get("message") or "").split())[:2000]
+    if message:
+        # the instruction is a comment on the ticket (the record keeps ids and states, not text)
+        try:
+            await _write(agent, ["comment"], "POST", _sp(agent, "tickets", t["id"], "comments"),
+                         json_body={"body": f"hand-off to {callee.get('name') or callee['id']} "
+                                            f"({a.get('mode')}): {message}"},
+                         summary=f"commentare {t['key']}", target=t["key"])
+        except ApiError:
+            out["comment_posted"] = False
+    out["woken"] = handoff.wake({**a, "space_id": agent.space_id, "message": message}, agent.person)
+    return JSONResponse(out, status_code=201)
+
+
+@router.get("/v1/work/agent/tickets/{ref}/assignments")
+async def agent_ticket_assignments(ref: str, agent: Agent = Depends(agent_caller)):
+    handoff.need()
+    _need(agent, "tickets.read")
+    t = await _ticket(agent, ref)
+    return await _call(agent, "GET", _sp(agent, "tickets", t["id"], "assignments"))
+
+
+@router.get("/v1/work/agent/assignments")
+async def agent_assignments(request: Request, agent: Agent = Depends(agent_caller)):
+    handoff.need()
+    _need(agent, "tickets.read")
+    keep = ("assignee", "status", "limit")
+    params = {k: v for k, v in request.query_params.items() if k in keep}
+    if params.get("assignee") == "me":
+        params["assignee"] = (await _speaker(agent))["id"]
+    return await _call(agent, "GET", _sp(agent, "assignments"), params=params)
+
+
+@router.get("/v1/work/agent/assignments/{aid}")
+async def agent_assignment(aid: str, agent: Agent = Depends(agent_caller)):
+    handoff.need()
+    _need(agent, "tickets.read")
+    return await _call(agent, "GET", _sp(agent, "assignments", aid))
+
+
+async def _push_handoff_problem(agent: Agent, a: Dict[str, Any], status: str, reason: str) -> None:
+    """The «blocked» / «failed» card: one push to the person behind the requester, carrying the work space.
+    Never raises (a former member is skipped, like the proposed-done push)."""
+    from .. import notify, user_texts
+    key = "handoff_blocked" if status == "blocked" else "handoff_failed"
+    try:
+        sp = spaces.notify_space(await spaces.for_person(agent.person, agent.space_id, agent.token_name or "agent"))
+        await notify.notify(agent.person, {"title": user_texts.t(key + "_title", ref=a.get("ticket") or ""),
+                                           "body": user_texts.t(key + "_body", agent=a.get("assignee") or "",
+                                                                ref=a.get("ticket") or ""),
+                                           "note": reason[:300]},
+                            category="job", source="agent:handoff", space=sp)
+    except Exception:  # noqa: BLE001
+        log.warning("hand-off push skipped", exc_info=True)
+
+
+@router.post("/v1/work/agent/assignments/{aid}/report")
+async def agent_report(aid: str, body: Dict[str, Any] = Body(...), agent: Agent = Depends(agent_caller)):
+    """The assignee reports on ITS OWN hand-off: running, done (with a result), blocked (with a reason: it posts
+    a card — a comment on the ticket and a push), failed. mem0-api refuses anyone else's."""
+    handoff.need()
+    _need(agent, "tickets.write")
+    me = await _speaker(agent)
+    fields = {k: body[k] for k in ("status", "result", "outcome") if k in body}
+    d = await _hcall(agent, "PATCH", _sp(agent, "assignments", aid), me["id"], json=fields)
+    a = (d or {}).get("assignment") or {}
+    if a.get("status") in ("blocked", "failed"):
+        reason = str(a.get("outcome") or "")
+        try:
+            await _write(agent, ["comment"], "POST", _sp(agent, "tickets", a["ticket_id"], "comments"),
+                         json_body={"body": f"{a['status']}: {reason}" if reason else a["status"]},
+                         summary=f"commentare {a.get('ticket')}", target=str(a.get("ticket")))
+        except ApiError:
+            pass
+        await _push_handoff_problem(agent, a, a["status"], reason)
+    return {"assignment": a}
 
 
 @router.get("/v1/work/agent/approvals/{approval_id}")

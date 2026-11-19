@@ -748,6 +748,46 @@ async def wait_approval(approval_id: str, timeout_s: int = 60) -> str:
                         params={"wait": max(0, min(int(timeout_s), 60))})
 
 
+# ── Hand-off records on tickets (SPEC §427): offered only where the server runs them ──────────────────────────
+# The gateway's 404 is the real guard; the flag here only keeps the tools out of the model's list.
+if os.getenv("AGENT_HANDOFF_RECORD", "").strip().lower() in ("1", "true", "yes", "on"):
+    @mcp.tool()
+    async def hand_off_ticket(key: str, to: str, mode: str = "work", message: str = "",
+                              done_when: str = "", parent_assignment: str = "") -> str:
+        """Hand one step of a ticket to another ERI agent you may consult. mode: work (it does the step
+        under its own limits), consult (read-only, returns text) or notify (no result). message: what to
+        do; done_when: how it will be known to be done; parent_assignment: the hand-off you yourself
+        received, when this continues it (depth is capped at 3, five children per hand-off). Handing a
+        step off never closes or moves the ticket: only a person closes it."""
+        payload = {"to": to, "mode": mode, "message": message}
+        if done_when:
+            payload["done_when"] = done_when
+        if parent_assignment:
+            payload["parent_assignment"] = parent_assignment
+        return await _agent("POST", f"/tickets/{key}/handoff", json=payload)
+
+    @mcp.tool()
+    async def get_assignment(assignment_id: str = "", key: str = "") -> str:
+        """A hand-off record by id, or all the hand-offs of a ticket as a tree (key = ACME-12)."""
+        if assignment_id:
+            return await _agent("GET", f"/assignments/{assignment_id}")
+        if key:
+            return await _agent("GET", f"/tickets/{key}/assignments")
+        return await _agent("GET", "/assignments", params={"assignee": "me"})
+
+    @mcp.tool()
+    async def report_assignment(assignment_id: str, status: str, result: str = "", outcome: str = "") -> str:
+        """Report on a hand-off made TO YOU (never someone else's): status running, done (result = what
+        came out), blocked (outcome = what blocks you: the person gets a card) or failed. Reporting done
+        does not close the ticket."""
+        payload = {"status": status}
+        if result:
+            payload["result"] = result
+        if outcome:
+            payload["outcome"] = outcome
+        return await _agent("POST", f"/assignments/{assignment_id}/report", json=payload)
+
+
 # ── Offline docs (MCP tools, optional) ────────────────────────────────────────
 def _external(source: str, text: str) -> str:
     # a page cannot close the wrapper early

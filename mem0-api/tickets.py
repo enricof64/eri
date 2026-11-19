@@ -79,6 +79,7 @@ from pydantic import BaseModel, Field
 from brain_core.auth.actor import Actor
 from brain_core.scopes import ownership as own
 from brain_core.scopes import spaces as sp
+from brain_core.scopes import assignments as asg
 from brain_core.scopes import tickets as tk
 
 import spaces as _sp_api
@@ -111,6 +112,10 @@ def trash_retention_days(env: Optional[Mapping[str, str]] = None) -> int:
 def _live(a: str = "t") -> str:
     """The «not in the trash» predicate of a ticket / comment alias."""
     return f" AND {a}.deleted_at IS NULL" if TRASH["on"] else ""
+
+
+def _flag(env: Mapping[str, str], name: str) -> bool:
+    return str(env.get(name, "")).strip().lower() in ("1", "true", "yes", "on")
 
 
 def _err(status: int, code: str, msg: str) -> HTTPException:
@@ -898,6 +903,139 @@ class PgTicketStore:
                                  (ticket_id, int(after), int(limit)))]
 
 
+    # -- hand-off records (SPEC §427): brain_ticket_assignments, migration 0019 ------------------
+    # The trail is rows of brain_ticket_events (kind handoff.*), written here with a plain INSERT: the
+    # tracker outbox never sees them, and an event is never updated or deleted.
+    _ASG = ("a.id, a.ticket_id, a.root_id, a.parent_id, a.depth, a.origin, a.requester, a.assignee, a.mode, "
+            "a.status, a.outcome, a.result, a.restarts, a.done_when, a.created_at, a.updated_at, "
+            "p.key, t.number, p.id, p.space_id, t.status_category, t.labels")
+    _ASG_FROM = (" FROM brain_ticket_assignments a JOIN brain_tickets t ON t.id = a.ticket_id "
+                 "JOIN brain_projects p ON p.id = t.project_id ")
+
+    @staticmethod
+    def _asg(r) -> Dict[str, Any]:
+        return {"id": r[0], "ticket_id": r[1], "root_id": r[2], "parent_id": r[3], "depth": r[4],
+                "origin": r[5], "requester": r[6], "assignee": r[7], "mode": r[8], "status": r[9],
+                "outcome": r[10], "result": r[11], "restarts": r[12], "done_when": r[13],
+                "created_at": _iso(r[14]), "updated_at": _iso(r[15]),
+                "ticket": tk.ticket_key(r[16], r[17]), "project_id": r[18], "space_id": r[19],
+                "ticket_category": r[20],
+                "proposed_done": asg.PROPOSED_LABEL in (r[21] or [])}
+
+    @staticmethod
+    def _asg_event(cur, ev: Mapping[str, Any]) -> None:
+        cur.execute("INSERT INTO brain_ticket_events (ticket_id, project_id, actor, via, kind, diff) "
+                    "VALUES (%s,%s,%s,%s,%s,%s)",
+                    (ev["ticket_id"], ev["project_id"], ev["actor"], ev.get("via") or None, ev["kind"],
+                     json.dumps(ev.get("diff") or {}, default=str)))
+
+    def get_assignment(self, space_id: str, aid: str) -> Optional[Dict[str, Any]]:
+        r = self._q("SELECT " + self._ASG + self._ASG_FROM + "WHERE p.space_id=%s AND a.id=%s" + _live(),
+                    (space_id, aid), one=True)
+        return self._asg(r) if r else None
+
+    def ticket_assignments(self, ticket_id: str) -> List[Dict[str, Any]]:
+        return [self._asg(r) for r in self._q(
+            "SELECT " + self._ASG + self._ASG_FROM + "WHERE a.ticket_id=%s ORDER BY a.created_at, a.id",
+            (ticket_id,))]
+
+    def list_assignments(self, space_id: str, project_ids: Optional[Sequence[str]], assignee: Optional[str],
+                         status: Optional[str], limit: int) -> List[Dict[str, Any]]:
+        if project_ids is not None and not project_ids:
+            return []
+        where, args = ["p.space_id=%s" + _live()], [space_id]
+        if project_ids is not None:
+            where.append("t.project_id = ANY(%s)")
+            args.append(list(project_ids))
+        if assignee:
+            where.append("a.assignee=%s")
+            args.append(assignee)
+        if status:
+            where.append("a.status=%s")
+            args.append(status)
+        return [self._asg(r) for r in self._q(
+            "SELECT " + self._ASG + self._ASG_FROM + "WHERE " + " AND ".join(where) +
+            " ORDER BY a.updated_at DESC, a.id LIMIT %s", (*args, int(limit)))]
+
+    def create_assignment(self, row: Mapping[str, Any], event: Mapping[str, Any]) -> Dict[str, Any]:
+        """Insert one assignment and its event. The parent is locked while its children are counted, so two
+        concurrent hand-offs cannot both take the last slot (fan-out cap)."""
+        def run(cur):
+            if row.get("parent_id"):
+                cur.execute("SELECT id FROM brain_ticket_assignments WHERE id=%s FOR UPDATE", (row["parent_id"],))
+                if cur.fetchone() is None:
+                    raise asg.AssignmentError("the parent hand-off does not exist", "handoff.not_found", 404)
+                cur.execute("SELECT count(*) FROM brain_ticket_assignments WHERE parent_id=%s", (row["parent_id"],))
+                if int(cur.fetchone()[0]) >= asg.MAX_FANOUT:
+                    raise asg.AssignmentError(f"a hand-off has at most {asg.MAX_FANOUT} children",
+                                              "handoff.too_wide")
+            cur.execute("INSERT INTO brain_ticket_assignments (id, ticket_id, root_id, parent_id, depth, origin, "
+                        "requester, assignee, mode, status, done_when) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'queued',%s)",
+                        (row["id"], row["ticket_id"], row["root_id"], row.get("parent_id"), row["depth"],
+                         row["origin"], row["requester"], row["assignee"], row["mode"], row.get("done_when")))
+            self._asg_event(cur, event)
+        self._tx(run)
+        return self._asg(self._q("SELECT " + self._ASG + self._ASG_FROM + "WHERE a.id=%s", (row["id"],), one=True))
+
+    def update_assignment(self, aid: str, expect_status: str, fields: Mapping[str, Any],
+                          event: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+        """Compare-and-set on the status: None when the assignment is no longer in `expect_status`."""
+        sets = ["updated_at=now()"]
+        args: List[Any] = []
+        for k in ("status", "outcome", "result"):
+            if k in fields:
+                sets.append(f"{k}=%s")
+                args.append(fields[k])
+
+        def run(cur):
+            cur.execute("UPDATE brain_ticket_assignments SET " + ", ".join(sets) + " WHERE id=%s AND status=%s",
+                        (*args, aid, expect_status))
+            if cur.rowcount != 1:
+                return False
+            self._asg_event(cur, event)
+            return True
+        if not self._tx(run):
+            return None
+        return self._asg(self._q("SELECT " + self._ASG + self._ASG_FROM + "WHERE a.id=%s", (aid,), one=True))
+
+    def restart_assignment(self, aid: str, ev_rerun: Mapping[str, Any], ev_fail: Mapping[str, Any]
+                           ) -> Tuple[str, Optional[Dict[str, Any]]]:
+        """SPEC §427 restart rule, atomic: a `running` assignment cut by a restart goes back to `queued` ONCE
+        (restarts 0 -> 1); cut again, it is `failed` with the warning. Never a third try. `ignore` when it was
+        not running (someone else already decided)."""
+        def run(cur):
+            cur.execute("SELECT status, restarts FROM brain_ticket_assignments WHERE id=%s FOR UPDATE", (aid,))
+            r = cur.fetchone()
+            if r is None:
+                return "ignore"
+            d = asg.restart_decision(r[0], r[1])
+            if d == "rerun":
+                cur.execute("UPDATE brain_ticket_assignments SET status='queued', restarts=restarts+1, "
+                            "updated_at=now() WHERE id=%s", (aid,))
+                self._asg_event(cur, ev_rerun)
+            elif d == "fail":
+                cur.execute("UPDATE brain_ticket_assignments SET status='failed', outcome=%s, updated_at=now() "
+                            "WHERE id=%s", (asg.FAIL_WARNING, aid))
+                self._asg_event(cur, ev_fail)
+            return d
+        d = self._tx(run)
+        row = self._q("SELECT " + self._ASG + self._ASG_FROM + "WHERE a.id=%s", (aid,), one=True)
+        return d, (self._asg(row) if row else None)
+
+    def running_assignments(self, limit: int) -> List[Dict[str, Any]]:
+        """Every `running` assignment of every work space (service only: the recovery after a restart)."""
+        out = []
+        for r in self._q(
+                "SELECT " + self._ASG + ", (SELECT e.actor FROM brain_ticket_events e WHERE e.ticket_id = a.ticket_id "
+                "AND e.kind = 'handoff.created' AND e.diff->>'assignment' = a.id ORDER BY e.seq LIMIT 1)" +
+                self._ASG_FROM + "WHERE a.status='running'" + _live() + " ORDER BY a.updated_at LIMIT %s",
+                (int(limit),)):
+            d = self._asg(r)
+            d["person"] = r[22]
+            out.append(d)
+        return out
+
     # -- feeds (SPEC §59) ----------------------------------------------------------------
     def feed(self, space_id: str, project_ids: Optional[Sequence[str]], after: int,
              limit: int) -> List[Dict[str, Any]]:
@@ -1106,6 +1244,20 @@ class AttachmentBody(BaseModel):
     comment_id: Optional[str] = None
 
 
+class HandoffBody(BaseModel):
+    to: str = Field(max_length=80)
+    mode: str = Field(default="work", max_length=10)
+    done_when: Optional[str] = Field(default=None, max_length=asg.MAX_TEXT)
+    parent_assignment: Optional[str] = Field(default=None, max_length=40)
+    origin: Optional[str] = Field(default=None, max_length=10)
+
+
+class ReportBody(BaseModel):
+    status: str = Field(max_length=12)
+    result: Optional[str] = Field(default=None, max_length=8000)
+    outcome: Optional[str] = Field(default=None, max_length=500)
+
+
 class LabelBody(BaseModel):
     color: Optional[str] = None
     new_name: Optional[str] = None
@@ -1192,6 +1344,9 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
 
     def via(act) -> str:
         return getattr(act, "via", "") or ""
+
+    def handoff_on() -> bool:
+        return _flag(os.environ if env is None else env, "AGENT_HANDOFF_RECORD")
 
     def ev(act, kind: str, diff: Optional[Mapping[str, Any]] = None, **extra) -> Dict[str, Any]:
         # SPEC §69: `bound` = a space-bound (agent) token — its comments wait for a person
@@ -1321,6 +1476,11 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
             g = st.get_goal(pid, t["goal_id"])
             if g:
                 out["goal"] = {k: g.get(k) for k in ("id", "title", "description", "status", "target_date")}
+        if handoff_on():                                   # SPEC §427: flag off, the ticket is exactly as before
+            try:
+                out["assignments"] = asg.nest(st.ticket_assignments(t["id"]))
+            except Exception:  # noqa: BLE001 - 0019 not applied yet: the ticket still opens
+                out["assignments"] = []
         return out
 
     def clean(fn, *a, **kw):
@@ -1846,6 +2006,185 @@ def make_router(*, get_store: Callable[[], Any], get_space_store: Callable[[], A
         return {"ticket_id": t["id"],
                 "events": get_store().events(t["id"], max(0, int(after)), max(1, min(int(limit), 500)))}
 
+    # -- hand-off records (SPEC §427) ----------------------------------------------------------------
+    # Everything below answers 404 `tickets.handoff_off` unless AGENT_HANDOFF_RECORD is on. A hand-off
+    # never writes the ticket row: finishing one does not close the ticket (only a person does, §423).
+    def need_handoff() -> None:
+        if not handoff_on():
+            raise _err(404, "tickets.handoff_off", "hand-off records are not enabled")
+
+    def hclean(fn, *a, **kw):
+        try:
+            return fn(*a, **kw)
+        except asg.AssignmentError as e:
+            raise _err(e.status, e.code, str(e))
+
+    def hmax_depth() -> int:
+        try:
+            return max(1, min(10, int((os.environ if env is None else env).get("AGENT_HANDOFF_MAX_DEPTH")
+                                      or asg.DEFAULT_MAX_DEPTH)))
+        except ValueError:
+            return asg.DEFAULT_MAX_DEPTH
+
+    def hview(a: Mapping[str, Any]) -> Dict[str, Any]:
+        keys = ("id", "ticket", "ticket_id", "root_id", "parent_id", "depth", "origin", "requester",
+                "assignee", "mode", "status", "outcome", "result", "restarts", "done_when", "created_at",
+                "updated_at")
+        return {k: a.get(k) for k in keys}
+
+    def hevent(act, a: Mapping[str, Any], kind: str, **diff) -> Dict[str, Any]:
+        # ids and names only: the message and the result text never go into an event
+        return {"actor": act.user_id, "via": via(act), "kind": kind, "ticket_id": a["ticket_id"],
+                "project_id": a["project_id"],
+                "diff": {"assignment": a["id"], "assignee": a["assignee"], "mode": a["mode"],
+                         "depth": a["depth"], **diff}}
+
+    def assignment(s, ms, aid: str) -> Dict[str, Any]:
+        a = get_store().get_assignment(s["id"], str(aid or "")) if asg.is_id(aid) else None
+        if not a or not sp.can(ms, sp.C_TICKETS_READ, a["project_id"]):
+            raise _err(404, "handoff.not_found", "hand-off not found")
+        return a
+
+    if internal:
+        @router.post(B + "/spaces/{space_id}/tickets/{ref}/assignments", status_code=201)
+        def create_assignment(space_id: str, ref: str, req: HandoffBody, act=Depends(any_actor)):
+            need_handoff()
+            s, ms = load(space_id, act)
+            t = ticket(s, ms, ref)
+            ensure(ms, sp.C_TICKETS_WRITE, t["project_id"])
+            if t.get("status_category") in tk.CLOSED_CATEGORIES:
+                raise _err(409, "handoff.ticket_closed", "the ticket is closed")
+            agent = asg.agent_of(via(act))
+            requester = agent or act.user_id
+            to = hclean(asg.clean_agent, req.to)
+            if to == requester:
+                raise _err(422, "handoff.cycle", "an agent cannot hand work to itself")
+            mode = hclean(asg.clean_choice, req.mode, asg.MODES, "mode")
+            done_when = hclean(asg.clean_text, req.done_when, "done_when") or None
+            st = get_store()
+            rows = st.ticket_assignments(t["id"])
+            parent, chain, siblings = None, [], 0
+            if req.parent_assignment:
+                parent = next((r for r in rows if r["id"] == req.parent_assignment), None)
+                if parent is None:
+                    raise _err(404, "handoff.not_found", "the parent hand-off is not on this ticket")
+                up = asg.ancestors(rows, parent["id"])
+                chain = [r["assignee"] for r in up] + [up[-1]["requester"]] if up else []
+                siblings = sum(1 for r in rows if r.get("parent_id") == parent["id"])
+            depth, root, pid = hclean(asg.plan_child, parent, siblings, to, chain, hmax_depth(),
+                                      agent if (parent and agent) else "")
+            origin = hclean(asg.resolve_origin, req.origin, parent, bool(agent))
+            hclean(asg.check_mode, origin, mode,
+                   _flag(os.environ if env is None else env, "AGENT_HANDOFF_OUTSIDE_WORK"))
+            aid = asg.new_id()
+            row = {"id": aid, "ticket_id": t["id"], "root_id": root or aid, "parent_id": pid, "depth": depth,
+                   "origin": origin, "requester": requester, "assignee": to, "mode": mode,
+                   "done_when": done_when}
+            probe = {**row, "project_id": t["project_id"]}
+            try:
+                created = st.create_assignment(row, hevent(act, probe, "handoff.created", origin=origin,
+                                                           requester=requester))
+            except asg.AssignmentError as e:
+                raise _err(e.status, e.code, str(e))
+            return JSONResponse({"assignment": hview(created)}, status_code=201)
+
+        @router.post(B + "/spaces/{space_id}/assignments/{aid}/restart")
+        def restart_assignment(space_id: str, aid: str, act=Depends(any_actor)):
+            """The restart rule (§427): only the server's own recovery (`via=eri`) may ask. `rerun` puts the
+            assignment back in the queue ONCE with `note`; the second cut is `failed` with `warning`."""
+            need_handoff()
+            s, ms = load(space_id, act)
+            if via(act) != "eri":
+                raise _err(403, "handoff.system_only", "only the server's recovery restarts a hand-off")
+            a = assignment(s, ms, aid)
+            probe = {**a}
+            d, row = get_store().restart_assignment(
+                a["id"], hevent(act, probe, "handoff.restarted", restarts=1),
+                hevent(act, probe, "handoff.failed", reason="interrupted twice"))
+            out: Dict[str, Any] = {"decision": d, "assignment": hview(row or a)}
+            if d == "rerun":
+                out["note"] = asg.RESTART_NOTE
+            elif d == "fail":
+                out["warning"] = asg.FAIL_WARNING
+            return out
+
+    @router.get(B + "/spaces/{space_id}/tickets/{ref}/assignments")
+    def ticket_assignments(space_id: str, ref: str, act=Depends(any_actor)):
+        need_handoff()
+        s, ms = load(space_id, act)
+        t = ticket(s, ms, ref)
+        rows = get_store().ticket_assignments(t["id"])
+        return {"ticket_id": t["id"], "assignments": [hview(r) for r in rows],
+                "tree": [_tree_view(n) for n in asg.nest(rows)]}
+
+    def _tree_view(n: Mapping[str, Any]) -> Dict[str, Any]:
+        return {**hview(n), "children": [_tree_view(c) for c in n.get("children") or []]}
+
+    @router.get(B + "/spaces/{space_id}/assignments")
+    def list_assignments(space_id: str, assignee: Optional[str] = None, status: Optional[str] = None,
+                         limit: int = 100, act=Depends(any_actor)):
+        need_handoff()
+        s, ms = load(space_id, act)
+        if status is not None and status not in asg.STATUSES:
+            raise _err(422, "handoff.bad_status", "status: one of " + ", ".join(asg.STATUSES))
+        rows = get_store().list_assignments(s["id"], readable_projects(s, ms),
+                                            (assignee or "").strip().lower() or None, status,
+                                            max(1, min(int(limit), 500)))
+        return {"assignments": [hview(r) for r in rows]}
+
+    @router.get(B + "/spaces/{space_id}/assignments/{aid}")
+    def get_assignment(space_id: str, aid: str, act=Depends(any_actor)):
+        need_handoff()
+        s, ms = load(space_id, act)
+        return {"assignment": hview(assignment(s, ms, aid))}
+
+    @router.patch(B + "/spaces/{space_id}/assignments/{aid}")
+    def report_assignment(space_id: str, aid: str, req: ReportBody, act=Depends(any_actor)):
+        """The assignee reports (running, done, failed, blocked) — only on its OWN assignment; the requester
+        (a person) or a space manager may cancel. The ticket is never touched."""
+        need_handoff()
+        s, ms = load(space_id, act)
+        a = assignment(s, ms, aid)
+        new = hclean(asg.clean_choice, req.status, asg.STATUSES, "status")
+        manager = ms.role in (sp.ROLE_OWNER, sp.ROLE_ADMIN)
+        allowed = (asg.may_cancel(act.user_id, via(act), a, manager) if new == "cancelled"
+                   else asg.may_report(via(act), a))
+        if not allowed:
+            raise _err(403, "handoff.not_yours", "an agent updates only its own hand-off")
+        hclean(asg.check_move, a["status"], new)
+        outcome = hclean(asg.clean_text, req.outcome, "outcome") or None
+        result = " ".join(str(req.result or "").split()) or None
+        if result and a["mode"] == "notify":
+            raise _err(422, "handoff.no_result", "a notify hand-off has no result")
+        if new == "blocked" and not outcome:
+            raise _err(422, "handoff.reason_required", "say what blocks you (outcome)")
+        fields: Dict[str, Any] = {"status": new}
+        if outcome is not None:
+            fields["outcome"] = outcome
+        if result is not None:
+            fields["result"] = result
+        row = get_store().update_assignment(a["id"], a["status"], fields,
+                                            hevent(act, a, asg.event_kind(new), status=new))
+        if row is None:
+            raise _err(409, "handoff.conflict", "the hand-off changed in the meantime")
+        return {"assignment": hview(row)}
+
+    @router.get(B + "/spaces/{space_id}/agents/{agent_id}/board")
+    def agent_board(space_id: str, agent_id: str, act=Depends(any_actor)):
+        """One agent's board: To do / In progress / In review / Blocked / Done. «Done» is only a ticket a
+        person has closed; a finished hand-off on an open ticket waits «In review»."""
+        need_handoff()
+        s, ms = load(space_id, act)
+        name = hclean(asg.clean_agent, agent_id, "agent")
+        rows = get_store().list_assignments(s["id"], readable_projects(s, ms), name, None, 300)
+        cols = asg.board(rows, {r["ticket_id"]: r.get("ticket_category") for r in rows},
+                         {r["ticket_id"]: bool(r.get("proposed_done")) for r in rows})
+        def card(a):
+            return {**hview(a), "result": (a.get("result") or "")[:240] or None,
+                    "proposed_done": bool(a.get("proposed_done"))}
+        return {"agent": name, "columns": {c: [card(a) for a in v] for c, v in cols.items()},
+                "counts": {c: len(v) for c, v in cols.items()}}
+
     # -- attachments (SPEC §61) ---------------------------------------------------------------------
     @router.get(B + "/spaces/{space_id}/tickets/{ref}/attachments")
     def list_attachments(space_id: str, ref: str, act=Depends(any_actor)):
@@ -2124,6 +2463,20 @@ def make_events_router(*, get_store: Callable[[], Any], require_service,
         except Exception as ex:  # noqa: BLE001
             raise _err(503, "tickets.store_unavailable", type(ex).__name__)
         return {**out, "days": days, "available": True}
+
+    @router.get("/v1/internal/assignments/running")
+    def internal_running_assignments(limit: int = 200, _svc=Depends(require_service)):
+        """SPEC §427: the hand-offs a restart may have cut (`running`), every work space, for brain-assist's
+        recovery. Off (the default) = 404."""
+        e = os.environ if env is None else env
+        if not sp.spaces_enabled(e) or not _flag(e, "AGENT_HANDOFF_RECORD"):
+            raise _err(404, "tickets.handoff_off", "hand-off records are not enabled")
+        try:
+            rows = get_store().running_assignments(max(1, min(int(limit), 500)))
+        except Exception as ex:  # noqa: BLE001
+            raise _err(503, "tickets.store_unavailable", type(ex).__name__)
+        keys = ("id", "ticket", "space_id", "person", "assignee", "requester", "mode", "origin", "restarts")
+        return {"assignments": [{k: r.get(k) for k in keys} for r in rows]}
 
     @router.post("/v1/internal/tickets/attachments/known")
     def internal_known_attachments(req: KnownAttachments, _svc=Depends(require_service)):

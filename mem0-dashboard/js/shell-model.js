@@ -87,6 +87,8 @@ const WORK_TABS = WORK_NAV.flatMap(g => g.items);
  */
 export const HIDDEN_TABS = [
   { id: 'eri', icon: 'auto_awesome', space: true, mobileOnly: true },
+  // SPEC §427: one agent's board of hand-offs; reached by its address while AGENT_HANDOFF_RECORD is a server-side choice
+  { id: 'lavagna-agente', icon: 'view_kanban', space: true, work: true },
   // «Serve a te» (SPEC §421): reachable always, listed in the menus only while the server has it on (`withNeedsYou`).
   { id: 'serve-a-te', icon: 'notifications', space: false },
 ];

@@ -111,7 +111,8 @@
       "lavoro": "Oggi",
       "progetti": "Progetti",
       "ticket": "Ticket",
-      "altro": "Altro"
+      "altro": "Altro",
+      "lavagna-agente": "Lavagna agente"
     },
     "ask_the_brain": "Chiedi al brain…",
     "beta": "BETA",
@@ -7038,5 +7039,36 @@
         "help": "Fa solo ricomparire l'introduzione al prossimo accesso della persona. Non la compila mai al posto suo."
       }
     }
+  },
+  "agentboard": {
+    "title": "Lavagna dell'agente",
+    "kicker": "Passaggi di lavoro fra agenti",
+    "agent": "Agente",
+    "no_space": "Nessuno spazio di lavoro.",
+    "none": "Ancora nessun passaggio.",
+    "off": "I passaggi fra agenti non sono attivi su questo server.",
+    "col": {
+      "todo": "Da fare",
+      "in_progress": "In corso",
+      "in_review": "In revisione",
+      "blocked": "Bloccati",
+      "done": "Fatti"
+    },
+    "mode": {
+      "work": "lavoro",
+      "consult": "consulto",
+      "notify": "avviso"
+    },
+    "origin": {
+      "person": "chiesto da una persona",
+      "routine": "routine",
+      "outside": "dall'esterno"
+    },
+    "from": "da {who}",
+    "depth": "passo {n}",
+    "no_goal": "Passaggio",
+    "restarted": "Ripartito una volta dopo un'interruzione",
+    "proposed_done": "Proposto come fatto",
+    "done_note": "Un passaggio è Fatto solo quando una persona ha chiuso il ticket."
   }
 }
