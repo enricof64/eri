@@ -128,7 +128,7 @@
     <string name="onboarding_profile_name">Nome del profilo</string>
     <string name="onboarding_profile_name_example">es. Anna</string>
     <string name="onboarding_server">Server</string>
-    <string name="onboarding_server_hint">Solo LAN o Tailscale</string>
+    <string name="onboarding_server_hint">Solo LAN o VPN</string>
     <string name="onboarding_token">Token</string>
     <string name="onboarding_paste">Incolla</string>
     <string name="onboarding_show_hide">Mostra o nascondi il token</string>

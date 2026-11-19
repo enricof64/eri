@@ -203,7 +203,7 @@ fun CallsSettingsCard(modifier: Modifier = Modifier) {
             if (s.importEnabled || s.treeUri != null) {
                 val folder = s.treeUri?.let { Uri.decode(it).substringAfterLast(':').ifBlank { "cartella scelta" } } ?: "nessuna"
                 Status("Cartella: $folder", "Cambia" to { pickFolder.launch(INITIAL_TREE) })
-                Toggle("Solo Wi-Fi", "Carica l'audio solo in Wi-Fi (con Tailscale acceso conta la rete vera)", s.wifiOnly) { s.wifiOnly = it }
+                Toggle("Solo Wi-Fi", "Carica l'audio solo in Wi-Fi (con la VPN accesa conta la rete vera)", s.wifiOnly) { s.wifiOnly = it }
                 s.lastScanResult?.let { Status(it, null) }
             }
             if (s.cardEnabled || s.importEnabled) {

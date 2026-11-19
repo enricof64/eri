@@ -21,7 +21,7 @@ object ServerUrlPolicy {
         if (!lower.startsWith("http://")) return "Indirizzo del server non valido: $url"
         val host = hostOf(lower.removePrefix("http://")) ?: return "Indirizzo del server non valido: $url"
         return if (isPrivateHost(host)) null
-        else "http:// è ammesso solo in LAN o su Tailscale: per $host usa https://"
+        else "http:// è ammesso solo in LAN o su VPN: per $host usa https://"
     }
 
     /** Like [problem] but throws [IllegalArgumentException] (the onboarding shows its message). */

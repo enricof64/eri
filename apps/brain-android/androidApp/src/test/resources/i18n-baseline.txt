@@ -240,7 +240,7 @@ io/github/enricof64/eri/calls/CallsSettingsCard.kt:(art. 226-1 del codice penale
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:(l'import delle registrazioni non cambia: segue ShizuCallRecorder, non il dialer).
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Apri ERI Telefono
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Apri impostazioni
-io/github/enricof64/eri/calls/CallsSettingsCard.kt:Carica l'audio solo in Wi-Fi (con Tailscale acceso conta la rete vera)
+io/github/enricof64/eri/calls/CallsSettingsCard.kt:Carica l'audio solo in Wi-Fi (con la VPN accesa conta la rete vera)
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Chi ti chiama, dal Brain; e le telefonate registrate riassunte in Monica e nel diario.
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Contatto, note, task aperti sopra la chiamata
 io/github/enricof64/eri/calls/CallsSettingsCard.kt:Da ShizuCallRecorder: trascrizione e riassunto sul server
