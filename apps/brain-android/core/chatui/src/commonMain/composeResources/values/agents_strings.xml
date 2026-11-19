@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proposals_title">Proposals</string>
+    <string name="proposals_sub">What your agents want to do. Nothing runs until you approve it.</string>
+    <string name="proposals_entry">Proposals</string>
+    <string name="proposals_entry_count">%1$d waiting for you</string>
+    <string name="proposals_entry_none">Nothing waiting</string>
+    <string name="proposals_empty">Nothing is waiting. When an agent proposes something, it appears here.</string>
+    <string name="proposals_only_agent">Only %1$s</string>
+    <string name="proposals_show_all">Show all agents</string>
+    <string name="proposals_group_count">%1$d waiting</string>
+    <string name="proposals_frozen">The call, exactly as the agent froze it</string>
+    <string name="proposals_age_m">%1$d min ago</string>
+    <string name="proposals_age_h">%1$d h ago</string>
+    <string name="proposals_age_d">%1$d d ago</string>
+    <string name="proposals_approve">Approve</string>
+    <string name="proposals_reject">Reject</string>
+    <string name="proposals_status_approved">Approved</string>
+    <string name="proposals_status_rejected">Rejected</string>
+    <string name="proposals_status_executed">Done</string>
+    <string name="proposals_status_failed">Failed</string>
+    <string name="proposals_status_open">Open</string>
+    <string name="proposals_err_decided">Someone already decided this proposal. The list has been refreshed.</string>
+    <string name="proposals_err_owner">Only the owner can decide it, from the ERI app or the web login. This session cannot.</string>
+    <string name="proposals_err_gone">This proposal no longer exists. The list has been refreshed.</string>
+    <string name="proposals_err_offline">Cannot reach the server. Check your connection or the VPN, then try again.</string>
+    <string name="proposals_err_other">The server refused it (error %1$d). Nothing was changed.</string>
+    <string name="proposals_err_not_unlocked">Not unlocked: nothing was approved.</string>
+    <string name="proposals_err_no_lock">This phone has no passcode or biometrics to confirm with: set one to approve here.</string>
+    <string name="proposals_load_failed">Could not load the proposals. Check your connection or the VPN, then retry.</string>
+    <string name="outcome_check_match">Matches what you approved</string>
+    <string name="outcome_check_unknown">Could not verify that the server acted on what you approved</string>
+    <string name="outcome_check_mismatch">You approved «%1$s», the server acted on «%2$s»</string>
+</resources>

@@ -27,6 +27,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -121,7 +123,12 @@ class ChatPanel(
     fun open(id: String?) { openId = id }
 
     @Composable
-    override fun Tiles() = PanelTiles(registry.areas, onOpen = { openId = it.id })
+    override fun Tiles() {
+        // another part of the app asked for a page (the «Needs you» card → the proposals): open the agents area, which reads the request
+        val request = controller.panelRequest.collectAsState().value
+        LaunchedEffect(request) { if (request == ChatController.PANEL_PROPOSALS) openId = PanelRegistry.AGENTS }
+        PanelTiles(registry.areas, onOpen = { openId = it.id })
+    }
 
     @Composable
     override fun Page() {

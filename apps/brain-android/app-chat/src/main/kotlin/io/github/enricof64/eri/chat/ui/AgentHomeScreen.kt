@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chatui.resources.proposals_entry_count
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,8 @@ class AgentHomeActions(
     val onOpenHome: (AgentRosterEntry) -> Unit,
     /** The web page where limits and the alarm clock are edited; null = the address is not known (no button). */
     val onEditOnWeb: (() -> Unit)?,
+    /** SPEC §423: this agent's proposals (the inbox narrowed to it); null = the server has the inbox off. */
+    val onProposals: ((AgentRosterEntry) -> Unit)? = null,
 )
 
 private fun whenText(epochSeconds: Double?): String? =
@@ -59,6 +62,10 @@ fun AgentHomeScreen(e: AgentRosterEntry, actions: AgentHomeActions, modifier: Mo
             if (u.blocked) Text(stringResource(R.string.roster_usage_blocked), style = BrainType.bodySmall, color = c.rose)
             else if (u.warn) Text(stringResource(R.string.roster_usage_warn), style = BrainType.bodySmall, color = c.t2)
             Text(stringResource(R.string.roster_limits_web), style = BrainType.meta, color = c.t3, modifier = Modifier.fillMaxWidth())
+            actions.onProposals?.takeIf { e.pending.proposals > 0 }?.let { go ->
+                BrainButton(org.jetbrains.compose.resources.stringResource(io.github.enricof64.eri.chatui.resources.Res.string.proposals_entry_count, e.pending.proposals),
+                    onClick = { go(e) }, height = 44.dp)
+            }
             BrainButton(stringResource(R.string.roster_open_home), onClick = { actions.onOpenHome(e) }, icon = Icons.Rounded.Home, height = 44.dp)
             actions.onEditOnWeb?.let { BrainButton(stringResource(R.string.roster_edit_web), onClick = it, filled = false, icon = Icons.Rounded.OpenInBrowser, height = 44.dp) }
         }

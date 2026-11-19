@@ -544,4 +544,7 @@
     <!-- Profili → Luoghi e tempi (SPEC §176): the background-location step; %1$s = app name -->
     <string name="places_always_title">“Allow all the time”</string>
     <string name="places_always_body">Android opens the location settings of %1$s: choose “Allow all the time” and come back here.</string>
+    <string name="work_proposed_done">proposed done</string>
+    <string name="work_proposed_done_explain">An agent thinks this is finished and moved it to review. Only you can close it: pick a closing status above if you agree.</string>
+    <string name="work_proposed_done_note">Its note: %1$s</string>
 </resources>

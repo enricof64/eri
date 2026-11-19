@@ -135,6 +135,9 @@ fun InlineApprovalCard(
                 Text(card.outcomeTitle?.let { t -> "$t — $it" } ?: it, style = MaterialTheme.typography.bodySmall,
                     color = BrainTheme.colors.t1, modifier = Modifier.padding(top = Space.xs))
             }
+            // SPEC §420: green / amber / red against what the person approved; nothing without a verdict
+            io.github.enricof64.eri.chatui.approval.OutcomeCheckBadge(
+                io.github.enricof64.eri.shared.model.OutcomeCheck.of(card.outcomeCheck), Modifier.padding(top = Space.xs))
             ApprovalSummary.details(card.result)?.let { raw ->
                 var open by rememberSaveable(card.id) { mutableStateOf(false) }
                 TextButton(onClick = { open = !open }) {

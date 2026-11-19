@@ -48,6 +48,14 @@ class NeedsYouApiTest {
         assertEquals("Bearer sbmcp_t", r.headers[HttpHeaders.Authorization])
     }
 
+    @Test fun theLanguageIsNormalisedAndAnUnsupportedOneIsLeftOut() = runTest {
+        val empty = """{"count":0,"items":[]}"""
+        api(body = empty).get(lang = "IT-it")
+        assertEquals("it", seen.last().url.parameters["lang"])
+        api(body = empty).get(lang = "de")                 // the server answers 422 to anything but en|it|fr
+        assertNull(seen.last().url.parameters["lang"])
+    }
+
     @Test fun anEmptyCardIsZero() = runTest {
         val card = api(body = """{"generated_at":1,"count":0,"degraded":[],"items":[],"card":null}""").get()
         assertNotNull(card)

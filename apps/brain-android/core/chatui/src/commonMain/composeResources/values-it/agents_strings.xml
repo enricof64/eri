@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proposals_title">Proposte</string>
+    <string name="proposals_sub">Cosa vogliono fare i tuoi agenti. Non parte niente finché non approvi.</string>
+    <string name="proposals_entry">Proposte</string>
+    <string name="proposals_entry_count">%1$d in attesa di te</string>
+    <string name="proposals_entry_none">Niente in attesa</string>
+    <string name="proposals_empty">Non c'è niente in attesa. Quando un agente propone qualcosa, compare qui.</string>
+    <string name="proposals_only_agent">Solo %1$s</string>
+    <string name="proposals_show_all">Mostra tutti gli agenti</string>
+    <string name="proposals_group_count">%1$d in attesa</string>
+    <string name="proposals_frozen">La chiamata, esattamente come l'agente l'ha congelata</string>
+    <string name="proposals_age_m">%1$d min fa</string>
+    <string name="proposals_age_h">%1$d h fa</string>
+    <string name="proposals_age_d">%1$d g fa</string>
+    <string name="proposals_approve">Approva</string>
+    <string name="proposals_reject">Rifiuta</string>
+    <string name="proposals_status_approved">Approvata</string>
+    <string name="proposals_status_rejected">Rifiutata</string>
+    <string name="proposals_status_executed">Eseguita</string>
+    <string name="proposals_status_failed">Non riuscita</string>
+    <string name="proposals_status_open">Aperta</string>
+    <string name="proposals_err_decided">Qualcuno ha già deciso su questa proposta. Ho aggiornato l'elenco.</string>
+    <string name="proposals_err_owner">Può deciderla solo il titolare, dall'app ERI o dall'accesso web. Questa sessione no.</string>
+    <string name="proposals_err_gone">Questa proposta non esiste più. Ho aggiornato l'elenco.</string>
+    <string name="proposals_err_offline">Non riesco a raggiungere il server. Controlla la connessione o la VPN e riprova.</string>
+    <string name="proposals_err_other">Il server l'ha rifiutata (errore %1$d). Non è cambiato niente.</string>
+    <string name="proposals_err_not_unlocked">Non sbloccato: non è stato approvato niente.</string>
+    <string name="proposals_err_no_lock">Questo telefono non ha codice né biometria per confermare: impostane uno per approvare da qui.</string>
+    <string name="proposals_load_failed">Non riesco a caricare le proposte. Controlla la connessione o la VPN e riprova.</string>
+    <string name="outcome_check_match">Corrisponde a ciò che hai approvato</string>
+    <string name="outcome_check_unknown">Non posso verificare che il server abbia agito su ciò che hai approvato</string>
+    <string name="outcome_check_mismatch">Hai approvato «%1$s», il server ha agito su «%2$s»</string>
+</resources>

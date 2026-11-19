@@ -165,7 +165,7 @@ class TodayViewModel(private val app: AppContainer) : ViewModel() {
             one({ notifications }, { copy(notifications = it) }) { api.notifications(limit = 3) }
             // null = the server does not have the card (off, or older): hidden, not an error
             one({ needsYou }, { copy(needsYou = it) }) {
-                app.repository.needsYou().get() ?: throw BrainApiException(404, "needs_you.disabled", "not offered")  // i18n-ok: never shown, the card is hidden on 404
+                app.repository.needsYou().get(java.util.Locale.getDefault().language) ?: throw BrainApiException(404, "needs_you.disabled", "not offered")  // i18n-ok: never shown, the card is hidden on 404
             }
         }
     }

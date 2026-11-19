@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chatui.resources.proposals_entry
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,6 +94,8 @@ class AgentGalleryActions(
     val onResume: (Boolean) -> Unit,
     /** SPEC §425: «Stato in diretta» (the roster); null = the server has it off, no entry. */
     val onRoster: (() -> Unit)? = null,
+    /** SPEC §423: the proposals inbox; null = the server has it off, no entry. */
+    val onProposals: (() -> Unit)? = null,
 )
 
 @Composable
@@ -122,6 +125,10 @@ fun AgentGalleryPage(
         }
         actions.onRoster?.let { go ->
             Text(stringResource(R.string.roster_open), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
+        }
+        actions.onProposals?.let { go ->
+            Text(org.jetbrains.compose.resources.stringResource(io.github.enricof64.eri.chatui.resources.Res.string.proposals_entry), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t1,
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = go).padding(horizontal = 20.dp, vertical = 14.dp))
         }
         Row(

@@ -69,7 +69,7 @@ import io.github.enricof64.eri.shared.history.HistoryProject
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER }
+private enum class SettingsPage { SCHEDULES, PROJECTS, ARTIFACTS, CODE, ACCOUNT, AGENTS, STUDIO, TRASH, ROSTER, PROPOSALS }
 
 /** Whose folders the open picker edits (SPEC §21.7, §21.11). */
 private sealed interface FolderPick {
@@ -148,6 +148,10 @@ fun ChatHome(
     personId: String? = null,
     /** The agent roster with live status and the agents' home chats (SPEC §425); null = not offered. */
     roster: io.github.enricof64.eri.chat.agents.RosterViewModel? = null,
+    /** The «Serve a te» card above the list (SPEC §421); null = not offered. */
+    needsYou: io.github.enricof64.eri.chat.agents.NeedsYouViewModel? = null,
+    /** The proposals of the agents waiting for the person (SPEC §423); null = not offered. */
+    proposals: io.github.enricof64.eri.chatui.proposals.ProposalsSource? = null,
 ) {
     val context = LocalContext.current
     val localRes = LocalResources.current
@@ -186,6 +190,14 @@ fun ChatHome(
     // SPEC §425: the roster page, and the agent whose home page is open inside it
     var rosterAgent by remember { mutableStateOf<String?>(null) }
     val rs = roster?.state?.collectAsStateWithLifecycle()?.value
+    // SPEC §423: the proposals page (all agents, or the one whose home page the person came from); Approve after the device unlock
+    var proposalsAgent by remember { mutableStateOf<String?>(null) }
+    val unlockSubtitle = stringResource(R.string.approval_unlock_subtitle)
+    val proposalsModel = remember(proposals, context) {
+        proposals?.let { io.github.enricof64.eri.chatui.proposals.ProposalsModel(it, scope, AndroidApprovalGate(context, unlockSubtitle)) }
+    }
+    val needsYouCard = needsYou?.card?.collectAsStateWithLifecycle()?.value
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { needsYou?.refresh() }
     var studioTab by remember { mutableStateOf(io.github.enricof64.eri.chat.studio.StudioTab.AGENTS) }
     var studioDialog by remember { mutableStateOf<StudioDialog?>(null) }
     val sts = studio?.state?.collectAsStateWithLifecycle()?.value
@@ -357,7 +369,7 @@ fun ChatHome(
         }
     }
     // Opening the panel shows what changed meanwhile (new answers, unread dots).
-    LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) history.refresh() }
+    LaunchedEffect(drawer.isOpen) { if (drawer.isOpen) { history.refresh(); needsYou?.refresh() } }
     // Another conversation: the artifact of the previous one is closed.
     LaunchedEffect(cs.conversation?.id) {
         artifacts.conversationChanged(cs.conversation?.id)
@@ -609,6 +621,17 @@ fun ChatHome(
     }
     val spaceBar: (@Composable () -> Unit)? = null
 
+    // SPEC §421: a tap on a row of the card: a conversation opens, the proposals open their page; the rest is answered where it lives
+    val needsYouSlot: (@Composable () -> Unit)? = needsYouCard?.takeIf { io.github.enricof64.eri.shared.needsyou.NeedsYouRules.shown(it) }?.let { card ->
+        {
+            io.github.enricof64.eri.today.NeedsYouCard(card) { item ->
+                when {
+                    item.action.target == "conversation" && item.action.id.isNotBlank() -> { conversation.open(item.action.id); settings = null; scope.launch { drawer.close() } }
+                    item.action.target == "agent_proposals" && proposalsModel != null -> { proposalsAgent = null; settings = SettingsPage.PROPOSALS; scope.launch { drawer.close() } }
+                }
+            }
+        }
+    }
     val historyActions = HistoryPaneActions(
         onNewChat = { pid -> newChatIn(pid) },
         onOpen = { c ->
@@ -843,11 +866,13 @@ fun ChatHome(
     val closePage: () -> Unit = {
         if (settings == SettingsPage.PROJECTS) history.setProject(null)
         rosterAgent = null
+        proposalsAgent = null
         settings = null
     }
     BackHandler(enabled = settings != null && !viewer.open) {
         if (settings == SettingsPage.PROJECTS && hs.filter.projectId != null) history.setProject(null)
         else if (settings == SettingsPage.ROSTER && rosterAgent != null) rosterAgent = null
+        else if (settings == SettingsPage.PROPOSALS && proposalsAgent != null) settings = SettingsPage.ROSTER
         else closePage()
     }
 
@@ -977,9 +1002,15 @@ fun ChatHome(
                 else AgentHomeScreen(open, AgentHomeActions(
                     onBack = { rosterAgent = null },
                     onOpenHome = { e -> roster.openHome(e) { id -> rosterAgent = null; settings = null; conversation.open(id) } },
+                    // SPEC §423: only when the catalogue says the inbox is on (never inferred)
+                    onProposals = if (proposalsModel != null && ags.catalogue?.autonomy?.proposalsInbox == true) { { e -> proposalsAgent = e.id; settings = SettingsPage.PROPOSALS } } else null,
                     onEditOnWeb = WebLinks.of(sts?.integrations?.webBase, "/chat.html")?.let { link -> { context.openHttps(link) } },
                 ), modifier = modifier)
             } else return false
+            SettingsPage.PROPOSALS -> if (proposalsModel != null) ProposalsScreen(
+                proposalsModel, proposalsAgent, onShowAll = { proposalsAgent = null },
+                onClose = { if (proposalsAgent != null) { settings = SettingsPage.ROSTER } else closePage() }, modifier = modifier,
+            ) else return false
             SettingsPage.AGENTS -> AgentGalleryPage(
                 ags, assistantName, currentId = cs.agentId, resume = galleryResume,
                 actions = AgentGalleryActions(
@@ -1009,6 +1040,7 @@ fun ChatHome(
                     onResume = { on -> galleryResume = on; io.github.enricof64.eri.chat.settings.ChatUiPrefs.setGalleryResume(context, on) },
                     // SPEC §425: only when the server says it has the roster on (never inferred)
                     onRoster = if (roster != null && ags.catalogue?.autonomy?.roster == true) { { settings = SettingsPage.ROSTER } } else null,
+                    onProposals = if (proposalsModel != null && ags.catalogue?.autonomy?.proposalsInbox == true) { { proposalsAgent = null; settings = SettingsPage.PROPOSALS } } else null,
                 ),
                 modifier = modifier,
             )
@@ -1088,7 +1120,7 @@ fun ChatHome(
         } else if (historyPanel) {
             Row(Modifier.fillMaxSize().then(chrome)) {
                 HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.width(panelWidth).fillMaxHeight(),
-                    userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels)
+                    userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot)
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 // a page of the panel takes the conversation's place
                 if (!Page(Modifier.weight(1f).fillMaxHeight())) ChatAndViewer(compact = false, modifier = Modifier.fillMaxHeight())
@@ -1100,7 +1132,7 @@ fun ChatHome(
                     ModalDrawerSheet(drawerContainerColor = io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg, drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
                         modifier = Modifier.width(300.dp)) {
                         HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.statusBarsPadding().navigationBarsPadding(),
-                            userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels)
+                            userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot)
                     }
                 },
             ) {

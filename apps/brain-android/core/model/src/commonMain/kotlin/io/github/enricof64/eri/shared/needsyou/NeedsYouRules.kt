@@ -21,4 +21,10 @@ object NeedsYouRules {
     fun partial(card: NeedsYou): Boolean = card.degraded.isNotEmpty()
 
     fun warning(item: NeedsYouItem): Boolean = item.severity == "warning"
+
+    /**
+     * What the screen keeps after a read: the server's answer (`null` = it stopped offering the card, so the card goes),
+     * or, when the read FAILED, what was shown before: «could not load» is never «nothing waiting».
+     */
+    fun afterRead(shown: NeedsYou?, read: Result<NeedsYou?>): NeedsYou? = if (read.isSuccess) read.getOrNull() else shown
 }

@@ -3,6 +3,7 @@ package io.github.enricof64.eri.shared
 import io.github.enricof64.eri.shared.model.ApprovalOutcomes
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.model.DisplayField
+import io.github.enricof64.eri.shared.model.OutcomeCheck
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,5 +47,26 @@ class ApprovalOutcomeTest {
         assertEquals(listOf(a, b), ApprovalOutcomes.events(listOf(a, b), a))
         assertEquals(listOf(a), ApprovalOutcomes.events(emptyList(), a))
         assertTrue(ApprovalOutcomes.events(emptyList(), null).isEmpty())
+    }
+}
+
+class OutcomeCheckTest {
+    private fun ev(s: String) = io.github.enricof64.eri.shared.model.BrainJson.parseToJsonElement(s) as kotlinx.serialization.json.JsonObject
+
+    @Test fun readsTheThreeVerdictsAndClipsTheTexts() {
+        val long = "x".repeat(300)
+        val c = ApprovalOutcomes.row(ev("""{"status":"executed","outcome_check":{"verdict":"mismatch","expected":"Film A","found":"$long","field":"f"}}""")).check
+        assertEquals("mismatch", c?.verdict)
+        assertTrue(c!!.mismatch)
+        assertEquals(120, c.found.length)
+        assertTrue(OutcomeCheck.of(ev("""{"verdict":"match"}"""))!!.match)
+        assertEquals("unknown", OutcomeCheck.of(ev("""{"verdict":"unknown"}"""))?.verdict)
+    }
+
+    @Test fun skippedUnknownVerdictsAndOldServersAreNull() {
+        assertNull(OutcomeCheck.of(ev("""{"verdict":"skipped"}""")))
+        assertNull(OutcomeCheck.of(ev("""{"verdict":"maybe"}""")))
+        assertNull(OutcomeCheck.of(null))
+        assertNull(ApprovalOutcomes.row(ev("""{"status":"executed","title":"T"}""")).check)
     }
 }

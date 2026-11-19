@@ -115,6 +115,8 @@ fun TicketRow(t: Ticket, meta: String, onClick: () -> Unit) {
             Text(t.title, style = BrainType.body, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(meta, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        // SPEC §423.3: an agent proposes it is done; only a person closes it
+        if (WorkRules.proposedDone(t)) MiniChip(stringResource(R.string.work_proposed_done), dot = c.amber)
         if (due != null) Text(due.first, style = BrainType.mono, color = due.second)
     }
 }

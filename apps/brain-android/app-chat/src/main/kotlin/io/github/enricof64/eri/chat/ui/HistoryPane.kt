@@ -204,6 +204,8 @@ fun HistoryPane(
     spaceBar: (@Composable () -> Unit)? = null,
     /** #30: whether space labels are shown in project chips (multi-space installs only). */
     showSpace: Boolean = false,
+    /** The «Serve a te» card (SPEC §421), under the space bar; null = nothing waiting or not offered. */
+    needsYou: (@Composable () -> Unit)? = null,
 ) {
     val f = state.filter
     val c = BrainTheme.colors
@@ -233,6 +235,7 @@ fun HistoryPane(
                 ChatIconButton(Icons.Rounded.Search, stringResource(R.string.search_open), { searching = true }, size = 40.dp)
             }
             spaceBar?.let { bar -> Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)) { bar() } }
+            needsYou?.let { card -> Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp)) { card() } }
             NavTiles(actions)
         }
 

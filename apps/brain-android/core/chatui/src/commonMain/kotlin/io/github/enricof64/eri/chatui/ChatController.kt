@@ -148,14 +148,26 @@ class ChatController(
 
     /** A row of the card was tapped: a conversation opens; anything else is answered where it lives (the card says what it is). */
     fun openNeedsYou(item: io.github.enricof64.eri.shared.needsyou.NeedsYouItem) {
-        if (item.action.target == "conversation" && item.action.id.isNotBlank()) open(item.action.id)
+        when {
+            item.action.target == "conversation" && item.action.id.isNotBlank() -> open(item.action.id)
+            // SPEC §423: the proposals wait in the Agents page of the side panel (a host without a panel ignores the request)
+            item.action.target == "agent_proposals" -> _panelRequest.value = PANEL_PROPOSALS
+        }
     }
+
+    private val _panelRequest = MutableStateFlow<String?>(null)
+    /** A page of the side panel another part of the app asks for (today only [PANEL_PROPOSALS]); the panel opens it and calls [consumePanelRequest]. */
+    val panelRequest: StateFlow<String?> = _panelRequest.asStateFlow()
+    fun consumePanelRequest() { _panelRequest.value = null }
+
+    /** The unlock in front of an «Approve», for the pages that approve outside the chat (the proposals inbox); null = no gate on this host. */
+    val deviceGate: io.github.enricof64.eri.chatui.code.ApprovalGate? get() = approvalGate
 
     private fun refreshNeedsYou() {
         needsYouJob?.cancel()
         needsYouJob = scope.launch {
             try {
-                _needsYou.value = backend.needsYou()          // null = the server stopped offering it: gone
+                _needsYou.value = backend.needsYou(language)          // null = the server stopped offering it: gone
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1372,6 +1384,8 @@ class ChatController(
 
     companion object {
         const val CHAT_CLIENT = "chat"
+        /** [panelRequest]: open the agents page on the proposals inbox. */
+        const val PANEL_PROPOSALS = "agents/proposals"
         private const val REATTACH_TRIES = 3
         private const val REATTACH_BACKOFF_MS = 1_000L
     }

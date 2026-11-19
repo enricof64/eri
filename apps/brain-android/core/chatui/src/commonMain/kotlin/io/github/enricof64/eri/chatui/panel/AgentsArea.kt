@@ -30,7 +30,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import io.github.enricof64.eri.chatui.ChatController
+import io.github.enricof64.eri.chatui.proposals.ProposalsList
+import io.github.enricof64.eri.chatui.proposals.ProposalsModel
 import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.proposals_entry
+import io.github.enricof64.eri.chatui.resources.proposals_entry_count
+import io.github.enricof64.eri.chatui.resources.proposals_entry_none
+import io.github.enricof64.eri.chatui.resources.proposals_sub
+import io.github.enricof64.eri.chatui.resources.proposals_title
+import kotlinx.coroutines.CancellationException
 import io.github.enricof64.eri.chatui.resources.panel_agent_continue
 import io.github.enricof64.eri.chatui.resources.panel_agent_new_chat
 import io.github.enricof64.eri.chatui.resources.panel_agent_starters
@@ -70,6 +82,19 @@ class AgentsArea : PanelArea {
         // SPEC §425: the live roster, only when the server has it on (null/empty = this page is exactly as before)
         val roster = rememberPanelLoad("roster") { ctx.backend.rosterOrEmpty() }
         val live = RosterState.sorted((roster.state as? PanelLoad.Ok)?.value.orEmpty())
+        // SPEC §423: the proposals inbox, only when the catalogue says so (null = hidden, the page is exactly as before)
+        val inbox = rememberPanelLoad("proposals-summary") { try { ctx.backend.proposalsSummary() } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
+        val inboxCount = (inbox.state as? PanelLoad.Ok)?.value?.pending
+        // null = the list; "" = every agent's proposals; an id = that agent's
+        var proposalsOf by remember { mutableStateOf<String?>(null) }
+        val request = ctx.controller.panelRequest.collectAsState().value
+        LaunchedEffect(request) {
+            if (request == ChatController.PANEL_PROPOSALS) { proposalsOf = ""; ctx.controller.consumePanelRequest() }
+        }
+        proposalsOf?.let { who ->
+            ProposalsPage(ctx, agentId = who.ifBlank { null }, onBack = { proposalsOf = null; inbox.reload() })
+            return
+        }
         Column(Modifier.fillMaxSize().background(c.bg)) {
             PanelPageHeader(stringResource(Res.string.panel_nav_agents), ctx.close, subtitle = stringResource(Res.string.panel_agents_sub))
             load.Body { agents ->
@@ -78,9 +103,10 @@ class AgentsArea : PanelArea {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (inboxCount != null) item("proposals") { ProposalsEntry(inboxCount) { proposalsOf = "" } }
                     if (live.isNotEmpty()) {
                         item("live-h") { Overline(stringResource(Res.string.panel_roster_title), Modifier.padding(top = 10.dp, bottom = 2.dp)) }
-                        items(live, key = { "live-" + it.id }) { e -> RosterRow(e, ctx) }
+                        items(live, key = { "live-" + it.id }) { e -> RosterRow(e, ctx, onProposals = if (inboxCount != null && e.pending.proposals > 0) ({ proposalsOf = e.id }) else null) }
                     }
                     agents.groupBy { PanelRules.group(it) }.entries.sortedBy { it.key }.forEach { (g, list) ->
                         item("h$g") {
@@ -98,6 +124,34 @@ class AgentsArea : PanelArea {
         picked?.let { a ->
             ModalBottomSheet(onDismissRequest = { picked = null }, containerColor = c.bg) { AgentSheet(a, ctx) { picked = null } }
         }
+    }
+}
+
+/** «Proposals · N waiting for you»: the way into the inbox, drawn only when the server has it on. */
+@Composable
+private fun ProposalsEntry(pending: Int, onClick: () -> Unit) {
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(c.s1).border(BorderStroke(1.dp, if (pending > 0) c.rose else c.line), shape).clickable(onClick = onClick).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(stringResource(Res.string.proposals_entry), style = BrainType.cardTitle, color = c.t1)
+        Text(if (pending > 0) stringResource(Res.string.proposals_entry_count, pending) else stringResource(Res.string.proposals_entry_none),
+            style = BrainType.meta, color = if (pending > 0) c.rose else c.t3)
+    }
+}
+
+/** The inbox as a page of the Agents area: header, then [ProposalsList]; Approve is after the device unlock when the host has one. */
+@Composable
+private fun ProposalsPage(ctx: PanelContext, agentId: String?, onBack: () -> Unit) {
+    val c = BrainTheme.colors
+    val source = ctx.backend.proposals
+    val scope = rememberCoroutineScope()
+    val model = remember(source) { source?.let { ProposalsModel(it, scope, ctx.controller.deviceGate) } }
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        PanelPageHeader(stringResource(Res.string.proposals_title), onBack, subtitle = stringResource(Res.string.proposals_sub))
+        if (model != null) ProposalsList(model, agentId, onShowAll = null)
     }
 }
 

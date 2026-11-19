@@ -540,4 +540,7 @@
     <!-- Profili → Luoghi e tempi (SPEC §176): the background-location step; %1$s = app name -->
     <string name="places_always_title">«Consenti sempre»</string>
     <string name="places_always_body">Android apre le impostazioni della posizione di %1$s: scegli «Consenti sempre» e torna qui.</string>
+    <string name="work_proposed_done">proposto come fatto</string>
+    <string name="work_proposed_done_explain">Un agente pensa che sia finito e l\'ha spostato in revisione. Solo tu puoi chiuderlo: se sei d\'accordo scegli uno stato di chiusura qui sopra.</string>
+    <string name="work_proposed_done_note">La sua nota: %1$s</string>
 </resources>

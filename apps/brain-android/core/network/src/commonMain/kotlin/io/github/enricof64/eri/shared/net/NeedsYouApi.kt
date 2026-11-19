@@ -3,6 +3,7 @@ package io.github.enricof64.eri.shared.net
 import io.github.enricof64.eri.shared.model.ApiErrorBody
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.needsyou.NeedsYou
+import io.github.enricof64.eri.shared.needsyou.NeedsYouLang
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
@@ -26,10 +27,11 @@ class NeedsYouApi(
 
     /**
      * The card. `null` when the server does not offer it: 404 (`needs_you.disabled`, or a server that predates it) or
-     * 403 (a token that cannot have it). Any other failure throws [BrainApiException]: «could not load» is not «nothing waiting».
+     * 403 (a token that cannot have it). [lang] is the phone's language (`it`, `it-IT`…): only `en`, `it` and `fr` are sent
+     * (the server answers 422 to any other), so the titles come in the person's language when the server has it. Any other failure throws [BrainApiException]: «could not load» is not «nothing waiting».
      */
     suspend fun get(lang: String? = null): NeedsYou? {
-        val resp = call { http.get("$baseUrl/v1/app/needs-you") { auth(); lang?.let { parameter("lang", it) } } }
+        val resp = call { http.get("$baseUrl/v1/app/needs-you") { auth(); NeedsYouLang.param(lang)?.let { parameter("lang", it) } } }
             ?: return null
         val text = resp.bodyAsText()
         return try {

@@ -4,7 +4,13 @@ import io.github.enricof64.eri.shared.automation.McpServer
 import io.github.enricof64.eri.shared.automation.Schedule
 import io.github.enricof64.eri.shared.automation.ScheduleKind
 import io.github.enricof64.eri.shared.automation.ScheduleSpec
+import io.github.enricof64.eri.chatui.proposals.ProposalsSource
+import io.github.enricof64.eri.shared.history.AgentProposal
 import io.github.enricof64.eri.shared.history.AgentRosterEntry
+import io.github.enricof64.eri.shared.history.ProposalAgentCount
+import io.github.enricof64.eri.shared.history.ProposalSummary
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.RosterPending
 import io.github.enricof64.eri.shared.history.RosterUsage
@@ -50,6 +56,22 @@ class FixturePanelBackend : PanelBackend {
     )
 
     override suspend fun openHome(agentId: String): String? = "fx-trip"
+
+    private val fixtureProposals = listOf(
+        AgentProposal(id = "fx-p1", agentId = "a-coach", agentName = "Writing coach", label = "Notes: create «Draft outline»", tool = "create_note",
+            params = JsonObject(mapOf("title" to JsonPrimitive("Draft outline"), "text" to JsonPrimitive("Three sections, one example each."))), created = now() - 5400, ageSeconds = 5400),
+        AgentProposal(id = "fx-p2", agentId = "a-coach", agentName = "Writing coach", label = "Tasks: add «Send the draft»", tool = "create_task",
+            params = JsonObject(mapOf("title" to JsonPrimitive("Send the draft"))), created = now() - 900, ageSeconds = 900),
+    )
+
+    override suspend fun proposalsSummary(): ProposalSummary? = ProposalSummary(pending = 2,
+        byAgent = listOf(ProposalAgentCount(agentId = "a-coach", name = "Writing coach", pending = 2)))
+
+    override val proposals: ProposalsSource = object : ProposalsSource {
+        override suspend fun pending(): List<AgentProposal> = fixtureProposals
+        override suspend fun decide(id: String, approve: Boolean): AgentProposal =
+            fixtureProposals.first { it.id == id }.copy(status = if (approve) "executed" else "rejected")
+    }
 
     companion object {
         private fun now(): Double = kotlin.time.Clock.System.now().epochSeconds.toDouble()

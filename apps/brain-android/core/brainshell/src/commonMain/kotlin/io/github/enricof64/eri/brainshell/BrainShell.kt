@@ -145,7 +145,7 @@ class BrainShellEnv(
     /** Small preferences (the theme); null = not remembered. */
     val prefs: KeyValueStorage? = null,
     /** «Oggi» reads through this (a seam for the dev fixture). */
-    val todayBackend: (BrainRepository) -> TodayBackend = { RepositoryTodayBackend(it) },
+    val todayBackend: (BrainRepository) -> TodayBackend = { RepositoryTodayBackend(it) { hello().lang } },
     /** Today's local date `YYYY-MM-DD`; the platform knows the time zone, the default is UTC. */
     val today: () -> String = { SectionDates.utcDate(kotlin.time.Clock.System.now().epochSeconds) },
     /** The unlock in front of an «Approve» in the chat tab (Face ID, Touch ID or the passcode); null = the card offers «Deny» only. */

@@ -36,3 +36,20 @@ class NeedsYouRulesTest {
         assertFalse(NeedsYouRules.warning(item("n")))
     }
 }
+
+class NeedsYouAfterReadTest {
+    private val card = NeedsYou(count = 1, items = listOf(NeedsYouItem(id = "a", title = "T")))
+
+    @Test fun aFailedReadKeepsWhatWasShown() {
+        assertEquals(card, NeedsYouRules.afterRead(card, Result.failure(RuntimeException("offline"))))
+    }
+
+    @Test fun aServerThatStoppedOfferingTheCardClearsIt() {
+        assertEquals(null, NeedsYouRules.afterRead(card, Result.success(null)))
+    }
+
+    @Test fun anAnswerReplacesTheOldCard() {
+        val fresh = NeedsYou(count = 2, items = card.items)
+        assertEquals(fresh, NeedsYouRules.afterRead(card, Result.success(fresh)))
+    }
+}

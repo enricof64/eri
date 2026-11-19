@@ -19,7 +19,27 @@ data class ApprovalDisplay(val summary: String, val status: String, val fields: 
 data class OutcomeRow(
     val key: String, val status: String, val title: String, val summary: String,
     val fields: List<DisplayField>, val progress: JsonObject?, val tech: String,
+    /** SPEC §420: what the server acted on against what the person approved; null = not sent (flag off, `skipped`, an older server). */
+    val check: OutcomeCheck? = null,
 )
+
+/** SPEC §420 verdict of the outcome check: [verdict] is `match`, `unknown` or `mismatch`; [expected] and [found] are clipped to 120. */
+data class OutcomeCheck(val verdict: String, val expected: String, val found: String) {
+    val match: Boolean get() = verdict == "match"
+    val mismatch: Boolean get() = verdict == "mismatch"
+
+    companion object {
+        private val VERDICTS = setOf("match", "unknown", "mismatch")
+
+        /** A 1:1 port of the web's `cleanCheck`: anything else (`skipped`, a verdict this build does not know, junk) is null, never a guess. */
+        fun of(raw: JsonElement?): OutcomeCheck? {
+            val o = raw as? JsonObject ?: return null
+            val v = (o["verdict"] as? JsonPrimitive)?.contentOrNull?.takeIf { it in VERDICTS } ?: return null
+            fun s(k: String) = ((o[k] as? JsonPrimitive)?.contentOrNull ?: "").take(120)
+            return OutcomeCheck(v, s("expected"), s("found"))
+        }
+    }
+}
 
 /** SPEC §312.4 / §312.6b: a 1:1 port of the web's `cleanDisplay`, `outcomeRow`, `sortOutcomeRows`, `outcomeCounts`. */
 object ApprovalOutcomes {
@@ -57,6 +77,7 @@ object ApprovalOutcomes {
             key = key.ifEmpty { str(ev["approval_id"]).orEmpty() }, status = status,
             title = str(ev["title"]).orEmpty(), summary = d?.summary?.takeIf { it.isNotEmpty() } ?: str(ev["summary"]).orEmpty(),
             fields = d?.fields.orEmpty(), progress = d?.progress, tech = ApprovalSummary.details(str(ev["result"])).orEmpty(),
+            check = OutcomeCheck.of(ev["outcome_check"]),
         )
     }
 

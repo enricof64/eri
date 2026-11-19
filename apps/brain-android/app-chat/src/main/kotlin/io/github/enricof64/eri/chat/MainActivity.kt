@@ -372,6 +372,11 @@ private fun ChatApp(
     val agents = viewModel(key = "agents-$vmKey") { AgentsViewModel(app.agents, describe) }
     // SPEC §425: the roster page (offered only when the server's catalogue says so)
     val roster = viewModel(key = "roster-$vmKey") { io.github.enricof64.eri.chat.agents.RosterViewModel(app.agents, describe) }
+    // SPEC §421: the «Serve a te» card, in the phone's language (only en/it/fr are sent; the server knows no other)
+    val needsYou = viewModel(key = "needsyou-$vmKey") {
+        io.github.enricof64.eri.chat.agents.NeedsYouViewModel({ lang -> app.repository.needsYou().get(lang) }, Locale.getDefault().language)
+    }
+    val proposalsSource = remember(vmKey) { io.github.enricof64.eri.chatui.proposals.RepositoryProposalsSource(app.repository) }
     // The recent agents become launcher / Direct Share shortcuts and the buttons of the «ERI rapido» widget.
     val agentList = agents.state.collectAsStateWithLifecycle().value.agents
     LaunchedEffect(active.id, agentList) {
@@ -511,6 +516,8 @@ private fun ChatApp(
         mcp = mcp,
         schedules = schedules,
         roster = roster,
+        needsYou = needsYou,
+        proposals = proposalsSource,
         studio = studio,
         projectFolders = projectFolders,
         library = library,

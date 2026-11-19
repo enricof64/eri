@@ -123,6 +123,7 @@ private fun OutcomeLine(r: OutcomeRow, strings: OutcomeStrings, nested: Boolean,
         Column(Modifier.weight(1f)) {
             Text(title, style = BrainType.bodySmall, color = c.t1)
             if (r.summary.isNotBlank()) Text(r.summary, style = BrainType.meta, color = if (r.status == "failed") c.rose else c.t2)
+            OutcomeCheckBadge(r.check, Modifier.padding(top = 2.dp))        // SPEC §420: only when the server sent a verdict
         }
         if (expandable) Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(16.dp), tint = c.t3)
     }

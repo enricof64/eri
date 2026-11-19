@@ -63,7 +63,7 @@ fun MainViewController(): UIViewController {
         devOpenMemory = if (dev != null) platform.Foundation.NSUserDefaults.standardUserDefaults.stringForKey("eriDevMemory")?.takeIf { it.isNotBlank() } else null,
         voicePlatform = if (dev?.fixture == true) null else iosVoice.let { v -> VoicePlatform({ v.kit() }, v.permission) },
         prefs = UserDefaultsKeyValueStorage(),
-        todayBackend = if (dev?.fixture == true) { _ -> FixtureTodayBackend(::iosToday) } else { r -> RepositoryTodayBackend(r) },
+        todayBackend = if (dev?.fixture == true) { _ -> FixtureTodayBackend(::iosToday) } else { r -> RepositoryTodayBackend(r) { iosHello().lang } },
         sections = if (dev?.fixture == true) { _ -> FixtureSectionsBackend(::iosToday) } else { r -> RepositorySectionsBackend(r) },
         // SPEC §403: the chat tab has ERI Chat's message actions, approvals, archive and trash (not its filter row or side panel)
         chatBackend = if (dev?.fixture == true) { _ -> FixtureChatBackend(fullActions = true) } else { r -> io.github.enricof64.eri.chatui.RepositoryChatBackend(r, fullActions = true) },

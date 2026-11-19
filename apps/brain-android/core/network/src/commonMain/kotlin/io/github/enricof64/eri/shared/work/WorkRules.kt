@@ -14,6 +14,25 @@ object WorkRules {
     /** Categories whose tickets are not «open» (SPEC §58.2). */
     val CLOSED = setOf("done", "cancelled")
 
+    /** The label an agent's «proposed done» leaves on a ticket (brain-assist SPEC §423.3). */
+    const val PROPOSED_DONE_LABEL = "proposed-done"
+
+    /**
+     * An agent asked to close this ticket and a person has not yet (SPEC §423.3): the server moved it to `review`
+     * (or to the first started status when the project has none) with the label and a `proposed done: <note>` comment.
+     * Only an open ticket can be «proposed done»; the label alone is enough, the comment only backs up a `review` ticket.
+     * Nothing is inferred when none of these is present, so a server without the flag shows nothing.
+     */
+    fun proposedDone(t: Ticket): Boolean = t.open && (
+        t.labels.any { it.equals(PROPOSED_DONE_LABEL, ignoreCase = true) } ||
+            (t.statusCategory == "review" && t.comments.any { it.body.trimStart().startsWith("proposed done:", ignoreCase = true) })
+        )
+
+    /** The agent's own note of a «proposed done» (the text after `proposed done:` of the newest such comment), or "". */
+    fun proposedDoneNote(t: Ticket): String =
+        t.comments.lastOrNull { it.body.trimStart().startsWith("proposed done:", ignoreCase = true) }
+            ?.body?.trimStart()?.drop("proposed done:".length)?.trim().orEmpty().take(500)
+
     /** The default workflow of a project that never customised it (design §2). */
     val DEFAULT_WORKFLOW = listOf(
         WorkflowStatus("backlog", "Backlog", "backlog"),

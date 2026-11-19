@@ -25,7 +25,8 @@ class NeedsYouListTest {
 
     private class Backend(val inner: FixtureChatBackend = FixtureChatBackend(pieceDelayMs = 0, filters = true)) : ChatBackend by inner {
         var answer: Result<NeedsYou?> = Result.success(null)
-        override suspend fun needsYou(): NeedsYou? = answer.getOrThrow()
+        var askedLang: String? = null
+        override suspend fun needsYou(lang: String?): NeedsYou? { askedLang = lang; return answer.getOrThrow() }
     }
 
     private fun TestScope.controller(b: ChatBackend) = ChatController(
@@ -66,5 +67,27 @@ class NeedsYouListTest {
         c.openNeedsYou(card.items[1])                     // an approval: nothing navigates
         advanceUntilIdle()
         assertEquals(false, c.state.value.open)
+    }
+
+    @Test fun theCardIsAskedInThePhonesLanguage() = runTest {
+        val b = Backend().apply { answer = Result.success(card) }
+        val c = ChatController(
+            backend = b, scope = CoroutineScope(StandardTestDispatcher(testScheduler) + job),
+            hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1", lang = "it") },
+            describe = { it.message ?: "failed" }, connectionLost = "lost",
+        )
+        c.refreshList(); advanceUntilIdle()
+        assertEquals("it", b.askedLang)
+    }
+
+    @Test fun theProposalsRowAsksThePanelToOpenTheInboxAndOnlyOnce() = runTest {
+        val c = controller(Backend())
+        val item = NeedsYouItem(id = "pr:p1", kind = "agent_proposal", title = "Create 2 drafts", action = NeedsYouAction(target = "agent_proposals", id = "p1"))
+        assertNull(c.panelRequest.value)
+        c.openNeedsYou(item)
+        assertEquals(ChatController.PANEL_PROPOSALS, c.panelRequest.value)
+        c.consumePanelRequest()
+        assertNull(c.panelRequest.value)
+        assertEquals(false, c.state.value.open)           // it is a page of the panel, not a conversation
     }
 }

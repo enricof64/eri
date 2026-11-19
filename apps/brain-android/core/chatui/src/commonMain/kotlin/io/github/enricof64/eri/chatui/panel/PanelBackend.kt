@@ -4,7 +4,10 @@ import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.automation.McpServer
 import io.github.enricof64.eri.shared.automation.Schedule
 import io.github.enricof64.eri.shared.automation.SchedulePatch
+import io.github.enricof64.eri.chatui.proposals.ProposalsSource
+import io.github.enricof64.eri.chatui.proposals.RepositoryProposalsSource
 import io.github.enricof64.eri.shared.history.AgentRosterEntry
+import io.github.enricof64.eri.shared.history.ProposalSummary
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.ConversationScope
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -40,6 +43,12 @@ interface PanelBackend {
 
     /** SPEC §425: the id of the agent's home conversation (created and pinned if missing), or null when the server has it off. */
     suspend fun openHome(agentId: String): String? = null
+
+    /** SPEC §423: what waits in the proposals inbox, or null when the server's catalogue does not say the inbox is on (never inferred). */
+    suspend fun proposalsSummary(): ProposalSummary? = null
+
+    /** The proposals the inbox page reads and decides; null on a backend without one. */
+    val proposals: ProposalsSource? get() = null
 }
 
 /** The real backend: the active profile of [repository]. */
@@ -78,4 +87,12 @@ class RepositoryPanelBackend(private val repository: BrainRepository) : PanelBac
 
     override suspend fun openHome(agentId: String): String? =
         repository.agents().openHome(agentId).conversationId.ifBlank { null }
+
+    override suspend fun proposalsSummary(): ProposalSummary? {
+        val api = repository.agents()
+        if (!api.catalogue().autonomy.proposalsInbox) return null   // the flag is the server's, never inferred
+        return api.proposalSummary()
+    }
+
+    override val proposals: ProposalsSource = RepositoryProposalsSource(repository)
 }

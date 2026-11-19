@@ -222,6 +222,14 @@ private fun TicketBody(vm: WorkViewModel, ui: WorkUi, t: Ticket, onEdit: () -> U
                 if (s.category == "done" && ui.eri?.repo != null && t.open) closing = s
                 else vm.transition(ref, s.id, t.version, moved)
             }
+            // SPEC §423.3: an agent asked to close it; the agent never does, the status menu above is the person's
+            if (WorkRules.proposedDone(t)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MiniChip(stringResource(R.string.work_proposed_done), dot = c.amber)
+                    Text(stringResource(R.string.work_proposed_done_explain), style = BrainType.meta, color = c.t2)
+                    WorkRules.proposedDoneNote(t).takeIf { it.isNotBlank() }?.let { Text(stringResource(R.string.work_proposed_done_note, it), style = BrainType.meta, color = c.t2) }
+                }
+            }
             FieldsCard(vm, ui, t, canEdit, onDue = onEdit) { draft -> vm.setField(ref, draft.copy(version = t.version), updated) }
             EriCard(vm, ui, t)
             DescriptionCard(t.body, canEdit, onEdit)

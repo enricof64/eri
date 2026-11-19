@@ -47,7 +47,11 @@ data class TodayExtras(
 )
 
 /** The real backend: the active profile of [repository]. No `device_id` is sent (no «today changed» push exists on iOS). */
-class RepositoryTodayBackend(private val repository: BrainRepository) : TodayBackend {
+class RepositoryTodayBackend(
+    private val repository: BrainRepository,
+    /** The language of the phone (`it`, `en`…) for the titles of the «Needs you» card; null = the server's default. */
+    private val lang: () -> String? = { null },
+) : TodayBackend {
     override suspend fun day(): AgendaWidgetDay = withUiTimeout { repository.agenda().widget() }
     override suspend fun setTaskDone(id: String, done: Boolean) {
         withUiTimeout { repository.api().updateTask(id, TaskUpdate(done = done)) }
@@ -57,7 +61,7 @@ class RepositoryTodayBackend(private val repository: BrainRepository) : TodayBac
     override suspend fun journal(): JournalEntry? = withUiTimeout { repository.sections().journal(limit = 1) }.firstOrNull()
     override suspend fun finance(): Finance = withUiTimeout { repository.sections().finance(historyDays = 31) }
     override suspend fun health(): Health = withUiTimeout { repository.sections().health(limit = 7) }
-    override suspend fun needsYou(): NeedsYou? = withUiTimeout { repository.needsYou().get() }
+    override suspend fun needsYou(): NeedsYou? = withUiTimeout { repository.needsYou().get(lang()) }
 }
 
 sealed interface TodayUi {

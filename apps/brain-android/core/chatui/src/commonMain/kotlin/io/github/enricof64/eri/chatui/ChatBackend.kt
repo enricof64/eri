@@ -42,7 +42,7 @@ interface ChatBackend {
     suspend fun regenerate(id: String): Unit = throw IllegalStateException("this backend cannot regenerate")
 
     /** «Needs you» (brain-assist SPEC §421): the person's one card; null = this backend or server does not offer it. */
-    suspend fun needsYou(): io.github.enricof64.eri.shared.needsyou.NeedsYou? = null
+    suspend fun needsYou(lang: String? = null): io.github.enricof64.eri.shared.needsyou.NeedsYou? = null
 
     /** The chat models the person may use (`GET /v1/models/registry?use=chat`); empty = no picker. */
     suspend fun chatModels(): io.github.enricof64.eri.shared.history.CodeModelList = io.github.enricof64.eri.shared.history.CodeModelList()
@@ -187,8 +187,8 @@ class RepositoryChatBackend(
     override val supportsFilters: Boolean get() = filters
 
     // ERI Chat only (`filters`): ERI Brain's Chat tab sits beside Today, which already shows the card
-    override suspend fun needsYou(): io.github.enricof64.eri.shared.needsyou.NeedsYou? =
-        if (filters) repository.needsYou().get() else null
+    override suspend fun needsYou(lang: String?): io.github.enricof64.eri.shared.needsyou.NeedsYou? =
+        if (filters) repository.needsYou().get(lang) else null
 
     override val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? =
         if (filters) io.github.enricof64.eri.chatui.panel.RepositoryPanelBackend(repository) else null
