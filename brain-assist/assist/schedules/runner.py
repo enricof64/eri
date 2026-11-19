@@ -41,6 +41,7 @@ from ..config import settings
 from ..errors import ApiError
 from ..agents import caps as agents_caps
 from ..agents import home as agents_home
+from ..agents import triggers as agents_triggers
 from . import checks, reliability, store
 from .cron import Cron
 from .texts import t
@@ -352,6 +353,7 @@ async def execute_run(rid: str, now: Optional[float] = None) -> Optional[Dict[st
 
     c = cfg()
     p = principal_of(sch)
+    sch = agents_triggers.prepare(run, sch)       # SPEC §426: a trigger's run carries its event as a data block (else: `sch`)
     # SPEC §424 hook 1: the items the checks found (ticks that found nothing never get here)
     chk = run if checks.active(sch) and "items" in (run.get("checks_result") or {}) else None
     if chk is not None:
@@ -563,6 +565,7 @@ async def tick_gated(now: Optional[float] = None) -> List[str]:
     """`tick` with the checks run first (the readers are async). Flag off: exactly `tick`."""
     now = now if now is not None else time.time()
     gates: Dict[str, checks.Gate] = {}
+    await agents_triggers.pump(now)             # SPEC §426: due trigger events become runs (flag off: returns at once)
     if checks.enabled():
         for sch in store.due(now):
             if checks.active(sch):

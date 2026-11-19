@@ -54,6 +54,7 @@ from .tasks.internal_api import router as tasks_internal_router
 from .agents import router as agents_router
 from .agents.roster_routes import router as agents_roster_router
 from .agents.notes_routes import router as agent_notes_router
+from .agents.triggers_routes import router as agent_hooks_router, hooks_router as agent_webhook_router
 from .browser.routes import router as browser_router
 from .browser.credentials import router as credential_router
 from .importers.owi import router as owi_router
@@ -309,6 +310,8 @@ app.include_router(live_router)         # Live Brain View: SSE + memory->node re
 app.include_router(agents_roster_router)  # agent roster and home channel (SPEC §425): BEFORE `/v1/agents/{id}`
 app.include_router(agents_router)       # custom agents (SPEC §17)
 app.include_router(agent_notes_router)  # an agent's scratchpad notes: view, edit, undo (SPEC §422)
+app.include_router(agent_hooks_router)  # an agent's triggers: webhook, event, mail; off unless AGENT_TRIGGERS_ENABLED (SPEC §426)
+app.include_router(agent_webhook_router)  # POST /v1/hooks/agent/{id}: HMAC-signed, LAN/VPN only, NOT in the edge allowlist (SPEC §426)
 app.include_router(owi_router)          # Open WebUI import (SPEC §17.5)
 app.include_router(artifacts_router)    # artifacts (SPEC §18)
 app.include_router(maptiles_router)     # map tiles proxy for map artifacts (SPEC §102)

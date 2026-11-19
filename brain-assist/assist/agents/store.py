@@ -140,6 +140,42 @@ CREATE TABLE agent_proposals (
 CREATE INDEX ix_agent_proposals_agent ON agent_proposals(agent_id, status, created);
 CREATE INDEX ix_agent_proposals_owner ON agent_proposals(owner, status, created);
 """),
+    # Triggers (SPEC §426): a webhook, an event source or a mail address that may wake ONE agent. Additive: a new
+    # table; an older code version never reads it. `secret_ref` holds the CIPHERTEXT of the HMAC secret (Fernet, bound
+    # to the hook id): the server needs the key itself to verify a signature, so «hashed» cannot work; the clear secret
+    # is shown once at creation or rotation and never stored. `prev_secret_ref` + `prev_until` keep the old secret
+    # valid for a short window after a rotation. `trigger_schedule` is the hidden schedule row (`kind='trigger'`)
+    # that the existing run machinery executes. `agent_hook_seen` holds the digests of the signatures already
+    # accepted (replay guard, pruned after 10 minutes).
+    (8, "agent_hooks", """
+CREATE TABLE agent_hooks (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  space_id TEXT,
+  kind TEXT NOT NULL,                 -- webhook | event | mail
+  name TEXT NOT NULL DEFAULT '',
+  secret_ref TEXT,                    -- ciphertext, NEVER the secret
+  prev_secret_ref TEXT,
+  prev_until REAL,
+  allow TEXT NOT NULL DEFAULT '[]',   -- mail: allowed senders (me, @domain, address); event: source filter
+  fields TEXT NOT NULL DEFAULT '[]',  -- webhook: the only payload keys that reach the prompt
+  address TEXT,                       -- mail: the agent's own address, as computed when the hook was made
+  rate_per_min INTEGER NOT NULL DEFAULT 6,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  last_fired REAL,
+  trigger_schedule TEXT,
+  created REAL NOT NULL
+);
+CREATE INDEX ix_agent_hooks_agent ON agent_hooks(agent_id, kind);
+CREATE TABLE agent_hook_seen (
+  hook_id TEXT NOT NULL,
+  digest TEXT NOT NULL,
+  ts REAL NOT NULL,
+  PRIMARY KEY (hook_id, digest)
+);
+CREATE INDEX ix_agent_hook_seen_ts ON agent_hook_seen(ts);
+"""),
 ]
 
 MAX_VERSIONS = 30

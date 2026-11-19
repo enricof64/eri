@@ -312,3 +312,16 @@ test('the dashboard calls the MCP OAuth routes that brain-assist really has', ()
     assert.ok(src.includes(lit), lit);
   }
 });
+
+// SPEC §426: agent triggers. The signed webhook is for the LAN and the VPN only: it is NOT in the edge allowlist (the edge
+// answers 404 for anything not listed), while the management routes ride on the existing `agents/.*` entry.
+test('nginx does not let the agent webhook through, and still lets its management routes', () => {
+  const re = allowRegex();
+  for (const no of ['hooks/agent/hk_0123456789abcdef', 'hooks/agent', 'hooks/agent/', 'hooks', 'hooks/agent/hk_1/x',
+    'internal/hooks/agent/hk_0123456789abcdef']) {
+    assert.equal(re.test('/assist/v1/' + no), false, no);
+  }
+  for (const ok of ['agents/ag_1/hooks', 'agents/ag_1/hooks/hk_0123456789abcdef', 'agents/ag_1/hooks/hk_0123456789abcdef/rotate']) {
+    assert.ok(re.test('/assist/v1/' + ok), ok);
+  }
+});
