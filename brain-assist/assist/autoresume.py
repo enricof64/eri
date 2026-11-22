@@ -149,6 +149,16 @@ def _event(row: Dict[str, Any], title: str, summary: str) -> Dict[str, Any]:
         # for «Technical details»
         from . import approval_batch
         ev["display"] = approval_batch.display_of(row["result"], row["status"] == "executed", summary or "")
+    if row.get("kind") == "mcp" and row.get("status") in ("executed", "failed"):
+        # SPEC §431: the outcome-check verdict goes into the stored history event too, so the badge
+        # survives a reload. Re-read the row: the verdict is stored right after the call ran.
+        try:
+            from . import approvals, outcome_check
+            v = outcome_check.visible(approvals.get(row["id"]) or row)
+            if v:
+                ev["outcome_check"] = v
+        except Exception:  # noqa: BLE001 - never lose the outcome for a badge
+            log.exception("outcome check not added to the history event")
     if row.get("group_id"):
         ev["group_id"] = row["group_id"]
     return ev

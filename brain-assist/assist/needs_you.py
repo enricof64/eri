@@ -37,8 +37,9 @@ DAY = 86400.0
 
 TEXTS: Dict[str, Dict[str, str]] = {
     "approval": {"it": "{text}", "en": "{text}", "fr": "{text}"},
-    "ask": {"it": "ERI aspetta una tua risposta: {text}", "en": "ERI is waiting for your answer: {text}",
-            "fr": "ERI attend votre réponse : {text}"},
+    "ask": {"it": "ERI aspetta la tua risposta in «{conv}» da {ago}: {text}",
+            "en": "ERI has been waiting for your answer in «{conv}» for {ago}: {text}",
+            "fr": "ERI attend votre réponse dans «{conv}» depuis {ago} : {text}"},
     "agent_proposal": {"it": "{agent} chiede: {text}", "en": "{agent} asks: {text}",
                        "fr": "{agent} demande : {text}"},
     "failed_run": {"it": "Attività non riuscita: {text}", "en": "Scheduled task failed: {text}",
@@ -163,27 +164,62 @@ def _approvals(sc: Scope) -> List[Dict[str, Any]]:
     return out
 
 
+def ask_grace_s() -> float:
+    """`NEEDS_YOU_ASK_GRACE_S` (default 900, min 0): a question younger than this is still on the person's
+    screen as a live card, so it is not «waiting» yet."""
+    try:
+        return max(0.0, float(os.getenv("NEEDS_YOU_ASK_GRACE_S", "") or 900))
+    except ValueError:
+        return 900.0
+
+
+def ask_window_days() -> float:
+    """`NEEDS_YOU_ASK_DAYS` (default 7, 1..30): how far back a question is still worth asking about."""
+    try:
+        return max(1.0, min(30.0, float(os.getenv("NEEDS_YOU_ASK_DAYS", "") or 7)))
+    except ValueError:
+        return 7.0
+
+
+def _ago(secs: float, lg: str) -> str:
+    m = max(1, int(secs // 60))
+    if m < 60:
+        n, u = m, "min"
+    elif m < 60 * 48:
+        n, u = m // 60, "h"
+    else:
+        n, u = m // 1440, "d"
+    return f"{n} {u}" if u != "d" else f"{n} " + {"it": "giorni", "fr": "jours"}.get(lg, "days")
+
+
 def _ask(sc: Scope) -> List[Dict[str, Any]]:
-    """Question cards still unanswered: the person's own conversations of the last 24 h whose branch ENDS with an
-    assistant message carrying `ask` (the same rule the clients use to show the card as answerable)."""
+    """Question cards (`ask_user`) still unanswered after `ask_grace_s()`: the person's conversations whose
+    CURRENT branch ENDS on an assistant message carrying `ask` (the rule the clients use to show the card as
+    answerable), asked within `ask_window_days()`. One indexed read (`unanswered_asks`), not a scan of the
+    newest conversations. One item per conversation (stable id `ak:<conversation>`): it leaves the moment the
+    person answers, because the branch then ends on her message. Personal space only."""
     if sc.space is not None:
         return []
     from .history import service as history
     st = history.store()
+    found = st.unanswered_asks(sc.person, sc.now - ask_window_days() * DAY, sc.now - ask_grace_s())
+    if not found:
+        return []
+    # the same visibility as the chat list (not archived, not another member's secretary chat)
+    visible = {c["id"] for c in st.list_conversations(sc.person, archived=False, ids=[f["conversation_id"]
+                                                                                       for f in found], limit=len(found))}
     out = []
-    for c in st.list_conversations(sc.person, archived=False, limit=15):
-        if (c.get("updated_at") or 0) < sc.now - DAY:
-            break                           # newest first
-        leaf = c.get("current_leaf_id")
-        m = st.get_message(leaf) if leaf else None
-        ask = ((m or {}).get("meta") or {}).get("ask")
-        if not m or m.get("role") != "assistant" or not ask:
+    for f in found:
+        if f["conversation_id"] not in visible:
             continue
+        ask = f.get("ask")
         qs = (ask.get("questions") if isinstance(ask, dict) else ask) or []
         q = qs[0] if qs and isinstance(qs[0], dict) else {}
-        text = q.get("question") or q.get("title") or c.get("title") or ""
-        out.append(_item("ask", c["id"], t("ask", sc.lang, text=clean(text)), c.get("updated_at") or sc.now,
-                         "conversation"))
+        text = q.get("question") or q.get("title") or ""
+        out.append(_item("ask", f["conversation_id"],
+                         t("ask", sc.lang, text=clean(text, 90) or "…", conv=clean(f["title"], 40) or "…",
+                           ago=_ago(sc.now - f["asked_at"], sc.lang)),
+                         f["asked_at"], "conversation"))
     return out
 
 

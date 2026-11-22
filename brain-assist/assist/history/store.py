@@ -464,6 +464,27 @@ class SqliteStore(HistoryStore):
             r["pinned"], r["archived"] = r.pop("eff_pinned"), r.pop("eff_archived")
         return rows
 
+    def unanswered_asks(self, owner: Any, newer_than: float, older_than: float,
+                        limit: int = 30) -> List[Dict[str, Any]]:
+        """SPEC §431: the question cards nobody answered. ONE indexed read (conversations by owner and
+        `updated_at`, then the leaf message by primary key): the conversations whose current branch
+        ENDS on an assistant message carrying `meta.ask`, asked between `newer_than` and `older_than`.
+        Newest-asked first. Returns `{conversation_id, title, message_id, asked_at, ask}`."""
+        owners = _owners(owner)
+        if not owners:
+            return []
+        rows = self.execute(
+            "SELECT c.id AS cid, c.title AS title, m.id AS mid, m.created_at AS asked_at, m.meta AS meta "
+            f"FROM conversations c JOIN messages m ON m.id=c.current_leaf_id "
+            f"WHERE c.owner IN ({','.join('?' * len(owners))}) AND c.deleted_at IS NULL "
+            "AND c.updated_at>=? AND m.role='assistant' AND m.created_at>=? AND m.created_at<=? "
+            "AND json_valid(m.meta) AND json_extract(m.meta, '$.ask') IS NOT NULL "
+            "ORDER BY m.created_at DESC LIMIT ?",
+            (*owners, newer_than, newer_than, older_than, limit))
+        return [{"conversation_id": r["cid"], "title": r["title"] or "", "message_id": r["mid"],
+                 "asked_at": r["asked_at"], "ask": (r["meta"] or {}).get("ask") if isinstance(r["meta"], dict)
+                 else None} for r in rows]
+
     def category_counts(self, owner: Any, viewer: Optional[str] = None,
                         archived: Optional[bool] = False,
                         vis: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:

@@ -11,7 +11,7 @@ ONE card per person that lists what is waiting for that person, **computed on ev
 | kind | read path | who |
 |---|---|---|
 | `approval` | `approvals` pending rows (`_mine_sql`, `viewer_can_approve`) | the approver; a server action («ops») only the owner |
-| `ask` | the person's conversations of the last 24 h (max 15) whose branch **ends** on an assistant message with `meta.ask` | the person (personal space only) |
+| `ask` | the person's conversations of the last 7 days whose branch **ends** on an assistant message with `meta.ask`, older than the grace (§431.2) | the person (personal space only) |
 | `agent_proposal` | `agent_proposals` pending (§264) | the agent's owner |
 | `failed_run` | `schedules` with `last_status` failed/interrupted in the last 24 h, enabled | the schedule's owner (a space: its `run_as` member) |
 | `connector` | `mcp_servers.last_error` (`mcp.blocked`, 401/403, `mcp.secret`, `mcp_oauth.*`) and an OAuth row `needs_reauth` | only who may manage connectors (`MCP_OWNERS`/`MAIL_OWNERS`, a space: its manager) |
@@ -51,7 +51,7 @@ Apps (`NeedsYouApi` in `core:network`, models and the pure `NeedsYouRules` in `c
 
 ### 421.6 Limits
 
-- The ask card has no per-conversation index: only the last 24 h of the person's 15 newest conversations are read.
+- (Superseded by §431.2) The ask card used to read only the last 24 h of the 15 newest conversations; it is now one indexed read, shown after a grace of `NEEDS_YOU_ASK_GRACE_S`.
 - A per-person connector connection (`userconn`) never writes `last_error`, so it is not covered; failed host cron jobs have no per-person read path and are not listed.
 - `NEEDS_YOU_PUSH` is evaluated when the card is read (no scheduler), and an approval already pushes when it is created: with both on, an approval can notify twice. Turn push on last and only if that is acceptable.
 - The apps do not send `lang`, so titles come in the server's language (`ASSIST_LANG`), not the phone's.

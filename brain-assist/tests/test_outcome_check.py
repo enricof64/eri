@@ -294,3 +294,22 @@ def test_apply_refuses_auto_for_a_known_tool_without_readonlyhint(tmp_path, monk
     # unknown server or tool: allowed (a rule may be written ahead of the connector)
     ap.apply(ALICE, ap.PolicyIn(rules={"mcp:ghost.list_things": ap.AUTO}))
     ap.apply(ALICE, ap.PolicyIn(rules={f"mcp:pantry.{ro.lower()}": ap.AUTO}))      # declared readOnlyHint: allowed
+
+
+def test_history_event_carries_the_verdict_only_with_the_flag_on(flow, monkeypatch):
+    """SPEC §431: the stored history event (what a reload shows) has the badge too; older rows unchanged."""
+    from assist import autoresume
+    go, box, phone = flow
+    monkeypatch.setenv("AGENT_OUTCOME_CHECK", "on")
+    aid = go()
+    box["confirm"] = json.dumps({"ok": True, "cancellato": {"titolo": "Film B"}})
+    r = run_approved(aid)
+    ev = autoresume._event(approvals.get(aid), "Done", "ok")
+    assert ev["outcome_check"]["verdict"] == "mismatch" and ev["outcome_check"]["found"] == "Film B"
+    monkeypatch.setenv("AGENT_OUTCOME_CHECK", "shadow")
+    assert "outcome_check" not in autoresume._event(approvals.get(aid), "Done", "ok")
+    monkeypatch.setenv("AGENT_OUTCOME_CHECK", "on")
+    old = dict(approvals.get(aid), kind="ops")
+    assert "outcome_check" not in autoresume._event(old, "Done", "ok")
+    pending = dict(approvals.get(aid), status="denied")
+    assert "outcome_check" not in autoresume._event(pending, "Denied", "")

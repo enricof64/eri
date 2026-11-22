@@ -176,23 +176,56 @@ def test_connector_signals(env):
     assert titles == ["«Bad key» needs to be reconnected", "«Mail» needs to be reconnected"]
 
 
-def test_ask_card_appears_until_it_is_answered(env):
+def _ask_msg(st, cid, text, age, parent=None):
+    return st.add_message(cid, "assistant", "", parent, meta={"ask": {"questions": [
+        {"title": "T", "question": text, "options": [{"label": "May"}]}]}}, created_at=NOW - age)
+
+
+def test_ask_card_appears_after_the_grace_until_it_is_answered(env):
     st = history.store()
-    c = st.create_conversation("erin", "app", title="Trip")
-    u = st.add_message(c["id"], "user", "Plan a trip", None)
-    a = st.add_message(c["id"], "assistant", "", u["id"], meta={"ask": {"questions": [
-        {"title": "When", "question": "Which month do you prefer?", "options": [{"label": "May"}]}]}})
+    c = st.create_conversation("erin", "app", title="Trip", created_at=NOW - 4 * 3600)
+    u = st.add_message(c["id"], "user", "Plan a trip", None, created_at=NOW - 4 * 3600)
+    a = _ask_msg(st, c["id"], "Which month do you prefer?", 3 * 3600, u["id"])
     v = view(ERIN, lg="en")
-    assert [i["kind"] for i in v["items"]] == ["ask"]
-    assert v["items"][0]["title"] == "ERI is waiting for your answer: Which month do you prefer?"
-    assert v["items"][0]["action"] == {"type": "open", "target": "conversation", "id": c["id"]}
+    assert [i["kind"] for i in v["items"]] == ["ask"] and v["degraded"] == []
+    it = v["items"][0]
+    assert it["title"] == "ERI has been waiting for your answer in «Trip» for 3 h: Which month do you prefer?"
+    assert it["action"] == {"type": "open", "target": "conversation", "id": c["id"]}
+    assert it["id"] == f"ak:{c['id']}" and abs(it["since"] - int(NOW - 3 * 3600)) <= 1
+    assert view(ERIN, lg="en")["count"] == 1                                 # a re-read does not duplicate
+    assert "da 3 h" in view(ERIN, lg="it")["items"][0]["title"]
     st.add_message(c["id"], "user", "May", a["id"])                         # answered: the branch no longer ends on it
     assert view(ERIN)["count"] == 0
-    # an old conversation is not scanned
-    c2 = st.create_conversation("erin", "app", title="Old", created_at=NOW - 3 * 86400)
-    st.add_message(c2["id"], "assistant", "", None, meta={"ask": {"questions": [{"question": "q"}]}},
-                   created_at=NOW - 3 * 86400)
-    assert view(ERIN)["count"] == 0
+
+
+def test_ask_card_not_yet_waiting_old_archived_and_other_people(env):
+    st = history.store()
+    fresh = st.create_conversation("erin", "app", title="Fresh")
+    _ask_msg(st, fresh["id"], "just asked", 60)                              # inside the grace: still a live card
+    old = st.create_conversation("erin", "app", title="Old", created_at=NOW - 20 * 86400)
+    _ask_msg(st, old["id"], "q", 20 * 86400)                                 # beyond the window
+    other = st.create_conversation("cleo", "app", title="Cleo")
+    _ask_msg(st, other["id"], "cleo question", 7200)
+    got = [i["title"] for i in view(ERIN, lg="en")["items"]]
+    assert not any("just asked" in x or "cleo question" in x or "«Old»" in x for x in got)
+    assert [i["title"] for i in view(CLEO, lg="en")["items"]] == [
+        "ERI has been waiting for your answer in «Cleo» for 2 h: cleo question"]
+
+
+def test_two_unanswered_conversations_are_two_items_oldest_first(env):
+    st = history.store()
+    for name, age in (("A", 5 * 3600), ("B", 2 * 3600)):
+        c = st.create_conversation("erin", "app", title=name)
+        _ask_msg(st, c["id"], f"q{name}", age)
+    v = view(ERIN, lg="en")
+    assert [i["title"].split("«")[1][0] for i in v["items"]] == ["A", "B"] and v["count"] == 2
+
+
+def test_ask_secret_in_question_is_redacted(env):
+    st = history.store()
+    c = st.create_conversation("erin", "app", title="K")
+    _ask_msg(st, c["id"], "use password=hunter2 now?", 7200)
+    assert "hunter2" not in view(ERIN, lg="en")["items"][0]["title"]
 
 
 def test_digest_is_one_line_and_only_the_undigested_of_today(env):
