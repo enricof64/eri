@@ -183,7 +183,7 @@ data class AgentAutonomyCaps(
     @SerialName("home_channel") val homeChannel: Boolean = false,
     val caps: Boolean = false,
     @SerialName("caps_enforced") val capsEnforced: Boolean = false,
-    /** SPEC §427/§433: the hand-off record (agent board) is on. */
+    /** SPEC §427/§434: the hand-off record (agent board) is on. */
     @SerialName("handoff_record") val handoffRecord: Boolean = false,
 )
 
@@ -395,7 +395,7 @@ data class AgentRosterEntry(
     @SerialName("next_run") val nextRun: Double? = null,
     @SerialName("home_conversation") val homeConversation: String? = null,
     val usage: RosterUsage = RosterUsage(),
-    /** SPEC §433: this agent's board on the web, only with the hand-off record on and in a work space (see [BoardLink]). */
+    /** SPEC §434: this agent's board on the web, only with the hand-off record on and in a work space (see [BoardLink]). */
     @SerialName("board_url") val boardUrl: String? = null,
 ) {
     /** [boardUrl] if it is the exact shape the server sends, else null (no link is drawn). */

@@ -741,7 +741,7 @@ applyStatic();                                   // etichette statiche di index.
 // collegamenti, whose GitHub card finishes it with the person's session.
 if (takeGithubReturn() || takeGoogleReturn() || takeSettingsLink()) state.tab = 'sistema';
 else if (takeMcpOauthReturn() || takeStudioLink()) state.tab = 'chat';
-else if (takeBoardLink()) state.tab = 'lavagna-agente';     // SPEC §433: /?space=<ws>&board=<agent>
+else if (takeBoardLink()) state.tab = 'lavagna-agente';     // SPEC §434: /?space=<ws>&board=<agent>
 else if (SM.tabFromSearch(location.search)) {
   // `/?tab=note|task`: land there once; the parameter is not kept, so a reload does not force the section again.
   state.tab = SM.tabFromSearch(location.search);

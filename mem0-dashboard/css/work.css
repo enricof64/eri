@@ -547,6 +547,6 @@ html[data-theme="light"] .news-page {
 }
 .news-page [data-panel]:empty { display: none; }
 
-/* SPEC §433: the hand-off chip of a ticket row (a link to that agent's board) */
+/* SPEC §434: the hand-off chip of a ticket row (a link to that agent's board) */
 .wk-agent-chip { cursor: pointer; white-space: nowrap; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
 .wk-agent-chip:hover, .wk-agent-chip:focus-visible { text-decoration: underline; }

@@ -7061,5 +7061,58 @@
     "proposed_done": "Proposed as done",
     "done_note": "A hand-off is Done only when a person has closed the ticket.",
     "open_agent": "Open the agent"
+  },
+  "webpush": {
+    "title": "Notifications on this device",
+    "checking": "Checking this device…",
+    "status": {
+      "on": "On",
+      "off": "Off",
+      "blocked": "Blocked by the browser"
+    },
+    "state": {
+      "on": "This device gets a notification when a long task finishes, an approval is waiting, something needs you or an agent has a proposal. Each one only says that ERI has something for you; what it is shows after you open it.",
+      "off": "Turn on to get a notification on this device when a long task finishes, an approval is waiting, something needs you or an agent has a proposal.",
+      "blocked": "The browser is blocking notifications for this site, so ERI cannot ask again. Allow them in the browser's settings for this site (Safari: Safari menu > Settings for This Website > Notifications; Chrome and Edge: the lock icon next to the address, then Notifications), then press «Check again».",
+      "server_off": "Web notifications are not set up on this server. An administrator has to turn them on (WEBPUSH_ENABLED and the VAPID keys); until then ERI only notifies the phone apps.",
+      "server_unreachable": "Could not ask the server whether web notifications are available. Check your connection or the VPN, then press «Check again».",
+      "insecure": "Notifications need a secure (https) address. Open ERI from its https address.",
+      "unsupported": "This browser cannot show notifications from a web page. Use a current Safari, Chrome, Edge or Firefox.",
+      "unsupported_ios": "This version of iOS cannot show notifications from a web app. It needs iOS 16.4 or later.",
+      "ios_install": "On iPhone and iPad notifications only work from the installed app (iOS 16.4 or later). In Safari tap Share, then «Add to Home Screen», open ERI Chat from the new icon and turn them on there."
+    },
+    "action": {
+      "enable": "Turn on notifications on this device",
+      "disable": "Turn off on this device",
+      "recheck": "Check again",
+      "test": "Send a test"
+    },
+    "privacy": "Notifications never contain your messages or task names: they say that ERI has something for you and open the chat.",
+    "test_sent": "Test sent. It should appear in a few seconds.",
+    "err": {
+      "permission": "Notifications were not allowed, so nothing was turned on. If you pressed Block, allow them in the browser's settings for this site and try again.",
+      "dismissed": "The permission question was closed without an answer, so nothing was turned on. Press the button again and choose Allow.",
+      "push_service": "The browser could not reach its push service (Apple, Google or Mozilla). Check the connection and try again.",
+      "sw_register": "The browser did not start the notification service worker ({message}). Reload the page and try again.",
+      "sw_state": "The browser is not ready to subscribe yet. Reload the page and try again.",
+      "service_not_allowed": "The server does not accept this browser's push service.",
+      "no_subscription": "This device is not subscribed. Turn notifications on first.",
+      "server": "ERI's server did not answer. Check your connection or the VPN and try again.",
+      "rejected": "ERI's server refused the request. Reload the page and try again.",
+      "unknown": "Something went wrong turning notifications on or off: {message}"
+    },
+    "push": {
+      "task": "ERI finished a task",
+      "approval": "ERI is waiting for your approval",
+      "needs_you": "Something needs you",
+      "proposal": "An agent has a proposal",
+      "reminder": "A reminder from ERI",
+      "briefing": "Your briefing is ready",
+      "alert": "An ERI alert",
+      "message": "ERI has a message for you",
+      "test": "Notifications are working",
+      "generic": "ERI has something for you",
+      "body": "Open ERI to see the details."
+    }
   }
 }

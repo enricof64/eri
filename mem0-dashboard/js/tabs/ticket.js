@@ -50,7 +50,7 @@ export async function refresh() {
   if (!root.isConnected) return;
   S.projects = per.flatMap(([projects], i) => projects.map(p => ({ ...p, _sid: S.sids[i] })));
   S.members = Object.fromEntries(per.map(([, members], i) => [S.sids[i], members]));
-  S.chips = await loadChips(S.sids).catch(() => ({}));    // SPEC §433: {} unless the hand-off record is on
+  S.chips = await loadChips(S.sids).catch(() => ({}));    // SPEC §434: {} unless the hand-off record is on
   if (!root.isConnected) return;
   if (S.project && !S.projects.some(p => p.id === S.project)) S.project = '';
   root.innerHTML = `<div class="wk-page">

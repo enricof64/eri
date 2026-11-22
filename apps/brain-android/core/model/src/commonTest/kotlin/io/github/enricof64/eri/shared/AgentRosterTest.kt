@@ -83,7 +83,7 @@ class AgentRosterTest {
         assertTrue(h.pinned)
     }
 
-    // ── SPEC §433: the way to an agent's board ────────────────────────────────
+    // ── SPEC §434: the way to an agent's board ────────────────────────────────
 
     private val ws = "ws_01JAAAAAAAAAAAAAAAAAAAAAAA"
 

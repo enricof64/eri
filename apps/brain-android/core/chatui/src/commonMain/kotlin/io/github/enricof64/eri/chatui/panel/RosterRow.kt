@@ -96,7 +96,7 @@ internal fun RosterRow(e: AgentRosterEntry, ctx: PanelContext, onProposals: (() 
             },
             filled = false, icon = Icons.Rounded.Home, height = 40.dp,
         )
-        // SPEC §433: this agent's board on the web, only when the server sent its link (hand-off record on, work space)
+        // SPEC §434: this agent's board on the web, only when the server sent its link (hand-off record on, work space)
         e.boardLink?.let { link ->
             BrainButton(stringResource(Res.string.panel_roster_open_board), onClick = { runCatching { uri.openUri(link) } }, filled = false, height = 40.dp)
         }

@@ -437,7 +437,7 @@ async def work_list(p: Principal = Depends(require_principal)):
         return {**base, "available": False}
     items = agenda_work.task_items(w)
     try:
-        items = await agenda_work.attach_handoffs(items, uid)     # SPEC §433: only with AGENT_HANDOFF_RECORD on
+        items = await agenda_work.attach_handoffs(items, uid)     # SPEC §434: only with AGENT_HANDOFF_RECORD on
     except Exception:  # noqa: BLE001 - a chip never breaks the list
         pass
     return {**base, "available": True, "items": items}

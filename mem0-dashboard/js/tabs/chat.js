@@ -378,6 +378,12 @@ async function boot() {
     codeUi.openInChat(codeLink);
     return;
   }
+  // `?c=<conversation id>` (a link from a web notification, SPEC §434): open that chat
+  const convLink = new URLSearchParams(location.search).get('c');
+  if (convLink && /^[A-Za-z0-9_-]{1,64}$/.test(convLink)) {
+    openConversation(convLink);
+    return;
+  }
   const last = store.get('sb-chat-conv', '');
   if (last && !S.current && !studioLink) openConversation(last, { quiet: true });
 }

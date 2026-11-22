@@ -38,7 +38,7 @@ function configure(c) {
 async function setCaps(caps) {
   S.enabled = !!(caps && caps.roster);
   S.home = !!(caps && caps.home_channel);
-  S.board = !!(caps && caps.handoff_record);         // SPEC §433: the way to the agent's board, only with the record on
+  S.board = !!(caps && caps.handoff_record);         // SPEC §434: the way to the agent's board, only with the record on
   S.proposals = !!(caps && caps.proposals_inbox);   // the Proposals tab exists only with its own flag
   if (S.enabled && S.rows === null) { try { await fetchRows(); } catch (_) { S.rows = null; } }   // feeds the tab's badge
 }

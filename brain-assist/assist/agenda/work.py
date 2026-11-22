@@ -101,7 +101,7 @@ def task_items(work: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-# ── SPEC §433: who a ticket was handed to (chip on the ERI Task row) ──────────
+# ── SPEC §434: who a ticket was handed to (chip on the ERI Task row) ──────────
 
 _LIVE = ("queued", "running", "blocked")
 

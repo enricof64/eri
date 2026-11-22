@@ -41,11 +41,11 @@ data class WorkTask(
     val space: WorkTaskSpace? = null,
     /** `brain://work/<space>/tickets/<id>`: opens the ticket in the Second Brain app. */
     @SerialName("deep_link") val deepLink: String? = null,
-    /** SPEC §433: who this ticket was handed to (the hand-off record). Absent = no record, the row is as before. */
+    /** SPEC §434: who this ticket was handed to (the hand-off record). Absent = no record, the row is as before. */
     val handoff: WorkHandoff? = null,
 )
 
-/** The hand-off record of a ticket, as the server sends it for the row's chip (SPEC §427, §433). */
+/** The hand-off record of a ticket, as the server sends it for the row's chip (SPEC §427, §434). */
 @Serializable
 data class WorkHandoff(
     val agent: String = "",

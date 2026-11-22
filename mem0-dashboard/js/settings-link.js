@@ -161,7 +161,7 @@ export function takeSettingsLink() {
 }
 
 /**
- * Parse /?space=<ws>&board=<agent> (SPEC §433): the link of an agent's board, from the apps and from other pages.
+ * Parse /?space=<ws>&board=<agent> (SPEC §434): the link of an agent's board, from the apps and from other pages.
  * The space is required (a board is per work space). Remembers it as the board to open, drops `board` from the
  * address (the `space` parameter is the space switcher's, it stays) and tells the caller to open that section.
  * @returns {boolean} true if a board link was found and processed

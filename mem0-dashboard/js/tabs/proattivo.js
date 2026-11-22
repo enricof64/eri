@@ -12,6 +12,7 @@ import { assist } from '../chat/client.js';
 import { errMessage } from '../api.js';
 import { escHtml, toast, spinner } from '../ui.js';
 import { t } from '../i18n.js';
+import { renderCard as renderWebPush } from '../webpush.js';
 import { formFromPrefs, prefsFromForm, groupEvents, dropCounts, actionKind, hhmm, canFeedback, shadowSummary,
   FLAGS, SHADOW,
   SOURCES, NUMBERS, LISTS, OWNER_LISTS, contextForm, contextFromForm, PLACE_KINDS,
@@ -308,7 +309,9 @@ export async function renderProattivo(body) {
     body.innerHTML = '<div class="empty settings-err">' + escHtml(t('tab.sistema.proactive.error', { message: errMessage(e) })) + '</div>';
     return;
   }
-  body.innerHTML = '<div data-pro-settings>' + settingsHtml(prefs) + '</div><div data-pro-context></div><div data-pro-log></div>';
+  body.innerHTML = '<div class="settings-section" data-pro-webpush></div><div data-pro-settings>' + settingsHtml(prefs)
+    + '</div><div data-pro-context></div><div data-pro-log></div>';
+  renderWebPush(body.querySelector('[data-pro-webpush]'));      // SPEC §434: this browser's notifications
   const form = body.querySelector('[data-pro-settings]');
   form.querySelector('[data-pro-save]').addEventListener('click', async () => {
     const { body: patch, errors } = prefsFromForm(readForm(form), { owner: !!prefs.infra_owner, limits: prefs.limits });

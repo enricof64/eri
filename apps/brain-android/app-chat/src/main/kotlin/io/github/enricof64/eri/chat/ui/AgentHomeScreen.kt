@@ -69,7 +69,7 @@ fun AgentHomeScreen(e: AgentRosterEntry, actions: AgentHomeActions, modifier: Mo
                     onClick = { go(e) }, height = 44.dp)
             }
             BrainButton(stringResource(R.string.roster_open_home), onClick = { actions.onOpenHome(e) }, icon = Icons.Rounded.Home, height = 44.dp)
-            // SPEC §433: this agent's board on the web (the server's link, only with the hand-off record on)
+            // SPEC §434: this agent's board on the web (the server's link, only with the hand-off record on)
             e.boardLink?.let { link ->
                 BrainButton(stringResource(R.string.roster_open_board), onClick = { runCatching { uri.openUri(link) } }, filled = false, icon = Icons.Rounded.OpenInBrowser, height = 44.dp)
             }

@@ -55,7 +55,7 @@ async def get_roster(p: Principal = Depends(require_principal)):
                     last = r
         out.append(roster.entry(a, owner=p.user_id, space_id=sid, person=me, schedules=mine_a, running=running,
                                 proposals=pend.get(a["id"], 0), can_edit=svc.can_edit(a, acc), last_run=last))
-        # SPEC §433: the way to this agent's board, only with the hand-off record on and in a work space
+        # SPEC §434: the way to this agent's board, only with the hand-off record on and in a work space
         link = handoff.board_url(sid, a["id"]) if sid else None
         if link:
             out[-1]["space_id"], out[-1]["board_url"] = sid, link

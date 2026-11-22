@@ -16,6 +16,8 @@ COPY mem0-dashboard/nginx.conf /etc/nginx/nginx.conf.template
 COPY mem0-dashboard/index.html /usr/share/nginx/html/index.html
 COPY mem0-dashboard/manifest.json /usr/share/nginx/html/manifest.json
 COPY mem0-dashboard/sw.js /usr/share/nginx/html/sw.js
+# Web Push service worker of the chat page (SPEC §434), scope /chat.html.
+COPY mem0-dashboard/push-sw.js /usr/share/nginx/html/push-sw.js
 # The standalone chat page (SPEC §202): the page and its manifest sit at the
 # root like index.html; without these two lines /chat.html would fall back to
 # index.html (try_files) and the chat would open as the whole dashboard.

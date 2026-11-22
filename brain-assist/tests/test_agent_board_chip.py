@@ -1,5 +1,5 @@
 # ruff: noqa: F811
-"""SPEC §433: the agent's board link and the hand-off chip on ERI Task's Work rows.
+"""SPEC §434: the agent's board link and the hand-off chip on ERI Task's Work rows.
 
 Fictional people only. Flag off: the list and the roster are exactly as before; flag on: a row whose ticket was
 handed to an agent carries `handoff` (agent, name, mode, status, board_url); rows without a record are unchanged;

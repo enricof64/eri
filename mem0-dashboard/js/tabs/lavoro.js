@@ -69,7 +69,7 @@ export async function refresh() {
     Promise.all(all.map(s => Promise.all([W.projects(s.id).catch(() => []), W.members(s.id).catch(() => [])])
       .then(([projects, members]) => ({ sid: s.id, projects, members })))),
     W.agendaPrefs().catch(() => null),
-    loadChips(all.map(s => s.id)).catch(() => ({})),      // SPEC §433: {} unless the hand-off record is on
+    loadChips(all.map(s => s.id)).catch(() => ({})),      // SPEC §434: {} unless the hand-off record is on
   ]);
   if (!root.isConnected) return;
   ctx.chips = chips;

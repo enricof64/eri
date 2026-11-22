@@ -17,7 +17,8 @@
     "live",
     "onboarding",
     "settings2",
-    "agentboard"
+    "agentboard",
+    "webpush"
   ],
   "it": [
     "chatpage",
@@ -38,6 +39,7 @@
     "live",
     "onboarding",
     "settings2",
-    "agentboard"
+    "agentboard",
+    "webpush"
   ]
 }

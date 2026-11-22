@@ -28,6 +28,7 @@ from .tickets.sync.routes import router as ticket_sync_router
 from .project_move import router as project_move_router
 from .work_merge import router as work_merge_router
 from .push import router as push_router
+from .webpush import router as webpush_router
 from .app_routes_brain import router as app_brain_router
 from .app_routes_services import router as app_services_router
 from .integrations import router as integrations_router
@@ -297,6 +298,7 @@ app.include_router(desktop_login.router)  # ERI Desktop: sign in through the sys
 app.include_router(auth_exchange.router)  # «Accedi con Pocket ID»: provider id_token -> token (SPEC §94)
 auth_providers.load_plugins()             # ERI_AUTH_PLUGINS: non-OIDC sign-in types (SPEC §94.5)
 app.include_router(notes_router)          # notes for ERI Note (SPEC §24)
+app.include_router(webpush_router)         # SPEC §434: Web Push for the web chat
 app.include_router(notes_push.router)     # ERI Note reminders (SPEC §188.2)
 app.include_router(tasks_router)          # tasks for ERI Task, on CalDAV/Vikunja (SPEC §36)
 app.include_router(tasks_internal_router)  # a person's tasks for mem0-api (SPEC §36.11)

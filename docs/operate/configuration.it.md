@@ -514,6 +514,12 @@ Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code c
 |---|---|---|---|
 | `NTFY_PUBLIC_BASE` | no | `https://ntfy.example.com` | Server UnifiedPush/ntfy a cui si registrano le app; vuoto = push spente |
 | `PUSH_ALLOWED_PREFIXES` | no | (vuoto) | Prefissi ammessi per gli endpoint push; vuoto = NTFY_PUBLIC_BASE |
+| `WEBPUSH_ENABLED` | no | `0` | Web Push per la chat web (browser, PWA su iPhone/iPad, Mac): spento salvo `1` (SPEC §434) |
+| `WEBPUSH_VAPID_PRIVATE_KEY_FILE` / `WEBPUSH_VAPID_PRIVATE_KEY` | con Web Push | (vuoto) | VAPID private key (file preferred, mounted read-only into `brain-assist`); generate with `python3 brain-assist/scripts/webpush_vapid.py --out <dir>`. Never commit it |
+| `WEBPUSH_VAPID_PUBLIC_KEY` | no | derivata | Public half; if set it must match the private key |
+| `WEBPUSH_SUBJECT` | con Web Push | (vuoto) | `mailto:` or `https://` contact for the browser vendors' push services |
+| `WEBPUSH_ALLOWED_HOSTS` | no | (vuoto) | Extra push-service hosts allowed besides FCM, Mozilla, Apple and Windows (comma-separated; `.suffix` allowed) |
+| `WEBPUSH_STORE` / `WEBPUSH_TTL_S` / `WEBPUSH_MAX_PER_USER` / `WEBPUSH_MAX_AGE_DAYS` | no | `/data/webpush.json` / `86400` / `10` / `90` | Subscription file, delivery TTL, subscriptions per person, days without refresh before one is dropped |
 | `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Nome dell'account himalaya della casella dell'assistente; vuoto = nessuna |
 | `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Nome con cui l'installazione si presenta (OpenAPI, /v1/about) |
 | `MCP_SERVER_NAME` | no | `second-brain` | Nome del server MCP con cui i client prefissano i nomi degli strumenti (sul MCP del codice: default `eri-coding`) |

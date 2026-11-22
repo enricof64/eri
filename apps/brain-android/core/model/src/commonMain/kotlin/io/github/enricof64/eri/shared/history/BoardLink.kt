@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.shared.history
 
 /**
- * The link to one agent's board on the web (SPEC §433). The server builds it (`board_url`, only with the hand-off
+ * The link to one agent's board on the web (SPEC §434). The server builds it (`board_url`, only with the hand-off
  * record on, from its own public https address) and the apps only hand it to the system browser, so the check here
  * is that it is exactly that shape and nothing else: https, a host, `/?space=<work space>&board=<plain agent id>`.
  * An old server, a flag-off server or a odd value gives null, and the app shows no link.

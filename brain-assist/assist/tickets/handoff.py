@@ -44,7 +44,7 @@ def enabled() -> bool:
 
 
 def board_url(space_id: str, agent_id: str) -> Optional[str]:
-    """SPEC §433: where an agent's board opens on the web (`/?space=<ws>&board=<agent>`), absolute, so an app can
+    """SPEC §434: where an agent's board opens on the web (`/?space=<ws>&board=<agent>`), absolute, so an app can
     hand it to the system without knowing the web address. None unless the flag is on, `WEB_PUBLIC_URL` is https
     and both ids are plain (a client never builds this itself)."""
     base = os.getenv("WEB_PUBLIC_URL", "").strip().rstrip("/")

@@ -18,6 +18,7 @@ import { t } from './i18n.js';
 // Registers <eri-orb>; a side-effect import, as in app.js.
 import './orb.js';
 import * as chat from './tabs/chat.js';
+import * as webpush from './webpush.js';
 
 const main = document.getElementById('main');
 
@@ -76,11 +77,26 @@ function toggleApps(open) {
   btn.setAttribute('aria-expanded', String(want));
   if (want) menu.querySelector('a')?.focus();
 }
+// «notifications»: the card of js/webpush.js in a small panel. The permission prompt only ever
+// comes from the button inside it (a click), never from opening the page or this panel.
+function toggleWebPush(open) {
+  const panel = document.getElementById('webpush-panel'), btn = document.getElementById('webpush-btn');
+  if (!panel || !btn) return;
+  const want = open ?? panel.hidden;
+  panel.hidden = !want;
+  btn.setAttribute('aria-expanded', String(want));
+  if (want) webpush.renderCard(panel);
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.getElementById('webpush-panel')?.hidden) { toggleWebPush(false); document.getElementById('webpush-btn')?.focus(); }
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !document.getElementById('apps-menu')?.hidden) { toggleApps(false); document.getElementById('apps-btn')?.focus(); }
 });
 
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-action="webpush-toggle"]')) { toggleApps(false); return toggleWebPush(); }
+  if (!e.target.closest('#webpush-panel')) toggleWebPush(false);
   if (e.target.closest('[data-action="apps-toggle"]')) return toggleApps();
   toggleApps(false); // anywhere else, or a link inside the menu (it navigates by itself): close
   if (e.target.closest('[data-action="theme-toggle"]')) return applyTheme(currentTheme() === 'light' ? 'dark' : 'light');
@@ -103,6 +119,7 @@ import('./impersonation.js').then(m => m.initImpersonation().then(s => {
 })).catch(() => {});
 renderApps();
 renderThemeToggle();
+webpush.syncQuietly();     // silent upkeep for a device that already turned it on; never prompts
 
 (async () => {
   try {

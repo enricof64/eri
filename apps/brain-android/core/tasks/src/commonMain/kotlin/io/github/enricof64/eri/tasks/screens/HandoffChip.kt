@@ -25,7 +25,7 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The hand-off chip of a Work row (SPEC §433): «Ada · working». Tapping it opens that agent's board on the web (the
+ * The hand-off chip of a Work row (SPEC §434): «Ada · working». Tapping it opens that agent's board on the web (the
  * link is the server's, in the exact shape [WorkTaskRules.boardLink] accepts); without a link it is a plain label.
  */
 @Composable

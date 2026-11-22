@@ -46,7 +46,7 @@ class WorkListTest {
         assertNull(link("brain://work/$ws/tickets/../../x"))
     }
 
-    // ── SPEC §433: the hand-off chip ──────────────────────────────────────────
+    // ── SPEC §434: the hand-off chip ──────────────────────────────────────────
 
     @Test fun aRowWithoutARecordHasNoChip() {
         val w = parse("""{"items":[{"id":"a","key":"ACME-1","title":"x"},{"id":"b","key":"ACME-2","title":"y","handoff":{"agent":""}}]}""")

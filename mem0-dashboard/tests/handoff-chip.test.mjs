@@ -1,4 +1,4 @@
-// Hand-off chip and board links (SPEC §433): the model, the links, the strings.
+// Hand-off chip and board links (SPEC §434): the model, the links, the strings.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -78,6 +78,7 @@ os.environ.update({
     "SKILLS_STORE": os.path.join(_P9_DIR, "skills.sqlite"),
     "JOBS_STATE": os.path.join(_P9_DIR, "jobs.json"),
     "PUSH_STORE": os.path.join(_P9_DIR, "push.json"),
+    "WEBPUSH_STORE": os.path.join(_P9_DIR, "webpush.json"),
     # Il server ntfy dell'impianto: nessun default nel codice (push.py).
     "NTFY_PUBLIC_BASE": "https://ntfy.example.com",
     # La casella dell'assistente nella config himalaya dei test (test_mail.py).

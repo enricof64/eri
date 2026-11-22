@@ -1,5 +1,5 @@
 /**
- * Hand-off chip and board links (SPEC §433) — pure functions, no imports, no DOM. Tested in
+ * Hand-off chip and board links (SPEC §434) — pure functions, no imports, no DOM. Tested in
  * tests/handoff-chip.test.mjs. The chip tells, on a Work ticket row, which agent the ticket was handed to (the W7
  * hand-off record, §427); tapping it opens THAT agent's board («Lavagna agente»). The record is the server's:
  * nothing here decides a status, and a ticket without a record has no chip at all.

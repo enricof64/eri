@@ -40,6 +40,11 @@ html[data-page="chat"] .apps-menu a {
 }
 html[data-page="chat"] .apps-menu a:hover, html[data-page="chat"] .apps-menu a:focus-visible { background: var(--s2); }
 
+/* SPEC §434: the notifications panel (same popover as «apps», wider, text not links) */
+html[data-page="chat"] .webpush-panel { width: min(340px, calc(100vw - 24px)); padding: 12px 14px; gap: 6px; }
+html[data-page="chat"] .webpush-panel .settings-title { font-weight: 600; }
+html[data-page="chat"] .webpush-panel .settings-note { margin-top: 0; }
+
 /* SPEC §290: «Modalità Lavoro» is a lens of the dashboard only; the chat has no work/personal switch
    (hidden, not removed: spaces.js still renders it for the dashboard shell). */
 #space-switch, #space-badge { display: none !important; }

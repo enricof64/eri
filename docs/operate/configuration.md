@@ -513,6 +513,12 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 |---|---|---|---|
 | `NTFY_PUBLIC_BASE` | no | `https://ntfy.example.com` | UnifiedPush/ntfy server the phone apps register with; empty = push off |
 | `PUSH_ALLOWED_PREFIXES` | no | (empty) | Allowed push endpoint prefixes; empty = NTFY_PUBLIC_BASE |
+| `WEBPUSH_ENABLED` | no | `0` | Web Push for the web chat (browsers, iPhone/iPad PWA, Mac): off unless `1` (SPEC §434) |
+| `WEBPUSH_VAPID_PRIVATE_KEY_FILE` / `WEBPUSH_VAPID_PRIVATE_KEY` | with Web Push | (empty) | VAPID private key (file preferred, mounted read-only into `brain-assist`); generate with `python3 brain-assist/scripts/webpush_vapid.py --out <dir>`. Never commit it |
+| `WEBPUSH_VAPID_PUBLIC_KEY` | no | derived | Public half; if set it must match the private key |
+| `WEBPUSH_SUBJECT` | with Web Push | (empty) | `mailto:` or `https://` contact for the browser vendors' push services |
+| `WEBPUSH_ALLOWED_HOSTS` | no | (empty) | Extra push-service hosts allowed besides FCM, Mozilla, Apple and Windows (comma-separated; `.suffix` allowed) |
+| `WEBPUSH_STORE` / `WEBPUSH_TTL_S` / `WEBPUSH_MAX_PER_USER` / `WEBPUSH_MAX_AGE_DAYS` | no | `/data/webpush.json` / `86400` / `10` / `90` | Subscription file, delivery TTL, subscriptions per person, days without refresh before one is dropped |
 | `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Himalaya account name of the assistant's own mailbox; empty = none |
 | `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Name the install presents itself with (OpenAPI, /v1/about) |
 | `MCP_SERVER_NAME` | no | `second-brain` | MCP server name that clients prefix tool names with (on the coding MCP: default `eri-coding`) |

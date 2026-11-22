@@ -83,7 +83,7 @@ fun WorkListScreen(work: WorkTasks?, error: String?, onMenu: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(t.title, style = BrainType.body, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(WorkTaskRules.meta(t), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            // SPEC §433: who the ticket was handed to; a row with no record is drawn as before
+                            // SPEC §434: who the ticket was handed to; a row with no record is drawn as before
                             WorkTaskRules.chip(t)?.let { HandoffChip(it, Modifier.padding(top = 4.dp)) }
                         }
                         t.due?.take(10)?.let { d ->
@@ -104,7 +104,7 @@ private fun openInSecondBrain(ctx: Context, link: String) {
     }
 }
 
-/** SPEC §433: «Ada · working»; a tap opens that agent's board on the web (the server's link, exact shape only). */
+/** SPEC §434: «Ada · working»; a tap opens that agent's board on the web (the server's link, exact shape only). */
 @Composable
 private fun HandoffChip(h: WorkHandoff, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
