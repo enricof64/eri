@@ -67,5 +67,6 @@
     <string name="panel_roster_usage_blocked">Limit reached: automatic runs are paused until the period ends. Your messages still get an answer.</string>
     <string name="panel_roster_usage_warn">Close to a limit.</string>
     <string name="panel_roster_open_home">Open home</string>
+    <string name="panel_roster_open_board">Open board</string>
     <string name="panel_roster_limits_web">Limits are set on the web.</string>
 </resources>

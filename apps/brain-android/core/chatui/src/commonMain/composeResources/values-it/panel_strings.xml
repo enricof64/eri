@@ -67,5 +67,6 @@
     <string name="panel_roster_usage_blocked">Limite raggiunto: le esecuzioni automatiche sono ferme fino alla fine del periodo. I tuoi messaggi ricevono comunque risposta.</string>
     <string name="panel_roster_usage_warn">Vicino a un limite.</string>
     <string name="panel_roster_open_home">Apri la casa</string>
+    <string name="panel_roster_open_board">Apri la lavagna</string>
     <string name="panel_roster_limits_web">I limiti si impostano sul web.</string>
 </resources>

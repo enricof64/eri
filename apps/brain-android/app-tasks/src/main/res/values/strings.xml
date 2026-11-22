@@ -255,6 +255,15 @@
     <string name="work_list_loading">Loading…</string>
     <string name="work_list_empty">Nothing assigned to you.</string>
     <string name="work_list_open_cd">Ticket %1$s: %2$s. Opens in ERI Brain.</string>
+    <string name="work_handoff_chip">%1$s · %2$s</string>
+    <string name="work_handoff_agent_unknown">An agent</string>
+    <string name="work_handoff_status_queued">waiting</string>
+    <string name="work_handoff_status_running">working</string>
+    <string name="work_handoff_status_blocked">blocked</string>
+    <string name="work_handoff_status_done">finished</string>
+    <string name="work_handoff_status_failed">failed</string>
+    <string name="work_handoff_cd">Handed to %1$s: %2$s. Opens its board on the web.</string>
+    <string name="work_handoff_cd_nolink">Handed to %1$s: %2$s.</string>
     <string name="work_list_setting">Show «Work: assigned to me»</string>
     <string name="work_list_setting_hint">The open tickets assigned to you in your work spaces, next to your lists. Read-only; nothing is copied into your personal tasks.</string>
     <string name="work_list_unavailable">Work spaces are not available on this server.</string>

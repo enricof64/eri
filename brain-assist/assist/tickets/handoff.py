@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from .. import brain, http, spaces
@@ -40,6 +41,17 @@ _RUNNER: Optional[Runner] = None
 def enabled() -> bool:
     """Read at call time. Off (default): the hand-off routes are 404 and the ticket tools behave as today."""
     return os.getenv(FLAG, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def board_url(space_id: str, agent_id: str) -> Optional[str]:
+    """SPEC §433: where an agent's board opens on the web (`/?space=<ws>&board=<agent>`), absolute, so an app can
+    hand it to the system without knowing the web address. None unless the flag is on, `WEB_PUBLIC_URL` is https
+    and both ids are plain (a client never builds this itself)."""
+    base = os.getenv("WEB_PUBLIC_URL", "").strip().rstrip("/")
+    ok = re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(space_id or "")) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(agent_id or ""))
+    if not enabled() or not base.startswith("https://") or not ok:
+        return None
+    return f"{base}/?space={space_id}&board={agent_id}"
 
 
 def need() -> None:

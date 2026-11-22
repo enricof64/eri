@@ -41,7 +41,23 @@ data class WorkTask(
     val space: WorkTaskSpace? = null,
     /** `brain://work/<space>/tickets/<id>`: opens the ticket in the Second Brain app. */
     @SerialName("deep_link") val deepLink: String? = null,
+    /** SPEC §433: who this ticket was handed to (the hand-off record). Absent = no record, the row is as before. */
+    val handoff: WorkHandoff? = null,
 )
+
+/** The hand-off record of a ticket, as the server sends it for the row's chip (SPEC §427, §433). */
+@Serializable
+data class WorkHandoff(
+    val agent: String = "",
+    /** The agent's name; null when the person may not see that agent (the chip then says «an agent»). */
+    val name: String? = null,
+    val mode: String? = null,
+    val status: String? = null,
+    @SerialName("requester_agent") val requesterAgent: String? = null,
+    @SerialName("board_url") val boardUrl: String? = null,
+)
+
+enum class HandoffStatus { Queued, Running, Blocked, Done, Failed }
 
 @Serializable
 data class WorkTaskProject(val id: String = "", val key: String? = null, val slug: String? = null, val name: String? = null)
@@ -62,6 +78,21 @@ object WorkTaskRules {
 
     /** Only a well-formed work-ticket link leaves the app (to Second Brain, never anything else). */
     fun safeLink(t: WorkTask): String? = t.deepLink?.takeIf { LINK.matches(it) }
+
+    /** The chip of a row: only when the record names an agent. */
+    fun chip(t: WorkTask): WorkHandoff? = t.handoff?.takeIf { it.agent.isNotBlank() }
+
+    /** A status this build does not know is shown as waiting (never as finished). */
+    fun handoffStatus(h: WorkHandoff): HandoffStatus = when (h.status) {
+        "running" -> HandoffStatus.Running
+        "blocked" -> HandoffStatus.Blocked
+        "done" -> HandoffStatus.Done
+        "failed" -> HandoffStatus.Failed
+        else -> HandoffStatus.Queued
+    }
+
+    /** Where the chip leads: that agent's board on the web, only in the exact shape the server sends. */
+    fun boardLink(h: WorkHandoff): String? = io.github.enricof64.eri.shared.history.BoardLink.safe(h.boardUrl)
 
     /** «ACME-12 · Acme Care · Lavoro». */
     fun meta(t: WorkTask): String = listOfNotNull(

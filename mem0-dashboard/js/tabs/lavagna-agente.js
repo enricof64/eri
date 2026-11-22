@@ -10,6 +10,7 @@ import { workSpaces } from '../space-state.js';
 import { assist } from '../chat/client.js';
 import { empty, loading, failed, note, dot, chips } from '../work/ui.js';
 import * as M from './lavagna-agente-model.js';
+import { agentPath } from '../work/handoff-chip-model.js';
 
 const KEY = 'sb-agent-board';
 let root = null;
@@ -45,6 +46,10 @@ export async function init(el) {
 
 export async function refresh() {
   if (!root) return;
+  // A link to a board (an agent's chip, the Roster, `/?board=`) remembers its space and agent before the section opens.
+  const want = load();
+  if (workSpaces().some(s => s.id === want.sid)) S.sid = want.sid;
+  if (want.agent) S.agent = want.agent;
   if (!S.sid) { root.innerHTML = `<div class="wk-page">${empty(t('agentboard.no_space'))}</div>`; return; }
   root.innerHTML = `<div class="wk-page">${loading()}</div>`;
   try {
@@ -54,6 +59,8 @@ export async function refresh() {
     ]);
     S.names = Object.fromEntries(((agents && (agents.results || agents.agents)) || []).map(a => [a.id, a.name]));
     S.agents = M.agentsOf(list.assignments);
+    // the agent a link names is shown even with no hand-off yet (an empty board), never swapped for another one
+    S.agents = M.withAgent(S.agents, S.agent, S.names);
     if (!S.agents.some(a => a.id === S.agent)) S.agent = (S.agents[0] || {}).id || '';
     S.off = false;
     S.board = S.agent ? M.normalizeBoard(await mem(`/v1/spaces/${enc(S.sid)}/agents/${enc(S.agent)}/board`, S.sid)) : null;
@@ -98,7 +105,9 @@ function paint() {
   else {
     const pickerHtml = chips('abagent', S.agents.map(a => [a.id, nameOf(a.id), a.open]), S.agent, t('agentboard.agent'));
     const colsHtml = S.board.columns.map(columnHtml).join('');
-    bodyHtml = pickerHtml + '<div class="wk-board">' + colsHtml + '</div>' + note(t('agentboard.done_note'));
+    const link = agentPath(S.agent);
+    const openHtml = link ? `<p><a class="wk-btn wk-btn--ghost" href="${escHtml(link)}" data-open-agent>${escHtml(t('agentboard.open_agent'))}: ${escHtml(nameOf(S.agent))}</a></p>` : '';
+    bodyHtml = pickerHtml + openHtml + '<div class="wk-board">' + colsHtml + '</div>' + note(t('agentboard.done_note'));
   }
   root.innerHTML = `<div class="wk-page"><header class="wk-hero"><div><div class="wk-kicker">${escHtml(t('agentboard.kicker'))}</div>
     <h1 class="wk-hero-title">${escHtml(t('agentboard.title'))}</h1></div></header>${bodyHtml}</div>`;

@@ -4390,6 +4390,7 @@
   "tab.chat.roster.usage.warn": "Close to a limit.",
   "tab.chat.roster.usage.blocked": "Limit reached: automatic runs are paused until the period ends. Your own messages still get an answer.",
   "tab.chat.roster.review_proposals": "Review {n} proposals",
+  "tab.chat.roster.board": "Open board",
   "tab.chat.alarm.title": "Home, alarm clock and limits",
   "tab.chat.alarm.home.title": "Home",
   "tab.chat.alarm.home.hint": "The agent's own chat: what it did on its own and what waits for you.",
@@ -5624,6 +5625,14 @@
   "work.files.err.not_found": "Not found, or you cannot see it.",
   "work.files.err.not_configured": "ERI Code is not configured on this server.",
   "work.files.err.generic": "The files could not be loaded.",
+  "work.handoff.agent_unknown": "An agent",
+  "work.handoff.status.queued": "waiting",
+  "work.handoff.status.running": "working",
+  "work.handoff.status.blocked": "blocked",
+  "work.handoff.status.done": "finished",
+  "work.handoff.status.failed": "failed",
+  "work.handoff.chip": "{agent} · {status}",
+  "work.handoff.chip_label": "Handed to {agent}: {status}. Open its board.",
   "desktoplogin.title": "Sign in the ERI app",
   "desktoplogin.ask": "The ERI app on this computer is asking to use your sign-in. Continue only if you just chose “Sign in…” in the app.",
   "desktoplogin.go": "Sign in the ERI app",
@@ -5826,5 +5835,6 @@
   "agentboard.no_goal": "Hand-off",
   "agentboard.restarted": "Restarted once after an interruption",
   "agentboard.proposed_done": "Proposed as done",
-  "agentboard.done_note": "A hand-off is Done only when a person has closed the ticket."
+  "agentboard.done_note": "A hand-off is Done only when a person has closed the ticket.",
+  "agentboard.open_agent": "Open the agent"
 }

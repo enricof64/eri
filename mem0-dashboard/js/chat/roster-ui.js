@@ -11,11 +11,12 @@ import { t, d as fmtIn } from '../i18n.js';
 import { escHtml, toast } from '../ui.js';
 import { assist as rawAssist } from './client.js';
 import * as RX from './roster.js';
+import { boardPath } from '../work/handoff-chip-model.js';
 
 const enc = encodeURIComponent;
 const REFRESH_MS = 15000;
 const RUN_STATUS = ['ok', 'failed', 'skipped', 'interrupted', 'missed'];
-const S = { enabled: null, home: false, proposals: false, rows: null, waiting: 0, busy: false, timer: null };
+const S = { enabled: null, home: false, proposals: false, board: false, rows: null, waiting: 0, busy: false, timer: null };
 let transport = rawAssist;
 let redraw = () => {};
 let errorText = e => String((e && e.message) || e);
@@ -37,6 +38,7 @@ function configure(c) {
 async function setCaps(caps) {
   S.enabled = !!(caps && caps.roster);
   S.home = !!(caps && caps.home_channel);
+  S.board = !!(caps && caps.handoff_record);         // SPEC §433: the way to the agent's board, only with the record on
   S.proposals = !!(caps && caps.proposals_inbox);   // the Proposals tab exists only with its own flag
   if (S.enabled && S.rows === null) { try { await fetchRows(); } catch (_) { S.rows = null; } }   // feeds the tab's badge
 }
@@ -98,6 +100,7 @@ function rowHtml(r) {
       <div class="st-row">
         ${canHome ? `<button type="button" class="btn btn--primary" data-rs="home" data-id="${escHtml(r.id)}" data-conv="${escHtml(r.home_conversation || '')}">${escHtml(t('tab.chat.roster.open_home'))}</button>` : ''}
         ${p.proposals && S.proposals ? `<button type="button" class="btn" data-rs="proposals">${escHtml(t('tab.chat.roster.review_proposals', { n: String(p.proposals) }))}</button>` : ''}
+        ${S.board && r.space_id ? `<button type="button" class="btn" data-rs="board" data-id="${escHtml(r.id)}" data-sid="${escHtml(r.space_id)}">${escHtml(t('tab.chat.roster.board'))}</button>` : ''}
         <button type="button" class="btn" data-rs="edit" data-id="${escHtml(r.id)}">${escHtml(t('tab.chat.roster.settings'))}</button>
       </div></section>`;
 }
@@ -115,8 +118,15 @@ function onClick(e) {
   if (!b) return false;
   if (b.dataset.rs === 'edit') edit(b.dataset.id);
   else if (b.dataset.rs === 'proposals') openPanel('proposals');
+  else if (b.dataset.rs === 'board') openBoardOf(b.dataset.sid, b.dataset.id);
   else openHome(b.dataset.id, b.dataset.conv);
   return true;
+}
+
+/** The agent's board: the dashboard opens on it (the chat page is a separate page, so through the address). */
+function openBoardOf(sid, agent) {
+  const path = boardPath(sid, agent);
+  if (path) location.assign(path);
 }
 
 /** The home chat: the id the roster already knows, else the server creates and pins it (`POST …/home`). */

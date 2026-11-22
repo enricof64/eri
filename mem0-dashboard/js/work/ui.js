@@ -58,7 +58,7 @@ export function dueText(due) {
 }
 
 /** A ticket as a list row (button: opens the detail). */
-export function ticketRow(tk, { project = '', workflow = null, showProject = false, sid = '' } = {}) {
+export function ticketRow(tk, { project = '', workflow = null, showProject = false, sid = '', chipHtml = '' } = {}) {
   const due = tk.due ? dueText(tk.due) : null;
   const meta = [tk.key, showProject && project ? project : '', statusName(tk.status, workflow)].filter(Boolean).join(' · ');
   const extHtml = tk.trust && tk.trust !== 'member' ? badge(t('work.ticket.external'), '') : '';
@@ -68,7 +68,7 @@ export function ticketRow(tk, { project = '', workflow = null, showProject = fal
       ${dot(M.categoryTone(tk.status_category))}
       <span class="wk-row-main"><span class="wk-row-title">${escHtml(tk.title || '')}</span>
         <span class="wk-row-meta">${escHtml(meta)}</span></span>
-      ${extHtml}${M.priorityTone(tk.priority) ? badge(t(`work.priority.${tk.priority}`), M.priorityTone(tk.priority)) : ''}${pr}
+      ${chipHtml}${extHtml}${M.priorityTone(tk.priority) ? badge(t(`work.priority.${tk.priority}`), M.priorityTone(tk.priority)) : ''}${pr}
       ${due ? `<span class="wk-due"${due.tone ? ` data-tone="${escHtml(due.tone)}"` : ''}>${escHtml(due.text)}</span>` : ''}
     </button>`;
 }

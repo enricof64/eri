@@ -4468,6 +4468,7 @@
   "tab.chat.roster.usage.warn": "Vicino a un limite.",
   "tab.chat.roster.usage.blocked": "Limite raggiunto: le esecuzioni automatiche sono ferme fino alla fine del periodo. I tuoi messaggi ricevono comunque risposta.",
   "tab.chat.roster.review_proposals": "Rivedi {n} proposte",
+  "tab.chat.roster.board": "Apri la lavagna",
   "tab.chat.alarm.title": "Casa, sveglia e limiti",
   "tab.chat.alarm.home.title": "Casa",
   "tab.chat.alarm.home.hint": "La chat dell'agente: cosa ha fatto da solo e cosa aspetta te.",
@@ -5776,6 +5777,14 @@
   "work.files.err.not_found": "Non trovato, oppure non puoi vederlo.",
   "work.files.err.not_configured": "ERI Code non è configurato su questo server.",
   "work.files.err.generic": "Non è stato possibile caricare i file.",
+  "work.handoff.agent_unknown": "Un agente",
+  "work.handoff.status.queued": "in coda",
+  "work.handoff.status.running": "al lavoro",
+  "work.handoff.status.blocked": "bloccato",
+  "work.handoff.status.done": "finito",
+  "work.handoff.status.failed": "non riuscito",
+  "work.handoff.chip": "{agent} · {status}",
+  "work.handoff.chip_label": "Affidato a {agent}: {status}. Apri la sua lavagna.",
   "desktoplogin.title": "Accedi all'app ERI",
   "desktoplogin.ask": "L'app ERI su questo computer chiede di usare il tuo accesso. Continua solo se hai appena scelto «Accedi…» nell'app.",
   "desktoplogin.go": "Accedi all'app ERI",
@@ -5978,5 +5987,6 @@
   "agentboard.no_goal": "Passaggio",
   "agentboard.restarted": "Ripartito una volta dopo un'interruzione",
   "agentboard.proposed_done": "Proposto come fatto",
-  "agentboard.done_note": "Un passaggio è Fatto solo quando una persona ha chiuso il ticket."
+  "agentboard.done_note": "Un passaggio è Fatto solo quando una persona ha chiuso il ticket.",
+  "agentboard.open_agent": "Apri l'agente"
 }

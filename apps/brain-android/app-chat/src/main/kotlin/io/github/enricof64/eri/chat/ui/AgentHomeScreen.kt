@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.R
@@ -46,6 +47,7 @@ private fun whenText(epochSeconds: Double?): String? =
 fun AgentHomeScreen(e: AgentRosterEntry, actions: AgentHomeActions, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     val st = e.rosterState
+    val uri = LocalUriHandler.current
     Column(modifier.fillMaxSize().background(c.bg)) {
         PageTopBar(e.name, actions.onBack, subtitle = rosterStateText(st))
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -67,6 +69,10 @@ fun AgentHomeScreen(e: AgentRosterEntry, actions: AgentHomeActions, modifier: Mo
                     onClick = { go(e) }, height = 44.dp)
             }
             BrainButton(stringResource(R.string.roster_open_home), onClick = { actions.onOpenHome(e) }, icon = Icons.Rounded.Home, height = 44.dp)
+            // SPEC §433: this agent's board on the web (the server's link, only with the hand-off record on)
+            e.boardLink?.let { link ->
+                BrainButton(stringResource(R.string.roster_open_board), onClick = { runCatching { uri.openUri(link) } }, filled = false, icon = Icons.Rounded.OpenInBrowser, height = 44.dp)
+            }
             actions.onEditOnWeb?.let { BrainButton(stringResource(R.string.roster_edit_web), onClick = it, filled = false, icon = Icons.Rounded.OpenInBrowser, height = 44.dp) }
         }
     }

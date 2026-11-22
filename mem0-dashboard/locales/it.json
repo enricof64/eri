@@ -5283,7 +5283,8 @@
           "warn": "Vicino a un limite.",
           "blocked": "Limite raggiunto: le esecuzioni automatiche sono ferme fino alla fine del periodo. I tuoi messaggi ricevono comunque risposta."
         },
-        "review_proposals": "Rivedi {n} proposte"
+        "review_proposals": "Rivedi {n} proposte",
+        "board": "Apri la lavagna"
       },
       "alarm": {
         "title": "Casa, sveglia e limiti",
@@ -6951,6 +6952,18 @@
         "not_configured": "ERI Code non è configurato su questo server.",
         "generic": "Non è stato possibile caricare i file."
       }
+    },
+    "handoff": {
+      "agent_unknown": "Un agente",
+      "status": {
+        "queued": "in coda",
+        "running": "al lavoro",
+        "blocked": "bloccato",
+        "done": "finito",
+        "failed": "non riuscito"
+      },
+      "chip": "{agent} · {status}",
+      "chip_label": "Affidato a {agent}: {status}. Apri la sua lavagna."
     }
   },
   "desktoplogin": {
@@ -7272,6 +7285,7 @@
     "no_goal": "Passaggio",
     "restarted": "Ripartito una volta dopo un'interruzione",
     "proposed_done": "Proposto come fatto",
-    "done_note": "Un passaggio è Fatto solo quando una persona ha chiuso il ticket."
+    "done_note": "Un passaggio è Fatto solo quando una persona ha chiuso il ticket.",
+    "open_agent": "Apri l'agente"
   }
 }

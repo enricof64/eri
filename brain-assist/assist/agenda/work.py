@@ -99,3 +99,66 @@ def task_items(work: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                         "deep_link": f"brain://work/{sp.get('id')}/tickets/{t.get('id')}"})
     out.sort(key=lambda x: (x["due"] is None, str(x["due"] or ""), x["priority"] != "urgent", x["key"] or ""))
     return out
+
+
+# ── SPEC §433: who a ticket was handed to (chip on the ERI Task row) ──────────
+
+_LIVE = ("queued", "running", "blocked")
+
+
+def pick_assignment(rows: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The hand-off a ticket row shows: a live one first (newest), else the newest finished one. Cancelled ones
+    are never shown (the board hides them too)."""
+    rows = [r for r in rows if isinstance(r, dict) and r.get("assignee") and r.get("status") != "cancelled"]
+    if not rows:
+        return None
+    stamp = lambda r: str(r.get("updated_at") or r.get("created_at") or "")  # noqa: E731
+    live = [r for r in rows if r.get("status") in _LIVE]
+    return max(live or rows, key=stamp)
+
+
+def handoff_chip(a: Dict[str, Any], space_id: str, names: Dict[str, str]) -> Dict[str, Any]:
+    """What the app draws: the assignee (id, name when the person may use that agent), mode and status of the
+    record, who handed it over (an agent's name, else null), and where its board opens."""
+    from ..tickets import handoff
+    who = str(a.get("assignee") or "")
+    req = str(a.get("requester") or "")
+    return {"agent": who, "name": names.get(who), "mode": a.get("mode"), "status": a.get("status"),
+            "requester_agent": names.get(req), "board_url": handoff.board_url(space_id, who)}
+
+
+async def attach_handoffs(items: List[Dict[str, Any]], uid: str) -> List[Dict[str, Any]]:
+    """Add `handoff` to the rows whose ticket has a hand-off record. Only with AGENT_HANDOFF_RECORD on. Best
+    effort: a space whose record cannot be read leaves its rows exactly as they were (the list never fails
+    because of a chip)."""
+    from .. import spaces
+    from ..agents import consult
+    from ..tickets import handoff
+    if not handoff.enabled() or not items:
+        return items
+    by_space: Dict[str, List[Dict[str, Any]]] = {}
+    for it in items:
+        sid = (it.get("space") or {}).get("id")
+        if sid:
+            by_space.setdefault(sid, []).append(it)
+    for sid, rows in by_space.items():
+        try:
+            d = await tickets_client.call("GET", tickets_client.space_path(sid, "assignments"), as_user=uid,
+                                          via="eri", params={"limit": 300}, timeout=10.0)
+        except Exception:  # noqa: BLE001 - table missing, space off, mem0-api down: no chips for this space
+            log.info("hand-off chips: %s unreadable", sid)
+            continue
+        per: Dict[str, List[Dict[str, Any]]] = {}
+        for a in (d or {}).get("assignments") or []:
+            per.setdefault(str(a.get("ticket_id") or ""), []).append(a)
+        names: Dict[str, str] = {}
+        try:
+            names = {str(a["id"]): str(a.get("name") or "") for a in
+                     consult.consultable(await spaces.for_person(uid, sid, "agent")) if a.get("id")}
+        except Exception:  # noqa: BLE001 - no names: the chip says «an agent»
+            log.info("hand-off chips: names of %s unreadable", sid)
+        for it in rows:
+            a = pick_assignment(per.get(str(it.get("id") or ""), []))
+            if a:
+                it["handoff"] = handoff_chip(a, sid, names)
+    return items

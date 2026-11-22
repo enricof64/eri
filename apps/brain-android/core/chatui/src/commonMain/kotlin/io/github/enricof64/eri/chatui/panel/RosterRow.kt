@@ -17,9 +17,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.panel_roster_open_board
 import io.github.enricof64.eri.chatui.resources.panel_roster_open_home
 import io.github.enricof64.eri.chatui.resources.proposals_entry_count
 import io.github.enricof64.eri.chatui.resources.panel_roster_pending
@@ -51,6 +53,7 @@ internal fun RosterRow(e: AgentRosterEntry, ctx: PanelContext, onProposals: (() 
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(18.dp)
     val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
     val state = e.rosterState
     val stateText = stringResource(when (state) {
         RosterState.Working -> Res.string.panel_roster_state_working
@@ -93,6 +96,10 @@ internal fun RosterRow(e: AgentRosterEntry, ctx: PanelContext, onProposals: (() 
             },
             filled = false, icon = Icons.Rounded.Home, height = 40.dp,
         )
+        // SPEC §433: this agent's board on the web, only when the server sent its link (hand-off record on, work space)
+        e.boardLink?.let { link ->
+            BrainButton(stringResource(Res.string.panel_roster_open_board), onClick = { runCatching { uri.openUri(link) } }, filled = false, height = 40.dp)
+        }
         // SPEC §423: this agent's proposals, only when the inbox is on (the caller passes null otherwise)
         onProposals?.let { open ->
             BrainButton(stringResource(Res.string.proposals_entry_count, e.pending.proposals), onClick = open, filled = false, height = 40.dp)

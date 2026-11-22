@@ -435,7 +435,12 @@ async def work_list(p: Principal = Depends(require_principal)):
     w = await agenda_work.my_work(uid, want)
     if w is None:
         return {**base, "available": False}
-    return {**base, "available": True, "items": agenda_work.task_items(w)}
+    items = agenda_work.task_items(w)
+    try:
+        items = await agenda_work.attach_handoffs(items, uid)     # SPEC §433: only with AGENT_HANDOFF_RECORD on
+    except Exception:  # noqa: BLE001 - a chip never breaks the list
+        pass
+    return {**base, "available": True, "items": items}
 
 
 @router.put("/work/settings")

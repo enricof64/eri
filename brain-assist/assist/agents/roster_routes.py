@@ -40,6 +40,7 @@ async def get_roster(p: Principal = Depends(require_principal)):
     for r in st.proposals(status="pending", limit=300, owners=list(acc.owners)):
         if str(r.get("person") or r["owner"]) == me and (r.get("space_id") or None) == sid:
             pend[r["agent_id"]] = pend.get(r["agent_id"], 0) + 1
+    from ..tickets import handoff
     out = []
     for a in st.list(acc.scoped("mine"), include_public=False, archived=False, space_id=acc.space_id):
         mine_a = [s for s in mine if (s.get("agent_id") or "") == a["id"]]
@@ -54,6 +55,10 @@ async def get_roster(p: Principal = Depends(require_principal)):
                     last = r
         out.append(roster.entry(a, owner=p.user_id, space_id=sid, person=me, schedules=mine_a, running=running,
                                 proposals=pend.get(a["id"], 0), can_edit=svc.can_edit(a, acc), last_run=last))
+        # SPEC §433: the way to this agent's board, only with the hand-off record on and in a work space
+        link = handoff.board_url(sid, a["id"]) if sid else None
+        if link:
+            out[-1]["space_id"], out[-1]["board_url"] = sid, link
     return {"agents": out}
 
 

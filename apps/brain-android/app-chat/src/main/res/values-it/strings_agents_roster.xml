@@ -19,6 +19,7 @@
     <string name="roster_usage_warn">Vicino a un limite.</string>
     <string name="roster_limits_web">I limiti e la sveglia si impostano sul web.</string>
     <string name="roster_open_home">Apri la chat di casa</string>
+    <string name="roster_open_board">Apri la lavagna</string>
     <string name="roster_edit_web">Modifica sul web</string>
     <string name="roster_open">Stato in diretta</string>
 </resources>

@@ -5205,7 +5205,8 @@
           "warn": "Close to a limit.",
           "blocked": "Limit reached: automatic runs are paused until the period ends. Your own messages still get an answer."
         },
-        "review_proposals": "Review {n} proposals"
+        "review_proposals": "Review {n} proposals",
+        "board": "Open board"
       },
       "alarm": {
         "title": "Home, alarm clock and limits",
@@ -6725,6 +6726,18 @@
         "not_configured": "ERI Code is not configured on this server.",
         "generic": "The files could not be loaded."
       }
+    },
+    "handoff": {
+      "agent_unknown": "An agent",
+      "status": {
+        "queued": "waiting",
+        "running": "working",
+        "blocked": "blocked",
+        "done": "finished",
+        "failed": "failed"
+      },
+      "chip": "{agent} · {status}",
+      "chip_label": "Handed to {agent}: {status}. Open its board."
     }
   },
   "desktoplogin": {
@@ -7046,6 +7059,7 @@
     "no_goal": "Hand-off",
     "restarted": "Restarted once after an interruption",
     "proposed_done": "Proposed as done",
-    "done_note": "A hand-off is Done only when a person has closed the ticket."
+    "done_note": "A hand-off is Done only when a person has closed the ticket.",
+    "open_agent": "Open the agent"
   }
 }

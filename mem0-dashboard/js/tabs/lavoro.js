@@ -25,10 +25,11 @@ import * as M from '../work/model.js';
 import * as W from '../work/api.js';
 import { card, empty, note, loading, failed, ticketRow, badge, dot, ago, errText } from '../work/ui.js';
 import { openTicket } from '../work/ticket-ui.js';
+import { loadChips, chipHtml, chipTarget, openBoard } from '../work/handoff-chip.js';
 
 let root = null;
 // Per space: its projects and members (`bySid`), for the rows that open a ticket.
-let ctx = { bySid: {} };
+let ctx = { bySid: {}, chips: {} };
 const of = sid => ctx.bySid[sid] || { projects: [], members: [] };
 
 export async function init(el) {
@@ -42,7 +43,7 @@ export async function refresh() {
   // Oggi Lavoro is a work page: «Chiedi a ERI» asks in the first (or only)
   // work space, lens or not (SPEC §131).
   setPageSpace(all[0].id);
-  ctx = { bySid: {} };
+  ctx = { bySid: {}, chips: {} };
   const dateLine = fmtDate(new Date(), { weekday: 'long', day: 'numeric', month: 'long' });
   root.innerHTML = `<div class="wk-page">
     <header class="wk-hero">
@@ -60,15 +61,18 @@ export async function refresh() {
       </div>
     </div></div>`;
   root.onclick = onClick;
+  root.onkeydown = e => { const k = chipTarget(e); if (k) { e.preventDefault(); openBoard(k); } };
   root.onchange = onChange;
 
-  const [work, per, prefs] = await Promise.all([
+  const [work, per, prefs, chips] = await Promise.all([
     W.meWork().catch(e => ({ error: e })),
     Promise.all(all.map(s => Promise.all([W.projects(s.id).catch(() => []), W.members(s.id).catch(() => [])])
       .then(([projects, members]) => ({ sid: s.id, projects, members })))),
     W.agendaPrefs().catch(() => null),
+    loadChips(all.map(s => s.id)).catch(() => ({})),      // SPEC §433: {} unless the hand-off record is on
   ]);
   if (!root.isConnected) return;
+  ctx.chips = chips;
   for (const x of per) ctx.bySid[x.sid] = { projects: x.projects, members: x.members };
   const mine = work.error ? null : mergeWork(all.map(s => [s.id, M.workOf(work, s.id)]));
   part('brief', briefHtml(work.error, mine, prefs));
@@ -134,7 +138,7 @@ function mineHtml(err, mine) {
   const rows = M.myRows(mine);
   const pname = (sid, id) => (of(sid).projects.find(p => p.id === id) || {}).name || '';
   const body = rows.length
-    ? '<div class="wk-list">' + rows.map(tk => ticketRow(tk, { project: pname(tk._sid, tk.project && tk.project.id), showProject: true, sid: tk._sid })).join('') + '</div>'
+    ? '<div class="wk-list">' + rows.map(tk => ticketRow(tk, { project: pname(tk._sid, tk.project && tk.project.id), showProject: true, sid: tk._sid, chipHtml: chipHtml(ctx.chips, tk._sid, tk.id) })).join('') + '</div>'
     : empty(t('tab.lavoro.assigned_none'));
   return card('task_alt', t('tab.lavoro.assigned'), rows.length ? String(rows.length) : '', body, { action });
 }
@@ -220,6 +224,8 @@ async function renderHeld(sids) {
 
 // ── actions ─────────────────────────────────────────────────────────────────
 async function onClick(e) {
+  const bk = chipTarget(e);
+  if (bk) return openBoard(bk);
   const ask = e.target.closest('[data-ask]');
   if (ask) return import('../dock.js').then(m => m.askDock(ask.dataset.ask));
   const go = e.target.closest('[data-go]');

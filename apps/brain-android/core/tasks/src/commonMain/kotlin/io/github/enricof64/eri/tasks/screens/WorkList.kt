@@ -79,6 +79,8 @@ internal fun WorkListScreen(work: WorkTasks?, error: String?, onMenu: () -> Unit
                         Column(Modifier.weight(1f)) {
                             Text(t.title, style = BrainType.body, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(WorkTaskRules.meta(t), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // SPEC §433: who the ticket was handed to; a row with no record is drawn as before
+                            WorkTaskRules.chip(t)?.let { HandoffChip(it, Modifier.padding(top = 4.dp)) }
                         }
                         t.due?.take(10)?.let { d -> Text(d, style = BrainType.mono, color = if (t.dueSoon) c.rose else c.t3) }
                     }

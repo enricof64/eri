@@ -7,6 +7,9 @@
  */
 
 import { ROUTES, KNOWN_IDS, resolveSettingsLink } from './settings-routes.js';
+import { parseBoardLink, BOARD_TAB } from './work/handoff-chip-model.js';
+
+export { parseBoardLink };
 
 // Every id ever emitted is accepted (js/settings-routes.js): before this the list had six entries and the
 // «edit on the web» links of ERI Brain to proattivo, mymodels, memaccess and app were dropped in silence.
@@ -154,5 +157,26 @@ export function takeSettingsLink() {
   }
 
   history.replaceState(null, '', cleanSettingsLink(location.href));
+  return true;
+}
+
+/**
+ * Parse /?space=<ws>&board=<agent> (SPEC §433): the link of an agent's board, from the apps and from other pages.
+ * The space is required (a board is per work space). Remembers it as the board to open, drops `board` from the
+ * address (the `space` parameter is the space switcher's, it stays) and tells the caller to open that section.
+ * @returns {boolean} true if a board link was found and processed
+ */
+export function takeBoardLink() {
+  const link = parseBoardLink(location.search);
+  if (!link) return false;
+  try {
+    localStorage.setItem('sb-agent-board', JSON.stringify(link));
+    localStorage.setItem('sb-tab', BOARD_TAB);
+  } catch {
+    // Private window: the dashboard opens on its landing
+  }
+  const url = new URL(location.href);
+  url.searchParams.delete('board');
+  history.replaceState(null, '', url.toString());
   return true;
 }

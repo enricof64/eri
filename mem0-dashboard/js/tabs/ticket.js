@@ -16,11 +16,12 @@ import * as M from '../work/model.js';
 import * as W from '../work/api.js';
 import { empty, loading, failed, ticketRow, chips, note, dot, who } from '../work/ui.js';
 import { openTicket, newTicket } from '../work/ticket-ui.js';
+import { loadChips, chipHtml, chipTarget, openBoard } from '../work/handoff-chip.js';
 
 const KEY = 'sb-work-tickets';
 let root = null;
 // `projects`: every space's, each with `_sid`; `members`: per space id.
-let S = { sids: [], view: 'mine', scope: 'open', project: '', q: '', projects: [], members: {} };
+let S = { sids: [], view: 'mine', scope: 'open', project: '', q: '', projects: [], members: {}, chips: {} };
 const projectsOf = sid => S.projects.filter(p => p._sid === sid);
 const membersOf = sid => S.members[sid] || [];
 
@@ -34,6 +35,7 @@ export async function init(el) {
   S.scope = saved.scope === 'all' ? 'all' : 'open';
   S.project = saved.project || '';
   root.onclick = onClick;
+  root.onkeydown = e => { const k = chipTarget(e); if (k) { e.preventDefault(); openBoard(k); } };
   root.onchange = e => { if (e.target.name === 'tproject') { S.project = e.target.value; save(); list(); } };
   root.oninput = e => { if (e.target.name === 'tq') { S.q = e.target.value; clearTimeout(root._qt); root._qt = setTimeout(list, 300); } };
   await refresh();
@@ -48,6 +50,8 @@ export async function refresh() {
   if (!root.isConnected) return;
   S.projects = per.flatMap(([projects], i) => projects.map(p => ({ ...p, _sid: S.sids[i] })));
   S.members = Object.fromEntries(per.map(([, members], i) => [S.sids[i], members]));
+  S.chips = await loadChips(S.sids).catch(() => ({}));    // SPEC §433: {} unless the hand-off record is on
+  if (!root.isConnected) return;
   if (S.project && !S.projects.some(p => p.id === S.project)) S.project = '';
   root.innerHTML = `<div class="wk-page">
     <header class="wk-hero wk-hero--row">
@@ -114,13 +118,15 @@ async function list() {
   } else {
     const sorted = S.view === 'mine' ? M.sortTickets(rows) : rows;
     el.innerHTML = '<div class="wk-card wk-card--list"><div class="wk-list">'
-      + sorted.map(x => ticketRow(x, { project: pname(x.project_id), showProject: !S.project, sid: x._sid })).join('') + '</div></div>'
+      + sorted.map(x => ticketRow(x, { project: pname(x.project_id), showProject: !S.project, sid: x._sid, chipHtml: chipHtml(S.chips, x._sid, x.id) })).join('') + '</div></div>'
       + (d.next_cursor ? note(t('tab.progetti.tickets_more')) : '')
       + (S.view === 'mine' ? note(t('tab.ticket.task_hint')) : '');
   }
 }
 
 function onClick(e) {
+  const bk = chipTarget(e);
+  if (bk) return openBoard(bk);
   const v = e.target.closest('[data-tview]');
   if (v) { S.view = v.dataset.tview; save(); toolbar(); return list(); }
   const sc = e.target.closest('[data-tscope]');

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import io.github.enricof64.eri.tasks.BuildConfig
 import io.github.enricof64.eri.tasks.R
+import io.github.enricof64.eri.tasks.data.HandoffStatus
+import io.github.enricof64.eri.tasks.data.WorkHandoff
 import io.github.enricof64.eri.tasks.data.WorkTaskRules
 import io.github.enricof64.eri.tasks.data.WorkTasks
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -81,6 +83,8 @@ fun WorkListScreen(work: WorkTasks?, error: String?, onMenu: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(t.title, style = BrainType.body, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(WorkTaskRules.meta(t), style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // SPEC §433: who the ticket was handed to; a row with no record is drawn as before
+                            WorkTaskRules.chip(t)?.let { HandoffChip(it, Modifier.padding(top = 4.dp)) }
                         }
                         t.due?.take(10)?.let { d ->
                             Text(d, style = BrainType.mono, color = if (t.dueSoon) c.rose else c.t3)
@@ -98,4 +102,33 @@ private fun openInSecondBrain(ctx: Context, link: String) {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, link.toUri()).setPackage(BuildConfig.SECOND_BRAIN_PACKAGE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+}
+
+/** SPEC §433: «Ada · working»; a tap opens that agent's board on the web (the server's link, exact shape only). */
+@Composable
+private fun HandoffChip(h: WorkHandoff, modifier: Modifier = Modifier) {
+    val c = BrainTheme.colors
+    val ctx = LocalContext.current
+    val link = WorkTaskRules.boardLink(h)
+    val who = h.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.work_handoff_agent_unknown)
+    val st = WorkTaskRules.handoffStatus(h)
+    val status = stringResource(when (st) {
+        HandoffStatus.Queued -> R.string.work_handoff_status_queued
+        HandoffStatus.Running -> R.string.work_handoff_status_running
+        HandoffStatus.Blocked -> R.string.work_handoff_status_blocked
+        HandoffStatus.Done -> R.string.work_handoff_status_done
+        HandoffStatus.Failed -> R.string.work_handoff_status_failed
+    })
+    val cd = stringResource(if (link != null) R.string.work_handoff_cd else R.string.work_handoff_cd_nolink, who, status)
+    val tone = when (st) { HandoffStatus.Blocked, HandoffStatus.Failed -> c.rose; HandoffStatus.Running -> c.lilac; else -> c.t2 }
+    Text(
+        stringResource(R.string.work_handoff_chip, who, status),
+        style = BrainType.meta, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier.clip(RoundedCornerShape(10.dp)).background(c.s1)
+            .then(if (link != null) Modifier.clickable(role = Role.Button) {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            } else Modifier)
+            .semantics { contentDescription = cd }
+            .heightIn(min = 24.dp).padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }

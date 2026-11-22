@@ -241,6 +241,15 @@
     <string name="work_list_empty">Niente è assegnato a te.</string>
     <string name="work_list_error">Impossibile caricare i ticket di lavoro (%1$s). Controlla la VPN o la connessione e riprova.</string>
     <string name="work_list_open_cd">Ticket %1$s: %2$s. Si apre in ERI Brain.</string>
+    <string name="work_handoff_chip">%1$s · %2$s</string>
+    <string name="work_handoff_agent_unknown">Un agente</string>
+    <string name="work_handoff_status_queued">in coda</string>
+    <string name="work_handoff_status_running">al lavoro</string>
+    <string name="work_handoff_status_blocked">bloccato</string>
+    <string name="work_handoff_status_done">finito</string>
+    <string name="work_handoff_status_failed">non riuscito</string>
+    <string name="work_handoff_cd">Affidato a %1$s: %2$s. Apre la sua lavagna sul web.</string>
+    <string name="work_handoff_cd_nolink">Affidato a %1$s: %2$s.</string>
     <string name="work_list_setting">Mostra «Lavoro: assegnati a me»</string>
     <string name="work_list_setting_hint">I ticket aperti assegnati a te nei tuoi spazi di lavoro, accanto alle tue liste. Sola lettura; niente viene copiato nei tuoi task personali.</string>
     <string name="work_list_unavailable">Gli spazi di lavoro non sono disponibili su questo server.</string>

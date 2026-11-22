@@ -69,3 +69,9 @@ export const boardOn = caps => !!(caps && caps.handoff_record);
 
 /** Where the Studio's «Open the board» goes: the dashboard section, remembered as the tab to open. */
 export const BOARD_TAB = 'lavagna-agente';
+
+/** The list of agents with a link's agent in it: a known agent (by name) with no hand-off yet gets an empty entry. */
+export function withAgent(agents, id, names) {
+  if (!id || agents.some(a => a.id === id) || !(names && names[id])) return agents;
+  return [...agents, { id, open: 0, total: 0 }];
+}
