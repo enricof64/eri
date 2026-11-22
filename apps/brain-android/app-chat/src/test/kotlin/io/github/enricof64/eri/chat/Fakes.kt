@@ -46,9 +46,10 @@ fun conv(
     shared: Boolean = false,
     readOnly: Boolean = false,
     title: String = "Conversation $id",
+    agentId: String? = null,
 ) = HistoryConversation(
     id = id, title = title, channel = channel, category = category, pinned = pinned, archived = archived,
-    projectId = projectId, shared = shared, readOnly = readOnly, updatedAt = updatedAt, createdAt = updatedAt,
+    projectId = projectId, shared = shared, readOnly = readOnly, updatedAt = updatedAt, createdAt = updatedAt, agentId = agentId,
 )
 
 fun msg(id: String, role: String, content: String, parent: String? = null, seq: Int = 0, siblings: MessageSiblings? = null) =
@@ -101,6 +102,7 @@ class FakeHistory : HistorySource {
             .filter { query.pinned == null || it.pinned == query.pinned }
             .filter { query.projectId == null || it.projectId == query.projectId }
         if (!legacy && query.categories.isNotEmpty()) rows = rows.filter { it.effectiveCategory in query.categories }
+        if (!legacy && query.agents.isNotEmpty()) rows = rows.filter { io.github.enricof64.eri.shared.history.AgentFilter.matches(it, query.agents) }
         query.before?.let { b -> rows = rows.filter { it.updatedAt < b } }
         val page = rows.take(query.limit.coerceAtMost(pageSize))
         val more = rows.size > page.size

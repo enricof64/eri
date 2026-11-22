@@ -29,9 +29,10 @@ class ChatListPolishTest {
     private val TestScope.scope get() = CoroutineScope(StandardTestDispatcher(testScheduler) + job)
     @AfterTest fun stop() { job.cancel() }
 
-    private fun TestScope.controller(backend: ChatBackend = FixtureChatBackend(pieceDelayMs = 0, filters = true), seen: ChatSeenStore = MemoryChatSeenStore(), now: Double = 1000.0) = ChatController(
+    private fun TestScope.controller(backend: ChatBackend = FixtureChatBackend(pieceDelayMs = 0, filters = true), seen: ChatSeenStore = MemoryChatSeenStore(), now: Double = 1000.0,
+        agentStore: io.github.enricof64.eri.shared.history.AgentFilterStore = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore()) = ChatController(
         backend = backend, scope = scope, hello = { ClientMessage.Hello(deviceId = "dev", appVersion = "1") },
-        describe = { it.message ?: "failed" }, connectionLost = "lost", seenStore = seen, nowSeconds = { now },
+        describe = { it.message ?: "failed" }, connectionLost = "lost", seenStore = seen, nowSeconds = { now }, agentFilterStore = agentStore,
     )
 
     private fun chat(id: String, updated: Double = 0.0, pinned: Boolean = false, running: Boolean = false) =
@@ -154,6 +155,60 @@ class ChatListPolishTest {
         assertEquals(listOf("fx-shared"), c.state.value.list.items.map { it.id })
         c.search("lease"); advanceUntilIdle()
         assertTrue(c.state.value.list.items.isEmpty())
+    }
+
+    // ── the agent filter (SPEC §432) ──
+
+    @Test fun theAgentsGoIntoTheQueryAndKeepTheListAcrossSpaces() {
+        val v = ChatListView(ChatListFilter.CHAT, agents = linkedSetOf("a-chef", "none"))
+        assertFalse(v.isPlain)
+        assertTrue(v.narrowed)
+        assertTrue(v.acrossSpaces, "the agent filter travels with the list of every space")
+        assertEquals(setOf("a-chef", "none"), v.query("x").agents)
+        assertFalse(ChatListView(scope = ConversationScope.MINE).acrossSpaces)
+        assertTrue(io.github.enricof64.eri.chatui.spaces.ChatSpaceRules.acrossSpaces(true, null, v))
+    }
+
+    @Test fun pickingAgentsNarrowsTheListKeepsItAndCombinesWithSearchAndScope() = runTest {
+        val store = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore()
+        val c = controller(agentStore = store); c.refreshList(); advanceUntilIdle()
+        assertTrue(c.state.value.list.items.size > 1)
+        c.toggleAgent("a-chef"); advanceUntilIdle()
+        assertEquals(listOf("fx-pinned"), c.state.value.list.items.map { it.id })
+        assertEquals(setOf("a-chef"), store.load())
+        c.search("shopping"); advanceUntilIdle()
+        assertEquals(listOf("fx-pinned"), c.state.value.list.items.map { it.id })
+        c.search("lease"); advanceUntilIdle()
+        assertTrue(c.state.value.list.items.isEmpty())
+        assertEquals(setOf("a-chef"), c.state.value.list.agents)
+        c.search(""); advanceUntilIdle()
+        c.setScope(ConversationScope.SHARED); advanceUntilIdle()
+        assertTrue(c.state.value.list.items.isEmpty(), "scope and agent both apply")
+        c.setScope(ConversationScope.ALL); advanceUntilIdle()
+        c.toggleAgent(io.github.enricof64.eri.shared.history.AgentFilter.ASSISTANT); advanceUntilIdle()
+        assertTrue(c.state.value.list.items.any { it.id == "fx-pinned" } && c.state.value.list.items.any { it.id == "fx-voice" })
+        c.setAgents(emptySet()); advanceUntilIdle()
+        assertTrue(store.load().isEmpty())
+        assertTrue(c.state.value.list.items.size > 2)
+    }
+
+    @Test fun theChoiceIsLoadedFromTheDeviceAndAGoneAgentIsDropped() = runTest {
+        val store = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore(linkedSetOf("a-chef", "a-deleted"))
+        val c = controller(agentStore = store)
+        assertEquals(setOf("a-chef", "a-deleted"), c.state.value.list.agents)
+        c.loadAgents(); advanceUntilIdle()
+        assertEquals(setOf("a-chef"), c.state.value.list.agents)
+        assertEquals(setOf("a-chef"), store.load())
+    }
+
+    @Test fun aServerThatIgnoresTheAgentParameterIsCutOnTheDevice() = runTest {
+        val inner = FixtureChatBackend(pieceDelayMs = 0, filters = true)
+        val blind = object : ChatBackend by inner {
+            override suspend fun conversations(q: String?, view: ChatListView) = inner.conversations(q, view.copy(agents = emptySet()))
+        }
+        val c = controller(blind); c.refreshList(); advanceUntilIdle()
+        c.toggleAgent("a-chef"); advanceUntilIdle()
+        assertEquals(listOf("fx-pinned"), c.state.value.list.items.map { it.id })
     }
 
     // ── older messages ──

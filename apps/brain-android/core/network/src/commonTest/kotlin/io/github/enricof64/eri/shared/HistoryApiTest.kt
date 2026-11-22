@@ -29,6 +29,17 @@ class HistoryApiTest {
     private fun api(status: HttpStatusCode = HttpStatusCode.OK, body: String) =
         HistoryApi("https://assist.example", "sbmcp_t", brainHttpClient(MockEngine { req -> seen += req; respond(body, status, json) }))
 
+    @Test fun conversationListSendsTheAgentFilterOnBothPathsAndOmitsItWhenEmpty() = runTest {
+        val a = api(body = """{"results":[],"next_before":null}""")
+        a.conversations(ConversationQuery(agents = linkedSetOf("ag_chef", "none")))
+        assertEquals("ag_chef,none", seen.last().url.parameters["agent"])
+        a.conversations(ConversationQuery(everywhere = true, agents = setOf("ag_chef")))
+        assertEquals("/v1/history/spaces/conversations", seen.last().url.encodedPath)
+        assertEquals("ag_chef", seen.last().url.parameters["agent"])
+        a.conversations(ConversationQuery())
+        assertNull(seen.last().url.parameters["agent"])
+    }
+
     @Test fun conversationListSendsFiltersAndPagingCursor() = runTest {
         val a = api(body = """{"results":[{"id":"c1","title":"Seeds","channel":"chat","match":{"message_id":"m","snippet":"<mark>seed</mark>s"}}],"next_before":12.5}""")
         val page = a.conversations(ConversationQuery(projectId = "p1", categories = setOf(ChatCategory.CHAT), scope = ConversationScope.MINE,

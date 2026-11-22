@@ -58,6 +58,8 @@ class ChatAppEnv(
     val composerPrefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs? = null,
     /** Where the list remembers when each chat was last seen, for the «unread» dots (the device's storage); null = memory only. */
     val seenStore: io.github.enricof64.eri.chatui.ChatSeenStore? = null,
+    /** SPEC §432: the agent filter of the chat list, kept on the device; null = memory only. */
+    val agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore? = null,
     /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
     val devPrepare: suspend () -> Unit = {},
     /** DEBUG SEAM: use the scripted [FixtureChatBackend] instead of a server. */
@@ -170,6 +172,7 @@ fun ChatApp(env: ChatAppEnv) {
             backend, env.hello, env.voice, tools = env.tools, approvalGate = env.approvalGate, offlineStores = offlineStores,
             // the fixture's recent chats start unread so a screenshot shows the dots
             focusStore = env.focusStore,
+            agentFilterStore = if (env.devFixture) null else env.agentFilterStore,
             seenStore = if (env.devFixture) io.github.enricof64.eri.chatui.MemoryChatSeenStore(baseline = kotlin.time.Clock.System.now().epochSeconds - 3500.0) else env.seenStore,
             composerPrefs = if (env.devFixture) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs()
                 else env.composerPrefs ?: io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs(),

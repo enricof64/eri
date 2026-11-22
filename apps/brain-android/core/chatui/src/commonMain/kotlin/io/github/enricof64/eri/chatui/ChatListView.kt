@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chatui
 
+import io.github.enricof64.eri.shared.history.AgentFilter
 import io.github.enricof64.eri.shared.history.ChatCategory
 import io.github.enricof64.eri.shared.history.ConversationScope
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -15,9 +16,14 @@ data class ChatListView(
     val scope: ConversationScope = ConversationScope.ALL,
     /** One of [EXTRA_CATEGORIES]; replaces the segment's category when set. */
     val category: ChatCategory? = null,
+    /** SPEC §432: only the chats held with these agents (the assistant is [AgentFilter.ASSISTANT]); empty = every chat. */
+    val agents: Set<String> = emptySet(),
 ) {
     /** Nothing beyond the plain segment: the backend can answer with the calls it had before. */
-    val isPlain: Boolean get() = scope == ConversationScope.ALL && category == null
+    val isPlain: Boolean get() = scope == ConversationScope.ALL && category == null && agents.isEmpty()
+
+    /** The list of every space can answer this view: the agent filter travels with it, whose chats and a category do not (§78). */
+    val acrossSpaces: Boolean get() = scope == ConversationScope.ALL && category == null
 
     /** Anything is narrowing the list besides the segment (the filter button shows it). */
     val narrowed: Boolean get() = !isPlain
@@ -25,7 +31,7 @@ data class ChatListView(
     fun query(q: String?, limit: Int = 50): ConversationQuery {
         val base = filter.query(q, limit)
         val withCategory = if (category == null) base else base.copy(categories = setOf(category), voice = false)
-        return withCategory.copy(scope = scope)
+        return withCategory.copy(scope = scope, agents = agents)
     }
 
     companion object {

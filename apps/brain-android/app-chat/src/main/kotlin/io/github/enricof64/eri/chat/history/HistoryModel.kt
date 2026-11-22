@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.history
 
+import io.github.enricof64.eri.shared.history.AgentFilter
 import io.github.enricof64.eri.shared.history.ChatCategory
 import io.github.enricof64.eri.shared.history.ConvertResult
 import io.github.enricof64.eri.shared.history.ConversationScope
@@ -24,6 +25,8 @@ data class HistoryFilter(
      * A project or a search reads the open chat's space, as before.
      */
     val everywhere: Boolean = false,
+    /** SPEC §432: only the chats held with these agents (`AgentFilter.ASSISTANT` = the assistant itself); empty = every chat. */
+    val agents: Set<String> = emptySet(),
 ) {
     val searching: Boolean get() = query.isNotBlank()
 
@@ -42,11 +45,13 @@ data class HistoryFilter(
         space = space.takeIf { acrossSpaces },
         // SPEC §78.4: «Voce» is the assistant's quick requests AND every spoken chat
         voice = category == ChatCategory.ASSISTANT,
+        agents = agents,
     )
 
     /** Key of the offline copy of this view (only the default views are cached). */
     val cacheKey: String get() = "${category?.wire ?: "all"}-${scope.wire}-${if (archived) "arch" else "live"}-${projectId ?: "all"}" +
-        (if (acrossSpaces) "-every-${space ?: "all"}" else "")
+        (if (acrossSpaces) "-every-${space ?: "all"}" else "") +
+        (if (agents.isEmpty()) "" else "-ag-" + agents.sorted().joinToString("_"))
 
     companion object {
         const val PAGE = 30
@@ -96,6 +101,7 @@ object HistoryPaging {
             c.archived == filter.archived &&
             (filter.projectId == null || c.projectId == filter.projectId) &&
             spaceMatches(c, filter) &&
+            AgentFilter.matches(c, filter.agents) &&
             when (filter.scope) {
                 ConversationScope.ALL -> true
                 ConversationScope.MINE -> !c.shared

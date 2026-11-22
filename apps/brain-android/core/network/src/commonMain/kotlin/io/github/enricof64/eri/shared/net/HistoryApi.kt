@@ -83,6 +83,11 @@ data class ConversationQuery(
      * sent as `voice` (quick requests plus every chat with a spoken turn).
      */
     val voice: Boolean = false,
+    /**
+     * SPEC §432: only the chats held with these agents (`agent`, comma-separated); [io.github.enricof64.eri.shared.history.AgentFilter.ASSISTANT]
+     * is the assistant itself. Empty = every chat. A server before §432 ignores it (the app then filters the rows itself).
+     */
+    val agents: Set<String> = emptySet(),
 ) {
     /** The `category` parameter. */
     fun categoryParam(): String = categories.joinToString(",") { if (voice && it == ChatCategory.ASSISTANT) "voice" else it.wire }
@@ -115,6 +120,7 @@ class HistoryApi(
             query.pinned?.let { parameter("pinned", it) }
             parameter("archived", query.archived)
             if (query.categories.isNotEmpty()) parameter("category", query.categoryParam())
+            io.github.enricof64.eri.shared.history.AgentFilter.param(query.agents)?.let { parameter("agent", it) }
             query.before?.let { parameter("before", it) }
             parameter("limit", query.limit)
         }
@@ -150,6 +156,7 @@ class HistoryApi(
             parameter("archived", query.archived)
             if (query.categories.isNotEmpty()) parameter("category", query.categoryParam())
             parameter("scope", query.scope.wire)
+            io.github.enricof64.eri.shared.history.AgentFilter.param(query.agents)?.let { parameter("agent", it) }
             query.q?.trim()?.takeIf { it.isNotEmpty() }?.let { parameter("q", it) }
             query.before?.let { parameter("before", it) }
             parameter("limit", query.limit)

@@ -102,6 +102,56 @@ class HistoryViewModelTest {
         assertEquals(listOf("as"), v.state.value.items.map { it.id })
     }
 
+    @Test fun theAgentFilterNarrowsTheListIsSentAndSurvivesInTheStore() = runTest {
+        history.conversations["a1"] = conv("a1", 10.0, agentId = "ag_chef")
+        history.conversations["a2"] = conv("a2", 20.0, agentId = "ag_posta")
+        history.conversations["a3"] = conv("a3", 30.0)
+        val mem = HashMap<String, String>()
+        val kv = object : io.github.enricof64.eri.shared.profile.KeyValueStorage {
+            override fun getString(key: String) = mem[key]
+            override fun putString(key: String, value: String?) { if (value == null) mem.remove(key) else mem[key] = value }
+        }
+        fun withStore() = HistoryViewModel(history, cache, bus, { it.message ?: "error" }, searchDebounceMs = 0,
+            agentFilterStore = io.github.enricof64.eri.shared.history.KeyValueAgentFilterStore(kv))
+        history.pageSize = 10
+        val v = withStore()
+        assertEquals(3, v.state.value.items.size)
+        v.toggleAgent("ag_chef")
+        assertEquals(setOf("ag_chef"), history.queries.last().agents)
+        assertEquals(listOf("a1"), v.state.value.items.map { it.id })
+        v.toggleAgent(io.github.enricof64.eri.shared.history.AgentFilter.ASSISTANT)
+        assertEquals(listOf("a3", "a1"), v.state.value.items.map { it.id })
+        // combines with a search
+        v.setQuery("Conversation a3")
+        assertEquals(setOf("ag_chef", "none"), history.queries.last().agents)
+        assertEquals("Conversation a3", history.queries.last().q)
+        v.setQuery("")
+        // a new view model on the same device starts with the choice kept
+        assertEquals(setOf("ag_chef", "none"), withStore().state.value.filter.agents)
+        // a gone agent leaves the filter (and the store)
+        v.dropGoneAgents(setOf("ag_posta"))
+        assertEquals(setOf("none"), v.state.value.filter.agents)
+        assertEquals(setOf("none"), withStore().state.value.filter.agents)
+        v.setAgents(emptySet())
+        assertTrue(mem.isEmpty())
+        assertEquals(3, v.state.value.items.size)
+    }
+
+    @Test fun theAgentFilterAlsoCutsRowsOfAServerThatIgnoresIt() = runTest {
+        history.legacy = true
+        history.pageSize = 10
+        history.conversations["a1"] = conv("a1", 10.0, agentId = "ag_chef")
+        history.conversations["a3"] = conv("a3", 30.0)
+        val v = vm()
+        v.toggleAgent("ag_chef")
+        assertEquals(listOf("a1"), v.state.value.items.map { it.id })
+        // offline with an agent view never seen online: the plain copy, cut here
+        history.offline = true
+        val off = vm().also { it.toggleAgent("ag_chef") }
+        assertTrue(off.state.value.offline)
+        assertEquals(listOf("a1"), off.state.value.items.map { it.id })
+    }
+
     @Test fun countsComeFromTheServerWhenAvailable() = runTest {
         history.counts = CategoryCounts(mapOf("chat" to 12, "assistant" to 3, "whatsapp" to 1))
         val v = vm()

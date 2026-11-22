@@ -130,6 +130,8 @@ fun rememberChatController(
     deviceTools: io.github.enricof64.eri.chatui.phone.ChatDeviceTools? = null,
     /** Where focus mode is remembered (the device's storage on iOS); null = memory only. */
     focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
+    /** Where the list's agent filter is remembered (SPEC §432; the device's storage on iOS); null = memory only. */
+    agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore? = null,
 ): ChatController {
     val scope = rememberCoroutineScope()
     val errs = rememberChatErrorTexts()
@@ -150,6 +152,7 @@ fun rememberChatController(
             replyNotFound = replyNotFound,
             seenStore = seenStore ?: MemoryChatSeenStore(),
             focusStore = focusStore,
+            agentFilterStore = agentFilterStore ?: io.github.enricof64.eri.shared.history.MemoryAgentFilterStore(),
             voice = voice,
             composerPrefs = composerPrefs,
             tools = tools,
@@ -265,12 +268,19 @@ fun ChatListScreen(
             io.github.enricof64.eri.chatui.spaces.SpaceFilterRow(controller)
             var moreFilters by remember { mutableStateOf(false) }
             ChatListMoreFilters(controller, list, moreFilters, onToggle = { moreFilters = !moreFilters })
+            // SPEC §432: only the chats held with the agents picked here (and the assistant)
+            androidx.compose.runtime.LaunchedEffect(Unit) { controller.loadAgents() }
+            AgentFilterRow(controller.agents.collectAsState().value, list.agents, controller::toggleAgent, { controller.setAgents(emptySet()) },
+                rosterFailed = controller.agentsFailed.collectAsState().value)
         }
         list.actionError?.let { msg ->
             Text(msg, style = BrainType.bodySmall, color = c.rose,
                 modifier = Modifier.fillMaxWidth().clickable(onClick = controller::dismissActionError).padding(horizontal = Space.gutter, vertical = Space.xs))
         }
         when {
+            list.loaded && list.items.isEmpty() && list.agents.isNotEmpty() && !list.searching -> Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) {
+                Text(agentFilterEmptyText(controller.agents.collectAsState().value, list.agents, list.query).orEmpty(), style = BrainType.bodySmall, color = c.t3)
+            }
             list.loaded && list.items.isEmpty() && list.query.isNotBlank() && !list.searching -> Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) {
                 Text(stringResource(Res.string.chat_search_empty), style = BrainType.bodySmall, color = c.t3)
             }

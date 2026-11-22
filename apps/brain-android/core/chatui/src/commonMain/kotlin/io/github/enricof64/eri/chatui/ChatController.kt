@@ -58,11 +58,13 @@ data class ChatListState(
     val scope: io.github.enricof64.eri.shared.history.ConversationScope = io.github.enricof64.eri.shared.history.ConversationScope.ALL,
     /** One of the categories the segment has no room for (WhatsApp, secretary, API, imported); null = none. */
     val category: io.github.enricof64.eri.shared.history.ChatCategory? = null,
+    /** SPEC §432: the agents whose chats are listed (the assistant is `none`); empty = every chat. Kept on the device. */
+    val agents: Set<String> = emptySet(),
     /** The rows are the offline copy (the server could not be reached): the screen says so and they are not edited. */
     val fromCache: Boolean = false,
 ) {
     /** The segment, the scope and the extra category as one value. */
-    val view: ChatListView get() = ChatListView(filter, scope, category)
+    val view: ChatListView get() = ChatListView(filter, scope, category, agents)
 }
 
 /** Everything the chat screens draw. */
@@ -121,6 +123,8 @@ class ChatController(
     val deviceTools: io.github.enricof64.eri.chatui.phone.ChatDeviceTools? = null,
     /** Where focus mode is remembered (the device's storage on iOS); memory-only by default. */
     focusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
+    /** Where the agent filter of the list is remembered (the device's storage on iOS, SPEC §432); memory-only by default. */
+    private val agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore(),
 ) {
     private fun say(e: Throwable, what: io.github.enricof64.eri.shared.net.ChatErrorWhat): String = describeWhat?.invoke(e, what) ?: describe(e)
 
@@ -140,7 +144,7 @@ class ChatController(
         settings = io.github.enricof64.eri.chatui.more.ChatSettingsModel(backend, scope, ::say),
     ) else null
 
-    private val _state = MutableStateFlow(ChatScreenState())
+    private val _state = MutableStateFlow(ChatScreenState(list = ChatListState(agents = if (backend.supportsFilters) agentFilterStore.load() else emptySet())))
     val state: StateFlow<ChatScreenState> = _state.asStateFlow()
 
     private val _needsYou = MutableStateFlow<io.github.enricof64.eri.shared.needsyou.NeedsYou?>(null)
@@ -334,7 +338,8 @@ class ChatController(
         listJob = scope.launch {
             delay(SEARCH_DEBOUNCE_MS)
             try {
-                val items = backend.conversations(query.trim(), _state.value.list.view)
+                val view = _state.value.list.view
+                val items = byAgents(backend.conversations(query.trim(), view), view)
                 _state.update { it.copy(list = it.list.copy(items = items, loaded = true, searching = false)) }
             } catch (e: CancellationException) {
                 throw e
@@ -370,6 +375,21 @@ class ChatController(
         _state.update { it.copy(list = it.list.copy(category = next, filter = if (next != null) ChatListFilter.ALL else it.list.filter)) }
         reloadList()
     }
+
+    /** SPEC §432: flips one agent (or the assistant, [io.github.enricof64.eri.shared.history.AgentFilter.ASSISTANT]) in the filter, keeps it on the device and reloads. */
+    fun toggleAgent(id: String) = setAgents(io.github.enricof64.eri.shared.history.AgentFilter.toggle(_state.value.list.agents, id))
+
+    /** The whole selection at once; empty clears the filter. */
+    fun setAgents(agents: Set<String>) {
+        if (agents == _state.value.list.agents) return
+        agentFilterStore.save(agents)
+        _state.update { it.copy(list = it.list.copy(agents = agents)) }
+        reloadList()
+    }
+
+    /** Rows of [view]'s agents: a server before §432 ignores `agent=`, so the rows are cut here too (no change on a newer one). */
+    private fun byAgents(items: List<HistoryConversation>, view: ChatListView) =
+        if (view.agents.isEmpty()) items else items.filter { io.github.enricof64.eri.shared.history.AgentFilter.matches(it, view.agents) }
 
     private fun reloadList() { if (_state.value.list.query.isBlank()) refreshList() else search(_state.value.list.query) }
 
@@ -416,10 +436,10 @@ class ChatController(
         spaces?.refreshInBackground(reachable = !_state.value.list.fromCache && offline?.reachable?.value != false, now = nowSeconds().toLong() * 1000) { reloadList() }
         listJob = scope.launch {
             try {
-                val items = backend.conversations(q, view)
-                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError, filter = view.filter, scope = view.scope, category = view.category)) }
+                val items = byAgents(backend.conversations(q, view), view)
+                _state.update { it.copy(list = ChatListState(items = items, loaded = true, query = q, actionError = it.list.actionError, filter = view.filter, scope = view.scope, category = view.category, agents = view.agents)) }
                 offline?.let { o ->
-                    if (q.isBlank()) runCatching { o.cache?.saveList(listKey(view), io.github.enricof64.eri.shared.history.ConversationListPage(items)) }
+                    if (q.isBlank() && view.agents.isEmpty()) runCatching { o.cache?.saveList(listKey(view), io.github.enricof64.eri.shared.history.ConversationListPage(items)) }
                     o.noteReachable(true)
                     if (o.pending.value.isNotEmpty()) o.flushNow()
                 }
@@ -443,9 +463,12 @@ class ChatController(
     /** The offline copy of the list for the current filter ([query] filters it by title and preview); null = none saved. */
     private suspend fun cachedList(query: String): List<HistoryConversation>? {
         val c = offline?.cache ?: return null
-        val page = runCatching { c.loadList(listKey(_state.value.list.view)) }.getOrNull() ?: return null
-        return if (query.isBlank()) page.results
-        else page.results.filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
+        val view = _state.value.list.view
+        // the copy is the view without its agents (only that is saved); the agents cut it here
+        val page = runCatching { c.loadList(listKey(view)) }.getOrNull() ?: return null
+        val rows = byAgents(page.results, view)
+        return if (query.isBlank()) rows
+        else rows.filter { it.title.contains(query, ignoreCase = true) || it.preview.contains(query, ignoreCase = true) }
     }
 
     // ── list actions (SPEC §16.4: pin, rename, archive, delete) ─────────────
@@ -908,9 +931,21 @@ class ChatController(
     fun loadAgents() {
         if (!supportsAgentPicker || _agents.value != null) return
         scope.launch {
-            try { _agents.value = backend.agents() } catch (e: CancellationException) { throw e } catch (_: Exception) { _agents.value = null }
+            try { _agents.value = backend.agents(); _agentsFailed.value = false; dropGoneAgents() } catch (e: CancellationException) { throw e } catch (_: Exception) { _agents.value = null; _agentsFailed.value = true }
         }
     }
+
+    /** An agent deleted since (or of another profile on this device) leaves the filter: nothing could be listed under it. */
+    private fun dropGoneAgents() {
+        val known = _agents.value?.mapTo(HashSet()) { it.id } ?: return
+        val now = _state.value.list.agents
+        val kept = now.filterTo(LinkedHashSet()) { it == io.github.enricof64.eri.shared.history.AgentFilter.ASSISTANT || it in known }
+        if (kept.size != now.size) setAgents(kept)
+    }
+
+    private val _agentsFailed = MutableStateFlow(false)
+    /** The last [loadAgents] failed (the agent filter then says its menu is short). */
+    val agentsFailed: StateFlow<Boolean> = _agentsFailed.asStateFlow()
 
     /**
      * Switches the chat to [agent] (null = the plain assistant). A chat that exists is patched on the server

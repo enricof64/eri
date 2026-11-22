@@ -452,6 +452,8 @@ fun ChatHome(
     LaunchedEffect(Unit) { agents.notices.collect { toast(it) } }
     LaunchedEffect(studio) { studio?.notices?.collect { toast(it) } }
     LaunchedEffect(roster) { roster?.notices?.collect { toast(it) } }
+    // SPEC §432: an agent that is gone (deleted, archived, another profile's) leaves the list's agent filter
+    LaunchedEffect(ags.agents, ags.loaded) { if (ags.loaded) history.dropGoneAgents(ags.agents.mapTo(HashSet()) { it.id }) }
     // Back online: reload what was shown from the offline copy.
     LaunchedEffect(online) {
         if (online) {
@@ -640,6 +642,8 @@ fun ChatHome(
             settings = null; scope.launch { drawer.close() }
         },
         onCategory = history::setCategory,
+        onAgent = history::toggleAgent,
+        onClearAgents = { history.setAgents(emptySet()) },
         onScope = history::setScope,
         onArchived = history::setArchived,
         onProject = history::setProject,
@@ -1120,7 +1124,7 @@ fun ChatHome(
         } else if (historyPanel) {
             Row(Modifier.fillMaxSize().then(chrome)) {
                 HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.width(panelWidth).fillMaxHeight(),
-                    userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot)
+                    userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot)
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 // a page of the panel takes the conversation's place
                 if (!Page(Modifier.weight(1f).fillMaxHeight())) ChatAndViewer(compact = false, modifier = Modifier.fillMaxHeight())
@@ -1132,7 +1136,7 @@ fun ChatHome(
                     ModalDrawerSheet(drawerContainerColor = io.github.enricof64.eri.ui.theme.BrainTheme.colors.bg, drawerShape = androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
                         modifier = Modifier.width(300.dp)) {
                         HistoryPane(hs, cs.conversation?.id, appName, sharedAccounts.isNotEmpty(), historyActions, Modifier.statusBarsPadding().navigationBarsPadding(),
-                            userName = userName, agentName = agentNameOf, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot)
+                            userName = userName, agentName = agentNameOf, agents = ags.agents.takeIf { ags.loaded }, agentsFailed = ags.error != null, orbMode = chatOrbMode(cs), orbLink = chatOrbLink(cs, online), spaceBar = spaceBar, showSpace = spaceLabels, needsYou = needsYouSlot)
                     }
                 },
             ) {

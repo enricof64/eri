@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SPEC §432: the agent filter of the chat lists -->
+    <string name="agent_filter_button">Agents</string>
+    <string name="agent_filter_button_n">Agents · %1$d</string>
+    <string name="agent_filter_menu_title">Show only chats with</string>
+    <string name="agent_filter_clear">Clear</string>
+    <string name="agent_filter_remove">Remove %1$s from the filter</string>
+    <string name="agent_filter_archived">archived</string>
+    <string name="agent_filter_roster_failed">The agent list could not be loaded, so only the assistant and your current choice are shown. Check your connection or the VPN.</string>
+    <string name="agent_filter_empty">No chats with %1$s yet.</string>
+    <string name="agent_filter_empty_search">No chats with %1$s match “%2$s”.</string>
+</resources>

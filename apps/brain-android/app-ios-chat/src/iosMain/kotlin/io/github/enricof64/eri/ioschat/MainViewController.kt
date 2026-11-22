@@ -40,6 +40,7 @@ fun MainViewController(): UIViewController {
         composerPrefs = io.github.enricof64.eri.chatui.composer.KeyValueComposerPrefs(UserDefaultsKeyValueStorage()),
         focusStore = io.github.enricof64.eri.chatui.focus.KeyValueFocusStore(UserDefaultsKeyValueStorage()),
         seenStore = io.github.enricof64.eri.chatui.KeyValueChatSeenStore(UserDefaultsKeyValueStorage()) { NSDate().timeIntervalSince1970 },
+        agentFilterStore = io.github.enricof64.eri.shared.history.KeyValueAgentFilterStore(UserDefaultsKeyValueStorage()),
         // the microphone: the fixture has no audio (its button only shows the permission notice)
         voice = if (dev?.fixture == true) FixtureVoiceHost() else IosChatVoice(
             connect = { h -> repository.assistSocket().connect(h) },

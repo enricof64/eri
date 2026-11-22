@@ -92,6 +92,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chatui.AgentFilterRow
+import io.github.enricof64.eri.chatui.agentFilterEmptyText
 import io.github.enricof64.eri.chat.history.HistoryState
 import io.github.enricof64.eri.chat.history.RowKind
 import io.github.enricof64.eri.chat.history.Unread
@@ -124,6 +126,9 @@ class HistoryPaneActions(
     val onOpen: (HistoryConversation) -> Unit,
     /** null = every category. */
     val onCategory: (ChatCategory?) -> Unit,
+    /** SPEC §432: flips one agent (or the assistant, `AgentFilter.ASSISTANT`) in the agent filter. */
+    val onAgent: (String) -> Unit = {},
+    val onClearAgents: () -> Unit = {},
     val onScope: (ConversationScope) -> Unit,
     val onArchived: (Boolean) -> Unit,
     val onProject: (String?) -> Unit,
@@ -196,6 +201,9 @@ fun HistoryPane(
     userName: String = "",
     /** The agent's name of a conversation (`agent_id`), for the «agent · time» line; null = the assistant. */
     agentName: (String?) -> String? = { null },
+    /** SPEC §432: the roster the agent filter offers; null = not loaded yet. [agentsFailed]: the last load failed. */
+    agents: List<io.github.enricof64.eri.shared.history.ChatAgent>? = null,
+    agentsFailed: Boolean = false,
     /** The orb's state (ERI working on the open chat). */
     orbMode: io.github.enricof64.eri.ui.components.OrbMode = io.github.enricof64.eri.ui.components.OrbMode.IDLE,
     /** Where the open chat answers: the orb shows «on the phone» off the server. */
@@ -225,6 +233,7 @@ fun HistoryPane(
                 actions.onQuery("")
             }
             Filters(state, showScope, actions)
+            AgentFilterRow(agents, f.agents, actions.onAgent, actions.onClearAgents, rosterFailed = agentsFailed)
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -239,8 +248,10 @@ fun HistoryPane(
             NavTiles(actions)
         }
 
-        if (!searching) RecentsHeader(f.category, f.archived, actions.onCategory)
-        else Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        if (!searching) {
+            RecentsHeader(f.category, f.archived, actions.onCategory)
+            AgentFilterRow(agents, f.agents, actions.onAgent, actions.onClearAgents, rosterFailed = agentsFailed)
+        } else Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         LazyColumn(state = list, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = Space.lg), modifier = Modifier.weight(1f)) {
             if (state.offline) item("offline") {
                 Text(stringResource(R.string.offline_list), style = BrainType.meta, color = c.rose,
@@ -257,7 +268,7 @@ fun HistoryPane(
                 state.loading -> item("loading") { Loading() }
                 state.error != null -> item("error") { ErrorBox(state.error, actions.onRetry) }
                 state.items.isEmpty() && state.pinned.isEmpty() -> item("empty") {
-                    Text(stringResource(if (f.searching) R.string.search_empty else R.string.list_empty), style = BrainType.bodySmall,
+                    Text(agentFilterEmptyText(agents, f.agents, f.query) ?: stringResource(if (f.searching) R.string.search_empty else R.string.list_empty), style = BrainType.bodySmall,
                         color = c.t3, modifier = Modifier.padding(12.dp))
                 }
                 state.loadingMore -> item("more") { Loading() }

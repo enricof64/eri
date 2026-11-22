@@ -42,6 +42,7 @@ import { personalSpace, spaces as allSpaces, spacesEnabled, spaceById, setPageSp
 import * as PM from '../project-move.js';
 import { openMoveDialog } from '../project-move-ui.js';
 import * as SC from '../chat/space-chat.js';
+import * as AF from '../chat/agent-filter.js';
 import { headActions } from '../chat/head-actions.js';
 import { renderMarkdown } from '../chat/markdown.js';
 import { openAgendaPanel, openSchedulesPanel } from '../chat/automation-ui.js';
@@ -138,6 +139,10 @@ const S = {
   category: store.get('sb-chat-cat2', ''),
   scope: store.get('sb-chat-scope', 'all'),
   archived: false,
+  // SPEC §432: only the chats held with these agents (AF.ASSISTANT = ERI itself); [] = every chat. Kept on this device.
+  agentFilter: AF.parse(store.get(AF.STORAGE_KEY, '')),
+  agentMenu: false,
+  agentsFailed: false,
   q: '',
   projectId: null,                 // project filter
   projects: [],
@@ -684,8 +689,13 @@ async function loadAgents() {
   try {
     const d = await assist('/v1/agents');
     S.agents = d.results || [];
-  } catch { S.agents = []; }
+    S.agentsFailed = false;
+    // an agent deleted since (or another profile's) leaves the filter: nothing could be listed under it
+    const kept = AF.prune(S.agentFilter, S.agents);
+    if (kept.length !== S.agentFilter.length) setAgentFilter(kept);
+  } catch { S.agents = []; S.agentsFailed = true; }
   if (S.pendingAgent && !findAgent(S.agents, S.pendingAgent)) S.pendingAgent = '';
+  if (alive()) renderAgentFilter();
   if (alive() && S.view === 'agents') renderPage();
   if (alive() && S.view === 'studio') studioUi.refresh();
   // names and badges depend on the agents; never under an edit or a streaming turn
@@ -701,13 +711,21 @@ const everywhere = () => hasWorkSpaces() && S.scope === 'all' && !S.q.trim();
 
 function listQuery(before) {
   if (everywhere()) {
-    return SC.everywherePath({ archived: S.archived, limit: PAGE, category: S.category, before });
+    return SC.everywherePath({ archived: S.archived, limit: PAGE, category: S.category, before, agents: S.agentFilter });
   }
   const p = new URLSearchParams({ scope: S.scope, archived: String(S.archived), limit: String(PAGE) });
   if (S.category) p.set('category', S.category);
+  if (S.agentFilter.length) p.set('agent', AF.param(S.agentFilter));
   if (S.q.trim()) p.set('q', S.q.trim());
   if (before) p.set('before', String(before));
   return `/v1/history/conversations?${p}`;
+}
+
+/** SPEC §432: the agent filter changed: kept on the device, the list and the chip redrawn. */
+function setAgentFilter(next) {
+  S.agentFilter = next;
+  if (next.length) store.set(AF.STORAGE_KEY, AF.serialize(next)); else store.drop(AF.STORAGE_KEY);
+  if (alive()) { renderAgentFilter(); renderList(); loadConversations(); }
 }
 
 async function loadConversations(more = false) {
@@ -716,7 +734,8 @@ async function loadConversations(more = false) {
   try {
     // the lists of every space are the person's own view: never the header of a space (§78)
     const d = await assist(listQuery(more ? S.nextBefore : null), everywhere() ? { space: false } : {});
-    const rows = d.results || [];
+    // a server before §432 ignores `agent=`: the rows are cut here too (no change on a newer one)
+    const rows = (d.results || []).filter(r => AF.matches(r, S.agentFilter));
     S.convs = more ? S.convs.concat(rows) : rows;
     S.nextBefore = d.next_before || null;
   } catch (e) {
@@ -1839,6 +1858,7 @@ function skeleton() {
         + nav('studio', UI.sparkle, t('tab.chat.nav.studio')) + `
       </nav>
       <div class="chat-recent-head"></div>
+      <div class="chat-agent-filter" hidden></div>
       <nav class="chat-list" aria-label="${escHtml(t('tab.chat.conversations'))}"></nav>
       <div class="chat-side-foot">
         <div class="chat-foot-me">
@@ -1999,13 +2019,53 @@ function convRowHtml(c, activeId) {
     </button>`;
 }
 
+/** SPEC §432: the «Agenti» button under «Recenti» (multi-select menu with each agent's avatar and name), one chip per choice. */
+function renderAgentFilter() {
+  const el = root?.querySelector('.chat-agent-filter');
+  if (!el) return;
+  const n = S.agentFilter.length;
+  if (!n && !S.agents.length) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  const opts = AF.options(S.agents, S.agentFilter, assistantName(), agentGlyph);
+  const av = o => {
+    const color = o.assistant ? '' : cssColor(o.color);
+    return `<span class="chat-agent-av chat-agent-av--s"${color ? ` style="background:${escHtml(color)}"` : ''} aria-hidden="true">${escHtml(o.glyph)}</span>`;
+  };
+  const item = o => {
+    const on = S.agentFilter.includes(o.id);
+    return `<button type="button" role="menuitemcheckbox" aria-checked="${on}" data-agent-pick="${escHtml(o.id)}">${av(o)}
+      <span class="chat-agent-opt-name">${escHtml(o.name)}${o.archived ? ' (' + escHtml(t('tab.chat.agent_filter.archived')) + ')' : ''}</span>
+      <span class="chat-check-mark" aria-hidden="true">${on ? '✓' : ''}</span></button>`;
+  };
+  const chips = S.agentFilter.map(id => {
+    const o = opts.find(x => x.id === id) || { id, name: id, glyph: '?', color: '', assistant: false };
+    const name = o.assistant ? assistantName() : o.name;
+    return `<button type="button" class="chat-agent-chip" data-agent-pick="${escHtml(id)}"
+      aria-label="${escHtml(t('tab.chat.agent_filter.remove', { name }))}" title="${escHtml(t('tab.chat.agent_filter.remove', { name }))}">${av(o)}<span>${escHtml(name)}</span> ✕</button>`;
+  }).join('');
+  el.innerHTML = `<div class="chat-agent-filter-wrap">
+      <button type="button" class="chat-agent-filter-btn${n ? ' active' : ''}" data-act="agent-menu" aria-haspopup="menu" aria-expanded="${S.agentMenu}">
+        ${icon('smart_toy', { size: 15 })}<span>${escHtml(n ? t('tab.chat.agent_filter.button_n', { count: n }) : t('tab.chat.agent_filter.button'))}</span>
+      </button>
+      <div class="chat-pop chat-agent-menu" role="menu" aria-label="${escHtml(t('tab.chat.agent_filter.menu_title'))}"${S.agentMenu ? '' : ' hidden'}>
+        <div class="chat-pop-label">${escHtml(t('tab.chat.agent_filter.menu_title'))}</div>
+        ${S.agentsFailed ? `<div class="chat-muted chat-muted--s">${escHtml(t('tab.chat.agent_filter.roster_failed'))}</div>` : ''}
+        ${opts.map(item).join('')}
+        ${n ? `<div class="chat-pop-sep"></div><button type="button" data-act="agent-clear">${escHtml(t('tab.chat.agent_filter.clear'))}</button>` : ''}
+      </div>
+    </div>${chips}`;
+}
+
 function renderList() {
   const el = root?.querySelector('.chat-list');
   if (!el) return;
   const head = root.querySelector('.chat-recent-head');
-  const filtered = !!(S.category || S.archived || S.scope !== 'all');
+  const filtered = !!(S.category || S.archived || S.scope !== 'all' || S.agentFilter.length);
+  const agentOpts = AF.options(S.agents, S.agentFilter, assistantName(), agentGlyph);
   const filterLabel = [S.category ? t(`tab.chat.cat.${S.category}`) : '', S.archived ? t('tab.chat.archived') : '',
-    S.scope !== 'all' ? t(`tab.chat.scope.${S.scope}`) : ''].filter(Boolean).join(' · ');
+    S.scope !== 'all' ? t(`tab.chat.scope.${S.scope}`) : '',
+    S.agentFilter.length ? AF.names(S.agentFilter, agentOpts, assistantName()).join(', ') : ''].filter(Boolean).join(' · ');
+  renderAgentFilter();
   head.innerHTML = `<span>${escHtml(t(S.q.trim() ? 'tab.chat.group.results' : 'tab.chat.recent'))}</span>`
     + (filtered
       ? `<button type="button" class="chat-filter-chip" data-act="filters-clear"
@@ -2013,7 +2073,12 @@ function renderList() {
       : `<button type="button" class="chat-icon chat-filter-btn" data-act="search"
           aria-label="${escHtml(t('tab.chat.filters'))}" title="${escHtml(t('tab.chat.filters'))}">` + UI.filter + '</button>');
   if (!S.convs.length) {
-    el.innerHTML = `<div class="chat-muted">${escHtml(t(S.q.trim() ? 'tab.chat.no_results' : 'tab.chat.empty_list'))}</div>`;
+    const key = AF.emptyKey(S.agentFilter, !!S.q.trim());
+    const names = AF.names(S.agentFilter, agentOpts, assistantName()).join(', ');
+    el.innerHTML = key
+      ? `<div class="chat-muted">${escHtml(t(key, { names, q: S.q.trim() }))}
+          <button type="button" class="chat-filter-chip" data-act="agent-clear">${escHtml(t('tab.chat.agent_filter.show_all'))}</button></div>`
+      : `<div class="chat-muted">${escHtml(t(S.q.trim() ? 'tab.chat.no_results' : 'tab.chat.empty_list'))}</div>`;
     return;
   }
   const activeId = S.view === 'chat' ? S.current?.conv?.id : null;
@@ -3568,6 +3633,9 @@ function bind() {
     if (S.modelMenu && !x.closest('.chat-model-wrap')) { S.modelMenu = false; renderHead(); }
     if (S.ctxMenu && !x.closest('.chat-ctx-wrap')) { S.ctxMenu = false; renderComposer(); }
     if (S.footMenu && !x.closest('.chat-foot-me')) { S.footMenu = false; renderSideChrome(); }
+    if (S.agentMenu && !x.closest('.chat-agent-filter-wrap')) { S.agentMenu = false; renderAgentFilter(); }
+    const agentPick = x.closest('[data-agent-pick]');
+    if (agentPick) { setAgentFilter(AF.toggle(S.agentFilter, agentPick.dataset.agentPick)); return; }
     // the «⋯» menu closes on a click outside it, and after picking an item
     if (S.headMenu && (!x.closest('.chat-head-more') || x.closest('.chat-head-menu [data-act]'))) { S.headMenu = false; renderHead(); }
     if (art?.handleClick(x)) { renderHead(); return; }
@@ -3740,8 +3808,11 @@ function bind() {
         if (S.searchOpen) { loadCounts(); root.querySelector('.chat-search')?.focus(); }
         else if (S.q) { S.q = ''; root.querySelector('.chat-search').value = ''; loadConversations(); }
         break;
+      case 'agent-menu': S.agentMenu = !S.agentMenu; renderAgentFilter(); break;
+      case 'agent-clear': S.agentMenu = false; setAgentFilter([]); break;
       case 'filters-clear':
         S.category = ''; store.set('sb-chat-cat2', ''); S.archived = false; S.scope = 'all';
+        S.agentMenu = false; S.agentFilter = []; store.drop(AF.STORAGE_KEY); renderAgentFilter();
         store.set('sb-chat-scope', 'all');
         root.querySelector('[data-act="archived"]').checked = false;
         renderCats(); renderScope(); refreshLists(); break;

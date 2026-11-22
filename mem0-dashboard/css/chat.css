@@ -1462,3 +1462,21 @@ button.chat-title:hover { color: var(--accent); }
 .chat-outcome-tech pre { margin: var(--s-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .chat-outcome-row--error .chat-outcome-ico { color: var(--rose); }
 .chat-outcome-row { padding-inline: 0; }
+
+/* SPEC §432: the agent filter under «Recenti» */
+.chat-agent-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 10px 2px; }
+.chat-agent-filter[hidden] { display: none; }
+.chat-agent-filter-wrap { position: relative; }
+.chat-agent-filter-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: var(--r-pill);
+  border: 1px solid var(--border); font-size: var(--f-xs); color: var(--text-muted);
+}
+.chat-agent-filter-btn:hover, .chat-agent-filter-btn.active { color: var(--text-strong); border-color: var(--accent); }
+.chat-agent-menu { top: calc(100% + 4px); left: 0; max-height: 50vh; overflow-y: auto; }
+.chat-agent-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-agent-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  padding: 1px 8px 1px 3px; border-radius: var(--r-pill); border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text-strong); font-size: var(--f-xs);
+}
+.chat-agent-chip span:not(.chat-agent-av) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

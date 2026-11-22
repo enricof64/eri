@@ -49,9 +49,10 @@ export function withVisibility(body, inWork, visibility) {
  * «Recenti» chip, SPEC §54.2), the «needs a project» hint, «private».
  * A personal row has none of these fields: nothing is shown.
  */
-export function everywherePath({ archived = false, limit = 50, category = '', before = null } = {}) {
+export function everywherePath({ archived = false, limit = 50, category = '', before = null, agents = [] } = {}) {
   const e = new URLSearchParams({ archived: String(!!archived), limit: String(limit) });
   if (category) e.set('category', category);
+  if (agents && agents.length) e.set('agent', agents.join(','));   // SPEC §432
   if (before) e.set('before', String(before));
   return `/v1/history/spaces/conversations?${e}`;
 }

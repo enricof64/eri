@@ -404,7 +404,8 @@ class SqliteStore(HistoryStore):
                            before: Optional[float] = None, limit: int = 50,
                            ids: Optional[Iterable[str]] = None, viewer: Optional[str] = None,
                            categories: Optional[Sequence[str]] = None,
-                           vis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+                           vis: Optional[Dict[str, Any]] = None,
+                           agents: Optional[Sequence[str]] = None) -> List[Dict[str, Any]]:
         """Conversations of `owner` (one user or several: the viewer and the
         shared accounts it belongs to). `pinned`/`archived` are the VIEWER's:
         per-member state for conversations it does not own. Secretary
@@ -446,6 +447,17 @@ class SqliteStore(HistoryStore):
                 clause = f"({clause} OR {voice})" if clause else f"({voice})"
             where.append(clause)
             args.extend(cats)
+        if agents:
+            # SPEC §432: the agent a chat is bound to (`meta.agent_id`); `none` = the assistant itself
+            ag = "(CASE WHEN json_valid(c.meta) THEN json_extract(c.meta, '$.agent_id') END)"
+            named = [a for a in agents if a != "none"]
+            parts = []
+            if named:
+                parts.append(f"{ag} IN ({','.join('?' * len(named))})")
+                args.extend(named)
+            if "none" in agents:
+                parts.append(f"({ag} IS NULL OR {ag} = '')")
+            where.append("(" + " OR ".join(parts) + ")")
         if before is not None:
             where.append("c.updated_at < ?")
             args.append(before)

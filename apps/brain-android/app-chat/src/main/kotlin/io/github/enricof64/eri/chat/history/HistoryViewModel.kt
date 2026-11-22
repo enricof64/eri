@@ -50,9 +50,11 @@ class HistoryViewModel(
     private val seenStore: SeenStore = MemorySeenStore(),
     /** SPEC §78: «Recenti» and «Progetti» show every space (the person has work spaces). */
     everywhere: Boolean = false,
+    /** SPEC §432: where the agent filter is kept on this device (per profile); memory-only by default. */
+    private val agentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore(),
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(HistoryState(filter = HistoryFilter(everywhere = everywhere), seen = seenStore.all(), seenBaseline = seenStore.baseline))
+    private val _state = MutableStateFlow(HistoryState(filter = HistoryFilter(everywhere = everywhere, agents = agentFilterStore.load()), seen = seenStore.all(), seenBaseline = seenStore.baseline))
     val state: StateFlow<HistoryState> = _state.asStateFlow()
 
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -80,6 +82,21 @@ class HistoryViewModel(
     fun setCategory(c: ChatCategory?) = setFilter { it.copy(category = c, projectId = null) }
     fun setScope(s: ConversationScope) = setFilter { it.copy(scope = s) }
     fun setArchived(on: Boolean) = setFilter { it.copy(archived = on) }
+    /** SPEC §432: flips one agent (or the assistant) in the filter; kept on the device. */
+    fun toggleAgent(id: String) = setAgents(io.github.enricof64.eri.shared.history.AgentFilter.toggle(_state.value.filter.agents, id))
+    fun setAgents(agents: Set<String>) {
+        if (agents == _state.value.filter.agents) return
+        agentFilterStore.save(agents)
+        setFilter { it.copy(agents = agents) }
+    }
+
+    /** The roster is known: an agent deleted since (or of another profile) leaves the filter, nothing could be listed under it. */
+    fun dropGoneAgents(known: Set<String>) {
+        val now = _state.value.filter.agents
+        val kept = now.filterTo(LinkedHashSet()) { it == io.github.enricof64.eri.shared.history.AgentFilter.ASSISTANT || it in known }
+        if (kept.size != now.size) setAgents(kept)
+    }
+
     fun setProject(id: String?) = setFilter { it.copy(projectId = id, category = null) }
     /** SPEC §78: the space chip of «Recenti» (null = every space, `personal`, a work space id). */
     fun setSpace(id: String?) = setFilter { it.copy(space = id) }
@@ -164,7 +181,11 @@ class HistoryViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val cached = if (e is BrainApiException && e.isNetwork && !f.searching) runCatching { cache.loadList(f.cacheKey) }.getOrNull() else null
+                val cached = if (e is BrainApiException && e.isNetwork && !f.searching) runCatching {
+                    // an agent view never seen online: the same view without agents, cut here
+                    cache.loadList(f.cacheKey) ?: if (f.agents.isEmpty()) null else cache.loadList(f.copy(agents = emptySet()).cacheKey)
+                        ?.let { ConversationListPage(HistoryPaging.visible(it.results, f), it.nextBefore) }
+                }.getOrNull() else null
                 _state.update {
                     if (it.filter != f) it
                     else if (cached != null) {

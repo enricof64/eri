@@ -100,6 +100,8 @@ data class AgentForm(
 data class AgentsState(
     val agents: List<ChatAgent> = emptyList(),
     val loading: Boolean = false,
+    /** The list was read at least once (an empty list is then «no agents», not «not loaded»). */
+    val loaded: Boolean = false,
     val error: String? = null,
     val catalogue: AgentCatalogue? = null,
     val saving: Boolean = false,
@@ -126,7 +128,7 @@ class AgentsViewModel(
         viewModelScope.launch {
             try {
                 val list = AgentForm.pickerOrder(source.list())
-                _state.update { it.copy(agents = list, loading = false) }
+                _state.update { it.copy(agents = list, loading = false, loaded = true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

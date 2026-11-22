@@ -360,7 +360,9 @@ private fun ChatApp(
     // SPEC §78: with a work space «Recenti» and «Progetti» show every space at once
     val everywhere = snapshot.enabled && snapshot.spaces.any { it.isWork }
     val history = viewModel(key = "history-$vmKey" + if (everywhere) "-all" else "") {
-        HistoryViewModel(app.history, cache, bus, describe, seenStore = PrefsSeenStore(context, active.id), everywhere = everywhere)
+        HistoryViewModel(app.history, cache, bus, describe, seenStore = PrefsSeenStore(context, active.id), everywhere = everywhere,
+            agentFilterStore = io.github.enricof64.eri.shared.history.KeyValueAgentFilterStore(
+                io.github.enricof64.eri.security.PrefsKeyValueStorage(context), "eri.chat.agent_filter." + active.id))
     }
     // SPEC §263: one email-card controller per card id for this profile+space, surviving rotation and scrolling
     val mailCards = viewModel(key = "mailcards-$vmKey") {

@@ -265,7 +265,7 @@ async def _chats(p: Principal, pid: str) -> Dict[str, Any]:
     if folder is None:
         return {"folder_id": None, "conversations": []}
     d = await hroutes.list_conversations(project_id=folder["id"], pinned=None, archived=False,
-                                         channel=None, category=None, scope="all", q=None,
+                                         channel=None, category=None, scope="all", q=None, agent=None,
                                          before=None, limit=10, p=p)
     return {"folder_id": folder["id"], "conversations": d.get("results") or []}
 

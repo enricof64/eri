@@ -51,7 +51,7 @@ class FixtureChatBackend(
 
     override suspend fun conversations(q: String?, view: ChatListView): List<HistoryConversation> =
         (if (q.isNullOrBlank()) conversations(view.filter) else search(q, view.filter)).filter { cv ->
-            (view.category == null || cv.effectiveCategory == view.category) && when (view.scope) {
+            (view.category == null || cv.effectiveCategory == view.category) && io.github.enricof64.eri.shared.history.AgentFilter.matches(cv, view.agents) && when (view.scope) {
                 io.github.enricof64.eri.shared.history.ConversationScope.MINE -> !cv.shared
                 io.github.enricof64.eri.shared.history.ConversationScope.SHARED -> cv.shared
                 io.github.enricof64.eri.shared.history.ConversationScope.ALL -> true
@@ -427,7 +427,8 @@ class FixtureChatBackend(
             HistoryConversation(id = "fx-code", title = "Fix the login redirect", preview = "Session in the web repository.", updatedAt = ago(5400), channel = "code",
                 code = io.github.enricof64.eri.shared.history.CodeLink(sessionId = "fx-code-1", path = "acme-sync", mode = "worktree")),
             // SPEC §390: what the polished list shows: a pinned chat, one that is answering, a shared one, a read-only API one, a long one
-            HistoryConversation(id = "fx-pinned", title = "Shopping list for the week", preview = "Milk, eggs, spinach, lemons.", updatedAt = ago(40_000), pinned = true),
+            HistoryConversation(id = "fx-pinned", title = "Shopping list for the week", preview = "Milk, eggs, spinach, lemons.", updatedAt = ago(40_000), pinned = true,
+                agentId = "a-chef"),
             HistoryConversation(id = "fx-running", title = "Summarising the lease", preview = "Reading the contract, 12 pages.", updatedAt = ago(20), running = true),
             HistoryConversation(id = "fx-shared", title = "Summer holiday plan", preview = "Flights are booked, the flat is still open.", updatedAt = ago(4000),
                 shared = true, owner = "Chiara", readOnly = true),

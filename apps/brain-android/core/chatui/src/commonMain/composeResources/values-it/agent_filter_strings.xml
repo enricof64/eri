@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SPEC §432: il filtro per agente degli elenchi di chat -->
+    <string name="agent_filter_button">Agenti</string>
+    <string name="agent_filter_button_n">Agenti · %1$d</string>
+    <string name="agent_filter_menu_title">Mostra solo le chat con</string>
+    <string name="agent_filter_clear">Azzera</string>
+    <string name="agent_filter_remove">Toglie %1$s dal filtro</string>
+    <string name="agent_filter_archived">archiviato</string>
+    <string name="agent_filter_roster_failed">Non è stato possibile caricare l\'elenco degli agenti: sono mostrati solo l\'assistente e la tua scelta attuale. Controlla la connessione o la VPN.</string>
+    <string name="agent_filter_empty">Ancora nessuna chat con %1$s.</string>
+    <string name="agent_filter_empty_search">Nessuna chat con %1$s corrisponde a «%2$s».</string>
+</resources>

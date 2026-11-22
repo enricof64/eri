@@ -50,6 +50,26 @@ def _categories(raw: Optional[List[str]]) -> Optional[List[str]]:
     return cats or None
 
 
+def _agents_filter(raw: Optional[List[str]]) -> Optional[List[str]]:
+    """`agent=<id>&agent=none` or `agent=<id>,none` (SPEC §432). `none` (or `eri`) = the assistant itself
+    (a chat bound to no agent). Ids are matched as stored, never checked against the roster: an agent
+    archived since still filters its old chats."""
+    if not raw:
+        return None
+    out: List[str] = []
+    for item in raw:
+        for a in item.split(","):
+            a = a.strip()
+            if not a:
+                continue
+            if len(a) > 64:
+                raise ApiError(422, "history.agent_invalid", "agent id too long")
+            a = "none" if a.lower() in ("none", "eri") else a
+            if a not in out:
+                out.append(a)
+    return out or None
+
+
 async def _target_owner(owner: Optional[str], p: Principal) -> Tuple[str, svc.Access]:
     """Owner of something new: the caller, or a shared account it belongs to."""
     acc = await svc.access(p)
@@ -365,11 +385,14 @@ async def list_conversations(
         scope: str = Query("all", pattern=SCOPE_PATTERN),
         q: Optional[str] = Query(None, max_length=200),
         before: Optional[float] = None, limit: int = Query(50, ge=1, le=200),
+        agent: Optional[List[str]] = Query(None, description="agent id, or 'none' for the assistant "
+                                                              "itself; repeatable or comma-separated"),
         p: Principal = Depends(require_principal)):
     st = svc.store()
     acc = await svc.access(p)
     owners = acc.scoped(scope)
     cats = _categories(category)
+    agents_ = _agents_filter(agent)
     no_project = project_id == "none"
     pid = None if no_project else project_id
     vis = acc.vis()
@@ -377,7 +400,8 @@ async def list_conversations(
         hits = svc.search(owners, q, limit=limit * 4)
         rows = {r["id"]: r for r in st.list_conversations(
             owners, pid, no_project, pinned, archived, channel, before, limit * 4,
-            ids=[h["conversation_id"] for h in hits], viewer=acc.viewer, categories=cats, vis=vis)}
+            ids=[h["conversation_id"] for h in hits], viewer=acc.viewer, categories=cats, vis=vis,
+            agents=agents_)}
         out = []
         for h in hits:
             r = rows.get(h["conversation_id"])
@@ -390,7 +414,8 @@ async def list_conversations(
                 break
         return {"results": out, "next_before": None}
     rows = st.list_conversations(owners, pid, no_project, pinned, archived, channel, before,
-                                 limit + 1, viewer=acc.viewer, categories=cats, vis=vis)
+                                 limit + 1, viewer=acc.viewer, categories=cats, vis=vis,
+                                 agents=agents_)
     more = len(rows) > limit
     rows = rows[:limit]
     return {"results": [svc.public_conversation(r, acc) for r in rows],
@@ -974,11 +999,13 @@ async def list_conversations_everywhere(
         channel: Optional[str] = Query(None, max_length=16),
         category: Optional[List[str]] = Query(None),
         before: Optional[float] = None, limit: int = Query(50, ge=1, le=200),
+        agent: Optional[List[str]] = Query(None),
         p: Principal = Depends(require_principal)):
     """The person's chats of every space, newest first; work rows carry
     `space_id` and `space {id, name}`, personal rows are as in §16."""
     st = svc.store()
     cats = _categories(category)
+    agents_ = _agents_filter(agent)
     reaches = await _reaches(p)
     rows: List[Dict[str, Any]] = []
     for sp, acc in reaches:
@@ -986,7 +1013,7 @@ async def list_conversations_everywhere(
             continue
         for r in st.list_conversations(acc.scoped("all"), None, False, pinned, archived, channel,
                                        before, limit + 1, viewer=acc.viewer, categories=cats,
-                                       vis=acc.vis()):
+                                       vis=acc.vis(), agents=agents_):
             if not svc.sees(r, acc):
                 continue        # belt and braces: the store's clause and the rule agree
             row = svc.public_conversation(svc.view(r, acc), acc)

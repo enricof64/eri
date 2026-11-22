@@ -28,7 +28,7 @@ object ChatSpaceRules {
      * The list of every space (no space header) answers only a plain list: not a search, not a narrowed view
      * (Android's `HistoryFilter.acrossSpaces`). Otherwise the person's own space is listed.
      */
-    fun acrossSpaces(hasWork: Boolean, q: String?, view: ChatListView): Boolean = hasWork && q.isNullOrBlank() && view.isPlain
+    fun acrossSpaces(hasWork: Boolean, q: String?, view: ChatListView): Boolean = hasWork && q.isNullOrBlank() && view.acrossSpaces
 
     /**
      * The rows iOS can open. A work space's ERI Code session lives in the Code area, whose calls this screen does not aim
