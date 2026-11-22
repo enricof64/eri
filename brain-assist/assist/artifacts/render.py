@@ -260,6 +260,7 @@ PDF_CSS = """
 border-radius:12px;padding:16px;max-width:560px;margin:24px auto}
 .ico{flex:none;width:52px;height:64px;border-radius:6px;background:#c0392b;color:#fff;
 font:700 14px system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
+.ico-docx{background:#2b579a}.ico-xlsx{background:#217346}.ico-pptx{background:#d24726}
 .t{font-weight:600;font-size:16px;word-break:break-word}.m{color:var(--muted);font-size:13px}
 .card p{margin:.6em 0 0}.card .h{color:var(--muted);font-size:13px}
 """
@@ -504,14 +505,14 @@ def document(art: Dict[str, object], version: Dict[str, object], theme: str = "l
     if type_ == "code":
         body = f'<div id="root"><pre><code>{_html.escape(content)}</code></pre></div>'
         return _page(type_, title, theme, nonce, CODE_CSS, body, lang), nonce
-    if type_ == "pdf":
+    if type_ in ("pdf", "docx", "xlsx", "pptx"):
         # SPEC §81: no PDF viewer inside the sandbox (plugins and object-src
         # are off): a static card; the client's Download button saves it.
         size = int(version.get("size") or 0)
         kb = f"{max(1, round(size / 1024))} KB" if size < 1024 * 1024 else \
             f"{size / 1024 / 1024:.1f} MB"
-        hint = PDF_HINT.get(lang, PDF_HINT["en"])
-        body = (f'<div id="root"><div class="card"><div class="ico">PDF</div><div>'
+        hint = PDF_HINT.get(lang, PDF_HINT["en"]).replace("PDF", type_.upper())
+        body = (f'<div id="root"><div class="card"><div class="ico ico-{type_}">{type_.upper()}</div><div>'
                 f'<div class="t">{_html.escape(title)}</div>'
                 f'<div class="m">{_html.escape(kb)}</div>'
                 f'<p>{_html.escape(content)}</p><p class="h">{_html.escape(hint)}</p>'

@@ -94,7 +94,7 @@ def test_filename():
 
 def test_create_returns_ref_records_it_and_lists_it(client, users):
     res = art_turn(client, users, {"action": "create", "type": "html", "title": "Demo", "content": PAGE})
-    assert offered(users, 0)[-4:] == ["artifact", "ask_user", "timer", "follow_up"]   # last, after the canonical tools
+    assert offered(users, 0)[-5:] == ["artifact", "create_office_file", "ask_user", "timer", "follow_up"]   # last, after the canonical tools
     assert users.llm_requests[0]["max_tokens"] >= 8000          # room for a whole page
     [ref] = res["artifacts"]
     assert ref["type"] == "html" and ref["version"] == 1 and ref["title"] == "Demo"
@@ -203,7 +203,8 @@ def test_offered_to_chat_clients_only(client, users, monkeypatch):
     assert "artifact" not in offered(users)
     users.llm_reply("hi")
     client.post("/v1/assist", json={"text": "hello", "client": "chat"}, headers=A)
-    assert offered(users)[-4:] == ["artifact", "ask_user", "timer", "follow_up"]
+    assert offered(users)[-5:] == ["artifact", "create_office_file", "ask_user", "timer",
+                                  "follow_up"]
     monkeypatch.setenv("ARTIFACT_CLIENTS", "")
     users.llm_reply("hi")
     client.post("/v1/assist", json={"text": "hello", "client": "chat"}, headers=A)
@@ -374,7 +375,7 @@ def test_every_agent_may_use_artifacts():
     assert a.allows("artifact") and none.allows("artifact") and not none.allows("web_search")
     block = agents.turn_block(none, ["web_search", "artifact"])
     assert "This agent has no tools" in block and "artifact stays available" in block
-    assert agents.ALWAYS == {"artifact", "convert_file", "ask_user", "load_skill", "timer",
+    assert agents.ALWAYS == {"artifact", "convert_file", "create_office_file", "ask_user", "load_skill", "timer",
                              "follow_up", "piano_lavoro", "mostra_ui",
                              "save_skill", "python"}   # SPEC §18, §81, §22, §42, §33, §48, §159, §158
 

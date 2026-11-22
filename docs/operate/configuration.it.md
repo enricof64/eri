@@ -301,6 +301,10 @@ Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code c
 | `CONVERT_MAX_BYTES` | no | `26214400` | Dimensione massima di un file da convertire |
 | `CONVERT_TIMEOUT_S` | no | `90` | Timeout di conversione (secondi) |
 | `CONVERT_CONCURRENCY` | no | `1` | Conversioni in parallelo |
+| `OFFICE_MAX_CHARS` | no | `200000` | `create_office_file`: caratteri massimi del corpo di un documento Word (SPEC §435) |
+| `OFFICE_MAX_SHEETS` | no | `20` | `create_office_file`: fogli massimi di una cartella Excel |
+| `OFFICE_MAX_CELLS` | no | `100000` | `create_office_file`: celle massime di una cartella Excel |
+| `OFFICE_MAX_SLIDES` | no | `60` | `create_office_file`: diapositive massime di una presentazione |
 | `CONVERT_PAPER` | no | `a4` | Formato carta: a4 o letter |
 | `SB_CONVERT_MEM_LIMIT` | no | `1g` | Limite di memoria del container gotenberg |
 

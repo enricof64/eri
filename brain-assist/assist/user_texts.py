@@ -97,6 +97,24 @@ TEXTS = {
         "en": "PDF ({size}{pages}) converted from «{source}» with {engine}.",
         "fr": "PDF ({size}{pages}) converti depuis « {source} » avec {engine}.",
     },
+    # SPEC §435: `content` of a created Word/Excel/PowerPoint file
+    "office_summary": {
+        "it": "{kind} ({size}{detail}) creato da ERI.",
+        "en": "{kind} ({size}{detail}) created by ERI.",
+        "fr": "{kind} ({size}{detail}) créé par ERI.",
+    },
+    "one_sheet": {"it": "1 foglio", "en": "1 sheet", "fr": "1 feuille"},
+    "one_slide": {"it": "1 diapositiva", "en": "1 slide", "fr": "1 diapositive"},
+    "n_sheets": {"it": "{n} fogli", "en": "{n} sheets", "fr": "{n} feuilles"},
+    "n_slides": {"it": "{n} diapositive", "en": "{n} slides", "fr": "{n} diapositives"},
+    "loop_hint_office": {
+        "it": "Non sono riuscito a creare il file: dimmi cosa deve contenere, magari più corto "
+              "o diviso in più file, e riprovo.",
+        "en": "I could not create the file: tell me what it should contain, maybe shorter or "
+              "split into several files, and I will try again.",
+        "fr": "Je n'ai pas réussi à créer le fichier : dites-moi ce qu'il doit contenir, "
+              "peut-être plus court ou en plusieurs fichiers, et je réessaie.",
+    },
     "pages": {"it": ", {n} pagine", "en": ", {n} pages", "fr": ", {n} pages"},
     "one_page": {"it": ", 1 pagina", "en": ", 1 page", "fr": ", 1 page"},
     # SPEC §423: proposals inbox push, «proposed done» push

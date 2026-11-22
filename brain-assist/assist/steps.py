@@ -86,7 +86,7 @@ SAME_TOOL_LIMIT = 5
 STALE_STREAK = 3
 # Tools whose identical repeat is never useful: a second identical `artifact`
 # create is a duplicate, a second identical conversion the same failure.
-PER_TOOL_SAME_ARGS = {"artifact": 2, "convert_file": 2}
+PER_TOOL_SAME_ARGS = {"artifact": 2, "convert_file": 2, "create_office_file": 2}
 # SPEC §151: tools that wait by themselves (a long poll) and tell the model not
 # to call again: a repeat costs a short instant answer, not a stuck turn, so the
 # guard allows many more before it ends the turn.
@@ -120,7 +120,8 @@ def loop_end(tool: str, count: int, last_result: str = "", failed: bool = False)
     reason = _reason(last_result)
     if reason:
         parts.append(user_texts.t("loop_failed" if failed else "loop_done", reason=reason))
-    hint = {"artifact": "loop_hint_artifact", "convert_file": "loop_hint_convert"}.get(short,
+    hint = {"artifact": "loop_hint_artifact", "convert_file": "loop_hint_convert",
+            "create_office_file": "loop_hint_office"}.get(short,
                                                                                       "loop_hint")
     parts.append(user_texts.t(hint))
     return " ".join(parts)

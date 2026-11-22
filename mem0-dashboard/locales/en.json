@@ -3458,6 +3458,9 @@
           "code": "Code",
           "chart": "Chart",
           "pdf": "PDF document",
+          "docx": "Word document",
+          "xlsx": "Excel spreadsheet",
+          "pptx": "PowerPoint presentation",
           "ui": "Card",
           "other": "Artifact"
         },

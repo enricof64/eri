@@ -16,16 +16,16 @@
  * a frozen action, its height), each checked against the frame that sent it.
  */
 
-export const TYPES = ['html', 'svg', 'mermaid', 'markdown', 'code', 'chart', 'pdf', 'ui', 'map'];
+export const TYPES = ['html', 'svg', 'mermaid', 'markdown', 'code', 'chart', 'pdf', 'docx', 'xlsx', 'pptx', 'ui', 'map'];
 
 /** Binary artifacts (SPEC §81): a preview card and Download, no source view. */
-export const BINARY_TYPES = ['pdf'];
+export const BINARY_TYPES = ['pdf', 'docx', 'xlsx', 'pptx'];
 
 /** The ONLY sandbox the preview frame ever gets. */
 export const IFRAME_SANDBOX = 'allow-scripts';
 
 export const ICONS = {
-  html: '⌘', svg: '◇', mermaid: '⎇', markdown: '¶', code: '</>', chart: '▤', pdf: '⎙', ui: '▦', map: '⌖',
+  html: '⌘', svg: '◇', mermaid: '⎇', markdown: '¶', code: '</>', chart: '▤', pdf: '⎙', docx: '⎙', xlsx: '⎙', pptx: '⎙', ui: '▦', map: '⌖',
 };
 
 /** Language for the source view's highlighter, per type. */
@@ -44,6 +44,9 @@ export function typeLabel(type, t) {
     case 'code': return t('tab.chat.artifacts.type.code');
     case 'chart': return t('tab.chat.artifacts.type.chart');
     case 'pdf': return t('tab.chat.artifacts.type.pdf');
+    case 'docx': return t('tab.chat.artifacts.type.docx');
+    case 'xlsx': return t('tab.chat.artifacts.type.xlsx');
+    case 'pptx': return t('tab.chat.artifacts.type.pptx');
     case 'ui': return t('tab.chat.artifacts.type.ui');
     default: return t('tab.chat.artifacts.type.other');
   }

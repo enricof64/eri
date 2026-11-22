@@ -300,6 +300,10 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `CONVERT_MAX_BYTES` | no | `26214400` | Max size of an input file to convert |
 | `CONVERT_TIMEOUT_S` | no | `90` | Conversion timeout (seconds) |
 | `CONVERT_CONCURRENCY` | no | `1` | Conversions running in parallel |
+| `OFFICE_MAX_CHARS` | no | `200000` | `create_office_file`: max characters of a Word document body (SPEC §435) |
+| `OFFICE_MAX_SHEETS` | no | `20` | `create_office_file`: max sheets of a workbook |
+| `OFFICE_MAX_CELLS` | no | `100000` | `create_office_file`: max cells of a workbook |
+| `OFFICE_MAX_SLIDES` | no | `60` | `create_office_file`: max slides of a deck |
 | `CONVERT_PAPER` | no | `a4` | Paper size: a4 or letter |
 | `SB_CONVERT_MEM_LIMIT` | no | `1g` | Memory limit of the gotenberg container |
 

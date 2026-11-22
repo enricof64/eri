@@ -60,6 +60,12 @@ code or a PDF, it opens as an **artifact** in a side panel. The sidebar
 *Download*, *Open full screen*, and versions (v1, v2…). Artifacts are shown as
 untrusted output: treat them like any file from the web.
 
+ERI can also **create Word (.docx), Excel (.xlsx) and PowerPoint (.pptx) files**
+("make me a spreadsheet of these expenses, with totals"). They appear as a
+download card in the side panel; open them with Word, Excel, PowerPoint or
+LibreOffice. Spreadsheets can contain formulas over their own cells; formulas
+that reach outside the workbook are refused.
+
 ## Memories and journal
 
 ERI keeps four layers: memories, documents, coding sessions and the journal.

@@ -3524,6 +3524,9 @@
           "code": "Codice",
           "chart": "Grafico",
           "pdf": "Documento PDF",
+          "docx": "Documento Word",
+          "xlsx": "Foglio di calcolo Excel",
+          "pptx": "Presentazione PowerPoint",
           "ui": "Scheda",
           "other": "Artifact"
         },

@@ -15,7 +15,8 @@ TYPES = ("html", "svg", "mermaid", "markdown", "code", "chart")
 # SPEC §81: BINARY artifacts, made by a server tool (`convert_file`) from real
 # bytes, never written by the model: the version stores the bytes, and its
 # `content` is a short text summary for the model and the code view.
-FILE_TYPES = ("pdf",)
+# SPEC §435: docx/xlsx/pptx are made by `create_office_file` (built server-side).
+FILE_TYPES = ("pdf", "docx", "xlsx", "pptx")
 # Issue #354: an OpenUI card made by `mostra_ui` (content: JSON {openui, testo}),
 # validated there; never a type of the `artifact` tool (its enum is unchanged).
 UI_TYPES = ("ui",)
@@ -27,10 +28,14 @@ CHART_KINDS = ("line", "bar", "area", "pie", "scatter")
 
 # File extension for downloads; `code` uses its language.
 EXT = {"html": "html", "svg": "svg", "mermaid": "mmd", "markdown": "md", "chart": "json",
-       "pdf": "pdf", "ui": "json", "map": "json"}
+       "pdf": "pdf", "docx": "docx", "xlsx": "xlsx", "pptx": "pptx", "ui": "json",
+       "map": "json"}
 MIME = {"html": "text/html", "svg": "image/svg+xml", "mermaid": "text/plain",
         "markdown": "text/markdown", "code": "text/plain", "chart": "application/json",
-        "pdf": "application/pdf", "ui": "application/json", "map": "application/json"}
+        "pdf": "application/pdf", "ui": "application/json", "map": "application/json",
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
 
 
 def is_binary(type_: str) -> bool:

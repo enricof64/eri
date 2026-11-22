@@ -130,7 +130,7 @@ def test_on_declares_only_the_core(people, client, monkeypatch, servers):
     _ask(client, "Raccontami una barzelletta")
     a, b = people.llm_requests[-2:]
     names = _names(a)
-    assert names == CORE + [packs.LOAD, packs.USE, "artifact", "ask_user"]
+    assert names == CORE + [packs.LOAD, packs.USE, "artifact", "create_office_file", "ask_user"]
     system = a["messages"][0]["content"]
     for pid in ("places", "agenda", "documents", "home", "research", "code", "filing",
                 "mcp-notes-box", "api-media"):

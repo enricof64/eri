@@ -91,6 +91,7 @@ def enabled_for(client: str) -> bool:
 
 
 CONVERT = "convert_file"
+OFFICE = "create_office_file"
 
 
 def offer(names: List[str], client: str) -> List[str]:
@@ -98,11 +99,12 @@ def offer(names: List[str], client: str) -> List[str]:
     if the router did not include it) or removed (everyone else). SPEC §81:
     `convert_file` right after it, same clients, when a converter is configured."""
     from ..convert import engine
-    names = [n for n in names if n not in (NAME, CONVERT)]
+    names = [n for n in names if n not in (NAME, CONVERT, OFFICE)]
     if enabled_for(client):
         names.append(NAME)
         if engine.enabled():
             names.append(CONVERT)
+        names.append(OFFICE)             # SPEC §435: Word/Excel/PowerPoint, built natively
     return names
 
 
@@ -523,7 +525,7 @@ async def _update(ctx: ToolContext, cid: str, args: Dict[str, Any]) -> str:
                                    "or action=create for a new one)")
     if spec.is_binary(art["type"]):
         raise spec.ArtifactInvalid(f"{art['id']} is a converted file ({art['type']}): it cannot "
-                                   "be edited; change its source and call convert_file again")
+                                   "be edited; change its source and call convert_file / create_office_file again")
     if art["type"] in spec.MAP_TYPES:
         raise spec.ArtifactInvalid(f"{art['id']} is a map: call percorso/isocrona again with "
                                    "mappa=true for a new one")

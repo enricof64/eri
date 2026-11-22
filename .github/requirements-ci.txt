@@ -24,6 +24,9 @@
 #   striprtf  mem0-ingest/test_extractors.py: the PDF/EPUB/.msg extractors run
 #            on real fixture files, not on doubles (the point is to measure
 #            the text they produce). Same libraries as mem0-ingest's runtime.
+#   python-docx, openpyxl, python-pptx  brain-assist/tests/test_office_files.py
+#            re-opens the Word/Excel/PowerPoint files create_office_file builds
+#            (SPEC §435); the builders themselves are in brain-assist's runtime.
 
 pytest>=8,<10
 fastapi>=0.111
@@ -38,3 +41,6 @@ beautifulsoup4>=4.12
 compressed-rtf>=1.0.6
 striprtf>=0.0.26
 icalendar>=5.0
+python-docx>=1.1
+openpyxl>=3.1
+python-pptx>=1.0

@@ -44,6 +44,7 @@ from .router import Route, route, think_command
 from .tools import CANONICAL, REGISTRY, ToolContext, close_report, enabled, open_report, schemas, visible
 from .artifacts import tool as artifact_tool
 from .convert import tool as _convert_tool  # noqa: F401 — registers `convert_file` (SPEC §81)
+from .office import tool as _office_tool  # noqa: F401 — registers `create_office_file` (SPEC §435)
 from . import livebus
 from . import ask_user, busy_offer, followups, openui, prompt_blocks, quality, skills, sources, suspended, timers, toolcall_text, untrusted, verify
 from . import here as here_mod
@@ -72,7 +73,7 @@ STATUS_TEXT = {"web_search": "Cerco sul web…", "read_url": "Leggo la pagina…
                "azione_server": "Chiedo l'approvazione "
                                 + _owner.with_prep("a", _owner.static_name()) + "…",
                "artifact": "Preparo l'artifact…", "ask_user": "…", "timer": "Avvio il timer…",
-               "convert_file": "Converto il file…",
+               "convert_file": "Converto il file…", "create_office_file": "Creo il file…",
                "cerca_wiki": "Cerco nella biblioteca offline…", "leggi_wiki": "Leggo l'articolo…",
                "percorso": "Calcolo il percorso…", "isocrona": "Calcolo fin dove si arriva…",
                "github_repo": "Leggo il repository…",
