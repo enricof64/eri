@@ -185,10 +185,13 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
         }
     }
 
-    /** Discards an in-progress recording (Enrico backed out) — same "stop can throw" guard as
-     * [stopAndFinish], but the result is thrown away either way. */
-    fun cancel() {
-        val rec = recorder ?: return
+    /** Discards an in-progress (or paused) recording (Enrico backed out) — same "stop can throw"
+     * guard as [stopAndFinish], but the result is thrown away either way. The recorder is always
+     * released (the microphone is freed) and the temp file always deleted; the elapsed-time
+     * bookkeeping is reset so a stale value can never leak into the next recording. Returns
+     * `true` if there was a recording to discard, `false` for a no-op. */
+    fun cancel(): Boolean {
+        val rec = recorder ?: return false
         recorder = null
         try {
             rec.stop()
@@ -200,6 +203,8 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
         }
         outputFile?.delete()
         outputFile = null
+        activeTime.reset()
+        return true
     }
 
     private companion object {
@@ -241,6 +246,13 @@ internal class ActiveTimeAccumulator(private val nowMillis: () -> Long = System:
         if (isRunning) return
         segmentStartMillis = nowMillis()
         isRunning = true
+    }
+
+    /** Back to the pristine "nothing recorded" state (used when a recording is discarded). */
+    fun reset() {
+        accumulatedMillis = 0L
+        segmentStartMillis = 0L
+        isRunning = false
     }
 
     fun elapsedMillis(): Long = if (isRunning) accumulatedMillis + (nowMillis() - segmentStartMillis) else accumulatedMillis

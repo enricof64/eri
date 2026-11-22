@@ -93,6 +93,16 @@
     <string name="recording_pause_cd">Pause recording</string>
     <string name="recording_resume_cd">Resume recording</string>
     <string name="discard_voice_note_cd">Delete recording</string>
+    <string name="recording_pause_label">Pause</string>
+    <string name="recording_resume_label">Resume</string>
+    <string name="recording_send_cd">Send voice message</string>
+    <string name="recording_discard_confirm_title">Discard this recording?</string>
+    <string name="recording_discard_confirm_body">The recording (%1$s) will be deleted and cannot be recovered.</string>
+    <string name="recording_discard_confirm_yes">Discard</string>
+    <string name="recording_discard_confirm_no">Keep recording</string>
+    <string name="recording_start_failed">Could not start recording: the microphone is busy or unavailable. Close any app using it (a call, another recorder) and try again.</string>
+    <string name="recording_pause_failed">Could not pause the recording: the audio recorder refused the request. Send what you have, or discard it and record again.</string>
+    <string name="recording_resume_failed">Could not resume the recording: the audio recorder refused the request, probably because another app took the microphone. Send what you have, or discard it and record again.</string>
     <string name="media_pick_failed">Couldn\'t read that file.</string>
     <string name="media_too_large">That file is larger than the %1$d MB this server accepts.</string>
     <string name="media_load_failed">Couldn\'t load this media.</string>

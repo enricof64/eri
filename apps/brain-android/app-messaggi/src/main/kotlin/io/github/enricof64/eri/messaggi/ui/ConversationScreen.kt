@@ -52,8 +52,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -62,6 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -907,21 +908,56 @@ fun ConversationScreen(
         // paused — [VoiceRecorder.elapsedActiveMillis]'s own doc is the actual source of truth).
         var elapsedMillis by remember { mutableStateOf(0L) }
         var amplitude by remember { mutableStateOf(0) }
+        // SPEC 430: rolling level history behind the live dots/waveform; [levelsVersion] bumps on every sample
+        // so the (non-state) buffer is re-read. Frozen, not cleared, while paused.
+        val levels = remember { LevelHistory(WaveformExtractor.BAR_COUNT) }
+        var levelsVersion by remember { mutableStateOf(0) }
+        var confirmDiscard by remember { mutableStateOf(false) }
+        var pausedByDialog by remember { mutableStateOf(false) }
+        val micStartFailedMessage = stringResource(R.string.recording_start_failed)
+        val pauseFailedMessage = stringResource(R.string.recording_pause_failed)
+        val resumeFailedMessage = stringResource(R.string.recording_resume_failed)
         LaunchedEffect(isRecording) {
             if (!isRecording) {
                 elapsedMillis = 0L
                 amplitude = 0
                 isPaused = false
+                levels.clear()
+                levelsVersion++
                 return@LaunchedEffect
             }
             while (isRecording) {
                 elapsedMillis = recorder.elapsedActiveMillis()
                 amplitude = recorder.currentAmplitude()
+                if (!isPaused) {
+                    levels.add(normalizedAmplitude(amplitude))
+                    levelsVersion++
+                }
                 delay(RECORDING_POLL_INTERVAL_MILLIS)
             }
         }
+        fun finishRecording() {
+            isRecording = false
+            confirmDiscard = false
+            val result = recorder.stopAndFinish()
+            // STAGES the recording for review instead of sending it straight away — see [onStageVoiceNote]'s own doc.
+            if (result != null) onStageVoiceNote(result.first, result.second) else mediaError = recordingTooShortMessage
+        }
+        fun discardRecording() {
+            recorder.cancel()
+            isRecording = false
+            confirmDiscard = false
+            pausedByDialog = false
+        }
+        fun togglePause() {
+            if (isPaused) {
+                if (recorder.resume()) isPaused = false else mediaError = resumeFailedMessage
+            } else {
+                if (recorder.pause()) isPaused = true else mediaError = pauseFailedMessage
+            }
+        }
         val requestRecordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) isRecording = recorder.start() else mediaError = micPermissionDeniedMessage
+            if (granted) { isRecording = recorder.start(); if (!isRecording) mediaError = micStartFailedMessage } else mediaError = micPermissionDeniedMessage
         }
 
         val locationFetcher = remember { LocationFetcher(context) }
@@ -1001,6 +1037,25 @@ fun ConversationScreen(
             }
         }
 
+        if (isRecording) {
+            VoiceRecordingPanel(
+                elapsedMillis = elapsedMillis,
+                levels = remember(levelsVersion) { levels.snapshot() },
+                isPaused = isPaused,
+                onTogglePause = ::togglePause,
+                onDiscard = {
+                    if (needsDiscardConfirmation(elapsedMillis)) {
+                        // Pause while asking, so the question does not eat into the note.
+                        if (!isPaused && recorder.pause()) { isPaused = true; pausedByDialog = true }
+                        confirmDiscard = true
+                    } else {
+                        discardRecording()
+                    }
+                },
+                onSend = ::finishRecording,
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        } else {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1064,37 +1119,22 @@ fun ConversationScreen(
                 // The camera button inside the pill is a full 48 dp target now, so the pill's own vertical
                 // padding moves to the text box and the start padding shrinks by the button's inner margin.
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.s2)
-                    .padding(start = if (isRecording) 14.dp else 2.dp, end = 14.dp, top = if (isRecording) 10.dp else 0.dp, bottom = if (isRecording) 10.dp else 0.dp),
+                    .padding(start = 2.dp, end = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (isRecording) {
-                    RecordingIndicatorContent(
-                        elapsedMillis = elapsedMillis,
-                        amplitude = amplitude,
-                        isPaused = isPaused,
-                        onTogglePause = {
-                            if (isPaused) {
-                                if (recorder.resume()) isPaused = false
-                            } else {
-                                if (recorder.pause()) isPaused = true
-                            }
-                        },
-                    )
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                        IconButton(onClick = { launchCamera() }, enabled = !busy && attachmentsEnabled, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.attach_camera), tint = c.t3, modifier = Modifier.size(22.dp))
-                        }
-                        Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                            if (draft.isEmpty()) Text(stringResource(R.string.message_hint), color = c.t3, style = BrainType.body)
-                            BasicTextField(
-                                value = draft, onValueChange = { draft = it },
-                                textStyle = BrainType.body.copy(color = c.t1),
-                                cursorBrush = SolidColor(c.aqua),
-                                modifier = Modifier.fillMaxWidth(),
-                                maxLines = 4,
-                            )
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                    IconButton(onClick = { launchCamera() }, enabled = !busy && attachmentsEnabled, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.attach_camera), tint = c.t3, modifier = Modifier.size(22.dp))
+                    }
+                    Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                        if (draft.isEmpty()) Text(stringResource(R.string.message_hint), color = c.t3, style = BrainType.body)
+                        BasicTextField(
+                            value = draft, onValueChange = { draft = it },
+                            textStyle = BrainType.body.copy(color = c.t1),
+                            cursorBrush = SolidColor(c.aqua),
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 4,
+                        )
                     }
                 }
             }
@@ -1104,24 +1144,10 @@ fun ConversationScreen(
             // [canSendComposer]'s own doc (pulled out as a plain function for that reason).
             if (!canSendComposer(draft, stagedAttachment)) {
                 ComposerCircleButton(
-                    onClick = {
-                        if (isRecording) {
-                            isRecording = false
-                            val result = recorder.stopAndFinish()
-                            // Feature request, Part B: STAGES the recording for review instead of
-                            // sending it straight away — see [onStageVoiceNote]'s own doc.
-                            if (result != null) onStageVoiceNote(result.first, result.second) else mediaError = recordingTooShortMessage
-                        } else {
-                            requestRecordPermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
+                    onClick = { requestRecordPermission.launch(android.Manifest.permission.RECORD_AUDIO) },
                     enabled = !sending && !uploadingMedia,
                 ) {
-                    if (isRecording) {
-                        Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.recording_stop), tint = c.rose)
-                    } else {
-                        Icon(Icons.Rounded.Mic, contentDescription = stringResource(R.string.recording_start), tint = c.bg)
-                    }
+                    Icon(Icons.Rounded.Mic, contentDescription = stringResource(R.string.recording_start), tint = c.bg)
                 }
             } else {
                 ComposerCircleButton(
@@ -1154,6 +1180,24 @@ fun ConversationScreen(
                     Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
                 }
             }
+        }        }
+
+        if (confirmDiscard) {
+            AlertDialog(
+                onDismissRequest = {
+                    confirmDiscard = false
+                    if (pausedByDialog) { pausedByDialog = false; if (recorder.resume()) isPaused = false else mediaError = resumeFailedMessage }
+                },
+                title = { Text(stringResource(R.string.recording_discard_confirm_title)) },
+                text = { Text(stringResource(R.string.recording_discard_confirm_body, formatDuration(elapsedMillis))) },
+                confirmButton = { TextButton(onClick = ::discardRecording) { Text(stringResource(R.string.recording_discard_confirm_yes), color = c.rose) } },
+                dismissButton = {
+                    TextButton(onClick = {
+                        confirmDiscard = false
+                        if (pausedByDialog) { pausedByDialog = false; if (recorder.resume()) isPaused = false else mediaError = resumeFailedMessage }
+                    }) { Text(stringResource(R.string.recording_discard_confirm_no)) }
+                },
+            )
         }
     }
 
@@ -1733,52 +1777,76 @@ private const val STAGED_VOICE_NOTE_EVENT_ID = "staged-voice-note"
 internal fun normalizedAmplitude(raw: Int): Float =
     sqrt((raw.coerceAtLeast(0) / 32767f).coerceIn(0f, 1f)).coerceIn(0.22f, 1f)
 
-/** The live recording indicator (feature request, Part A): elapsed mm:ss, a pulsing rose dot
- * driven by [amplitude], and the optional mid-recording pause/resume toggle (Part B point 4).
- * Replaces the pill's camera+text-field content while [io.github.enricof64.eri.messaggi.ui.
- * ConversationScreen]'s own `isRecording` is true — see that screen's own call site.
- *
- * Deliberately ONE pulsing dot, not a multi-bar live waveform: the task's own brief explicitly
- * allows either ("a lightweight live-waveform feel... pick whichever is less code for a
- * comparable result") — a single dot IS the "visual recording cue" DESIGN.md's rose-for-recording
- * convention already asks for, so reusing it ALSO as the live amplitude indicator (its scale
- * tracks [amplitude]) is strictly less code than a second, separate bars widget for what WhatsApp
- * itself renders as nothing more than a dot + timer either. */
+/** WhatsApp-style recording panel (SPEC 430) shown in place of the composer row while recording:
+ * a top line with the elapsed time (frozen while paused) and the live level bars from [levels],
+ * and below it a row with the round trash button (discard), a wide pill that pauses
+ * ("Pausa") or resumes ("Riprendi") and the round green send button (stop and stage).
+ * All state lives in the caller; this only draws and reports taps. While paused the bars stay
+ * frozen as the waveform captured so far. Listening back is not offered mid-recording: the
+ * encoder's file is not finalised until it stops, so playback happens in [VoiceNoteReviewRow]
+ * right after Send. */
 @Composable
-private fun RecordingIndicatorContent(
+private fun VoiceRecordingPanel(
     elapsedMillis: Long,
-    amplitude: Int,
+    levels: FloatArray,
     isPaused: Boolean,
     onTogglePause: () -> Unit,
+    onDiscard: () -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
-    val targetScale = if (isPaused) 0.4f else normalizedAmplitude(amplitude)
-    val dotScale by animateFloatAsState(targetValue = targetScale, animationSpec = tween(RECORDING_POLL_INTERVAL_MILLIS.toInt()), label = "recording-dot")
-    // `stringResource` is a @Composable call — resolved here, not inline inside `.semantics {}`
-    // below (a plain `SemanticsPropertyReceiver` lambda, not a composable context).
+    val dotScale by animateFloatAsState(
+        targetValue = if (isPaused) 0.6f else 0.7f + 0.3f * (levels.lastOrNull() ?: 0f),
+        animationSpec = tween(RECORDING_POLL_INTERVAL_MILLIS.toInt()), label = "recording-dot",
+    )
     val recordingDescription = stringResource(R.string.recording_in_progress_cd)
-    Row(
-        Modifier.fillMaxWidth().semantics { contentDescription = recordingDescription },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            Modifier.size(12.dp).scale(dotScale).clip(CircleShape)
-                .background(c.rose.copy(alpha = if (isPaused) 0.5f else 1f)),
-        )
-        Text(
-            formatDuration(elapsedMillis), style = BrainType.mono.copy(fontSize = 13.sp), color = c.t1,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onTogglePause, modifier = Modifier.size(28.dp)) {
-            Icon(
-                if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                contentDescription = stringResource(if (isPaused) R.string.recording_resume_cd else R.string.recording_pause_cd),
-                tint = c.t2,
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp).semantics { contentDescription = recordingDescription },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(Modifier.size(12.dp).scale(dotScale).clip(CircleShape).background(c.rose.copy(alpha = if (isPaused) 0.5f else 1f)))
+            Text(formatDuration(elapsedMillis), style = BrainType.mono.copy(fontSize = 15.sp), color = c.t1)
+            WaveformBars(
+                waveform = levels, playedFraction = 1f, fg = if (isPaused) c.t3 else c.rose, onSeek = {},
+                modifier = Modifier.weight(1f).height(28.dp),
             )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconButton(
+                onClick = onDiscard,
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(c.rose.copy(alpha = 0.16f)),
+            ) {
+                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.discard_voice_note_cd), tint = c.rose)
+            }
+            val pillBg = if (isPaused) VoicePausedPillGreen else c.s2
+            val pillFg = if (isPaused) VoicePausedPillText else c.t1
+            val pillLabel = stringResource(if (isPaused) R.string.recording_resume_label else R.string.recording_pause_label)
+            Row(
+                Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(pillBg)
+                    .clickable(role = Role.Button, onClick = onTogglePause)
+                    .semantics { contentDescription = pillLabel },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(if (isPaused) Icons.Rounded.Mic else Icons.Rounded.Pause, contentDescription = null, tint = pillFg, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(pillLabel, style = BrainType.body, color = pillFg)
+            }
+            IconButton(
+                onClick = onSend,
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(VoiceSendGreen),
+            ) {
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.recording_send_cd), tint = Color.White)
+            }
         }
     }
 }
+
+// Fixed, theme-independent greens (WhatsApp-like, contrast checked against white / dark-green text).
+private val VoiceSendGreen = Color(0xFF1B8A4B)
+private val VoicePausedPillGreen = Color(0xFFD6F0DD)
+private val VoicePausedPillText = Color(0xFF14532D)
 
 /** The WhatsApp-style "review before send" row for a just-finished, staged recording (feature
  * request, Part B — the request's own primary ask: "ti dà la possibilità di scegliere se

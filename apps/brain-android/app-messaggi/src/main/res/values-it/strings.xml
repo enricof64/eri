@@ -89,6 +89,16 @@
     <string name="recording_pause_cd">Metti in pausa la registrazione</string>
     <string name="recording_resume_cd">Riprendi la registrazione</string>
     <string name="discard_voice_note_cd">Elimina registrazione</string>
+    <string name="recording_pause_label">Pausa</string>
+    <string name="recording_resume_label">Riprendi</string>
+    <string name="recording_send_cd">Invia messaggio vocale</string>
+    <string name="recording_discard_confirm_title">Eliminare questa registrazione?</string>
+    <string name="recording_discard_confirm_body">La registrazione (%1$s) verrà cancellata e non si potrà recuperare.</string>
+    <string name="recording_discard_confirm_yes">Elimina</string>
+    <string name="recording_discard_confirm_no">Continua a registrare</string>
+    <string name="recording_start_failed">Impossibile avviare la registrazione: il microfono è occupato o non disponibile. Chiudi le app che lo usano (una chiamata, un altro registratore) e riprova.</string>
+    <string name="recording_pause_failed">Impossibile mettere in pausa la registrazione: il registratore audio ha rifiutato la richiesta. Invia quello che hai, oppure eliminalo e registra di nuovo.</string>
+    <string name="recording_resume_failed">Impossibile riprendere la registrazione: il registratore audio ha rifiutato la richiesta, probabilmente perché un\'altra app ha preso il microfono. Invia quello che hai, oppure eliminalo e registra di nuovo.</string>
     <string name="media_pick_failed">Impossibile leggere il file.</string>
     <string name="media_too_large">Questo file supera i %1$d MB accettati dal server.</string>
     <string name="media_load_failed">Impossibile caricare questo contenuto.</string>
