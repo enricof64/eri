@@ -253,6 +253,11 @@ fun ChatListScreen(
             }
         }
         panel?.Tiles()
+        // SPEC 437: a needs-you row that lives only on the web opens it in the browser
+        controller.webRequest.collectAsState().value?.let { url ->
+            val uri = androidx.compose.ui.platform.LocalUriHandler.current
+            androidx.compose.runtime.LaunchedEffect(url) { runCatching { uri.openUri(url) }; controller.consumeWebRequest() }
+        }
         // SPEC §421: what is waiting for the person, above the list; nothing at all when empty or not offered
         controller.needsYou.collectAsState().value?.takeIf { io.github.enricof64.eri.shared.needsyou.NeedsYouRules.shown(it) }?.let { n ->
             Box(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs)) {
@@ -263,15 +268,18 @@ fun ChatListScreen(
         io.github.enricof64.eri.chatui.offline.PendingListSection(controller.offlinePending.collectAsState().value, rememberChatErrorTexts(), controller)
         if (list.loaded || list.query.isNotEmpty()) SearchField(list.query, controller::search)
         if (controller.supportsFilters) {
-            ChatListFilterBar(if (list.category == null) list.filter else null, controller::setFilter)
+            // SPEC 437: «Agents» is a fifth segment (any agent), not a menu; its chips narrow to one agent
+            androidx.compose.runtime.LaunchedEffect(Unit) { controller.loadAgents() }
+            val roster = controller.agents.collectAsState().value
+            val agentsOn = io.github.enricof64.eri.shared.history.AgentsSegment.active(list.agents)
+            ChatListFilterBar(if (list.category == null && !agentsOn) list.filter else null, controller::setFilter,
+                agentsOn = agentsOn,
+                onAgents = if (io.github.enricof64.eri.shared.history.AgentsSegment.offered(roster, list.agents)) controller::selectAgentsSegment else null)
+            AgentChipsRow(roster, list.agents, controller::tapAgentChip, rosterFailed = controller.agentsFailed.collectAsState().value)
             // SPEC §404: «All spaces · Personal · Acme» over the one list, only for a person with a work space
             io.github.enricof64.eri.chatui.spaces.SpaceFilterRow(controller)
             var moreFilters by remember { mutableStateOf(false) }
             ChatListMoreFilters(controller, list, moreFilters, onToggle = { moreFilters = !moreFilters })
-            // SPEC §432: only the chats held with the agents picked here (and the assistant)
-            androidx.compose.runtime.LaunchedEffect(Unit) { controller.loadAgents() }
-            AgentFilterRow(controller.agents.collectAsState().value, list.agents, controller::toggleAgent, { controller.setAgents(emptySet()) },
-                rosterFailed = controller.agentsFailed.collectAsState().value)
         }
         list.actionError?.let { msg ->
             Text(msg, style = BrainType.bodySmall, color = c.rose,

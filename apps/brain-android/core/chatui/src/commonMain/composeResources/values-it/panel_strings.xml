@@ -4,6 +4,7 @@
     <string name="filter_chat">Chat</string>
     <string name="filter_voice">Voce</string>
     <string name="filter_code">Code</string>
+    <string name="filter_agents">Agenti</string>
     <string name="panel_nav_projects">Progetti</string>
     <string name="panel_nav_code">Code</string>
     <string name="panel_nav_artifacts">Artefatti</string>

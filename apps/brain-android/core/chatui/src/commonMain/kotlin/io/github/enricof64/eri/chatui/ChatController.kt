@@ -158,7 +158,30 @@ class ChatController(
             item.action.target == "conversation" && item.action.id.isNotBlank() -> open(item.action.id)
             // SPEC §423: the proposals wait in the Agents page of the side panel (a host without a panel ignores the request)
             item.action.target == "agent_proposals" -> _panelRequest.value = PANEL_PROPOSALS
+            // SPEC 437: the rest is answered on the web (a row never does nothing)
+            else -> openOnWeb(webSectionOf(item.action.target))
         }
+    }
+
+    private val _webRequest = MutableStateFlow<String?>(null)
+    /** A web page the host should open in the browser (the card's rows that live only there); the screen opens it and calls [consumeWebRequest]. */
+    val webRequest: StateFlow<String?> = _webRequest.asStateFlow()
+    fun consumeWebRequest() { _webRequest.value = null }
+
+    private fun openOnWeb(section: String?) {
+        scope.launch {
+            val base = try { backend.webUrl() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            val url = io.github.enricof64.eri.chatui.more.ChatSettingsRules.webUrl(base, section)
+            if (url != null) _webRequest.value = url
+            else _state.update { it.copy(list = it.list.copy(actionError = say(IllegalStateException("no web address"), io.github.enricof64.eri.shared.net.ChatErrorWhat.LOAD))) }
+        }
+    }
+
+    private fun webSectionOf(target: String): String? = when (target) {
+        "connector" -> "collegamenti"
+        "schedule" -> "automazioni"
+        "proactive" -> "proattivo"
+        else -> null     // approvals and anything new: the web chat itself
     }
 
     private val _panelRequest = MutableStateFlow<String?>(null)
@@ -357,9 +380,29 @@ class ChatController(
 
     /** The filter segment: shows that category (voice = the spoken chats too) and reloads. Picking a segment drops the extra category. */
     fun setFilter(filter: ChatListFilter) {
-        if (filter == _state.value.list.filter && _state.value.list.category == null) return
-        _state.update { it.copy(list = it.list.copy(filter = filter, category = null)) }
+        val l = _state.value.list
+        if (filter == l.filter && l.category == null && l.agents.isEmpty()) return
+        if (l.agents.isNotEmpty()) agentFilterStore.save(emptySet())
+        _state.update { it.copy(list = it.list.copy(filter = filter, category = null, agents = emptySet())) }
         reloadList()
+    }
+
+    /**
+     * SPEC 437: the «Agents» segment: only the chats held with an agent (any agent), as the agent filter set to the whole roster.
+     * Like any segment it drops the extra category and shows every kind of chat. Needs the roster; without it nothing changes.
+     */
+    fun selectAgentsSegment() {
+        val ids = io.github.enricof64.eri.shared.history.AgentsSegment.ids(_agents.value)
+        if (ids.isEmpty()) return
+        agentFilterStore.save(ids)
+        _state.update { it.copy(list = it.list.copy(filter = ChatListFilter.ALL, category = null, agents = ids)) }
+        reloadList()
+    }
+
+    /** SPEC 437: a tap on the chip of one agent while «Agents» is lit: that agent alone, tapped again back to every agent. */
+    fun tapAgentChip(id: String) {
+        if (_state.value.list.agents.isEmpty()) return
+        setAgents(io.github.enricof64.eri.shared.history.AgentsSegment.tap(_state.value.list.agents, id, _agents.value))
     }
 
     /** Whose chats: all, mine or shared with me (SPEC §390). */
@@ -372,7 +415,8 @@ class ChatController(
     /** One of the categories the segment has no room for; null = back to the segment's own. Tapping the lit one clears it. */
     fun setCategory(category: io.github.enricof64.eri.shared.history.ChatCategory?) {
         val next = category.takeIf { it != _state.value.list.category }
-        _state.update { it.copy(list = it.list.copy(category = next, filter = if (next != null) ChatListFilter.ALL else it.list.filter)) }
+        if (next != null && _state.value.list.agents.isNotEmpty()) agentFilterStore.save(emptySet())
+        _state.update { it.copy(list = it.list.copy(category = next, filter = if (next != null) ChatListFilter.ALL else it.list.filter, agents = if (next != null) emptySet() else it.list.agents)) }
         reloadList()
     }
 

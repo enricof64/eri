@@ -211,6 +211,59 @@ class ChatListPolishTest {
         assertEquals(listOf("fx-pinned"), c.state.value.list.items.map { it.id })
     }
 
+    // ── the «Agents» segment (SPEC 437) ──
+
+    @Test fun theAgentsSegmentFiltersOnTheWholeRosterAndOtherSegmentsClearIt() = runTest {
+        val store = io.github.enricof64.eri.shared.history.MemoryAgentFilterStore()
+        val c = controller(agentStore = store); c.refreshList(); advanceUntilIdle()
+        c.selectAgentsSegment(); advanceUntilIdle()
+        assertTrue(c.state.value.list.agents.isEmpty())
+        c.loadAgents(); advanceUntilIdle()
+        c.selectAgentsSegment(); advanceUntilIdle()
+        val all = io.github.enricof64.eri.shared.history.AgentsSegment.ids(c.agents.value)
+        assertEquals(all, c.state.value.list.agents)
+        assertFalse("none" in all)
+        assertEquals(listOf("fx-pinned"), c.state.value.list.items.map { it.id }, "only chats held with an agent")
+        // a chip narrows, the same chip again goes back to every agent
+        c.tapAgentChip("a-chef"); advanceUntilIdle()
+        assertEquals(setOf("a-chef"), c.state.value.list.agents)
+        c.tapAgentChip("a-chef"); advanceUntilIdle()
+        assertEquals(all, c.state.value.list.agents)
+        // any other segment clears the agent filter (and the device copy)
+        c.setFilter(ChatListFilter.VOICE); advanceUntilIdle()
+        assertTrue(c.state.value.list.agents.isEmpty())
+        assertTrue(store.load().isEmpty())
+        assertEquals(ChatListFilter.VOICE, c.state.value.list.filter)
+        c.selectAgentsSegment(); advanceUntilIdle()
+        assertEquals(ChatListFilter.ALL, c.state.value.list.filter)
+        c.setCategory(io.github.enricof64.eri.shared.history.ChatCategory.WHATSAPP); advanceUntilIdle()
+        assertTrue(c.state.value.list.agents.isEmpty())
+        // without the agents segment the chips do nothing
+        c.tapAgentChip("a-chef"); advanceUntilIdle()
+        assertTrue(c.state.value.list.agents.isEmpty())
+    }
+
+    private fun row(target: String) = io.github.enricof64.eri.shared.needsyou.NeedsYouItem(id = "x:1", kind = "k", title = "x",
+        action = io.github.enricof64.eri.shared.needsyou.NeedsYouAction(target = target, id = "1"))
+
+    @Test fun aNeedsYouRowThatLivesOnTheWebOpensIt() = runTest {
+        val c = controller(); c.refreshList(); advanceUntilIdle()
+        for ((target, url) in listOf("connector" to "https://eri.example/?settings=collegamenti", "schedule" to "https://eri.example/?settings=automazioni",
+            "proactive" to "https://eri.example/?settings=proattivo", "approvals" to "https://eri.example/")) {
+            c.openNeedsYou(row(target)); advanceUntilIdle()
+            assertEquals(url, c.webRequest.value, target)
+            c.consumeWebRequest()
+        }
+    }
+
+    @Test fun aNeedsYouWebRowWithNoWebAddressTellsThePerson() = runTest {
+        val inner = FixtureChatBackend(pieceDelayMs = 0, filters = true)
+        val c = controller(object : ChatBackend by inner { override suspend fun webUrl(): String? = null }); c.refreshList(); advanceUntilIdle()
+        c.openNeedsYou(row("schedule")); advanceUntilIdle()
+        assertNull(c.webRequest.value)
+        assertTrue(c.state.value.list.actionError != null, "never a silent no-op")
+    }
+
     // ── older messages ──
 
     private val history = FixtureChatBackend.FIXTURE_HISTORY_CHAT

@@ -43,9 +43,12 @@ object ChatSettingsRules {
     fun storesDefaults(p: ChatPrefs): Boolean = p.reasoningDefault != null
 
     /** «More settings on the web»: the chat section of the web settings (`/?settings=chat`, an id the web keeps for old links). */
-    fun webSettingsUrl(base: String?): String? {
+    fun webSettingsUrl(base: String?): String? = webUrl(base, "chat")
+
+    /** The web app at [base], on a settings section ([section] null = the web chat itself); null when [base] is no http(s) address. */
+    fun webUrl(base: String?, section: String?): String? {
         val b = base?.trim()?.trimEnd('/').orEmpty()
-        return if (b.startsWith("https://") || b.startsWith("http://")) "$b/?settings=chat" else null
+        return if (b.startsWith("https://") || b.startsWith("http://")) (if (section == null) "$b/" else "$b/?settings=$section") else null
     }
 }
 
