@@ -96,7 +96,7 @@ class Dav:
             raise DavError("dav.not_found", 404)
         if r.status_code != 200:
             raise DavError("dav.get", r.status_code)
-        return r.text, (r.headers.get("ETag") or "").strip().strip('"')
+        return r.text, _etag(r.headers.get("ETag"))
 
     async def delete(self, slug: str, filename: str = "", if_match: str = "") -> None:
         headers = {"If-Match": '"' + if_match.strip('"') + '"'} if (if_match and filename) else {}
@@ -138,6 +138,13 @@ class Dav:
                     lm = 0.0
             out[href.rsplit("/", 1)[-1]] = (et, lm)
         return out
+
+
+def _etag(raw: Optional[str]) -> str:
+    """An ETag without quotes and without the suffix a compressing front (Apache mod_deflate) adds to a GET
+    answer (`abc-gzip`): PROPFIND and `If-Match` use the bare value, so keeping the suffix made every
+    conditional write after a re-read answer 412 (`dav.conflict`)."""
+    return re.sub(r"-(gzip|br|deflate)$", "", (raw or "").strip().strip('"'))
 
 
 def _esc(s: str) -> str:
