@@ -50,7 +50,8 @@ export function destination(item) {
   switch (a.target) {
     case 'conversation': return a.id ? { tab: 'chat', conversation: a.id } : { tab: 'chat' };
     case 'agent_proposals': return { tab: 'chat', studio: 'proposals' };   // SPEC §428: straight to the Studio's Proposals tab
-    case 'approvals': case 'schedule': return { tab: 'chat' };
+    case 'approvals': return { tab: 'chat' };   // the card waits in its conversation: the list is one tap away
+    case 'schedule': return { tab: 'chat', view: 'auto-schedules' };   // the Scheduled page, where the failed run is listed
     case 'connector': return { tab: 'sistema', section: 'servizi' };
     case 'proactive': return { tab: 'sistema', section: 'proattivo' };
     default: return null;

@@ -1463,20 +1463,14 @@ button.chat-title:hover { color: var(--accent); }
 .chat-outcome-row--error .chat-outcome-ico { color: var(--rose); }
 .chat-outcome-row { padding-inline: 0; }
 
-/* SPEC §432: the agent filter under «Recenti» */
-.chat-agent-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 10px 2px; }
+/* SPEC §438: the chip row of the Agents tab under «Recenti» (wraps, scrolls past a few rows on a narrow screen) */
+.chat-agent-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 10px 2px; max-height: 30vh; overflow-y: auto; }
 .chat-agent-filter[hidden] { display: none; }
-.chat-agent-filter-wrap { position: relative; }
-.chat-agent-filter-btn {
-  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: var(--r-pill);
-  border: 1px solid var(--border); font-size: var(--f-xs); color: var(--text-muted);
-}
-.chat-agent-filter-btn:hover, .chat-agent-filter-btn.active { color: var(--text-strong); border-color: var(--accent); }
-.chat-agent-menu { top: calc(100% + 4px); left: 0; max-height: 50vh; overflow-y: auto; }
-.chat-agent-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-agent-chip {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+.chat-agent-filter-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 28px;
   padding: 1px 8px 1px 3px; border-radius: var(--r-pill); border: 1px solid var(--border);
-  background: var(--surface-2); color: var(--text-strong); font-size: var(--f-xs);
+  background: var(--surface-2); color: var(--text-muted); font-size: var(--f-xs);
 }
-.chat-agent-chip span:not(.chat-agent-av) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-agent-filter-chip:hover, .chat-agent-filter-chip.active { color: var(--text-strong); border-color: var(--accent); }
+.chat-agent-filter-chip.active { background: var(--glow); }
+.chat-agent-filter-chip span:not(.chat-agent-av) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

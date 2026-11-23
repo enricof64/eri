@@ -3307,7 +3307,8 @@
         "secretary": "Secretary",
         "api": "API",
         "imported": "Imported",
-        "all": "All"
+        "all": "All",
+        "agents": "Agents"
       },
       "scope": {
         "label": "Whose conversations",
@@ -3766,16 +3767,14 @@
       "filters": "Filter conversations",
       "filters_clear": "Clear the filters",
       "agent_filter": {
-        "button": "Agents",
-        "button_n": "Agents · {count}",
-        "menu_title": "Show only chats with",
-        "clear": "Clear the agent filter",
-        "remove": "Remove {name} from the filter",
         "archived": "archived",
         "roster_failed": "The agent list could not be loaded, so only ERI and your current choice are shown. Check your connection or the VPN.",
         "empty": "No chats with {names} yet.",
         "empty_search": "No chats with {names} match “{q}”.",
-        "show_all": "Show every chat"
+        "show_all": "Show all agents",
+        "chips_label": "Agents",
+        "empty_any": "No chats with agents yet.",
+        "empty_any_search": "No chats with agents match “{q}”."
       },
       "running": "Answering now",
       "unread": "New since you last looked",

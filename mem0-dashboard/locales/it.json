@@ -3373,7 +3373,8 @@
         "secretary": "Segreteria",
         "api": "API",
         "imported": "Importate",
-        "all": "Tutte"
+        "all": "Tutte",
+        "agents": "Agenti"
       },
       "scope": {
         "label": "Di chi sono le conversazioni",
@@ -3832,16 +3833,14 @@
       "filters": "Filtra le conversazioni",
       "filters_clear": "Togli i filtri",
       "agent_filter": {
-        "button": "Agenti",
-        "button_n": "Agenti · {count}",
-        "menu_title": "Mostra solo le chat con",
-        "clear": "Azzera il filtro agenti",
-        "remove": "Toglie {name} dal filtro",
         "archived": "archiviato",
         "roster_failed": "Non è stato possibile caricare l'elenco degli agenti: sono mostrati solo ERI e la tua scelta attuale. Controlla la connessione o la VPN.",
         "empty": "Ancora nessuna chat con {names}.",
         "empty_search": "Nessuna chat con {names} corrisponde a «{q}».",
-        "show_all": "Mostra tutte le chat"
+        "show_all": "Mostra tutti gli agenti",
+        "chips_label": "Agenti",
+        "empty_any": "Ancora nessuna chat con gli agenti.",
+        "empty_any_search": "Nessuna chat con gli agenti corrisponde a «{q}»."
       },
       "running": "Sta rispondendo",
       "unread": "Novità dall'ultima volta",

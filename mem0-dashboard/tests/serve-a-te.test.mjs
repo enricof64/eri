@@ -40,6 +40,7 @@ test('destination: one place per target, none for an unknown one', () => {
   assert.deepEqual(M.destination(item({ action: { target: 'agent_proposals', id: 'p1' } })), { tab: 'chat', studio: 'proposals' });
   assert.deepEqual(M.destination(item({ action: { target: 'connector', id: 's' } })), { tab: 'sistema', section: 'servizi' });
   assert.deepEqual(M.destination(item({ action: { target: 'proactive', id: 'e' } })), { tab: 'sistema', section: 'proattivo' });
+  assert.deepEqual(M.destination(item({ action: { target: 'schedule', id: 's1' } })), { tab: 'chat', view: 'auto-schedules' });
   assert.equal(M.destination(item({ action: { target: 'mystery', id: 'x' } })), null);
   assert.equal(M.destination(null), null);
 });

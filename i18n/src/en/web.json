@@ -3166,16 +3166,11 @@
   "tab.chat.recent": "Recent",
   "tab.chat.filters": "Filter conversations",
   "tab.chat.filters_clear": "Clear the filters",
-  "tab.chat.agent_filter.button": "Agents",
-  "tab.chat.agent_filter.button_n": "Agents · {count}",
-  "tab.chat.agent_filter.menu_title": "Show only chats with",
-  "tab.chat.agent_filter.clear": "Clear the agent filter",
-  "tab.chat.agent_filter.remove": "Remove {name} from the filter",
   "tab.chat.agent_filter.archived": "archived",
   "tab.chat.agent_filter.roster_failed": "The agent list could not be loaded, so only ERI and your current choice are shown. Check your connection or the VPN.",
   "tab.chat.agent_filter.empty": "No chats with {names} yet.",
   "tab.chat.agent_filter.empty_search": "No chats with {names} match “{q}”.",
-  "tab.chat.agent_filter.show_all": "Show every chat",
+  "tab.chat.agent_filter.show_all": "Show all agents",
   "tab.chat.running": "Answering now",
   "tab.chat.unread": "New since you last looked",
   "tab.chat.account": "Account: {name}",
@@ -5880,5 +5875,9 @@
   "webpush.push.message": "ERI has a message for you",
   "webpush.push.test": "Notifications are working",
   "webpush.push.generic": "ERI has something for you",
-  "webpush.push.body": "Open ERI to see the details."
+  "webpush.push.body": "Open ERI to see the details.",
+  "tab.chat.cat.agents": "Agents",
+  "tab.chat.agent_filter.chips_label": "Agents",
+  "tab.chat.agent_filter.empty_any": "No chats with agents yet.",
+  "tab.chat.agent_filter.empty_any_search": "No chats with agents match “{q}”."
 }
