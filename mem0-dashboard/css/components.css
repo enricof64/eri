@@ -2657,3 +2657,8 @@ html[data-impersonating] #dock, html[data-impersonating] #dock-btn { display: no
 .sms-msg.out { margin-left: auto; }
 .sms-msg small { display: block; font-size: 10px; opacity: .55; }
 @media (max-width: 700px) { .sms-cols { grid-template-columns: 1fr; } }
+.sms-reply { margin-top: 12px; display: grid; gap: 6px; }
+.sms-reply textarea { width: 100%; resize: vertical; }
+.sms-reply-row { display: flex; align-items: center; gap: 10px; }
+.sms-status { font-size: 0.9em; opacity: 0.85; }
+.sms-warn { color: var(--danger, #c0392b); margin: 0; }

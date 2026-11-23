@@ -2765,7 +2765,27 @@
       "confirm_thread": "Delete the server copy of this conversation? The phone keeps its own.",
       "deleted": "Deleted",
       "no_hits": "Nothing found",
-      "unavailable": "Messages are not available right now."
+      "unavailable": "Messages are not available right now.",
+      "reply_placeholder": "Reply by SMS/RCS",
+      "send": "Send",
+      "sending": "Sending…",
+      "sent": "Sent to your phone's Google Messages link",
+      "phone_on_note": "The message goes out through your phone: it must be on and linked to Google Messages. It leaves from your own number, as SMS or RCS like the conversation.",
+      "confirm_send": "Send this message to {to}?\n\n{text}",
+      "err": {
+        "bridge_disconnected": "The Google Messages link has expired: re-link it before replying.",
+        "no_room": "No linked conversation found for this number: it cannot be answered from here.",
+        "room_ambiguous": "More than one linked conversation matches this number: reply from the phone.",
+        "not_replyable": "Short codes and sender names cannot be answered.",
+        "send_disabled": "Replying from the web is not switched on.",
+        "not_configured": "Replying from the web is not set up on the server.",
+        "token_mismatch": "The server's Matrix account is not yours: replying is blocked.",
+        "no_conversation": "This conversation is not in your SMS copy.",
+        "in_progress": "This message is already being sent.",
+        "empty": "The message is empty.",
+        "unavailable": "The server is unreachable: press Send again to retry; it will not be sent twice.",
+        "generic": "Not sent. Press Send again to retry; it will not be sent twice."
+      }
     },
     "memorie": {
       "region": "Memories",

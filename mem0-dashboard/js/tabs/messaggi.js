@@ -3,16 +3,22 @@
  * the conversations that exist on the phone, per signed-in person, next to the other chats.
  * Endpoints: GET /v1/phone-sms/conversations, GET /v1/phone-sms/conversations/{key}/messages,
  *            GET /v1/phone-sms/search, DELETE /v1/phone-sms/conversations/{key}, DELETE /v1/phone-sms.
- * Read-only apart from the deletes (right to erasure): the dashboard never sends an SMS.
+ * Reading is from the server copy. Replying (SPEC 440, primary profile only) goes through brain-assist
+ * POST /v1/messaging/send into the Google Messages bridge, after an explicit confirmation; the box is
+ * hidden for short codes / sender names and when the server says it is not available.
  * Every string from the server goes through escHtml.
  */
 import { api } from '../api.js';
 import { escHtml, toast, empty, spinner } from '../ui.js';
 import { t } from '../i18n.js';
+import { assist } from '../chat/client.js';
+import { canReply, newClientId, sendErrorKey } from './messaggi-model.js';
 
 let root;
 let convs = [];
 let openKey = null;
+let sendCap = null;     // GET /v1/messaging/send-status, fetched once per page load
+let pendingId = '';    // client id of the message being composed: a retry reuses it (no double send)
 
 function when(ms) {
   return new Date(ms).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
@@ -51,13 +57,19 @@ function render() {
 }
 
 async function openConv(key) {
+  const same = openKey === key;
   openKey = key;
+  if (!same) pendingId = '';
   const box = root.querySelector('#sms-thread');
+  const draft = (same && box.querySelector('#sms-text')) ? box.querySelector('#sms-text').value : '';
   box.innerHTML = spinner();
   const r = await api(`/v1/phone-sms/conversations/${encodeURIComponent(key)}/messages?limit=300`, { space: false });
   const threadHtml = (r.messages || []).map(bubbleHtml).join('');
+  if (sendCap === null) sendCap = await assist('/v1/messaging/send-status', { space: false }).catch(() => ({ available: false }));
+  const composer = canReply(key, sendCap) ? composerEl(sendCap) : null;
   box.innerHTML = `<div class="sms-thread-head"><button id="sms-del-one" class="btn">${escHtml(t('tab.messaggi.erase_thread'))}</button></div>
     ${threadHtml}`;
+  if (composer) { box.appendChild(composer); wireComposer(box, key, draft); }
   box.querySelector('#sms-del-one').onclick = async () => {
     if (!window.confirm(t('tab.messaggi.confirm_thread'))) return;
     await api(`/v1/phone-sms/conversations/${encodeURIComponent(key)}`, { method: 'DELETE', space: false });
@@ -65,6 +77,50 @@ async function openConv(key) {
     await load();
   };
   root.querySelectorAll('.sms-conv').forEach((b) => b.classList.toggle('active', b.dataset.key === key));
+}
+
+function composerEl(cap) {
+  const el = document.createElement('div');
+  el.className = 'sms-reply';
+  el.innerHTML = `<p class="sms-warn" hidden></p>
+    <textarea id="sms-text" rows="3" maxlength="1000" placeholder="${escHtml(t('tab.messaggi.reply_placeholder'))}"></textarea>
+    <div class="sms-reply-row"><button id="sms-send" class="btn primary">${escHtml(t('tab.messaggi.send'))}</button>
+      <span id="sms-status" class="sms-status" role="status"></span></div>
+    <small>${escHtml(t('tab.messaggi.phone_on_note'))}</small>`;
+  if (cap.bridge === 'disconnected') {
+    const w = el.querySelector('.sms-warn');
+    w.textContent = t('tab.messaggi.err.bridge_disconnected');
+    w.hidden = false;
+  }
+  return el;
+}
+
+function wireComposer(box, key, draft) {
+  const ta = box.querySelector('#sms-text');
+  if (draft) ta.value = draft;
+  const btn = box.querySelector('#sms-send');
+  const status = box.querySelector('#sms-status');
+  const who = (convs.find((c) => c.key === key) || {}).address || key;
+  ta.oninput = () => { pendingId = ''; status.textContent = ''; };
+  btn.onclick = async () => {
+    const text = ta.value.trim();
+    if (!text) return;
+    if (!window.confirm(t('tab.messaggi.confirm_send', { to: who, text }))) return;
+    if (!pendingId) pendingId = newClientId();
+    btn.disabled = true; ta.disabled = true;
+    status.textContent = t('tab.messaggi.sending');
+    try {
+      await assist('/v1/messaging/send', { method: 'POST', space: false,
+        body: { conv_key: key, text, client_id: pendingId, confirm: true } });
+      pendingId = '';
+      ta.value = '';
+      status.textContent = t('tab.messaggi.sent');
+      toast(t('tab.messaggi.sent'));
+    } catch (e) {
+      // keep pendingId: pressing Send again retries the SAME message (the server sends it once)
+      status.textContent = t(sendErrorKey(e && e.code));
+    } finally { btn.disabled = false; ta.disabled = false; }
+  };
 }
 
 async function search(q) {

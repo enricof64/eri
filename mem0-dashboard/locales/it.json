@@ -2806,7 +2806,27 @@
       "confirm_thread": "Cancellare la copia sul server di questa conversazione? Il telefono tiene i suoi.",
       "deleted": "Cancellato",
       "no_hits": "Nessun risultato",
-      "unavailable": "I messaggi non sono disponibili in questo momento."
+      "unavailable": "I messaggi non sono disponibili in questo momento.",
+      "reply_placeholder": "Rispondi via SMS/RCS",
+      "send": "Invia",
+      "sending": "Invio in corso…",
+      "sent": "Inviato al collegamento Google Messages del telefono",
+      "phone_on_note": "Il messaggio parte dal telefono: deve essere acceso e collegato a Google Messages. Esce dal tuo numero, come SMS o RCS a seconda della conversazione.",
+      "confirm_send": "Inviare questo messaggio a {to}?\n\n{text}",
+      "err": {
+        "bridge_disconnected": "Il collegamento a Google Messages è scaduto: ricollegalo prima di rispondere.",
+        "no_room": "Nessuna conversazione collegata per questo numero: da qui non si può rispondere.",
+        "room_ambiguous": "Più conversazioni collegate corrispondono a questo numero: rispondi dal telefono.",
+        "not_replyable": "Ai numeri brevi e ai mittenti con nome non si può rispondere.",
+        "send_disabled": "La risposta dal web non è attiva.",
+        "not_configured": "La risposta dal web non è configurata sul server.",
+        "token_mismatch": "L'account Matrix del server non è il tuo: risposta bloccata.",
+        "no_conversation": "Questa conversazione non è nella tua copia degli SMS.",
+        "in_progress": "Questo messaggio è già in invio.",
+        "empty": "Il messaggio è vuoto.",
+        "unavailable": "Il server non risponde: premi Invia di nuovo per riprovare; non partirà due volte.",
+        "generic": "Non inviato. Premi Invia di nuovo per riprovare; non partirà due volte."
+      }
     },
     "memorie": {
       "region": "Memorie",

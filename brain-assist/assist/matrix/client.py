@@ -148,6 +148,16 @@ class MatrixClient:
         """`GET /rooms/{roomId}/event/{eventId}`: one event, verbatim."""
         return await self._request("GET", f"/_matrix/client/v3/rooms/{_quote(room_id)}/event/{_quote(event_id)}")
 
+    # ── writing (only the web SMS reply, SPEC 440, with the OWNER's own token) ──
+
+    async def send_text(self, room_id: str, text: str, txn_id: str) -> str:
+        """`PUT /rooms/{roomId}/send/m.room.message/{txnId}`: one plain text message. The
+        homeserver deduplicates by (access token, txn id), so a retry with the same `txn_id`
+        returns the SAME event id and sends nothing twice. Returns the event id."""
+        d = await self._request("PUT", f"/_matrix/client/v3/rooms/{_quote(room_id)}/send/m.room.message/{_quote(txn_id)}",
+                                json_body={"msgtype": "m.text", "body": text})
+        return str(d.get("event_id") or "")
+
     # ── joining (invites are accepted explicitly, never by sitting here) ──
 
     async def join_room(self, room_id: str) -> str:

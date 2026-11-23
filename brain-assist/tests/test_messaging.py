@@ -1605,3 +1605,188 @@ def test_relink_every_bridge_call_names_the_owner(client, fake, relink):
     steps = [c for c in fake.calls if c.method == "POST" and "/login/" in c.url.path]
     assert len(steps) >= 3
     assert all("user_id=" in str(c.url.query, "utf-8") if isinstance(c.url.query, bytes) else "user_id=" in c.url.query for c in steps)
+
+
+# ── POST /v1/messaging/send (reply to an SMS from the dashboard, SPEC 440) ───
+# Matrix, the bridge and mem0 are fakes. Numbers/ids/texts are invented; the sentinel text must
+# reach Matrix exactly once and appear nowhere else (responses, logs).
+
+HS = "hs.invented"
+SENT_TEXT = "sentinel-reply-text-Q7"
+KEY = "123456789"
+
+
+def _portal(room, number, protocol="gmessages", extra_member=None):
+    members = [("@erin:example.org", "Erin"), (f"@gmessages_{number}:example.org", f"+{number} (SMS)"),
+               ("@gmessagesbot:example.org", "bot")]
+    if extra_member:
+        members.append(extra_member)
+    st = [{"type": "m.room.member", "state_key": m, "content": {"membership": "join", "displayname": n}}
+          for m, n in members]
+    st.append({"type": "m.bridge", "state_key": f"fi.mau.{protocol}://{protocol}/x",
+               "content": {"protocol": {"id": protocol}, "creator": "@gmessagesbot:example.org",
+                           "channel": {"id": number, "displayname": f"+{number} (SMS)"}}})
+    return st
+
+
+@pytest.fixture
+def sender(monkeypatch, fake):
+    from assist import gmessages_bridge, sms_reply
+    gmessages_bridge.reset_cache()
+    sms_reply.reset()
+    for k, v in {"SMS_REPLY_ENABLED": "1", "MATRIX_HOMESERVER": f"http://{HS}", "MATRIX_OWNER_TOKEN": "owner-tok-invented",
+                 "MATRIX_MONICA_OWNER_MXID": "@erin:example.org", "GMESSAGES_PROVISIONING_URL": BRIDGE,
+                 "GMESSAGES_PROVISIONING_SECRET": "s3cret-test-value"}.items():
+        monkeypatch.setenv(k, v)
+    state = {"rooms": {"!sms1:example.org": _portal("!sms1", "33612345678"),
+                       "!wa:example.org": _portal("!wa", "33699999999", protocol="whatsapp")},
+             "puts": [], "login": "CONNECTED", "who": "@erin:example.org", "copy": True}
+    fake.routes["GET gm-bridge/_matrix/provision/v3/whoami"] = lambda r: httpx.Response(
+        200, json={"logins": [{"id": "l1", "state": {"state_event": state["login"]}}]})
+    fake.routes[f"GET {HS}/_matrix/client/v3/account/whoami"] = lambda r: httpx.Response(200, json={"user_id": state["who"]})
+    fake.routes[f"GET {HS}/_matrix/client/v3/joined_rooms"] = lambda r: httpx.Response(200, json={"joined_rooms": list(state["rooms"])})
+
+    def room_state(r):
+        rid = r.url.path.split("/rooms/")[1].split("/state")[0]
+        from urllib.parse import unquote
+        return httpx.Response(200, json=state["rooms"][unquote(rid)])
+
+    def put(r):
+        from urllib.parse import unquote
+        if state.get("put_status"):
+            return httpx.Response(state["put_status"], json={"errcode": "M_FORBIDDEN", "error": "no"})
+        state["puts"].append((unquote(r.url.path), json.loads(r.content), r.headers["authorization"]))
+        return httpx.Response(200, json={"event_id": "$ev1"})
+
+    orig = fake.handler
+
+    def handler(req):
+        if req.url.host == HS and "/state" in req.url.path and req.method == "GET":
+            return room_state(req)
+        if req.url.host == HS and req.method == "PUT" and "/send/m.room.message/" in req.url.path:
+            fake.calls.append(req)
+            return put(req)
+        return orig(req)
+    from assist import http
+    http.reset(httpx.MockTransport(handler))
+    fake.routes[f"GET mem0/v1/phone-sms/conversations/{KEY}/messages"] = lambda r: httpx.Response(
+        200, json={"messages": [{"body": "x"}] if state["copy"] else []})
+    yield state
+    sms_reply.reset()
+    gmessages_bridge.reset_cache()
+
+
+def _send(client, fake, **over):
+    body = {"conv_key": "612345678", "text": SENT_TEXT, "client_id": "cid-0001-aaaa", "confirm": True}
+    body.update(over)
+    return client.post("/v1/messaging/send", json=body, headers=_tok(fake))
+
+
+def test_send_goes_to_the_portal_room_as_the_owner(client, fake, sender):
+    sender["copy"] = True
+    fake.routes["GET mem0/v1/phone-sms/conversations/612345678/messages"] = lambda r: httpx.Response(
+        200, json={"messages": [{"body": "x"}]})
+    r = _send(client, fake)
+    assert r.status_code == 200 and r.json()["status"] == "sent" and r.json()["event_id"] == "$ev1"
+    (path, body, auth), = sender["puts"]
+    assert "!sms1:example.org/send/m.room.message/eri-sms-" in path
+    assert body == {"msgtype": "m.text", "body": SENT_TEXT} and auth == "Bearer owner-tok-invented"
+    assert SENT_TEXT not in r.text
+
+
+def test_send_is_idempotent_per_client_id(client, fake, sender):
+    fake.routes["GET mem0/v1/phone-sms/conversations/612345678/messages"] = lambda r: httpx.Response(
+        200, json={"messages": [{"body": "x"}]})
+    a = _send(client, fake).json()
+    b = _send(client, fake).json()
+    assert len(sender["puts"]) == 1 and b["duplicate"] is True and b["event_id"] == a["event_id"]
+    _send(client, fake, client_id="cid-0002-bbbb")
+    assert len(sender["puts"]) == 2
+    assert sender["puts"][0][0] != sender["puts"][1][0]  # distinct Matrix txn ids
+
+
+def test_send_requires_auth_primary_and_confirmation(client, fake, sender):
+    assert client.post("/v1/messaging/send", json={}).status_code == 401
+    r = client.post("/v1/messaging/send", headers=_tok(fake, uid="cleo", allowed=["cleo", "family"], tok="sbmcp_c"),
+                    json={"conv_key": "612345678", "text": "t", "client_id": "cid-0001-aaaa", "confirm": True})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "scope.primary_only"
+    r = _send(client, fake, confirm=False)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "sms.confirm_required"
+    assert sender["puts"] == []
+
+
+def test_send_refuses_short_codes_and_sender_names(client, fake, sender):
+    for key in ("s:38656", "a:LA POSTE", "12345"):
+        r = _send(client, fake, conv_key=key)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "sms.not_replyable"
+    assert sender["puts"] == []
+
+
+def test_send_needs_the_conversation_to_be_in_the_copy(client, fake, sender):
+    fake.routes["GET mem0/v1/phone-sms/conversations/612345678/messages"] = lambda r: httpx.Response(200, json={"messages": []})
+    r = _send(client, fake)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "sms.no_conversation"
+    assert sender["puts"] == []
+
+
+def test_send_disabled_or_unconfigured(client, fake, sender, monkeypatch):
+    monkeypatch.delenv("SMS_REPLY_ENABLED")
+    r = _send(client, fake)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "sms.send_disabled"
+    assert client.get("/v1/messaging/send-status", headers=_tok(fake)).json()["available"] is False
+
+
+def test_send_blocked_when_the_google_link_expired(client, fake, sender):
+    fake.routes["GET mem0/v1/phone-sms/conversations/612345678/messages"] = lambda r: httpx.Response(
+        200, json={"messages": [{"body": "x"}]})
+    sender["login"] = "BAD_CREDENTIALS"
+    r = _send(client, fake)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "sms.bridge_disconnected"
+    assert sender["puts"] == []
+
+
+def test_send_without_a_portal_room_or_with_two(client, fake, sender):
+    fake.routes["GET mem0/v1/phone-sms/conversations/612345678/messages"] = lambda r: httpx.Response(
+        200, json={"messages": [{"body": "x"}]})
+    sender["rooms"] = {"!wa:example.org": _portal("!wa", "33612345678", protocol="whatsapp")}
+    r = _send(client, fake)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "sms.no_room"
+    from assist import sms_reply
+    sms_reply.reset()
+    sender["rooms"] = {"!a:example.org": _portal("!a", "33612345678"), "!b:example.org": _portal("!b", "33612345678")}
+    r = _send(client, fake)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "sms.room_ambiguous"
+    assert sender["puts"] == []
+
+
+def test_send_ignores_group_rooms(client, fake, sender):
+    fake.routes["GET mem0/v1/phone-sms/conversations/612345678/messages"] = lambda r: httpx.Response(
+        200, json={"messages": [{"body": "x"}]})
+    sender["rooms"] = {"!g:example.org": _portal("!g", "33612345678", extra_member=("@gmessages_3399:example.org", "Other"))}
+    assert _send(client, fake).json()["error"]["code"] == "sms.no_room"
+
+
+def test_send_refuses_a_token_that_is_not_the_owners(client, fake, sender):
+    fake.routes["GET mem0/v1/phone-sms/conversations/612345678/messages"] = lambda r: httpx.Response(
+        200, json={"messages": [{"body": "x"}]})
+    sender["who"] = "@someoneelse:example.org"
+    r = _send(client, fake)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "sms.token_mismatch"
+    assert sender["puts"] == []
+
+
+def test_send_matrix_failure_is_a_clean_error_without_the_text(client, fake, sender, caplog):
+    fake.routes["GET mem0/v1/phone-sms/conversations/612345678/messages"] = lambda r: httpx.Response(
+        200, json={"messages": [{"body": "x"}]})
+    import logging
+    caplog.set_level(logging.DEBUG)
+    sender["put_status"] = 403
+    r = _send(client, fake)
+    assert r.status_code == 502 and r.json()["error"]["code"] == "sms.send_failed"
+    assert SENT_TEXT not in r.text and SENT_TEXT not in caplog.text
+
+
+def test_send_status(client, fake, sender):
+    r = client.get("/v1/messaging/send-status", headers=_tok(fake))
+    assert r.json() == {"available": True, "bridge": "connected", "reason": ""}
+    assert client.get("/v1/messaging/send-status", headers=_tok(fake, uid="cleo", allowed=["cleo", "family"], tok="sbmcp_c")).status_code == 403

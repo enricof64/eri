@@ -144,11 +144,13 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from urllib.parse import quote
+
 import httpx
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 
-from . import brain, caller, gmessages_bridge, http, llm, messaging_digest, orchestrator, pill_profiles
+from . import brain, caller, gmessages_bridge, http, llm, messaging_digest, orchestrator, pill_profiles, sms_reply
 from .auth import Principal, require_principal, tasks_allowed
 from .errors import ApiError
 from .matrix import client as mx
@@ -1075,6 +1077,50 @@ async def messaging_bridge_status(p: Principal = Depends(require_principal)) -> 
     if not tasks_allowed(p, primary_uid):
         raise ApiError(403, "scope.primary_only", "bridge status is primary-user only")
     return await gmessages_bridge.status()
+
+
+class SmsSendBody(BaseModel):
+    conv_key: str = Field(min_length=1, max_length=256)
+    text: str = Field(min_length=1, max_length=sms_reply.MAX_TEXT)
+    client_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    confirm: bool = False
+
+
+async def _sms_owner(p: Principal) -> str:
+    """Sending is the primary profile's alone (strictly: not an unrestricted token of another
+    person, not a `reader` grant): one phone, one bridge, one Matrix owner account."""
+    primary_uid = await caller.primary_user()
+    if not primary_uid or p.user_id != primary_uid:
+        raise ApiError(403, "scope.primary_only", "sending SMS is primary-user only")
+    return primary_uid
+
+
+@router.get("/send-status")
+async def messaging_send_status(p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`{available, bridge, reason}`: may the dashboard offer a reply field (SPEC 440)."""
+    await _sms_owner(p)
+    return await sms_reply.capability()
+
+
+@router.post("/send")
+async def messaging_send(body: SmsSendBody, p: Principal = Depends(require_principal)) -> Dict[str, Any]:
+    """`POST /v1/messaging/send`: reply to a conversation of the phone-SMS copy through the
+    Google Messages bridge (SPEC 440). Primary profile only; `confirm` must be true (an action
+    towards a third party is never implicit); idempotent per `client_id`; the text appears in no
+    log and no error. The conversation must exist in the caller's own copy, so this cannot be
+    used to write to an arbitrary number."""
+    uid = await _sms_owner(p)
+    if body.confirm is not True:
+        raise ApiError(422, "sms.confirm_required", "explicit confirmation is required")
+    if not sms_reply.replyable(body.conv_key):
+        raise ApiError(422, "sms.not_replyable", "short codes and sender names cannot be answered")
+    if not (sms_reply.enabled() and sms_reply.configured()):
+        raise ApiError(503, "sms.send_disabled", "sending SMS from the web is not available")
+    seen = await brain._req("GET", brain._m(f"/v1/phone-sms/conversations/{quote(body.conv_key, safe='')}/messages"),
+                            timeout=15, params={"user_id": uid, "limit": 1})
+    if not (seen or {}).get("messages"):
+        raise ApiError(404, "sms.no_conversation", "no such conversation in your SMS copy")
+    return await sms_reply.send(uid, body.conv_key, body.text, body.client_id)
 
 
 # ── re-link relay (EXPERIMENT, SPEC §352) ───────────────────────────────────
