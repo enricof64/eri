@@ -137,6 +137,26 @@ class HistoryViewModelTest {
         assertEquals(3, v.state.value.items.size)
     }
 
+    @Test fun theAgentsSegmentShowsOnlyAgentChatsAndAnotherSegmentClearsIt() = runTest {
+        history.conversations["a1"] = conv("a1", 10.0, agentId = "ag_chef")
+        history.conversations["a2"] = conv("a2", 20.0, agentId = "ag_posta")
+        history.conversations["a3"] = conv("a3", 30.0)
+        history.pageSize = 10
+        val v = vm()
+        v.selectSegment(null, setOf("ag_chef", "ag_posta"))
+        assertEquals(setOf("ag_chef", "ag_posta"), history.queries.last().agents)
+        assertEquals(setOf("a1", "a2"), v.state.value.items.map { it.id }.toSet())
+        // narrowing to one chip and back to every agent
+        v.setAgents(setOf("ag_chef"))
+        assertEquals(listOf("a1"), v.state.value.items.map { it.id })
+        v.setAgents(setOf("ag_chef", "ag_posta"))
+        assertEquals(2, v.state.value.items.size)
+        // any other segment clears the agent filter
+        v.selectSegment(null, emptySet())
+        assertEquals(emptySet(), v.state.value.filter.agents)
+        assertEquals(3, v.state.value.items.size)
+    }
+
     @Test fun theAgentFilterAlsoCutsRowsOfAServerThatIgnoresIt() = runTest {
         history.legacy = true
         history.pageSize = 10

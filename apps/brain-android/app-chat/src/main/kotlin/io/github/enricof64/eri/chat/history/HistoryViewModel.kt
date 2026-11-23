@@ -84,6 +84,15 @@ class HistoryViewModel(
     fun setArchived(on: Boolean) = setFilter { it.copy(archived = on) }
     /** SPEC §432: flips one agent (or the assistant) in the filter; kept on the device. */
     fun toggleAgent(id: String) = setAgents(io.github.enricof64.eri.shared.history.AgentFilter.toggle(_state.value.filter.agents, id))
+    /**
+     * The drawer's segmented control in one step (one reload): [category] and the agent filter together. The «Agenti»
+     * segment is `selectSegment(null, every agent id)`; any other segment clears the agents.
+     */
+    fun selectSegment(category: ChatCategory?, agents: Set<String>) {
+        if (agents != _state.value.filter.agents) agentFilterStore.save(agents)
+        setFilter { it.copy(category = category, projectId = null, agents = agents) }
+    }
+
     fun setAgents(agents: Set<String>) {
         if (agents == _state.value.filter.agents) return
         agentFilterStore.save(agents)

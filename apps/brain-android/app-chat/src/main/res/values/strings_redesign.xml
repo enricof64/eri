@@ -28,6 +28,10 @@
     </string-array>
     <string name="recents_voice">Voice</string>
     <string name="recents_code">Code</string>
+    <string name="recents_agents">Agents</string>
+    <string name="agents_tab_empty">No chats with agents yet.</string>
+    <string name="agents_tab_roster_failed">Agent list not loaded.</string>
+    <string name="needs_you_unavailable">Nothing to open for this item. Check it on the web.</string>
     <string name="projects_sub">Chats grouped by topic.</string>
     <string name="artifacts_sub">Documents and charts made in the chats.</string>
     <string name="agents_sub">Who do you want to talk to? Tap an agent to start a chat.</string>

@@ -35,6 +35,13 @@ class NeedsYouRulesTest {
         assertTrue(NeedsYouRules.warning(item("w", severity = "warning")))
         assertFalse(NeedsYouRules.warning(item("n")))
     }
+
+    @Test fun theCollapsedRowShowsADotWhenAnyItemIsAWarning() {
+        assertFalse(NeedsYouRules.anyWarning(card(2, "a", "b")))
+        val c = NeedsYou(count = 5, items = listOf(item("a"), item("b"), item("c"), item("d", severity = "warning")))
+        assertTrue(NeedsYouRules.anyWarning(c))                                     // even beyond the three rows drawn
+        assertFalse(NeedsYouRules.anyWarning(NeedsYou(count = 1, items = listOf(item("a", title = " ", severity = "warning")))))
+    }
 }
 
 class NeedsYouAfterReadTest {

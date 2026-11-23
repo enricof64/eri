@@ -92,8 +92,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.R
-import io.github.enricof64.eri.chatui.AgentFilterRow
-import io.github.enricof64.eri.chatui.agentFilterEmptyText
 import io.github.enricof64.eri.chat.history.HistoryState
 import io.github.enricof64.eri.chat.history.RowKind
 import io.github.enricof64.eri.chat.history.Unread
@@ -126,9 +124,10 @@ class HistoryPaneActions(
     val onOpen: (HistoryConversation) -> Unit,
     /** null = every category. */
     val onCategory: (ChatCategory?) -> Unit,
-    /** SPEC §432: flips one agent (or the assistant, `AgentFilter.ASSISTANT`) in the agent filter. */
-    val onAgent: (String) -> Unit = {},
-    val onClearAgents: () -> Unit = {},
+    /** The «Agenti» segment: only the chats held with an agent (any agent). */
+    val onAgentsTab: () -> Unit = {},
+    /** A chip under the segments (Agenti active): narrow to that agent, again = every agent. */
+    val onAgentChip: (String) -> Unit = {},
     val onScope: (ConversationScope) -> Unit,
     val onArchived: (Boolean) -> Unit,
     val onProject: (String?) -> Unit,
@@ -174,10 +173,14 @@ fun categoryLabel(c: ChatCategory): String = stringResource(
 )
 
 /** The drawer's «Tutte / Chat / Voce / Code» filter (redesign v1) on top of the category filter. */
-enum class RecentsFilter(val category: ChatCategory?) { ALL(null), CHAT(ChatCategory.CHAT), VOICE(ChatCategory.ASSISTANT), CODE(ChatCategory.CODE);
+enum class RecentsFilter(val category: ChatCategory?) { ALL(null), CHAT(ChatCategory.CHAT), VOICE(ChatCategory.ASSISTANT), CODE(ChatCategory.CODE), AGENTS(null);
     companion object {
-        /** The segment of [c]; null = another category picked from the search filters (no segment lit). */
-        fun of(c: ChatCategory?): RecentsFilter? = entries.firstOrNull { it.category == c }
+        /**
+         * The segment lit: «Agenti» while any agent filter is on, else the one of [c]; null = another category picked
+         * from the search filters (no segment lit).
+         */
+        fun of(c: ChatCategory?, agents: Set<String> = emptySet()): RecentsFilter? =
+            if (agents.isNotEmpty()) AGENTS else entries.firstOrNull { it != AGENTS && it.category == c }
     }
 }
 
@@ -233,7 +236,7 @@ fun HistoryPane(
                 actions.onQuery("")
             }
             Filters(state, showScope, actions)
-            AgentFilterRow(agents, f.agents, actions.onAgent, actions.onClearAgents, rosterFailed = agentsFailed)
+            AgentChips(agents, f.agents, agentsFailed, actions.onAgentChip)
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -249,8 +252,8 @@ fun HistoryPane(
         }
 
         if (!searching) {
-            RecentsHeader(f.category, f.archived, actions.onCategory)
-            AgentFilterRow(agents, f.agents, actions.onAgent, actions.onClearAgents, rosterFailed = agentsFailed)
+            RecentsHeader(f.category, f.agents, f.archived, actions.onCategory, actions.onAgentsTab)
+            AgentChips(agents, f.agents, agentsFailed, actions.onAgentChip)
         } else Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
         LazyColumn(state = list, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = Space.lg), modifier = Modifier.weight(1f)) {
             if (state.offline) item("offline") {
@@ -268,7 +271,11 @@ fun HistoryPane(
                 state.loading -> item("loading") { Loading() }
                 state.error != null -> item("error") { ErrorBox(state.error, actions.onRetry) }
                 state.items.isEmpty() && state.pinned.isEmpty() -> item("empty") {
-                    Text(agentFilterEmptyText(agents, f.agents, f.query) ?: stringResource(if (f.searching) R.string.search_empty else R.string.list_empty), style = BrainType.bodySmall,
+                    Text(stringResource(when {
+                        f.searching -> R.string.search_empty
+                        f.agents.isNotEmpty() -> R.string.agents_tab_empty
+                        else -> R.string.list_empty
+                    }), style = BrainType.bodySmall,
                         color = c.t3, modifier = Modifier.padding(12.dp))
                 }
                 state.loadingMore -> item("more") { Loading() }
@@ -305,12 +312,14 @@ private fun Filters(state: HistoryState, showScope: Boolean, actions: HistoryPan
     val f = state.filter
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = Space.xs),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        BrainChip(stringResource(R.string.filter_all), selected = f.category == null, onClick = { actions.onCategory(null) })
+        val agentsOn = f.agents.isNotEmpty()
+        BrainChip(stringResource(R.string.filter_all), selected = f.category == null && !agentsOn, onClick = { actions.onCategory(null) })
         ChatCategory.entries.forEach { c ->
             val n = state.counts?.get(c)
-            BrainChip(if (n != null) "${categoryLabel(c)} · $n" else categoryLabel(c), selected = c == f.category,
+            BrainChip(if (n != null) "${categoryLabel(c)} · $n" else categoryLabel(c), selected = c == f.category && !agentsOn,
                 onClick = { actions.onCategory(if (c == f.category) null else c) })
         }
+        BrainChip(stringResource(R.string.recents_agents), selected = agentsOn, onClick = { if (agentsOn) actions.onCategory(null) else actions.onAgentsTab() })
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = Space.xs),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -325,18 +334,17 @@ private fun Filters(state: HistoryState, showScope: Boolean, actions: HistoryPan
     }
 }
 
-/** «RECENTI» (or «ARCHIVIATE») with the Tutte / Chat / Voce / Code segments (tight: 4 fit a 300 dp drawer). */
+/**
+ * The Tutte / Chat / Voce / Code / Agenti segments, full width (5 fit a 300 dp drawer: equal weights, 11 sp). The
+ * «ARCHIVIATE» label shows only in the archive; «Agenti» is the agent filter set to every agent (client-side).
+ */
 @Composable
-private fun RecentsHeader(category: ChatCategory?, archived: Boolean, onCategory: (ChatCategory?) -> Unit) {
+private fun RecentsHeader(category: ChatCategory?, agents: Set<String>, archived: Boolean, onCategory: (ChatCategory?) -> Unit, onAgentsTab: () -> Unit) {
     val c = BrainTheme.colors
-    Row(
-        Modifier.fillMaxWidth().drawTopLine(c.line).padding(start = 20.dp, end = 14.dp, top = 8.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(stringResource(if (archived) R.string.section_archived else R.string.section_recent).uppercase(),
-            Modifier.weight(1f).padding(end = 6.dp), style = BrainType.overline, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val current = RecentsFilter.of(category)
-        Row(Modifier.clip(CircleShape).background(c.s2).padding(3.dp)) {
+    Column(Modifier.fillMaxWidth().drawTopLine(c.line).padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp)) {
+        if (archived) Text(stringResource(R.string.section_archived).uppercase(), Modifier.padding(start = 6.dp, bottom = 4.dp), style = BrainType.overline, color = c.t3, maxLines = 1)
+        val current = RecentsFilter.of(category, agents)
+        Row(Modifier.fillMaxWidth().clip(CircleShape).background(c.s2).padding(3.dp)) {
             RecentsFilter.entries.forEach { r ->
                 val on = r == current
                 val label = stringResource(when (r) {
@@ -344,15 +352,31 @@ private fun RecentsHeader(category: ChatCategory?, archived: Boolean, onCategory
                     RecentsFilter.CHAT -> R.string.category_chat
                     RecentsFilter.VOICE -> R.string.recents_voice
                     RecentsFilter.CODE -> R.string.recents_code
+                    RecentsFilter.AGENTS -> R.string.recents_agents
                 })
                 Box(
-                    Modifier.height(26.dp).clip(CircleShape).background(if (on) c.s1 else Color.Transparent)
-                        .clickable(role = androidx.compose.ui.semantics.Role.Tab) { onCategory(r.category) }
-                        .semantics { this.selected = on }
-                        .padding(horizontal = 8.dp),
+                    Modifier.weight(1f).height(28.dp).clip(CircleShape).background(if (on) c.s1 else Color.Transparent)
+                        .clickable(role = androidx.compose.ui.semantics.Role.Tab) { if (r == RecentsFilter.AGENTS) onAgentsTab() else onCategory(r.category) }
+                        .semantics { this.selected = on },
                     contentAlignment = Alignment.Center,
-                ) { Text(label, style = BrainType.label.copy(fontSize = 11.5.sp), color = if (on) c.t1 else c.t2, maxLines = 1) }
+                ) { Text(label, style = BrainType.label.copy(fontSize = 11.sp), color = if (on) c.t1 else c.t2, maxLines = 1, overflow = TextOverflow.Clip) }
             }
+        }
+    }
+}
+
+/** While «Agenti» is lit: one chip per agent (tap = only that one, again = every agent). Hidden otherwise. */
+@Composable
+private fun AgentChips(agents: List<io.github.enricof64.eri.shared.history.ChatAgent>?, selected: Set<String>, rosterFailed: Boolean, onChip: (String) -> Unit) {
+    if (!DrawerAgentsTab.active(selected)) return
+    val chips = DrawerAgentsTab.chips(agents, selected)
+    if (chips.isEmpty() && !rosterFailed) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (rosterFailed) Text(stringResource(R.string.agents_tab_roster_failed), style = BrainType.meta, color = BrainTheme.colors.rose)
+        chips.forEach { a ->
+            val label = (a.emoji?.takeIf { it.isNotBlank() }?.let { "$it " } ?: "") + a.name.ifBlank { a.id }
+            BrainChip(label, selected = selected == setOf(a.id), onClick = { onChip(a.id) })
         }
     }
 }

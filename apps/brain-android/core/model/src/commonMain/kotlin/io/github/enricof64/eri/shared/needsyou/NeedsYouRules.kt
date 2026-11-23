@@ -22,6 +22,9 @@ object NeedsYouRules {
 
     fun warning(item: NeedsYouItem): Boolean = item.severity == "warning"
 
+    /** Whether any listed item is a warning (the collapsed drawer row shows a rose dot). */
+    fun anyWarning(card: NeedsYou): Boolean = card.items.any { it.title.isNotBlank() && warning(it) }
+
     /**
      * What the screen keeps after a read: the server's answer (`null` = it stopped offering the card, so the card goes),
      * or, when the read FAILED, what was shown before: «could not load» is never «nothing waiting».

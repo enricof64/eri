@@ -623,15 +623,25 @@ fun ChatHome(
     }
     val spaceBar: (@Composable () -> Unit)? = null
 
-    // SPEC §421: a tap on a row of the card: a conversation opens, the proposals open their page; the rest is answered where it lives
+    // SPEC §421 / §436: a tap on a row of the card goes where DrawerRouting says; never a silent no-op
+    val needsYouWeb = WebLinks.of(sts?.integrations?.webBase, "/chat.html")
+    val needsYouUnavailable = stringResource(R.string.needs_you_unavailable)
     val needsYouSlot: (@Composable () -> Unit)? = needsYouCard?.takeIf { io.github.enricof64.eri.shared.needsyou.NeedsYouRules.shown(it) }?.let { card ->
         {
-            io.github.enricof64.eri.today.NeedsYouCard(card) { item ->
-                when {
-                    item.action.target == "conversation" && item.action.id.isNotBlank() -> { conversation.open(item.action.id); settings = null; scope.launch { drawer.close() } }
-                    item.action.target == "agent_proposals" && proposalsModel != null -> { proposalsAgent = null; settings = SettingsPage.PROPOSALS; scope.launch { drawer.close() } }
+            io.github.enricof64.eri.today.NeedsYouCard(card, collapsible = true, onOpen = { item ->
+                val caps = NeedsYouCapabilities(proposals = proposalsModel != null, schedules = schedules != null, roster = roster != null)
+                when (val d = DrawerRouting.route(item.action, caps, webAvailable = needsYouWeb != null)) {
+                    is NeedsYouDestination.Conversation -> { conversation.open(d.id); settings = null }
+                    is NeedsYouDestination.Page -> when (d.page) {
+                        DrawerPage.PROPOSALS -> { proposalsAgent = null; settings = SettingsPage.PROPOSALS }
+                        DrawerPage.SCHEDULES -> settings = SettingsPage.SCHEDULES
+                        DrawerPage.ROSTER -> settings = SettingsPage.ROSTER
+                    }
+                    NeedsYouDestination.Web -> needsYouWeb?.let { context.openHttps(it) }
+                    NeedsYouDestination.Unavailable -> toast(needsYouUnavailable)
                 }
-            }
+                scope.launch { drawer.close() }
+            })
         }
     }
     val historyActions = HistoryPaneActions(
@@ -641,9 +651,9 @@ fun ChatHome(
             if (sp != null && acrossSpaces && sp.differs(c.spaceId)) sp.openIn(c.spaceId, c.id) else conversation.open(c.id, hint = c)
             settings = null; scope.launch { drawer.close() }
         },
-        onCategory = history::setCategory,
-        onAgent = history::toggleAgent,
-        onClearAgents = { history.setAgents(emptySet()) },
+        onCategory = { c -> history.selectSegment(c, emptySet()) },
+        onAgentsTab = { history.selectSegment(null, DrawerAgentsTab.allIds(ags.agents)) },
+        onAgentChip = { id -> history.setAgents(DrawerAgentsTab.afterChip(hs.filter.agents, DrawerAgentsTab.allIds(ags.agents), id)) },
         onScope = history::setScope,
         onArchived = history::setArchived,
         onProject = history::setProject,

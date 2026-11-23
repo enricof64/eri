@@ -133,5 +133,10 @@ class ChatRedesignTest {
         assertEquals(io.github.enricof64.eri.chat.ui.RecentsFilter.VOICE, io.github.enricof64.eri.chat.ui.RecentsFilter.of(io.github.enricof64.eri.shared.history.ChatCategory.ASSISTANT))
         assertEquals(io.github.enricof64.eri.chat.ui.RecentsFilter.CODE, io.github.enricof64.eri.chat.ui.RecentsFilter.of(io.github.enricof64.eri.shared.history.ChatCategory.CODE))
         assertNull(io.github.enricof64.eri.chat.ui.RecentsFilter.of(io.github.enricof64.eri.shared.history.ChatCategory.WHATSAPP), "other categories stay in the search filters")
+        val r = io.github.enricof64.eri.chat.ui.RecentsFilter.Companion
+        assertEquals(io.github.enricof64.eri.chat.ui.RecentsFilter.AGENTS, r.of(null, setOf("ag_chef")), "Agenti is lit while an agent filter is on")
+        assertEquals(io.github.enricof64.eri.chat.ui.RecentsFilter.AGENTS, r.of(io.github.enricof64.eri.shared.history.ChatCategory.CHAT, setOf("ag_chef")))
+        assertEquals(io.github.enricof64.eri.chat.ui.RecentsFilter.ALL, r.of(null, emptySet()))
+        assertNull(io.github.enricof64.eri.chat.ui.RecentsFilter.AGENTS.category)
     }
 }
