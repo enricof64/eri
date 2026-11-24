@@ -7,7 +7,9 @@ import io.github.enricof64.eri.shared.history.AgentCatalogue
 import io.github.enricof64.eri.shared.history.AgentKnowledge
 import io.github.enricof64.eri.shared.history.AgentWrite
 import io.github.enricof64.eri.shared.history.ChatAgent
+import io.github.enricof64.eri.shared.history.SharePlan
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,9 +41,14 @@ data class AgentForm(
     /** One per line: a document id, or a Nextcloud path starting with `/`. */
     val knowledge: String = "",
     val visibility: String = PRIVATE,
+    /** SPEC §447: the persons chosen (visibility `people`). */
+    val sharedWith: Set<String> = emptySet(),
+    /** SPEC §447: services the administrator confirmed to share on their own access. */
+    val shareHousehold: Set<String> = emptySet(),
     val owner: String? = null,
 ) {
-    val valid: Boolean get() = name.isNotBlank()
+    /** `people` needs at least one person (the server refuses an empty list). */
+    val valid: Boolean get() = name.isNotBlank() && (visibility != PEOPLE || sharedWith.isNotEmpty())
 
     fun toWrite(): AgentWrite = AgentWrite(
         name = name.trim(),
@@ -57,13 +64,16 @@ data class AgentForm(
         },
         knowledge = knowledge.lines().mapNotNull { AgentKnowledge.fromLine(it) },
         starters = starters.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_STARTERS),
-        visibility = if (visibility == EVERYONE) EVERYONE else PRIVATE,
+        visibility = when (visibility) { EVERYONE, PEOPLE -> visibility; else -> PRIVATE },
+        sharedWith = if (visibility == PEOPLE) sharedWith.sorted() else emptyList(),
+        shareHousehold = if (visibility == EVERYONE || visibility == PEOPLE) shareHousehold.sorted() else emptyList(),
         owner = owner,
     )
 
     companion object {
         const val PRIVATE = "private"
         const val EVERYONE = "everyone"
+        const val PEOPLE = "people"
         const val MAX_STARTERS = 8
         private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
 
@@ -85,6 +95,7 @@ data class AgentForm(
             starters = a.starters.joinToString("\n"),
             knowledge = a.knowledge.joinToString("\n") { it.line },
             visibility = a.visibility,
+            sharedWith = a.sharedWith.toSet(),
         )
 
         /** The avatar's glyph: the emoji, else the first letter of the name. */
@@ -105,6 +116,8 @@ data class AgentsState(
     val error: String? = null,
     val catalogue: AgentCatalogue? = null,
     val saving: Boolean = false,
+    /** SPEC §447: the share plan; null = not an administrator (or not read yet): the sharing section stays hidden. */
+    val share: SharePlan? = null,
 )
 
 /**
@@ -148,6 +161,26 @@ class AgentsViewModel(
                 throw e
             } catch (e: Exception) {
                 _notices.tryEmit(describe(e))
+            }
+        }
+    }
+
+    private var planJob: Job? = null
+
+    /**
+     * SPEC §447: reads the share plan for the tools / people being edited. A 403 means «not an
+     * administrator»: the section is hidden, no error shown. Other failures also leave it hidden.
+     */
+    fun loadSharePlan(tools: List<String>?, sharedWith: List<String>?) {
+        planJob?.cancel()
+        planJob = viewModelScope.launch {
+            try {
+                val plan = source.sharePlan(tools, sharedWith)
+                _state.update { it.copy(share = plan) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // keep what we had: a failed refresh must not hide a section that was shown
             }
         }
     }

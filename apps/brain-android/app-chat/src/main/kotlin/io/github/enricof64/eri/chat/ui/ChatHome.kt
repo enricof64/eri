@@ -483,6 +483,7 @@ fun ChatHome(
     val shownText = stringResource(R.string.gallery_shown_done)
     val copyOfText = stringResource(R.string.gallery_copy_of)
     var agentPicker by remember { mutableStateOf(false) }
+    var shareReport by remember { mutableStateOf<io.github.enricof64.eri.shared.history.AgentPublish?>(null) }
     // «Riprendi l'ultima chat» of the agent gallery (SPEC §17.6): the person's choice, on the server (§182.5)
     val prefsRev by io.github.enricof64.eri.chat.settings.ChatUiPrefs.revision.collectAsStateWithLifecycle()
     var galleryResume by remember(prefsRev) { mutableStateOf(io.github.enricof64.eri.chat.settings.ChatUiPrefs.galleryResume(context)) }
@@ -1235,6 +1236,8 @@ fun ChatHome(
             saving = ags.saving,
             // a source may have been added since the last time: the tools are fetched again
             onLoadCatalogue = { agents.loadCatalogue(force = studio != null) },
+            share = ags.share,
+            onLoadShare = { tools, people -> agents.loadSharePlan(tools, people) },
             initial = d.draft,
             studio = if (studio != null && sts != null) AgentEditorStudio(
                 templates = sts.templates?.templates.orEmpty(),
@@ -1259,6 +1262,7 @@ fun ChatHome(
             onSave = { form ->
                 agents.save(d.existing, form) { saved ->
                     toast(savedText)
+                    saved.publish?.takeIf { it.issues().isNotEmpty() }?.let { shareReport = it }
                     // a new agent made from an empty chat (not from the gallery) is picked for it
                     if (d.existing == null && cs.conversation == null) conversation.selectAgent(saved.id)
                     dialog = null
@@ -1281,6 +1285,8 @@ fun ChatHome(
         })
         null -> Unit
     }
+
+    shareReport?.let { AgentShareReport(it) { shareReport = null } }
 
     if (agentPicker) {
         AgentPickerSheet(

@@ -59,6 +59,20 @@ class FakeAgents : AgentSource {
 }
 
 class AgentFormTest {
+    @Test fun peopleNeedsSomeoneAndSendsTheSortedChosenOnes() {
+        val f = AgentForm(name = "x", visibility = AgentForm.PEOPLE)
+        assertTrue(!f.valid)
+        val g = f.copy(sharedWith = setOf("chiara", "anna"), shareHousehold = setOf("radarr"))
+        assertTrue(g.valid)
+        val w = g.toWrite()
+        assertEquals("people", w.visibility)
+        assertEquals(listOf("anna", "chiara"), w.sharedWith)
+        assertEquals(listOf("radarr"), w.shareHousehold)
+        val p = g.copy(visibility = AgentForm.PRIVATE).toWrite()
+        assertEquals(emptyList(), p.sharedWith)
+        assertEquals(emptyList(), p.shareHousehold)
+    }
+
     @Test fun toolModesBecomeNullEmptyOrTheList() {
         val f = AgentForm(name = " Garden ", tools = setOf("web_search"))
         assertNull(f.copy(toolsMode = ToolsMode.ALL).toWrite().tools)

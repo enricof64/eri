@@ -65,6 +65,11 @@ class AgentsApi(
     suspend fun update(id: String, body: AgentWrite): ChatAgent =
         decode(call { http.patch("$baseUrl/v1/agents/${id.encodeURLPathPart()}") { json(body(body, create = false)) } }, ChatAgent.serializer())
 
+    /** SPEC §447: the people to choose and the state of the agent's services (administrator only: 403 otherwise). [sharedWith] null = not `people`. */
+    suspend fun sharePlan(tools: List<String>?, sharedWith: List<String>?): io.github.enricof64.eri.shared.history.SharePlan =
+        decode(call { http.post("$baseUrl/v1/agents/share-plan") { json(sharePlanBody(tools, sharedWith)) } },
+            io.github.enricof64.eri.shared.history.SharePlan.serializer())
+
     suspend fun delete(id: String) {
         call { http.delete("$baseUrl/v1/agents/${id.encodeURLPathPart()}") { auth() } }
     }
@@ -212,6 +217,12 @@ class AgentsApi(
     }
 
     companion object {
+        /** share-plan body: `tools` null = all tools (omitted), `shared_with` omitted unless the audience is `people`. */
+        fun sharePlanBody(tools: List<String>?, sharedWith: List<String>?): JsonObject = buildJsonObject {
+            if (tools != null) put("tools", JsonArray(tools.map { JsonPrimitive(it) }))
+            if (sharedWith != null) put("shared_with", JsonArray(sharedWith.map { JsonPrimitive(it) }))
+        }
+
         /** The JSON body: every field explicit (`tools: null` = all tools, `model: null` = automatic). */
         fun body(a: AgentWrite, create: Boolean): JsonObject = buildJsonObject {
             put("name", JsonPrimitive(a.name))
@@ -230,6 +241,10 @@ class AgentsApi(
             }))
             put("starters", JsonArray(a.starters.map { JsonPrimitive(it) }))
             put("visibility", JsonPrimitive(a.visibility))
+            if (a.visibility == "people") put("shared_with", JsonArray(a.sharedWith.map { JsonPrimitive(it) }))
+            if (a.visibility == "people" || a.visibility == "everyone") {
+                if (a.shareHousehold.isNotEmpty()) put("share_household", JsonArray(a.shareHousehold.map { JsonPrimitive(it) }))
+            }
             if (create) a.owner?.let { put("owner", JsonPrimitive(it)) }
         }
     }

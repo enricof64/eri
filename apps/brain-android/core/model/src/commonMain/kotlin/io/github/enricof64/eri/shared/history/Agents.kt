@@ -48,8 +48,12 @@ data class ChatAgent(
     val tools: List<String>? = null,
     val knowledge: List<AgentKnowledge> = emptyList(),
     val starters: List<String> = emptyList(),
-    /** `private` | `everyone`. */
+    /** `private` | `everyone` | `people` (SPEC §447; an older server never sends the last). */
     val visibility: String = "private",
+    /** SPEC §447: the persons a `people` agent is shared with (editors only; empty otherwise). */
+    @SerialName("shared_with") val sharedWith: List<String> = emptyList(),
+    /** SPEC §446/§447: what a save that published the agent did with the services it uses; null = not published/applicable. */
+    val publish: AgentPublish? = null,
     val archived: Boolean = false,
     /** Belongs to someone else (a shared account, or published to everyone). */
     val shared: Boolean = false,
@@ -202,8 +206,58 @@ data class AgentWrite(
     val knowledge: List<AgentKnowledge> = emptyList(),
     val starters: List<String> = emptyList(),
     val visibility: String = "private",
+    /** SPEC §447: sent only with visibility `people`. */
+    val sharedWith: List<String> = emptyList(),
+    /** SPEC §447: services (slugs) the administrator confirmed to share on their own access. */
+    val shareHousehold: List<String> = emptyList(),
     /** A shared account the user belongs to (create only); null = the user. */
     val owner: String? = null,
+)
+
+// ── Sharing with chosen people (SPEC §447) ──────────────────────────────────
+
+/** A person the administrator may choose (`people` of `POST /v1/agents/share-plan`). */
+@Serializable
+data class SharePerson(val id: String, val name: String = "")
+
+/** One service (tool server) the agent uses and its state: `per_person` | `household_unmarked` | `household` | `admin_only` | `shared`. */
+@Serializable
+data class ShareServer(val slug: String, val state: String = "")
+
+/** What would happen (share-plan) or what happened (`publish` of a create/patch) to the services of a shared agent. */
+@Serializable
+data class AgentPublish(
+    val group: String? = null,
+    val shared: List<String> = emptyList(),
+    val pending: List<String> = emptyList(),
+    @SerialName("household_pending") val householdPending: List<String> = emptyList(),
+    @SerialName("admin_only") val adminOnly: List<String> = emptyList(),
+    val refused: List<String> = emptyList(),
+    val held: List<String> = emptyList(),
+    @SerialName("not_members") val notMembers: List<String> = emptyList(),
+    val servers: List<ShareServer> = emptyList(),
+) {
+    /** What did not happen after a save, in a fixed order; empty = all went as asked. */
+    fun issues(): List<ShareIssue> = listOf(
+        ShareIssueKind.REFUSED to refused,
+        ShareIssueKind.HELD to held,
+        ShareIssueKind.NOT_MEMBERS to notMembers,
+        ShareIssueKind.HOUSEHOLD_PENDING to householdPending,
+    ).filter { it.second.isNotEmpty() }.map { ShareIssue(it.first, it.second) }
+}
+
+enum class ShareIssueKind { REFUSED, HELD, NOT_MEMBERS, HOUSEHOLD_PENDING }
+
+/** One thing that did not happen: [kind] and the slugs / person ids concerned. */
+data class ShareIssue(val kind: ShareIssueKind, val items: List<String>)
+
+/** Answer of `POST /v1/agents/share-plan` (administrator only; 403 for everybody else). */
+@Serializable
+data class SharePlan(
+    val people: List<SharePerson> = emptyList(),
+    /** The server runs the agent catalogue (sharing is possible at all). */
+    val catalog: Boolean = true,
+    val plan: AgentPublish = AgentPublish(),
 )
 
 // ── Agent Studio (SPEC §17.7) ───────────────────────────────────────────────

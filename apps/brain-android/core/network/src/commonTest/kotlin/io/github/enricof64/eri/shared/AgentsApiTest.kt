@@ -93,6 +93,34 @@ class AgentsApiTest {
         assertEquals("[]", o["tools"].toString())
     }
 
+    @Test fun peopleSendsSharedWithAndHouseholdButPrivateNeither() = runTest {
+        val a = api(body = """{"id":"a1","name":"G"}""")
+        a.create(AgentWrite(name = "G", visibility = "people", sharedWith = listOf("chiara"), shareHousehold = listOf("radarr")))
+        a.create(AgentWrite(name = "G", visibility = "private", sharedWith = listOf("chiara"), shareHousehold = listOf("radarr")))
+        val o = Json.parseToJsonElement(bodies[0]).jsonObject
+        assertEquals("""["chiara"]""", o["shared_with"].toString())
+        assertEquals("""["radarr"]""", o["share_household"].toString())
+        val p = Json.parseToJsonElement(bodies[1]).jsonObject
+        assertNull(p["shared_with"])
+        assertNull(p["share_household"])
+    }
+
+    @Test fun sharePlanParsesAndSavedAgentCarriesPublish() = runTest {
+        val a = api(body = """{"people":[{"id":"chiara","name":"Chiara","groups":["family"]}],"catalog":true,
+            "plan":{"group":null,"not_members":["chiara"],"held":["jellyfin"],"servers":[{"slug":"jellyfin","state":"household_unmarked"}]}}""")
+        val plan = a.sharePlan(null, listOf("chiara"))
+        assertEquals("/v1/agents/share-plan", seen.single().url.encodedPath)
+        assertEquals("""{"shared_with":["chiara"]}""", bodies.single())
+        assertEquals("Chiara", plan.people.single().name)
+        assertEquals("household_unmarked", plan.plan.servers.single().state)
+        val kinds = plan.plan.issues().map { it.kind }
+        assertEquals(listOf(io.github.enricof64.eri.shared.history.ShareIssueKind.HELD, io.github.enricof64.eri.shared.history.ShareIssueKind.NOT_MEMBERS), kinds)
+        val saved = api(body = """{"id":"a1","name":"G","visibility":"people","shared_with":["chiara"],"publish":{"refused":["unraid"]}}""")
+            .create(AgentWrite(name = "G"))
+        assertEquals(listOf("chiara"), saved.sharedWith)
+        assertEquals(listOf("unraid"), saved.publish?.refused)
+    }
+
     @Test fun errorsCarryTheServerCode() = runTest {
         val e = assertFailsWith<BrainApiException> {
             api(HttpStatusCode.UnprocessableEntity, """{"error":{"code":"agents.tool_unknown","message":"x"}}""").create(AgentWrite(name = "x"))

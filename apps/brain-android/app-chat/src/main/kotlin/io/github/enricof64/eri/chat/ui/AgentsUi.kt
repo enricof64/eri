@@ -55,6 +55,7 @@ import io.github.enricof64.eri.chat.agents.ToolsMode
 import io.github.enricof64.eri.shared.history.AgentCatalogue
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.ui.theme.Space
+import io.github.enricof64.eri.shared.history.SharePlan
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
@@ -109,6 +110,7 @@ fun StarterPrompts(starters: List<String>, onPick: (String) -> Unit) {
 internal fun agentScope(a: ChatAgent): String = when {
     a.source == "openwebui" -> stringResource(R.string.agents_imported)
     a.visibility == AgentForm.EVERYONE -> stringResource(R.string.agents_public)
+    a.visibility == AgentForm.PEOPLE && !a.shared -> stringResource(R.string.agents_people)
     a.shared -> stringResource(R.string.shared_with, a.owner.orEmpty())
     else -> stringResource(R.string.agents_private)
 }
@@ -152,9 +154,20 @@ fun AgentEditor(
     onDelete: (() -> Unit)?,
     initial: AgentForm? = null,
     studio: AgentEditorStudio? = null,
+    /** SPEC §447: the share plan; null = not an administrator (the sharing section stays hidden). */
+    share: SharePlan? = null,
+    /** Asks for the plan of these tools (null = all) and persons (null = not «people»). */
+    onLoadShare: (List<String>?, List<String>?) -> Unit = { _, _ -> },
 ) {
     LaunchedEffect(Unit) { onLoadCatalogue(); studio?.onLoad?.invoke() }
     var f by remember(existing, initial) { mutableStateOf(initial ?: AgentForm.of(existing)) }
+    LaunchedEffect(f.toolsMode, f.tools, f.sharedWith, f.visibility) {
+        if (existing?.editable == false) return@LaunchedEffect
+        onLoadShare(
+            when (f.toolsMode) { ToolsMode.ALL -> null; ToolsMode.NONE -> emptyList(); ToolsMode.CUSTOM -> f.tools.sorted() },
+            if (f.visibility == AgentForm.PEOPLE) f.sharedWith.sorted() else null,
+        )
+    }
     // «Aiutami a scriverle» keeps one level of undo
     var prevInstructions by remember(existing, initial) { mutableStateOf<String?>(null) }
     var pendingTemplate by remember { mutableStateOf<AgentTemplate?>(null) }
@@ -302,10 +315,18 @@ fun AgentEditor(
 
                     Label(R.string.agents_visibility)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = f.visibility != AgentForm.EVERYONE, onClick = { f = f.copy(visibility = AgentForm.PRIVATE) },
+                        FilterChip(selected = f.visibility != AgentForm.EVERYONE && f.visibility != AgentForm.PEOPLE,
+                            onClick = { f = f.copy(visibility = AgentForm.PRIVATE) },
                             label = { Text(stringResource(R.string.agents_private)) })
                         FilterChip(selected = f.visibility == AgentForm.EVERYONE, onClick = { f = f.copy(visibility = AgentForm.EVERYONE) },
                             label = { Text(stringResource(R.string.agents_public)) })
+                        if (share != null || f.visibility == AgentForm.PEOPLE) {
+                            FilterChip(selected = f.visibility == AgentForm.PEOPLE, onClick = { f = f.copy(visibility = AgentForm.PEOPLE) },
+                                label = { Text(stringResource(R.string.agents_people)) })
+                        }
+                    }
+                    if (share != null && (f.visibility == AgentForm.EVERYONE || f.visibility == AgentForm.PEOPLE)) {
+                        AgentShareSection(f, share) { f = it }
                     }
                     if (existing == null && sharedAccounts.isNotEmpty()) {
                         Label(R.string.project_owner)
@@ -488,6 +509,6 @@ private fun VersionsDialog(versions: List<AgentVersion>?, loading: Boolean, onDi
 }
 
 @Composable
-private fun Label(res: Int) {
+internal fun Label(res: Int) {
     Text(stringResource(res), style = MaterialTheme.typography.labelMedium)
 }
