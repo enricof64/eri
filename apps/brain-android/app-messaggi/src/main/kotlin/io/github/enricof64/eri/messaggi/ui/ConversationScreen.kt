@@ -87,6 +87,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -120,6 +121,9 @@ import io.github.enricof64.eri.messaggi.data.WaveformExtractor
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
+import io.github.enricof64.eri.messaggi.domain.MessageMenuEntry
+import io.github.enricof64.eri.messaggi.domain.messageActionText
+import io.github.enricof64.eri.messaggi.domain.messageMenuEntries
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.MessageReaction
 import io.github.enricof64.eri.messaggi.domain.RoomMention
@@ -313,6 +317,9 @@ fun ConversationScreen(
     avatarMxc: String? = null,
     contactPhoneCandidate: String? = null,
     avatars: AvatarLoader? = null,
+    /** Chats offered by the long-press «Inoltra» picker (empty hides «Inoltra»); [onForward] sends the text there. */
+    forwardRooms: List<ChatRoom> = emptyList(),
+    onForward: (ChatRoom, String) -> Unit = { _, _ -> },
     headerBadge: MessagingApp? = null,
     /** Precomputed "WA FR · +33 6 39 98 xx xx"-style line (short chip label + full number, see
      * [MessagingAppPresentation.shortChipLabel]) — computed by the caller ([ConversationHost]),
@@ -482,6 +489,21 @@ fun ConversationScreen(
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    // Text waiting in the «Inoltra a…» picker (null = picker closed).
+    var forwardingText by rememberSaveable { mutableStateOf<String?>(null) }
+    val forwardContext = LocalContext.current
+    val forwardedText = stringResource(R.string.forward_sent_toast)
+    forwardingText?.let { text ->
+        ForwardDialog(
+            rooms = forwardRooms, avatars = avatars,
+            onPick = { room ->
+                forwardingText = null
+                onForward(room, text)
+                android.widget.Toast.makeText(forwardContext, forwardedText, android.widget.Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { forwardingText = null },
+        )
+    }
     // Message flashed after tapping a quote (scroll-to-original); cleared after ~1.5 s.
     var highlightedEventId by remember { mutableStateOf<String?>(null) }
     val reduceMotion = reducedMotion()
@@ -722,6 +744,8 @@ fun ConversationScreen(
                             val replyQuote = msg.replyToEventId?.let { resolveReplyQuote(messages, it) }
                             MessageBubble(
                                 msg, showSenderName = isGroup,
+                                forwardAvailable = forwardRooms.isNotEmpty(),
+                                onForward = { forwardingText = messageActionText(msg) },
                                 canReply = canReplyTo(msg, canReply, LOCAL_SMS_EVENT_ID_PREFIX),
                                 onReply = { if (editingMessage != null) { editingMessage = null; selectedMentions = emptyList(); draft = "" }; onStartReply(msg) },
                                 quote = replyQuote,
@@ -2005,6 +2029,9 @@ private fun MessageBubble(
     highlighted: Boolean = false,
     onQuoteClick: (String) -> Unit = {},
     reduceMotion: Boolean = false,
+    /** Long-press «Inoltra» is offered only when there is somewhere to forward to. */
+    forwardAvailable: Boolean = false,
+    onForward: () -> Unit = {},
 ) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
@@ -2019,6 +2046,12 @@ private fun MessageBubble(
     // cheap insurance against a future call site enabling reactions on a merged list like
     // [io.github.enricof64.eri.messaggi.ui.ConversationViewModel.messages] without re-checking this.
     val canReact = reactionsEnabled && !msg.eventId.startsWith(LOCAL_SMS_EVENT_ID_PREFIX)
+    // Long-press menu rows (Copia/Inoltra/Condividi work on ANY message with text — SMS and
+    // received ones included — so the old "only if canEdit/canReact/canReply" gate is gone).
+    val menuEntries = messageMenuEntries(msg, canReact, canReply, canEdit, forwardAvailable)
+    val menuContext = LocalContext.current
+    val copiedText = stringResource(R.string.copied_toast)
+    val clipboard = LocalClipboardManager.current
     // DESIGN.md §3 "Bubbles": received = `s1` bg, radius 20/20/20/6 (tail bottom-left); sent =
     // `t1` bg with `bg`-colour text, radius 20/20/6/20 (tail bottom-right).
     // SPEC §411: a sent bubble takes the chat's tone from the preset in force (pastel per chat by default);
@@ -2074,7 +2107,7 @@ private fun MessageBubble(
                     // do with a plain tap on a bubble. `null` (no long-press feedback at all,
                     // today's exact pre-reaction behaviour) only when NEITHER editing NOR reacting
                     // applies here — never a dead gesture that opens an empty menu.
-                    .combinedClickable(onClick = {}, onLongClick = if (canEdit || canReact || canReply) { { reactionMenuOpen = true } } else null)
+                    .combinedClickable(onClick = {}, onLongClick = if (menuEntries.isNotEmpty()) { { reactionMenuOpen = true } } else null)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Column {
@@ -2159,10 +2192,50 @@ private fun MessageBubble(
                         }
                     }
                 }
-                if (canReply) {
+                if (MessageMenuEntry.REPLY in menuEntries) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.reply_action)) },
                         onClick = { reactionMenuOpen = false; onReply() },
+                    )
+                }
+                if (MessageMenuEntry.COPY in menuEntries) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.copy_action)) },
+                        onClick = {
+                            reactionMenuOpen = false
+                            messageActionText(msg)?.let { text ->
+                                clipboard.setText(AnnotatedString(text))
+                                // Android 13+ shows its own clipboard confirmation: no second toast.
+                                if (android.os.Build.VERSION.SDK_INT < 33) {
+                                    android.widget.Toast.makeText(menuContext, copiedText, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                    )
+                }
+                if (MessageMenuEntry.FORWARD in menuEntries) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.forward_action)) },
+                        onClick = { reactionMenuOpen = false; onForward() },
+                    )
+                }
+                if (MessageMenuEntry.SHARE in menuEntries) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.share_action)) },
+                        onClick = {
+                            reactionMenuOpen = false
+                            messageActionText(msg)?.let { text ->
+                                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                                }
+                                runCatching {
+                                    menuContext.startActivity(
+                                        android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            }
+                        },
                     )
                 }
                 if (canEdit) {

@@ -327,4 +327,12 @@
     <string name="chat_colors_salvia">Salvia</string>
     <string name="chat_colors_preview_out">Così appaiono i tuoi messaggi</string>
     <string name="chat_colors_preview_in">E questa è una risposta</string>
+    <string name="copy_action">Copia</string>
+    <string name="forward_action">Inoltra</string>
+    <string name="share_action">Condividi…</string>
+    <string name="copied_toast">Copiato</string>
+    <string name="forward_title">Inoltra a…</string>
+    <string name="forward_search_hint">Cerca chat</string>
+    <string name="forward_none">Nessuna chat trovata</string>
+    <string name="forward_sent_toast">Inoltrato</string>
 </resources>

@@ -1,15 +1,20 @@
 package io.github.enricof64.eri.messaggi.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.messaggi.MessaggiContainer
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.MessageAiStore
 import io.github.enricof64.eri.messaggi.data.NativeSmsSender
+import io.github.enricof64.eri.messaggi.data.NativeSmsSims
 import io.github.enricof64.eri.messaggi.data.StoredAiResult
 import io.github.enricof64.eri.messaggi.data.sms.SmsLocalNotifications
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
+import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.ReplyTarget
 import io.github.enricof64.eri.messaggi.domain.PendingSms
@@ -608,6 +613,41 @@ class ConversationViewModel(
         val localId = app.pendingSms.add(matchKey, text)
         NativeSmsSender.send(app.appContext, channel.subscriptionId, e164, text) { success ->
             app.pendingSms.updateState(matchKey, localId, if (success) PendingSms.State.SENT else PendingSms.State.FAILED)
+        }
+    }
+
+    /** «Inoltra»: sends [body] (plain text) to ANOTHER chat [target] through that chat's normal send
+     * path — a phone-only SMS conversation goes out as a native SMS (the same SIM rule the composer
+     * uses), anything else through the Matrix engine (the bridge turns it into WhatsApp/SMS/RCS).
+     * Failures surface in this conversation's error line, never silently. */
+    fun forward(target: ChatRoom, body: String) {
+        val text = body.trim()
+        if (text.isEmpty()) return
+        if (isLocalRoomId(target.roomId)) {
+            val ctx = app.appContext
+            val candidate = target.contactPhoneCandidate
+            val matchKey = candidate?.let { PhoneNumbers.matchKey(it) ?: target.smsKey?.takeIf { k -> k.startsWith("s:") } }
+            val channel = NativeSmsSims.channelForThread(ctx, app.localSms.state.value.messages.lastOrNull { it.key == target.smsKey }?.subscriptionId)
+            when {
+                candidate == null || matchKey == null || channel == null -> showError(ctx.getString(R.string.sms_no_number_to_reply))
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED ->
+                    showError(ctx.getString(R.string.sms_send_permission_denied))
+                else -> {
+                    val e164 = PhoneNumbers.toE164(candidate) ?: candidate
+                    val localId = app.pendingSms.add(matchKey, text)
+                    NativeSmsSender.send(ctx, channel.subscriptionId, e164, text) { success ->
+                        app.pendingSms.updateState(matchKey, localId, if (success) PendingSms.State.SENT else PendingSms.State.FAILED)
+                    }
+                }
+            }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                app.engine.send(target.roomId, text, emptyList(), null)
+            } catch (e: Exception) {
+                _ui.value = _ui.value.copy(error = e.message)
+            }
         }
     }
 

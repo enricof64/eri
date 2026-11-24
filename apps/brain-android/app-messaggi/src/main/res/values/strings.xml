@@ -333,4 +333,12 @@
     <string name="chat_colors_salvia">Sage</string>
     <string name="chat_colors_preview_out">This is how your messages look</string>
     <string name="chat_colors_preview_in">And this is a reply</string>
+    <string name="copy_action">Copy</string>
+    <string name="forward_action">Forward</string>
+    <string name="share_action">Share…</string>
+    <string name="copied_toast">Copied</string>
+    <string name="forward_title">Forward to…</string>
+    <string name="forward_search_hint">Search chats</string>
+    <string name="forward_none">No chats found</string>
+    <string name="forward_sent_toast">Forwarded</string>
 </resources>

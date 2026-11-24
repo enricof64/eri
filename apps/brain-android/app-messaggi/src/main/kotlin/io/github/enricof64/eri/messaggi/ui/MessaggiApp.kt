@@ -464,6 +464,7 @@ fun MessaggiApp(
                                 app, openRoom, categories, onBack = { openRoomId = null },
                                 onMute = vm::muteRoom, onUnmute = vm::unmuteRoom,
                                 onMarkUnread = vm::markRoomUnread, onMarkRead = vm::markRead,
+                                forwardRooms = rooms,
                             )
                         }
                     }
@@ -692,7 +693,7 @@ private fun WideLayout(
                             ConversationHost(
                                 app, foldRoom, categories, onBack = onCloseConversation,
                                 onMute = onMute, onUnmute = onUnmute, onMarkUnread = onMarkUnread, onMarkRead = onMarkRead,
-                                isFoldWidth = true,
+                                isFoldWidth = true, forwardRooms = rooms,
                                 // "Focus on this chat" — see this layout's own `foldFocusMode` doc.
                                 isFocusMode = foldFocusMode, onToggleFocus = { foldFocusMode = !foldFocusMode },
                             )
@@ -721,6 +722,7 @@ private fun WideLayout(
                             // than [FoldChatHeader]'s (this branch keeps `isFoldWidth = false`,
                             // its default).
                             isFocusMode = foldFocusMode, onToggleFocus = { foldFocusMode = !foldFocusMode },
+                            forwardRooms = rooms,
                         )
                     }
                 }
@@ -744,6 +746,8 @@ private fun ConversationHost(
     onUnmute: (ChatRoom) -> Unit,
     onMarkUnread: (ChatRoom) -> Unit,
     onMarkRead: (ChatRoom) -> Unit,
+    /** Chats the long-press «Inoltra» picker offers (the same list the chat list shows). */
+    forwardRooms: List<ChatRoom> = emptyList(),
     /** DESIGN.md §4 restyle stage 5: the Fold chat pane's own 72dp outlined-button header,
      * 70%-max-width bubbles and 300dp voice bubble (see [ConversationScreen]'s own doc on its
      * `isFoldWidth` parameter) — `false` everywhere else, unchanged from before this stage. */
@@ -897,6 +901,8 @@ private fun ConversationHost(
         ConversationScreen(
             title = room.displayName,
             messages = messages,
+            forwardRooms = forwardRooms,
+            onForward = { target, text -> vm.forward(target, text) },
             sending = ui.sending,
             error = ui.error,
             myUserId = vm.myUserId,
