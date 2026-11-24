@@ -6,7 +6,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import type { Lang } from "./i18n.ts";
-import { fetchModels, type EriEndpoint } from "./provider.ts";
+import { fetchBudget, spendText } from "./budget.ts";
+import { fetchModels, isAdvisor, type EriEndpoint } from "./provider.ts";
 
 export interface CommandOptions {
   lang: Lang;
@@ -28,6 +29,8 @@ const S = {
     unreachable: "Server non raggiungibile: {server}",
     rejected: "Il server rifiuta il token: esegui di nuovo `eri login`.",
     models: "modelli: {n} ({ids})",
+    advisors: "consulenti API: {ids}",
+    spend: "spesa",
     ok: "ok",
   },
   en: {
@@ -38,6 +41,8 @@ const S = {
     unreachable: "Server unreachable: {server}",
     rejected: "The server rejects the token: run `eri login` again.",
     models: "models: {n} ({ids})",
+    advisors: "API advisors: {ids}",
+    spend: "spend",
     ok: "ok",
   },
 } as const;
@@ -77,7 +82,13 @@ export async function doctor(o: CommandOptions): Promise<string[]> {
     const models = await fetchModels(o.endpoint, { fetch: o.fetch });
     if (models === "unauthorized") lines.push(`✗ ${s.rejected}`);
     else if (models === null || models === "not_found") lines.push(`✗ ${fill(s.unreachable, { server: o.server ?? o.endpoint.baseUrl })}`);
-    else lines.push(`✓ ${o.server ?? o.endpoint.baseUrl} · ${fill(s.models, { n: models.length, ids: models.map((m) => m.id).join(", ") })}`);
+    else {
+      lines.push(`✓ ${o.server ?? o.endpoint.baseUrl} · ${fill(s.models, { n: models.length, ids: models.map((m) => m.id).join(", ") })}`);
+      const adv = models.filter(isAdvisor);
+      if (adv.length) lines.push(`· ${fill(s.advisors, { ids: adv.map((m) => m.id).join(", ") })}`);
+      const b = await fetchBudget(o.endpoint, { fetch: o.fetch });
+      if (b.reachable && b.summary) lines.push(`${b.summary.limit > 0 && b.summary.used >= b.summary.limit ? "✗" : "✓"} ${s.spend}: ${spendText(b.summary, o.lang)}`);
+    }
     if (o.server) {
       const me = await whoami(o);
       lines.push(`${me.ok ? "✓" : "✗"} ${me.text}`);

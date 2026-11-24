@@ -42,27 +42,49 @@ export interface ChatModel {
   compat: { maxTokensField: "max_tokens"; supportsStore: false };
 }
 
-/** A model as an endpoint lists it: ERI's `/v1/code/llm/v1/models` adds its limits and label. */
+/** The price per million tokens the SERVER holds for an API model (pi's `cost` shape); never computed here. */
+export interface ModelCost {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+/** What a model is for: it runs a session (`executor`), or may be consulted by the advisor tool (`advisor`, SPEC §480). */
+export type ModelRole = "executor" | "advisor";
+
+/** A model as an endpoint lists it: ERI's `/v1/code/llm/v1/models` adds its limits, label, roles and price. */
 export interface ModelInfo {
   id: string;
   name?: string;
   contextWindow?: number;
   maxTokens?: number;
+  /** An API model billed by its provider (the server meters it). */
+  paid?: boolean;
+  /** Absent = an older server: treated as an executor only. */
+  roles?: ModelRole[];
+  cost?: ModelCost;
 }
+
+/** The tag a paid model carries in `/model`: the picker shows it is billed (item 12 of the QuERI review). */
+export const PAID_TAG = "API";
+
+export const isExecutor = (m: ModelInfo | string): boolean => typeof m === "string" || !m.roles || m.roles.includes("executor");
+export const isAdvisor = (m: ModelInfo | string): boolean => typeof m !== "string" && !!m.roles?.includes("advisor");
 
 export function chatModel(m: ModelInfo | string, margin: number = DEFAULT_CONTEXT_MARGIN): ChatModel {
   const info = typeof m === "string" ? { id: m } : m;
   return {
     id: info.id,
-    name: info.name || info.id,
+    name: info.paid ? `${info.name || info.id} · ${PAID_TAG}` : info.name || info.id,
     api: "openai-completions",
     input: ["text"],
     // LiteLLM aliases do the thinking server side (same as the runner)
     reasoning: false,
     contextWindow: effectiveWindow(info.contextWindow ?? DEFAULT_CONTEXT_WINDOW, margin),
     maxTokens: info.maxTokens ?? DEFAULT_MAX_TOKENS,
-    // ERI's models are self-hosted or billed by the server: no per-token price on the client
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    // the price is the server's (its ledger is the authority); a local model has none
+    cost: info.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     compat: { maxTokensField: "max_tokens", supportsStore: false },
   };
 }
@@ -95,6 +117,17 @@ export function parseModelList(body: unknown): ModelInfo[] {
     const mt = positiveInt(r.max_tokens, 1_000_000);
     if (cw) info.contextWindow = cw;
     if (mt) info.maxTokens = mt;
+    if (r.paid === true) info.paid = true;
+    if (Array.isArray(r.roles)) {
+      const roles = r.roles.filter((x): x is ModelRole => x === "executor" || x === "advisor");
+      if (roles.length) info.roles = [...new Set(roles)];
+    }
+    const c = r.cost as Record<string, unknown> | undefined;
+    const price = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100_000 ? v : null);
+    if (c && typeof c === "object") {
+      const [i, o, cr, cw] = [price(c.input), price(c.output), price(c.cacheRead), price(c.cacheWrite)];
+      if (i !== null && o !== null) info.cost = { input: i, output: o, cacheRead: cr ?? i, cacheWrite: cw ?? i };
+    }
     out.push(info);
   }
   return out;
@@ -172,7 +205,8 @@ export function providerConfig(ep: EriEndpoint, models: readonly (ModelInfo | st
  * offers it, otherwise the endpoint's first model; null when there is none.
  */
 export function pickModel(available: readonly (ModelInfo | string)[], preferred?: string | null): string | null {
-  const ids = available.map((m) => (typeof m === "string" ? m : m.id));
+  // an advisor-only model is not a starting model (SPEC §480)
+  const ids = available.filter(isExecutor).map((m) => (typeof m === "string" ? m : m.id));
   if (preferred && ids.includes(preferred)) return preferred;
   return ids[0] ?? null;
 }

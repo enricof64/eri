@@ -1,7 +1,7 @@
 {
   "name": "@enricof64/eri",
   "version": "0.2.0",
-  "description": "eri: ERI Code in your terminal. Pi (earendil-works/pi, MIT) with the ERI layer on top.",
+  "description": "eri: ERI Code in your terminal, the CLI of ERI Brain. Built on Pi (earendil-works/pi, MIT): see `eri about`.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "repository": {

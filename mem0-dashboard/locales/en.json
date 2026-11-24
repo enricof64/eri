@@ -4034,6 +4034,8 @@
         "parked_short": "workspace archived",
         "cli": {
           "terminal": "Terminal",
+          "badge": "ERI CLI · {machine}",
+          "badge_nomachine": "ERI CLI",
           "mirrored": "mirrored, read-only",
           "title": "From the terminal",
           "back": "Back",

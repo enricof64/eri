@@ -128,6 +128,7 @@ jobs:
             code-runner/code_runner/engine.py
             code-runner/code_runner/policy.py
             code-runner/code_runner/sandbox.py
+            code-sandbox/pi-advisor
 
       # ── Segreti ───────────────────────────────────────────────────────────
       - name: gitleaks

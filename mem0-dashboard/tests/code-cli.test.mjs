@@ -1,7 +1,8 @@
 // SPEC §253: the mirrored CLI sessions in the dashboard (js/chat/code-cli.js). Fictional data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCli, cliMeta, transcriptHtml } from '../js/chat/code-cli.js';
+import { isCli, cliMeta, cliBadge, transcriptHtml } from '../js/chat/code-cli.js';
+import { queriSvg } from '../js/chat/queri.js';
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const t = (k, p) => (p ? `${k}:${JSON.stringify(p)}` : k);
@@ -30,4 +31,14 @@ test('a transcript with hostile text comes out escaped, never as markup', () => 
 
 test('an empty transcript says so', () => {
   assert.match(transcriptHtml([], t, esc), /tab\.chat\.code\.cli\.empty/);
+});
+
+test('the badge is the one QuERI, labelled and titled «ERI CLI · machine», the machine escaped', () => {
+  const html = cliBadge({ machine: 'mac' }, t, esc, queriSvg());
+  assert.match(html, /class="code-cli-badge"/);
+  assert.match(html, /aria-label="tab\.chat\.code\.cli\.badge:\{&quot;machine&quot;:&quot;mac&quot;\}"/);
+  assert.ok(html.includes(queriSvg()), 'the dashboard\'s QuERI, not a copy');
+  assert.match(cliBadge({}, t, esc, '<svg/>'), /title="tab\.chat\.code\.cli\.badge_nomachine"/);
+  const evil = cliBadge({ machine: '"><img src=x onerror=alert(1)>' }, t, esc, '<svg/>');
+  assert.ok(!/<img/i.test(evil));
 });

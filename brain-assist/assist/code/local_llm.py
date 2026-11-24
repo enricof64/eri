@@ -1,7 +1,8 @@
 """ERI's models for a LOCAL `eri` session (SPEC §93.5): an OpenAI-compatible
 endpoint at `/v1/code/llm/v1`, relayed to code-egress.
 
-    GET  /v1/code/llm/v1/models             the caller's ERI Code models (registry ids)
+    GET  /v1/code/llm/v1/models             the caller's ERI Code models (registry ids), with their roles
+    GET  /v1/code/llm/v1/budget             what the caller spent on paid models and the cap (SPEC §480)
     POST /v1/code/llm/v1/chat/completions   relayed to code-egress, streamed back
 
 The `eri` CLI calls these with the person's device token (a «Collega l'app»
@@ -323,6 +324,25 @@ def _models(p: Principal) -> List[model_registry.Model]:
     return out
 
 
+def _advisors(p: Principal) -> List[model_registry.Model]:
+    """The API models the caller may consult as the CLI's advisor (SPEC §193, §480): the executors of the relay that pass
+    ERI Code's own advisor rule (`service._advisor_usable`: paid, enabled, for Code, the person's to use, available).
+    Never a model the relay would not already answer: the advisor widens nothing."""
+    return [m for m in _models(p) if svc._advisor_usable(p, m.id)]
+
+
+def _price(m: model_registry.Model) -> Optional[Dict[str, float]]:
+    """The model's price per million tokens as the SERVER knows it (pi's `cost` shape), or None when it has none
+    or is not in USD (pi writes «$»: a EUR key shows no price rather than a wrong sign). Never computed here."""
+    from .. import paid_models
+    c = m.cost or {}
+    if not m.paid or (c.get("currency") or "USD") != "USD":
+        return None
+    rd, wr = paid_models.cache_prices(c)
+    return {"input": float(c.get("input_per_mtok") or 0), "output": float(c.get("output_per_mtok") or 0),
+            "cacheRead": rd, "cacheWrite": wr}
+
+
 async def _egress_token(p: Principal, upstreams: Tuple[str, ...], fresh: bool = False) -> str:
     key = (p.user_id, f"{p.token_name or ''}/{getattr(getattr(p, 'space', None), 'id', '') or ''}")
     now = time.monotonic()
@@ -341,10 +361,34 @@ async def _egress_token(p: Principal, upstreams: Tuple[str, ...], fresh: bool = 
 @router.get("/v1/code/llm/v1/models")
 async def models(p: Principal = Depends(require_principal)):
     _caller(p)
-    return {"object": "list", "data": [
-        {"id": m.id, "object": "model", "owned_by": "eri", "name": m.label,
-         "context_window": m.context_window, "max_tokens": m.max_tokens, "paid": m.paid, "vision": m.vision}
-        for m in _models(p)]}
+    usable = _models(p)
+    adv = {m.id for m in _advisors(p)}
+    out = []
+    for m in usable:
+        row = {"id": m.id, "object": "model", "owned_by": "eri", "name": m.label,
+               "context_window": m.context_window, "max_tokens": m.max_tokens, "paid": m.paid, "vision": m.vision,
+               "roles": ["executor", *(["advisor"] if m.id in adv else [])]}
+        price = _price(m)
+        if price:
+            row["cost"] = price
+        out.append(row)
+    return {"object": "list", "data": out}
+
+
+@router.get("/v1/code/llm/v1/budget")
+async def budget(p: Principal = Depends(require_principal)):
+    """SPEC §480: what this person spent on the paid models of the relay and the cap that stops them, from the
+    server's ledger (the same one the 402 reads). `paid: false` when they have no API model."""
+    from .. import paid_models
+    _caller(p)
+    usable = _models(p)
+    pids = []
+    for m in usable:
+        if m.paid:
+            row = paid_models.model(m.id)
+            if row:
+                pids.append(row["provider_id"])
+    return paid_models.budget_status(model_registry.caller(p)[0], pids)
 
 
 def _openai_error(status: int, code: str, message: str) -> JSONResponse:

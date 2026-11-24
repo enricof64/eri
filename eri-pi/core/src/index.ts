@@ -40,11 +40,15 @@ import { installUi } from "./ui.ts";
 import { contextMargin, installContextFit } from "./context.ts";
 import { withWorkingPrompt } from "./working.ts";
 import { installSync, type SyncOptions } from "./sync/sync.ts";
+import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
+import { installBudget } from "./budget.ts";
 
 export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
 export { toEvents, type MirrorEvent } from "./sync/events.ts";
 export { SyncClient, folderExcluded, installSync, readSyncState, writeSyncState, type SyncOptions, type SyncState } from "./sync/sync.ts";
 
+export { advisorDir, planAdvisor, readAdvisorFile, installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
+export { fetchBudget, installBudget, statusText, type BudgetResult, type BudgetSummary } from "./budget.ts";
 export { headerLines, factLines, PLAIN, type HeaderFacts, type HeaderOptions, type Styler } from "./header.ts";
 export { detectLang, t, type Lang } from "./i18n.ts";
 export { gitInfo, projectLabel, tildify } from "./project.ts";
@@ -53,13 +57,17 @@ export {
   chatModel,
   checkBaseUrl,
   fetchModels,
+  isAdvisor,
+  isExecutor,
   isValidToken,
   normalizeBaseUrl,
   parseModelList,
   pickModel,
   providerConfig,
   type EriEndpoint,
+  type ModelCost,
   type ModelInfo,
+  type ModelRole,
 } from "./provider.ts";
 export {
   animationFps,
@@ -142,6 +150,8 @@ export interface EriExtensionOptions {
   oauth?: ProviderConfig["oauth"];
   /** The session mirror (SPEC §253): installed by the CLI only, never by the default export or the runner. */
   sync?: SyncOptions | null;
+  /** The advisor (SPEC §480): what `planAdvisor` decided; the CLI loads pi-advisor itself with `-e`. */
+  advisor?: AdvisorPlan | null;
   /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
   refreshModels?: ProviderConfig["refreshModels"];
 }
@@ -183,6 +193,9 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
       },
     });
     if (o.sync) installSync(pi, { ...o.sync, lang });
+    if (o.advisor?.extension) installAdvisorConsent(pi, { lang, models: o.advisor.models, dir: agentDir });
+    else if (o.endpoint) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
+    if (o.endpoint && o.server) installBudget(pi, { lang, server: o.server, endpoint: o.endpoint });
     installCommands(pi, {
       lang,
       eriVersion,

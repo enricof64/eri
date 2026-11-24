@@ -27,17 +27,23 @@ try {
   cpSync(join(root, "cli/dist"), join(stage, "dist"), { recursive: true });
   cpSync(join(root, "cli/README.md"), join(stage, "README.md"));
   cpSync(join(root, "../LICENSE"), join(stage, "LICENSE"));
+  // the licence texts of what eri is built on (MIT asks for them to travel with the copies): `eri about --license`
+  cpSync(join(root, "cli/third-party"), join(stage, "third-party"), { recursive: true });
   const bundled = join(stage, "node_modules", "@enricof64", "eri-pi");
   mkdirSync(bundled, { recursive: true });
   cpSync(join(root, "core/dist"), join(bundled, "dist"), { recursive: true });
   cpSync(join(root, "core/themes"), join(bundled, "themes"), { recursive: true });
   cpSync(join(root, "core/policy"), join(bundled, "policy"), { recursive: true, filter: (p) => !/\.(py|jsonl)$/.test(p) });
   cpSync(join(root, "core/prompts"), join(bundled, "prompts"), { recursive: true });
+  // The advisor (SPEC §193, §480): the same vendored pi-advisor ERI Code loads, with its MIT licence
+  const advisorSrc = join(root, "../code-sandbox/pi-advisor");
+  if (!existsSync(join(advisorSrc, "index.ts"))) throw new Error("code-sandbox/pi-advisor missing");
+  cpSync(advisorSrc, join(bundled, "advisor"), { recursive: true, filter: (p) => !/(^|\/)tests(\/|$)/.test(p) });
   // No peerDependencies on the bundled copy: npm counts a bundled package's
   // dependencies as bundled too, and would leave Pi's folders empty. The CLI
   // depends on Pi itself, with the same pins.
-  writeFileSync(join(bundled, "package.json"), `${JSON.stringify({ ...core, devDependencies: undefined, peerDependencies: undefined }, null, 2)}\n`);
-  const manifest = { ...cli, bundleDependencies: [core.name], files: ["dist", "README.md", "LICENSE"] };
+  writeFileSync(join(bundled, "package.json"), `${JSON.stringify({ ...core, files: [...core.files, "advisor"], devDependencies: undefined, peerDependencies: undefined }, null, 2)}\n`);
+  const manifest = { ...cli, bundleDependencies: [core.name], files: ["dist", "README.md", "LICENSE", "third-party"] };
   writeFileSync(join(stage, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   mkdirSync(out, { recursive: true });
   const name = execFileSync("npm", ["pack", "--pack-destination", out], { cwd: stage, encoding: "utf8" }).trim().split("\n").pop();

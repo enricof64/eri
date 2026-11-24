@@ -3401,6 +3401,8 @@
   "tab.chat.code.queued_of": "Waiting for the GPU: {n} of {total}",
   "tab.chat.code.parked_short": "workspace archived",
   "tab.chat.code.cli.terminal": "Terminal",
+  "tab.chat.code.cli.badge": "ERI CLI · {machine}",
+  "tab.chat.code.cli.badge_nomachine": "ERI CLI",
   "tab.chat.code.cli.mirrored": "mirrored, read-only",
   "tab.chat.code.cli.title": "From the terminal",
   "tab.chat.code.cli.back": "Back",

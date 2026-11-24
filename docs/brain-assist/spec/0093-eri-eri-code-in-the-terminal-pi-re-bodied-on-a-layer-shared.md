@@ -49,7 +49,7 @@ Files in the agent dir: `eri.json` (endpoint, preferred model; no secret) and `e
 Provider id `eri`, API `openai-completions`, every model `{input: [text], reasoning: false,
 contextWindow: 122880, maxTokens: 16384, compat: {maxTokensField: "max_tokens", supportsStore: false}}`:
 the same entries the runner writes in Pi's `models.json` (`PiEngine.config_files`); a test reads
-`engine.py` to keep them equal. The list comes from `GET {base}/models` at start (5 s; the code-egress
+`engine.py` to keep them equal (§480: a paid model also carries the `· API` tag and the server's price). The list comes from `GET {base}/models` at start (5 s; the code-egress
 answer is the token's model list); when that fails, the stored model alone. Tokens must be RFC 6750
 token68 (`[A-Za-z0-9._~+/=-]{8,4096}`), so Pi can never expand them as `$ENV` or run them as `!command`.
 Requests never follow redirects.

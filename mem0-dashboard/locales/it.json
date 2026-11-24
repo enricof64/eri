@@ -4100,6 +4100,8 @@
         "parked_short": "spazio archiviato",
         "cli": {
           "terminal": "Terminale",
+          "badge": "ERI CLI · {machine}",
+          "badge_nomachine": "ERI CLI",
           "mirrored": "copia, sola lettura",
           "title": "Dal terminale",
           "back": "Indietro",

@@ -3467,6 +3467,8 @@
   "tab.chat.code.queued_of": "In attesa della GPU: {n} di {total}",
   "tab.chat.code.parked_short": "spazio archiviato",
   "tab.chat.code.cli.terminal": "Terminale",
+  "tab.chat.code.cli.badge": "ERI CLI · {machine}",
+  "tab.chat.code.cli.badge_nomachine": "ERI CLI",
   "tab.chat.code.cli.mirrored": "copia, sola lettura",
   "tab.chat.code.cli.title": "Dal terminale",
   "tab.chat.code.cli.back": "Indietro",

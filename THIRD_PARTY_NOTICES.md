@@ -76,7 +76,7 @@ to it.
 
 | Path | Component | Version | Licence | Copyright |
 |---|---|---|---|---|
-| `code-sandbox/pi-advisor/` | [pi-advisor](https://github.com/RimuruW/pi-advisor), the advisor tool of Pi, unchanged (`VENDORED.md`) | 0.3.0 | MIT | © 2026 RimuruW (`LICENSE`) |
+| `code-sandbox/pi-advisor/` | [pi-advisor](https://github.com/RimuruW/pi-advisor), the advisor tool of Pi, unchanged (`VENDORED.md`); also bundled, with its `LICENSE`, in the `eri` CLI package (`@enricof64/eri-pi/advisor/`, SPEC §480) | 0.3.0 | MIT | © 2026 RimuruW (`LICENSE`) |
 | `mem0-dashboard/vendor/leaflet/` | [Leaflet](https://leafletjs.com/) (JS, CSS, marker images) | 1.9.4 | BSD-2-Clause | © 2010-2023 Volodymyr Agafonkin |
 | `mem0-dashboard/vendor/leaflet-heat/` | [Leaflet.heat](https://github.com/Leaflet/Leaflet.heat), includes [simpleheat](https://github.com/mourner/simpleheat) | 0.2.0 | BSD-2-Clause | © 2014 Vladimir Agafonkin |
 | `mem0-dashboard/vendor/d3/` | [D3](https://d3js.org/) | 7.8.5 | ISC | © 2010-2023 Mike Bostock |
@@ -321,7 +321,7 @@ build tools only, not shipped.
 | `@agentmemory/agentmemory` ([agentmemory](https://github.com/rohitg00/agentmemory), Rohit Ghumare) | `agentmemory` (not published, §2.1) | Apache-2.0 |
 | `@agentmemory/mcp` ([agentmemory](https://github.com/rohitg00/agentmemory), Rohit Ghumare) | `code-sandbox` (MCP server, pinned) | Apache-2.0 |
 | `@colbymchenry/codegraph` ([CodeGraph](https://github.com/colbymchenry/codegraph), Colby McHenry) | `codegraph` | MIT |
-| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi)) | `code-sandbox`; the `eri` CLI (`eri-pi/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer and credits it in `eri --version` | MIT |
+| `@earendil-works/pi-coding-agent` ([Pi](https://github.com/earendil-works/pi), © 2025 Mario Zechner, Earendil Works) | `code-sandbox`; the `eri` CLI (`eri-pi/cli`, npm `@enricof64/eri`), which runs Pi's `main()` with the ERI layer, unmodified, as a dependency (SPEC §481). The CLI credits it in `eri --version`, `eri about` and `eri about --license`, and ships its licence text in the package (`third-party/pi-LICENSE`, a copy of the upstream `LICENSE`) | MIT |
 | `@earendil-works/pi-tui` ([Pi](https://github.com/earendil-works/pi)), Pi's terminal UI | the `eri` CLI and the shared `eri-pi` layer (header rendering) | MIT |
 | `@fission-ai/openspec` ([OpenSpec](https://github.com/Fission-AI/OpenSpec)) | `code-sandbox` | MIT |
 | `@upstash/context7-mcp` ([Context7](https://github.com/upstash/context7), Upstash) | `code-sandbox` (MCP server, pinned) | MIT |

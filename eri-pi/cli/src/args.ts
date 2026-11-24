@@ -1,7 +1,8 @@
 /**
  * The few arguments `eri` handles itself; everything else goes to Pi as is.
  *
- *   eri --version | -v          eri, Pi and the licence credit
+ *   eri --version | -v          eri, Pi and the licence credit (--verbose: the full credit, as `eri about`)
+ *   eri about [--license]       what eri is built on, and the licence texts
  *   eri login [SERVER] [options]  log in to an ERI server (provider, pairing code or token)
  *   eri logout                  forget the token
  *   eri update [--check]        the latest eri of the ERI server
@@ -24,7 +25,10 @@ export interface LoginArgs {
 }
 
 export interface EriArgs {
-  command: "run" | "version" | "login" | "logout" | "update" | "sync" | "doctor";
+  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "doctor";
+  /** `eri --version --verbose`, `eri about --license`. */
+  verbose?: boolean;
+  license?: boolean;
   /** `eri sync SUB`: status, pause, resume, enable, disable, purge. */
   sub?: string;
   /** `eri sync … --here` (this folder) and `eri sync enable --ci`. */
@@ -60,8 +64,8 @@ function valueOf(argv: readonly string[], i: number, name: string): [string | un
 export function parseEriArgs(argv: readonly string[]): EriArgs {
   const out: EriArgs = { command: "run", piArgs: [] };
   const rest = [...argv];
-  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "doctor") {
-    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "doctor";
+  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "doctor" || rest[0] === "about") {
+    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "doctor" | "about";
   }
   const login: LoginArgs = { tokenStdin: false, verify: true };
   for (let i = 0; i < rest.length; ) {
@@ -100,6 +104,12 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
       if (a === "--here") out.here = true;
       else if (a === "--ci") out.ci = true;
       else if (!a.startsWith("-") && !out.sub) out.sub = a;
+      else out.error ??= a;
+      i++;
+      continue;
+    }
+    if (out.command === "about") {
+      if (a === "--license" || a === "--licence") out.license = true;
       else out.error ??= a;
       i++;
       continue;
@@ -145,6 +155,10 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
     if (out.command === "run" && (a === "--version" || a === "-v")) out.command = "version";
     else out.piArgs.push(a);
     i++;
+  }
+  if (out.command === "version" && out.piArgs.includes("--verbose")) {
+    out.verbose = true;
+    out.piArgs = out.piArgs.filter((x) => x !== "--verbose");
   }
   if (out.command === "login") out.login = login;
   return out;

@@ -1,0 +1,158 @@
+/**
+ * The advisor in the terminal (SPEC §193, §480): the same vendored `pi-advisor`
+ * ERI Code loads in its sandbox, so the executor can ask a stronger API model
+ * for a second opinion (`advisor` tool, `/advisor` command). The tool only
+ * reads the transcript (policy.ts: `advisor` is allowed); what this file adds
+ * is what ERI Code's server does for a session:
+ *
+ *  - the model is one of the person's API models (the relay lists them with
+ *    the `advisor` role) and is written to `advisor.json` in the agent dir,
+ *    where pi-advisor reads it; a choice that is no longer offered is reset
+ *    to the first one, switched off;
+ *  - nothing is consulted before the person said yes: `/advisor on` is the
+ *    choice, and the first consultation of a session still asks once, in
+ *    the words of the web («every consultation is paid, the context leaves
+ *    this computer»);
+ *  - the spend is the relay's: the consultation goes through the same
+ *    provider and the same metering as the executor (brain-assist), nothing
+ *    is counted here.
+ *
+ * The extension itself is loaded by the CLI with Pi's `-e` (`advisorExtension`).
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { Lang } from "./i18n.ts";
+import { PROVIDER_ID, isAdvisor, type ModelInfo } from "./provider.ts";
+
+/** Where the vendored pi-advisor is: next to the bundled layer (the tarball), else in the repository. */
+export function advisorDir(env: NodeJS.ProcessEnv = process.env): string | null {
+  const here = dirname(fileURLToPath(import.meta.url)); // …/core/dist (or …/core/src)
+  const candidates = [
+    env.ERI_ADVISOR_DIR,
+    join(here, "..", "advisor"), // the packed layer: node_modules/@enricof64/eri-pi/advisor
+    join(here, "..", "..", "..", "code-sandbox", "pi-advisor"), // the repository
+    join(here, "..", "..", "..", "..", "code-sandbox", "pi-advisor"), // compiled tests (.test-dist/core/…)
+  ];
+  for (const c of candidates) if (c && existsSync(join(c, "index.ts"))) return c;
+  return null;
+}
+
+export interface AdvisorFile {
+  enabled?: boolean;
+  provider?: string;
+  model?: string;
+  [k: string]: unknown;
+}
+
+const file = (dir: string) => join(dir, "advisor.json");
+
+export function readAdvisorFile(dir: string): AdvisorFile | null {
+  try {
+    const raw = JSON.parse(readFileSync(file(dir), "utf8"));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as AdvisorFile) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAdvisorFile(dir: string, v: AdvisorFile): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const tmp = `${file(dir)}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(v, null, 2)}\n`, { mode: 0o600 });
+  renameSync(tmp, file(dir));
+}
+
+export interface AdvisorPlan {
+  /** pi-advisor's index.ts, to load with `-e`; null = nothing to offer (no API model, or no vendored copy). */
+  extension: string | null;
+  /** The API models the server offers as advisors. */
+  models: ModelInfo[];
+  /** The model advisor.json names now (valid), or null. */
+  model: string | null;
+  /** Whether advisor.json switches the advisor on. */
+  enabled: boolean;
+}
+
+/**
+ * Called by the CLI before Pi starts, with the models the relay listed: seeds or repairs
+ * `advisor.json` so that pi-advisor never points at a provider/model this login cannot use
+ * (its own default is Anthropic's, which `eri` has no key for).
+ */
+export function planAdvisor(dir: string, models: readonly (ModelInfo | string)[], env: NodeJS.ProcessEnv = process.env): AdvisorPlan {
+  const offered = models.filter((m): m is ModelInfo => typeof m !== "string" && isAdvisor(m));
+  const ext = advisorDir(env);
+  if (env.ERI_NO_ADVISOR === "1") return { extension: null, models: [], model: null, enabled: false };
+  if (!offered.length || !ext) return { extension: null, models: offered, model: null, enabled: false };
+  const cur = readAdvisorFile(dir);
+  const valid = !!cur && cur.provider === PROVIDER_ID && typeof cur.model === "string" && offered.some((m) => m.id === cur.model);
+  let next: AdvisorFile;
+  if (valid) next = cur!;
+  else {
+    // a first run, or the choice is gone (key removed, model not shared any more): the first one, OFF
+    next = { ...(cur ?? {}), enabled: false, provider: PROVIDER_ID, model: offered[0].id, maxUsesPerRun: cur?.maxUsesPerRun ?? 3 };
+    try {
+      writeAdvisorFile(dir, next);
+    } catch {
+      // a read-only home: pi-advisor falls back to its own file-less defaults, which `/advisor on` replaces
+    }
+  }
+  return { extension: join(ext, "index.ts"), models: offered, model: next.model as string, enabled: next.enabled === true };
+}
+
+const S = {
+  it: {
+    title: "Consulente a pagamento",
+    consent: "Chiedere un secondo parere a {model}? Ogni consulto è a pagamento presso il provider e invia il contesto della sessione (messaggi, output degli strumenti, estratti di file) fuori da questo computer. Vale per questa sessione.",
+    refused: "Consulto non autorizzato dalla persona. Prosegui senza consulente.",
+    noModel: "Nessun consulente: serve un tuo modello API (chiave in ERI > Modelli) che questo accesso possa usare.",
+    noCopy: "Consulente non disponibile: manca la copia di pi-advisor in questa installazione (reinstalla eri).",
+    desc: "Consulente: un modello API più forte per un secondo parere",
+  },
+  en: {
+    title: "Paid advisor",
+    consent: "Ask {model} for a second opinion? Every consultation is paid at the provider and sends the session's context (messages, tool output, file excerpts) off this computer. This applies to this session.",
+    refused: "The person did not allow the consultation. Continue without an advisor.",
+    noModel: "No advisor: you need one of your own API models (a key under ERI > Models) that this login may use.",
+    noCopy: "Advisor unavailable: this install lacks the bundled pi-advisor (reinstall eri).",
+    desc: "Advisor: a stronger API model for a second opinion",
+  },
+} as const;
+
+/** The first `advisor` call of a session asks once (the web's paid confirmation); a headless run with advisor.json on is consent. */
+export function installAdvisorConsent(pi: ExtensionAPI, o: { lang: Lang; models: readonly ModelInfo[]; dir: string }): void {
+  const s = S[o.lang];
+  let allowed = false;
+  pi.on("session_start", () => {
+    allowed = false;
+  });
+  pi.on("tool_call", async (event, ctx) => {
+    if (event.toolName !== "advisor" || allowed) return undefined;
+    if (!ctx.hasUI || ctx.mode !== "tui") {
+      allowed = true; // `advisor.json` turned it on, the person's own setting
+      return undefined;
+    }
+    const id = readAdvisorFile(o.dir)?.model ?? "";
+    const name = o.models.find((m) => m.id === id)?.name || id;
+    let ok = false;
+    try {
+      ok = await ctx.ui.confirm(s.title, s.consent.replace("{model}", name), { signal: ctx.signal });
+    } catch {
+      ok = false;
+    }
+    if (ok) allowed = true;
+    return ok ? undefined : { block: true, reason: s.refused };
+  });
+}
+
+/** Without an API model the vendored extension is not loaded: `/advisor` says why instead of vanishing. */
+export function installAdvisorStub(pi: ExtensionAPI, lang: Lang, o: { haveModel?: boolean } = {}): void {
+  const s = S[lang];
+  pi.registerCommand("advisor", {
+    description: s.desc,
+    handler: async (_args, ctx) => {
+      ctx.ui.notify(o.haveModel ? s.noCopy : s.noModel, "info");
+    },
+  });
+}

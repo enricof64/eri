@@ -333,6 +333,42 @@ by value over effort; each item says why it fits and what it is not.
 | 11 | **Shell completions** (`eri completion bash|zsh|fish`) | Only covers eri's own subcommands and flags | Pi's flags (generated from `--help` at build, pinned to Pi's version) |
 | 12 | Model picker tags/paid badges, `/model` labels | The list already carries `paid`, `vision` | Prices computed on the client |
 
+### 5.1 Status (2026-11-24)
+
+| # | State | Where |
+|---|---|---|
+| 1 | **Done.** The usage tap was the relay's metering (§371, §373); the view is new: `GET /v1/code/llm/v1/budget`, `cost` (the server's USD price) in the model entry, the `● host · today · month/cap` status segment, `spend` in `/doctor` | §480.2 |
+| 2 | **Done** (earlier, §253): `eri doctor` as a subcommand over `doctor()` of core; now also lists the API advisors, the configured advisor and the spend | §480.2 |
+| 3 | **Partly.** Connection (`● host` / `○` / `✗`), spend and the `sync` segment are in the footer; the person's name is not (the host says which server, `/whoami` says who) | §480.2 |
+| 4 | **Done** (§253), read-only | |
+| 5 | **Done** except the auto-advisor router: vendored `pi-advisor` loaded with `-e`, advisor models listed by the relay with the `advisor` role, `advisor.json` seeded/repaired, paid consent, metered by the relay | §480.1 |
+| 6 to 11 | **Not done.** Brain tools (MCP), `eri ask/task/note/agenda`, tickets, skills/agents, profiles, completions | |
+| 12 | **Done** for the tag (`· API`); a «vision» badge is not shown (the runner's entries say `input: [text]` and a test keeps them equal) | §480.3 |
+
+### 5.2 «Really QuERI» (2026-11-24, SPEC §481)
+
+Done: Pi's name is gone from what the person sees (an identity directory with `piConfig` `eri`/`.eri`, no fork; help, hints and
+variables say `eri`); `eri about`, `eri --version --verbose` and `eri about --license` carry the credit and the MIT texts the package
+ships; the web list and transcript of a mirrored session show QuERI with «ERI CLI · machine». Config folder: already `~/.eri/agent`
+since §93, nothing to migrate (the project-local folder becomes `.eri/`).
+Not done: the badge on Android/iOS (they do not list mirrored sessions yet); a few Pi strings that need an upstream change (§481.5).
+
+Residual differences with ERI Code (not fixed, none is small): the activity line has no queue / loading-model / prefill / retry
+states (no live egress feed for a local session); no planner or plan state, no `mode` fact, no internet indicator in the header;
+approvals are a local yes / yes for the session / no, not the app's card; no diff, keep/discard or PR flow; the footer segments are text.
+
+**What still separates `eri` from replacing Claude Code for daily work (honest, 2026-11-24).** The shell of it is right: a
+real agent loop with approvals and four permission modes, the advisor, spend and caps from the server, sessions mirrored to the
+phone. What is missing is what makes a coding CLI feel finished: (1) none of the Brain in the loop: no memory recall at session
+start, no documents, tasks, tickets or MCP tools (items 6 to 9), and no `eri ask/task/note`; (2) nothing runs on a real terminal
+yet in our tests: the TUI, the consent dialog, the status segment and Pi's trust prompt were exercised through a fake Pi API and
+print mode, not by a person typing for an hour; (3) no remote control (feature B) and no apps that can see mirrored sessions;
+(4) a local session has no live egress feed (queue, model loading, retries show nothing), no planner/plan state, no diff or PR
+flow; (5) skills, sub-agents and hooks are Pi's, not ERI's catalogue; (6) the release channel does not bump the CLI version by
+itself (`eri update` offers a build only when `eri-pi/cli/package.json` moves; it has been 0.2.0 since v1.0) and a few Pi strings
+cannot change without an upstream change. Use it next to Claude Code for a few real weeks, with the advisor and the spend line on,
+before dropping the other.
+
 Rules for all: every item is an extension hook, a subcommand of the wrapper, an MCP source or a server route.
 If Pi lacks a hook we need (say, a footer-segment API), the order is an upstream PR to `earendil-works/pi`
 first, then a small pinned patch recorded in `THIRD_PARTY_NOTICES.md`; never a fork.

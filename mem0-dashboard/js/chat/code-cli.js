@@ -7,6 +7,16 @@
 /** A list row of the CLI kind: `origin === 'cli'`. */
 export const isCli = s => !!s && s.origin === 'cli';
 
+/**
+ * QuERI next to a mirrored terminal session (SPEC §481): the small duck of ERI Code, with its label and tooltip
+ * «ERI CLI · <machine>». `svg` is `queriSvg()` (the one QuERI of the dashboard, never a second copy); the machine
+ * is the server's text and goes through `escHtml`.
+ */
+export function cliBadge(s, t, escHtml, svg) {
+  const label = s && s.machine ? t('tab.chat.code.cli.badge', { machine: s.machine }) : t('tab.chat.code.cli.badge_nomachine');
+  return `<span class="code-cli-badge" role="img" aria-label="${escHtml(label)}" title="${escHtml(label)}">` + svg + '</span>';
+}
+
 /** The meta line of a CLI card: folder, machine, when. */
 export function cliMeta(s, t, ago) {
   return [s.path, s.machine ? t('tab.chat.code.cli.machine', { machine: s.machine }) : '', ago].filter(Boolean).join(' · ');

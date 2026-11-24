@@ -19,6 +19,8 @@ import {
   isValidToken,
   normalizeBaseUrl,
   pickModel,
+  planAdvisor,
+  readAdvisorFile,
   readSyncState,
   type EriEndpoint,
   type ModelInfo,
@@ -30,16 +32,18 @@ import { msg } from "./messages.ts";
 import { createEriOAuth, createEriRefreshModels } from "./oauth-login.ts";
 import { update } from "./update.ts";
 import { doctorCommand, syncCommand } from "./sync-cmd.ts";
+import { aboutText, licenseTexts } from "./about.ts";
+import { withEngineHelp } from "./help.ts";
 import { CREDENTIALS_FILE, credentialsTooOpen, piHasDefaultProvider, readConfig, readToken } from "./store.ts";
 
 export const ERI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
-/** `eri --version`: eri, the shared layer and the engine it is built on, with its licence (plan §1). */
+/** `eri --version`: eri, the shared layer and the engine it is built on, with its licence (plan §1). `--verbose` adds `eri about`. */
 export function versionLine(): string {
   return `eri ${ERI_VERSION} (eri-pi ${ERI_PI_VERSION}) · Pi ${PI_VERSION} (MIT, earendil-works/pi)`;
 }
 
-const HELP = `eri ${"{v}"}: ERI Code in your terminal, built on Pi (MIT, earendil-works/pi).
+const HELP = `eri ${"{v}"}: ERI Code in your terminal.
 
 eri commands:
   eri login [SERVER] [--provider ID|--no-provider] [--pair CODE|QR] [--model ID] [--token-stdin] [--no-verify]
@@ -48,24 +52,25 @@ eri commands:
   eri login --base-url URL --token-stdin   A raw OpenAI-compatible endpoint instead
   eri logout              Revoke the token on the server and forget it
   eri update [--check]    Install the latest eri published by your ERI server
-  eri doctor              Check versions, server, token and the session mirror (exit 1 on a problem)
+  eri doctor              Check versions, server, token, advisor, spend and the session mirror (exit 1 on a problem)
   eri sync status|pause|resume|enable|disable|purge [--here] [--ci]
                           The read-only mirror of this terminal's sessions to your ERI server
                           (SPEC §253): on by default when the server enables it; --here = this folder
                           (.eri/no-sync); purge deletes this machine's mirrored sessions on the server
-  eri --version           Versions of eri, eri-pi and Pi
+  eri about [--license]   What eri is built on, and the licence texts
+  eri --version [--verbose]   Versions (--verbose: the credits of eri about)
   --color truecolor|256|none   QuERI's colours (default: from the terminal)
   --lang it|en            Language of eri's own messages and header
   --no-anim               QuERI stays still (also ERI_NO_ANIM=1)
   --access ask|auto|plan|bypass   Starting permission mode (default ask; Shift+Tab or /access to change)
 
-eri slash commands: /access, /whoami, /doctor (with Pi's: /model, /resume, /tree, /compact, …)
+eri slash commands: /access, /whoami, /doctor, /advisor (with /model, /resume, /tree, /compact, …)
   !<command>              Run a shell command directly on this machine, no approval, not sent
-                          to the model (Pi's own convention, same as Claude Code's; SPEC §27.10)
+                          to the model (same as Claude Code's; SPEC §27.10)
 
-Environment: ERI_TOKEN, ERI_SERVER, ERI_BASE_URL, ERI_UPDATE_URL, ERI_CODING_AGENT_DIR (default ~/.eri/agent), ERI_LANG, ERI_DEVICE_NAME, ERI_NO_BROWSER.
+Environment: ERI_TOKEN, ERI_SERVER, ERI_BASE_URL, ERI_UPDATE_URL, ERI_CODING_AGENT_DIR (default ~/.eri/agent), ERI_LANG, ERI_DEVICE_NAME, ERI_NO_BROWSER, ERI_NO_ADVISOR (no advisor).
 
-Everything below is Pi's own help: "pi" there is "eri" here.
+Below: the options of eri's agent engine (see \`eri about\`).
 `;
 
 /**
@@ -102,6 +107,8 @@ function seedSettings(dir: string): void {
 /** `/doctor` lines only the CLI knows: where its state is, and how the token is kept. */
 function doctorLines(dir: string, fromEnv: boolean): string[] {
   const out = [`config: ${dir}`];
+  const adv = readAdvisorFile(dir);
+  if (adv?.provider === "eri" && adv.model) out.push(`advisor: ${adv.model} (${adv.enabled ? "on" : "off"})`);
   if (fromEnv) out.push("token: ERI_TOKEN");
   else if (credentialsTooOpen(dir)) out.push(`✗ ${dir}/${CREDENTIALS_FILE} is readable by others: chmod 600`);
   else out.push(`token: ${dir}/${CREDENTIALS_FILE} (0600)`);
@@ -134,7 +141,21 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   switch (a.command) {
     case "version":
       io.stdout.write(`${versionLine()}\n`);
+      if (a.verbose) io.stdout.write(`\n${aboutText({ eriVersion: ERI_VERSION, eriPiVersion: ERI_PI_VERSION, piVersion: PI_VERSION }, lang)}`);
       return EXIT_OK;
+    case "about": {
+      if (a.license) {
+        const texts = licenseTexts();
+        if (!texts) {
+          warn(msg(lang, "noLicenses"));
+          return 1;
+        }
+        io.stdout.write(`${texts}\n`);
+        return EXIT_OK;
+      }
+      io.stdout.write(aboutText({ eriVersion: ERI_VERSION, eriPiVersion: ERI_PI_VERSION, piVersion: PI_VERSION }, lang));
+      return EXIT_OK;
+    }
     case "login":
       return login(a.login!, dir, lang, io);
     case "logout":
@@ -153,7 +174,12 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       break;
   }
 
-  if (a.piArgs.includes("--help") || a.piArgs.includes("-h")) io.stdout.write(`${HELP.replace("{v}", ERI_VERSION)}\n`);
+  if (a.piArgs.includes("--help") || a.piArgs.includes("-h")) {
+    // help needs no login: eri's own part, then the engine's options in eri's words
+    io.stdout.write(`${HELP.replace("{v}", ERI_VERSION)}\n`);
+    await withEngineHelp(() => (io.piMain ?? piMain)(a.piArgs));
+    return EXIT_OK;
+  }
 
   const headless = isHeadless(a.piArgs, !!io.stdin.isTTY, !!io.stdout.isTTY);
   const config = readConfig(dir);
@@ -205,6 +231,9 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   // the themes must be known when Pi starts its terminal, before extensions
   // offer resources: pass their directory as Pi's own --theme
   if (!piArgs.includes("--no-themes")) piArgs.unshift("--theme", THEMES_DIR);
+  // the advisor (SPEC §193, §480): ERI Code's vendored pi-advisor, when the server offers an API model of this person
+  const advisor = endpoint ? planAdvisor(dir, models, io.env) : null;
+  if (advisor?.extension) piArgs.unshift("-e", advisor.extension);
 
   await (io.piMain ?? piMain)(piArgs, {
     extensionFactories: [
@@ -220,6 +249,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           noAnim: a.noAnim,
           access: a.access,
           agentDir: dir,
+          advisor,
           env: io.env,
           sync: syncOptions(dir, token, io, config.server),
           doctor: () => doctorLines(dir, io.envToken !== null),

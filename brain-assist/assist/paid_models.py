@@ -1038,6 +1038,48 @@ def spent_month(provider_id: str) -> float:
     return round(float(r[0]["s"]), 6) if r else 0.0
 
 
+def day_start(now: Optional[float] = None) -> float:
+    t = time.localtime(now or time.time())
+    return time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1))
+
+
+def spent_today(provider_id: str, person: str) -> float:
+    r = _q("SELECT COALESCE(SUM(amount), 0) AS s FROM paid_usage WHERE provider_id=? AND user_id=? AND ts>=?",
+           (provider_id, person, day_start()))
+    return round(float(r[0]["s"]), 6) if r else 0.0
+
+
+def budget_status(person: str, provider_ids: List[str]) -> Dict[str, Any]:
+    """What a person has spent on the keys they can use and what stops them (SPEC §480), for a client's
+    status line. Only the SERVER's ledger and caps: nothing here is a price computed by the client.
+
+    Per provider: `today` and `month` are the PERSON's spend on it; `used`/`limit` are the binding cap — the
+    key's monthly budget (all its users together), or, for a key shared with the person (SPEC §200), their own
+    share when that is the closer one. `summary` is the provider closest to its cap (a mix of currencies is
+    never added up)."""
+    rows: List[Dict[str, Any]] = []
+    for pid in dict.fromkeys(provider_ids):
+        p = provider(pid)
+        if p is None:
+            continue
+        caps = [(spent_month(pid), float(p["monthly_budget"]))]
+        cap = p.get("per_user_budget")
+        if cap is not None and shared_with_person(p, person):
+            caps.append((spent_by(pid, person), float(cap)))
+        used, limit = max(caps, key=lambda c: (c[0] / c[1]) if c[1] > 0 else 1.0)
+        rows.append({"id": pid, "label": p.get("label") or p.get("kind"), "currency": p.get("currency") or "USD",
+                     "today": spent_today(pid, person), "month": spent_by(pid, person),
+                     "used": round(used, 6), "limit": limit})
+    if not rows:
+        return {"paid": False, "providers": [], "summary": None}
+    top = max(rows, key=lambda r: (r["used"] / r["limit"]) if r["limit"] > 0 else 1.0)
+    same = [r for r in rows if r["currency"] == top["currency"]]
+    return {"paid": True, "providers": rows,
+            "summary": {"currency": top["currency"], "today": round(sum(r["today"] for r in same), 6),
+                        "month": round(sum(r["month"] for r in same), 6),
+                        "used": top["used"], "limit": top["limit"], "label": top["label"]}}
+
+
 def ensure_budget(model_id: str, person: Optional[str]) -> None:
     """402 `models.budget_exceeded` when the provider of a paid model has used up its monthly budget, or —
     for a Personal key SHARED with `person` (SPEC §200) — when that person used up their own share.

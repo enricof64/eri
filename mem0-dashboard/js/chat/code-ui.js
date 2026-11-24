@@ -240,7 +240,8 @@ function renderHome() {
       if (CLI.isCli(s)) {
         // SPEC §253: a terminal session, mirrored read-only: its own card, never a Code session's actions
         return `<button type="button" class="chat-card code-card" data-code-cli-open="${escHtml(s.id)}">
-        <span class="chat-card-top"><strong>${escHtml(s.title || s.path || s.id.slice(0, 8))}</strong>`
+        <span class="chat-card-top">` + CLI.cliBadge(s, t, escHtml, queriSvg())
+          + `<strong>${escHtml(s.title || s.path || s.id.slice(0, 8))}</strong>`
           + `<span class="code-chip">${escHtml(t('tab.chat.code.cli.terminal'))}</span></span>
         <span class="chat-card-meta code-mono">${escHtml(CLI.cliMeta(s, t, agoText(C.ago(s.updated, now))))}</span></button>`;
       }
@@ -265,7 +266,8 @@ function renderCli() {
   host.innerHTML = cfg.pageHead(s.title || s.path || t('tab.chat.code.cli.title'),
     `<button type="button" class="btn chat-page-btn" data-code-cli-back>${escHtml(t('tab.chat.code.cli.back'))}</button>`
     + `<button type="button" class="btn chat-page-btn" data-code-cli-del>${escHtml(t('tab.chat.code.cli.delete'))}</button>`)
-    + `<p class="code-muted">${escHtml(t('tab.chat.code.cli.note'))} ${escHtml(CLI.cliMeta(s, t, ''))}</p>`
+    + '<p class="code-muted">' + CLI.cliBadge(s, t, escHtml, queriSvg())
+    + ` ${escHtml(t('tab.chat.code.cli.note'))} ${escHtml(CLI.cliMeta(s, t, ''))}</p>`
     + (M.cli.error ? `<p class="code-err">${escHtml(t('tab.chat.code.cli.error'))}</p>` : CLI.transcriptHtml(M.cli.events || [], t, escHtml));
 }
 
