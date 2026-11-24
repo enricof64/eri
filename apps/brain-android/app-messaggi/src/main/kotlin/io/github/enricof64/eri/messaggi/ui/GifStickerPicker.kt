@@ -96,7 +96,7 @@ private fun GifTab(loadGifs: suspend (String) -> List<GifItem>, loadPreview: sus
     var items by remember { mutableStateOf<List<GifItem>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(query) {
-        if (query.isNotEmpty()) delay(400)
+        if (query.isNotEmpty()) delay(800)   // the provider key allows ~100 calls/hour (server also caches)
         items = null
         failed = false
         items = try { loadGifs(query) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true; emptyList() }

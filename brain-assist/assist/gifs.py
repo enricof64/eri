@@ -41,12 +41,38 @@ MEDIA_MAX_BYTES = 15 * 1024 * 1024
 _SIZE_RANK = ["xs", "sm", "md", "hd", "original"]
 _MIME = {"gif": "image/gif", "webp": "image/webp", "mp4": "video/mp4", "webm": "video/webm", "jpg": "image/jpeg", "png": "image/png"}
 
+# Klipy's test key allows ~100 calls/hour: identical searches are answered from memory and the
+# calls that do reach the provider are counted in a sliding hour, so the budget cannot be burnt by typing.
+CACHE_TTL_S = {"search": 900.0, "trending": 1800.0}
+CACHE_MAX = 300
+_cache: "OrderedDict[tuple, Tuple[float, Dict[str, Any]]]" = OrderedDict()
+_calls: List[float] = []
+
+
+def _max_calls_per_hour() -> int:
+    try:
+        return max(1, int(os.getenv("GIF_MAX_CALLS_PER_HOUR", "80")))
+    except ValueError:
+        return 80
+
+
+def _spend_call() -> None:
+    now = time.time()
+    while _calls and _calls[0] < now - 3600:
+        _calls.pop(0)
+    if len(_calls) >= _max_calls_per_hour():
+        raise ApiError(429, "gifs.rate", "Troppe ricerche GIF in questa ora: riprova fra qualche minuto")
+    _calls.append(now)
+
+
 # token -> (upstream url, mime, expires_at)
 _tokens: "OrderedDict[str, Tuple[str, str, float]]" = OrderedDict()
 
 
 def reset() -> None:
     _tokens.clear()
+    _cache.clear()
+    _calls.clear()
 
 
 def _read_file(path: str) -> str:
@@ -188,6 +214,21 @@ def _shape(provider_items: List[Any]) -> List[Dict[str, Any]]:
 
 async def _call(kind: str, params: Dict[str, Any]) -> Dict[str, Any]:
     key = _require()
+    ck = (kind, str(params.get("q", "")).strip().lower(), params.get("per_page"), params.get("page"))
+    hit = _cache.get(ck)
+    now = time.time()
+    if hit is not None and hit[0] > now:
+        _cache.move_to_end(ck)
+        return hit[1]
+    _spend_call()
+    out = await _call_provider(kind, params, key)
+    while len(_cache) >= CACHE_MAX:
+        _cache.popitem(last=False)
+    _cache[ck] = (now + CACHE_TTL_S.get(kind, 600.0), out)
+    return out
+
+
+async def _call_provider(kind: str, params: Dict[str, Any], key: str) -> Dict[str, Any]:
     params = dict(params)
     params["rating"] = os.getenv("GIF_RATING", "pg-13")
     try:

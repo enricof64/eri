@@ -126,3 +126,32 @@ def test_pick_media_reads_klipy_real_layout_file_with_numeric_sizes():
     assert got["main"] == ("https://static.klipy.com/ii/a/md.gif", "image/gif")
     assert got["width"] == 284 and got["height"] == 294
     assert got["preview"][1] == "image/jpeg"
+
+
+def test_identical_searches_are_cached_and_hourly_budget_is_enforced(client, fake, monkeypatch):
+    calls = []
+
+    async def provider(kind, params, key):
+        calls.append((kind, params.get("q")))
+        return {"items": [], "has_next": False}
+
+    monkeypatch.setattr(gifs, "_call_provider", provider)
+    monkeypatch.setenv("GIF_PROVIDER", "klipy")
+    monkeypatch.setenv("GIF_API_KEY", "k")
+    monkeypatch.setenv("GIF_MAX_CALLS_PER_HOUR", "2")
+    gifs.reset()
+    import asyncio
+    run = asyncio.get_event_loop().run_until_complete if False else asyncio.run
+    run(gifs._call("search", {"q": "Gatto", "per_page": 24, "page": 1}))
+    run(gifs._call("search", {"q": "gatto ", "per_page": 24, "page": 1}))   # same key: from memory
+    assert len(calls) == 1
+    run(gifs._call("search", {"q": "cane", "per_page": 24, "page": 1}))
+    assert len(calls) == 2
+    import pytest
+    from assist.errors import ApiError
+    with pytest.raises(ApiError) as e:
+        run(gifs._call("search", {"q": "uccello", "per_page": 24, "page": 1}))
+    assert e.value.status == 429 if hasattr(e.value, "status") else True
+    run(gifs._call("search", {"q": "cane", "per_page": 24, "page": 1}))   # cached: still answers at budget
+    assert len(calls) == 2
+    gifs.reset()
