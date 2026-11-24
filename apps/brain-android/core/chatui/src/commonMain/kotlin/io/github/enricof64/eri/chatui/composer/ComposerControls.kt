@@ -54,6 +54,7 @@ import io.github.enricof64.eri.chatui.ChatController
 import io.github.enricof64.eri.chatui.resources.Res
 import io.github.enricof64.eri.chatui.resources.chat_cancel
 import io.github.enricof64.eri.chatui.resources.second_opinion_header
+import io.github.enricof64.eri.chatui.resources.second_opinion_chip
 import io.github.enricof64.eri.chatui.resources.chat_ctx_auto
 import io.github.enricof64.eri.chatui.resources.chat_ctx_auto_off
 import io.github.enricof64.eri.chatui.resources.chat_ctx_condense_now
@@ -124,6 +125,7 @@ fun ComposerControls(controller: ChatController, s: ConversationState, modifier:
                 verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (st.hasPicker) ModelChip(st, enabled = !busy, onSelect = model::selectModel, secondOpinion = controller.secondOpinionModels(), onSecondOpinion = controller::askSecondOpinion)
+                controller.secondOpinionModels().takeIf { it.isNotEmpty() }?.let { SecondOpinionChip(it, enabled = !busy, onPick = controller::askSecondOpinion) }
                 if (st.options.isNotEmpty()) ThinkingChip(st, enabled = !busy, onSelect = model::setOption)
                 DeepSearchChip(st.deepSearch, enabled = !busy, onToggle = model::setDeepSearch)
                 if (spend != null) {
@@ -264,6 +266,29 @@ private fun ModelChip(
                         onClick = { open = false; onSecondOpinion(m.id) },
                     )
                 }
+            }
+        }
+    }
+}
+
+/** SPEC 441: a visible pill (like the web's «Secondo parere» select) listing the API models a second opinion can come from. */
+@Composable
+private fun SecondOpinionChip(models: List<CodeModelInfo>, enabled: Boolean, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val comma = Locale.current.language == "it"
+    val label = stringResource(io.github.enricof64.eri.chatui.resources.Res.string.second_opinion_chip)
+    val header = stringResource(io.github.enricof64.eri.chatui.resources.Res.string.second_opinion_header)
+    Box {
+        Chip(label = label, selected = false, onClick = { open = true }, enabled = enabled, icon = Icons.Rounded.Lightbulb,
+            modifier = Modifier.widthIn(max = 200.dp), description = header)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(header, style = BrainType.meta, color = BrainTheme.colors.t3, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            models.forEach { m ->
+                DropdownMenuItem(
+                    text = { ModelRow(plainModelName(m), m.location(), modelPriceLabels(m, comma)) },
+                    leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
+                    onClick = { open = false; onPick(m.id) },
+                )
             }
         }
     }

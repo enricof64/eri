@@ -157,4 +157,13 @@ class ChatExtrasControllerTest {
         c.askSecondOpinion("api-nokey")
         assertNull(c.composer!!.state.value.confirm, "an unavailable model is never offered")
     }
+
+    @Test fun noSecondOpinionInAReadOnlyChat() = runTest {
+        val c = controller(Spy()); advanceUntilIdle(); c.open("fx-shared"); advanceUntilIdle()
+        assertTrue(c.state.value.conversation.conversation?.readOnly == true)
+        assertTrue(c.state.value.conversation.messages.isNotEmpty())
+        assertTrue(c.secondOpinionModels().isEmpty(), "a shared, read-only chat offers no second opinion")
+        c.askSecondOpinion("api-large")
+        assertNull(c.composer!!.state.value.confirm)
+    }
 }

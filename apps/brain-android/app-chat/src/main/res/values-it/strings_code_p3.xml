@@ -61,6 +61,8 @@
 
     <string name="second_opinion_header">Chiedi un secondo parere</string>
 
+    <string name="second_opinion_chip">Secondo parere</string>
+
     <!-- ERI Code advisor (SPEC §193) -->
     <string name="code_advisor_off">Advisor: spento</string>
     <string name="code_advisor_chip">Advisor: %1$s</string>

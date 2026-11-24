@@ -324,6 +324,11 @@ fun Composer(
                     ReasoningChip(reasoningOptions, reasoningOption, locked = reasoningLocked, enabled = !reasoningLocked,
                         onSelect = onReasoningOption)
                 }
+                // SPEC 441: a visible pill next to the model chip (the web's «Secondo parere» select); the menu section stays
+                val apis = models.filter { it.paid && it.available }
+                if (onSecondOpinion != null && apis.isNotEmpty() && offlineLabel == null) {
+                    SecondOpinionChip(apis, enabled = !busy, onPick = onSecondOpinion)
+                }
                 if (models.isNotEmpty() || localModel != null || defaultModel != null) {
                     // offline the phone answers anyway (locked); picked on purpose it can be switched back
                     ModelSelector(models, selectedModel, localModel, defaultModel,
@@ -484,6 +489,29 @@ private fun ModelSelector(models: List<CodeModelInfo>, selected: String?, localM
                         onClick = { open = false; onSecondOpinion(m.id) },
                     )
                 }
+            }
+        }
+    }
+}
+
+/** SPEC 441: «Secondo parere ▾», a pill listing the API models another opinion can come from (a paid confirmation follows). */
+@Composable
+private fun SecondOpinionChip(models: List<CodeModelInfo>, enabled: Boolean, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.second_opinion_chip)
+    val header = stringResource(R.string.second_opinion_header)
+    Box {
+        ChatChip(label = label, selected = false, onClick = { open = true }, enabled = enabled, icon = Icons.Rounded.Lightbulb,
+            height = 34.dp, fontSize = 12.5.sp, modifier = Modifier.widthIn(max = 200.dp), description = header)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(header, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            models.forEach { m ->
+                DropdownMenuItem(
+                    text = { ModelRow(m.label.ifBlank { m.id }, ChatModels.location(m), modelPriceLabels(m, decimalComma())) },
+                    leadingIcon = { Icon(Icons.Rounded.Lightbulb, null, Modifier.size(18.dp)) },
+                    onClick = { open = false; onPick(m.id) },
+                )
             }
         }
     }

@@ -590,7 +590,7 @@ fun ConversationPane(
                     models = model.modelChoice.models,
                     selectedModel = model.modelChoice.selected,
                     onSelectModel = actions.onSelectModel,
-                    onSecondOpinion = actions.onSecondOpinion.takeIf { s.conversation != null && !s.local && !s.offlineCopy },
+                    onSecondOpinion = actions.onSecondOpinion.takeIf { s.conversation != null && !s.local && !s.offlineCopy && s.conversation?.readOnly != true && s.messages.isNotEmpty() },
                     localModel = model.modelChoice.localModel,
                     defaultModel = model.modelChoice.defaultModel,
                     chatTotal = model.modelChoice.total?.let { t -> stringResource(R.string.model_chat_total, moneyText(t.amount, t.currency)) },

@@ -59,6 +59,8 @@
 
     <string name="second_opinion_header">Ask for a second opinion</string>
 
+    <string name="second_opinion_chip">Second opinion</string>
+
     <!-- ERI Code advisor (SPEC §193) -->
     <string name="code_advisor_off">Advisor: off</string>
     <string name="code_advisor_chip">Advisor: %1$s</string>

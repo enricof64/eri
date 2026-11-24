@@ -42,4 +42,6 @@
     <string name="export_empty">There is nothing to export yet: the chat has no messages.</string>
 
     <string name="second_opinion_header">Ask for a second opinion from</string>
+
+    <string name="second_opinion_chip">Second opinion</string>
 </resources>

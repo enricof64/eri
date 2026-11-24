@@ -1124,7 +1124,7 @@ class ChatController(
     fun secondOpinionModels(): List<io.github.enricof64.eri.shared.history.CodeModelInfo> {
         val c = composer ?: return emptyList()
         val s = _state.value.conversation
-        if (!messageActions || s.offlineCopy || s.conversation == null || s.messages.isEmpty() || ConversationReducer.running(s)) return emptyList()
+        if (!messageActions || s.offlineCopy || s.conversation == null || s.conversation?.readOnly == true || s.messages.isEmpty() || ConversationReducer.running(s)) return emptyList()
         return c.state.value.models.filter { it.paid && it.available }
     }
 
