@@ -3,6 +3,7 @@ package io.github.enricof64.eri.chatui.code
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
+import io.github.enricof64.eri.shared.history.CodeCliEvents
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
 import io.github.enricof64.eri.shared.history.CodeDiff
 import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
@@ -27,6 +28,12 @@ import kotlinx.serialization.json.JsonObject
 interface CodeBackend {
     /** The person's sessions, newest first. */
     suspend fun sessions(): List<CodeSession>
+
+    /** The events of a mirrored `eri` CLI session after [after] (`GET /v1/code/cli/sessions/{id}/events`); read only (SPEC §495). */
+    suspend fun cliEvents(id: String, after: Int, limit: Int): CodeCliEvents = CodeCliEvents()
+
+    /** Deletes a mirrored `eri` CLI session on the server. */
+    suspend fun deleteCli(id: String) { throw UnsupportedOperationException() }
 
     /** One session with its live fields. */
     suspend fun session(id: String): CodeSession
@@ -95,7 +102,11 @@ interface CodeBackend {
 
 /** The real backend: the active profile of [repository] (per person: the token is the person's own). */
 class RepositoryCodeBackend(private val repository: BrainRepository) : CodeBackend {
-    override suspend fun sessions(): List<CodeSession> = repository.code().sessions(limit = 100).results
+    override suspend fun sessions(): List<CodeSession> = repository.code().sessions(limit = 100, includeCli = true).results
+
+    override suspend fun cliEvents(id: String, after: Int, limit: Int): CodeCliEvents = repository.code().cliEvents(id, after, limit)
+
+    override suspend fun deleteCli(id: String) { repository.code().deleteCli(id) }
 
     override suspend fun session(id: String): CodeSession = repository.code().session(id)
 

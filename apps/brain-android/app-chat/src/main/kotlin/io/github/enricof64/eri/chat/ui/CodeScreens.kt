@@ -3,6 +3,12 @@ package io.github.enricof64.eri.chat.ui
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import io.github.enricof64.eri.chatui.code.CliDeleteDialog
+import io.github.enricof64.eri.chatui.code.CliSessionRow
+import io.github.enricof64.eri.chatui.code.CliTranscript
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.codecli_delete
+import io.github.enricof64.eri.chatui.resources.codecli_title
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -171,6 +177,7 @@ fun CodePage(
     LaunchedEffect(vm) { vm.refresh() }
     // the toasts are the chat's (ChatHome collects vm.notices once, also for the open session)
     androidx.activity.compose.BackHandler(enabled = st.page == CodePage.NEW) { vm.home() }
+    androidx.activity.compose.BackHandler(enabled = st.cli != null) { vm.closeCli() }
     Column(modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         when {
             st.access == CodeAccess.FORBIDDEN || st.access == CodeAccess.NOT_CONFIGURED -> {
@@ -178,11 +185,31 @@ fun CodePage(
                 CodeMessage(Icons.Rounded.Lock, stringResource(
                     if (st.access == CodeAccess.FORBIDDEN) R.string.code_forbidden else R.string.code_not_configured))
             }
+            st.cli != null -> CodeCliScreen(st.cli!!, vm)
             st.newProject != null -> NewProjectScreen(st.newProject!!, vm)
             st.page == CodePage.NEW && st.form != null -> NewSessionScreen(st.form!!, vm, onOpenWorkProject)
             else -> CodeHome(st.sessions, st.loading, st.error, vm, onClose, onOpenSession)
         }
     }
+}
+
+/** SPEC §495: a mirrored terminal session, read only: the shared transcript, polled only while this screen is in front. */
+@Composable
+private fun CodeCliScreen(view: io.github.enricof64.eri.chatui.code.CliView, vm: CodeViewModel) {
+    androidx.lifecycle.compose.LifecycleStartEffect(view.session.id) {
+        vm.attachCli()
+        onStopOrDispose { vm.detachCli() }
+    }
+    var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        PageTopBar(view.session.title?.ifBlank { null } ?: view.session.path ?: view.session.id.take(8), vm::closeCli,
+            subtitle = org.jetbrains.compose.resources.stringResource(Res.string.codecli_title)) {
+            ChatIconButton(Icons.Rounded.DeleteOutline, org.jetbrains.compose.resources.stringResource(Res.string.codecli_delete),
+                { asking = true })
+        }
+        CliTranscript(view, onRetry = vm::retryCli, modifier = Modifier.weight(1f))
+    }
+    if (asking) CliDeleteDialog(onConfirm = { asking = false; vm.deleteCli() }, onDismiss = { asking = false })
 }
 
 @Composable
@@ -271,7 +298,10 @@ private fun CodeHome(sessions: List<CodeSession>, loading: Boolean, error: Strin
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item("h") { PageOverlineInList(stringResource(R.string.code_sessions)) }
-                items(sessions, key = { it.id }) { s -> SessionRow(s) { onOpenSession(s) } }
+                items(sessions, key = { it.id }) { s ->
+                    // SPEC §495: the `eri` CLI's mirrored sessions open in their own read-only viewer, never in the chat view
+                    if (s.isCli) CliSessionRow(s, onOpen = { vm.openCli(s) }) else SessionRow(s) { onOpenSession(s) }
+                }
             }
         }
         // the sticky primary action at the bottom (handoff «Apri sessione»)

@@ -114,7 +114,7 @@ themselves stay under the OFL and may not be sold on their own.
   it was created with Google generative AI (with a SynthID watermark); it holds
   no personal data and is only used for the notification glyphs.
 - **QuERI**, the ERI Code mascot (a 25×25 pixel duck): `eri-pi/core/src/queri-pixels.ts`,
-  `mem0-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` hold the
+  `mem0-dashboard/js/chat/queri.js` and the Android `QueriPixels.kt` (in `:core:chatui`) hold the
   same pixel rows, approved by the owner. The owner's artwork, AGPL-3.0-only like the rest
   of the repository.
 - **The orb element** of the dashboard (`mem0-dashboard/js/orb.js`) comes from

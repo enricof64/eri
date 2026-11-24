@@ -124,7 +124,7 @@ jobs:
             .github/workflows/checks.yml
             mem0-dashboard/js/chat/queri.js
             mem0-dashboard/locales
-            apps/brain-android/app-chat/src/main/kotlin/io/github/enricof64/eri/chat/code/QueriPixels.kt
+            apps/brain-android/core/chatui/src/commonMain/kotlin/io/github/enricof64/eri/chat/code/QueriPixels.kt
             code-runner/code_runner/engine.py
             code-runner/code_runner/policy.py
             code-runner/code_runner/sandbox.py

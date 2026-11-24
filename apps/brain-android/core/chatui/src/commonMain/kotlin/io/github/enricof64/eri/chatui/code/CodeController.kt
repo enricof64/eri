@@ -17,6 +17,8 @@ import io.github.enricof64.eri.chatui.composer.ComposerTools
 import io.github.enricof64.eri.chatui.composer.PickKind
 import io.github.enricof64.eri.chatui.composer.PickResult
 import io.github.enricof64.eri.shared.history.CodeCapabilities
+import io.github.enricof64.eri.shared.history.CodeCli
+import io.github.enricof64.eri.shared.history.CodeCliEvent
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
 import io.github.enricof64.eri.shared.history.CodeFinishRequest
 import io.github.enricof64.eri.shared.history.CodePlan
@@ -34,6 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -160,6 +163,20 @@ data class OpenCode(
     }
 }
 
+/**
+ * A mirrored terminal session of the `eri` CLI, open read only (SPEC §495): its row and the events read so far.
+ * There is nothing to write, approve or advance here; the only action is deleting the mirror.
+ */
+data class CliView(
+    val session: CodeSession,
+    val events: List<CodeCliEvent> = emptyList(),
+    val loading: Boolean = true,
+    /** It did not load (and nothing was read): «Retry». */
+    val failed: Boolean = false,
+    /** The server's answer to a delete, while it is in flight. */
+    val deleting: Boolean = false,
+)
+
 /** «New session»: the folders of the server a session can start on. */
 data class NewCode(
     val projects: List<CodeProject> = emptyList(),
@@ -272,6 +289,13 @@ class CodeController(
     private val _notFound = MutableStateFlow(false)
     val notFound: StateFlow<Boolean> = _notFound.asStateFlow()
 
+    private val _cli = MutableStateFlow<CliView?>(null)
+
+    /** The open mirrored terminal session, or null. Always read only. */
+    val cli: StateFlow<CliView?> = _cli.asStateFlow()
+    private var cliJob: Job? = null
+    private var cliAttached = false
+
     private var loadJob: Job? = null
     private var streamJob: Job? = null
     private var pollJob: Job? = null
@@ -349,8 +373,101 @@ class CodeController(
 
     // ── one session ─────────────────────────────────────────────────────────
 
+    // ── a terminal session of the `eri` CLI, mirrored read only (SPEC §495) ─────
+
+    /** Opens the mirrored session [id] and reads its transcript page by page. */
+    fun openCli(id: String) {
+        stopListening()
+        loadJob?.cancel()
+        cliJob?.cancel()
+        _notFound.value = false
+        _openId.value = null
+        _view.value = null
+        _cli.value = CliView(_list.value.sessions.firstOrNull { it.id == id } ?: CodeSession(id = id, origin = CodeCli.ORIGIN, readOnly = true))
+        cliJob = scope.launch { readCli(id, first = true) }
+    }
+
+    fun retryCli() { _cli.value?.let { openCli(it.session.id) } }
+
+    /** Back to the list. */
+    fun closeCli() {
+        cliJob?.cancel()
+        cliJob = null
+        _cli.value = null
+        refresh()
+    }
+
+    /** The page is in front: look for new events every [CLI_POLL_MS]. Nothing runs in the background. */
+    fun attachCli() {
+        cliAttached = true
+        val id = _cli.value?.session?.id ?: return
+        if (cliJob?.isActive == true) return
+        cliJob = scope.launch { readCli(id, first = false); pollCli(id) }
+    }
+
+    fun detachCli() {
+        cliAttached = false
+        cliJob?.cancel()
+        cliJob = null
+    }
+
+    private suspend fun pollCli(id: String) {
+        while (currentCoroutineContext().isActive) {
+            delay(CLI_POLL_MS)
+            readCli(id, first = false)
+        }
+    }
+
+    /** Reads every page after the last seq seen (at most [CLI_MAX_PAGES] in one go). */
+    private suspend fun readCli(id: String, first: Boolean) {
+        try {
+            var pages = 0
+            while (pages++ < CLI_MAX_PAGES) {
+                val from = _cli.value?.takeIf { it.session.id == id }?.events?.let(CodeCli::cursor) ?: return
+                val page = backend.cliEvents(id, from, CodeCli.PAGE_LIMIT).results
+                _cli.update { v -> if (v != null && v.session.id == id) v.copy(events = CodeCli.merge(v.events, page), loading = false, failed = false) else v }
+                if (!CodeCli.hasMore(page)) break
+            }
+            _cli.update { v -> if (v != null && v.session.id == id) v.copy(loading = false) else v }
+            if (first && cliAttached && cliJob?.isActive == true) pollCli(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is BrainApiException && e.status == 404) {
+                _notFound.value = true
+                _cli.value = null
+                refresh()
+            } else _cli.update { v -> if (v != null && v.session.id == id) v.copy(loading = false, failed = v.events.isEmpty()) else v }
+        }
+    }
+
+    /** Deletes the mirror on the server (the terminal's own copy stays); the caller asks for the confirmation first. */
+    fun deleteCli() {
+        val v = _cli.value ?: return
+        if (v.deleting) return
+        _cli.value = v.copy(deleting = true)
+        scope.launch {
+            try {
+                backend.deleteCli(v.session.id)
+                cliJob?.cancel()
+                cliJob = null
+                _cli.value = null
+                _list.update { st -> st.copy(sessions = st.sessions.filterNot { it.id == v.session.id }) }
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _cli.update { it?.copy(deleting = false) }
+                _notices.tryEmit(CodeNotice.Error(e.message?.takeIf { m -> m.isNotBlank() } ?: "error"))
+            }
+        }
+    }
+
     /** Opens [id]: its state, its history, then its live stream (while the page is in front). */
     fun openSession(id: String) {
+        if (id.startsWith(CodeCli.ID_PREFIX)) { openCli(id); return }
+        cliJob?.cancel()
+        _cli.value = null
         stopListening()
         loadJob?.cancel()
         _notFound.value = false
@@ -892,5 +1009,8 @@ class CodeController(
         const val OPEN_TIMEOUT_MS = 20_000L
         const val MAX_BACKOFF_MS = 15_000L
         const val POLL_MS = 3_000L
+        /** A mirrored transcript changes only when the person works in the terminal: a slow poll, only while the page is open. */
+        const val CLI_POLL_MS = 10_000L
+        const val CLI_MAX_PAGES = 50
     }
 }

@@ -55,7 +55,6 @@ import io.github.enricof64.eri.chat.code.CodeActivity
 import io.github.enricof64.eri.chat.code.CodeAhead
 import io.github.enricof64.eri.chat.code.CodeLlm
 import io.github.enricof64.eri.chat.code.CodeLlmCall
-import io.github.enricof64.eri.chat.code.QueriPixels
 import io.github.enricof64.eri.shared.history.CodeUsage
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
@@ -77,20 +76,6 @@ import kotlinx.coroutines.delay
 /** Geist Mono at the terminal's sizes. */
 internal val CodeMono = BrainType.mono.copy(fontFamily = BrainFonts.GeistMono)
 internal val CodeMonoSmall = CodeMono.copy(fontSize = 11.sp, lineHeight = 15.sp)
-
-/** QuERI drawn cell by cell ([px] per cell): crisp, no bitmap. */
-@Composable
-fun QueriMascot(modifier: Modifier = Modifier, px: Dp = 3.dp) {
-    val side = px * QueriPixels.SIZE
-    Canvas(modifier.size(side).semantics { contentDescription = "QuERI" }) {
-        val cell = size.width / QueriPixels.SIZE
-        for (y in 0 until QueriPixels.SIZE) for (x in 0 until QueriPixels.SIZE) {
-            val c = QueriPixels.color(x, y) ?: continue
-            // a hair over one cell: no seams between squares at fractional densities
-            drawRect(Color(c), Offset(x * cell, y * cell), Size(cell + 0.6f, cell + 0.6f))
-        }
-    }
-}
 
 /** What the welcome banner says (plain values: the composable only lays them out). */
 data class BannerInfo(

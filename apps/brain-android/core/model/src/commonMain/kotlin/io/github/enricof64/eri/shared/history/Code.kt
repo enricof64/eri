@@ -132,7 +132,17 @@ data class CodeSession(
     @SerialName("ticket_link") val ticketLink: String? = null,
     /** Ticket #42: only on the create answer of a `full_auto` session: the phone approval to switch into it. */
     @SerialName("full_auto") val fullAuto: CodeFullAutoApproval? = null,
+    // SPEC §495: the `eri` CLI's sessions mirrored read-only (`?include=cli`; SPEC §251, §253). An older server sends none of them.
+    /** `cli` = a terminal session mirrored on the server; empty = an ERI Code session. */
+    val origin: String = "",
+    @SerialName("read_only") val readOnly: Boolean = false,
+    /** The machine the terminal session ran on (CLI rows). */
+    val machine: String? = null,
+    val project: String? = null,
 ) {
+    /** A session of the `eri` CLI, mirrored: read only, never opened through the Code session routes. */
+    val isCli: Boolean get() = origin == CodeCli.ORIGIN || id.startsWith(CodeCli.ID_PREFIX)
+
     /** [errorRaw] read either way: an object `{code, message}` or a bare string (message only). */
     val lastError: CodeError? get() = when (val e = errorRaw) {
         null -> null
@@ -836,6 +846,20 @@ data class CodeCapabilities(
     /** The server offers [action] for a session in [mode] (true when it does not say). */
     fun offers(mode: String, action: String): Boolean = finishActions[mode]?.contains(action) ?: true
 }
+
+/** One event of a mirrored terminal session (`GET /v1/code/cli/sessions/{id}/events`). */
+@Serializable
+data class CodeCliEvent(
+    val id: String = "",
+    val seq: Int = 0,
+    val ts: Double? = null,
+    /** `message` | `tool_call` | `tool_result` | `model` | anything a newer CLI adds. */
+    val kind: String = "",
+    val body: JsonObject = JsonObject(emptyMap()),
+)
+
+@Serializable
+data class CodeCliEvents(val results: List<CodeCliEvent> = emptyList())
 
 /** `GET /v1/code/sessions/{id}/events?wait=0`: the events after a seq. */
 @Serializable

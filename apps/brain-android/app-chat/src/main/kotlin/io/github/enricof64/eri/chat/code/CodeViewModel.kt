@@ -11,6 +11,7 @@ import io.github.enricof64.eri.shared.history.CodeAdvisor
 import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
+import io.github.enricof64.eri.shared.history.CodeCli
 import io.github.enricof64.eri.shared.history.CodeCatalogAll
 import io.github.enricof64.eri.shared.history.CodeForgeConnection
 import io.github.enricof64.eri.shared.history.CodePushTarget
@@ -51,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -72,6 +74,11 @@ import kotlinx.serialization.json.contentOrNull
 interface CodeSource {
     suspend fun sessions(): List<CodeSession>
     suspend fun session(id: String): CodeSession
+    /** SPEC §495: the events of a mirrored `eri` CLI session after [after] (read only). */
+    suspend fun cliEvents(id: String, after: Int, limit: Int): io.github.enricof64.eri.shared.history.CodeCliEvents =
+        io.github.enricof64.eri.shared.history.CodeCliEvents()
+    /** SPEC §495: deletes a mirrored `eri` CLI session on the server. */
+    suspend fun deleteCli(id: String) { throw UnsupportedOperationException() }
     suspend fun projects(): CodeProjectList
     /** The picker (SPEC §28.1): projects with forge badges + connections; default = the plain folders. */
     suspend fun catalog(): CodeCatalog = CodeCatalog(projects = projects().results)
@@ -162,7 +169,9 @@ class ApiCodeSource(
     private val sections: suspend () -> SectionsApi? = { null },
 ) : CodeSource {
     private suspend fun api() = repository.code()
-    override suspend fun sessions() = api().sessions().results
+    override suspend fun sessions() = api().sessions(includeCli = true).results
+    override suspend fun cliEvents(id: String, after: Int, limit: Int) = api().cliEvents(id, after, limit)
+    override suspend fun deleteCli(id: String) { api().deleteCli(id) }
     override suspend fun session(id: String) = api().session(id)
     override suspend fun projects() = api().projects()
     override suspend fun catalog() = api().catalog()
@@ -529,6 +538,8 @@ data class CodeUiState(
     val form: NewSessionForm? = null,
     val newProject: NewProjectUi? = null,
     val open: OpenSession? = null,
+    /** SPEC §495: a mirrored terminal session of the `eri` CLI, open read only. */
+    val cli: io.github.enricof64.eri.chatui.code.CliView? = null,
 )
 
 sealed interface CodeNotice {
@@ -732,6 +743,95 @@ class CodeViewModel(
                 _state.update {
                     it.copy(loading = false, access = access ?: it.access, error = if (access == null) describe(e) else null)
                 }
+            }
+        }
+    }
+
+    // ── a terminal session of the `eri` CLI, mirrored read only (SPEC §495) ─────
+
+    private var cliJob: kotlinx.coroutines.Job? = null
+    private var cliAttached = false
+
+    fun openCli(s: CodeSession) {
+        cliJob?.cancel()
+        _state.update { it.copy(cli = io.github.enricof64.eri.chatui.code.CliView(s)) }
+        cliJob = viewModelScope.launch { readCli(s.id, first = true) }
+    }
+
+    fun retryCli() { _state.value.cli?.session?.let(::openCli) }
+
+    fun closeCli() {
+        cliJob?.cancel()
+        cliJob = null
+        _state.update { it.copy(cli = null) }
+        refresh()
+    }
+
+    /** The viewer is on screen with the app in front: look for new events every few seconds; nothing runs otherwise. */
+    fun attachCli() {
+        cliAttached = true
+        val id = _state.value.cli?.session?.id ?: return
+        if (cliJob?.isActive == true) return
+        cliJob = viewModelScope.launch { readCli(id, first = false); pollCli(id) }
+    }
+
+    fun detachCli() {
+        cliAttached = false
+        cliJob?.cancel()
+        cliJob = null
+    }
+
+    private suspend fun pollCli(id: String) {
+        while (currentCoroutineContext().isActive) {
+            delay(CLI_POLL_MS)
+            readCli(id, first = false)
+        }
+    }
+
+    private suspend fun readCli(id: String, first: Boolean) {
+        try {
+            var pages = 0
+            while (pages++ < CLI_MAX_PAGES) {
+                val from = _state.value.cli?.takeIf { it.session.id == id }?.events?.let(CodeCli::cursor) ?: return
+                val page = source.cliEvents(id, from, CodeCli.PAGE_LIMIT).results
+                _state.update { st ->
+                    val v = st.cli
+                    if (v != null && v.session.id == id) st.copy(cli = v.copy(events = CodeCli.merge(v.events, page), loading = false, failed = false)) else st
+                }
+                if (!CodeCli.hasMore(page)) break
+            }
+            _state.update { st -> st.cli?.takeIf { it.session.id == id }?.let { st.copy(cli = it.copy(loading = false)) } ?: st }
+            if (first && cliAttached && cliJob?.isActive == true) pollCli(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is BrainApiException && e.status == 404) {
+                _notices.tryEmit(CodeNotice.NotFound)
+                _state.update { it.copy(cli = null) }
+                refresh()
+            } else _state.update { st ->
+                st.cli?.takeIf { it.session.id == id }?.let { st.copy(cli = it.copy(loading = false, failed = it.events.isEmpty())) } ?: st
+            }
+        }
+    }
+
+    /** Deletes the mirror on the server (the terminal's own copy stays); the screen asked for the confirmation first. */
+    fun deleteCli() {
+        val v = _state.value.cli ?: return
+        if (v.deleting) return
+        _state.update { it.copy(cli = v.copy(deleting = true)) }
+        viewModelScope.launch {
+            try {
+                source.deleteCli(v.session.id)
+                cliJob?.cancel()
+                cliJob = null
+                _state.update { st -> st.copy(cli = null, sessions = st.sessions.filterNot { it.id == v.session.id }) }
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { st -> st.copy(cli = st.cli?.copy(deleting = false)) }
+                _notices.tryEmit(CodeNotice.Error(describe(e)))
             }
         }
     }
@@ -1866,6 +1966,9 @@ class CodeViewModel(
     companion object {
         /** How long opening a session may take before the screen says so (and offers «Riprova»). */
         const val OPEN_TIMEOUT_MS = 30_000L
+        /** SPEC §495: a mirrored transcript changes only when the person works in the terminal: a slow poll, only while its screen is open. */
+        const val CLI_POLL_MS = 10_000L
+        const val CLI_MAX_PAGES = 50
     }
 }
 

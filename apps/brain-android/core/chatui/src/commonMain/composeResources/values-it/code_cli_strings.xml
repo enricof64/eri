@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPEC §495: le sessioni della CLI `eri`, copiate in sola lettura in ERI Code. -->
+<resources>
+    <string name="codecli_badge">ERI CLI · %1$s</string>
+    <string name="codecli_badge_nomachine">ERI CLI</string>
+    <string name="codecli_terminal">Terminale</string>
+    <string name="codecli_on_machine">su %1$s</string>
+    <string name="codecli_banner">Sessione del terminale, sola lettura</string>
+    <string name="codecli_title">Dal terminale</string>
+    <string name="codecli_delete">Cancella dal server</string>
+    <string name="codecli_delete_title">Cancellare questa sessione?</string>
+    <string name="codecli_confirm">Cancellare dal server questa sessione copiata? La copia nel tuo terminale resta.</string>
+    <string name="codecli_empty">Ancora nessun evento.</string>
+    <string name="codecli_error">Non riesco a caricare la sessione del terminale.</string>
+    <string name="codecli_tool">strumento</string>
+    <string name="codecli_result">risultato</string>
+    <string name="codecli_user">Tu</string>
+    <string name="codecli_assistant">ERI</string>
+    <string name="codecli_other">evento: %1$s</string>
+    <string name="codecli_cancel">Annulla</string>
+</resources>

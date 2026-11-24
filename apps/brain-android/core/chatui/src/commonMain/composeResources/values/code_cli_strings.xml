@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPEC §495: the sessions of the `eri` CLI, mirrored read-only in ERI Code. -->
+<resources>
+    <string name="codecli_badge">ERI CLI · %1$s</string>
+    <string name="codecli_badge_nomachine">ERI CLI</string>
+    <string name="codecli_terminal">Terminal</string>
+    <string name="codecli_on_machine">on %1$s</string>
+    <string name="codecli_banner">Terminal session, read only</string>
+    <string name="codecli_title">From the terminal</string>
+    <string name="codecli_delete">Delete from the server</string>
+    <string name="codecli_delete_title">Delete this session?</string>
+    <string name="codecli_confirm">Delete this mirrored session from the server? The copy in your terminal stays.</string>
+    <string name="codecli_empty">No events yet.</string>
+    <string name="codecli_error">Could not load the terminal session.</string>
+    <string name="codecli_tool">tool</string>
+    <string name="codecli_result">result</string>
+    <string name="codecli_user">You</string>
+    <string name="codecli_assistant">ERI</string>
+    <string name="codecli_other">event: %1$s</string>
+    <string name="codecli_cancel">Cancel</string>
+</resources>

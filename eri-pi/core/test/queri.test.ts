@@ -19,7 +19,7 @@ describe("QuERI pixels", () => {
     for (const r of QUERI_ROWS) assert.match(r, /^(?:[0-9A-F]{6}|-{6}){25}$/);
     assert.deepEqual(rowsIn("mem0-dashboard/js/chat/queri.js"), [...QUERI_ROWS]);
     assert.deepEqual(
-      rowsIn("apps/brain-android/app-chat/src/main/kotlin/io/github/enricof64/eri/chat/code/QueriPixels.kt"),
+      rowsIn("apps/brain-android/core/chatui/src/commonMain/kotlin/io/github/enricof64/eri/chat/code/QueriPixels.kt"),
       [...QUERI_ROWS],
     );
   });

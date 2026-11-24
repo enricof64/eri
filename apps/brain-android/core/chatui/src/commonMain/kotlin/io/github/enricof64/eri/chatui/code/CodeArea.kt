@@ -98,7 +98,9 @@ class CodeArea(val controller: CodeController) : PanelArea {
         controller.tools = ctx.controller.tools
         val id = open
         val form by controller.newSession.collectAsState()
+        val cli by controller.cli.collectAsState()
         when {
+            cli != null -> CodeCliPage(controller, cli!!, foreground = rememberAppInFront())
             id != null -> CodeSessionPage(controller, foreground = rememberAppInFront())
             form != null -> CodeNewPage(controller, form!!)
             else -> CodeList(controller, ctx.close)
@@ -130,7 +132,9 @@ private fun CodeList(controller: CodeController, onClose: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item("h") { Overline(stringResource(Res.string.codeui_sessions), Modifier.padding(start = 4.dp, top = 4.dp, bottom = 2.dp)) }
-                items(s.sessions, key = { it.id }) { row -> SessionRow(row) { controller.openSession(row.id) } }
+                items(s.sessions, key = { it.id }) { row ->
+                    if (row.isCli) CliSessionRow(row, onOpen = { controller.openCli(row.id) }) else SessionRow(row) { controller.openSession(row.id) }
+                }
             }
         } }
         if (s.access == CodeAccess.OK || s.access == CodeAccess.UNKNOWN) {

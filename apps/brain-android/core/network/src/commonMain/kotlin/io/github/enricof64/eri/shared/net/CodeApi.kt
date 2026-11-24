@@ -22,6 +22,7 @@ import io.github.enricof64.eri.shared.history.CodeFiles
 import io.github.enricof64.eri.shared.history.CodeMessageRequest
 import io.github.enricof64.eri.shared.history.CodeModeRequest
 import io.github.enricof64.eri.shared.history.CodeModeResult
+import io.github.enricof64.eri.shared.history.CodeCliEvents
 import io.github.enricof64.eri.shared.history.CodeSessionModeRequest
 import io.github.enricof64.eri.shared.history.CodePermissionRequest
 import io.github.enricof64.eri.shared.history.CodePermissionResult
@@ -169,8 +170,23 @@ class CodeApi(
         if (e.status == 404) CodeCapabilities() else throw e
     }
 
-    suspend fun sessions(limit: Int = 50): CodeSessionList =
-        get("/v1/code/sessions", CodeSessionList.serializer()) { parameter("limit", limit) }
+    /** [includeCli]: also the `eri` CLI's mirrored sessions (`origin: "cli"`, SPEC §253); an older server ignores it. */
+    suspend fun sessions(limit: Int = 50, includeCli: Boolean = false): CodeSessionList =
+        get("/v1/code/sessions", CodeSessionList.serializer()) {
+            parameter("limit", limit)
+            if (includeCli) parameter("include", "cli")
+        }
+
+    /** The events of a mirrored terminal session after [after] (SPEC §253), at most [limit]; read only. */
+    suspend fun cliEvents(id: String, after: Int = -1, limit: Int = 200): CodeCliEvents =
+        get("/v1/code/cli/sessions/${seg(id)}/events", CodeCliEvents.serializer()) {
+            parameter("after", after); parameter("limit", limit)
+        }
+
+    /** Deletes a mirrored terminal session from the server (the terminal's own copy is untouched). */
+    suspend fun deleteCli(id: String) {
+        call { http.delete("$baseUrl/v1/code/cli/sessions/${seg(id)}") { auth() } }
+    }
 
     suspend fun session(id: String): CodeSession = get("/v1/code/sessions/${seg(id)}", CodeSession.serializer())
 
