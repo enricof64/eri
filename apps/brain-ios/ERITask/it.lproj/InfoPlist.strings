@@ -1,0 +1,4 @@
+/* Testi dei permessi di ERI Task (variante italiana). */
+"NSMicrophoneUsageDescription" = "ERI Task ascolta quando detti un'attività con l'orb. L'audio va solo al tuo server ERI.";
+"NSCameraUsageDescription" = "ERI Task inquadra il codice QR di un invito per collegarsi al tuo server.";
+"NSLocalNetworkUsageDescription" = "ERI Task si collega al tuo server ERI nella rete di casa.";

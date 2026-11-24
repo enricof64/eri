@@ -1,0 +1,4 @@
+/* Permission texts of ERI Task (also in Info.plist build settings: this is the English variant). */
+"NSMicrophoneUsageDescription" = "ERI Task listens when you dictate a task with the orb. The audio goes only to your ERI server.";
+"NSCameraUsageDescription" = "ERI Task scans the QR code of an invitation to pair with your server.";
+"NSLocalNetworkUsageDescription" = "ERI Task connects to your ERI server on your home network.";

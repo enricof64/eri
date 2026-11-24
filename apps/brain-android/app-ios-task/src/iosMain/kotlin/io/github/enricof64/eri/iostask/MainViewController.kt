@@ -20,6 +20,7 @@ import io.github.enricof64.eri.tasks.sync.SyncCoordinator
 import io.github.enricof64.eri.tasks.sync.SyncEngine
 import io.github.enricof64.eri.tasks.reminders.IosReminders
 import io.github.enricof64.eri.tasks.reminders.ReminderController
+import io.github.enricof64.eri.tasks.dictation.TaskDictationSource
 import io.github.enricof64.eri.tasks.ui.TasksEnv
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -136,6 +137,12 @@ private fun openSession(
     return TasksSession(
         env = TasksEnv(
             store, ops, sync, scope, ::nowMillis, reminders = reminders, accountSection = account,
+            // the orb dictates with ERI's own speech-to-text (SPEC 441/445): the recording goes to the ERI server, nothing else
+            dictation = TaskDictationSource(
+                tools = IosTaskTools(),
+                transcribe = { wav, lang -> repository.transcribe().transcribe(wav, lang) },
+                offline = { sync.status.value.offline },
+            ),
             // «Plan the day» and «Break into steps»: the server's model (SPEC §44); both throw `network` when offline
             api = api,
             planner = { api().plan(Clock.System.now().toString(), deviceLanguage()) },

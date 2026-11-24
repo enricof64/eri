@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.tasks.screens
 
+import io.github.enricof64.eri.tasks.dictation.TaskDictation
+import io.github.enricof64.eri.tasks.dictation.TaskDictationUi
 import io.github.enricof64.eri.tasks.ui.TasksEnv
 import io.github.enricof64.eri.tasks.ui.TasksModel
 import io.github.enricof64.eri.tasks.ui.TasksState
@@ -55,12 +57,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,6 +165,28 @@ internal fun TasksListScreen(
     var query by remember { mutableStateOf(env.dev?.search.orEmpty()) }
     var splitting by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
+    // The orb dictates with ERI's own STT (SPEC 441/445): audio goes to the ERI server only, never to the system recogniser.
+    val latestDraft by rememberUpdatedState(draft)
+    val dictation = remember(env.dictation) {
+        env.dictation?.takeIf { it.tools.canDictate }?.let { src -> TaskDictation(scope, src, { said -> draft = TaskDictation.insert(latestDraft, said).take(200) }) }
+    }
+    DisposableEffect(dictation) { onDispose { dictation?.cancel() } }
+    val dictState = dictation?.state?.collectAsState()?.value ?: TaskDictationUi()
+    val dictNoSpeech = stringResource(Res.string.dictation_no_speech)
+    val dictFailed = stringResource(Res.string.dictation_failed)
+    val dictMic = stringResource(Res.string.mic_denied)
+    val dictOffline = stringResource(Res.string.dictation_offline)
+    LaunchedEffect(dictState.error) {
+        val msg = when (dictState.error) {
+            TaskDictationUi.Error.NO_SPEECH -> dictNoSpeech
+            TaskDictationUi.Error.MIC_DENIED -> dictMic
+            TaskDictationUi.Error.OFFLINE -> dictOffline
+            TaskDictationUi.Error.FAILED -> dictFailed
+            null -> return@LaunchedEffect
+        }
+        dictation?.clearError()
+        snackbar.showSnackbar(msg)
+    }
     LaunchedEffect(Unit) { env.dev?.search?.let { model.search(it) } }
     LaunchedEffect(events) {
         events.collect { e ->
@@ -306,6 +332,7 @@ internal fun TasksListScreen(
         if (st.view != BoardView.Completed && !searching) {
             QuickAddBar(
                 draft, { draft = it.take(200) }, parsed, target, today, focus, onAdd = ::add,
+                dictation = dictation, dictState = dictState,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
@@ -387,7 +414,7 @@ internal fun EmptyState(hint: String?) {
 /**
  * The sticky quick-add bar (as Android's): over a fade to the background, a card with the live parse chips above the field
  * (date, time, list, priority, labels, repeat, reminder: the words they stand for are already out of the title), the field,
- * and on the right the 44 dp orb (empty field: a tap puts the cursor in the field, where the keyboard's mic dictates) or the
+ * and on the right the 44 dp orb (empty field: a tap dictates with ERI's own speech-to-text; without one, it puts the cursor in the field) or the
  * send button (text).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -400,6 +427,8 @@ private fun QuickAddBar(
     today: LocalDate,
     focus: FocusRequester,
     onAdd: () -> Unit,
+    dictation: TaskDictation?,
+    dictState: TaskDictationUi,
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
@@ -442,13 +471,21 @@ private fun QuickAddBar(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onAdd() }),
                     )
                 }
-                if (value.isBlank()) {
+                if (value.isBlank() || dictState.phase != TaskDictationUi.Phase.IDLE) {
                     val voice = stringResource(Res.string.quick_voice)
+                    val orbMode = when {
+                        dictState.phase == TaskDictationUi.Phase.RECORDING -> OrbMode.LISTENING
+                        dictState.phase == TaskDictationUi.Phase.TRANSCRIBING -> OrbMode.THINKING
+                        dictState.error != null -> OrbMode.ERROR
+                        else -> OrbMode.IDLE
+                    }
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = voice) { runCatching { focus.requestFocus() } }
-                            .semantics { contentDescription = voice },
+                        Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = voice) {
+                            // with a dictation the orb records; without one (dev fixture) it only puts the cursor in the field
+                            if (dictation != null) dictation.toggle() else runCatching { focus.requestFocus() }
+                        }.semantics { contentDescription = voice },
                         contentAlignment = Alignment.Center,
-                    ) { EriOrb(size = 44.dp, mode = OrbMode.IDLE, style = OrbStyle.ComposerButton.copy(core = 0.62f)) }
+                    ) { EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle.ComposerButton.copy(core = 0.62f)) }
                 } else {
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).background(c.t1).clickable(role = Role.Button, onClick = onAdd)

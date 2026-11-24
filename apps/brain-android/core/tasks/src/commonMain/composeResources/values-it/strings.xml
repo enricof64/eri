@@ -155,6 +155,10 @@
     <string name="priority_high_long">Priorità alta</string>
     <string name="chip_priority">Priorità</string>
     <string name="unsynced">Non ancora sincronizzato</string>
+    <string name="dictation_failed">Dettatura non riuscita, riprova</string>
+    <string name="mic_denied">Senza il permesso del microfono non si può dettare.</string>
+    <string name="dictation_no_speech">Non ho sentito nulla</string>
+    <string name="dictation_offline">La dettatura usa il server: offline non è disponibile.</string>
     <string name="quick_voice">Aggiungi a voce</string>
     <string name="empty_today_hint">Niente in scadenza oggi. Scrivi o detta un task qui sotto.</string>
     <string name="assistant_fallback_name">l'assistente</string>

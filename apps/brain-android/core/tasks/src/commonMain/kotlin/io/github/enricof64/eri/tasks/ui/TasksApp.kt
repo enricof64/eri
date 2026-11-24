@@ -84,6 +84,8 @@ class TasksEnv(
     val reminders: io.github.enricof64.eri.tasks.reminders.ReminderController? = null,
     /** The account card of the settings screen (who is signed in, change token, sign out); null = none. */
     val accountSection: (@Composable () -> Unit)? = null,
+    /** The quick-add orb dictates with ERI's own speech-to-text (SPEC 441/445); null = the orb only puts the cursor in the field. */
+    val dictation: io.github.enricof64.eri.tasks.dictation.TaskDictationSource? = null,
 )
 
 /** Where a debug run opens: a view key (`inbox`, `list:<id>`…), a search text, a quick-add draft, a task title to open (sheet, or [editor]). */

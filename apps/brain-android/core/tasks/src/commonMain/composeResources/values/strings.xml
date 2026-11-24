@@ -154,6 +154,10 @@
     <string name="priority_high_long">High priority</string>
     <string name="chip_priority">Priority</string>
     <string name="unsynced">Not synced yet</string>
+    <string name="dictation_failed">Dictation failed, try again</string>
+    <string name="mic_denied">Without the microphone permission there is no dictation.</string>
+    <string name="dictation_no_speech">I didn\'t hear anything</string>
+    <string name="dictation_offline">Dictation uses the server: not available offline.</string>
     <string name="quick_voice">Add by voice</string>
     <string name="empty_today_hint">Nothing due today. Type or dictate a task below.</string>
     <string name="assistant_fallback_name">the assistant</string>
