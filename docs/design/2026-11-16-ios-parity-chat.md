@@ -189,3 +189,5 @@ looked: iOS had no space store and no `X-Brain-Space` header at all, so a work c
 in (SPEC 390) and the 391 remark «work-space chats cannot be reported from iOS» is closed (the chat's space rides on «Not right»). Row 20: the Scheduled page
 now has «Open Scheduled on the web» like Studio. Not done: a work space's ERI Code sessions, cross-space search, the voice overlay in a work space,
 focus mirrored on the server. Not verified: a real server with a work space; the simulator (Mac checklist in SPEC 404.9).
+
+**Update 2026-11-24 (SPEC 465):** row 20, the agent editor, publishing and sharing: now shared and on iOS. Still read-only on iOS: Scheduled, tool sources (MCP), skills.

@@ -178,10 +178,16 @@ object Studio {
 
     /** `ERI Chef` → `eri-chef.agent.json`. */
     fun exportFileName(name: String): String {
-        val base = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "").lowercase()
+        val base = foldAccents(name).lowercase()
             .replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).trim('-')
         return base.ifEmpty { "agent" } + ".agent.json"
+    }
+
+    /** Latin letters without their accents (`Caffè` → `Caffe`): no `java.text.Normalizer` in shared code. */
+    private fun foldAccents(s: String): String {
+        val from = "ÀÁÂÃÄÅàáâãäåÇçÈÉÊËèéêëÌÍÎÏìíîïÑñÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿ"
+        val to = "AAAAAAaaaaaaCcEEEEeeeeIIIIiiiiNnOOOOOOooooooUUUUuuuuYyy"
+        return buildString { for (ch in s) { val i = from.indexOf(ch); append(if (i >= 0) to[i] else ch) } }
     }
 
     /** The exported preset as a readable file. */

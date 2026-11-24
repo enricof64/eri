@@ -239,7 +239,7 @@ class AgentsViewModel(
      * Picked in the gallery: first in «Recent» right away; the server records
      * it too (a turn would as well). Failures are silent: bookkeeping only.
      */
-    fun markUsed(agent: ChatAgent, nowSeconds: Double = System.currentTimeMillis() / 1000.0) {
+    fun markUsed(agent: ChatAgent, nowSeconds: Double = kotlin.time.Clock.System.now().toEpochMilliseconds() / 1000.0) {
         replace(agent.copy(lastUsedAt = nowSeconds))
         viewModelScope.launch {
             try {

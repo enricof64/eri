@@ -1,65 +1,77 @@
 package io.github.enricof64.eri.chat.ui
 
-import android.content.Context
-import android.net.Uri
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.agents_new
+import io.github.enricof64.eri.chatui.resources.catalog_from_web
+import io.github.enricof64.eri.chatui.resources.catalog_hub_error
+import io.github.enricof64.eri.chatui.resources.catalog_web_action
+import io.github.enricof64.eri.chatui.resources.catalog_web_update
+import io.github.enricof64.eri.chatui.resources.more_actions
+import io.github.enricof64.eri.chatui.resources.studio_chat
+import io.github.enricof64.eri.chatui.resources.studio_delete
+import io.github.enricof64.eri.chatui.resources.studio_duplicate
+import io.github.enricof64.eri.chatui.resources.studio_edit
+import io.github.enricof64.eri.chatui.resources.studio_export
+import io.github.enricof64.eri.chatui.resources.studio_hide
+import io.github.enricof64.eri.chatui.resources.studio_import
+import io.github.enricof64.eri.chatui.resources.studio_install
+import io.github.enricof64.eri.chatui.resources.studio_lead
+import io.github.enricof64.eri.chatui.resources.studio_mine
+import io.github.enricof64.eri.chatui.resources.studio_mine_empty
+import io.github.enricof64.eri.chatui.resources.studio_needs_sources
+import io.github.enricof64.eri.chatui.resources.studio_open
+import io.github.enricof64.eri.chatui.resources.studio_others
+import io.github.enricof64.eri.chatui.resources.studio_seg_agents
+import io.github.enricof64.eri.chatui.resources.studio_seg_presets
+import io.github.enricof64.eri.chatui.resources.studio_seg_sources
+import io.github.enricof64.eri.chatui.resources.studio_shared
+import io.github.enricof64.eri.chatui.resources.studio_show
+import io.github.enricof64.eri.chatui.resources.studio_sub
+import io.github.enricof64.eri.chatui.resources.studio_tab_skills
+import io.github.enricof64.eri.chatui.resources.studio_templates_hint
+import io.github.enricof64.eri.chatui.resources.studio_templates_hint_short
+import io.github.enricof64.eri.chatui.resources.studio_title
+import io.github.enricof64.eri.chatui.resources.studio_tools_all_short
+import io.github.enricof64.eri.chatui.resources.studio_use_template
+import io.github.enricof64.eri.chatui.resources.studio_tools_n
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import org.jetbrains.compose.resources.pluralStringResource
+import androidx.compose.ui.platform.LocalUriHandler
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.agents.AgentForm
 import io.github.enricof64.eri.chat.agents.AgentsState
-import io.github.enricof64.eri.chat.automation.McpViewModel
 import io.github.enricof64.eri.chat.studio.Studio
 import io.github.enricof64.eri.chat.studio.StudioState
 import io.github.enricof64.eri.chat.studio.StudioTab
@@ -69,7 +81,6 @@ import io.github.enricof64.eri.shared.automation.McpServer
 import io.github.enricof64.eri.shared.history.AgentPresetCard
 import io.github.enricof64.eri.shared.history.AgentTemplate
 import io.github.enricof64.eri.shared.history.ChatAgent
-import io.github.enricof64.eri.ui.theme.Space
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.components.Overline
@@ -92,9 +103,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // The Agent Studio (SPEC §17.7, §19.8): a separate place to BUILD agents and
 // their tool sources, next to the gallery where people pick who to talk to.
@@ -133,25 +141,28 @@ fun StudioPage(
     tab: StudioTab,
     agents: AgentsState,
     studio: StudioState,
-    mcp: McpViewModel?,
+    /** The «Tools» tab (the MCP sources screen): Android passes it, iOS leaves it out (web only). */
+    sources: (@Composable () -> Unit)?,
+    /** The «Skills» tab; null = not offered. */
+    skills: (@Composable () -> Unit)?,
     actions: StudioActions,
     modifier: Modifier = Modifier,
 ) {
     LaunchedEffect(Unit) { actions.onLoad() }
-    val tabs = listOfNotNull(StudioTab.AGENTS, StudioTab.PRESETS, StudioTab.SOURCES.takeIf { mcp != null }, StudioTab.SKILLS)
+    val tabs = listOfNotNull(StudioTab.AGENTS, StudioTab.PRESETS, StudioTab.SOURCES.takeIf { sources != null }, StudioTab.SKILLS.takeIf { skills != null })
     val c = BrainTheme.colors
     Column(modifier.fillMaxSize().background(c.bg)) {
-        PageTopBar(stringResource(R.string.studio_title), actions.onClose, subtitle = stringResource(R.string.studio_sub)) {
-            ChatIconButton(Icons.Rounded.FileUpload, stringResource(R.string.studio_import), actions.onImport)
-            ChatIconButton(Icons.Rounded.Add, stringResource(R.string.agents_new), { actions.onEdit(null, null) })
+        PageTopBar(stringResource(Res.string.studio_title), actions.onClose, subtitle = stringResource(Res.string.studio_sub)) {
+            ChatIconButton(Icons.Rounded.FileUpload, stringResource(Res.string.studio_import), actions.onImport)
+            ChatIconButton(Icons.Rounded.Add, stringResource(Res.string.agents_new), { actions.onEdit(null, null) })
         }
         io.github.enricof64.eri.ui.components.BrainSegmented(
             options = tabs.map { t ->
                 stringResource(when (t) {
-                    StudioTab.AGENTS -> R.string.studio_seg_agents
-                    StudioTab.PRESETS -> R.string.studio_seg_presets
-                    StudioTab.SOURCES -> R.string.studio_seg_sources
-                    StudioTab.SKILLS -> R.string.studio_tab_skills
+                    StudioTab.AGENTS -> Res.string.studio_seg_agents
+                    StudioTab.PRESETS -> Res.string.studio_seg_presets
+                    StudioTab.SOURCES -> Res.string.studio_seg_sources
+                    StudioTab.SKILLS -> Res.string.studio_tab_skills
                 })
             },
             selected = tabs.indexOf(tab).coerceAtLeast(0),
@@ -161,11 +172,8 @@ fun StudioPage(
         when (tab) {
             StudioTab.AGENTS -> StudioAgents(agents, actions)
             StudioTab.PRESETS -> StudioPresets(studio, actions, agents.agents)
-            StudioTab.SOURCES -> if (mcp != null) McpScreen(
-                mcp, onClose = actions.onClose, onNotice = actions.onNotice, embedded = true,
-                agents = agents.agents, onMakeAgent = actions.onMakeAgent, integrations = studio.integrations,
-            )
-            StudioTab.SKILLS -> StudioSkills()
+            StudioTab.SOURCES -> sources?.invoke()
+            StudioTab.SKILLS -> skills?.invoke()
         }
     }
 }
@@ -176,17 +184,17 @@ private fun StudioAgents(st: AgentsState, actions: StudioActions) {
     val c = BrainTheme.colors
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item("lead") {
-            Text(stringResource(R.string.studio_lead), style = BrainType.meta, color = c.t2, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(stringResource(Res.string.studio_lead), style = BrainType.meta, color = c.t2, modifier = Modifier.padding(horizontal = 4.dp))
         }
         if (st.loading && st.agents.isEmpty()) item("load") { Loading() }
         st.error?.takeIf { st.agents.isEmpty() }?.let { e -> item("err") { Text(e, color = c.rose, style = BrainType.meta, modifier = Modifier.padding(4.dp)) } }
-        agentSection("mine", R.string.studio_mine, lists.mine, actions, empty = R.string.studio_mine_empty)
-        agentSection("shared", R.string.studio_shared, lists.shared, actions)
-        agentSection("others", R.string.studio_others, lists.others, actions)
+        agentSection("mine", Res.string.studio_mine, lists.mine, actions, empty = Res.string.studio_mine_empty)
+        agentSection("shared", Res.string.studio_shared, lists.shared, actions)
+        agentSection("others", Res.string.studio_others, lists.others, actions)
     }
 }
 
-private fun LazyListScope.agentSection(key: String, title: Int, list: List<ChatAgent>, actions: StudioActions, empty: Int? = null) {
+private fun LazyListScope.agentSection(key: String, title: StringResource, list: List<ChatAgent>, actions: StudioActions, empty: StringResource? = null) {
     if (list.isEmpty() && empty == null) return
     item("h-$key") { Overline(stringResource(title), Modifier.padding(start = 4.dp, top = 6.dp)) }
     if (list.isEmpty() && empty != null) item("e-$key") {
@@ -206,8 +214,8 @@ private fun StudioAgentCard(a: ChatAgent, actions: StudioActions) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(a.name, style = BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val tools = when {
-                    a.tools == null -> stringResource(R.string.studio_tools_all_short)
-                    else -> a.tools!!.size.let { n -> pluralStringResource(R.plurals.studio_tools_n, n, n) }
+                    a.tools == null -> stringResource(Res.string.studio_tools_all_short)
+                    else -> a.tools!!.size.let { n -> pluralStringResource(Res.plurals.studio_tools_n, n, n) }
                 }
                 Text(listOf(agentScope(a), tools).joinToString(" · "), style = BrainType.mono.copy(fontSize = 11.sp), color = c.t2,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -216,19 +224,19 @@ private fun StudioAgentCard(a: ChatAgent, actions: StudioActions) {
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.padding(start = 52.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.studio_chat), onClick = { actions.onChat(a) }, height = 32.dp)
-            if (a.editable) io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.studio_edit), onClick = { actions.onEdit(a, null) },
+            io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.studio_chat), onClick = { actions.onChat(a) }, height = 32.dp)
+            if (a.editable) io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.studio_edit), onClick = { actions.onEdit(a, null) },
                 filled = false, height = 32.dp)
             Box {
-                ChatIconButton(Icons.Rounded.MoreHoriz, stringResource(R.string.more_actions), { menu = true }, size = 32.dp, iconSize = 17.dp, outline = true)
+                ChatIconButton(Icons.Rounded.MoreHoriz, stringResource(Res.string.more_actions), { menu = true }, size = 32.dp, iconSize = 17.dp, outline = true)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.studio_duplicate)) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.studio_duplicate)) }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
                         onClick = { menu = false; actions.onDuplicate(a) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.studio_export)) }, leadingIcon = { Icon(Icons.Rounded.IosShare, null) },
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.studio_export)) }, leadingIcon = { Icon(Icons.Rounded.IosShare, null) },
                         onClick = { menu = false; actions.onExport(a) })
-                    DropdownMenuItem(text = { Text(stringResource(if (a.hidden) R.string.studio_show else R.string.studio_hide)) },
+                    DropdownMenuItem(text = { Text(stringResource(if (a.hidden) Res.string.studio_show else Res.string.studio_hide)) },
                         onClick = { menu = false; actions.onHide(a, !a.hidden) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.studio_delete)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                    DropdownMenuItem(text = { Text(stringResource(Res.string.studio_delete)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) },
                         onClick = { menu = false; actions.onDelete(a) })
                 }
             }
@@ -244,8 +252,8 @@ private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item("lead") {
             Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Overline(stringResource(R.string.studio_templates_hint_short))
-                Text(stringResource(R.string.studio_templates_hint), style = BrainType.meta, color = c.t3)
+                Overline(stringResource(Res.string.studio_templates_hint_short))
+                Text(stringResource(Res.string.studio_templates_hint), style = BrainType.meta, color = c.t3)
             }
         }
         if (t == null) item("load") { Loading() }
@@ -263,18 +271,18 @@ private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<
                         if (row.origin != null) Text("Hub · ${row.origin}", style = BrainType.mono.copy(fontSize = 10.sp), color = c.t2)
                     }
                     if (row.description.isNotBlank()) Text(row.description, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (row.missingServers.isNotEmpty()) Text(stringResource(R.string.studio_needs_sources, row.missingServers.joinToString(", ")), style = BrainType.meta, color = c.rose)
+                    if (row.missingServers.isNotEmpty()) Text(stringResource(Res.string.studio_needs_sources, row.missingServers.joinToString(", ")), style = BrainType.meta, color = c.rose)
                     if (row.action == CatalogAction.INSTALL_ON_WEB || row.action == CatalogAction.UPDATE_ON_WEB)
-                        Text(stringResource(R.string.catalog_from_web), style = BrainType.meta, color = c.t3)
+                        Text(stringResource(Res.string.catalog_from_web), style = BrainType.meta, color = c.t3)
                 }
                 val buttonText = when (row.action) {
-                    CatalogAction.USE_TEMPLATE -> R.string.studio_use_template
-                    CatalogAction.INSTALL -> R.string.studio_install
-                    CatalogAction.OPEN -> R.string.studio_open
-                    CatalogAction.INSTALL_ON_WEB -> R.string.catalog_web_action
-                    CatalogAction.UPDATE_ON_WEB -> R.string.catalog_web_update
+                    CatalogAction.USE_TEMPLATE -> Res.string.studio_use_template
+                    CatalogAction.INSTALL -> Res.string.studio_install
+                    CatalogAction.OPEN -> Res.string.studio_open
+                    CatalogAction.INSTALL_ON_WEB -> Res.string.catalog_web_action
+                    CatalogAction.UPDATE_ON_WEB -> Res.string.catalog_web_update
                 }
-                val context = LocalContext.current
+                val uri = LocalUriHandler.current
                 val webLink = io.github.enricof64.eri.shared.model.IntegrationsUi.link(st.integrations?.webBase, Catalog.webPath(row))
                 io.github.enricof64.eri.ui.components.BrainButton(
                     stringResource(buttonText),
@@ -284,7 +292,7 @@ private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<
                             CatalogAction.INSTALL -> actions.onInstall(row.presetId!!)
                             CatalogAction.OPEN -> actions.onOpen(row.installedId!!)
                             CatalogAction.INSTALL_ON_WEB, CatalogAction.UPDATE_ON_WEB -> {
-                                webLink?.let { context.openHttps(it) }
+                                webLink?.takeIf { it.startsWith("https://") }?.let { runCatching { uri.openUri(it) } }
                             }
                         }
                     },
@@ -300,11 +308,11 @@ private fun StudioPresets(st: StudioState, actions: StudioActions, agents: List<
         }
         Catalog.hubErrors(st.catalog).forEach { hubName ->
             item("hub-err-$hubName") {
-                Text(stringResource(R.string.catalog_hub_error, hubName), style = BrainType.meta, color = c.rose, modifier = Modifier.padding(horizontal = 4.dp))
+                Text(stringResource(Res.string.catalog_hub_error, hubName), style = BrainType.meta, color = c.rose, modifier = Modifier.padding(horizontal = 4.dp))
             }
         }
         item("imp") {
-            io.github.enricof64.eri.ui.components.BrainButton(stringResource(R.string.studio_import), onClick = actions.onImport, filled = false,
+            io.github.enricof64.eri.ui.components.BrainButton(stringResource(Res.string.studio_import), onClick = actions.onImport, filled = false,
                 icon = Icons.Rounded.FileUpload, modifier = Modifier.padding(top = 10.dp))
         }
     }
@@ -336,111 +344,4 @@ private fun templateIcon(key: String): androidx.compose.ui.graphics.vector.Image
         "tool" in k || "strument" in k || "server" in k -> Icons.Rounded.Extension
         else -> Icons.Rounded.AutoAwesome
     }
-}
-
-// ── export / import ─────────────────────────────────────────────────────────
-
-/** An exported agent: share it, copy it, or save it as a file. */
-@Composable
-fun StudioExportDialog(agentName: String, fileName: String, text: String, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val saved = stringResource(R.string.studio_exp_saved)
-    val failed = stringResource(R.string.studio_exp_save_failed)
-    val copied = stringResource(R.string.copied)
-    val title = stringResource(R.string.studio_exp_title, agentName)
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) scope.launch {
-            val ok = writeText(context, uri, text)
-            Toast.makeText(context, if (ok) saved else failed, Toast.LENGTH_SHORT).show()
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Text(stringResource(R.string.studio_exp_hint, fileName), style = MaterialTheme.typography.bodySmall)
-                Text(text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 12,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(max = 220.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    TextButton(onClick = { shareText(context, fileName, text) }) { Text(stringResource(R.string.studio_exp_share)) }
-                    TextButton(onClick = { copyToClipboard(context, fileName, text); Toast.makeText(context, copied, Toast.LENGTH_SHORT).show() }) {
-                        Text(stringResource(R.string.studio_exp_copy))
-                    }
-                    TextButton(onClick = { save.launch(fileName) }) { Text(stringResource(R.string.studio_exp_save)) }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
-    )
-}
-
-/** Import an agent: paste its JSON or pick the file (read here, sent once, always private). */
-@Composable
-fun StudioImportDialog(busy: Boolean, onDismiss: () -> Unit, onImport: (String) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
-    val tooBig = stringResource(R.string.studio_imp_size)
-    val readFailed = stringResource(R.string.studio_imp_read_failed)
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            when (val r = readText(context, uri, Studio.PRESET_MAX_BYTES)) {
-                null -> Toast.makeText(context, readFailed, Toast.LENGTH_SHORT).show()
-                ReadResult.TooBig -> Toast.makeText(context, tooBig, Toast.LENGTH_SHORT).show()
-                is ReadResult.Text -> text = r.text
-            }
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.studio_imp_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Text(stringResource(R.string.studio_imp_hint), style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
-                    Text(stringResource(R.string.studio_imp_pick))
-                }
-                OutlinedTextField(text, { text = it }, minLines = 4, maxLines = 10,
-                    label = { Text(stringResource(R.string.studio_imp_paste)) },
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                TextButton(onClick = { onImport(text) }, enabled = text.isNotBlank() && !busy) { Text(stringResource(R.string.studio_import)) }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-private sealed interface ReadResult {
-    data object TooBig : ReadResult
-    data class Text(val text: String) : ReadResult
-}
-
-/** At most [max] bytes of a picked file as UTF-8; null when it cannot be read. */
-private suspend fun readText(context: Context, uri: Uri, max: Int): ReadResult? = withContext(Dispatchers.IO) {
-    runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            val buf = ByteArray(max + 1)
-            var n = 0
-            while (n < buf.size) {
-                val r = input.read(buf, n, buf.size - n)
-                if (r < 0) break
-                n += r
-            }
-            if (n > max) ReadResult.TooBig else ReadResult.Text(buf.decodeToString(0, n))
-        }
-    }.getOrNull()
-}
-
-private suspend fun writeText(context: Context, uri: Uri, text: String): Boolean = withContext(Dispatchers.IO) {
-    runCatching {
-        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null
-    }.getOrDefault(false)
 }

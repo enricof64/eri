@@ -25,6 +25,8 @@ import io.github.enricof64.eri.chat.studio.StudioState
 import io.github.enricof64.eri.chat.studio.StudioTab
 import io.github.enricof64.eri.chat.ui.AgentPickerSheet
 import io.github.enricof64.eri.chat.ui.ArtifactsPage
+import io.github.enricof64.eri.chat.ui.McpScreen
+import io.github.enricof64.eri.chat.ui.StudioSkills
 import io.github.enricof64.eri.chat.ui.CodePage
 import io.github.enricof64.eri.chat.ui.ConversationPane
 import io.github.enricof64.eri.chat.ui.HistoryPane
@@ -218,7 +220,10 @@ object GalleryPages {
                     "studio-skill" -> StudioTab.SKILLS
                     else -> StudioTab.AGENTS
                 }
-                StudioPage(tab, AgentsState(agents = agents), StudioState(templates = templates), mcp, studioActions(), chrome)
+                val actions = studioActions()
+                StudioPage(tab, AgentsState(agents = agents), StudioState(templates = templates),
+                    sources = { McpScreen(mcp, onClose = actions.onClose, onNotice = actions.onNotice, embedded = true, agents = agents, onMakeAgent = actions.onMakeAgent, integrations = null) },
+                    skills = { StudioSkills() }, actions = actions, modifier = chrome)
             }
             "progetti" -> ProjectsPage(history, agents, "ERI", null,
                 ProjectsPageActions(onClose = {}, onSelect = {}, onNewChat = {}, onEdit = {}, conversation = historyActions), chrome)

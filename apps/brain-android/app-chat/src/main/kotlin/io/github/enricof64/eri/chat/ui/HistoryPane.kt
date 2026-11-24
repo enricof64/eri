@@ -604,22 +604,9 @@ fun ProjectBadge(p: HistoryProject, size: Int = 28) {
     }
 }
 
-fun parseColor(hex: String?): Color? {
-    val h = hex?.trim()?.removePrefix("#") ?: return null
-    if (h.length != 6) return null
-    return h.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
-}
-
 @Composable
 fun SectionLabel(text: String) {
     Overline(text, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 6.dp))
-}
-
-@Composable
-fun Loading() {
-    Box(Modifier.fillMaxWidth().padding(Space.lg), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = BrainTheme.colors.t2)
-    }
 }
 
 /** "5 min ago", "yesterday"… in the device language. */

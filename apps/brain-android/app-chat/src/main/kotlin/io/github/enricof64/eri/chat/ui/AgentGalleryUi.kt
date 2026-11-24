@@ -142,7 +142,7 @@ fun AgentGalleryPage(
         }
         when {
             state.loading && state.agents.isEmpty() -> Loading()
-            state.error != null && state.agents.isEmpty() -> ErrorBox(state.error, actions.onRetry)
+            state.error != null && state.agents.isEmpty() -> ErrorBox(state.error!!, actions.onRetry)
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 152.dp),

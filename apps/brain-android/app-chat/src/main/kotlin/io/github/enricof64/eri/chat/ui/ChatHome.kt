@@ -1059,9 +1059,8 @@ fun ChatHome(
                 ),
                 modifier = modifier,
             )
-            SettingsPage.STUDIO -> if (studio != null && sts != null) StudioPage(
-                tab = studioTab, agents = ags, studio = sts, mcp = mcp,
-                actions = StudioActions(
+            SettingsPage.STUDIO -> if (studio != null && sts != null) {
+                val studioActions = StudioActions(
                     onClose = closePage,
                     onTab = { studioTab = it },
                     onChat = { a ->
@@ -1097,9 +1096,22 @@ fun ChatHome(
                     onNotice = ::toast,
                     onHide = { a, on -> agents.setHidden(a, on) { toast((if (on) hiddenText else shownText).format(a.name)) } },
                     onDelete = { a -> dialog = Dialog.DeleteAgent(a) },
-                ),
-                modifier = modifier,
-            ) else return false
+                )
+                StudioPage(
+                    tab = studioTab, agents = ags, studio = sts,
+                    sources = mcp?.let { m ->
+                        {
+                            McpScreen(
+                                m, onClose = studioActions.onClose, onNotice = studioActions.onNotice, embedded = true,
+                                agents = ags.agents, onMakeAgent = studioActions.onMakeAgent, integrations = sts.integrations,
+                            )
+                        }
+                    },
+                    skills = { StudioSkills() },
+                    actions = studioActions,
+                    modifier = modifier,
+                )
+            } else return false
             SettingsPage.ACCOUNT -> if (settingsPage != null) settingsPage(closePage, modifier) else return false
             null -> return false
         }

@@ -141,9 +141,3 @@ private fun AgentPickerRow(name: String, description: String, isSelected: Boolea
         if (isSelected) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = c.aqua)
     }
 }
-
-/** The agent's glyph (redesign v1): Material icon on s2 + its colour dot (the family's agents), neutral for the user's own. */
-@Composable
-fun AgentTile(a: ChatAgent, size: androidx.compose.ui.unit.Dp = 40.dp) {
-    AgentGlyph(a, size = size)
-}

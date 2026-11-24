@@ -57,59 +57,6 @@ import io.github.enricof64.eri.ui.theme.BrainType
 // the orb and the agents' data dots.
 
 /** The Material icon of an agent kind (the old emojis are gone from the UI). */
-fun agentIcon(kind: AgentKind): ImageVector = when (kind) {
-    AgentKind.ERI -> Icons.Rounded.AutoAwesome
-    AgentKind.AGENDA -> Icons.Rounded.CalendarMonth
-    AgentKind.CHEF -> Icons.Rounded.Restaurant
-    AgentKind.FINANCE -> Icons.AutoMirrored.Rounded.TrendingUp
-    AgentKind.HEALTH -> Icons.Rounded.Favorite
-    AgentKind.MEDIA -> Icons.Rounded.Movie
-    AgentKind.TAROT -> Icons.Rounded.Style
-    AgentKind.CUSTOM -> Icons.Rounded.SmartToy
-}
-
-fun BrainPalette.dot(d: AgentDot): Color = when (d) {
-    AgentDot.AMBER -> amber
-    AgentDot.AQUA -> aqua
-    AgentDot.LILAC -> lilac
-    AgentDot.ROSE -> rose
-    AgentDot.T2 -> t2
-}
-
-/**
- * An agent's glyph: the orb for the assistant ([agent] null), else an s2 tile
- * (radius ≈ size/3) with its Material icon and, for the family's agents, a
- * colour dot bottom-right ringed with [ring] (the surface underneath).
- */
-@Composable
-fun AgentGlyph(
-    agent: ChatAgent?,
-    modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    orbMode: OrbMode = OrbMode.IDLE,
-    ring: Color = BrainTheme.colors.s1,
-) {
-    val c = BrainTheme.colors
-    val kind = AgentLook.kind(agent)
-    if (kind == AgentKind.ERI) {
-        EriOrb(modifier, size = size, mode = orbMode, style = OrbStyle(core = 0.6f, halo = false))
-        return
-    }
-    Box(modifier.size(size)) {
-        Box(
-            Modifier.size(size).clip(RoundedCornerShape(size * 0.325f)).background(c.s2),
-            contentAlignment = Alignment.Center,
-        ) { Icon(agentIcon(kind), null, tint = c.t1, modifier = Modifier.size(size * 0.52f)) }
-        AgentLook.dot(kind)?.let { d ->
-            val dot = (size * 0.25f).coerceAtLeast(8.dp)
-            Box(
-                Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(dot).clip(CircleShape)
-                    .background(ring).padding(2.dp).clip(CircleShape).background(c.dot(d)),
-            )
-        }
-    }
-}
-
 /**
  * The chat's pill chip (composer tools, suggestions, reply choices): outline
  * `line2` + t1 text; [selected] = filled t1 with bg text. [enabled] false
@@ -151,29 +98,6 @@ fun ChatChip(
         Text(label, style = BrainType.label.copy(fontSize = fontSize), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
         trailing?.invoke()
     }
-}
-
-/** A round icon button of the chat (top bar 44, composer 36): transparent, t1 icon; [outline] adds the `line2` ring. */
-@Composable
-fun ChatIconButton(
-    icon: ImageVector,
-    description: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
-    iconSize: Dp = 22.dp,
-    outline: Boolean = false,
-    enabled: Boolean = true,
-    tint: Color = BrainTheme.colors.t1,
-) {
-    val c = BrainTheme.colors
-    Box(
-        modifier.size(size).clip(CircleShape)
-            .then(if (outline) Modifier.border(1.dp, c.line2, CircleShape) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = if (enabled) tint else c.t3.copy(alpha = 0.6f), modifier = Modifier.size(iconSize)) }
 }
 
 /** The small t3 actions under a message (copy, edit, read aloud, share…): 17–18 dp icons, 6 dp padding. */

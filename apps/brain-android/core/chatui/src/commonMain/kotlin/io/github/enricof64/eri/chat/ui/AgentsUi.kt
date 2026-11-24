@@ -1,5 +1,64 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.agents_delete
+import io.github.enricof64.eri.chatui.resources.agents_edit
+import io.github.enricof64.eri.chatui.resources.agents_imported
+import io.github.enricof64.eri.chatui.resources.agents_instructions_help
+import io.github.enricof64.eri.chatui.resources.agents_knowledge
+import io.github.enricof64.eri.chatui.resources.agents_knowledge_help
+import io.github.enricof64.eri.chatui.resources.agents_look
+import io.github.enricof64.eri.chatui.resources.agents_model
+import io.github.enricof64.eri.chatui.resources.agents_model_auto
+import io.github.enricof64.eri.chatui.resources.agents_name
+import io.github.enricof64.eri.chatui.resources.agents_new
+import io.github.enricof64.eri.chatui.resources.agents_one_per_line
+import io.github.enricof64.eri.chatui.resources.agents_people
+import io.github.enricof64.eri.chatui.resources.agents_private
+import io.github.enricof64.eri.chatui.resources.agents_public
+import io.github.enricof64.eri.chatui.resources.agents_starters
+import io.github.enricof64.eri.chatui.resources.agents_tools
+import io.github.enricof64.eri.chatui.resources.agents_tools_all
+import io.github.enricof64.eri.chatui.resources.agents_tools_custom
+import io.github.enricof64.eri.chatui.resources.agents_tools_help
+import io.github.enricof64.eri.chatui.resources.agents_tools_none
+import io.github.enricof64.eri.chatui.resources.agents_unmapped
+import io.github.enricof64.eri.chatui.resources.agents_visibility
+import io.github.enricof64.eri.chatui.resources.cancel
+import io.github.enricof64.eri.chatui.resources.close
+import io.github.enricof64.eri.chatui.resources.project_description
+import io.github.enricof64.eri.chatui.resources.project_instructions
+import io.github.enricof64.eri.chatui.resources.project_owner
+import io.github.enricof64.eri.chatui.resources.project_owner_me
+import io.github.enricof64.eri.chatui.resources.save
+import io.github.enricof64.eri.chatui.resources.shared_with
+import io.github.enricof64.eri.chatui.resources.studio_b_approval_hint
+import io.github.enricof64.eri.chatui.resources.studio_b_ask_approval
+import io.github.enricof64.eri.chatui.resources.studio_b_extra
+import io.github.enricof64.eri.chatui.resources.studio_b_g_all
+import io.github.enricof64.eri.chatui.resources.studio_b_g_all_server
+import io.github.enricof64.eri.chatui.resources.studio_b_g_builtin
+import io.github.enricof64.eri.chatui.resources.studio_b_g_count
+import io.github.enricof64.eri.chatui.resources.studio_b_g_device
+import io.github.enricof64.eri.chatui.resources.studio_b_remove
+import io.github.enricof64.eri.chatui.resources.studio_b_replace
+import io.github.enricof64.eri.chatui.resources.studio_b_template_pick
+import io.github.enricof64.eri.chatui.resources.studio_b_template_replace
+import io.github.enricof64.eri.chatui.resources.studio_b_trusted
+import io.github.enricof64.eri.chatui.resources.studio_b_versions
+import io.github.enricof64.eri.chatui.resources.studio_b_write
+import io.github.enricof64.eri.chatui.resources.studio_b_write_hint
+import io.github.enricof64.eri.chatui.resources.studio_b_write_tool
+import io.github.enricof64.eri.chatui.resources.studio_b_write_undo
+import io.github.enricof64.eri.chatui.resources.studio_b_writing
+import io.github.enricof64.eri.chatui.resources.studio_export
+import io.github.enricof64.eri.chatui.resources.studio_v_confirm
+import io.github.enricof64.eri.chatui.resources.studio_v_current
+import io.github.enricof64.eri.chatui.resources.studio_v_empty
+import io.github.enricof64.eri.chatui.resources.studio_v_hint
+import io.github.enricof64.eri.chatui.resources.studio_v_n
+import io.github.enricof64.eri.chatui.resources.studio_v_restore
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,14 +101,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
+import io.github.enricof64.eri.chatui.composer.ModelRow
+import io.github.enricof64.eri.chatui.relativeAge
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.agents.AgentForm
 import io.github.enricof64.eri.chat.agents.ToolsMode
 import io.github.enricof64.eri.shared.history.AgentCatalogue
@@ -107,12 +168,12 @@ fun StarterPrompts(starters: List<String>, onPick: (String) -> Unit) {
 }
 
 @Composable
-internal fun agentScope(a: ChatAgent): String = when {
-    a.source == "openwebui" -> stringResource(R.string.agents_imported)
-    a.visibility == AgentForm.EVERYONE -> stringResource(R.string.agents_public)
-    a.visibility == AgentForm.PEOPLE && !a.shared -> stringResource(R.string.agents_people)
-    a.shared -> stringResource(R.string.shared_with, a.owner.orEmpty())
-    else -> stringResource(R.string.agents_private)
+fun agentScope(a: ChatAgent): String = when {
+    a.source == "openwebui" -> stringResource(Res.string.agents_imported)
+    a.visibility == AgentForm.EVERYONE -> stringResource(Res.string.agents_public)
+    a.visibility == AgentForm.PEOPLE && !a.shared -> stringResource(Res.string.agents_people)
+    a.shared -> stringResource(Res.string.shared_with, a.owner.orEmpty())
+    else -> stringResource(Res.string.agents_private)
 }
 
 /**
@@ -177,30 +238,30 @@ fun AgentEditor(
         Surface(Modifier.fillMaxSize().imePadding(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
-                    Text(stringResource(if (existing == null) R.string.agents_new else R.string.agents_edit),
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, stringResource(Res.string.cancel)) }
+                    Text(stringResource(if (existing == null) Res.string.agents_new else Res.string.agents_edit),
                         style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (studio != null && existing != null) {
                         if (editable) IconButton(onClick = { studio.onVersions(existing) }) {
-                            Icon(Icons.Rounded.History, stringResource(R.string.studio_b_versions))
+                            Icon(Icons.Rounded.History, stringResource(Res.string.studio_b_versions))
                         }
                         IconButton(onClick = { studio.onExport(existing) }, enabled = !studio.busy) {
-                            Icon(Icons.Rounded.IosShare, stringResource(R.string.studio_export))
+                            Icon(Icons.Rounded.IosShare, stringResource(Res.string.studio_export))
                         }
                     }
-                    TextButton(onClick = { onSave(f) }, enabled = f.valid && !saving && editable) { Text(stringResource(R.string.save)) }
+                    TextButton(onClick = { onSave(f) }, enabled = f.valid && !saving && editable) { Text(stringResource(Res.string.save)) }
                 }
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.sm),
                     verticalArrangement = Arrangement.spacedBy(Space.md),
                 ) {
                     OutlinedTextField(f.name, { f = f.copy(name = it) }, singleLine = true,
-                        label = { Text(stringResource(R.string.agents_name)) }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(stringResource(Res.string.agents_name)) }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(f.description, { f = f.copy(description = it) }, maxLines = 3,
-                        label = { Text(stringResource(R.string.project_description)) }, modifier = Modifier.fillMaxWidth())
+                        label = { Text(stringResource(Res.string.project_description)) }, modifier = Modifier.fillMaxWidth())
 
-                    Label(R.string.agents_look)
+                    Label(Res.string.agents_look)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         (listOfNotNull(f.emoji.takeIf { it.isNotBlank() && it !in AGENT_EMOJIS }) + AGENT_EMOJIS).forEach { e ->
                             Box(
@@ -229,7 +290,7 @@ fun AgentEditor(
                                 OutlinedButton(onClick = { open = true }) {
                                     Icon(Icons.Rounded.AutoAwesomeMosaic, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.studio_b_template_pick))
+                                    Text(stringResource(Res.string.studio_b_template_pick))
                                 }
                                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                                     studio.templates.forEach { t ->
@@ -255,26 +316,26 @@ fun AgentEditor(
                                 if (studio.writing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                 else Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(if (studio.writing) R.string.studio_b_writing else R.string.studio_b_write))
+                                Text(stringResource(if (studio.writing) Res.string.studio_b_writing else Res.string.studio_b_write))
                             }
                             prevInstructions?.let { prev ->
                                 TextButton(onClick = { f = f.copy(instructions = prev); prevInstructions = null }) {
-                                    Text(stringResource(R.string.studio_b_write_undo))
+                                    Text(stringResource(Res.string.studio_b_write_undo))
                                 }
                             }
                         }
                     }
                     OutlinedTextField(f.instructions, { f = f.copy(instructions = it) }, minLines = 5, maxLines = 14,
-                        label = { Text(stringResource(R.string.project_instructions)) },
+                        label = { Text(stringResource(Res.string.project_instructions)) },
                         supportingText = {
-                            Text(stringResource(if (studio != null) R.string.studio_b_write_hint else R.string.agents_instructions_help))
+                            Text(stringResource(if (studio != null) Res.string.studio_b_write_hint else Res.string.agents_instructions_help))
                         },
                         modifier = Modifier.fillMaxWidth())
 
-                    Label(R.string.agents_model)
+                    Label(Res.string.agents_model)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = f.model == null, onClick = { f = f.copy(model = null) },
-                            label = { Text(stringResource(R.string.agents_model_auto)) })
+                            label = { Text(stringResource(Res.string.agents_model_auto)) })
                         catalogue?.models?.forEach { m ->
                             // SPEC §197: the model's own name and a coloured tag of where it runs
                             FilterChip(selected = f.model == m.id, onClick = { f = f.copy(model = m.id) },
@@ -282,12 +343,12 @@ fun AgentEditor(
                         }
                     }
 
-                    Label(R.string.agents_tools)
+                    Label(Res.string.agents_tools)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
-                            ToolsMode.ALL to R.string.agents_tools_all,
-                            ToolsMode.NONE to R.string.agents_tools_none,
-                            ToolsMode.CUSTOM to R.string.agents_tools_custom,
+                            ToolsMode.ALL to Res.string.agents_tools_all,
+                            ToolsMode.NONE to Res.string.agents_tools_none,
+                            ToolsMode.CUSTOM to Res.string.agents_tools_custom,
                         ).forEach { (mode, label) ->
                             FilterChip(selected = f.toolsMode == mode, onClick = { f = f.copy(toolsMode = mode) },
                                 label = { Text(stringResource(label)) })
@@ -297,42 +358,42 @@ fun AgentEditor(
                         if (catalogue == null) CircularProgressIndicator(Modifier.size(22.dp))
                         else ToolPicker(catalogue.tools, f.tools) { f = f.copy(tools = it) }
                     }
-                    Text(stringResource(R.string.agents_tools_help), style = MaterialTheme.typography.bodySmall,
+                    Text(stringResource(Res.string.agents_tools_help), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (existing?.unmappedTools?.isNotEmpty() == true) {
-                        Text(stringResource(R.string.agents_unmapped, existing.unmappedTools.joinToString(", ")),
+                        Text(stringResource(Res.string.agents_unmapped, existing.unmappedTools.joinToString(", ")),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     OutlinedTextField(f.starters, { f = f.copy(starters = it) }, minLines = 2, maxLines = 8,
-                        label = { Text(stringResource(R.string.agents_starters)) },
-                        supportingText = { Text(stringResource(R.string.agents_one_per_line)) },
+                        label = { Text(stringResource(Res.string.agents_starters)) },
+                        supportingText = { Text(stringResource(Res.string.agents_one_per_line)) },
                         modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(f.knowledge, { f = f.copy(knowledge = it) }, minLines = 2, maxLines = 6,
-                        label = { Text(stringResource(R.string.agents_knowledge)) },
-                        supportingText = { Text(stringResource(R.string.agents_knowledge_help)) },
+                        label = { Text(stringResource(Res.string.agents_knowledge)) },
+                        supportingText = { Text(stringResource(Res.string.agents_knowledge_help)) },
                         modifier = Modifier.fillMaxWidth())
 
-                    Label(R.string.agents_visibility)
+                    Label(Res.string.agents_visibility)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = f.visibility != AgentForm.EVERYONE && f.visibility != AgentForm.PEOPLE,
                             onClick = { f = f.copy(visibility = AgentForm.PRIVATE) },
-                            label = { Text(stringResource(R.string.agents_private)) })
+                            label = { Text(stringResource(Res.string.agents_private)) })
                         FilterChip(selected = f.visibility == AgentForm.EVERYONE, onClick = { f = f.copy(visibility = AgentForm.EVERYONE) },
-                            label = { Text(stringResource(R.string.agents_public)) })
+                            label = { Text(stringResource(Res.string.agents_public)) })
                         if (share != null || f.visibility == AgentForm.PEOPLE) {
                             FilterChip(selected = f.visibility == AgentForm.PEOPLE, onClick = { f = f.copy(visibility = AgentForm.PEOPLE) },
-                                label = { Text(stringResource(R.string.agents_people)) })
+                                label = { Text(stringResource(Res.string.agents_people)) })
                         }
                     }
                     if (share != null && (f.visibility == AgentForm.EVERYONE || f.visibility == AgentForm.PEOPLE)) {
                         AgentShareSection(f, share) { f = it }
                     }
                     if (existing == null && sharedAccounts.isNotEmpty()) {
-                        Label(R.string.project_owner)
+                        Label(Res.string.project_owner)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             FilterChip(selected = f.owner == null, onClick = { f = f.copy(owner = null) },
-                                label = { Text(stringResource(R.string.project_owner_me)) })
+                                label = { Text(stringResource(Res.string.project_owner_me)) })
                             sharedAccounts.forEach { a ->
                                 FilterChip(selected = f.owner == a, onClick = { f = f.copy(owner = a) }, label = { Text(a) })
                             }
@@ -340,7 +401,7 @@ fun AgentEditor(
                     }
                     if (onDelete != null) {
                         TextButton(onClick = onDelete) {
-                            Text(stringResource(R.string.agents_delete), color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(Res.string.agents_delete), color = MaterialTheme.colorScheme.error)
                         }
                     }
                     Spacer(Modifier.size(Space.xl))
@@ -351,11 +412,11 @@ fun AgentEditor(
                 AlertDialog(
                     onDismissRequest = { pendingTemplate = null },
                     title = { Text(listOfNotNull(t.emoji, t.name).joinToString(" ")) },
-                    text = { Text(stringResource(R.string.studio_b_template_replace)) },
+                    text = { Text(stringResource(Res.string.studio_b_template_replace)) },
                     confirmButton = { TextButton(onClick = { f = Studio.applyTemplate(f, t); pendingTemplate = null }) {
-                        Text(stringResource(R.string.studio_b_replace))
+                        Text(stringResource(Res.string.studio_b_replace))
                     } },
-                    dismissButton = { TextButton(onClick = { pendingTemplate = null }) { Text(stringResource(R.string.cancel)) } },
+                    dismissButton = { TextButton(onClick = { pendingTemplate = null }) { Text(stringResource(Res.string.cancel)) } },
                 )
             }
             if (studio != null && existing != null && (studio.versions != null || studio.versionsLoading)) {
@@ -365,13 +426,13 @@ fun AgentEditor(
             confirmRestore?.let { n ->
                 AlertDialog(
                     onDismissRequest = { confirmRestore = null },
-                    title = { Text(stringResource(R.string.studio_v_n, n)) },
-                    text = { Text(stringResource(R.string.studio_v_confirm, n)) },
+                    title = { Text(stringResource(Res.string.studio_v_n, n)) },
+                    text = { Text(stringResource(Res.string.studio_v_confirm, n)) },
                     confirmButton = { TextButton(onClick = {
                         confirmRestore = null
                         if (studio != null && existing != null) studio.onRestore(existing, n)
-                    }) { Text(stringResource(R.string.studio_v_restore)) } },
-                    dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text(stringResource(R.string.cancel)) } },
+                    }) { Text(stringResource(Res.string.studio_v_restore)) } },
+                    dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text(stringResource(Res.string.cancel)) } },
                 )
             }
         }
@@ -393,8 +454,8 @@ private fun ToolPicker(catalogue: List<AgentTool>, selected: Set<String>, onChan
             val state = Studio.groupState(g, selected)
             val isOpen = g.key in open || state == GroupState.SOME
             val title = when (g.kind) {
-                ToolGroupKind.BUILTIN -> stringResource(R.string.studio_b_g_builtin)
-                ToolGroupKind.DEVICE -> stringResource(R.string.studio_b_g_device)
+                ToolGroupKind.BUILTIN -> stringResource(Res.string.studio_b_g_builtin)
+                ToolGroupKind.DEVICE -> stringResource(Res.string.studio_b_g_device)
                 ToolGroupKind.SERVER -> g.server
             }
             val count = if (state == GroupState.ALL) g.tools.size else g.tools.count { it.name in selected }
@@ -415,7 +476,7 @@ private fun ToolPicker(catalogue: List<AgentTool>, selected: Set<String>, onChan
                     Column(Modifier.weight(1f)) {
                         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val sub = listOfNotNull(
-                            stringResource(R.string.studio_b_g_count, count, g.tools.size),
+                            stringResource(Res.string.studio_b_g_count, count, g.tools.size),
                             g.pattern?.takeIf { state == GroupState.ALL && it in selected },
                         )
                         Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
@@ -426,7 +487,7 @@ private fun ToolPicker(catalogue: List<AgentTool>, selected: Set<String>, onChan
                 }
                 if (isOpen) {
                     if (g.pattern != null) Text(
-                        stringResource(if (g.kind == ToolGroupKind.SERVER) R.string.studio_b_g_all_server else R.string.studio_b_g_all),
+                        stringResource(if (g.kind == ToolGroupKind.SERVER) Res.string.studio_b_g_all_server else Res.string.studio_b_g_all),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = Space.md),
                     )
@@ -443,8 +504,8 @@ private fun ToolPicker(catalogue: List<AgentTool>, selected: Set<String>, onChan
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 if (t.risk == "write") Text(
-                                    stringResource(R.string.studio_b_write_tool) + " · " +
-                                        stringResource(if (t.needsApproval && !t.trusted) R.string.studio_b_ask_approval else R.string.studio_b_trusted),
+                                    stringResource(Res.string.studio_b_write_tool) + " · " +
+                                        stringResource(if (t.needsApproval && !t.trusted) Res.string.studio_b_ask_approval else Res.string.studio_b_trusted),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (t.trusted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
                                 )
@@ -455,17 +516,17 @@ private fun ToolPicker(catalogue: List<AgentTool>, selected: Set<String>, onChan
             }
         }
         if (groups.any { g -> g.tools.any { it.risk == "write" } }) {
-            Text(stringResource(R.string.studio_b_approval_hint), style = MaterialTheme.typography.bodySmall,
+            Text(stringResource(Res.string.studio_b_approval_hint), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val extra = Studio.extraSelected(selected, groups)
         if (extra.isNotEmpty()) {
-            Text(stringResource(R.string.studio_b_extra), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(Res.string.studio_b_extra), style = MaterialTheme.typography.labelMedium)
             extra.forEach { n ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(n, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                     IconButton(onClick = { onChange(selected - n) }) {
-                        Icon(Icons.Rounded.Close, stringResource(R.string.studio_b_remove, n), Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, stringResource(Res.string.studio_b_remove, n), Modifier.size(18.dp))
                     }
                 }
             }
@@ -478,37 +539,37 @@ private fun ToolPicker(catalogue: List<AgentTool>, selected: Set<String>, onChan
 private fun VersionsDialog(versions: List<AgentVersion>?, loading: Boolean, onDismiss: () -> Unit, onRestore: (Int) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.studio_b_versions)) },
+        title = { Text(stringResource(Res.string.studio_b_versions)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                Text(stringResource(R.string.studio_v_hint), style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(Res.string.studio_v_hint), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 when {
                     loading -> CircularProgressIndicator(Modifier.size(22.dp))
-                    versions.isNullOrEmpty() -> Text(stringResource(R.string.studio_v_empty))
+                    versions.isNullOrEmpty() -> Text(stringResource(Res.string.studio_v_empty))
                     else -> versions.forEachIndexed { i, v ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.studio_v_n, v.n) +
-                                    if (i == 0) " · " + stringResource(R.string.studio_v_current) else "",
+                                Text(stringResource(Res.string.studio_v_n, v.n) +
+                                    if (i == 0) " · " + stringResource(Res.string.studio_v_current) else "",
                                     style = MaterialTheme.typography.titleSmall)
-                                val meta = listOfNotNull(v.createdAt?.let { relativeTime(it) }, v.createdBy, v.note)
+                                val meta = listOfNotNull(v.createdAt?.let { relativeAge(it) }, v.createdBy, v.note)
                                 if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(listOf(v.snapshot.name, v.snapshot.instructions.take(120)).filter { it.isNotBlank() }.joinToString(" — "),
                                     style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            if (i > 0) TextButton(onClick = { onRestore(v.n) }) { Text(stringResource(R.string.studio_v_restore)) }
+                            if (i > 0) TextButton(onClick = { onRestore(v.n) }) { Text(stringResource(Res.string.studio_v_restore)) }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
     )
 }
 
 @Composable
-internal fun Label(res: Int) {
+internal fun Label(res: StringResource) {
     Text(stringResource(res), style = MaterialTheme.typography.labelMedium)
 }

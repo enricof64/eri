@@ -38,8 +38,9 @@ import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * «Studio» (web: where agents and tool sources are built): on the phone a READ-ONLY list of the person's agents and
- * tool sources, with «Open Studio on the web» to edit. The editor itself is not ported.
+ * «Studio» (where agents are built): with a server behind it, the full Agent Studio ([StudioHost], SPEC 444-448: editor,
+ * publishing, sharing, versions, import / export), the same screens as Android; tool sources and skills stay on the web.
+ * Without one (a fixture) the old read-only list.
  */
 class StudioArea : PanelArea {
     override val id: String get() = PanelRegistry.STUDIO
@@ -50,6 +51,8 @@ class StudioArea : PanelArea {
 
     @Composable
     override fun Page(ctx: PanelContext) {
+        val repository = ctx.backend.repository
+        if (repository != null) { StudioHost(ctx, repository); return }
         val c = BrainTheme.colors
         val uri = LocalUriHandler.current
         val load = rememberPanelLoad("studio") { Pair(PanelRules.galleryAgents(ctx.backend.agents()), runCatching { ctx.backend.sources() }.getOrDefault(emptyList())) }

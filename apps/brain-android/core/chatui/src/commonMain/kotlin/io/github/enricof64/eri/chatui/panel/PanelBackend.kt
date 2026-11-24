@@ -49,10 +49,13 @@ interface PanelBackend {
 
     /** The proposals the inbox page reads and decides; null on a backend without one. */
     val proposals: ProposalsSource? get() = null
+
+    /** The repository behind the calls, for the pages that edit (the Agent Studio); null on a fixture, which keeps the read-only page. */
+    val repository: BrainRepository? get() = null
 }
 
 /** The real backend: the active profile of [repository]. */
-class RepositoryPanelBackend(private val repository: BrainRepository) : PanelBackend {
+class RepositoryPanelBackend(override val repository: BrainRepository) : PanelBackend {
     /**
      * Same call as Android and the web chat (SPEC §290): with a work space, the folders of every space from
      * `projectsEverywhere`; otherwise the personal list. A server without spaces answers 404: personal.

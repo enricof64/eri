@@ -36,3 +36,7 @@ Studio → agent → Visibility: third option «Only chosen people», checkbox l
 ### Limits
 
 Restoring an old version can bring back `visibility: people` without the guard (same limit as 444.7). Membership of OTHER persons is NOT read from the registry brain-assist sees (scoped: no `memberships` for others). The proof is mem0-api's service-only `GET /v1/internal/groups/{group}/members` (the `member` grants plus `brain_user_groups`, active humans; `require_service`: never a person, never the admin token), fetched by brain-assist (`brain.group_members`) before each publish/plan. If it cannot be read (route missing, token refused, mem0-api down) nobody is proven a member and the servers stay with the administrator (fail closed). Tests: `mem0-api/tests/test_isolation.py::test_group_members_route`, `brain-assist/tests/test_share_people.py`.
+
+#### Update (SPEC 465)
+
+The Studio editor, publishing and sharing screens are shared Compose (`core/chatui`) and run on iOS too; the tool sources and skills tabs stay Android and web.

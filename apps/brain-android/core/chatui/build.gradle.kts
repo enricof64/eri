@@ -19,6 +19,8 @@ kotlin {
             implementation(project(":core:today"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+            // the Agent Studio's view models (AgentsViewModel, StudioViewModel) are shared with iOS
+            implementation(libs.androidx.lifecycle.viewmodel)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)

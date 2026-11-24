@@ -63,35 +63,6 @@ import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.HistoryProject
 import io.github.enricof64.eri.ui.theme.Space
 
-/**
- * Top of a page of the drawer (redesign v1): a 52 dp row with ← and the
- * page's action, then the large title (30/600) and a line of [subtitle] (t2).
- * [large] false = a compact bar with the title in the row (a Code session).
- */
-@Composable
-fun PageTopBar(
-    title: String,
-    onBack: () -> Unit,
-    subtitle: String? = null,
-    large: Boolean = true,
-    action: (@Composable () -> Unit)? = null,
-) {
-    val c = io.github.enricof64.eri.ui.theme.BrainTheme.colors
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChatIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), onBack)
-            if (large) Spacer(Modifier.weight(1f))
-            else Text(title, style = io.github.enricof64.eri.ui.theme.BrainType.cardTitle.copy(fontSize = 16.sp), color = c.t1, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = Space.xs))
-            action?.invoke()
-        }
-        if (large) Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = io.github.enricof64.eri.ui.theme.BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            subtitle?.let { Text(it, style = io.github.enricof64.eri.ui.theme.BrainType.bodySmall.copy(fontSize = 13.5.sp, lineHeight = 19.6.sp), color = c.t2) }
-        }
-    }
-}
-
 class ProjectsPageActions(
     val onClose: () -> Unit,
     /** null = back to the list. */

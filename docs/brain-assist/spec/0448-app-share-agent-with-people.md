@@ -27,3 +27,7 @@ SPEC 447 gave the Studio the audience `people` (with `shared_with`), the share p
 ### Limits
 
 The persons are shown by display name; the «not in the shared group» message lists their ids. Only `values` (English) and `values-it` exist in the app.
+
+#### Update (SPEC 465)
+
+The Studio editor, publishing and sharing screens are shared Compose (`core/chatui`) and run on iOS too; the tool sources and skills tabs stay Android and web.
