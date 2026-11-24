@@ -3246,6 +3246,7 @@
   "tab.chat.nav.scheduled": "Pianificate",
   "tab.chat.nav.agents": "Agenti",
   "tab.chat.nav.studio": "Studio",
+  "tab.chat.kind.agent_chat": "Chat con un agente",
   "tab.chat.kind.chat": "Chat",
   "tab.chat.kind.project": "Progetto",
   "tab.chat.kind.code": "Code",

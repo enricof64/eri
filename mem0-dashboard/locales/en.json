@@ -3808,6 +3808,7 @@
         "studio": "Studio"
       },
       "kind": {
+        "agent_chat": "Chat with an agent",
         "chat": "Chat",
         "project": "Project",
         "code": "Code",

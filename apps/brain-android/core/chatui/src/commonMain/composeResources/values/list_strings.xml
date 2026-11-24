@@ -7,6 +7,7 @@
     <string name="list_row_unread">Unread</string>
     <string name="list_shared_by">Shared · %1$s</string>
     <string name="list_shared">Shared chat</string>
+    <string name="list_agent_chat">Chat with an agent</string>
     <string name="list_filters">More filters</string>
     <string name="list_filters_hide">Hide filters</string>
     <string name="list_scope_all">All</string>

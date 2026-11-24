@@ -43,6 +43,9 @@ object AgentFilter {
         return if (agent == null) ASSISTANT in selected else agent in selected
     }
 
+    /** Whether [c] is a chat held with an agent (bound to a non-blank agent id; the assistant is bound to none): the Agents segment's rule (SPEC §443). */
+    fun isAgentChat(c: HistoryConversation): Boolean = !c.agentId.isNullOrBlank()
+
     /** The names of the [selected] ones for a sentence (the assistant's own name for [ASSISTANT]; an unknown id as it is). */
     fun names(selected: Set<String>, options: List<Option>, assistantName: String): List<String> =
         selected.map { id -> if (id == ASSISTANT) assistantName else options.firstOrNull { it.id == id }?.name ?: id }

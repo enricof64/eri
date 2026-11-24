@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.shared
 
 import io.github.enricof64.eri.shared.history.AgentFilter
+import io.github.enricof64.eri.shared.history.AgentsSegment
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.shared.history.HistoryConversation
 import io.github.enricof64.eri.shared.history.KeyValueAgentFilterStore
@@ -18,6 +19,16 @@ class AgentFilterTest {
     private val old = ChatAgent(id = "ag_old", name = "Vecchio", archived = true)
     private val hidden = ChatAgent(id = "ag_hid", name = "Nascosto", hidden = true)
     private fun conv(agent: String?) = HistoryConversation(id = "c", agentId = agent)
+
+    @Test fun agentChatIsOneBoundToANonBlankAgent() {
+        assertTrue(AgentFilter.isAgentChat(conv("ag_chef")))
+        assertFalse(AgentFilter.isAgentChat(conv(null)))
+        assertFalse(AgentFilter.isAgentChat(conv("")))
+        assertFalse(AgentFilter.isAgentChat(conv("  ")))
+        // the same rule as the Agents segment: it lists exactly the chats that match one of the roster's ids
+        val ids = AgentsSegment.ids(listOf(chef, posta))
+        for (a in listOf("ag_chef", "ag_posta", null, "")) assertEquals(AgentFilter.isAgentChat(conv(a)), AgentFilter.matches(conv(a), ids))
+    }
 
     @Test fun paramIsCommaSeparatedOrAbsent() {
         assertNull(AgentFilter.param(emptySet()))

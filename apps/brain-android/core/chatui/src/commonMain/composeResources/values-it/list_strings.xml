@@ -7,6 +7,7 @@
     <string name="list_row_unread">Non letta</string>
     <string name="list_shared_by">Condivisa · %1$s</string>
     <string name="list_shared">Chat condivisa</string>
+    <string name="list_agent_chat">Chat con un agente</string>
     <string name="list_filters">Altri filtri</string>
     <string name="list_filters_hide">Nascondi i filtri</string>
     <string name="list_scope_all">Tutte</string>

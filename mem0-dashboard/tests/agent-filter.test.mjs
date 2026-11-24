@@ -82,3 +82,10 @@ test('the list of every space carries the agent parameter too', () => {
   assert.match(everywherePath({ agents: ['ag_chef', 'ag_posta'] }), /[?&]agent=ag_chef%2Cag_posta/);
   assert.doesNotMatch(everywherePath({}), /agent=/);
 });
+
+test('isAgentChat: a chat bound to a non-blank agent id (the same rule as matches), never the plain assistant (SPEC 443)', () => {
+  assert.equal(AF.isAgentChat({ agent_id: 'ag_chef' }), true);
+  for (const c of [{}, { agent_id: null }, { agent_id: '' }, { agent_id: '  ' }, null, undefined]) assert.equal(AF.isAgentChat(c), false);
+  const ids = ['ag_chef'];
+  for (const c of [{ agent_id: 'ag_chef' }, {}, { agent_id: '' }]) assert.equal(AF.isAgentChat(c), AF.matches(c, ids));
+});

@@ -12,6 +12,7 @@ import io.github.enricof64.eri.chatui.resources.chat_read_aloud_stop
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
@@ -378,6 +379,10 @@ private fun ConversationRow(cv: HistoryConversation, controller: ChatController,
                 }
                 if (cv.shared) {
                     Icon(Icons.Rounded.Groups, stringResource(Res.string.list_shared), Modifier.size(14.dp), tint = c.t3)
+                    Spacer(Modifier.size(Space.xs))
+                }
+                if (io.github.enricof64.eri.shared.history.AgentFilter.isAgentChat(cv)) {
+                    Icon(Icons.Rounded.SmartToy, stringResource(Res.string.list_agent_chat), Modifier.size(14.dp), tint = c.t3)
                     Spacer(Modifier.size(Space.xs))
                 }
                 Text(cv.title.ifBlank { stringResource(Res.string.chat_untitled) }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

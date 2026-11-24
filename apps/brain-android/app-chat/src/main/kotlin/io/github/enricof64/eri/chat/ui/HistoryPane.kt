@@ -95,6 +95,7 @@ import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.history.HistoryState
 import io.github.enricof64.eri.chat.history.RowKind
 import io.github.enricof64.eri.chat.history.Unread
+import io.github.enricof64.eri.shared.history.AgentFilter
 import io.github.enricof64.eri.shared.history.ChatCategory
 import io.github.enricof64.eri.shared.history.ConversationScope
 import io.github.enricof64.eri.shared.history.HistoryConversation
@@ -503,6 +504,8 @@ fun ConversationRow(
             if (kind == RowKind.PROJECT && project != null) ProjectBadge(project, 22)
             // SPEC §78.4: a spoken chat (the pill, the voice chat) shows the voice icon, as quick requests do
             else if (c.voice && kind == RowKind.CHAT) Icon(kindIcon(RowKind.ASSISTANT), stringResource(R.string.recents_voice), Modifier.size(19.dp), tint = p.t3)
+            // SPEC §443: a chat held with an agent shows the robot (the «Agenti» one), not the bubble
+            else if (kind == RowKind.CHAT && AgentFilter.isAgentChat(c)) Icon(Icons.Rounded.SmartToy, stringResource(R.string.row_agent_chat), Modifier.size(19.dp), tint = p.t3)
             else Icon(kindIcon(kind), categoryLabel(c.effectiveCategory), Modifier.size(19.dp), tint = p.t3)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

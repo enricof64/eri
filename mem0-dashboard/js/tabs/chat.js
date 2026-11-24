@@ -2020,9 +2020,12 @@ function displayContent(m) {
 function convRowHtml(c, activeId) {
   const p = c.project_id ? projectById(c.project_id) : null;
   const kind = convKind(c);
-  const icon = kind === 'project' && p && /^#[0-9a-fA-F]{6}$/.test(p.color || '')
+  // SPEC §443: a plain chat held with an agent shows the robot (the «Agents» one), labelled for assistive tech
+  const ico = kind === 'project' && p && /^#[0-9a-fA-F]{6}$/.test(p.color || '')
     ? `<span class="chat-row-ico" style="color:${escHtml(p.color)}" aria-hidden="true">` + UI.project + '</span>'
-    : '<span class="chat-row-ico" aria-hidden="true">' + (UI[kind] || UI.chat) + '</span>';
+    : kind === 'chat' && AF.isAgentChat(c)
+      ? `<span class="chat-row-ico chat-row-ico--agent" role="img" aria-label="${escHtml(t('tab.chat.kind.agent_chat'))}">` + UI.agent + '</span>'
+      : '<span class="chat-row-ico" aria-hidden="true">' + (UI[kind] || UI.chat) + '</span>';
   const running = c.running || (S.turn && !S.turn.done && S.current?.conv?.id === c.id);
   const unread = !running && isUnread(c, S.seen, activeId);
   const dot = running ? `<span class="chat-state chat-state--run" title="${escHtml(t('tab.chat.running'))}"></span>`
@@ -2033,7 +2036,7 @@ function convRowHtml(c, activeId) {
   return `
     <button type="button" class="chat-item${c.id === activeId ? ' active' : ''}${unread ? ' chat-item--unread' : ''}"
       data-conv="${escHtml(c.id)}" data-space="${escHtml((c.space && c.space.id) || c.space_id || '')}" title="${escHtml(kindLabel)}"${c.id === activeId ? ' aria-current="true"' : ''}>
-      <span class="chat-item-row">` + icon + `<span class="chat-item-title">${c.pinned ? '<span class="chat-pin" aria-hidden="true">' + icon('keep', { size: 13 }) + '</span>' : ''}${escHtml(convTitle(c))}</span>`
+      <span class="chat-item-row">` + ico + `<span class="chat-item-title">${c.pinned ? '<span class="chat-pin" aria-hidden="true">' + icon('keep', { size: 13 }) + '</span>' : ''}${escHtml(convTitle(c))}</span>`
       + dot + `</span>
       ${c.shared || c.read_only || snippet || wm || c.space ? `<span class="chat-item-meta">
         ${c.space && c.space.name ? `<span class="space-tag space-tag--work">${escHtml(c.space.name)}</span>` : ''}

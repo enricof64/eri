@@ -69,6 +69,9 @@ export function matches(conv, ids) {
   return !!a && ids.includes(a);
 }
 
+/** Whether a conversation row is a chat held with an agent (bound to a non-blank agent id): the row gets the robot icon (SPEC §443). */
+export const isAgentChat = conv => !!(conv && conv.agent_id && String(conv.agent_id).trim());
+
 /** The i18n key of the empty list in the Agents tab ('' outside it: the usual texts). */
 export function emptyKey(category, narrowed, searching) {
   if (category !== TAB) return '';

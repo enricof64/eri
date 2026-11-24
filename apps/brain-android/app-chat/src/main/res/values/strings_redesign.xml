@@ -27,6 +27,7 @@
         <item>What is the weather tomorrow?</item>
     </string-array>
     <string name="recents_voice">Voice</string>
+    <string name="row_agent_chat">Chat with an agent</string>
     <string name="recents_code">Code</string>
     <string name="recents_agents">Agents</string>
     <string name="agents_tab_empty">No chats with agents yet.</string>
