@@ -86,3 +86,12 @@ test('an option with a price shows it small under the name and speaks the full t
   // the button (current model) stays compact: no price there, and an option without one is unchanged
   assert.equal((html.match(/mmenu-price/g) || []).length, 1);
 });
+
+test('btnClass lands on the toggle only; a reasoning menu has no tag', () => {
+  const h = menuHtml({ attr: 'reason', current: 'high', btnClass: 'chat-reason-pick--on', t, escHtml,
+    options: [{ key: 'off', label: 'No reasoning', location: null }, { key: 'high', label: 'Reasoning · High', location: null }] });
+  assert.match(h, /class="chat-model-pick mmenu-btn chat-reason-pick--on" data-mmenu-toggle/);
+  assert.doesNotMatch(h, /mtag/);
+  assert.doesNotMatch(h, /<select/);
+  assert.match(h, /mmenu-name">Reasoning · High<\/span><span class="mmenu-caret"/);
+});

@@ -5705,6 +5705,9 @@
         "tab": "Board",
         "lead": "The agent board shows the work agents hand to each other on tickets, in five columns. It is read only: nothing on it closes a ticket.",
         "open": "Open the board"
+      },
+      "voice": {
+        "start": "Start a voice chat with ERI"
       }
     },
     "accessi": {
@@ -7135,6 +7138,22 @@
       "test": "Notifications are working",
       "generic": "ERI has something for you",
       "body": "Open ERI to see the details."
+    }
+  },
+  "voice": {
+    "title": "Conversation",
+    "close": "Close",
+    "starting": "starting…",
+    "listening": "listening — go ahead and speak",
+    "thinking": "thinking…",
+    "speaking": "tap to interrupt",
+    "error": "error",
+    "err": {
+      "denied": "Microphone blocked. Allow microphone access for this site in the browser's address bar, then try again.",
+      "nomic": "No microphone found. Connect one and try again.",
+      "busy": "The microphone is in use by another app. Close it and try again.",
+      "insecure": "Microphone unavailable: open ERI over a secure (HTTPS) address. If you are away from home, turn the VPN on first.",
+      "generic": "Could not start the voice chat. Check the microphone and the VPN, then try again."
     }
   }
 }

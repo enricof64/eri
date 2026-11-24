@@ -345,6 +345,14 @@ button.chat-title:hover { color: var(--accent); }
 .chat-send:not(.chat-send--ready):not(.chat-stop) { background: transparent; }
 .chat-send:not(.chat-send--ready):not(.chat-stop) .chat-send-icon--orb { display: flex; }
 .chat-send--ready .chat-send-icon--arrow { display: flex; }
+/* The idle orb is the voice-chat button (a 44px target, the orb 34px): hover lifts it, the open voice overlay lights it. */
+.chat-send:not(.chat-send--ready):not(.chat-stop) { flex-basis: 44px; width: 44px; height: 44px; margin: -3px; cursor: pointer;
+  transition: background-color .15s, box-shadow .15s, transform .15s; }
+.chat-send:not(.chat-send--ready):not(.chat-stop):hover:not(:disabled) { opacity: 1; background: var(--surface-2); transform: scale(1.06); }
+.chat-send:not(.chat-send--ready):not(.chat-stop).chat-send--voice { background: var(--surface-2);
+  box-shadow: 0 0 0 2px var(--t1); }
+.chat-send:focus-visible { outline: 2px solid var(--t1); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .chat-send { transition: none !important; transform: none !important; } }
 .chat-drop {
   position: absolute; inset: 8px; z-index: 5;
   display: flex; align-items: center; justify-content: center;
@@ -880,7 +888,13 @@ button.chat-title:hover { color: var(--accent); }
 .chat-model-pick--paid { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
 /* the model picker with coloured tags (SPEC §197): API lilac, locale blue, telefono green */
 .mmenu { position: relative; display: inline-flex; }
-.mmenu-btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left; color: var(--text); }
+.mmenu-btn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left; color: var(--text); font: inherit;
+  font-size: var(--f-xs); line-height: 1.2; }
+.mmenu-btn:hover:not(:disabled), .mmenu-btn[aria-expanded="true"] { background: var(--surface-2); border-color: var(--text-muted); }
+.mmenu-btn:focus-visible, .mmenu-opt:focus-visible { outline: 2px solid var(--t1); outline-offset: 2px; }
+.mmenu-btn:disabled { opacity: .5; cursor: default; }
+.mmenu-btn[aria-expanded="true"] .mmenu-caret { transform: rotate(180deg); }
+.mmenu-opt[aria-selected="true"]::after { content: "\2713"; margin-left: auto; opacity: .7; }
 .mmenu-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mmenu-caret { opacity: .6; font-size: .8em; }
 .mmenu-pop { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30; min-width: 240px; max-width: 340px;

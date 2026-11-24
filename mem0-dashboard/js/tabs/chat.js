@@ -2525,10 +2525,12 @@ function reasonPickHtml(ro) {
   const sel = pickOption(S.models || [], S.modelChoice);
   const hint = RS.costHintKey(cur, !!(sel && sel.paid));
   const title = t('tab.chat.reason_hint') + (hint ? ` ${t(hint)}` : '');
-  return `<select class="chat-model-pick chat-reason-pick${cur !== RS.OFF ? ' chat-reason-pick--on' : ''}" data-reason-pick
-      aria-label="${escHtml(t('tab.chat.reason_select.label'))}" title="${escHtml(title)}"${ro ? ' disabled' : ''}>`
-    + caps.options.map(o => `<option value="${escHtml(o)}"${o === cur ? ' selected' : ''}>${escHtml(text(o))}</option>`).join('')
-    + '</select>';
+  // the same listbox menu as the model picker (js/chat/model-menu.js), no native <select>
+  return menuHtml({
+    attr: 'reason', current: cur, disabled: !!ro, label: t('tab.chat.reason_select.label'), title, t, escHtml,
+    btnClass: cur !== RS.OFF ? 'chat-reason-pick--on' : '',
+    options: caps.options.map(o => ({ key: o, label: text(o), location: null, available: true })),
+  });
 }
 
 /**
@@ -3511,8 +3513,9 @@ function renderComposer() {
       ${busy
         ? `<button type="button" class="chat-send chat-stop" data-act="stop" aria-label="${escHtml(t('tab.chat.stop'))}"
             title="${escHtml(t('tab.chat.stop'))}"${S.turnKind === 'regenerate' ? ' disabled' : ''}>${icon('stop', { size: 19, fill: true })}</button>`
-        : `<button class="chat-send${ready ? ' chat-send--ready' : ''}" aria-label="${escHtml(t('tab.chat.send'))}" title="${escHtml(t('tab.chat.send'))}"${ro ? ' disabled' : ''}>
-            <span class="chat-send-icon chat-send-icon--orb">${orb(18, { nohalo: true })}</span>
+        : `<button class="chat-send${ready ? ' chat-send--ready' : ''}${S.voiceOpen ? ' chat-send--voice' : ''}"
+            aria-label="${escHtml(t(ready ? 'tab.chat.send' : 'tab.chat.voice.start'))}" title="${escHtml(t(ready ? 'tab.chat.send' : 'tab.chat.voice.start'))}"${ro ? ' disabled' : ''}>
+            <span class="chat-send-icon chat-send-icon--orb">${orb(34, { nohalo: true, live: true })}</span>
             <span class="chat-send-icon chat-send-icon--arrow">${icon('arrow_upward', { size: 19 })}</span>
           </button>`}
     </div>`;
@@ -3564,6 +3567,12 @@ async function condenseNow() {
   }
 }
 
+/** The voice conversation of the web dashboard (js/voice-chat.js), opened from the composer's idle orb. */
+function openVoice() {
+  if (S.voiceOpen) return;
+  import('../voice-chat.js').then(m => m.openVoiceChat()).catch(() => toast(t('voice.err.generic')));
+}
+
 function autosize(ta) {
   if (!ta) return;
   ta.style.height = 'auto';
@@ -3575,7 +3584,12 @@ function autosize(ta) {
  * renderComposer(), which would drop the caret. */
 function updateSendLook(text) {
   const btn = root?.querySelector('.chat-send:not(.chat-stop)');
-  if (btn) btn.classList.toggle('chat-send--ready', hasDraft(text, !!S.files.length));
+  if (!btn) return;
+  const ready = hasDraft(text, !!S.files.length);
+  btn.classList.toggle('chat-send--ready', ready);
+  const label = t(ready ? 'tab.chat.send' : 'tab.chat.voice.start');
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
 }
 
 /** Composer mic button: tap to record, tap again to stop and transcribe
@@ -3900,6 +3914,12 @@ function bind() {
     }
   });
 
+  // the voice overlay (js/voice-chat.js) opens/closes: the composer's orb shows it
+  window.addEventListener('eri-voice-chat', e => {
+    S.voiceOpen = !!(e.detail && e.detail.open);
+    root?.querySelector('.chat-send:not(.chat-stop)')?.classList.toggle('chat-send--voice', S.voiceOpen);
+  });
+
   // SPEC §312.5b: animations pause while the tab is hidden
   document.addEventListener('visibilitychange', () => document.documentElement.toggleAttribute('data-tab-hidden', document.hidden));
 
@@ -3930,6 +3950,13 @@ function bind() {
   // confirmation comes before the first paid turn
   root.addEventListener('mmenu-pick', e => {
     if (e.detail.attr === 'second') { if (e.detail.key) askSecondOpinion(e.detail.key); return; }
+    if (e.detail.attr === 'reason') {
+      S.reason = RS.pickReason(e.detail.key);
+      saveReason(S.current?.conv?.id);
+      renderComposer();
+      root.querySelector('[data-mmenu="reason"] [data-mmenu-toggle]')?.focus();   // the re-render dropped the focus
+      return;
+    }
     if (e.detail.attr !== 'chat') return;
     const o = pickOption(S.models || [], e.detail.key);
     S.modelChoice = o ? o.key : '';
@@ -4011,7 +4038,11 @@ function bind() {
         return;
       }
       if (S.turn && !S.turn.done) return;
-      if (!text.trim() && !S.files.length) return;
+      if (!text.trim() && !S.files.length) {
+        // the idle orb (empty field) is the voice entry point: only a click on the button, never Enter on an empty field
+        if (e.submitter && e.submitter.classList.contains('chat-send') && !S.current?.conv?.read_only) openVoice();
+        return;
+      }
       ta.value = '';
       if (S.current) { S.current.confirm = null; S.current.lastError = null; }
       send(text);

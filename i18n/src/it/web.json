@@ -6049,5 +6049,18 @@
   "tab.messaggi.err.in_progress": "Questo messaggio è già in invio.",
   "tab.messaggi.err.empty": "Il messaggio è vuoto.",
   "tab.messaggi.err.unavailable": "Il server non risponde: premi Invia di nuovo per riprovare; non partirà due volte.",
-  "tab.messaggi.err.generic": "Non inviato. Premi Invia di nuovo per riprovare; non partirà due volte."
+  "tab.messaggi.err.generic": "Non inviato. Premi Invia di nuovo per riprovare; non partirà due volte.",
+  "tab.chat.voice.start": "Avvia una chat vocale con ERI",
+  "voice.title": "Conversazione",
+  "voice.close": "Chiudi",
+  "voice.starting": "avvio…",
+  "voice.listening": "ti ascolto — parla pure",
+  "voice.thinking": "penso…",
+  "voice.speaking": "tocca per interrompere",
+  "voice.error": "errore",
+  "voice.err.denied": "Microfono bloccato. Consenti il microfono per questo sito dalla barra degli indirizzi del browser, poi riprova.",
+  "voice.err.nomic": "Nessun microfono trovato. Collegane uno e riprova.",
+  "voice.err.busy": "Il microfono è usato da un'altra app. Chiudila e riprova.",
+  "voice.err.insecure": "Microfono non disponibile: apri ERI da un indirizzo sicuro (HTTPS). Se sei fuori casa, accendi prima la VPN.",
+  "voice.err.generic": "Impossibile avviare la chat vocale. Controlla il microfono e la VPN, poi riprova."
 }

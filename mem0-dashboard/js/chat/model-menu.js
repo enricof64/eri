@@ -40,10 +40,11 @@ export function setCurrent(menu, key) {
   if (tag) btn.querySelector('.mmenu-caret').before(tag.cloneNode(true));
 }
 
-function closeAll(except) {
+function closeAll(except, { focus = false } = {}) {
   document.querySelectorAll('.mmenu-pop:not([hidden])').forEach(p => {
     if (p === except) return;
     p.hidden = true;
+    if (focus && p.parentElement) { const f = p.parentElement.querySelector('[data-mmenu-toggle]'); if (f) f.focus(); }
     const b = p.parentElement && p.parentElement.querySelector('[data-mmenu-toggle]');
     if (b) b.setAttribute('aria-expanded', 'false');
   });
@@ -60,13 +61,15 @@ function bindOnce() {
       closeAll(pop);
       pop.hidden = !opening;
       tg.setAttribute('aria-expanded', String(opening));
+      // opened from the keyboard (detail 0): put the focus on the current entry, so the arrows work at once
+      if (opening && e.detail === 0) focusOpt(pop, 'cur');
       return;
     }
     const opt = e.target.closest('[data-mmenu-opt]');
     if (opt && !opt.disabled) {
       const menu = opt.closest('[data-mmenu]');
       const key = opt.dataset.mmenuOpt;
-      closeAll(null);
+      closeAll(null, { focus: true });
       setCurrent(menu, key);
       // a menu that stands in for a form field (a hidden input): the field changes, and says so
       const field = menu.querySelector('input[type="hidden"]');
@@ -79,7 +82,37 @@ function bindOnce() {
     }
     closeAll(null);
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(null); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeAll(null, { focus: true }); return; }
+    // listbox keys, on the toggle (opens) and inside an open popup (moves)
+    const menu = e.target.closest && e.target.closest('[data-mmenu]');
+    if (!menu) return;
+    const pop = menu.querySelector('.mmenu-pop');
+    if (!pop) return;
+    const onToggle = !!e.target.closest('[data-mmenu-toggle]');
+    if (onToggle && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.target.disabled) {
+      e.preventDefault();
+      closeAll(pop);
+      pop.hidden = false;
+      menu.querySelector('[data-mmenu-toggle]').setAttribute('aria-expanded', 'true');
+      focusOpt(pop, 'cur');
+    } else if (!onToggle && !pop.hidden) {
+      const k = { ArrowDown: 'next', ArrowUp: 'prev', Home: 'first', End: 'last' }[e.key];
+      if (k) { e.preventDefault(); focusOpt(pop, k); }
+      else if (e.key === 'Tab') closeAll(null);
+    }
+  });
+}
+
+/** Moves the focus inside a popup: `cur` (the selected entry), `first`, `last`, `next`, `prev`; skips disabled ones. */
+function focusOpt(pop, where) {
+  const opts = [...pop.querySelectorAll('[data-mmenu-opt]:not(:disabled)')];
+  if (!opts.length) return;
+  const i = opts.indexOf(document.activeElement);
+  const cur = opts.findIndex(o => o.classList.contains('is-cur'));
+  const at = { cur: cur < 0 ? 0 : cur, first: 0, last: opts.length - 1,
+    next: Math.min(opts.length - 1, i + 1), prev: Math.max(0, i < 0 ? 0 : i - 1) }[where];
+  opts[at].focus();
 }
 
 /**
@@ -87,7 +120,7 @@ function bindOnce() {
  * Everything is escaped here; the result is markup.
  */
 export function menuHtml({ attr, options, current, disabled = false, label = '', title = '', placeholder = '', down = false,
-  inputName = '', inputPref = '', t, escHtml }) {
+  inputName = '', inputPref = '', btnClass = '', t, escHtml }) {
   bindOnce();
   const list = Array.isArray(options) ? options : [];
   // `placeholder`: the button always says that (an action menu: «Secondo parere»), nothing is «current»
@@ -99,7 +132,7 @@ export function menuHtml({ attr, options, current, disabled = false, label = '',
     + (inputName || inputPref
       ? '<input type="hidden"' + (inputName ? ' name="' + escHtml(inputName) + '"' : '')
         + (inputPref ? ' data-pref="' + escHtml(inputPref) + '"' : '') + ' value="' + escHtml(cur ? cur.key : '') + '">' : '')
-    + '<button type="button" class="chat-model-pick mmenu-btn" data-mmenu-toggle aria-haspopup="listbox" aria-expanded="false"'
+    + '<button type="button" class="chat-model-pick mmenu-btn' + (btnClass ? ' ' + escHtml(btnClass) : '') + '" data-mmenu-toggle aria-haspopup="listbox" aria-expanded="false"'
     + ' aria-label="' + escHtml(label) + '" title="' + escHtml(title || label) + '"' + (disabled ? ' disabled' : '') + '>'
     + '<span class="mmenu-name">' + escHtml(placeholder || (cur ? (cur.button || cur.label) : '')) + '</span>' + tag(cur)
     + '<span class="mmenu-caret" aria-hidden="true">\u25be</span></button>'

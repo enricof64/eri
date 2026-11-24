@@ -5897,5 +5897,18 @@
   "tab.messaggi.err.in_progress": "This message is already being sent.",
   "tab.messaggi.err.empty": "The message is empty.",
   "tab.messaggi.err.unavailable": "The server is unreachable: press Send again to retry; it will not be sent twice.",
-  "tab.messaggi.err.generic": "Not sent. Press Send again to retry; it will not be sent twice."
+  "tab.messaggi.err.generic": "Not sent. Press Send again to retry; it will not be sent twice.",
+  "tab.chat.voice.start": "Start a voice chat with ERI",
+  "voice.title": "Conversation",
+  "voice.close": "Close",
+  "voice.starting": "starting…",
+  "voice.listening": "listening — go ahead and speak",
+  "voice.thinking": "thinking…",
+  "voice.speaking": "tap to interrupt",
+  "voice.error": "error",
+  "voice.err.denied": "Microphone blocked. Allow microphone access for this site in the browser's address bar, then try again.",
+  "voice.err.nomic": "No microphone found. Connect one and try again.",
+  "voice.err.busy": "The microphone is in use by another app. Close it and try again.",
+  "voice.err.insecure": "Microphone unavailable: open ERI over a secure (HTTPS) address. If you are away from home, turn the VPN on first.",
+  "voice.err.generic": "Could not start the voice chat. Check the microphone and the VPN, then try again."
 }

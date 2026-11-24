@@ -5792,6 +5792,9 @@
         "tab": "Lavagna",
         "lead": "La lavagna degli agenti mostra il lavoro che gli agenti si passano sui ticket, in cinque colonne. È di sola lettura: nulla qui chiude un ticket.",
         "open": "Apri la lavagna"
+      },
+      "voice": {
+        "start": "Avvia una chat vocale con ERI"
       }
     },
     "accessi": {
@@ -7361,6 +7364,22 @@
       "test": "Le notifiche funzionano",
       "generic": "ERI ha qualcosa per te",
       "body": "Apri ERI per vedere i dettagli."
+    }
+  },
+  "voice": {
+    "title": "Conversazione",
+    "close": "Chiudi",
+    "starting": "avvio…",
+    "listening": "ti ascolto — parla pure",
+    "thinking": "penso…",
+    "speaking": "tocca per interrompere",
+    "error": "errore",
+    "err": {
+      "denied": "Microfono bloccato. Consenti il microfono per questo sito dalla barra degli indirizzi del browser, poi riprova.",
+      "nomic": "Nessun microfono trovato. Collegane uno e riprova.",
+      "busy": "Il microfono è usato da un'altra app. Chiudila e riprova.",
+      "insecure": "Microfono non disponibile: apri ERI da un indirizzo sicuro (HTTPS). Se sei fuori casa, accendi prima la VPN.",
+      "generic": "Impossibile avviare la chat vocale. Controlla il microfono e la VPN, poi riprova."
     }
   }
 }

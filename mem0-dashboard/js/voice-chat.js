@@ -9,6 +9,23 @@ import { lookingAtNow, spaceHeader } from './space-state.js';
 import { assistantName, voiceSystemPrompt, voiceChatTts, DEFAULT_ASSISTANT_NAME } from './assistant.js';
 import { setEriMode } from './orb-ui.js';
 
+// i18n.js needs a full DOM and the catalog (top-level await): loaded when the overlay opens, so the module stays importable in node tests.
+let t = k => k;
+
+/** Tells the page (the chat composer's orb) that the voice overlay opened or closed. */
+function announce(open) {
+  try { window.dispatchEvent(new CustomEvent('eri-voice-chat', { detail: { open } })); } catch { /* no window */ }
+}
+
+/** A clear sentence for a failed microphone start (never a raw exception). */
+export function micErrorKey(e) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return 'voice.err.denied';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return 'voice.err.nomic';
+  if (n === 'NotReadableError' || n === 'AbortError') return 'voice.err.busy';
+  return 'voice.err.generic';
+}
+
 let SYSTEM = voiceSystemPrompt(DEFAULT_ASSISTANT_NAME);
 const TTS = voiceChatTts(typeof window !== 'undefined' ? window.SB_CONFIG : null);
 
@@ -21,10 +38,12 @@ let overlay = null;
 
 export async function openVoiceChat() {
   if (overlay) return;
+  try { t = (await import('./i18n.js')).t; } catch { /* keys are shown as is */ }
+  if (overlay) return;
   assistantName().then(name => {
     SYSTEM = voiceSystemPrompt(name);
     const h = document.getElementById('vc-title');
-    if (h) h.textContent = `${name.toUpperCase()} — CONVERSAZIONE`;
+    if (h) h.textContent = `${name.toUpperCase()} — ${t('voice.title').toUpperCase()}`;
   });
   overlay = document.createElement('div');
   overlay.id = 'vc-overlay';
@@ -46,30 +65,32 @@ export async function openVoiceChat() {
       #vc-status { font-size:12px;letter-spacing:1.5px;color:var(--text-dim,#64748b);text-transform:uppercase; }
     </style>
     <div id="vc-head">
-      <span id="vc-title" style="font-size:13px;letter-spacing:2px">ERI — CONVERSAZIONE</span>
-      <button id="vc-close" aria-label="Chiudi">✕ Chiudi</button>
+      <span id="vc-title" style="font-size:13px;letter-spacing:2px">ERI — ${t('voice.title').toUpperCase()}</span>
+      <button id="vc-close" aria-label="${t('voice.close')}">✕ ${t('voice.close')}</button>
     </div>
     <div id="vc-log" aria-live="polite"></div>
     <div id="vc-stage">
       <eri-orb id="vc-orb" size="160" mode="idle" interactive rings core="0.42" aria-hidden="true"></eri-orb>
-      <div id="vc-status">avvio…</div>
+      <div id="vc-status" role="status">${t('voice.starting')}</div>
     </div>`;
   document.body.appendChild(overlay);
+  announce(true);
 
   const session = new VoiceSession(overlay);
   overlay.querySelector('#vc-close').addEventListener('click', () => {
-    session.destroy(); overlay.remove(); overlay = null;
+    session.destroy(); overlay.remove(); overlay = null; announce(false);
+    setEriMode('idle');
   });
   overlay.querySelector('#vc-stage').addEventListener('click', () => session.bargeIn());
 
   if (!navigator.mediaDevices?.getUserMedia) {
-    session.setState('error', 'mic non disponibile — serve HTTPS o localhost');
+    session.setState('error', t('voice.err.insecure'));
     return;
   }
   try {
     await session.start();
   } catch (e) {
-    session.setState('error', 'permesso mic negato: ' + e.message);
+    session.setState('error', t(micErrorKey(e)));
   }
 }
 
@@ -94,7 +115,7 @@ export class VoiceSession {
     const mode = ['listening', 'thinking', 'speaking', 'error'].includes(s) ? s : 'idle';
     if (orb) orb.setAttribute('mode', mode);
     setEriMode(mode);
-    if (st) st.textContent = label || { listening: 'ti ascolto — parla pure', thinking: 'penso…', speaking: 'tap per interrompere', error: 'errore' }[s] || s;
+    if (st) st.textContent = label || { listening: t('voice.listening'), thinking: t('voice.thinking'), speaking: t('voice.speaking'), error: t('voice.error') }[s] || s;
   }
 
   addMsg(role, text) {
