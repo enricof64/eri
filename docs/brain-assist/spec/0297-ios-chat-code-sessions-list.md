@@ -55,3 +55,7 @@ ERI Code in ERI Chat on iOS, in common Kotlin (`core/chatui`, package `chatui.co
 Verified: the JVM unit tests above (they run the common code), `compileKotlinIosSimulatorArm64` of `:core:chatui` and `:app-ios-chat`, and the Android CI job (unit tests and debug APK; Android keeps its own `CodeViewModel` and only imports the moved model files).
 
 NOT verified: no simulator run and no Xcode link of these screens happened (the shared Mac's build lock was held by another job and its load was very high). So not seen on a screen: the list, the session view, the tabs, the approval card, the new-session page, in any language or theme. Not verified either: `LocalAuthentication` linking (`-framework LocalAuthentication` was added to the Xcode project) and the Face ID prompt; the stream closing when the app goes to the background and reopening; picker uploads (photos, camera, files); a real server's session list, SSE stream, diff and files. The launch seams `-eriDevCodeSession`, `-eriDevCodeTab`, `-eriDevCodeNew` with `-eriDevFixture YES` exist to take those screenshots.
+
+#### Update (SPEC 466)
+
+The Changes tab now has Keep / Discard / PR, the composer a mode chip and the activity a plan review card; see SPEC 466.

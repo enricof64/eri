@@ -7,6 +7,7 @@ import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.model.ApprovalRequest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emitAll
@@ -61,6 +62,20 @@ class CodeControllerTest {
             modelCalls += "$model/$reasoning"
             return CodeSession(id = id, status = CodeStatus.IDLE, model = model)
         }
+        val finished = mutableListOf<String>()
+        var finishResult = io.github.enricof64.eri.shared.history.CodeFinishResult(action = "keep")
+        override suspend fun finish(id: String, body: io.github.enricof64.eri.shared.history.CodeFinishRequest): io.github.enricof64.eri.shared.history.CodeFinishResult {
+            finished += "${body.action}:${body.connectionId}:${body.repoName}"
+            return finishResult
+        }
+        val modeCalls = mutableListOf<String>()
+        var modeResult: () -> io.github.enricof64.eri.shared.history.CodeModeResult = { io.github.enricof64.eri.shared.history.CodeModeResult(codeMode = "plan") }
+        override suspend fun setCodeMode(id: String, codeMode: String, openspecInit: Boolean?, confirmed: Boolean?): io.github.enricof64.eri.shared.history.CodeModeResult {
+            modeCalls += "$codeMode:$openspecInit:$confirmed"
+            return modeResult()
+        }
+        val reviews = mutableListOf<String>()
+        override suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject { reviews += "$action:$feedback"; return JsonObject(emptyMap()) }
         override suspend fun abort(id: String) { aborted++ }
         override suspend fun resume(id: String) {}
         override suspend fun approval(approvalId: String) = approval
@@ -318,6 +333,101 @@ class CodeControllerTest {
         c.changeModel("m2")
         assertEquals(null, c.view.value!!.paidSwitch)
         assertTrue(b.modelCalls.isEmpty())
+    }
+
+    @Test
+    fun keepAndDiscardCallFinishAndSayWhatHappened() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "a", status = CodeStatus.IDLE)) }
+        val c = CodeController(b, sc)
+        val seen = mutableListOf<CodeNotice>()
+        sc.backgroundScope.launch { c.notices.collect { seen += it } }
+        c.openSession("a")
+        c.finish("keep")
+        c.finish("discard")
+        assertEquals(listOf("keep:null:null", "discard:null:null"), b.finished)
+        assertEquals(listOf(CodeNotice.Kept, CodeNotice.Discarded), seen)
+        assertFalse(c.view.value!!.prPending)
+    }
+
+    @Test
+    fun aPrWaitsForThePhoneAndAFinishedEventClearsIt() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "a", status = CodeStatus.IDLE, mode = "worktree")) }
+        b.finishResult = io.github.enricof64.eri.shared.history.CodeFinishResult(action = "pr", status = "approval_pending", approvalId = "ap9")
+        val c = CodeController(b, sc)
+        c.openSession("a")
+        c.attach()
+        c.finish("pr", "conn1")
+        val v = c.view.value!!
+        assertEquals(listOf("pr:conn1:null"), b.finished)
+        assertTrue(v.prPending)
+        assertTrue("pr" in v.pendingKeys)
+        b.live.tryEmit(ev(1, "finished"))
+        assertFalse(c.view.value!!.prPending)
+    }
+
+    @Test
+    fun publishNamesTheRepositoryAfterTheProjectFolder() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "a", status = CodeStatus.IDLE, mode = "new", path = "my-app")) }
+        val c = CodeController(b, sc)
+        c.openSession("a")
+        c.finish("publish", "conn1")
+        assertEquals(listOf("publish:conn1:my-app"), b.finished)
+    }
+
+    @Test
+    fun finishIsOnlyForAnIdleOpenSession() {
+        val sc = scope()
+        val c = CodeController(Fake { listOf(CodeSession(id = "a", status = CodeStatus.RUNNING)) }, sc)
+        c.openSession("a")
+        assertFalse(c.view.value!!.canFinish)
+    }
+
+    @Test
+    fun aLooserModeIsSentConfirmedAndFullAutoWaitsForThePhone() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "a", status = CodeStatus.IDLE)) }
+        b.modeResult = { io.github.enricof64.eri.shared.history.CodeModeResult(status = "approval_pending", approvalId = "ap2") }
+        val c = CodeController(b, sc)
+        c.openSession("a")
+        c.changeMode("full_auto", confirmed = true)
+        assertEquals(listOf("full_auto:null:true"), b.modeCalls)
+        val v = c.view.value!!
+        assertTrue(v.modePending)
+        assertTrue("full_auto" in v.pendingKeys)
+    }
+
+    @Test
+    fun aProjectWithoutOpenSpecAsksBeforePlanMode() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "a", status = CodeStatus.IDLE)) }
+        var first = true
+        b.modeResult = { if (first) { first = false; throw BrainApiException(422, "code.openspec_consent", "init?") } else io.github.enricof64.eri.shared.history.CodeModeResult(codeMode = "plan") }
+        val c = CodeController(b, sc)
+        c.openSession("a")
+        c.changeMode("plan")
+        assertEquals("plan", c.view.value!!.modeConsent)
+        c.confirmModeConsent()
+        assertEquals(listOf("plan:null:null", "plan:true:true"), b.modeCalls)
+        assertEquals(null, c.view.value!!.modeConsent)
+        assertEquals("plan", c.view.value!!.codeMode)
+    }
+
+    @Test
+    fun aProposedPlanCanBeApprovedOrRevisedWithFeedbackOnly() {
+        val sc = scope()
+        val b = Fake { listOf(CodeSession(id = "a", status = CodeStatus.IDLE, codeMode = "plan",
+            plan = io.github.enricof64.eri.shared.history.CodePlan(state = "proposed"))) }
+        val c = CodeController(b, sc)
+        c.openSession("a")
+        assertTrue(c.view.value!!.canReview)
+        c.reviewPlan("revise", "  ")      // no feedback: nothing is sent
+        assertEquals(emptyList(), b.reviews)
+        c.reviewPlan("revise", "smaller steps")
+        c.reviewPlan("approve")
+        assertEquals(listOf("revise:smaller steps", "approve:"), b.reviews)
     }
 
     private class FakeTools : io.github.enricof64.eri.chatui.composer.ComposerTools {

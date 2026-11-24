@@ -43,6 +43,8 @@ internal fun ApprovalCard(controller: CodeController, o: OpenCode, key: String) 
     val p = o.live.pending.firstOrNull { it.requestId == key }
     val title = when (key) {
         CodeApprovals.START -> stringResource(Res.string.codeui_approval_start, o.session.path ?: "")
+        CodeApprovals.PR, CodeApprovals.PUBLISH -> stringResource(Res.string.codeui_approval_pr, o.session.branch ?: "")
+        CodeApprovals.FULL_AUTO -> stringResource(Res.string.codeui_mode_confirm_title, stringResource(Res.string.codeui_mode_full_auto))
         else -> stringResource(Res.string.codeui_approval_tool, p?.reason?.ifBlank { null } ?: p?.tool ?: "?")
     }
     val unlock = stringResource(Res.string.codeui_unlock_title, title)
@@ -56,6 +58,7 @@ internal fun ApprovalCard(controller: CodeController, o: OpenCode, key: String) 
             Text(it, style = BrainType.mono, color = c.t1, modifier = Modifier.horizontalScroll(rememberScrollState()))
         }
         if (key == CodeApprovals.START) Text(stringResource(Res.string.codeui_approval_start_why), style = BrainType.bodySmall, color = c.t2)
+        if (key == CodeApprovals.FULL_AUTO) Text(stringResource(Res.string.codeui_mode_full_auto_help), style = BrainType.bodySmall, color = c.t2)
         if (p?.netSession == true) Text(stringResource(Res.string.codeui_net_session), style = BrainType.bodySmall, color = c.t2)
         when (ui) {
             CodeApprovalUi.Preparing -> Text(stringResource(Res.string.codeui_approval_preparing), style = BrainType.bodySmall, color = c.t2)
@@ -104,7 +107,27 @@ internal fun CodeNoticeLine(controller: CodeController) {
         CodeNotice.NoLock -> stringResource(Res.string.codeui_notice_no_lock)
         CodeNotice.UnlockFailed -> stringResource(Res.string.codeui_notice_unlock_failed)
         is CodeNotice.Error -> stringResource(Res.string.chat_error_generic)
+        CodeNotice.Kept -> stringResource(Res.string.codeui_notice_kept)
+        CodeNotice.Discarded -> stringResource(Res.string.codeui_notice_discarded)
+        CodeNotice.PrRequested -> stringResource(Res.string.codeui_notice_pr)
+        is CodeNotice.ModeChanged -> stringResource(Res.string.codeui_notice_mode, modeLabel(n.mode))
+        CodeNotice.FullAutoApprovalPending -> stringResource(Res.string.codeui_full_auto_approval_pending)
+        CodeNotice.PlanApproved -> stringResource(Res.string.codeui_notice_plan_approved)
+        CodeNotice.PlanRevising -> stringResource(Res.string.codeui_notice_plan_revising)
+        CodeNotice.PlanRejected -> stringResource(Res.string.codeui_notice_plan_rejected)
+        is CodeNotice.FullAutoUnavailable -> stringResource(Res.string.codeui_full_auto_unavailable, n.reason)
     }
     Text(text, style = BrainType.bodySmall, color = if (n is CodeNotice.Error || n == CodeNotice.UnlockFailed) c.rose else c.t2,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp))
 }
+
+/** The picker's name of a code mode. */
+@Composable
+internal fun modeLabel(mode: String): String = stringResource(
+    when (mode) {
+        io.github.enricof64.eri.chat.code.CodeMode.PLAN -> Res.string.codeui_mode_plan
+        io.github.enricof64.eri.chat.code.CodeMode.SEMI_AUTO -> Res.string.codeui_mode_semi_auto
+        io.github.enricof64.eri.chat.code.CodeMode.FULL_AUTO -> Res.string.codeui_mode_full_auto
+        else -> Res.string.codeui_mode_classic
+    },
+)

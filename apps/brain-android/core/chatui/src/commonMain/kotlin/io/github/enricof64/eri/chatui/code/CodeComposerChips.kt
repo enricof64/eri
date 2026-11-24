@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -74,6 +75,7 @@ internal fun CodeChips(controller: CodeController, o: OpenCode) {
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.md, vertical = Space.xs),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
+        ModeMenu(controller, o)
         if (name != null) ModelMenu(controller, o, name, models)
         val options = CodeModelChoice.options(o.models, cur.model)
         if (options.isNotEmpty() && cur.reasoning != null) ReasoningMenu(controller, o, cur.reasoning!!, options)
@@ -85,6 +87,63 @@ internal fun CodeChips(controller: CodeController, o: OpenCode) {
         })
         Chip(listOfNotNull(where, branch).joinToString(" · "), selected = false, onClick = {}, enabled = false, icon = Icons.Rounded.CallSplit,
             description = where, modifier = Modifier.widthIn(max = 260.dp))
+    }
+}
+
+/**
+ * «Mode: Classic ▾»: Classic, Plan, Semi-auto, Full-auto (SPEC 25, same calls as Android). A looser mode asks to confirm; Full-auto then
+ * waits for the approval on the phone; a project without OpenSpec asks before creating `openspec/` for Plan.
+ */
+@Composable
+private fun ModeMenu(controller: CodeController, o: OpenCode) {
+    var open by remember { mutableStateOf(false) }
+    var confirm by remember(o.session.id) { mutableStateOf<String?>(null) }
+    val current = o.codeMode
+    val label = stringResource(Res.string.codeui_mode_chip, modeLabel(current))
+    Box {
+        Chip(label, selected = false, onClick = { open = true }, enabled = o.busy == null && !o.closed, icon = Icons.Rounded.Tune,
+            description = label, modifier = Modifier.widthIn(max = 220.dp))
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            o.codeModes.forEach { m ->
+                DropdownMenuItem(
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            Text(modeLabel(m))
+                            Text(stringResource(when (m) {
+                                io.github.enricof64.eri.chat.code.CodeMode.PLAN -> Res.string.codeui_mode_plan_help
+                                io.github.enricof64.eri.chat.code.CodeMode.SEMI_AUTO -> Res.string.codeui_mode_semi_auto_help
+                                io.github.enricof64.eri.chat.code.CodeMode.FULL_AUTO -> Res.string.codeui_mode_full_auto_help
+                                else -> Res.string.codeui_mode_classic_help
+                            }), style = BrainType.meta, color = BrainTheme.colors.t3)
+                        }
+                    },
+                    leadingIcon = { RadioButton(selected = current == m, onClick = null) },
+                    onClick = {
+                        open = false
+                        if (m == current) return@DropdownMenuItem
+                        if (io.github.enricof64.eri.chat.code.CodeMode.needsConfirm(current, m)) confirm = m else controller.changeMode(m)
+                    },
+                )
+            }
+        }
+    }
+    confirm?.let { target ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(stringResource(Res.string.codeui_mode_confirm_title, modeLabel(target))) },
+            text = { Text(stringResource(if (target == io.github.enricof64.eri.chat.code.CodeMode.FULL_AUTO) Res.string.codeui_full_auto_phone_note else Res.string.codeui_mode_semi_auto_help)) },
+            confirmButton = { TextButton(onClick = { confirm = null; controller.changeMode(target, confirmed = true) }) { Text(stringResource(Res.string.codeui_mode_confirm_ok)) } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.chat_cancel)) } },
+        )
+    }
+    o.modeConsent?.let { target ->
+        AlertDialog(
+            onDismissRequest = controller::cancelModeConsent,
+            title = { Text(stringResource(Res.string.codeui_mode_consent_title)) },
+            text = { Text(stringResource(Res.string.codeui_mode_consent_text, modeLabel(target))) },
+            confirmButton = { TextButton(onClick = controller::confirmModeConsent) { Text(stringResource(Res.string.codeui_mode_consent_ok)) } },
+            dismissButton = { TextButton(onClick = controller::cancelModeConsent) { Text(stringResource(Res.string.chat_cancel)) } },
+        )
     }
 }
 

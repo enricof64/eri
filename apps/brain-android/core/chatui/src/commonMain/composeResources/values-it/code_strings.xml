@@ -81,7 +81,6 @@
     <string name="codeui_diff_binary">File binario.</string>
     <string name="codeui_diff_hidden">%1$d righe in più non mostrate</string>
     <string name="codeui_diff_failed">Non sono riuscito a caricare le modifiche.</string>
-    <string name="codeui_readonly_hint">Tenere, scartare e la pull request si fanno da ERI Code sul web o su Android.</string>
     <string name="codeui_files_root">Workspace</string>
     <string name="codeui_files_empty">Questa cartella è vuota.</string>
     <string name="codeui_files_up">Su di una cartella</string>

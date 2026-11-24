@@ -81,7 +81,6 @@
     <string name="codeui_diff_binary">Binary file.</string>
     <string name="codeui_diff_hidden">%1$d more lines not shown</string>
     <string name="codeui_diff_failed">I could not load the changes.</string>
-    <string name="codeui_readonly_hint">Keep, discard and the pull request are done from ERI Code on the web or on Android.</string>
     <string name="codeui_files_root">Workspace</string>
     <string name="codeui_files_empty">This folder is empty.</string>
     <string name="codeui_files_up">Up one folder</string>

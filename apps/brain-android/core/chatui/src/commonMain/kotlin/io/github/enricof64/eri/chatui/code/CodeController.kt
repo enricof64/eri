@@ -3,6 +3,8 @@ package io.github.enricof64.eri.chatui.code
 import io.github.enricof64.eri.chat.code.CodeLive
 import io.github.enricof64.eri.chat.code.CodeApprovalUi
 import io.github.enricof64.eri.chat.code.CodeApprovals
+import io.github.enricof64.eri.chat.code.CodeMode
+import io.github.enricof64.eri.chat.code.CodePlans
 import io.github.enricof64.eri.chat.code.CodeModelChoice
 import io.github.enricof64.eri.chat.code.CodeModelPick
 import io.github.enricof64.eri.chat.code.CodeReducer
@@ -14,7 +16,11 @@ import io.github.enricof64.eri.chatui.composer.AttachmentNotice
 import io.github.enricof64.eri.chatui.composer.ComposerTools
 import io.github.enricof64.eri.chatui.composer.PickKind
 import io.github.enricof64.eri.chatui.composer.PickResult
+import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
+import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodePlan
+import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.shared.history.CodeFileEntry
 import io.github.enricof64.eri.shared.history.CodeFileSource
 import io.github.enricof64.eri.shared.history.CodeFiles
@@ -72,7 +78,44 @@ data class OpenCode(
     val tab: CodeTab = CodeTab.ACTIVITY,
     val diff: DiffState = DiffState(),
     val files: FilesState = FilesState(),
+    /** What the server offers for a draft PR / a new repository (`GET /v1/code/capabilities`); null = not read yet. */
+    val capabilities: CodeCapabilities? = null,
+    /** A PR / publish waits for its approval on the phone (the key is [pendingFinishKey]). */
+    val prPending: Boolean = false,
+    val pendingFinishKey: String = CodeApprovals.PR,
+    /** A switch to Full-auto waits for its approval on the phone. */
+    val modePending: Boolean = false,
+    /** The project has no OpenSpec: the mode [modeConsent] asks before creating `openspec/`. */
+    val modeConsent: String? = null,
 ) {
+    /** The live plan (a `plan` event) wins over the session's. */
+    val plan: CodePlan? get() = live.plan?.let { CodePlans.merge(session.plan, it) } ?: session.plan
+
+    /** The plan card is shown: Plan mode, or a plan exists. */
+    val hasPlan: Boolean get() = codeMode == CodeMode.PLAN || plan?.state != null
+
+    /** A proposed plan waits for the person's review. */
+    val canReview: Boolean get() = busy == null && CodePlans.canReview(codeMode, plan)
+
+    /** The mode now: the live event wins over the session's. */
+    val codeMode: String get() = CodeMode.of(live.codeMode, session.codeMode, session.sessionMode, session.permissionMode)
+
+    /** The modes this session may switch to. */
+    val codeModes: List<String> get() = session.codeModes.filter { it in CodeMode.ALL }.ifEmpty { CodeMode.ALL }
+
+    /** «Keep» / «Discard» / the PR can be asked for: the agent is idle and the session is open. */
+    val canFinish: Boolean get() = !active && !closed && status != CodeStatus.PENDING_APPROVAL && session.status != CodeStatus.ERROR
+
+    /** Where a draft PR (`pr`) or a new repository (`publish`) can go. */
+    fun targets(action: String): List<CodeCapabilities.Target> = capabilities?.targets(action).orEmpty()
+
+    /** The forge action of this session's mode: `pr` (branch) or `publish` (new project); null = none. */
+    val forgeAction: String? get() = when (session.mode) {
+        "worktree" -> CodeApprovals.PR
+        "new" -> CodeApprovals.PUBLISH
+        else -> null
+    }
+
     /** The executor now (base row + reasoning). */
     val currentModel: CodeModelPick get() = CodeModelChoice.current(session, models)
 
@@ -95,6 +138,8 @@ data class OpenCode(
     val pendingKeys: List<String> get() = buildList {
         if (status == CodeStatus.PENDING_APPROVAL) add(CodeApprovals.START)
         live.pending.forEach { add(it.requestId) }
+        if (prPending) add(pendingFinishKey)
+        if (modePending && codeMode != CodeMode.FULL_AUTO) add(CodeApprovals.FULL_AUTO)
     }
 
     /** A message can be written: the session is open and runs (or can). */
@@ -171,6 +216,16 @@ sealed interface CodeNotice {
     data object NoLock : CodeNotice
     data object UnlockFailed : CodeNotice
     data class Error(val message: String) : CodeNotice
+    data object Kept : CodeNotice
+    data object Discarded : CodeNotice
+    /** A PR / publish was asked for: approve the push on the phone. */
+    data object PrRequested : CodeNotice
+    data class ModeChanged(val mode: String) : CodeNotice
+    data object FullAutoApprovalPending : CodeNotice
+    data class FullAutoUnavailable(val reason: String) : CodeNotice
+    data object PlanApproved : CodeNotice
+    data object PlanRevising : CodeNotice
+    data object PlanRejected : CodeNotice
 }
 
 /**
@@ -321,6 +376,7 @@ class CodeController(
                 } else update(id) { it.copy(loading = false, loadFailed = false) }
             }
             refreshApprovals(id)
+            loadCapabilities(id)
             val o = _view.value
             if (o != null && o.session.id == id) {
                 if (!o.streamable) { if (attached) pollUntilStarted(id) } else if (attached) listen(id)
@@ -432,7 +488,8 @@ class CodeController(
             "approval_pending", "approval_resolved" -> refreshApprovals(id)
             // the session's own fields (status, branch, PR, model, mode) changed: read them again
             "done" -> { scope.launch { refreshSession(id) }; if (_view.value?.diff?.loaded == true) loadDiff() }
-            "finished", "mode", "model", "pr_status", "merged", "extended", "host_access", "net_access" ->
+            "finished" -> { update(id) { it.copy(prPending = false) }; scope.launch { refreshSession(id) } }
+            "mode", "model", "pr_status", "merged", "extended", "host_access", "net_access" ->
                 scope.launch { refreshSession(id) }
         }
     }
@@ -701,10 +758,122 @@ class CodeController(
             }
             backend.decide(id, key, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, ui.nonce, remember && approve)
             _notices.tryEmit(if (approve) CodeNotice.Approved else CodeNotice.Denied)
-            update(id) { it.copy(approvals = it.approvals + (key to CodeApprovalUi.Decided(if (approve) "approved" else "denied"))) }
+            update(id) { it.copy(approvals = it.approvals + (key to CodeApprovalUi.Decided(if (approve) "approved" else "denied")),
+                modePending = it.modePending && !(key == CodeApprovals.FULL_AUTO && !approve)) }
             if (key == CodeApprovals.START) pollUntilStarted(id)
         }
     }
+
+    private fun loadCapabilities(id: String) {
+        scope.launch {
+            val caps = runCatching { backend.capabilities() }.getOrNull() ?: CodeCapabilities()
+            update(id) { it.copy(capabilities = caps) }
+        }
+    }
+
+    /** `keep` (commit on the branch), `discard`, `pr` (push + draft PR) or `publish` (new repository): the last two wait for the phone's approval. */
+    fun finish(action: String, connectionId: String? = null) {
+        val o = _view.value ?: return
+        val id = o.session.id
+        act(id, action) {
+            val publish = action == CodeApprovals.PUBLISH
+            val r = backend.finish(id, CodeFinishRequest(action, connectionId = connectionId,
+                repoName = if (publish) o.session.path else null, private = if (publish) true else null))
+            if (r.status == "approval_pending") {
+                update(id) { it.copy(prPending = true, pendingFinishKey = action) }
+                _notices.tryEmit(CodeNotice.PrRequested)
+                refreshSession(id)
+                refreshApprovals(id)
+                pollPr(id)
+            } else {
+                _notices.tryEmit(if (action == "discard") CodeNotice.Discarded else CodeNotice.Kept)
+                refreshSession(id)
+            }
+        }
+    }
+
+    /** Until the PR / publish is decided (or done): the session says so. */
+    private fun pollPr(id: String) {
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            while (isActive && _view.value?.takeIf { it.session.id == id }?.prPending == true) {
+                delay(POLL_MS)
+                val s = runCatching { backend.session(id) }.getOrNull() ?: continue
+                update(id) { it.copy(session = s, prPending = s.status != CodeStatus.FINISHED && s.prUrl == null && it.prPending) }
+                refreshApprovals(id)
+                val ui = _view.value?.takeIf { it.session.id == id }?.let { o -> o.approvals[o.pendingFinishKey] }
+                if (ui is CodeApprovalUi.Decided && ui.status != "approved") update(id) { it.copy(prPending = false) }
+            }
+        }
+    }
+
+    /**
+     * Switches to [target] (Classic, Plan, Semi-auto, Full-auto). A project without OpenSpec answers 422 `code.openspec_consent`
+     * and [OpenCode.modeConsent] asks; Full-auto never switches at once: it waits for the phone's approval.
+     */
+    fun changeMode(target: String, openspecInit: Boolean = false, confirmed: Boolean = false) {
+        val o = _view.value ?: return
+        if (target == o.codeMode) return
+        val id = o.session.id
+        if (o.busy != null) return
+        update(id) { it.copy(busy = "mode", modeConsent = null) }
+        scope.launch {
+            try {
+                val r = backend.setCodeMode(id, target, openspecInit = if (openspecInit) true else null, confirmed = if (confirmed) true else null)
+                if (r.status == "approval_pending") {
+                    update(id) {
+                        it.copy(modePending = true, session = r.approvalId?.let { aid -> it.session.copy(approvals = it.session.approvals + (CodeApprovals.FULL_AUTO to aid)) } ?: it.session)
+                    }
+                    _notices.tryEmit(CodeNotice.FullAutoApprovalPending)
+                    refreshApprovals(id)
+                    refreshSession(id)
+                } else {
+                    update(id) {
+                        it.copy(session = it.session.copy(codeMode = r.codeMode ?: target, codeModes = r.codeModes.ifEmpty { it.session.codeModes }),
+                            live = it.live.copy(codeMode = r.codeMode ?: target))
+                    }
+                    _notices.tryEmit(CodeNotice.ModeChanged(target))
+                    refreshSession(id)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is BrainApiException && e.code == "code.openspec_consent" && !openspecInit) update(id) { it.copy(modeConsent = target) }
+                else if (e is BrainApiException && e.code == "code.mode_full_auto") _notices.tryEmit(CodeNotice.FullAutoUnavailable(e.message ?: ""))
+                else _notices.tryEmit(CodeNotice.Error(e.message?.takeIf { it.isNotBlank() } ?: "error"))
+            } finally {
+                update(id) { it.copy(busy = null) }
+            }
+        }
+    }
+
+    /** `approve` | `revise` (feedback required) | `reject` the proposed plan. */
+    fun reviewPlan(action: String, feedback: String = "") {
+        val o = _view.value ?: return
+        val body = CodePlans.review(action, feedback) ?: return
+        if (!o.canReview) return
+        val id = o.session.id
+        act(id, "review") {
+            val r = backend.reviewPlan(id, body.action, body.feedback)
+            (r["plan"] as? JsonObject)?.let { p ->
+                runCatching { BrainJson.decodeFromJsonElement(CodePlan.serializer(), p) }.getOrNull()
+            }?.let { p -> update(id) { it.copy(live = it.live.copy(plan = CodePlans.merge(it.live.plan ?: it.session.plan, p))) } }
+            _notices.tryEmit(when (body.action) {
+                "approve" -> CodeNotice.PlanApproved
+                "revise" -> CodeNotice.PlanRevising
+                else -> CodeNotice.PlanRejected
+            })
+            if (body.action != "reject" && streamJob?.isActive != true && attached) listen(id)
+            refreshSession(id)
+        }
+    }
+
+    fun confirmModeConsent() {
+        val t = _view.value?.modeConsent ?: return
+        changeMode(t, openspecInit = true, confirmed = true)
+    }
+
+    fun cancelModeConsent() { _view.update { it?.copy(modeConsent = null) } }
 
     private suspend fun refreshSession(id: String) {
         val s = runCatching { backend.session(id) }.getOrNull() ?: return

@@ -196,6 +196,7 @@ private fun StepRow(s: ChatStep, labels: ChatMarkdownLabels) {
 private fun SessionTail(controller: CodeController, v: OpenCode) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.gutter, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (v.hasPlan) PlanCard(controller, v)
         v.pendingKeys.forEach { key -> ApprovalCard(controller, v, key) }
         val files = v.live.files.values
         if (files.isNotEmpty()) Text(

@@ -1,11 +1,15 @@
 package io.github.enricof64.eri.chatui.code
 
 import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.history.CodeCapabilities
 import io.github.enricof64.eri.shared.history.CodeCatalog
 import io.github.enricof64.eri.shared.history.CodeCreateRequest
 import io.github.enricof64.eri.shared.history.CodeDiff
 import io.github.enricof64.eri.shared.history.CodeEventsSnapshot
 import io.github.enricof64.eri.shared.history.CodeFileList
+import io.github.enricof64.eri.shared.history.CodeFinishRequest
+import io.github.enricof64.eri.shared.history.CodeFinishResult
+import io.github.enricof64.eri.shared.history.CodeModeResult
 import io.github.enricof64.eri.shared.history.CodeFileSource
 import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeModelInfo
@@ -64,6 +68,18 @@ interface CodeBackend {
     /** A file's preview bytes (the server caps them: 413 `browse.too_large`, 415 `browse.binary`). */
     suspend fun filePreview(src: CodeFileSource, path: String): ByteArray
 
+    /** Where a draft PR / a new repository can go (`GET /v1/code/capabilities`); an older server: nothing offered. */
+    suspend fun capabilities(): CodeCapabilities = CodeCapabilities()
+
+    /** «Keep», «Discard», «Push + draft PR», «Publish» (`POST /v1/code/sessions/{id}/finish`): the PR and the publish answer `approval_pending`. */
+    suspend fun finish(id: String, body: CodeFinishRequest): CodeFinishResult = throw UnsupportedOperationException()
+
+    /** Switches the code mode (`POST /v1/code/sessions/{id}/code-mode`); `full_auto` answers `approval_pending` and waits for the phone. */
+    suspend fun setCodeMode(id: String, codeMode: String, openspecInit: Boolean?, confirmed: Boolean?): CodeModeResult = throw UnsupportedOperationException()
+
+    /** Reviews the proposed plan: `approve` | `revise` (with feedback) | `reject` (`POST /v1/code/sessions/{id}/plan/review`); the answer carries the new `plan`. */
+    suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject = throw UnsupportedOperationException()
+
     /** Stops the run in flight. */
     suspend fun abort(id: String)
 
@@ -107,6 +123,15 @@ class RepositoryCodeBackend(private val repository: BrainRepository) : CodeBacke
     override suspend fun files(src: CodeFileSource, path: String): CodeFileList = repository.code().files(src, path)
 
     override suspend fun filePreview(src: CodeFileSource, path: String): ByteArray = repository.code().filePreview(src, path)
+
+    override suspend fun capabilities(): CodeCapabilities = repository.code().capabilities()
+
+    override suspend fun finish(id: String, body: CodeFinishRequest): CodeFinishResult = repository.code().finish(id, body)
+
+    override suspend fun setCodeMode(id: String, codeMode: String, openspecInit: Boolean?, confirmed: Boolean?): CodeModeResult =
+        repository.code().setCodeMode(id, codeMode, planTasks = null, openspecInit = openspecInit, confirmed = confirmed)
+
+    override suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject = repository.code().reviewPlan(id, action, feedback)
 
     override suspend fun abort(id: String) { repository.code().abort(id) }
 
