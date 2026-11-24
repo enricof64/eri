@@ -44,7 +44,8 @@ def origin(a: Dict[str, Any], acc: Any) -> str:
     return "local"
 
 
-def requires(a: Dict[str, Any], servers: set, known: set) -> List[Dict[str, Any]]:
+def requires(a: Dict[str, Any], servers: set, known: set,
+             personal: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
     """What the agent needs, and whether THE CALLER has it: `servers` = slugs of the caller's tool servers,
     `known` = tool names of the caller's own catalogue (a mailbox only shows up for who linked one)."""
     out: Dict[str, Dict[str, Any]] = {}
@@ -53,8 +54,10 @@ def requires(a: Dict[str, Any], servers: set, known: set) -> List[Dict[str, Any]
         m = SERVER_RX.match(t)
         if m:
             slug = m.group(2)
-            out.setdefault("server:" + slug, {"id": slug, "kind": "server", "label": slug,
-                                              "ok": slug in servers, "link": LINKS["server"]})
+            item = out.setdefault("server:" + slug, {"id": slug, "kind": "server", "label": slug,
+                                                     "ok": slug in servers, "link": LINKS["server"]})
+            if (personal or {}).get(slug):      # the server is there, but works on the caller's own account
+                item["connector"] = personal[slug]
             continue
         for pre, cid in CONNECTORS:
             if t.startswith(pre):
@@ -75,8 +78,60 @@ def servers_of(p: Any) -> set:
         return set()
 
 
+def personal_connectors(p: Any) -> Dict[str, str]:
+    """slug -> connector id (`mealie`…) of the caller's visible servers that act on a personal account
+    (operator's `MCP_USER_CONNECTORS`): what the caller still has to link, whatever the server's owner."""
+    try:
+        from ..mcp_client import registry as mcp
+        from ..mcp_client import store as mcp_store
+        from ..mcp_client import userconn
+        out = {}
+        for s in mcp_store.for_owners(mcp.owners_for(p)):
+            c = userconn.connector_for(str(s.get("url") or ""))
+            if c:
+                out[s["slug"]] = c
+        return out
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def needs_for(a: Dict[str, Any], p: Any) -> List[Dict[str, Any]]:
-    return requires(a, servers_of(p), svc.known_tools(p))
+    return requires(a, servers_of(p), svc.known_tools(p), personal_connectors(p))
+
+
+def share_servers(acc: Any, p: Any, tools: Optional[List[str]], confirm: bool) -> Dict[str, Any]:
+    """SPEC §446: an agent published by the administrator uses tool servers that live under the administrator.
+    Servers made from a `per_person` template (their backend serves each caller with their own identity) are
+    moved to the shared account the administrator belongs to, so everybody who adds the agent has them; only
+    with `confirm`, otherwise they are just listed (`pending`). Any other server (unraid, server-ops, custom…)
+    is NEVER moved: it is reported in `admin_only` as it will not work for the others."""
+    from ..mcp_client import registry as mcp
+    from ..mcp_client import store as mcp_store
+    from ..mcp_client import templates
+    from . import studio
+    out: Dict[str, Any] = {"shared": [], "pending": [], "admin_only": [], "group": None}
+    slugs = studio.servers_needed(tools)
+    if not slugs:
+        return out
+    owners = mcp.owners_for(p)
+    groups = [o for o in owners if o != p.user_id]
+    group = "family" if "family" in groups else (groups[0] if groups else None)
+    out["group"] = group
+    mine = {s["slug"]: s for s in mcp_store.for_owners([p.user_id], None) if s["owner"] == p.user_id}
+    for slug in slugs:
+        s = mine.get(slug)
+        if s is None:           # not the administrator's own personal server (already shared, or not theirs)
+            continue
+        if not templates.per_person(s):
+            out["admin_only"].append(slug)
+        elif group is None:
+            out["admin_only"].append(slug)      # nowhere to share it: it stays theirs
+        elif confirm:
+            mcp_store.update(s["id"], {"owner": group})
+            out["shared"].append(slug)
+        else:
+            out["pending"].append(slug)
+    return out
 
 
 def guard_publish(acc: Any, before: Optional[Dict[str, Any]], fields: Dict[str, Any]) -> Dict[str, Any]:

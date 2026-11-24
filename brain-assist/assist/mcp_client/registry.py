@@ -237,12 +237,27 @@ def approvals_possible() -> bool:
 
 def owners_for(p: Principal) -> List[str]:
     """The principal's own servers plus those of the shared accounts it is a
-    member of (registry memberships ∩ token scope, as for the history)."""
+    member of (registry memberships ∩ token scope, as for the history).
+
+    mem0-api only returns `memberships` for the caller's own row, so for anyone
+    but the service-token user the registry has none: the shared groups the
+    token already expanded into `p.scopes` (kind `shared` in the registry) count
+    too (SPEC §446). A group never in the scopes never shows up."""
     from ..history import service as history
     try:
         groups = list(history.cached_access(p).groups)
     except Exception:  # noqa: BLE001 - registry not loaded: own servers only
         groups = []
+    if getattr(p, "space", None) is None:
+        try:
+            from .. import brain
+            users = (brain._REG or {}).get("users") or {}
+        except Exception:  # noqa: BLE001
+            users = {}
+        for g in getattr(p, "scopes", ()) or ():
+            g = str(g or "").strip().lower()
+            if g and g != p.user_id and (users.get(g) or {}).get("kind") == "shared" and g not in groups:
+                groups.append(g)
     return [p.user_id] + [g for g in groups if g != p.user_id]
 
 

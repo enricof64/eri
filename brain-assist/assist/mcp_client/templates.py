@@ -45,7 +45,7 @@ OAUTH_FIELDS = [
 
 TEMPLATES: List[Dict[str, Any]] = [
     # ── ERI's own agents (packaged with Second Brain) ──────────────────────
-    {"id": "eri-chef", "group": "eri", "emoji": "🧑‍🍳", "name": "ERI Chef", "slug": "chef",
+    {"id": "eri-chef", "group": "eri", "per_person": True, "emoji": "🧑‍🍳", "name": "ERI Chef", "slug": "chef",
      "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 120,
      "description": {"it": "Ricettario Mealie, cotture, menu e spesa (servizio chef-agent).",
                      "en": "Mealie recipes, cooking times, menus and shopping (chef-agent service)."},
@@ -53,7 +53,7 @@ TEMPLATES: List[Dict[str, Any]] = [
                 _f("token", "secret", API_KEY, "", required=False)],
      "auth": {"header": "Authorization", "value": "Bearer {token}"},
      "agent": {"preset": "eri-chef"}, "docs": "chef-agent/docs"},
-    {"id": "eri-finance", "group": "eri", "emoji": "📈", "name": "ERI Finance", "slug": "finance",
+    {"id": "eri-finance", "group": "eri", "per_person": True, "emoji": "📈", "name": "ERI Finance", "slug": "finance",
      "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 60,
      "description": {"it": "Patrimonio Wealthfolio e movimenti bancari (servizio finance-agent).",
                      "en": "Wealthfolio portfolio and bank transactions (finance-agent service)."},
@@ -61,7 +61,7 @@ TEMPLATES: List[Dict[str, Any]] = [
                 _f("token", "secret", API_KEY, "", required=False)],
      "auth": {"header": "Authorization", "value": "Bearer {token}"},
      "agent": {"preset": "eri-finance"}},
-    {"id": "eri-health", "group": "eri", "emoji": "🩺", "name": "ERI Health", "slug": "health",
+    {"id": "eri-health", "group": "eri", "per_person": True, "emoji": "🩺", "name": "ERI Health", "slug": "health",
      "type": "openapi", "url": "{base}", "offer_to_eri": False, "timeout_s": 60,
      "description": {"it": "Esami, farmaci, dispositivi indossabili (servizio health-agent).",
                      "en": "Labs, medicines, wearables (health-agent service)."},
@@ -73,7 +73,7 @@ TEMPLATES: List[Dict[str, Any]] = [
     # (tarot-mcp, its own project). Every person who calls it is identified
     # by the signed broker identity (§32) and the server maps them to their
     # own Tarot profile; the token only lets brain-assist in.
-    {"id": "eri-tarot", "group": "eri", "emoji": "🔮", "name": "ERI Tarot", "slug": "tarot",
+    {"id": "eri-tarot", "group": "eri", "per_person": True, "emoji": "🔮", "name": "ERI Tarot", "slug": "tarot",
      "type": "mcp", "transport": "auto", "url": "{base}/mcp", "offer_to_eri": False, "timeout_s": 120,
      "description": {"it": "Letture di tarocchi: spread, carte, analisi e percorsi del server Tarot "
                            "(tarot-mcp).",
@@ -245,6 +245,15 @@ def of_server(s: Dict[str, Any]) -> Optional[str]:
     return tp["id"] if tp else None
 
 
+def per_person(s: Dict[str, Any]) -> bool:
+    """True when the server was made from a template flagged `per_person`: its backend takes the caller's
+    identity (and personal connector tokens) on every request, so one shared server serves everybody without
+    reading anyone else's data (SPEC §446). The flag on the template is the only source of truth; anything
+    without it (unraid, server-ops, custom or remote servers) is never shared automatically."""
+    tp = get(of_server(s) or "")
+    return bool(tp and tp.get("per_person", False))
+
+
 def public(tp: Dict[str, Any], lang: str) -> Dict[str, Any]:
     """What a client shows: no auth header format with a secret in it (there
     never is one), labels in the person's language."""
@@ -256,6 +265,7 @@ def public(tp: Dict[str, Any], lang: str) -> Dict[str, Any]:
             "auth_type": "oauth" if tp.get("oauth") else ("header" if tp.get("auth") else "none"),
             "oauth_scopes": list((tp.get("oauth") or {}).get("scopes") or []),
             "offer_to_eri": bool(tp.get("offer_to_eri")),
+            "per_person": bool(tp.get("per_person", False)),
             "agent_preset": (tp.get("agent") or {}).get("preset"),
             "fields": [{"key": f["key"], "kind": f["kind"], "label": _l(f["label"], lang),
                         "placeholder": f["placeholder"], "required": f["required"],

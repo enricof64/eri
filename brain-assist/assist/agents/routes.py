@@ -54,6 +54,8 @@ class AgentIn(BaseModel):
     notes: Optional[Dict[str, Any]] = None
     # the caller (default) or a shared account it belongs to (create only)
     owner: Optional[str] = Field(None, max_length=64)
+    # SPEC §446: on publishing, also share the per-person tool servers the agent uses with the group (explicit yes)
+    share_servers: Optional[bool] = None
 
 
 async def _owner(owner: Optional[str], p: Principal) -> tuple:
@@ -283,6 +285,7 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     owner, acc = await _owner(req.owner, p)
     data = req.model_dump(exclude_unset=True)
     data.pop("owner", None)
+    confirm_share = data.pop("share_servers", None) is not False   # default: share per-person servers (opt-out)
     summary = data.pop("summary", None)
     keywords = data.pop("keywords", None)
     agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
@@ -299,9 +302,11 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
         fields["meta"] = notes_mod.with_notes(fields.get("meta"), notes_raw)
     if fields.get("visibility") == "everyone":
         fields["meta"] = catalog.guard_publish(acc, None, {**fields, "space_id": acc.space_id})
+    pub = (catalog.share_servers(acc, p, fields.get("tools"), confirm_share)
+           if fields.get("visibility") == "everyone" and catalog.enabled() and not acc.space_id else None)
     a = svc.store().create(owner, fields, **svc.space_fields(p))
     studio.record_version(a, p.user_id, "create")
-    return svc.public(a, acc)
+    return {**svc.public(a, acc), **({"publish": pub} if pub else {})}
 
 
 # ── backups (SPEC §186): bundle export/import, trash, automatic copy ───────
@@ -529,6 +534,7 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
     before = svc.editable(aid, acc)
     data = req.model_dump(exclude_unset=True)
     data.pop("owner", None)
+    confirm_share = data.pop("share_servers", None) is not False   # default: share per-person servers (opt-out)
     has_summary, summary = "summary" in data, data.pop("summary", None)
     has_kw, keywords = "keywords" in data, data.pop("keywords", None)
     agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
@@ -546,12 +552,16 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
         fields["meta"] = notes_mod.with_notes(fields.get("meta", before.get("meta")), notes_raw)
     if fields.get("visibility", before.get("visibility")) == "everyone" or before.get("visibility") == "everyone":
         fields["meta"] = catalog.guard_publish(acc, before, fields)
+    pub = None
+    if (fields.get("visibility", before.get("visibility")) == "everyone" and catalog.enabled()
+            and not before.get("space_id")):
+        pub = catalog.share_servers(acc, p, fields.get("tools", before.get("tools")), confirm_share)
     studio.ensure_baseline(before)
     svc.store().update(aid, fields)
     a = svc.store().get(aid)
     if studio.to_preset(a) != studio.to_preset(before):  # type: ignore[arg-type]
         studio.record_version(a, p.user_id, "edit")       # type: ignore[arg-type]
-    return svc.public(a, acc)  # type: ignore[arg-type]
+    return {**svc.public(a, acc), **({"publish": pub} if pub else {})}  # type: ignore[arg-type]
 
 
 @router.get("/{aid}/export")
