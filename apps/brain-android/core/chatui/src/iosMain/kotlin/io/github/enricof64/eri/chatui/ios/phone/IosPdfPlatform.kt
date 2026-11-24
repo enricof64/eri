@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ioschat.phone
+package io.github.enricof64.eri.chatui.ios.phone
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -6,7 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import io.github.enricof64.eri.chatui.sources.PdfPlatform
-import io.github.enricof64.eri.ioschat.toNSData
+import io.github.enricof64.eri.chatui.ios.toNSData
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.PDFKit.PDFDisplayMode

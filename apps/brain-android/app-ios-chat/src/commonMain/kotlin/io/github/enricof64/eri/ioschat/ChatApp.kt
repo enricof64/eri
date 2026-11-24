@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import io.github.enricof64.eri.chatui.ChatBackend
+import io.github.enricof64.eri.chatui.ChatFull
+import io.github.enricof64.eri.chatui.ChatFullEnv
 import io.github.enricof64.eri.chatui.ChatListFilter
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.chatui.FixtureChatBackend
@@ -220,84 +222,12 @@ fun ChatApp(env: ChatAppEnv) {
             kotlinx.coroutines.delay(1500)
             controller.pick(kind)
         }
-        // Artifacts (SPEC §18): the host exists only where the platform gives a sandboxed web view and the backend has the API
-        val artifactSource = backend.artifacts
-        val artifactPlatform = env.artifactPlatform
-        val artifacts = if (artifactSource != null && artifactPlatform != null) {
-            io.github.enricof64.eri.chatui.artifacts.rememberArtifactsHost(
-                artifactSource, artifactPlatform, env.hello().lang, sendFollowUp = { controller.send(it) },
-            )
-        } else null
-        // The cited Brain document (text at the passage) and its original PDF, in the app (SPEC §153.3, §156, §400)
-        val sourceScope = rememberCoroutineScope()
-        val sourceErrors = io.github.enricof64.eri.chatui.rememberChatErrorTexts()
-        val sourceUnavailable = stringResource(ChatRes.string.sources_unavailable)
-        val sources = remember(backend) {
-            if (backend.supportsSources) io.github.enricof64.eri.chatui.sources.SourceViewerModel(sourceScope, backend, { e -> sourceErrors.text(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.OPEN) }, sourceUnavailable) else null
-        }
-        LaunchedEffect(sources, env.devSource) {
-            val m = sources ?: return@LaunchedEffect
-            val dev = env.devSource ?: return@LaunchedEffect
-            m.open(io.github.enricof64.eri.chatui.phone.PhoneFixtures.SOURCE)
-            if (dev == "pdf") { kotlinx.coroutines.delay(1500); m.openPdf() }
-        }
-        val devPhoneText = remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(env.devPhone) {
-            val tools = env.deviceTools ?: return@LaunchedEffect
-            val mode = env.devPhone ?: return@LaunchedEffect
-            kotlinx.coroutines.delay(1500)
-            val args = if (mode == "timer") kotlinx.serialization.json.buildJsonObject {
-                put("seconds", kotlinx.serialization.json.JsonPrimitive(5)); put("label", kotlinx.serialization.json.JsonPrimitive("Tea"))
-            } else kotlinx.serialization.json.JsonObject(emptyMap())
-            val out = tools.run(if (mode == "timer") io.github.enricof64.eri.chatui.phone.PhoneTimerTool.NAME else "current_location", args)
-            devPhoneText.value = "$mode ok=${out.ok} ${out.error.orEmpty()} ${out.result ?: ""} ${out.notice.orEmpty()}"
-        }
-        val codeScope = rememberCoroutineScope()
-        val codeArea = remember(backend, env.devFixture) { codeArea(env.repository, env.devFixture, codeScope, env.approvalGate) }
-        val panel = remember(controller, backend, codeArea, artifacts) {
-            backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas + listOfNotNull(artifacts?.area))) }
-        }
-        // a Code row of the list opens its session in the Code area
-        LaunchedEffect(controller, panel, codeArea) {
-            if (panel != null) controller.codeHook = { sid -> codeArea.controller.openSession(sid); panel.open(PanelRegistry.CODE) }
-        }
-        LaunchedEffect(panel) { env.devPanel?.let { panel?.open(it) } }
-        LaunchedEffect(panel, codeArea) {
-            env.devCodeSession?.let { codeArea.controller.openSession(it); panel?.open(PanelRegistry.CODE) }
-            if (env.devCodeNew) { codeArea.controller.openNew(); panel?.open(PanelRegistry.CODE) }
-            env.devCodeTab?.let { t ->
-                io.github.enricof64.eri.chatui.code.CodeTab.entries.firstOrNull { it.name.equals(t, true) }?.let { tab ->
-                    kotlinx.coroutines.delay(1500)
-                    codeArea.controller.selectTab(tab)
-                }
-            }
-        }
-        LaunchedEffect(artifacts) {
-            val a = artifacts ?: return@LaunchedEffect
-            val spec = env.devArtifact ?: return@LaunchedEffect
-            val id = spec.substringBefore(':')
-            val version = spec.substringAfter(':', "").toIntOrNull()
-            if (env.devArtifactMode == "code") a.viewer.setMode(io.github.enricof64.eri.chatui.artifacts.ArtifactViewMode.CODE)
-            io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.ref(id, version)?.let(a::open)
-        }
-        // an artifact of another conversation does not stay open over this one (as Android's `conversationChanged`)
-        val openId = controller.state.collectAsState().value.conversation.conversation?.id
-        LaunchedEffect(artifacts, openId) { if (openId != null) artifacts?.viewer?.conversationChanged(openId) }
-        androidx.compose.runtime.CompositionLocalProvider(
-            io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards provides artifacts,
-            io.github.enricof64.eri.chatui.sources.LocalSourceOpener provides sources?.let { m -> io.github.enricof64.eri.chatui.sources.SourceOpener { s -> m.open(s) } },
-        ) {
-            val settingsHost = remember(env.accounts) {
-                io.github.enricof64.eri.chatui.more.ChatSettingsHost(account = env.accounts?.let { m -> { ChatAccountCard(m) } })
-            }
-            val startPage = remember(env.devPage) {
-                io.github.enricof64.eri.chatui.more.ChatPage.entries.firstOrNull { it.name.equals(env.devPage, true) }
-            }
-            ChatRoot(controller, panel = panel, settings = settingsHost, startPage = startPage)
-        }
-        artifacts?.Overlay()
-        sources?.let { io.github.enricof64.eri.chatui.sources.SourceViewerOverlay(it, env.pdf) }
-        devPhoneText.value?.let { t -> androidx.compose.material3.Text(t, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), color = BrainTheme.colors.t1) }
+        ChatFull(controller, backend, env.repository, env.hello, ChatFullEnv(
+            approvalGate = env.approvalGate, artifactPlatform = env.artifactPlatform, pdf = env.pdf, deviceTools = env.deviceTools,
+            panelAreas = env.panelAreas, account = env.accounts?.let { m -> { ChatAccountCard(m) } }, fixture = env.devFixture,
+            devPanel = env.devPanel, devArtifact = env.devArtifact, devArtifactMode = env.devArtifactMode, devCodeSession = env.devCodeSession,
+            devCodeTab = env.devCodeTab, devCodeNew = env.devCodeNew, devPage = env.devPage, devSource = env.devSource, devPhone = env.devPhone,
+        ))
         val voice = env.voice
         if (voice != null) {
             val session by voice.session.collectAsState()

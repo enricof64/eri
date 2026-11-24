@@ -10,6 +10,7 @@ import io.github.enricof64.eri.shared.profile.PersistentProfileStore
 import io.github.enricof64.eri.shared.profile.SessionWatch
 import io.github.enricof64.eri.shared.profile.UserDefaultsKeyValueStorage
 import kotlinx.coroutines.launch
+import io.github.enricof64.eri.chatui.ios.IosComposerTools
 import platform.Foundation.NSDate
 import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.NSBundle
@@ -59,7 +60,7 @@ fun MainViewController(): UIViewController {
         devPick = dev?.pick,
         devFilter = dev?.filter,
         devPanel = dev?.panel,
-        artifactPlatform = io.github.enricof64.eri.ioschat.artifacts.IosArtifactPlatform(),
+        artifactPlatform = io.github.enricof64.eri.chatui.ios.artifacts.IosArtifactPlatform(),
         devArtifact = dev?.artifact,
         devArtifactMode = dev?.artifactMode,
         devCodeSession = dev?.codeSession,
@@ -78,8 +79,8 @@ fun MainViewController(): UIViewController {
         },
         devAirplane = dev?.airplane == true,
         devAirplaneBackAfter = dev?.airplaneBackAfter,
-        deviceTools = io.github.enricof64.eri.ioschat.phone.IosPhoneTools(),
-        pdf = io.github.enricof64.eri.ioschat.phone.IosPdfPlatform(),
+        deviceTools = io.github.enricof64.eri.chatui.ios.phone.IosPhoneTools(),
+        pdf = io.github.enricof64.eri.chatui.ios.phone.IosPdfPlatform(),
         devPhone = dev?.phone,
         devSource = dev?.source,
         devIntent = dev?.intent,

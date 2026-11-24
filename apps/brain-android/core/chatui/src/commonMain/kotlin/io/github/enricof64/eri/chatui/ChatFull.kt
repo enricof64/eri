@@ -1,0 +1,150 @@
+package io.github.enricof64.eri.chatui
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.chatui.code.ApprovalGate
+import io.github.enricof64.eri.chatui.code.CodeArea
+import io.github.enricof64.eri.chatui.code.CodeController
+import io.github.enricof64.eri.chatui.code.FixtureCodeBackend
+import io.github.enricof64.eri.chatui.code.RepositoryCodeBackend
+import io.github.enricof64.eri.chatui.panel.ChatPanel
+import io.github.enricof64.eri.chatui.panel.PanelArea
+import io.github.enricof64.eri.chatui.panel.PanelRegistry
+import io.github.enricof64.eri.chatui.resources.sources_unavailable
+import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.model.ClientMessage
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import kotlinx.coroutines.CoroutineScope
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.chatui.resources.Res as ChatRes
+
+/**
+ * What the full ERI Chat screen needs beyond the controller (SPEC 456): the platform's pickers for artifacts, PDFs and the
+ * device tools, the side panel's extra areas, the account card of Settings. ERI Chat on iOS and the chat tab of ERI Brain
+ * on iOS both build one, so the two screens are the same code ([ChatFull]).
+ */
+class ChatFullEnv(
+    val approvalGate: ApprovalGate? = null,
+    /** The platform's sandboxed web view and share sheet for artifacts (SPEC §18); null = the tile stays a placeholder. */
+    val artifactPlatform: io.github.enricof64.eri.chatui.artifacts.ArtifactPlatform? = null,
+    /** PDFKit's page drawing for a cited document's original PDF (SPEC §156, §400); null = no «Open the PDF» button. */
+    val pdf: io.github.enricof64.eri.chatui.sources.PdfPlatform? = null,
+    /** The phone's timer and location for the server's `device_action` (only used here by the debug seam). */
+    val deviceTools: io.github.enricof64.eri.chatui.phone.ChatDeviceTools? = null,
+    /** More side-panel areas, each replacing the placeholder of the same id. */
+    val panelAreas: List<PanelArea> = emptyList(),
+    /** The account card of the chat's Settings page (ERI Brain has it in its own Settings); null = none. */
+    val account: (@Composable () -> Unit)? = null,
+    /** DEBUG SEAM: the scripted fixture instead of a server (the Code area then uses its own fixture). */
+    val fixture: Boolean = false,
+    val devPanel: String? = null,
+    val devArtifact: String? = null,
+    val devArtifactMode: String? = null,
+    val devCodeSession: String? = null,
+    val devCodeTab: String? = null,
+    val devCodeNew: Boolean = false,
+    val devPage: String? = null,
+    val devSource: String? = null,
+    val devPhone: String? = null,
+)
+
+/** ERI Code's side-panel area (kept out of the screen so the Artifacts module can register its own area beside it). */
+internal fun codeArea(repository: BrainRepository, fixture: Boolean, scope: CoroutineScope, gate: ApprovalGate?): CodeArea =
+    if (fixture) CodeArea(CodeController(FixtureCodeBackend(), scope, gate = object : ApprovalGate { override suspend fun unlock(title: String) = true }))
+    else CodeArea(CodeController(RepositoryCodeBackend(repository), scope, gate = gate))
+
+/**
+ * The whole ERI Chat screen on a [controller]: the list with its filters, the conversation, the side panel (projects, agents,
+ * schedules, ERI Code, artifacts), the artifact and source viewers. Shared by ERI Chat and by the chat tab of ERI Brain on iOS.
+ * The caller owns the controller (its composer tools, prefs and voice) and the voice overlay.
+ */
+@Composable
+fun ChatFull(controller: ChatController, backend: ChatBackend, repository: BrainRepository, hello: () -> ClientMessage.Hello, env: ChatFullEnv) {
+    // Artifacts (SPEC §18): the host exists only where the platform gives a sandboxed web view and the backend has the API
+    val artifactSource = backend.artifacts
+    val artifactPlatform = env.artifactPlatform
+    val artifacts = if (artifactSource != null && artifactPlatform != null) {
+        io.github.enricof64.eri.chatui.artifacts.rememberArtifactsHost(
+            artifactSource, artifactPlatform, hello().lang, sendFollowUp = { controller.send(it) },
+        )
+    } else null
+    // The cited Brain document (text at the passage) and its original PDF, in the app (SPEC §153.3, §156, §400)
+    val sourceScope = rememberCoroutineScope()
+    val sourceErrors = io.github.enricof64.eri.chatui.rememberChatErrorTexts()
+    val sourceUnavailable = stringResource(ChatRes.string.sources_unavailable)
+    val sources = remember(backend) {
+        if (backend.supportsSources) io.github.enricof64.eri.chatui.sources.SourceViewerModel(sourceScope, backend, { e -> sourceErrors.text(e, io.github.enricof64.eri.shared.net.ChatErrorWhat.OPEN) }, sourceUnavailable) else null
+    }
+    LaunchedEffect(sources, env.devSource) {
+        val m = sources ?: return@LaunchedEffect
+        val dev = env.devSource ?: return@LaunchedEffect
+        m.open(io.github.enricof64.eri.chatui.phone.PhoneFixtures.SOURCE)
+        if (dev == "pdf") { kotlinx.coroutines.delay(1500); m.openPdf() }
+    }
+    val devPhoneText = remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(env.devPhone) {
+        val tools = env.deviceTools ?: return@LaunchedEffect
+        val mode = env.devPhone ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(1500)
+        val args = if (mode == "timer") kotlinx.serialization.json.buildJsonObject {
+            put("seconds", kotlinx.serialization.json.JsonPrimitive(5)); put("label", kotlinx.serialization.json.JsonPrimitive("Tea"))
+        } else kotlinx.serialization.json.JsonObject(emptyMap())
+        val out = tools.run(if (mode == "timer") io.github.enricof64.eri.chatui.phone.PhoneTimerTool.NAME else "current_location", args)
+        devPhoneText.value = "$mode ok=${out.ok} ${out.error.orEmpty()} ${out.result ?: ""} ${out.notice.orEmpty()}"
+    }
+    val codeScope = rememberCoroutineScope()
+    val codeArea = remember(backend, env.fixture) { codeArea(repository, env.fixture, codeScope, env.approvalGate) }
+    val panel = remember(controller, backend, codeArea, artifacts) {
+        backend.panel?.let { ChatPanel(controller, it, PanelRegistry.standard(listOf(codeArea) + env.panelAreas + listOfNotNull(artifacts?.area))) }
+    }
+    // a Code row of the list opens its session in the Code area
+    LaunchedEffect(controller, panel, codeArea) {
+        if (panel != null) controller.codeHook = { sid -> codeArea.controller.openSession(sid); panel.open(PanelRegistry.CODE) }
+    }
+    LaunchedEffect(panel) { env.devPanel?.let { panel?.open(it) } }
+    LaunchedEffect(panel, codeArea) {
+        env.devCodeSession?.let { codeArea.controller.openSession(it); panel?.open(PanelRegistry.CODE) }
+        if (env.devCodeNew) { codeArea.controller.openNew(); panel?.open(PanelRegistry.CODE) }
+        env.devCodeTab?.let { t ->
+            io.github.enricof64.eri.chatui.code.CodeTab.entries.firstOrNull { it.name.equals(t, true) }?.let { tab ->
+                kotlinx.coroutines.delay(1500)
+                codeArea.controller.selectTab(tab)
+            }
+        }
+    }
+    LaunchedEffect(artifacts) {
+        val a = artifacts ?: return@LaunchedEffect
+        val spec = env.devArtifact ?: return@LaunchedEffect
+        val id = spec.substringBefore(':')
+        val version = spec.substringAfter(':', "").toIntOrNull()
+        if (env.devArtifactMode == "code") a.viewer.setMode(io.github.enricof64.eri.chatui.artifacts.ArtifactViewMode.CODE)
+        io.github.enricof64.eri.chatui.artifacts.ArtifactFixtures.ref(id, version)?.let(a::open)
+    }
+    // an artifact of another conversation does not stay open over this one (as Android's `conversationChanged`)
+    val openId = controller.state.collectAsState().value.conversation.conversation?.id
+    LaunchedEffect(artifacts, openId) { if (openId != null) artifacts?.viewer?.conversationChanged(openId) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        io.github.enricof64.eri.chatui.artifacts.LocalArtifactCards provides artifacts,
+        io.github.enricof64.eri.chatui.sources.LocalSourceOpener provides sources?.let { m -> io.github.enricof64.eri.chatui.sources.SourceOpener { s -> m.open(s) } },
+    ) {
+        val settingsHost = remember(env.account) { io.github.enricof64.eri.chatui.more.ChatSettingsHost(account = env.account) }
+        val startPage = remember(env.devPage) {
+            io.github.enricof64.eri.chatui.more.ChatPage.entries.firstOrNull { it.name.equals(env.devPage, true) }
+        }
+        ChatRoot(controller, panel = panel, settings = settingsHost, startPage = startPage)
+    }
+    artifacts?.Overlay()
+    sources?.let { io.github.enricof64.eri.chatui.sources.SourceViewerOverlay(it, env.pdf) }
+    devPhoneText.value?.let { t -> androidx.compose.material3.Text(t, Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp), color = BrainTheme.colors.t1) }
+}

@@ -88,6 +88,7 @@ import io.github.enricof64.eri.ui.components.rememberVoiceVisuals
 import io.github.enricof64.eri.ui.theme.TimeOfDay
 import io.github.enricof64.eri.brainshell.resources.*
 import io.github.enricof64.eri.chatui.ChatBackend
+import io.github.enricof64.eri.chatui.ChatFull
 import io.github.enricof64.eri.chatui.ChatRoot
 import io.github.enricof64.eri.brainshell.voice.VoiceHost
 import io.github.enricof64.eri.brainshell.voice.VoiceOverlay
@@ -156,6 +157,21 @@ class BrainShellEnv(
     val chatOfflineRetain: ((profileIds: Collection<String>) -> Unit)? = null,
     /** Last-seen times of the chats (the «unread» dot of the list); null = kept in memory only. */
     val chatSeen: io.github.enricof64.eri.chatui.ChatSeenStore? = null,
+    /**
+     * SPEC 456: the chat tab is the whole ERI Chat screen (model, thinking and Deep Search pickers, second opinion, attachments,
+     * dictation, agent picker, side panel, artifacts). Null = the light tab of SPEC 403. [chatFull] is what the platform gives the
+     * screen; the others are what the controller needs, as in ERI Chat.
+     */
+    val chatFull: io.github.enricof64.eri.chatui.ChatFullEnv? = null,
+    /** The platform's microphone and pickers for the composer (attachments, dictation); null = none. */
+    val chatTools: io.github.enricof64.eri.chatui.composer.ComposerTools? = null,
+    /** Where the composer remembers each chat's model and reasoning choice; null with [chatFull] set = memory only. */
+    val chatComposerPrefs: io.github.enricof64.eri.chatui.composer.ComposerPrefs? = null,
+    /** The phone's timer and location for the server's `device_action`; null = none. */
+    val chatDeviceTools: io.github.enricof64.eri.chatui.phone.ChatDeviceTools? = null,
+    /** Where focus mode and the list's agent filter are remembered; null = memory only. */
+    val chatFocusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
+    val chatAgentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore? = null,
 )
 
 /**
@@ -231,7 +247,13 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     val voiceHost = remember(env) { env.voicePlatform?.let { VoiceHost(it, chatBackend::connect, env.hello, scope) } }
     DisposableEffect(voiceHost) { onDispose { voiceHost?.end() } }
     val offlineStores = remember(profileId) { env.chatOffline?.invoke(profileId) }
-    val chat = rememberChatController(chatBackend, env.hello, voiceHost, approvalGate = env.approvalGate, offlineStores = offlineStores, seenStore = env.chatSeen)
+    val full = env.chatFull
+    val chat = rememberChatController(
+        chatBackend, env.hello, voiceHost, approvalGate = env.approvalGate, offlineStores = offlineStores, seenStore = env.chatSeen,
+        // SPEC 456: with the full screen, the composer has ERI Chat's controls (a null prefs would switch them all off)
+        composerPrefs = env.chatComposerPrefs ?: if (full != null) io.github.enricof64.eri.chatui.composer.MemoryComposerPrefs() else null,
+        tools = env.chatTools, deviceTools = env.chatDeviceTools, focusStore = env.chatFocusStore, agentFilterStore = env.chatAgentFilterStore,
+    )
     val voiceSession = voiceHost?.session?.collectAsState()?.value
     val voiceProblem = voiceHost?.problem?.collectAsState()?.value
     val micDenied = stringResource(Res.string.voice_mic_denied)
@@ -308,7 +330,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                         })
                     }
                     state.tab == ShellTab.AGENDA -> Box(top) { AgendaScreen(sections.agenda) }
-                    state.tab == ShellTab.CHAT -> ChatRoot(chat)
+                    state.tab == ShellTab.CHAT -> if (full != null) ChatFull(chat, chatBackend, env.repository, env.hello, full) else ChatRoot(chat)
                     state.tab == ShellTab.MEMORIES -> Box(top) { MemoriesSection(sections.memories, sections::searchMemories, sections.memoryActions) }
                     else -> Box(top) { MoreScreen(unread) { router.open(it) } }
                 }

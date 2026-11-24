@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ioschat
+package io.github.enricof64.eri.chatui.ios
 
 import io.github.enricof64.eri.chat.data.AttachmentBytes
 import io.github.enricof64.eri.chat.data.AttachmentRules
@@ -43,7 +43,7 @@ import platform.posix.memcpy
  * microphone, so recording "works" at once and returns a tiny WAV; the fixture backend answers with a fixed sentence.
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-internal class IosComposerTools(private val canned: Boolean = false) : ComposerTools {
+class IosComposerTools(private val canned: Boolean = false) : ComposerTools {
     private val photos = PhotoPicker()
     private val camera = CameraPicker()
     private val files = FilePicker()
@@ -130,7 +130,7 @@ internal class IosComposerTools(private val canned: Boolean = false) : ComposerT
 }
 
 @OptIn(ExperimentalForeignApi::class)
-internal fun NSData.toBytes(): ByteArray {
+fun NSData.toBytes(): ByteArray {
     val n = length.toInt()
     val out = ByteArray(n)
     if (n > 0) out.usePinned { memcpy(it.addressOf(0), bytes, length) }

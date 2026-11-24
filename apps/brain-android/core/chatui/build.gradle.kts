@@ -26,6 +26,10 @@ kotlin {
             implementation(compose.components.resources)
             implementation(libs.cmp.icons.extended)
         }
+        iosMain.dependencies {
+            // the phone tools of the iOS composer (IosPhoneTools, IosLocationSource) implement :core:assist's device-tool contracts
+            implementation(project(":core:assist"))
+        }
         androidMain.dependencies {
             // ERI Code follows its event stream only while the app is in front (iOS watches the application notifications instead)
             implementation(libs.androidx.lifecycle.runtime.compose)

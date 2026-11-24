@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ioschat
+package io.github.enricof64.eri.chatui.ios
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -76,7 +76,7 @@ internal object AttachStore {
 }
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-internal fun ByteArray.toNSData(): NSData =
+fun ByteArray.toNSData(): NSData =
     if (isEmpty()) NSData() else usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }
 
 /** A photo as the server takes it: JPEG, at most 2048 px on the long side (HEIC is not accepted; Android does the same re-encode). */

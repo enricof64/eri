@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ioschat.artifacts
+package io.github.enricof64.eri.chatui.ios.artifacts
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -24,7 +24,7 @@ import platform.UIKit.UIWindowScene
 import platform.UIKit.popoverPresentationController
 
 /** iOS side of the artifacts feature: the WKWebView preview and the share sheet for a file. */
-internal class IosArtifactPlatform : ArtifactPlatform {
+class IosArtifactPlatform : ArtifactPlatform {
     @Composable
     override fun Surface(spec: ArtifactSurfaceSpec, modifier: Modifier) = IosArtifactWebView(spec, modifier)
 

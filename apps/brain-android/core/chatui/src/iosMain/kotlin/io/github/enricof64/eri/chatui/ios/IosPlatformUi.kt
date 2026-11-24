@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ioschat
+package io.github.enricof64.eri.chatui.ios
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.UIKit.UIApplication

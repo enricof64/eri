@@ -28,7 +28,9 @@ APPS = [
   { name: 'ERIBrain', display: 'ERI Brain', bundle: 'io.github.enricof64.eri.brain.ios', module: 'app-ios-brain',
     framework: 'ERIBrainShared', mic: 'ERI listens when you talk to it.',
     camera: 'ERI Brain scans the QR code of an invitation to pair with your server.',
-    ldflags: ' -lsqlite3', extra: shortcuts ? ['AppShortcuts.swift'] : [] },
+    ldflags: ' -lsqlite3', extra: shortcuts ? ['AppShortcuts.swift'] : [],
+    # the chat tab is ERI Chat's screen (SPEC 456): the phone tools read the location when asked (weather here, places nearby)
+    location: 'ERI Brain reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.' },
 ].freeze
 
 wanted = ARGV.empty? ? APPS.map { |a| a[:name] } : ARGV

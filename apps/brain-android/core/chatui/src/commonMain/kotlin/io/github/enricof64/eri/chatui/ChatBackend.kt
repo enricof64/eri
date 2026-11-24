@@ -198,12 +198,16 @@ class RepositoryChatBackend(
      * stay with [filters].
      */
     private val fullActions: Boolean = filters,
+    /**
+     * The «Needs you» card on top of the list. ERI Chat shows it; ERI Brain's Chat tab sits beside Today, which already shows it,
+     * so Brain passes false even though it now has the rest of ERI Chat's chrome (SPEC 456).
+     */
+    private val needsYouCard: Boolean = filters,
 ) : ChatBackend {
     override val supportsFilters: Boolean get() = filters
 
-    // ERI Chat only (`filters`): ERI Brain's Chat tab sits beside Today, which already shows the card
     override suspend fun needsYou(lang: String?): io.github.enricof64.eri.shared.needsyou.NeedsYou? =
-        if (filters) repository.needsYou().get(lang) else null
+        if (needsYouCard) repository.needsYou().get(lang) else null
 
     override val panel: io.github.enricof64.eri.chatui.panel.PanelBackend? =
         if (filters) io.github.enricof64.eri.chatui.panel.RepositoryPanelBackend(repository) else null

@@ -1,5 +1,7 @@
 ## 403. ERI Brain iOS: the chat tab gets the chat's actions (2026-11-18, branch `feat/ios-brain-parity`)
 
+> **Superseded in part by §456 (2026-11-24).** The tab is no longer «light»: it is the whole ERI Chat screen (filters, side panel, model / thinking / Deep Search, attachments, dictation, agent picker, artifacts, second opinion). The text below is the state of 2026-11-18; the list of what the tab «deliberately does not have» and the claim that it had a second-opinion pill do not hold (the pill needs the composer, which Brain only gets since §456).
+
 Row 1 of the gap table «Update 2026-11-18» in `docs/design/2026-11-16-ios-parity-brain.md`. ERI Brain's embedded chat tab (`ChatRoot` of `:core:chatui`) kept plain
 bubbles while ERI Chat on iOS got edit, branches, quote, «Not right», export, question cards, approvals, archive and trash, read aloud and an offline copy
 (§375, §381, §382, §390, §391, §392). **No server change**: the tab talks to the same history API. The tab is the assistant's chat («ERI», the agent with the

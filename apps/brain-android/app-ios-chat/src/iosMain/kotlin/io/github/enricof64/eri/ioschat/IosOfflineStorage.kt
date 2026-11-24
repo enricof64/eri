@@ -4,6 +4,8 @@ package io.github.enricof64.eri.ioschat
 
 import io.github.enricof64.eri.chat.data.BlobChatCache
 import io.github.enricof64.eri.chat.data.BlobStore
+import io.github.enricof64.eri.chatui.ios.toBytes
+import io.github.enricof64.eri.chatui.ios.toNSData
 import io.github.enricof64.eri.chatui.offline.OfflineStores
 import io.github.enricof64.eri.shared.profile.KeyValueStorage
 import kotlinx.coroutines.Dispatchers

@@ -32,4 +32,12 @@ class BrainTabFlagsTest {
         assertTrue(b.supportsLibrary)
         assertTrue(b.supportsFilters)
     }
+
+    /** SPEC 456: Brain's tab now builds its backend with `filters = true` (the whole ERI Chat screen): panel, artifacts, filters. */
+    @Test fun brainTabIsTheWholeChatScreen() {
+        val b = FixtureChatBackend(filters = true)
+        assertTrue(b.supportsFilters)
+        assertTrue(b.supportsApprovals)
+        assertTrue(b.panel != null, "the side panel carries the agent picker")
+    }
 }

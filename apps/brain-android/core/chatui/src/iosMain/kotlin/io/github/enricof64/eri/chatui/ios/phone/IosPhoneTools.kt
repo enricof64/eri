@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ioschat.phone
+package io.github.enricof64.eri.chatui.ios.phone
 
 import io.github.enricof64.eri.chatui.phone.ChatDeviceTools
 import io.github.enricof64.eri.chatui.phone.DeviceOutcome

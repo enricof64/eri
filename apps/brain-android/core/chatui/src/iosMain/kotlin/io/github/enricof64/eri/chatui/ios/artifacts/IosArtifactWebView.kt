@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ioschat.artifacts
+package io.github.enricof64.eri.chatui.ios.artifacts
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key

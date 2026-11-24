@@ -1,4 +1,4 @@
-package io.github.enricof64.eri.ioschat
+package io.github.enricof64.eri.chatui.ios
 
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import io.github.enricof64.eri.chat.data.PendingAttachment

@@ -52,6 +52,9 @@ fun MainViewController(): UIViewController {
     val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
     val iosVoice = IosVoiceAudio()
     val offlineStorage = IosOfflineStorage(UserDefaultsKeyValueStorage())
+    val approvalGate = IosApprovalGate()
+    // the phone's timer (a local notification) and location for the server's `device_action` (SPEC §400), as in ERI Chat
+    val deviceTools = io.github.enricof64.eri.chatui.ios.phone.IosPhoneTools()
     val env = BrainShellEnv(
         repository = repository,
         accounts = accounts,
@@ -65,9 +68,22 @@ fun MainViewController(): UIViewController {
         prefs = UserDefaultsKeyValueStorage(),
         todayBackend = if (dev?.fixture == true) { _ -> FixtureTodayBackend(::iosToday) } else { r -> RepositoryTodayBackend(r) { iosHello().lang } },
         sections = if (dev?.fixture == true) { _ -> FixtureSectionsBackend(::iosToday) } else { r -> RepositorySectionsBackend(r) },
-        // SPEC §403: the chat tab has ERI Chat's message actions, approvals, archive and trash (not its filter row or side panel)
-        chatBackend = if (dev?.fixture == true) { _ -> FixtureChatBackend(fullActions = true) } else { r -> io.github.enricof64.eri.chatui.RepositoryChatBackend(r, fullActions = true) },
-        approvalGate = IosApprovalGate(),
+        // SPEC 456 (supersedes the light tab of §403): the chat tab IS the ERI Chat screen: filter row, side panel (projects, agents,
+        // schedules, Code), artifacts, model/thinking/Deep Search, second opinion, attachments, dictation. The «Needs you» card stays in Oggi.
+        chatBackend = if (dev?.fixture == true) { _ -> FixtureChatBackend(filters = true) } else { r -> io.github.enricof64.eri.chatui.RepositoryChatBackend(r, filters = true, needsYouCard = false) },
+        chatFull = io.github.enricof64.eri.chatui.ChatFullEnv(
+            approvalGate = approvalGate,
+            artifactPlatform = io.github.enricof64.eri.chatui.ios.artifacts.IosArtifactPlatform(),
+            pdf = io.github.enricof64.eri.chatui.ios.phone.IosPdfPlatform(),
+            deviceTools = deviceTools,
+            fixture = dev?.fixture == true,
+        ),
+        chatTools = io.github.enricof64.eri.chatui.ios.IosComposerTools(canned = false),
+        chatComposerPrefs = if (dev?.fixture == true) null else io.github.enricof64.eri.chatui.composer.KeyValueComposerPrefs(UserDefaultsKeyValueStorage()),
+        chatDeviceTools = deviceTools,
+        chatFocusStore = io.github.enricof64.eri.chatui.focus.KeyValueFocusStore(UserDefaultsKeyValueStorage()),
+        chatAgentFilterStore = if (dev?.fixture == true) null else io.github.enricof64.eri.shared.history.KeyValueAgentFilterStore(UserDefaultsKeyValueStorage()),
+        approvalGate = approvalGate,
         chatOffline = if (dev?.fixture == true) null else offlineStorage::forProfile,
         chatOfflineRetain = if (dev?.fixture == true) null else offlineStorage::retain,
         chatSeen = io.github.enricof64.eri.chatui.KeyValueChatSeenStore(UserDefaultsKeyValueStorage()) { NSDate().timeIntervalSince1970 },
