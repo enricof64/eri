@@ -263,10 +263,12 @@ fun AudioBubble(
             // Colour-inverted play button (DESIGN.md §3): the bubble's own background becomes the
             // button's fill, and [fg] (the bubble's text colour) becomes the button's icon colour
             // on it.
-            IconButton(
-                onClick = { file?.let { controller.toggle(msg.eventId, it) } },
-                enabled = file != null,
-                modifier = Modifier.size(VOICE_PLAY_BUTTON_SIZE).clip(CircleShape).background(fg),
+            // A plain Box, not an IconButton: IconButton adds the 48dp minimum touch target around its 40dp
+            // content, which drew the disc ~5dp above its layout box so it ran into the time label below.
+            Box(
+                modifier = Modifier.size(VOICE_PLAY_BUTTON_SIZE).clip(CircleShape).background(fg)
+                    .clickable(enabled = file != null, role = Role.Button) { file?.let { controller.toggle(msg.eventId, it) } },
+                contentAlignment = Alignment.Center,
             ) {
                 when {
                     file == null && !failed -> CircularProgressIndicator(color = bubbleBg, modifier = Modifier.size(18.dp))

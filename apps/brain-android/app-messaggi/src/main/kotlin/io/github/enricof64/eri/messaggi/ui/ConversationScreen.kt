@@ -2366,7 +2366,7 @@ private fun MessageBubble(
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.padding(top = if (voiceActions) 4.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (msg.edited) {
                         // DESIGN.md §3: "time inside the bubble, mono 10sp, 60% opacity" — the
                         // same 60% applies to this suffix, now that both sit directly on the
