@@ -19,13 +19,15 @@ class SectionLoaders(
     private val scope: CoroutineScope,
     /** Today's date `YYYY-MM-DD` in the phone's time zone. */
     val todayIso: () -> String,
+    /** The microphone of the voice Diario entry (SPEC §472); null = none. */
+    recorder: JournalRecorder? = null,
 ) {
     private val _unread = MutableStateFlow(0)
     val unread: StateFlow<Int> = _unread.asStateFlow()
 
     val notifications = Loader(scope) { backend.notifications().also { _unread.value = it.unread }.results }
     val journal = Loader(scope) { backend.journal() }
-    val journalWriter = JournalWriter(backend, scope, journal)
+    val journalWriter = JournalWriter(backend, scope, journal, recorder)
     val agenda = AgendaController(backend, scope, todayIso)
 
     private var memoryQuery = ""

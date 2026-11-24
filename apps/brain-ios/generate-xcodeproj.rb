@@ -33,7 +33,7 @@ APPS = [
     framework: 'ERITaskShared', mic: 'ERI Task listens when you dictate a task with the orb. The audio goes only to your ERI server.', camera: 'ERI Task scans the QR code of an invitation to pair with your server.', ldflags: ' -lsqlite3', extra: [],
     strings: %w[InfoPlist.strings] },
   { name: 'ERIBrain', display: 'ERI Brain', bundle: 'io.github.enricof64.eri.brain.ios', module: 'app-ios-brain',
-    framework: 'ERIBrainShared', mic: 'ERI listens when you talk to it.',
+    framework: 'ERIBrainShared', mic: 'ERI listens when you talk to it, and when you record a diary entry.',
     camera: 'ERI Brain scans the QR code of an invitation to pair with your server.',
     ldflags: ' -lsqlite3', extra: shortcuts ? ['AppShortcuts.swift'] : [],
     # the chat tab is ERI Chat's screen (SPEC 456): the phone tools read the location when asked (weather here, places nearby)

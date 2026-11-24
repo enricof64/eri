@@ -67,7 +67,10 @@ import io.github.enricof64.eri.brainshell.sections.FinanceSection
 import io.github.enricof64.eri.brainshell.sections.HealthSection
 import io.github.enricof64.eri.brainshell.sections.SystemSection
 import io.github.enricof64.eri.brainshell.sections.WikiSection
+import io.github.enricof64.eri.brainshell.sections.AgendaReminders
+import io.github.enricof64.eri.brainshell.sections.AgendaRemindersCard
 import io.github.enricof64.eri.brainshell.sections.JournalSection
+import io.github.enricof64.eri.brainshell.sections.NewsSection
 import io.github.enricof64.eri.brainshell.sections.MemoriesSection
 import io.github.enricof64.eri.brainshell.sections.MoreScreen
 import io.github.enricof64.eri.brainshell.sections.NotificationsSection
@@ -123,6 +126,7 @@ import androidx.compose.material.icons.rounded.Contrast
 import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainSegmented
 import org.jetbrains.compose.resources.stringArrayResource
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /** What the platform side gives the shell (everything the common code cannot create itself). */
@@ -172,6 +176,10 @@ class BrainShellEnv(
     /** Where focus mode and the list's agent filter are remembered; null = memory only. */
     val chatFocusStore: io.github.enricof64.eri.chatui.focus.FocusStore? = null,
     val chatAgentFilterStore: io.github.enricof64.eri.shared.history.AgentFilterStore? = null,
+    /** The microphone of the voice Diario entry (SPEC §472); null = no voice entry. */
+    val journalRecorder: io.github.enricof64.eri.brainshell.sections.JournalRecorder? = null,
+    /** The phone's notification centre for the Agenda reminders (SPEC §472); null = no such card in Settings. */
+    val agendaReminderPlatform: io.github.enricof64.eri.brainshell.sections.AgendaReminderPlatform? = null,
 )
 
 /**
@@ -262,8 +270,14 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
     val today = remember { TodayController(env.todayBackend(env.repository), scope) }
     val account = remember(env) { AccountViewModel(env.accounts, env.logoutHooks) }
     val backend = remember(env) { env.sections(env.repository) }
-    val sections = remember(backend) { SectionLoaders(backend, scope, env.today) }
+    val sections = remember(backend) { SectionLoaders(backend, scope, env.today, env.journalRecorder) }
     val unread by sections.unread.collectAsState()
+    // SPEC §472: local notifications for the Agenda's events, planned again every time the app comes to the front (off until turned on in Settings)
+    val agendaReminders = remember(backend, env.agendaReminderPlatform) { env.agendaReminderPlatform?.let { AgendaReminders(backend, it, env.prefs, env.today) } }
+    LifecycleResumeEffect(agendaReminders) {
+        scope.launch { agendaReminders?.refresh() }
+        onPauseOrDispose { }
+    }
     LaunchedEffect(env.devOpenMemory) { env.devOpenMemory?.let { id -> runCatching { sections.memoryActions.select(backend.memory(id)) } } }
 
     // one-shot requests of the router (a link, the brief) become calls on the chat controller
@@ -312,6 +326,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                     onMarkAll = sections::markAllRead,
                                 )
                                 MoreSection.JOURNAL -> JournalSection(sections.journal, sections.journalWriter)
+                                MoreSection.NEWS -> NewsSection(backend)
                                 MoreSection.HEALTH -> HealthSection(backend)
                                 MoreSection.FINANCE -> FinanceSection(backend)
                                 MoreSection.CONTACTS -> ContactsSection(backend)
@@ -319,7 +334,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                                 MoreSection.CALLS -> CallsSection(backend)
                                 MoreSection.FILES -> FilesSection(backend)
                                 MoreSection.SYSTEM -> SystemSection(backend)
-                                MoreSection.SETTINGS -> Settings(env, router, account, theme, onTheme, backend)
+                                MoreSection.SETTINGS -> Settings(env, router, account, theme, onTheme, backend, agendaReminders)
                             }
                         }
                     }
@@ -407,7 +422,7 @@ private fun TodayTopBar(visuals: VoiceVisuals, tod: TimeOfDay, unread: Int, init
 }
 
 @Composable
-private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit, backend: SectionsBackend) {
+private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountViewModel, theme: ThemeMode, onTheme: (ThemeMode) -> Unit, backend: SectionsBackend, agendaReminders: AgendaReminders?) {
     val c = BrainTheme.colors
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -418,6 +433,10 @@ private fun Settings(env: BrainShellEnv, router: ShellRouter, account: AccountVi
         Spacer(Modifier.height(Space.md))
         ThemeCard(theme, onTheme)
         Spacer(Modifier.height(Space.md))
+        if (agendaReminders != null) {
+            AgendaRemindersCard(agendaReminders)
+            Spacer(Modifier.height(Space.md))
+        }
         SettingsWebCard(backend)
         Spacer(Modifier.height(Space.md))
         OutlinedButton(onClick = router::startAddProfile, modifier = Modifier.fillMaxWidth()) {

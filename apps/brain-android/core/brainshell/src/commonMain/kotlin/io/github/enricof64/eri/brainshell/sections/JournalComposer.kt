@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,11 +36,15 @@ internal fun JournalComposer(writer: JournalWriter) {
     var text by remember { mutableStateOf("") }
     val toast = rememberToaster()
     val saved = stringResource(Res.string.journal_saved)
+    val micDenied = stringResource(Res.string.journal_mic_denied)
+    val nothingRecorded = stringResource(Res.string.journal_voice_empty)
     val failed = (ui.notice as? JournalNotice.Failed)?.let { errorMessage(it.kind) }
     LaunchedEffect(ui.notice) {
         when (ui.notice) {
             JournalNotice.Saved -> toast(saved)
             is JournalNotice.Failed -> toast(failed.orEmpty())
+            JournalNotice.MicDenied -> toast(micDenied)
+            JournalNotice.NothingRecorded -> toast(nothingRecorded)
             null -> return@LaunchedEffect
         }
         writer.noticeShown()
@@ -47,7 +56,16 @@ internal fun JournalComposer(writer: JournalWriter) {
             label = { Text(stringResource(Res.string.journal_hint)) },
         )
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            BrainButton(stringResource(Res.string.journal_save), { writer.add(text) }, enabled = text.isNotBlank() && !ui.saving)
+            // SPEC §472: the voice entry: tap to record, tap again to send it to ERI, which transcribes it
+            if (writer.canRecord) {
+                IconButton({ writer.toggleVoice() }, enabled = !ui.saving) {
+                    Icon(
+                        if (ui.recording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                        stringResource(if (ui.recording) Res.string.journal_voice_stop else Res.string.journal_voice),
+                    )
+                }
+            }
+            BrainButton(stringResource(Res.string.journal_save), { writer.add(text) }, enabled = text.isNotBlank() && !ui.saving && !ui.recording)
         }
     }
 }

@@ -1,6 +1,7 @@
 package io.github.enricof64.eri.brainshell
 
 import io.github.enricof64.eri.brainshell.sections.JournalNotice
+import io.github.enricof64.eri.brainshell.sections.JournalRecorder
 import io.github.enricof64.eri.brainshell.sections.JournalWriter
 import io.github.enricof64.eri.brainshell.sections.Load
 import io.github.enricof64.eri.brainshell.sections.Loader
@@ -34,6 +35,8 @@ class JournalWriterTest {
         override suspend fun memories(query: String): List<MemoryItem> = emptyList()
         override suspend fun calendar(from: String, to: String): List<CalendarEvent> = emptyList()
         override suspend fun journal(): List<JournalEntry> = entries.toList()
+        var audio: ByteArray? = null
+        override suspend fun addJournalAudio(audio: ByteArray) { fail?.let { throw it }; this.audio = audio; entries.add(0, JournalEntry("voice", "heard")) }
         override suspend fun addJournal(text: String) { fail?.let { throw it }; entries.add(0, JournalEntry("new", text)) }
     }
 
@@ -61,6 +64,57 @@ class JournalWriterTest {
         val w = JournalWriter(f, this, Loader(this) { f.journal() })
         w.add("x"); testScheduler.advanceUntilIdle()
         assertEquals(JournalNotice.Failed(ErrorKind.AUTH), w.state.value.notice)
+        assertEquals(0, w.state.value.savedCount)
+    }
+
+    private class Mic(var allowed: Boolean = true, var wav: ByteArray? = byteArrayOf(1, 2, 3)) : JournalRecorder {
+        var started = 0
+        override fun start(onStarted: (Boolean) -> Unit) { started++; onStarted(allowed) }
+        override fun stop(): ByteArray? = wav
+    }
+
+    @Test fun theVoiceEntryRecordsThenSendsOnTheSecondTap() = runTest(StandardTestDispatcher()) {
+        val f = Fake(); val mic = Mic()
+        val w = JournalWriter(f, this, Loader(this) { f.journal() }, mic)
+        assertEquals(true, w.canRecord)
+        w.toggleVoice()
+        assertEquals(true, w.state.value.recording)
+        w.toggleVoice(); testScheduler.advanceUntilIdle()
+        assertEquals(false, w.state.value.recording)
+        assertEquals(listOf<Byte>(1, 2, 3), f.audio?.toList())
+        assertEquals(JournalNotice.Saved, w.state.value.notice)
+        assertEquals(1, w.state.value.savedCount)
+    }
+
+    @Test fun noMicrophoneSaysSoAndSendsNothing() = runTest(StandardTestDispatcher()) {
+        val f = Fake()
+        val w = JournalWriter(f, this, Loader(this) { f.journal() }, Mic(allowed = false))
+        w.toggleVoice(); testScheduler.advanceUntilIdle()
+        assertEquals(JournalNotice.MicDenied, w.state.value.notice)
+        assertEquals(false, w.state.value.recording)
+        assertNull(f.audio)
+    }
+
+    @Test fun anEmptyRecordingIsNotSent() = runTest(StandardTestDispatcher()) {
+        val f = Fake()
+        val w = JournalWriter(f, this, Loader(this) { f.journal() }, Mic(wav = null))
+        w.toggleVoice(); w.toggleVoice(); testScheduler.advanceUntilIdle()
+        assertEquals(JournalNotice.NothingRecorded, w.state.value.notice)
+        assertNull(f.audio)
+    }
+
+    @Test fun withoutARecorderThereIsNoVoiceEntry() = runTest(StandardTestDispatcher()) {
+        val f = Fake()
+        val w = JournalWriter(f, this, Loader(this) { f.journal() })
+        assertEquals(false, w.canRecord)
+        w.toggleVoice(); assertEquals(false, w.state.value.recording)
+    }
+
+    @Test fun aFailedUploadIsReportedAndNotCounted() = runTest(StandardTestDispatcher()) {
+        val f = Fake().also { it.fail = BrainApiException(500, "boom", "no") }
+        val w = JournalWriter(f, this, Loader(this) { f.journal() }, Mic())
+        w.toggleVoice(); w.toggleVoice(); testScheduler.advanceUntilIdle()
+        assertEquals(true, w.state.value.notice is JournalNotice.Failed)
         assertEquals(0, w.state.value.savedCount)
     }
 

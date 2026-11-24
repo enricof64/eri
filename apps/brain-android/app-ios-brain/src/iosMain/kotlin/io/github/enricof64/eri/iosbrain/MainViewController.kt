@@ -107,6 +107,9 @@ fun MainViewController(): UIViewController {
         chatOffline = if (dev?.fixture == true) null else offlineStorage::forProfile,
         chatOfflineRetain = if (dev?.fixture == true) null else offlineStorage::retain,
         chatSeen = io.github.enricof64.eri.chatui.KeyValueChatSeenStore(UserDefaultsKeyValueStorage()) { NSDate().timeIntervalSince1970 },
+        // SPEC §472: the voice Diario entry and the Agenda's local reminders (a fixture run has neither: no microphone, no notification centre)
+        journalRecorder = if (dev?.fixture == true) null else IosJournalRecorder(),
+        agendaReminderPlatform = if (dev?.fixture == true) null else IosAgendaReminders(),
     )
     return ComposeUIViewController { BrainShell(env, router) }
 }

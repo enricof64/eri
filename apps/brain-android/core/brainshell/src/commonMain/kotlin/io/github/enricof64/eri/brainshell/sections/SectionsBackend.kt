@@ -10,6 +10,7 @@ import io.github.enricof64.eri.shared.model.FileSearch
 import io.github.enricof64.eri.shared.model.Finance
 import io.github.enricof64.eri.shared.model.Health
 import io.github.enricof64.eri.shared.model.SystemStatus
+import io.github.enricof64.eri.shared.news.NewsPage
 import io.github.enricof64.eri.shared.model.WikiDoc
 import io.github.enricof64.eri.shared.model.WikiDocs
 import io.github.enricof64.eri.shared.model.WikiNotebook
@@ -34,6 +35,8 @@ interface SectionsBackend {
 
     /** A written Diario entry (SPEC §408). */
     suspend fun addJournal(text: String) {}
+    /** A voice Diario entry (SPEC §472): the WAV goes to the server, which transcribes it and files it. */
+    suspend fun addJournalAudio(audio: ByteArray) {}
     /** The https address of the web app of this profile, for «more settings on the web»; null = not known. */
     suspend fun webBase(): String? = null
 
@@ -50,6 +53,10 @@ interface SectionsBackend {
     suspend fun finance(): Finance = Finance()
     suspend fun health(): Health = Health()
     suspend fun calls(): List<CallRecord> = emptyList()
+    /** ERI News (SPEC §472): the ranked stories; throws the server's error (e.g. not linked) for the screen to say. */
+    suspend fun news(): NewsPage = NewsPage()
+    /** Tells the server the story was opened. */
+    suspend fun newsRead(id: Long) {}
 
     // Memorie, the part that changes things (SPEC §407); the defaults are for fakes that do not care
     suspend fun memoryReview(): List<MemoryItem> = emptyList()
@@ -72,6 +79,7 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun calendar(from: String, to: String): List<CalendarEvent> = repository.sections().calendar(from, to).events
     override suspend fun journal(): List<JournalEntry> = repository.sections().journal()
     override suspend fun addJournal(text: String) { repository.sections().addJournal(JournalCreate(text.trim(), sourceUi = "brain-ios")) }
+    override suspend fun addJournalAudio(audio: ByteArray) { repository.sections().addJournalAudio(audio, "journal.wav", "audio/wav") }
     override suspend fun webBase(): String? = repository.sections().integrations().webBase
     override suspend fun contacts(query: String): List<ContactSummary> = repository.sections().contacts(query.ifBlank { null })
     override suspend fun contact(id: String): ContactDetail = repository.sections().contact(id)
@@ -85,6 +93,8 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun finance(): Finance = repository.sections().finance(historyDays = 183)
     override suspend fun health(): Health = repository.sections().health(limit = 14)
     override suspend fun calls(): List<CallRecord> = repository.sections().calls()
+    override suspend fun news(): NewsPage = repository.sections().newsItems()
+    override suspend fun newsRead(id: Long) { repository.sections().newsFeedback(id, "read") }
     override suspend fun memoryReview(): List<MemoryItem> = MemoryProvenanceUi.sortReview(repository.sections().memoryReview().results)
     override suspend fun memory(id: String): MemoryItem = repository.sections().memory(id)
     override suspend fun addMemory(text: String) { repository.sections().addMemory(MemoryAdd(text = text.trim())) }

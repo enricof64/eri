@@ -54,6 +54,11 @@ class ShellRouterTest {
         assertEquals(ShellTab.MEMORIES, r.state.value.from, "a second section keeps where the first was opened from")
     }
 
+    @Test fun newsOpensItsSection() {
+        val r = ShellRouter()
+        r.onLink("brain://news"); assertEquals(MoreSection.NEWS, r.state.value.sub)
+    }
+
     @Test fun sectionsTheIosAppDoesNotHaveLandOnToday() {
         val r = ShellRouter()
         r.select(ShellTab.MORE)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoStories
@@ -46,7 +47,7 @@ enum class MoreGroup { TODAY, KNOWLEDGE, SYSTEM }
 
 /**
  * «Altro» («Il tuo Brain», as on Android): the title, a filter field, then tiles in two columns under group headings,
- * in Android's order and with its icons. Only the sections the iOS app has: Task is ERI Task, News, Map, Graph and Work are not ported.
+ * in Android's order and with its icons. Only the sections the iOS app has: Task is ERI Task, Map, Graph and Work are not ported (News is, SPEC §472: read only).
  * [unread] is the badge of the Notifiche tile.
  */
 @Composable
@@ -58,6 +59,7 @@ fun MoreScreen(unread: Int, onPick: (MoreSection) -> Unit) {
         Tile(MoreSection.NOTIFICATIONS, MoreGroup.TODAY, stringResource(Res.string.sec_notifications_title), stringResource(Res.string.more_blurb_notifications), Icons.Rounded.Notifications, unread),
         Tile(MoreSection.HEALTH, MoreGroup.TODAY, stringResource(Res.string.sec_health_title), stringResource(Res.string.more_blurb_health), Icons.Rounded.Favorite),
         Tile(MoreSection.FINANCE, MoreGroup.TODAY, stringResource(Res.string.sec_finance_title), stringResource(Res.string.more_blurb_finance), Icons.Rounded.AccountBalanceWallet),
+        Tile(MoreSection.NEWS, MoreGroup.TODAY, stringResource(Res.string.sec_news_title), stringResource(Res.string.more_blurb_news), Icons.AutoMirrored.Rounded.Article),
         Tile(MoreSection.JOURNAL, MoreGroup.TODAY, stringResource(Res.string.sec_journal_title), stringResource(Res.string.more_blurb_journal), Icons.Rounded.AutoStories),
         Tile(MoreSection.CONTACTS, MoreGroup.KNOWLEDGE, stringResource(Res.string.sec_contacts_title), stringResource(Res.string.more_blurb_contacts), Icons.Rounded.Group),
         Tile(MoreSection.WIKI, MoreGroup.KNOWLEDGE, stringResource(Res.string.sec_wiki_title), stringResource(Res.string.more_blurb_wiki), Icons.AutoMirrored.Rounded.MenuBook),

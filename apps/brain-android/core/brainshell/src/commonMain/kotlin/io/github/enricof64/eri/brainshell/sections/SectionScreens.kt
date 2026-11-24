@@ -110,7 +110,7 @@ fun JournalSection(loader: Loader<List<JournalEntry>>, writer: JournalWriter? = 
                 contentPadding = PaddingValues(start = Space.margin, end = Space.margin, bottom = Space.xxl),
                 verticalArrangement = Arrangement.spacedBy(Space.cardGap),
             ) {
-                // SPEC §408: write today's entry; the voice entry is still Android's
+                // SPEC §408: write today's entry; SPEC §472: or record it
                 if (writer != null) item(key = "compose") { JournalComposer(writer) }
                 if (entries.isEmpty()) item(key = "empty") { EmptyText(stringResource(Res.string.sec_journal_empty)) }
                 items(entries, key = { it.id }) { e ->

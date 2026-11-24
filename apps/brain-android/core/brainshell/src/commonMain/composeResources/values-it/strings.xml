@@ -190,4 +190,17 @@
     <string name="mem_msg_confirmed">Memoria confermata</string>
     <string name="mem_msg_from_document">Aggiornata dal documento</string>
     <string name="mem_msg_deleted">Memoria eliminata</string>
+    <string name="journal_voice">Registra una voce del diario</string>
+    <string name="journal_voice_stop">Ferma e salva la registrazione</string>
+    <string name="journal_mic_denied">L'accesso al microfono è disattivato per ERI Brain. Consentilo nelle Impostazioni.</string>
+    <string name="journal_voice_empty">Non è stato registrato nulla.</string>
+    <string name="sec_news_title">Notizie</string>
+    <string name="more_blurb_news">Le storie scelte da ERI per te</string>
+    <string name="sec_news_all">Tutte</string>
+    <string name="sec_news_empty">Nessuna notizia al momento.</string>
+    <string name="agenda_reminder_at">Inizia alle %1$s</string>
+    <string name="agenda_reminder_allday">Tutto il giorno oggi</string>
+    <string name="agenda_reminders_title">Promemoria agenda</string>
+    <string name="agenda_reminders_blurb">ERI Brain ti avvisa %1$d minuti prima di un evento dei tuoi calendari (solo su questo telefono). Ricontrolla a ogni apertura dell’app.</string>
+    <string name="agenda_reminders_denied">Le notifiche sono disattivate per ERI Brain. Consentile nelle Impostazioni.</string>
 </resources>
