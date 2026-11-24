@@ -523,6 +523,9 @@ The same `CONTEXT_CONDENSE_AT` (and the two margins) also set when ERI Code comp
 | `WEBPUSH_SUBJECT` | with Web Push | (empty) | `mailto:` or `https://` contact for the browser vendors' push services |
 | `WEBPUSH_ALLOWED_HOSTS` | no | (empty) | Extra push-service hosts allowed besides FCM, Mozilla, Apple and Windows (comma-separated; `.suffix` allowed) |
 | `WEBPUSH_STORE` / `WEBPUSH_TTL_S` / `WEBPUSH_MAX_PER_USER` / `WEBPUSH_MAX_AGE_DAYS` | no | `/data/webpush.json` / `86400` / `10` / `90` | Subscription file, delivery TTL, subscriptions per person, days without refresh before one is dropped |
+| `APNS_KEY_FILE` / `APNS_KEY_ID` / `APNS_TEAM_ID` | with iOS push | (empty) | Apple push (APNs) for the iPhone apps, off unless all three are set (SPEC §460). The `.p8` key only as a file (mode 600, mounted read-only); never in the repository. See [apns-setup.md](apns-setup.md) |
+| `APNS_TOPIC_PREFIX` | no | `io.github.enricof64.eri.` | Bundle ids the server accepts for registration; change only if you changed the apps' bundle ids |
+| `APNS_STORE` / `APNS_TTL_S` / `APNS_MAX_PER_USER` / `APNS_MAX_AGE_DAYS` | no | `/data/apns.db` / `86400` / `10` / `180` | Device-token database, delivery TTL, devices per person, days without refresh before one is dropped |
 | `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Himalaya account name of the assistant's own mailbox; empty = none |
 | `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Name the install presents itself with (OpenAPI, /v1/about) |
 | `MCP_SERVER_NAME` | no | `second-brain` | MCP server name that clients prefix tool names with (on the coding MCP: default `eri-coding`) |

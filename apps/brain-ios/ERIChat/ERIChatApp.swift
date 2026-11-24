@@ -3,6 +3,9 @@ import ERIChatShared
 
 @main
 struct ERIChatApp: App {
+    // APNs registration and notification taps (SPEC §460), apps/brain-ios/Shared/EriPush.swift
+    @UIApplicationDelegateAdaptor(EriPushDelegate.self) private var pushDelegate
+
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea(.all)

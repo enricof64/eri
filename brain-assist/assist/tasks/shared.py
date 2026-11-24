@@ -41,7 +41,7 @@ import time
 import uuid
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from .. import brain, inbox, push, workers
+from .. import apns, brain, inbox, push, workers
 from ..auth import Principal
 from ..errors import ApiError
 from . import resolve
@@ -591,6 +591,10 @@ async def flush(recipient: str, list_key: str, now: Optional[float] = None) -> D
         used = r.get("app")
     except Exception:  # noqa: BLE001
         log.exception("shared list push to %s", recipient)
+    # the recipient's iPhone (APNs, SPEC §460): off and silent unless the server has an Apple key
+    ios = await apns.safe_send(route.target, payload, category="message", source="tasks:shared", app=PUSH_APP)
+    if ios is not None and ios.get("ok"):
+        ok, used = True, used or "ios"
     if nid:
         inbox.set_delivery(nid, ok, {"push": {"ok": ok}}, None if ok else "push failed")
     _rows("INSERT INTO task_notify_sent (recipient, list_key, last_at, ok, channel) VALUES (?,?,?,?,?) "

@@ -3,6 +3,9 @@ import ERITaskShared
 
 @main
 struct ERITaskApp: App {
+    // APNs registration and notification taps (SPEC §460), apps/brain-ios/Shared/EriPush.swift
+    @UIApplicationDelegateAdaptor(EriPushDelegate.self) private var pushDelegate
+
     init() {
         // Early on purpose: a tap on a reminder that launches the app is delivered to the notification delegate (SPEC 401).
         MainViewControllerKt.installReminders()

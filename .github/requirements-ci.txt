@@ -30,7 +30,7 @@
 
 pytest>=8,<10
 fastapi>=0.111
-httpx>=0.27
+httpx[http2]>=0.27  # + h2: APNs (brain-assist/assist/apns.py) is tested with the real HTTP/2 client
 fastmcp>=3.4,<4
 cryptography>=42
 pypdfium2>=4.30

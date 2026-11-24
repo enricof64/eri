@@ -1,5 +1,12 @@
 package io.github.enricof64.eri.ioschat
 
+import io.github.enricof64.eri.shared.push.ApnsSync
+import io.github.enricof64.eri.shared.push.IosApns
+import io.github.enricof64.eri.shared.push.RepositoryApnsRemote
+import io.github.enricof64.eri.shared.model.ApprovalDecision
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.model.ClientMessage
@@ -33,7 +40,20 @@ fun MainViewController(): UIViewController {
     // SPEC §404: the space of the open chat (in memory) rides on its requests as `X-Brain-Space`, as on Android
     val spaces = io.github.enricof64.eri.shared.spaces.SpaceStore(UserDefaultsKeyValueStorage(), profiles)
     val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe, spaces = spaces::headerFor), spaces)
-    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    // SPEC §460: remote push (APNs). The token comes from the Swift app delegate (apps/brain-ios/Shared/EriPush.swift)
+    val apnsSync = ApnsSync(
+        profiles, UserDefaultsKeyValueStorage(), RepositoryApnsRemote(repository), app = "chat",
+        bundleId = NSBundle.mainBundle.bundleIdentifier ?: "io.github.enricof64.eri.chat.ios",
+        deviceId = { UIDevice.currentDevice.identifierForVendor?.UUIDString ?: "ios" },
+        locale = { NSLocale.preferredLanguages.firstOrNull()?.toString() ?: "en" },
+    )
+    val accounts = AccountManager(profiles, repository::verify, session, beforeLogout = { p -> apnsSync.unregister(p, IosApns.currentToken()) }) { server, code -> repository.redeemPairing(server, code).token }
+    if (dev == null) {
+        IosApns.start(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default), apnsSync, profiles, onLink = null,
+            deny = { id, nonce -> repository.sections().decideApproval(id, ApprovalDecision.DENY, nonce) },
+        )
+    }
     val offlineStorage = IosOfflineStorage(UserDefaultsKeyValueStorage())
     val env = ChatAppEnv(
         repository = repository,

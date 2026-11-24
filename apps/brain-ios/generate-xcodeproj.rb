@@ -10,6 +10,13 @@ require 'fileutils'
 
 root = File.expand_path(__dir__)
 shortcuts = ENV['ERI_SHORTCUTS'] != '0'
+# ERI_APPLE_TEAM: the Apple Developer team id (10 characters) the apps are signed with. Empty = no team in the project (Xcode
+# asks for one), nothing is ever committed. Remote push (SPEC §460) needs the paid program: with a team the apps get
+# <App>.entitlements (aps-environment + time-sensitive notifications); ERI_PUSH=1 forces them, ERI_PUSH=0 leaves them out
+# (a free Apple account cannot sign the Push Notifications capability).
+team = ENV['ERI_APPLE_TEAM'].to_s.strip
+abort 'ERI_APPLE_TEAM must be the 10-character team id' unless team.empty? || team.match?(/\A[A-Z0-9]{10}\z/)
+push = ENV['ERI_PUSH'] == '1' || (ENV['ERI_PUSH'] != '0' && !team.empty?)
 
 # name/display/bundle/module/framework: one row per app. mic/camera: Info.plist usage texts (nil = the app never asks).
 # ldflags: SQLite, because the static Kotlin framework does not carry the store's `-lsqlite3` into the app's link.
@@ -46,6 +53,25 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
   group = project.main_group.new_group(app[:name], app[:name])
   target.add_file_references(["#{app[:name]}App.swift", *app[:extra]].map { |f| group.new_file(f) })
   group.new_file('Info.plist')   # referenced for the editor only: it is not a bundle resource
+  # Shared Swift (apps/brain-ios/Shared): the APNs delegate every app adapts into its SwiftUI App (SPEC §460)
+  shared = project.main_group.new_group('Shared', 'Shared')
+  target.add_file_references([shared.new_file('EriPush.swift')])
+  if push
+    entitlements = File.join(root, app[:name], "#{app[:name]}.entitlements")
+    File.write(entitlements, <<~PLIST)
+      <?xml version="1.0" encoding="UTF-8"?>
+      <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+      <plist version="1.0">
+      <dict>
+      \t<key>aps-environment</key>
+      \t<string>development</string>
+      \t<key>com.apple.developer.usernotifications.time-sensitive</key>
+      \t<true/>
+      </dict>
+      </plist>
+    PLIST
+    group.new_file("#{app[:name]}.entitlements")   # editor only; Xcode switches aps-environment to production when it signs for distribution
+  end
 
   # App Intent titles and Siri phrases: one variant group per .strings file, English and Italian (SPEC 400)
   (app[:strings] || []).each do |name|
@@ -120,6 +146,8 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['FRAMEWORK_SEARCH_PATHS'] = "$(inherited) \"$(SRCROOT)/../brain-android/#{app[:module]}/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)\""
     s['OTHER_LDFLAGS'] = "$(inherited) -framework #{app[:framework]}#{app[:ldflags]}"
     s['CODE_SIGN_STYLE'] = 'Automatic'
+    s['DEVELOPMENT_TEAM'] = team unless team.empty?
+    s['CODE_SIGN_ENTITLEMENTS'] = "#{app[:name]}/#{app[:name]}.entitlements" if push
     s['ASSETCATALOG_COMPILER_APPICON_NAME'] = app_icon if app_icon
     # the Kotlin framework has an arm64 simulator slice only (Apple Silicon Macs)
     s['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'

@@ -47,7 +47,7 @@ from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from . import inbox, push, webpush
+from . import apns, inbox, push, webpush
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -325,17 +325,31 @@ async def _send_webpush(user_id: str, clean: Dict[str, Any], category: str, sour
         return {"ok": False, "error": type(e).__name__, "sent": 0}
 
 
+async def _send_apns(user_id: str, clean: Dict[str, Any], app: str, category: str, source: str) -> Optional[Dict[str, Any]]:
+    """APNs for the iOS apps (SPEC §460) next to the other push channels: None when it
+    is off or the person has no iPhone registered. Generic payload unless the person
+    opted in to previews (apns.py)."""
+    try:
+        return await apns.send_to_user(user_id, clean, category=category, source=source, app=app)
+    except Exception as e:  # noqa: BLE001 — a channel must not take the others down
+        log.exception("apns verso %s fallito", user_id)
+        return {"ok": False, "error": type(e).__name__, "sent": 0}
+
+
 async def _push_channel(user_id: str, clean: Dict[str, Any], app: str, category: str, source: str) -> Dict[str, Any]:
-    """The `push` channel: UnifiedPush and, if the person has browsers subscribed, Web Push.
-    One of the two delivering is enough; the detail of Web Push is in `out["webpush"]`."""
-    out, wp = await asyncio.gather(_send_push(user_id, clean, app), _send_webpush(user_id, clean, category, source))
-    if wp is None:
-        return out
-    out["webpush"] = wp
-    if wp.get("ok") and not out.get("ok"):
-        out["unifiedpush_error"] = out.pop("error", None)
-        out["ok"] = True
-        out["sent"] = wp.get("sent", 0)
+    """The `push` channel: UnifiedPush (Android), Web Push (browsers) and APNs (iOS apps), whichever
+    the person has. One of them delivering is enough; the detail of each extra channel is in
+    `out["webpush"]` / `out["apns"]`."""
+    out, wp, ap = await asyncio.gather(_send_push(user_id, clean, app), _send_webpush(user_id, clean, category, source),
+                                       _send_apns(user_id, clean, app, category, source))
+    for name, extra in (("webpush", wp), ("apns", ap)):
+        if extra is None:
+            continue
+        out[name] = extra
+        if extra.get("ok") and not out.get("ok"):
+            out["unifiedpush_error"] = out.pop("error", None)
+            out["ok"] = True
+            out["sent"] = extra.get("sent", 0)
     return out
 
 
@@ -526,14 +540,15 @@ async def _prefs_view(uid: str) -> Dict[str, Any]:
     stale = sum(1 for r in mine if r.get("stale"))
     devices = len(mine) - stale
     web_devices = webpush.device_count(uid)
+    ios_devices = apns.device_count(uid)
     per_app: Dict[str, int] = {}
     for r in mine:
         if not r.get("stale"):
             per_app[push.app_of(r)] = per_app.get(push.app_of(r), 0) + 1
     return {"user_id": uid, "categories": p["categories"], "defaults": DEFAULTS,
             "briefing_time": p["briefing_time"], "briefing_enabled": p["briefing_enabled"],
-            "available": {"push": devices > 0 or web_devices > 0, "whatsapp": bool(wa)},
-            "push_devices": devices, "webpush_devices": web_devices, "push_stale_devices": stale, "push_apps": per_app,
+            "available": {"push": devices > 0 or web_devices > 0 or ios_devices > 0, "whatsapp": bool(wa)},
+            "push_devices": devices, "webpush_devices": web_devices, "apns_devices": ios_devices, "push_stale_devices": stale, "push_apps": per_app,
             "channels": list(CHANNELS),
             "category_names": list(CATEGORIES)}
 

@@ -49,6 +49,8 @@ import io.github.enricof64.eri.shared.model.Today
 import io.github.enricof64.eri.shared.model.TodayParser
 import io.github.enricof64.eri.shared.model.extractList
 import io.github.enricof64.eri.shared.notes.Transcript
+import io.github.enricof64.eri.shared.push.ApnsRegistration
+import io.github.enricof64.eri.shared.push.ApnsUnregistration
 import io.github.enricof64.eri.shared.push.PushRegistration
 import io.github.enricof64.eri.shared.push.PushSendResult
 import io.github.enricof64.eri.shared.push.PushStatus
@@ -238,6 +240,19 @@ class BrainApi(
                 auth()
                 contentType(ContentType.Application.Json)
                 setBody(BrainJson.encodeToString(PushUnregistration.serializer(), body))
+            }
+        }, JsonObject.serializer())
+
+    /** SPEC §460: registers the APNs token of this iPhone app (501 when the server has no Apple key). */
+    suspend fun registerApns(body: ApnsRegistration): JsonObject =
+        postJson("/v1/app/push/apns/register", body, ApnsRegistration.serializer(), JsonObject.serializer())
+
+    suspend fun unregisterApns(body: ApnsUnregistration): JsonObject =
+        decode(call {
+            http.delete("$baseUrl/v1/app/push/apns/register") {
+                auth()
+                contentType(ContentType.Application.Json)
+                setBody(BrainJson.encodeToString(ApnsUnregistration.serializer(), body))
             }
         }, JsonObject.serializer())
 

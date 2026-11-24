@@ -188,6 +188,13 @@ fun ChatApp(env: ChatAppEnv) {
             controller.newChat()
             if (r.text.isNotBlank()) controller.send(r.text)
         }
+        // SPEC §460: a tapped push notification (APNs) opens its conversation; the Swift delegate leaves the link in PushLinkInbox
+        val pushLink by io.github.enricof64.eri.shared.push.PushLinkInbox.pending.collectAsState()
+        LaunchedEffect(controller, pushLink) {
+            if (pushLink == null) return@LaunchedEffect
+            val link = io.github.enricof64.eri.shared.push.PushLinkInbox.take(kotlin.time.Clock.System.now().toEpochMilliseconds()) ?: return@LaunchedEffect
+            io.github.enricof64.eri.shared.nav.ChatLink.conversationId(link)?.let { controller.open(it) }
+        }
         LaunchedEffect(env.devIntent) {
             env.devIntent?.let { io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.post(io.github.enricof64.eri.chatui.shortcuts.LaunchRequest(it.takeIf { t -> t != "-" }.orEmpty())) }
         }

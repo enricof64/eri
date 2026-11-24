@@ -229,6 +229,9 @@ this scan should be repeated before each release.
 | `openai` | Apache-2.0 | `yt-dlp` | Unlicense |
 | `openpyxl` | MIT | `playwright` | Apache-2.0 |
 
+`httpx[http2]` (brain-assist, SPEC §460: APNs speaks HTTP/2 only) adds `h2`, `hpack` and
+`hyperframe` (all MIT, python-hyper), as pure-Python dependencies.
+
 `pypdfium2` wheels contain a PDFium binary (BSD-3-Clause / Apache-2.0) built
 with its third-party libraries: FreeType (used under the FTL of its FTL/GPL-2.0
 dual licence), libjpeg-turbo, libpng, OpenJPEG, LittleCMS, zlib, ICU, abseil,

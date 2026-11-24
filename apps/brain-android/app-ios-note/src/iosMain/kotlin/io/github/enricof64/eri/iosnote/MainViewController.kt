@@ -1,5 +1,11 @@
 package io.github.enricof64.eri.iosnote
 
+import io.github.enricof64.eri.shared.push.ApnsSync
+import io.github.enricof64.eri.shared.push.IosApns
+import io.github.enricof64.eri.shared.push.RepositoryApnsRemote
+import io.github.enricof64.eri.shared.model.ApprovalDecision
+import platform.Foundation.NSBundle
+import platform.UIKit.UIDevice
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.enricof64.eri.notes.data.SqliteNoteStore
 import io.github.enricof64.eri.notes.eri.RepositoryEriBackend
@@ -56,7 +62,20 @@ fun MainViewController(): UIViewController {
     // sees every authenticated answer, so the account card and the banner can say when the server refuses the token
     val session = SessionWatch(profiles) { nowSeconds() * 1000 }
     val repository = BrainRepository(profiles, brainHttpClient(observer = session::observe))
-    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    // SPEC §460: remote push (APNs). The token comes from the Swift app delegate (apps/brain-ios/Shared/EriPush.swift)
+    val apnsSync = ApnsSync(
+        profiles, UserDefaultsKeyValueStorage(), RepositoryApnsRemote(repository), app = "notes",
+        bundleId = NSBundle.mainBundle.bundleIdentifier ?: "io.github.enricof64.eri.notes.ios",
+        deviceId = { UIDevice.currentDevice.identifierForVendor?.UUIDString ?: "ios" },
+        locale = { NSLocale.preferredLanguages.firstOrNull()?.toString() ?: "en" },
+    )
+    val accounts = AccountManager(profiles, repository::verify, session, beforeLogout = { p -> apnsSync.unregister(p, IosApns.currentToken()) }) { server, code -> repository.redeemPairing(server, code).token }
+    if (dev == null) {
+        IosApns.start(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default), apnsSync, profiles, onLink = null,
+            deny = { id, nonce -> repository.sections().decideApproval(id, ApprovalDecision.DENY, nonce) },
+        )
+    }
     val sessions = OpenNoteSessions()
     // a tapped reminder: each tap is delivered once, to whichever session is open (a tap before the UI exists waits in the channel)
     val taps = Channel<String>(Channel.BUFFERED)

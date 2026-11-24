@@ -10,6 +10,7 @@ stack safely (reverse proxy, OIDC, backups) read [`../deploy/README.md`](../depl
 | [troubleshooting.md](troubleshooting.md) ([it](troubleshooting.it.md)) | Symptom, cause and fix for the problems the repo documents, plus how to read the logs. | Sintomo, causa e correzione dei problemi documentati, e come leggere i log. |
 | [configuration.md](configuration.md) ([it](configuration.it.md)) | Every variable of `.env.example`, grouped by section, with what it does. | Ogni variabile di `.env.example`, raggruppata per sezione, con la sua funzione. |
 | [mailbox-connect.md](mailbox-connect.md) ([it](mailbox-connect.it.md)) | Each person connecting their own mailbox (Gmail first), what is stored, revoking, what an administrator can and cannot do. | Ogni persona collega la propria casella (prima Gmail), cosa viene salvato, revoca, cosa può e non può fare un amministratore. |
+| [apns-setup.md](apns-setup.md) ([it](apns-setup.it.md)) | Push notifications on iPhone: creating the Apple `.p8` key, where it goes on the server, the three variables, a sandbox test, TestFlight and production. | Notifiche push su iPhone: chiave `.p8` di Apple, dove metterla sul server, le tre variabili, prova sandbox, TestFlight e produzione. |
 
 Related:
 

@@ -524,6 +524,9 @@ Lo stesso `CONTEXT_CONDENSE_AT` (e i due margini) decide anche quando ERI Code c
 | `WEBPUSH_SUBJECT` | con Web Push | (vuoto) | `mailto:` or `https://` contact for the browser vendors' push services |
 | `WEBPUSH_ALLOWED_HOSTS` | no | (vuoto) | Extra push-service hosts allowed besides FCM, Mozilla, Apple and Windows (comma-separated; `.suffix` allowed) |
 | `WEBPUSH_STORE` / `WEBPUSH_TTL_S` / `WEBPUSH_MAX_PER_USER` / `WEBPUSH_MAX_AGE_DAYS` | no | `/data/webpush.json` / `86400` / `10` / `90` | Subscription file, delivery TTL, subscriptions per person, days without refresh before one is dropped |
+| `APNS_KEY_FILE` / `APNS_KEY_ID` / `APNS_TEAM_ID` | con le push iOS | (vuoto) | Push di Apple (APNs) per le app iPhone, spente se non sono impostate tutte e tre (SPEC §460). La chiave `.p8` solo come file (modo 600, montato in sola lettura); mai nel repository. Vedi [apns-setup.it.md](apns-setup.it.md) |
+| `APNS_TOPIC_PREFIX` | no | `io.github.enricof64.eri.` | Bundle id accettati in registrazione; cambialo solo se cambi i bundle id delle app |
+| `APNS_STORE` / `APNS_TTL_S` / `APNS_MAX_PER_USER` / `APNS_MAX_AGE_DAYS` | no | `/data/apns.db` / `86400` / `10` / `180` | Database dei token, TTL di consegna, dispositivi per persona, giorni senza rinnovo prima di scartarne uno |
 | `MAIL_AUTOREPLY_ACCOUNT` | no | `assistant` | Nome dell'account himalaya della casella dell'assistente; vuoto = nessuna |
 | `BRAIN_DISPLAY_NAME` | no | `ERI Brain` | Nome con cui l'installazione si presenta (OpenAPI, /v1/about) |
 | `MCP_SERVER_NAME` | no | `second-brain` | Nome del server MCP con cui i client prefissano i nomi degli strumenti (sul MCP del codice: default `eri-coding`) |

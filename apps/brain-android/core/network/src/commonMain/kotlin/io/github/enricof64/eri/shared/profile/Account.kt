@@ -101,7 +101,9 @@ class AccountManager(
     /** `GET /v1/me` with a server and a token that are not saved yet. */
     private val verify: suspend (server: String, token: String) -> Me,
     val watch: SessionWatch? = null,
-    /** One-time QR code → token (`POST /v1/app/pair`); null = this app cannot redeem codes. */
+    /** Runs BEFORE the profile and its token are removed on [logout] (unregister the push token while the server still accepts it). */
+    private val beforeLogout: suspend (Profile) -> Unit = {},
+    /** One-time QR code → token (`POST /v1/app/pair`); null = this app cannot redeem codes. Last on purpose: the apps pass it as a trailing lambda. */
     private val redeemPairing: (suspend (server: String, code: String) -> String)? = null,
 ) {
     /**
@@ -183,6 +185,13 @@ class AccountManager(
      */
     suspend fun logout(profileId: String, cleanup: suspend (Profile) -> Unit = {}) {
         val profile = profiles.state.value.profiles.firstOrNull { it.id == profileId } ?: return
+        try {
+            kotlinx.coroutines.withTimeoutOrNull(5_000) { beforeLogout(profile) }   // never holds the logout back
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // best effort: a logout is never held back by a server that does not answer
+        }
         profiles.remove(profileId)
         watch?.forget(profileId)
         cleanup(profile)

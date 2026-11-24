@@ -219,6 +219,32 @@ data class PushUnregistration(
     val app: String? = null,
 )
 
+/**
+ * Body of `POST /v1/app/push/apns/register` (SPEC §460): the APNs device token of an iOS app,
+ * as hex, with the app's bundle id and the APNs environment its build belongs to.
+ */
+@Serializable
+data class ApnsRegistration(
+    @SerialName("device_token") val deviceToken: String,
+    @SerialName("bundle_id") val bundleId: String,
+    /** `sandbox` (Xcode/Debug builds) or `production` (TestFlight, App Store). */
+    val environment: String,
+    /** [PushApp] of the registering app. */
+    val app: String,
+    @SerialName("device_id") val deviceId: String? = null,
+    /** Language of the system notification text the server picks (`en`, `it`, `fr`). */
+    val locale: String? = null,
+    val label: String? = null,
+)
+
+/** Body of `DELETE /v1/app/push/apns/register`. */
+@Serializable
+data class ApnsUnregistration(
+    @SerialName("device_token") val deviceToken: String? = null,
+    @SerialName("device_id") val deviceId: String? = null,
+    val app: String? = null,
+)
+
 @Serializable
 data class PushTestRequest(
     @SerialName("device_id") val deviceId: String? = null,

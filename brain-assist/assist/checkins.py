@@ -57,7 +57,7 @@ from typing import Any, Dict, Iterable, List, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from . import brain, push, workers
+from . import apns, brain, push, workers
 from .auth import Principal, require_principal
 from .errors import ApiError
 
@@ -284,9 +284,10 @@ async def _push_route(owner: str) -> Route:
     st = push.store()
     async with st.lock:
         regs = [r for r in st.load() if r.get("user_id") == owner]
-    if not regs:
+    ios = apns.device_count(owner)          # iPhone apps (APNs, SPEC §460): 0 while the server has no Apple key
+    if not regs and not ios:
         raise Refused("nessuna app registrata per le notifiche")
-    n = len({r.get("device_id") for r in regs})
+    n = len({r.get("device_id") for r in regs}) + ios
     return Route("push", owner, f"app di {owner} ({n} dispositiv{'o' if n == 1 else 'i'})")
 
 
@@ -346,7 +347,11 @@ async def _deliver(route: Route, row: Dict[str, Any], text: str) -> Dict[str, An
         r = await push.send_push(route.target, payload, app="brain")
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": type(e).__name__}
-    return {"ok": (r.get("sent") or 0) > 0, "error": None if r.get("sent") else "no device reached"}
+    sent = (r.get("sent") or 0) > 0
+    # the recipient's iPhone too (APNs, SPEC §460); the Sì/Rimanda buttons are Android-only for now
+    ios = await apns.safe_send(route.target, payload, category="reminder", source="checkin", app="brain")
+    sent = sent or bool(ios and ios.get("ok"))
+    return {"ok": sent, "error": None if sent else "no device reached"}
 
 
 def _audit(row: Dict[str, Any], route: Optional[Route], mode: str, ok: bool, error: str = "",

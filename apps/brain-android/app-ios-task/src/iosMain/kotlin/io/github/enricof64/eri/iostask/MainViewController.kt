@@ -1,5 +1,11 @@
 package io.github.enricof64.eri.iostask
 
+import io.github.enricof64.eri.shared.push.ApnsSync
+import io.github.enricof64.eri.shared.push.IosApns
+import io.github.enricof64.eri.shared.push.RepositoryApnsRemote
+import io.github.enricof64.eri.shared.model.ApprovalDecision
+import platform.Foundation.NSBundle
+import platform.UIKit.UIDevice
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.enricof64.eri.shared.BrainRepository
 import io.github.enricof64.eri.shared.net.ServerReachability
@@ -59,7 +65,20 @@ fun MainViewController(): UIViewController {
     val watch = SessionWatch(profiles, ::nowMillis)
     val http = brainHttpClient(observer = watch::observe)
     val repository = BrainRepository(profiles, http)
-    val accounts = AccountManager(profiles, repository::verify, watch) { server, code -> repository.redeemPairing(server, code).token }
+    // SPEC §460: remote push (APNs). The token comes from the Swift app delegate (apps/brain-ios/Shared/EriPush.swift)
+    val apnsSync = ApnsSync(
+        profiles, UserDefaultsKeyValueStorage(), RepositoryApnsRemote(repository), app = "tasks",
+        bundleId = NSBundle.mainBundle.bundleIdentifier ?: "io.github.enricof64.eri.tasks.ios",
+        deviceId = { UIDevice.currentDevice.identifierForVendor?.UUIDString ?: "ios" },
+        locale = { NSLocale.preferredLanguages.firstOrNull()?.toString() ?: "en" },
+    )
+    val accounts = AccountManager(profiles, repository::verify, watch, beforeLogout = { p -> apnsSync.unregister(p, IosApns.currentToken()) }) { server, code -> repository.redeemPairing(server, code).token }
+    if (dev == null) {
+        IosApns.start(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default), apnsSync, profiles, onLink = null,
+            deny = { id, nonce -> repository.sections().decideApproval(id, ApprovalDecision.DENY, nonce) },
+        )
+    }
     val hooks = TaskLogoutHooks(
         unsyncedOf = { p -> unsynced(p.id) },
         syncOf = { p -> live[p.id]?.env?.sync?.syncNow(force = true); unsynced(p.id) },

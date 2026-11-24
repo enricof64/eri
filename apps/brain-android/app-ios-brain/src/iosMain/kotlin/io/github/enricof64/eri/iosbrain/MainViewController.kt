@@ -1,5 +1,12 @@
 package io.github.enricof64.eri.iosbrain
 
+import io.github.enricof64.eri.shared.push.ApnsSync
+import io.github.enricof64.eri.shared.push.IosApns
+import io.github.enricof64.eri.shared.push.RepositoryApnsRemote
+import io.github.enricof64.eri.shared.model.ApprovalDecision
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import androidx.compose.ui.window.ComposeUIViewController
 import io.github.enricof64.eri.brainshell.BrainShell
 import io.github.enricof64.eri.brainshell.BrainShellEnv
@@ -49,7 +56,20 @@ fun MainViewController(): UIViewController {
     val session = SessionWatch(profiles) { (NSDate().timeIntervalSince1970 * 1000).toLong() }
     val http = brainHttpClient(observer = session::observe)
     val repository = BrainRepository(profiles, http)
-    val accounts = AccountManager(profiles, repository::verify, session) { server, code -> repository.redeemPairing(server, code).token }
+    // SPEC §460: remote push (APNs). The token comes from the Swift app delegate (apps/brain-ios/Shared/EriPush.swift)
+    val apnsSync = ApnsSync(
+        profiles, UserDefaultsKeyValueStorage(), RepositoryApnsRemote(repository), app = "brain",
+        bundleId = NSBundle.mainBundle.bundleIdentifier ?: "io.github.enricof64.eri.brain.ios",
+        deviceId = { UIDevice.currentDevice.identifierForVendor?.UUIDString ?: "ios" },
+        locale = { NSLocale.preferredLanguages.firstOrNull()?.toString() ?: "en" },
+    )
+    val accounts = AccountManager(profiles, repository::verify, session, beforeLogout = { p -> apnsSync.unregister(p, IosApns.currentToken()) }) { server, code -> repository.redeemPairing(server, code).token }
+    if (dev == null) {
+        IosApns.start(
+            CoroutineScope(SupervisorJob() + Dispatchers.Default), apnsSync, profiles, onLink = { link -> router.onLink(link) },
+            deny = { id, nonce -> repository.sections().decideApproval(id, ApprovalDecision.DENY, nonce) },
+        )
+    }
     val iosVoice = IosVoiceAudio()
     val offlineStorage = IosOfflineStorage(UserDefaultsKeyValueStorage())
     val approvalGate = IosApprovalGate()
