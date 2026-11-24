@@ -99,6 +99,12 @@
     <string name="recording_start_failed">Impossibile avviare la registrazione: il microfono è occupato o non disponibile. Chiudi le app che lo usano (una chiamata, un altro registratore) e riprova.</string>
     <string name="recording_pause_failed">Impossibile mettere in pausa la registrazione: il registratore audio ha rifiutato la richiesta. Invia quello che hai, oppure eliminalo e registra di nuovo.</string>
     <string name="recording_resume_failed">Impossibile riprendere la registrazione: il registratore audio ha rifiutato la richiesta, probabilmente perché un\'altra app ha preso il microfono. Invia quello che hai, oppure eliminalo e registra di nuovo.</string>
+    <string name="voice_rec_channel_name">Registrazione vocale</string>
+    <string name="voice_rec_notif_title">Registrazione vocale in corso</string>
+    <string name="voice_rec_notif_paused">Registrazione vocale in pausa</string>
+    <string name="voice_rec_notif_finish">Fine</string>
+    <string name="voice_draft_interrupted">Registrazione in pausa e salvata. Riprendila, riascoltala, inviala o scartala.</string>
+    <string name="voice_draft_resume_cd">Riprendi la registrazione</string>
     <string name="media_pick_failed">Impossibile leggere il file.</string>
     <string name="media_too_large">Questo file supera i %1$d MB accettati dal server.</string>
     <string name="media_load_failed">Impossibile caricare questo contenuto.</string>

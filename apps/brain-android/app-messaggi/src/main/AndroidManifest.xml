@@ -23,6 +23,11 @@
          no storage permission at all, on any supported Android version — see MediaPicking.kt's
          doc, so a future reader does not "fix" an apparent omission. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Voice-note recording must survive the screen turning off / the app going to the background
+         (see VoiceCaptureController, SPEC 496): a foreground service of type `microphone` that
+         exists only while recording. Both are normal, install-time permissions; no prompt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Bug fix (real-device report, Samsung Fold: proximity-to-ear earpiece routing never took
          effect): ProximityEarpieceRouter.start() sets `audioManager.mode =
          AudioManager.MODE_IN_COMMUNICATION` so setCommunicationDevice() has an actual
@@ -102,6 +107,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Keeps a voice-note recording alive in the background (SPEC 496). Started/stopped only by
+             VoiceCaptureController while a recording is open; owns no recorder itself. -->
+        <service
+            android:name=".voice.VoiceRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- UnifiedPush: endpoints and messages for the one Matrix session this app can be
              signed into (see push/MessaggiPushManager.kt). -->

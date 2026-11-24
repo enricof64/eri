@@ -121,6 +121,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.messaggi.data.AvatarLoader
 import io.github.enricof64.eri.messaggi.data.FileOpening
@@ -130,7 +131,10 @@ import io.github.enricof64.eri.messaggi.data.LocationFetcher
 import io.github.enricof64.eri.messaggi.data.MediaFileCache
 import io.github.enricof64.eri.messaggi.data.PdfThumbnailLoader
 import io.github.enricof64.eri.messaggi.data.StaticMapLoader
-import io.github.enricof64.eri.messaggi.data.VoiceRecorder
+import io.github.enricof64.eri.messaggi.data.VoiceCaptureController
+import io.github.enricof64.eri.messaggi.data.VoiceCapturePhase
+import io.github.enricof64.eri.messaggi.data.VoiceCaptureState
+import io.github.enricof64.eri.messaggi.data.keepScreenOnFor
 import io.github.enricof64.eri.messaggi.data.WaveformExtractor
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
@@ -306,6 +310,15 @@ fun ConversationScreen(
     onClearStagedVoiceNote: () -> Unit = {},
     /** Sends [stagedVoiceNote] — no caption parameter (see that field's own doc on why). */
     onSendStagedVoiceNote: () -> Unit = {},
+    /** "Resume" on a staged (paused / interrupted) voice note: the screen asks the permission first
+     * if needed, then calls this with the function that opens a new recording segment on top of
+     * the note — see [ConversationViewModel.resumeStagedVoiceNote]. */
+    onResumeStagedVoiceNote: ((StagedVoiceNote) -> Boolean) -> Unit = {},
+    /** Process-level voice capture (SPEC 496): owns the recorder so a rotation never loses audio.
+     * `null` only in previews and the "no room yet" composer, where recording is unavailable. */
+    voiceCapture: VoiceCaptureController? = null,
+    /** The room a recording started here belongs to (a recording of another room is not shown). */
+    voiceRoomId: String = "",
     /** Bug fix (the OTHER half of "apro la chat, esco, mi restano notifiche come non lette" —
      * see this screen's own `LaunchedEffect`/`DisposableEffect` below): re-sends the read receipt
      * whenever a new message lands while this screen is actually visible, and once more when it
@@ -1093,20 +1106,27 @@ fun ConversationScreen(
             else cameraPermission.launch(Manifest.permission.CAMERA)
         }
 
-        val recorder = remember { VoiceRecorder(context, context.cacheDir) }
-        var isRecording by remember { mutableStateOf(false) }
-        // Bug fix (this screen never disposed [recorder] before): rotating mid-recording used to
-        // drop this `remember`'d reference while the underlying `MediaRecorder` kept holding the
-        // microphone open with nothing left able to stop it — [VoiceRecorder.cancel] is already a
-        // safe no-op when nothing is recording, so this is correct to call unconditionally.
-        DisposableEffect(recorder) { onDispose { recorder.cancel() } }
-        var isPaused by remember { mutableStateOf(false) }
+        // SPEC 496: the recorder is NOT a field of this composition. It lives in [voiceCapture]
+        // (process-level) with its foreground service, so rotating / recreating the activity, going
+        // to the background or switching screen off never touches the recording. This composable
+        // only reads its state and sends it commands.
+        val capture = voiceCapture
+        val idleCaptureState = remember { kotlinx.coroutines.flow.MutableStateFlow(VoiceCaptureState()) }
+        val captureState by (capture?.state ?: idleCaptureState).collectAsStateWithLifecycle()
+        val isRecording = capture != null && captureState.phase != VoiceCapturePhase.IDLE && captureState.roomId == voiceRoomId
+        val isPaused = isRecording && captureState.phase == VoiceCapturePhase.PAUSED
+        // The screen stays on while a note is being recorded (also paused) and while the draft is
+        // waiting for Send/Discard; always restored on dispose (rotation, leaving the chat).
+        val keepOn = keepScreenOnFor(isRecording, stagedVoiceNote != null)
+        val hostView = androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(keepOn) {
+            hostView.keepScreenOn = keepOn
+            onDispose { hostView.keepScreenOn = false }
+        }
         // Live recording indicator (feature request, Part A): [elapsedMillis]/[amplitude] are
-        // polled off [VoiceRecorder] every [RECORDING_POLL_INTERVAL_MILLIS] — ONE loop for both,
-        // not a separate wall-clock `Text` timer alongside a separate amplitude poll, precisely so
-        // a mid-recording [pause] (Part B point 4) freezes both together (a bare
-        // `System.currentTimeMillis()`-driven timer in this composable would keep counting while
-        // paused — [VoiceRecorder.elapsedActiveMillis]'s own doc is the actual source of truth).
+        // polled off the session every [RECORDING_POLL_INTERVAL_MILLIS] — ONE loop for both, so a
+        // mid-recording pause freezes both together ([VoiceCaptureSession.elapsedMillis] is the
+        // source of truth, including the part of a note recorded before an interruption).
         var elapsedMillis by remember { mutableStateOf(0L) }
         var amplitude by remember { mutableStateOf(0) }
         // SPEC 430: rolling level history behind the live dots/waveform; [levelsVersion] bumps on every sample
@@ -1122,14 +1142,13 @@ fun ConversationScreen(
             if (!isRecording) {
                 elapsedMillis = 0L
                 amplitude = 0
-                isPaused = false
                 levels.clear()
                 levelsVersion++
                 return@LaunchedEffect
             }
             while (isRecording) {
-                elapsedMillis = recorder.elapsedActiveMillis()
-                amplitude = recorder.currentAmplitude()
+                elapsedMillis = capture?.session?.elapsedMillis() ?: 0L
+                amplitude = capture?.session?.amplitude() ?: 0
                 if (!isPaused) {
                     levels.add(normalizedAmplitude(amplitude))
                     levelsVersion++
@@ -1138,27 +1157,41 @@ fun ConversationScreen(
             }
         }
         fun finishRecording() {
-            isRecording = false
             confirmDiscard = false
-            val result = recorder.stopAndFinish()
             // STAGES the recording for review instead of sending it straight away — see [onStageVoiceNote]'s own doc.
-            if (result != null) onStageVoiceNote(result.first, result.second) else mediaError = recordingTooShortMessage
+            // The session also persists it as a draft; staging the same note again is a no-op.
+            val note = capture?.session?.finish()
+            if (note != null) onStageVoiceNote(note.file, note.durationMillis) else mediaError = recordingTooShortMessage
         }
         fun discardRecording() {
-            recorder.cancel()
-            isRecording = false
+            capture?.session?.discard()
             confirmDiscard = false
             pausedByDialog = false
         }
         fun togglePause() {
+            val session = capture?.session ?: return
             if (isPaused) {
-                if (recorder.resume()) isPaused = false else mediaError = resumeFailedMessage
+                if (!session.resume()) mediaError = resumeFailedMessage
             } else {
-                if (recorder.pause()) isPaused = true else mediaError = pauseFailedMessage
+                if (!session.pause()) mediaError = pauseFailedMessage
+            }
+        }
+        // Resuming a staged draft needs the microphone permission like a fresh recording does.
+        var resumeAfterPermission by remember { mutableStateOf(false) }
+        fun resumeStaged() {
+            val c = capture ?: return
+            onResumeStagedVoiceNote { base ->
+                val ok = c.start(voiceRoomId, base)
+                if (!ok) mediaError = micStartFailedMessage
+                ok
             }
         }
         val requestRecordPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) { isRecording = recorder.start(); if (!isRecording) mediaError = micStartFailedMessage } else mediaError = micPermissionDeniedMessage
+            if (granted) {
+                if (resumeAfterPermission) resumeStaged()
+                else if (capture?.start(voiceRoomId) != true) mediaError = micStartFailedMessage
+            } else mediaError = micPermissionDeniedMessage
+            resumeAfterPermission = false
         }
 
         val locationFetcher = remember { LocationFetcher(context) }
@@ -1203,6 +1236,15 @@ fun ConversationScreen(
                 audioController = audioController,
                 onDiscard = { audioController.stopIfPlaying(STAGED_VOICE_NOTE_EVENT_ID); onClearStagedVoiceNote() },
                 onSend = { audioController.stopIfPlaying(STAGED_VOICE_NOTE_EVENT_ID); onSendStagedVoiceNote() },
+                onResume = if (capture == null) null else ({
+                    audioController.stopIfPlaying(STAGED_VOICE_NOTE_EVENT_ID)
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        resumeStaged()
+                    } else {
+                        resumeAfterPermission = true
+                        requestRecordPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }),
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp),
             )
             return@Column
@@ -1247,7 +1289,7 @@ fun ConversationScreen(
                 onDiscard = {
                     if (needsDiscardConfirmation(elapsedMillis)) {
                         // Pause while asking, so the question does not eat into the note.
-                        if (!isPaused && recorder.pause()) { isPaused = true; pausedByDialog = true }
+                        if (!isPaused && capture?.session?.pause() == true) pausedByDialog = true
                         confirmDiscard = true
                     } else {
                         discardRecording()
@@ -1402,7 +1444,7 @@ fun ConversationScreen(
             AlertDialog(
                 onDismissRequest = {
                     confirmDiscard = false
-                    if (pausedByDialog) { pausedByDialog = false; if (recorder.resume()) isPaused = false else mediaError = resumeFailedMessage }
+                    if (pausedByDialog) { pausedByDialog = false; if (capture?.session?.resume() != true) mediaError = resumeFailedMessage }
                 },
                 title = { Text(stringResource(R.string.recording_discard_confirm_title)) },
                 text = { Text(stringResource(R.string.recording_discard_confirm_body, formatDuration(elapsedMillis))) },
@@ -1410,7 +1452,7 @@ fun ConversationScreen(
                 dismissButton = {
                     TextButton(onClick = {
                         confirmDiscard = false
-                        if (pausedByDialog) { pausedByDialog = false; if (recorder.resume()) isPaused = false else mediaError = resumeFailedMessage }
+                        if (pausedByDialog) { pausedByDialog = false; if (capture?.session?.resume() != true) mediaError = resumeFailedMessage }
                     }) { Text(stringResource(R.string.recording_discard_confirm_no)) }
                 },
             )
@@ -2084,6 +2126,8 @@ private fun VoiceNoteReviewRow(
     audioController: AudioPlaybackController,
     onDiscard: () -> Unit,
     onSend: () -> Unit,
+    /** Continue recording on top of this note; `null` hides the button (previews). */
+    onResume: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
@@ -2094,12 +2138,29 @@ private fun VoiceNoteReviewRow(
     val positionMillis = if (isThis) audioController.positionMillis else 0
     val playedFraction = if (durationMillis > 0) (positionMillis.toFloat() / durationMillis).coerceIn(0f, 1f) else 0f
 
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier) {
+    if (staged.interrupted) {
+        // SPEC 496: the recording was cut short by something other than Enrico; nothing was lost.
+        Text(
+            stringResource(R.string.voice_draft_interrupted),
+            color = c.t2, style = BrainType.meta,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+        )
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconButton(
             onClick = onDiscard,
             modifier = Modifier.size(48.dp).clip(CircleShape).background(c.s2),
         ) {
             Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.discard_voice_note_cd), tint = c.rose)
+        }
+        if (onResume != null) {
+            IconButton(
+                onClick = onResume,
+                modifier = Modifier.size(48.dp).clip(CircleShape).background(c.s2),
+            ) {
+                Icon(Icons.Rounded.Mic, contentDescription = stringResource(R.string.voice_draft_resume_cd), tint = c.t1)
+            }
         }
         Box(
             Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(c.s2)
@@ -2133,6 +2194,7 @@ private fun VoiceNoteReviewRow(
         ) {
             Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
         }
+    }
     }
 }
 

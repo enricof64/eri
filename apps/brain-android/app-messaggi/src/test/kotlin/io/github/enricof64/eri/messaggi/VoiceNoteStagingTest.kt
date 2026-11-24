@@ -98,3 +98,28 @@ class VoiceNoteStagingTest {
         second.delete()
     }
 }
+
+class VoiceNoteStagingResumeTest {
+    private fun tempFile(): File = File.createTempFile("voice-note-resume-test", ".ogg").apply { writeText("x") }
+
+    @Test fun takeForResumeKeepsTheFileAndClearsTheReviewState() {
+        val staging = VoiceNoteStaging()
+        val note = StagedVoiceNote(tempFile(), 3_000L, interrupted = true)
+        staging.stage(note)
+        assertEquals(note, staging.takeForResume())
+        assertNull(staging.staged.value)
+        assertTrue(note.file.exists())
+    }
+
+    @Test fun stagingTheSameNoteTwiceIsIdempotent() {
+        val staging = VoiceNoteStaging()
+        val note = StagedVoiceNote(tempFile(), 1_000L)
+        staging.stage(note)
+        staging.stage(note)
+        assertEquals(note, staging.staged.value)
+    }
+
+    @Test fun takeForResumeWithNothingStagedIsNull() {
+        assertNull(VoiceNoteStaging().takeForResume())
+    }
+}

@@ -239,13 +239,10 @@ class ConversationViewModel(
 
     override fun onCleared() {
         audioController.release()
-        // Leaving the chat (back navigation, or the conversation being closed for good) without
-        // ever tapping Send must not leave an orphaned recording sitting in the cache directory
-        // forever — same discipline [MediaFileCache]'s own doc requires everywhere else in this
-        // app. There is no UI left to update at this point either way, so [VoiceNoteStaging.discard]
-        // (which only ever flips a now-pointless `StateFlow`) is exactly the right call here, not
-        // a bespoke "just delete the file" duplicate of its own logic.
-        voiceNoteStaging.discard()
+        // Deliberately NOT discarding a staged voice note here (it used to): leaving the chat, a
+        // rotation of the whole screen or the process being cleaned up must never delete audio
+        // Enrico has not chosen to discard. The note lives on disk in [VoiceCaptureController]'s
+        // drafts folder and is staged again, from there, when this chat is opened next.
     }
 
     val messages: StateFlow<List<ChatMessage>> =
@@ -407,12 +404,36 @@ class ConversationViewModel(
      * ViewModel, this one is delegated — see [voiceNoteStaging]'s own doc on why). */
     val stagedVoiceNote: StateFlow<StagedVoiceNote?> = voiceNoteStaging.staged
 
+    init {
+        // SPEC 496: a draft (finished, or interrupted by a call / lost audio focus / a killed
+        // process) is persisted by [VoiceCaptureController]; present it again whenever this chat
+        // is opened, and whenever a recording closes while it is open.
+        val session = app.voiceCapture.session
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { session.recover(roomId) }
+            session.draftVersion.collect {
+                if (voiceNoteStaging.staged.value == null) session.pendingDraft(roomId)?.let(voiceNoteStaging::stage)
+            }
+        }
+    }
+
+    /** "Resume" on the staged note: hands it to [start] (which opens a new recording segment on
+     * top of it); if the microphone could not be opened the note goes back on screen untouched. */
+    fun resumeStagedVoiceNote(start: (StagedVoiceNote) -> Boolean) {
+        val note = voiceNoteStaging.takeForResume() ?: return
+        if (!start(note)) voiceNoteStaging.stage(note)
+    }
+
     /** Stages [file] (just returned by [io.github.enricof64.eri.messaggi.data.VoiceRecorder.stopAndFinish])
      * for review instead of sending it straight away — the other half of the bug this PR fixes
      * (the mic used to call [sendAudio]-equivalent logic directly on stop). */
     fun stageVoiceNote(file: File, durationMillis: Long) = voiceNoteStaging.stage(file, durationMillis)
 
-    fun clearStagedVoiceNote() = voiceNoteStaging.discard()
+    /** Enrico chose "Discard": the staged audio and its on-disk draft are both deleted. */
+    fun clearStagedVoiceNote() {
+        voiceNoteStaging.discard()
+        app.voiceCapture.session.draftConsumed(roomId)
+    }
 
     /** Sends [stagedVoiceNote] (a no-op if there is none, or if a send/upload is already in
      * flight — same [launchMediaSend] guard every other media kind already gets). [VOICE_NOTE_FILENAME]/
@@ -430,6 +451,8 @@ class ConversationViewModel(
             val bytes = withContext(Dispatchers.IO) { staged.file.readBytes() }
             app.engine.sendAudio(roomId, bytes, VOICE_NOTE_FILENAME, VOICE_NOTE_MIME_TYPE, staged.durationMillis, isVoice = true, replyTo = reply)
         }
+        // Sent (send() throws on failure and keeps the staged note): the draft record can go.
+        app.voiceCapture.session.draftConsumed(roomId)
         }
     }
 

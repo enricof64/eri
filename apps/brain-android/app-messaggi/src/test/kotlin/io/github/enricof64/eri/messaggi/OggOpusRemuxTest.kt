@@ -320,4 +320,52 @@ class OggOpusRemuxTest {
         val head = page(bos = true, eos = true, sequence = 0, segments = lacingFor(OPUS_HEAD.size), payload = OPUS_HEAD)
         assertFailsWith<OggOpusRemux.MalformedOggException> { OggOpusRemux.remux(head) }
     }
+
+    // ---- SPEC 496: salvage of a cut-short file and joining two recordings ---------------------
+
+    private fun headPages(serial: Int): ByteArray =
+        page(bos = true, serial = serial, sequence = 0, segments = lacingFor(OPUS_HEAD.size), payload = OPUS_HEAD) +
+            page(serial = serial, sequence = 1, segments = lacingFor(OPUS_TAGS.size), payload = OPUS_TAGS)
+
+    private fun audioPage(serial: Int, sequence: Int, config: Int): ByteArray {
+        val p = opusPacket(config)
+        return page(serial = serial, sequence = sequence, segments = lacingFor(p.size), payload = p)
+    }
+
+    @Test fun salvageKeepsEverythingUpToTheLastCompletePage() {
+        val whole = headPages(0x1234) + audioPage(0x1234, 2, 0) + audioPage(0x1234, 3, 1)
+        val torn = whole.copyOf(whole.size - 1) // the last page lost its final byte
+        assertFailsWith<OggOpusRemux.MalformedOggException> { OggOpusRemux.remux(torn) }
+        val out = readPages(OggOpusRemux.remuxSalvaging(torn))
+        assertEquals(3, out.size)
+        assertEquals(480L, out[2].granule)
+        assertTrue(out[2].eos)
+    }
+
+    @Test fun salvageOfAnIntactFileEqualsRemux() {
+        val whole = headPages(0x1234) + audioPage(0x1234, 2, 0)
+        assertTrue(OggOpusRemux.remux(whole).contentEquals(OggOpusRemux.remuxSalvaging(whole)))
+    }
+
+    @Test fun salvageFailsWhenEvenTheHeadersAreMissing() {
+        val head = page(bos = true, sequence = 0, segments = lacingFor(OPUS_HEAD.size), payload = OPUS_HEAD)
+        assertFailsWith<OggOpusRemux.MalformedOggException> { OggOpusRemux.remuxSalvaging(head.copyOf(head.size - 3)) }
+    }
+
+    @Test fun concatContinuesSerialSequenceAndGranules() {
+        val first = headPages(0x1234) + audioPage(0x1234, 2, 0) + audioPage(0x1234, 3, 1) // 480 + 960
+        val second = headPages(0x9999) + audioPage(0x9999, 2, 3) // 2880
+        val out = readPages(OggOpusRemux.concat(first, second))
+        assertEquals(5, out.size)
+        assertEquals(listOf(0, 1, 2, 3, 4), out.map { it.sequence })
+        assertTrue(out.all { it.serial == 0x1234 })
+        assertEquals(listOf(0L, 0L, 480L, 1440L, 4320L), out.map { it.granule })
+        assertEquals(listOf(true, false, false, false, false), out.map { it.bos })
+        assertEquals(listOf(false, false, false, false, true), out.map { it.eos })
+    }
+
+    @Test fun concatRejectsASecondRecordingWithNoAudio() {
+        val first = headPages(0x1234) + audioPage(0x1234, 2, 0)
+        assertFailsWith<OggOpusRemux.MalformedOggException> { OggOpusRemux.concat(first, headPages(0x9999)) }
+    }
 }

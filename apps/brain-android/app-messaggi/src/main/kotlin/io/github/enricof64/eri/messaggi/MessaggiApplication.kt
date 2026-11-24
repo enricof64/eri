@@ -139,6 +139,10 @@ class MessaggiContainer(context: Context) {
     /** Native-SMS bubble overlay (Obj 2) — see [PendingSmsStore]'s own doc. */
     val pendingSms = PendingSmsStore()
 
+    /** Process-level voice-note capture (SPEC 496): the recorder, its foreground service and its
+     * interruption handling live here, not in a screen, so a rotation never loses the audio. */
+    val voiceCapture = io.github.enricof64.eri.messaggi.data.VoiceCaptureController(context)
+
     /** One-shot router target set by `MainActivity` from a launch intent's extras (Obj 3, and the
      * notifications module's own `room_id` extra) — `null` once `MessaggiApp` has consumed it.
      * Lives here (not in a ViewModel) because `MainActivity.onNewIntent` can fire before any

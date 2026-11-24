@@ -972,6 +972,9 @@ private fun ConversationHost(
             stagedVoiceNote = stagedVoiceNote,
             onClearStagedVoiceNote = vm::clearStagedVoiceNote,
             onSendStagedVoiceNote = vm::sendStagedVoiceNote,
+            onResumeStagedVoiceNote = vm::resumeStagedVoiceNote,
+            voiceCapture = app.voiceCapture,
+            voiceRoomId = room.roomId,
             onSendLocation = { latitude, longitude ->
                 vm.sendLocation(formatGeoCoordinate(latitude), formatGeoCoordinate(longitude))
             },

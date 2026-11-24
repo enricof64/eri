@@ -12,7 +12,14 @@ import kotlinx.coroutines.flow.asStateFlow
  * decodable OGG/Opus file — unlike the live, still-recording stream Part A's indicator reads from
  * — so [io.github.enricof64.eri.messaggi.data.WaveformExtractor] can decode it for real, same as
  * a received voice note's bubble). */
-data class StagedVoiceNote(val file: File, val durationMillis: Long)
+data class StagedVoiceNote(
+    val file: File,
+    val durationMillis: Long,
+    /** `true` when the recording was cut short by something other than Enrico (call, audio focus
+     * lost, headset change, recorder error, process death...): the review row then says so and
+     * offers to resume, but the audio is exactly as safe and sendable as any other. */
+    val interrupted: Boolean = false,
+)
 
 /**
  * The staged-voice-note state machine (feature request, Part B), pulled out of
@@ -36,6 +43,20 @@ class VoiceNoteStaging {
      * the review UI this feeds. */
     fun stage(file: File, durationMillis: Long) {
         _staged.value = StagedVoiceNote(file, durationMillis)
+    }
+
+    /** Stages an already-built draft (restored from disk, or closed by an interruption). A no-op
+     * when the very same note is already staged. */
+    fun stage(note: StagedVoiceNote) {
+        if (_staged.value != note) _staged.value = note
+    }
+
+    /** Enrico tapped "Resume" on the staged note: hands the note back WITHOUT deleting its file
+     * (the recording continues from it) and clears the review state. */
+    fun takeForResume(): StagedVoiceNote? {
+        val current = _staged.value ?: return null
+        _staged.value = null
+        return current
     }
 
     /** Discards the staged recording (Enrico tapped "Elimina") — deletes the cache file, the same

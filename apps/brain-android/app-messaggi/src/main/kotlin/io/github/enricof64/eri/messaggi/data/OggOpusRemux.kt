@@ -153,6 +153,74 @@ object OggOpusRemux {
         return serializePages(pages, granuleByPageIndex)
     }
 
+    /**
+     * Like [remux], but for a file that may have been cut short (the process was killed, or the
+     * recorder died, before the last page was fully written): when the whole file does not parse,
+     * retries on the prefix that ends right before each of the last few `OggS` capture patterns
+     * (newest first) and returns the first one that is a well-formed stream. Everything recorded
+     * up to the last complete page is kept. Throws [MalformedOggException] only when no prefix
+     * works (for example, not even the two header pages reached the disk).
+     */
+    fun remuxSalvaging(source: ByteArray): ByteArray {
+        try {
+            return remux(source)
+        } catch (first: MalformedOggException) {
+            var cut = source.size
+            var tries = 0
+            while (tries < SALVAGE_MAX_CUTS) {
+                cut = lastCapturePatternBefore(source, cut)
+                if (cut <= 0) throw first
+                tries++
+                try {
+                    return remux(source.copyOf(cut))
+                } catch (e: MalformedOggException) {
+                    // try the previous page boundary
+                }
+            }
+            throw first
+        }
+    }
+
+    private const val SALVAGE_MAX_CUTS = 8
+
+    private fun lastCapturePatternBefore(data: ByteArray, before: Int): Int {
+        var i = minOf(before, data.size) - 1
+        while (i > 0) {
+            if (data.regionEquals(i, CAPTURE_PATTERN)) return i
+            i--
+        }
+        return -1
+    }
+
+    /**
+     * Joins two finished recordings of this app into one stream: all of [first], then the audio
+     * pages of [second] (its two header pages `OpusHead`/`OpusTags` are dropped; its serial number
+     * and page sequence are rewritten to continue [first]'s). The result goes through [remux]
+     * logic again, so granule positions, CRCs and the end-of-stream flag are all recomputed for
+     * the joined stream. Both inputs must be well-formed (what [VoiceRecorder.stopAndFinish]
+     * hands out); [second]'s headers must each sit alone on their own page, as RFC 7845 requires
+     * and as this recorder writes them — anything else throws [MalformedOggException] rather than
+     * guess. The joined audio is continuous in the file; the encoder's start-up priming of the
+     * second part is not trimmed, which at worst is a few tens of milliseconds at the seam.
+     */
+    fun concat(first: ByteArray, second: ByteArray): ByteArray {
+        val a = parsePages(remux(first))
+        val b = parsePages(remux(second))
+        if (b.size < 3) throw MalformedOggException("second recording has no audio pages")
+        if (!b[0].payload.startsWith(OPUS_HEAD_MAGIC) || !b[1].payload.startsWith(OPUS_TAGS_MAGIC) || b[2].continuedFromPrevious) {
+            throw MalformedOggException("second recording's header packets do not sit on their own pages")
+        }
+        val last = a.last()
+        val tail = b.drop(2).mapIndexed { i, p ->
+            Page(
+                continuedFromPrevious = p.continuedFromPrevious, bos = false, serial = last.serial,
+                sequence = last.sequence + 1 + i, segments = p.segments, payload = p.payload,
+            )
+        }
+        val merged = a + tail
+        return remux(serializePages(merged, LongArray(merged.size) { -1L }))
+    }
+
     // ---- OGG page parsing --------------------------------------------------------------------
 
     private class Page(

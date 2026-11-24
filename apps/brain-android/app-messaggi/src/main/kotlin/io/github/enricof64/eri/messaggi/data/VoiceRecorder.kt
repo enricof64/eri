@@ -34,7 +34,15 @@ import java.io.File
  * for why the fix lives there rather than in a different capture pipeline, and [pause]'s own doc
  * for why this also closes out that function's previously-unverified risk.
  */
-class VoiceRecorder(private val context: Context, private val cacheDir: File) {
+class VoiceRecorder(
+    private val context: Context,
+    /** Where segment files are written. Not the OS cache: a segment may be the only copy of what
+     * Enrico said (see [VoiceCaptureSession]), so it must not be evictable. */
+    private val cacheDir: File,
+    /** Called (on whatever thread MediaRecorder reports from) when the platform recorder says it
+     * stopped by itself: an error, or a duration/size limit. The session then keeps what exists. */
+    private val onInterrupted: () -> Unit = {},
+) : SegmentRecorder {
     private var recorder: MediaRecorder? = null
     private var outputFile: File? = null
     // Pause/resume-aware elapsed time: a plain `System.currentTimeMillis() - startedAtMillis`
@@ -51,8 +59,9 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
      * (see [io.github.enricof64.eri.messaggi.ui.ConversationScreen]) only ever calls this after
      * the runtime permission is already granted — asking here too would be a second, redundant
      * source of truth for the same check. */
-    fun start(): Boolean {
+    override fun start(): Boolean {
         if (recorder != null) return false
+        cacheDir.mkdirs()
         val file = File(cacheDir, "voice-${System.currentTimeMillis()}.ogg")
         val rec = MediaRecorder(context)
         return try {
@@ -61,6 +70,8 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
                 setOutputFormat(MediaRecorder.OutputFormat.OGG)
                 setAudioEncoder(MediaRecorder.AudioEncoder.OPUS)
                 setOutputFile(file.absolutePath)
+                setOnErrorListener { _, _, _ -> onInterrupted() }
+                setOnInfoListener { _, what, _ -> if (what in MEDIA_INFO_LIMITS) onInterrupted() }
                 prepare()
                 start()
             }
@@ -74,6 +85,8 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
             false
         }
     }
+
+    override fun currentFile(): File? = outputFile
 
     /** Pauses an in-progress recording in place (feature request: "addirittura mettere in pausa
      * e poi riascoltarlo" — WhatsApp's own mid-recording pause) using `MediaRecorder.pause()`
@@ -92,7 +105,7 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
      * [stopAndFinish], so a platform misbehaviour here surfaces as "pause silently did nothing"
      * (the caller's own toggle simply does not flip), never a crash. `false` while nothing is
      * recording, or already paused. */
-    fun pause(): Boolean {
+    override fun pause(): Boolean {
         val rec = recorder ?: return false
         if (activeTime.isRunning.not()) return false
         return try {
@@ -106,7 +119,7 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
 
     /** Resumes a [pause]d recording — see that function's own doc. `false` while nothing is
      * recording, or not currently paused. */
-    fun resume(): Boolean {
+    override fun resume(): Boolean {
         val rec = recorder ?: return false
         if (activeTime.isRunning) return false
         return try {
@@ -121,7 +134,7 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
     /** Elapsed ACTIVE recording time (excludes any time spent [pause]d) — `0` while nothing is
      * recording. Polled every ~100-150ms by [io.github.enricof64.eri.messaggi.ui.ConversationScreen]'s
      * live indicator (feature request, Part A point 1), same cadence as [currentAmplitude]. */
-    fun elapsedActiveMillis(): Long = if (recorder == null) 0L else activeTime.elapsedMillis()
+    override fun elapsedActiveMillis(): Long = if (recorder == null) 0L else activeTime.elapsedMillis()
 
     /** The live amplitude since the LAST call to this method (feature request, Part A point 2) —
      * a thin wrapper over `MediaRecorder.getMaxAmplitude()`, which is designed for exactly this
@@ -130,7 +143,7 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
      * [MediaRecorder] directly. `0` while nothing is recording, or on the (undocumented but
      * real) `IllegalStateException` the platform can throw if this races a `stop()`/`release()`
      * from another call — never a crash either way. */
-    fun currentAmplitude(): Int {
+    override fun currentAmplitude(): Int {
         val rec = recorder ?: return 0
         return runCatching { rec.maxAmplitude }.getOrDefault(0)
     }
@@ -153,7 +166,7 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
      * failure" stance as [WaveformExtractor]'s own doc, and it means never sending the
      * already-known-broken bytes as a fallback. The output file is deleted in every `null` case;
      * nothing partial or broken is ever left in [cacheDir] or handed to the caller. */
-    fun stopAndFinish(): Pair<File, Long>? {
+    override fun stopAndFinish(): Pair<File, Long>? {
         val rec = recorder ?: return null
         val file = outputFile
         val durationMillis = activeTime.elapsedMillis()
@@ -167,7 +180,10 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
         } finally {
             runCatching { rec.release() }
         }
-        if (!stopped || file == null || file.length() <= 0L || durationMillis < MIN_DURATION_MILLIS) {
+        // A recorder that died (stop() throwing) may still have left a usable file: the remux
+        // below salvages whatever complete pages are on disk. Only a file that is empty or too
+        // short to matter is dropped; never audio Enrico may still want.
+        if (file == null || file.length() <= 0L || durationMillis < MIN_DURATION_MILLIS) {
             file?.delete()
             return null
         }
@@ -176,7 +192,7 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
         // parse failure does, never leave a half-written or still-broken file behind for the
         // caller to pick up.
         return try {
-            val remuxed = OggOpusRemux.remux(file.readBytes())
+            val remuxed = if (stopped) OggOpusRemux.remux(file.readBytes()) else OggOpusRemux.remuxSalvaging(file.readBytes())
             file.writeBytes(remuxed)
             file to durationMillis
         } catch (e: Exception) {
@@ -190,7 +206,7 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
      * released (the microphone is freed) and the temp file always deleted; the elapsed-time
      * bookkeeping is reset so a stale value can never leak into the next recording. Returns
      * `true` if there was a recording to discard, `false` for a no-op. */
-    fun cancel(): Boolean {
+    override fun cancel(): Boolean {
         val rec = recorder ?: return false
         recorder = null
         try {
@@ -209,6 +225,8 @@ class VoiceRecorder(private val context: Context, private val cacheDir: File) {
 
     private companion object {
         const val MIN_DURATION_MILLIS = 400L
+        // MEDIA_RECORDER_INFO_MAX_DURATION_REACHED (800) / MAX_FILESIZE_REACHED (801): the recorder stopped itself.
+        val MEDIA_INFO_LIMITS = 800..801
     }
 }
 
