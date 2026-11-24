@@ -342,8 +342,19 @@ by value over effort; each item says why it fits and what it is not.
 | 3 | **Partly.** Connection (`● host` / `○` / `✗`), spend and the `sync` segment are in the footer; the person's name is not (the host says which server, `/whoami` says who) | §480.2 |
 | 4 | **Done** (§253), read-only | |
 | 5 | **Done** except the auto-advisor router: vendored `pi-advisor` loaded with `-e`, advisor models listed by the relay with the `advisor` role, `advisor.json` seeded/repaired, paid consent, metered by the relay | §480.1 |
-| 6 to 11 | **Not done.** Brain tools (MCP), `eri ask/task/note/agenda`, tickets, skills/agents, profiles, completions | |
+| 6 | **Done for work context** (not the MCP: a narrow window on brain-assist, SPEC §482). Optional and quiet when offline; recall at the start centred on the project/ticket; personal tools (memories, tasks, notes, agenda, `remember` with approval) behind `eri brain personal on`, default off, never in `-p`/CI | §482 |
+| 8 | **Partly.** `--ticket ID` labels the mirrored session and steers the recall. `work_context`/`get_ticket`/`claim_ticket` are not offered: the server has them only behind a work-space-bound token (`/v1/work/agent/*`), the CLI window is personal-space only | §482.3 |
+| 7 | **Done.** `eri ask`, `eri task add|list|done`, `eri note add|search`, `eri agenda`: the apps' routes, work space by default (`--space`), `--personal` after a one-time confirmation, `--json`, exit codes | §483 |
+| 10 | **Done.** `eri profile add|use|list|rm`, `--profile`/`ERI_PROFILE`: server + login + space per profile, tokens per profile in the 0600 credentials file, sessions in a folder per profile, `profile: NAME` in the status line | §484 |
+| 11 | **Done** (bash tested for real; zsh/fish structure only). `eri completion bash|zsh|fish`, eri's own commands and flags from one table that a test ties to the parser | §485 |
+| 9 | **Not done.** Skills/agents | |
 | 12 | **Done** for the tag (`· API`); a «vision» badge is not shown (the runner's entries say `input: [text]` and a test keeps them equal) | §480.3 |
+
+**Direction (owner, 2026-11-24).** QuERI stays a *work* tool (code, projects, tickets, work documents) and is **linked** to the Brain when it has
+network and a login, never required: offline it works as before, without noise or delay (one 1.5 s attempt, status `brain ○ offline`). By default
+the Brain exposes work context; personal data (health, money, diary, private messages, personal memories) is off, behind an explicit per-profile
+switch, never in headless or CI runs. `eri ask/task/note/agenda` (item 7) default to the work space and take `--personal` (one-time confirmation)
+for the personal one. The recall at the start is short and centred on the current repo and ticket, not a summary of the person.
 
 ### 5.2 «Really QuERI» (2026-11-24, SPEC §481)
 

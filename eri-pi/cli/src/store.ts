@@ -20,10 +20,12 @@ export interface EriConfig {
   baseUrl?: string;
   /** Model a new session starts with, when the endpoint offers it. */
   model?: string;
-}
-
-interface Credentials {
-  token: string;
+  /** Personal data (memories, tasks, notes, calendar, remember) offered to the terminal: off unless the person turned it on (SPEC §482). */
+  brainPersonal?: boolean;
+  /** The work space the shell commands (`eri ask|task|note|agenda`) use by default (SPEC §483). */
+  space?: string;
+  /** The one-time confirmation of `--personal` was given (SPEC §483). */
+  personalConfirmed?: boolean;
 }
 
 /** Pi's agent directory for eri: ERI_CODING_AGENT_DIR, else ~/.eri/agent. */
@@ -54,36 +56,140 @@ function ensureDir(dir: string): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
 }
 
-export function readConfig(dir: string): EriConfig {
-  const raw = readJson(configPath(dir)) as Record<string, unknown> | null;
-  if (!raw || typeof raw !== "object") return {};
+// ── profiles (SPEC §484) ────────────────────────────────────────────────────────────────────────
+// `eri.json` = the DEFAULT profile at the top level (so nothing written by an earlier eri changes), `profiles` = the
+// named ones, `active` = the one used when nothing says otherwise. The token of a named profile lives in the same
+// 0600 credentials file (`profiles.<name>`), the default one stays `token`. A profile is one server, one person (its
+// token), one space: a session is never mixed across them.
+
+export const DEFAULT_PROFILE = "default";
+export const PROFILE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+const FIELDS = ["server", "baseUrl", "model", "space"] as const;
+
+let current: string | null = null;
+
+/** The profile every store function works on for this run; `null` = the file's `active`, else the default. */
+export function useProfile(name: string | null): void {
+  current = name;
+}
+
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {});
+
+function rawConfig(dir: string): Raw {
+  return obj(readJson(configPath(dir)));
+}
+
+export function listProfiles(dir: string): string[] {
+  const r = rawConfig(dir);
+  return [DEFAULT_PROFILE, ...Object.keys(obj(r.profiles)).filter((k) => PROFILE_RE.test(k) && k !== DEFAULT_PROFILE).sort()];
+}
+
+export function profileExists(dir: string, name: string): boolean {
+  return name === DEFAULT_PROFILE || Object.prototype.hasOwnProperty.call(obj(rawConfig(dir).profiles), name);
+}
+
+/** The profile in force: this run's, else the file's `active` (when it still exists), else the default. */
+export function activeProfile(dir: string): string {
+  if (current) return current;
+  const a = rawConfig(dir).active;
+  return typeof a === "string" && PROFILE_RE.test(a) && profileExists(dir, a) ? a : DEFAULT_PROFILE;
+}
+
+function entry(raw: Raw, name: string): Raw {
+  return name === DEFAULT_PROFILE ? raw : obj(obj(raw.profiles)[name]);
+}
+
+function clean(e: Raw): EriConfig {
   const out: EriConfig = {};
   for (const k of ["server", "baseUrl", "model"] as const) {
-    if (typeof raw[k] === "string" && raw[k]) out[k] = raw[k] as string;
+    if (typeof e[k] === "string" && e[k]) out[k] = e[k] as string;
   }
+  if (typeof e.space === "string" && /^[A-Za-z0-9_:-]{1,80}$/.test(e.space)) out.space = e.space;
+  if (e.brainPersonal === true) out.brainPersonal = true;
+  if (e.personalConfirmed === true) out.personalConfirmed = true;
   return out;
 }
 
-export function writeConfig(dir: string, config: EriConfig): void {
-  ensureDir(dir);
-  writeJson(configPath(dir), { server: config.server, baseUrl: config.baseUrl, model: config.model }, 0o644);
+export function readConfig(dir: string, profile?: string): EriConfig {
+  const raw = rawConfig(dir);
+  return clean(entry(raw, profile ?? activeProfile(dir)));
 }
 
-export function readToken(dir: string): string | null {
-  const raw = readJson(credentialsPath(dir)) as Partial<Credentials> | null;
-  return raw && typeof raw.token === "string" && raw.token ? raw.token : null;
+/**
+ * Save the active profile's settings (merged over what it had; a key set to `undefined` is removed). Moving a profile to
+ * ANOTHER server drops what was granted for the old one: the personal switch, the confirmation and the space.
+ */
+export function writeConfig(dir: string, config: EriConfig, profile?: string): void {
+  ensureDir(dir);
+  const name = profile ?? activeProfile(dir);
+  const raw = rawConfig(dir);
+  const before = clean(entry(raw, name));
+  const moved = typeof config.server === "string" && !!before.server && config.server !== before.server;
+  const merged: Raw = { ...(moved ? { ...before, brainPersonal: undefined, personalConfirmed: undefined, space: undefined } : before), ...config };
+  const out: Raw = {};
+  for (const [k, v] of Object.entries(merged)) if (v !== undefined && v !== false) out[k] = v;
+  if (name === DEFAULT_PROFILE) {
+    const rest: Raw = { ...raw };
+    for (const k of [...FIELDS, "brainPersonal", "personalConfirmed"]) delete rest[k];
+    writeJson(configPath(dir), { ...out, ...rest }, 0o644);
+  } else {
+    writeJson(configPath(dir), { ...raw, profiles: { ...obj(raw.profiles), [name]: out } }, 0o644);
+  }
 }
 
-export function writeToken(dir: string, token: string): void {
+export function setActive(dir: string, name: string): void {
   ensureDir(dir);
-  writeJson(credentialsPath(dir), { token } satisfies Credentials, 0o600);
+  writeJson(configPath(dir), { ...rawConfig(dir), active: name === DEFAULT_PROFILE ? undefined : name }, 0o644);
+}
+
+/** Forget a named profile and its token. The default profile is cleared by `eri logout`, not removed. */
+export function removeProfile(dir: string, name: string): boolean {
+  const raw = rawConfig(dir);
+  const profiles = { ...obj(raw.profiles) };
+  if (!(name in profiles)) return false;
+  delete profiles[name];
+  writeJson(configPath(dir), { ...raw, profiles: Object.keys(profiles).length ? profiles : undefined, active: raw.active === name ? undefined : raw.active }, 0o644);
+  const c = obj(readJson(credentialsPath(dir)));
+  const tokens = { ...obj(c.profiles) };
+  if (name in tokens) {
+    delete tokens[name];
+    writeJson(credentialsPath(dir), { ...c, profiles: Object.keys(tokens).length ? tokens : undefined }, 0o600);
+  }
+  return true;
+}
+
+export function readToken(dir: string, profile?: string): string | null {
+  const name = profile ?? activeProfile(dir);
+  const c = obj(readJson(credentialsPath(dir)));
+  const t = name === DEFAULT_PROFILE ? c.token : obj(c.profiles)[name];
+  return typeof t === "string" && t ? t : null;
+}
+
+export function writeToken(dir: string, token: string, profile?: string): void {
+  ensureDir(dir);
+  const name = profile ?? activeProfile(dir);
+  const c = obj(readJson(credentialsPath(dir)));
+  writeJson(credentialsPath(dir), name === DEFAULT_PROFILE ? { ...c, token } : { ...c, profiles: { ...obj(c.profiles), [name]: token } }, 0o600);
 }
 
 /** True when a stored token was removed. */
-export function deleteToken(dir: string): boolean {
+export function deleteToken(dir: string, profile?: string): boolean {
   const p = credentialsPath(dir);
   if (!existsSync(p)) return false;
-  rmSync(p, { force: true });
+  const name = profile ?? activeProfile(dir);
+  const c = obj(readJson(p));
+  const had = name === DEFAULT_PROFILE ? typeof c.token === "string" && !!c.token : typeof obj(c.profiles)[name] === "string";
+  if (!had) return false;
+  if (name === DEFAULT_PROFILE) {
+    const { token: _t, ...rest } = c;
+    if (Object.keys(rest).length) writeJson(p, rest, 0o600);
+    else rmSync(p, { force: true });
+  } else {
+    const tokens = { ...obj(c.profiles) };
+    delete tokens[name];
+    writeJson(p, { ...c, profiles: Object.keys(tokens).length ? tokens : undefined }, 0o600);
+  }
   return true;
 }
 

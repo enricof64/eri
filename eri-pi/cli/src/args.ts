@@ -25,10 +25,30 @@ export interface LoginArgs {
 }
 
 export interface EriArgs {
-  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "doctor";
+  command: "run" | "version" | "about" | "login" | "logout" | "update" | "sync" | "doctor" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion";
+  /** `eri profile add|use|list|rm NAME [--server URL] [--space ID] [--model M]`. */
+  profileName?: string;
+  profileServer?: string;
+  profileModel?: string;
+  /** `--profile NAME` (SPEC §484): the profile this run uses. */
+  profile?: string;
   /** `eri --version --verbose`, `eri about --license`. */
   verbose?: boolean;
   license?: boolean;
+  /** `eri brain personal on|off|status [--yes]`: the value and the confirmation. */
+  value?: string;
+  yes?: boolean;
+  /** `--ticket ID`: the work item this session is for (labels the mirrored session, steers the start recall). */
+  ticket?: string;
+  /** `eri ask|task|note|agenda …` (SPEC §483): the words after the sub-command, and their flags. */
+  words?: string[];
+  json?: boolean;
+  personal?: boolean;
+  space?: string;
+  due?: string;
+  when?: string;
+  noteTitle?: string;
+  all?: boolean;
   /** `eri sync SUB`: status, pause, resume, enable, disable, purge. */
   sub?: string;
   /** `eri sync … --here` (this folder) and `eri sync enable --ci`. */
@@ -64,8 +84,8 @@ function valueOf(argv: readonly string[], i: number, name: string): [string | un
 export function parseEriArgs(argv: readonly string[]): EriArgs {
   const out: EriArgs = { command: "run", piArgs: [] };
   const rest = [...argv];
-  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "doctor" || rest[0] === "about") {
-    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "doctor" | "about";
+  if (rest[0] === "login" || rest[0] === "logout" || rest[0] === "update" || rest[0] === "sync" || rest[0] === "doctor" || rest[0] === "about" || rest[0] === "brain" || rest[0] === "ask" || rest[0] === "task" || rest[0] === "note" || rest[0] === "agenda" || rest[0] === "profile" || rest[0] === "completion") {
+    out.command = rest.shift() as "login" | "logout" | "update" | "sync" | "doctor" | "about" | "brain" | "ask" | "task" | "note" | "agenda" | "profile" | "completion";
   }
   const login: LoginArgs = { tokenStdin: false, verify: true };
   for (let i = 0; i < rest.length; ) {
@@ -88,6 +108,13 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
       i += access[1];
       continue;
     }
+    const prof = valueOf(rest, i, "--profile");
+    if (prof) {
+      if (!prof[0] || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(prof[0])) out.error ??= "--profile NAME";
+      else out.profile = prof[0];
+      i += prof[1];
+      continue;
+    }
     const lang = valueOf(rest, i, "--lang");
     if (lang) {
       if (lang[0] !== "it" && lang[0] !== "en") out.error ??= "--lang it|en";
@@ -97,6 +124,78 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
     }
     if (a === "--no-anim") {
       out.noAnim = true;
+      i++;
+      continue;
+    }
+    if (out.command === "run") {
+      const tk = valueOf(rest, i, "--ticket");
+      if (tk) {
+        if (!tk[0] || !/^[A-Za-z0-9._#-]{1,64}$/.test(tk[0])) out.error ??= "--ticket ID";
+        else out.ticket = tk[0];
+        i += tk[1];
+        continue;
+      }
+    }
+    if (out.command === "ask" || out.command === "task" || out.command === "note" || out.command === "agenda") {
+      out.words ??= [];
+      if (a === "--json") out.json = true;
+      else if (a === "--personal") out.personal = true;
+      else if (a === "--yes" || a === "-y") out.yes = true;
+      else if (a === "--all") out.all = true;
+      else {
+        const opt = (["--space", "--due", "--when", "--title"] as const)
+          .map((name) => [name, valueOf(rest, i, name)] as const)
+          .find(([, v]) => v !== null);
+        if (opt) {
+          const [name, [v, n]] = opt as [string, [string | undefined, number]];
+          if (!v) out.error ??= `${name} VALUE`;
+          else if (name === "--space") out.space = v;
+          else if (name === "--due") out.due = v;
+          else if (name === "--when") {
+            if (["today", "overdue", "week"].includes(v)) out.when = v;
+            else out.error ??= "--when today|overdue|week";
+          } else out.noteTitle = v;
+          i += n;
+          continue;
+        }
+        if (a.startsWith("-") && a !== "-") out.error ??= a;
+        else if ((out.command === "task" || out.command === "note") && !out.sub) out.sub = a;
+        else out.words.push(a);
+      }
+      i++;
+      continue;
+    }
+    if (out.command === "completion") {
+      if (!a.startsWith("-") && !out.sub) out.sub = a;
+      else out.error ??= a;
+      i++;
+      continue;
+    }
+    if (out.command === "profile") {
+      const opt = (["--server", "--space", "--model"] as const)
+        .map((name) => [name, valueOf(rest, i, name)] as const)
+        .find(([, v]) => v !== null);
+      if (opt) {
+        const [name, [v, n]] = opt as [string, [string | undefined, number]];
+        if (!v) out.error ??= `${name} VALUE`;
+        else if (name === "--server") out.profileServer = v;
+        else if (name === "--space") out.space = v;
+        else out.profileModel = v;
+        i += n;
+        continue;
+      }
+      if (a === "--yes" || a === "-y") out.yes = true;
+      else if (!a.startsWith("-") && !out.sub) out.sub = a;
+      else if (!a.startsWith("-") && !out.profileName) out.profileName = a;
+      else out.error ??= a;
+      i++;
+      continue;
+    }
+    if (out.command === "brain") {
+      if (a === "--yes" || a === "-y") out.yes = true;
+      else if (!a.startsWith("-") && !out.sub) out.sub = a;
+      else if (!a.startsWith("-") && !out.value) out.value = a;
+      else out.error ??= a;
       i++;
       continue;
     }

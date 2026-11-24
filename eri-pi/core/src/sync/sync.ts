@@ -77,6 +77,8 @@ export interface SyncOptions {
   /** The environment as it was BEFORE `ERI_TOKEN` was removed (secret values to redact). */
   secrets?: readonly string[];
   version: string;
+  /** `eri --ticket ID`: labels the mirrored session (SPEC §482). */
+  ticket?: string;
   lang?: "it" | "en";
   fetch?: typeof fetch;
   /** Wait for the first flush at shutdown at most this long. */
@@ -257,6 +259,7 @@ export function installSync(pi: ExtensionAPI, o: SyncOptions): { idle: () => Pro
       project: projectOf(ctx.cwd, rd),
       model: ctx.model?.id ? rd.text(ctx.model.id) : undefined,
       eri_version: o.version,
+      ticket: o.ticket,
       started: header?.timestamp ? Date.parse(header.timestamp) / 1000 : undefined,
       ended: final ? Date.now() / 1000 : undefined,
     };

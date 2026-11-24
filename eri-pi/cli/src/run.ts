@@ -32,9 +32,13 @@ import { msg } from "./messages.ts";
 import { createEriOAuth, createEriRefreshModels } from "./oauth-login.ts";
 import { update } from "./update.ts";
 import { doctorCommand, syncCommand } from "./sync-cmd.ts";
+import { brainCommand } from "./brain-cmd.ts";
+import { shellCommand } from "./shell-cmd.ts";
+import { profileCommand } from "./profile-cmd.ts";
+import { completionScript } from "./completion.ts";
 import { aboutText, licenseTexts } from "./about.ts";
 import { withEngineHelp } from "./help.ts";
-import { CREDENTIALS_FILE, credentialsTooOpen, piHasDefaultProvider, readConfig, readToken } from "./store.ts";
+import { CREDENTIALS_FILE, DEFAULT_PROFILE, PROFILE_RE, activeProfile, credentialsTooOpen, piHasDefaultProvider, profileExists, readConfig, readToken, useProfile } from "./store.ts";
 
 export const ERI_VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
@@ -57,6 +61,22 @@ eri commands:
                           The read-only mirror of this terminal's sessions to your ERI server
                           (SPEC §253): on by default when the server enables it; --here = this folder
                           (.eri/no-sync); purge deletes this machine's mirrored sessions on the server
+  eri ask "…" [--json]    One answer on stdout (pipe-friendly; reads stdin); work space by default
+  eri task add "…" [--due DATE] | list [--when today|overdue|week] | done REF
+  eri note add "…" | search WORDS
+  eri agenda [today|week]
+                          Shell-friendly Brain (SPEC §483): --space ID picks the work space, --personal the
+                          personal one (asks once); --json for scripts; exit 0 ok, 1 usage, 2 nothing,
+                          3 server, 4 login, 5 needs the app
+  eri profile list|add NAME [--server URL] [--space ID]|use NAME|rm NAME
+  --profile NAME          Several servers, people and spaces (SPEC §484): one profile per run and per session folder;
+                          eri login --profile NAME signs in to it; the active one is shown in the status line
+  eri completion bash|zsh|fish
+                          Shell completion for eri's own commands and flags: source <(eri completion bash)
+  eri brain personal on|off|status [--yes]
+                          Personal data (memories, tasks, notes, agenda) in the terminal: off by default,
+                          work context only; never in -p / piped runs or with ERI_TOKEN (SPEC §482)
+  eri --ticket ID         Work on a ticket: labels the mirrored session and steers the start recall
   eri about [--license]   What eri is built on, and the licence texts
   eri --version [--verbose]   Versions (--verbose: the credits of eri about)
   --color truecolor|256|none   QuERI's colours (default: from the terminal)
@@ -116,11 +136,11 @@ function doctorLines(dir: string, fromEnv: boolean): string[] {
 }
 
 /** The mirror, only for a logged-in CLI session: not with `ERI_TOKEN` from the environment (CI) unless `eri sync enable --ci`. */
-function syncOptions(dir: string, token: string | null, io: RunIo, cfgServer?: string) {
+function syncOptions(dir: string, token: string | null, io: RunIo, cfgServer?: string, ticket?: string) {
   const server = io.env.ERI_SERVER ?? cfgServer;
   if (!server || !token || io.env.ERI_NO_SYNC === "1") return null;
   if (io.envToken && !readSyncState(dir, io.env).ci) return null;
-  return { server, token, dir, env: io.env, secrets: io.envToken ? [io.envToken] : [], version: ERI_VERSION, fetch: io.fetch };
+  return { server, token, dir, env: io.env, secrets: io.envToken ? [io.envToken] : [], version: ERI_VERSION, fetch: io.fetch, ticket };
 }
 
 export interface RunIo extends Io {
@@ -138,7 +158,26 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
     return EXIT_USAGE;
   }
   const dir = io.env.PI_CODING_AGENT_DIR!;
+  // the profile of this run: --profile, else ERI_PROFILE, else the file's `active` (SPEC §484)
+  const asked = a.profile ?? (PROFILE_RE.test(io.env.ERI_PROFILE ?? "") ? io.env.ERI_PROFILE : undefined);
+  useProfile(asked ?? null);
+  if (asked && !["login", "profile", "version", "about"].includes(a.command) && !profileExists(dir, asked)) {
+    warn(msg(lang, "unknownProfile", { name: asked }));
+    return EXIT_USAGE;
+  }
+  const profile = activeProfile(dir);
   switch (a.command) {
+    case "completion": {
+      const script = completionScript(a.sub ?? "");
+      if (script === null) {
+        warn(lang === "it" ? "uso: eri completion bash|zsh|fish" : "usage: eri completion bash|zsh|fish");
+        return EXIT_USAGE;
+      }
+      io.stdout.write(script);
+      return EXIT_OK;
+    }
+    case "profile":
+      return profileCommand({ sub: a.sub, name: a.profileName, server: a.profileServer, space: a.space, model: a.profileModel, yes: a.yes }, dir, lang, io);
     case "version":
       io.stdout.write(`${versionLine()}\n`);
       if (a.verbose) io.stdout.write(`\n${aboutText({ eriVersion: ERI_VERSION, eriPiVersion: ERI_PI_VERSION, piVersion: PI_VERSION }, lang)}`);
@@ -168,6 +207,18 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
       );
     case "sync":
       return syncCommand(a.sub ?? "status", { here: a.here, ci: a.ci }, dir, lang, io, ERI_VERSION);
+    case "ask":
+    case "task":
+    case "note":
+    case "agenda":
+      return shellCommand(
+        { command: a.command, sub: a.sub, words: a.words ?? [], json: a.json, personal: a.personal, yes: a.yes, space: a.space, due: a.due, when: a.when, title: a.noteTitle, all: a.all },
+        dir,
+        lang,
+        io,
+      );
+    case "brain":
+      return brainCommand(a.sub, a.value, !!a.yes, dir, lang, io);
     case "doctor":
       return doctorCommand(dir, lang, io, doctorLines(dir, io.envToken !== null), ERI_VERSION);
     case "run":
@@ -226,6 +277,8 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
   seedKeybindings(dir);
   seedSettings(dir);
   const piArgs = [...a.piArgs];
+  // one session, one profile: a named profile keeps its sessions apart, so `-c`/`--resume` never cross spaces
+  if (profile !== DEFAULT_PROFILE && !io.env.ERI_CODING_AGENT_SESSION_DIR && !piArgs.includes("--session-dir")) piArgs.unshift("--session-dir", join(dir, `sessions-${profile}`));
   const start = endpoint ? pickModel(models, config.model) : null;
   if (start && choose && !piHasDefaultProvider(dir)) piArgs.unshift("--provider", "eri", "--model", start);
   // the themes must be known when Pi starts its terminal, before extensions
@@ -251,7 +304,11 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           agentDir: dir,
           advisor,
           env: io.env,
-          sync: syncOptions(dir, token, io, config.server),
+          sync: syncOptions(dir, token, io, config.server, a.ticket),
+          // the Brain is optional: no server or no login = nothing happens. Personal data only when the person turned it
+          // on, never in a headless run and never with a token from the environment (CI)
+          profile: profile === DEFAULT_PROFILE ? undefined : profile,
+          brain: endpoint ? { personal: !!config.brainPersonal && !headless && !io.envToken && io.env.ERI_BRAIN_PERSONAL !== "0", ticket: a.ticket } : null,
           doctor: () => doctorLines(dir, io.envToken !== null),
           oauth: createEriOAuth({ env: io.env, lang, dir, fetch: io.fetch }),
           refreshModels: endpoint ? undefined : createEriRefreshModels({ dir, fetch: io.fetch }),

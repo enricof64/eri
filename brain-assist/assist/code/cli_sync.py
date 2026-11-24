@@ -103,6 +103,10 @@ def _db() -> sqlite3.Connection:
     c = sqlite3.connect(path, timeout=5)
     c.row_factory = sqlite3.Row
     c.executescript(_SCHEMA)
+    try:
+        c.execute("ALTER TABLE cli_sessions ADD COLUMN ticket TEXT")      # SPEC §482: `eri --ticket ID`
+    except sqlite3.OperationalError:
+        pass
     return c
 
 
@@ -185,7 +189,7 @@ def public(r: Dict[str, Any]) -> Dict[str, Any]:
             "model": r.get("model") or "", "machine": r.get("machine_name") or r.get("machine") or "",
             "created": r.get("started") or r.get("updated"), "updated": r.get("updated"),
             "ended": r.get("ended"), "last_seq": r.get("last_seq"), "events": r.get("events"),
-            "eri_version": r.get("eri_version") or ""}
+            "eri_version": r.get("eri_version") or "", "ticket": r.get("ticket") or ""}
 
 
 def list_for(p: Principal, limit: int = 50) -> List[Dict[str, Any]]:
@@ -209,6 +213,7 @@ class SessionIn(BaseModel):
     project: str = Field(default="", max_length=200)
     model: str = Field(default="", max_length=128)
     eri_version: str = Field(default="", max_length=40)
+    ticket: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9._#-]*$")
     started: Optional[float] = None
     ended: Optional[float] = None
 
@@ -294,7 +299,7 @@ async def ingest(sid: str, body: BatchIn, p: Principal = Depends(require_princip
                 last_seq = max(last_seq, ev.seq)
             meta = {k: v for k, v in (("machine_name", sess.machine_name), ("title", sess.title), ("cwd", sess.cwd),
                                       ("project", sess.project), ("model", sess.model),
-                                      ("eri_version", sess.eri_version), ("started", sess.started),
+                                      ("eri_version", sess.eri_version), ("ticket", sess.ticket), ("started", sess.started),
                                       ("ended", sess.ended)) if v not in ("", None)}
             if any(_leaks(str(v)) for v in meta.values()):
                 raise ApiError(422, "cli_sync.secret", "session metadata still contains a secret pattern")

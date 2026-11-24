@@ -199,3 +199,11 @@ def test_work_space_is_refused_in_this_phase(client, sync, monkeypatch):
         cli_sync._personal(p)
     assert getattr(e.value, "code", "") == "cli_sync.personal_only"
     assert cli_sync.list_for(p) == []
+
+
+def test_a_session_carries_the_ticket_it_was_started_for(client, sync):
+    """SPEC §482: `eri --ticket ID` labels the mirrored session; the label is a bounded token, never free text."""
+    assert post(client, [ev(0)], ticket="ERI-42").status_code == 200
+    rows = client.get("/v1/code/cli/sessions", headers=CLI).json()["results"]
+    assert rows[0]["ticket"] == "ERI-42"
+    assert post(client, [ev(1)], ticket="no spaces allowed").status_code == 422

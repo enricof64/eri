@@ -112,6 +112,8 @@ export interface ApprovalOptions {
   /** Starting mode: `--access`, default ask. */
   mode?: PermissionMode;
   bus?: ActivityBus;
+  /** The session already holds private data before any tool ran (the Brain's recall in the prompt). */
+  startsPrivate?: () => boolean;
 }
 
 export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
@@ -148,7 +150,7 @@ export function installApprovals(pi: ExtensionAPI, o: ApprovalOptions) {
   pi.on("tool_call", async (event, ctx) => {
     policy ??= new Policy({ ...o.policy, workspace: o.policy.workspace || ctx.cwd });
     const input = (event.input ?? {}) as Record<string, unknown>;
-    const d: Decision = applyMode(policy.decide(event.toolName, input, privateRead), mode, event.toolName);
+    const d: Decision = applyMode(policy.decide(event.toolName, input, privateRead || !!o.startsPrivate?.()), mode, event.toolName);
     const mark = () => {
       if (policy!.readsPrivate(event.toolName, input)) privateRead = true;
     };

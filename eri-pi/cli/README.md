@@ -30,6 +30,49 @@ token in a 0600 file, `advisor.json`); a project's own settings in `.eri/`.
 Your own `~/.pi` or `PI_CODING_AGENT_DIR`, if you also use Pi, are never read
 or touched.
 
+## After 0.3.0: linked to the Brain, for work
+
+`eri` stays a work tool and is **linked** to your ERI Brain when it has the network and a login (SPEC §482); offline it starts exactly as before, with a
+`brain ○ offline` segment and no error. What it gets by default is **work context**: a short recall of the earlier sessions of the project you are in
+(and the ticket, with `eri --ticket ERI-42`, which also labels the mirrored session). Personal data (memories, tasks, notes, agenda, saving a fact) is **off**:
+
+```bash
+eri brain personal on --yes     # this login only; ignored with -p, in pipes and with ERI_TOKEN (CI); ERI_BRAIN_PERSONAL=0 forces it off
+eri brain personal off
+```
+
+Saving a fact (`remember`) asks every time.
+
+From a shell, without the TUI (SPEC §483; the same routes as the apps, **work space by default**):
+
+```bash
+git diff | eri ask "review this diff"          # answer on stdout; --json for scripts
+eri task add "call the notary" --due 2026-12-01  # task list [--when today|overdue|week], task done REF
+eri note add "decision: use pnpm"               # note search WORDS
+eri agenda week
+eri task list --personal                        # the personal space instead (asks once; --yes in scripts)
+```
+
+`--space ID` (or `ERI_SPACE`, or `space` in `eri.json`) picks the work space when there are several. Exit codes: 0 ok, 1 usage,
+2 nothing found, 3 server, 4 not logged in, 5 the answer needs a confirmation in the app. No colour is printed. The server needs `CODE_CLI_BRAIN=1` (and `CODE_CLI_BRAIN_WRITE=1` for `remember`).
+
+**Profiles** (SPEC §484): a personal and a work server, or two people on one machine.
+
+```bash
+eri profile add work --server https://assist.work.example --space ws_…
+eri login --profile work          # signs in to it; its token is kept apart, in the same 0600 file
+eri --profile work                # or ERI_PROFILE=work; eri profile use work makes it the default
+eri profile list                  # * marks the active one
+```
+
+A profile is one server, one login and one space; its sessions live in their own folder, so `--resume` never crosses spaces.
+
+**Completion** (SPEC §485), for eri's own commands and flags only (not the engine's):
+
+```bash
+source <(eri completion bash)      # or zsh; fish: eri completion fish | source
+```
+
 ## Built on Pi
 
 eri is built on [Pi](https://github.com/earendil-works/pi) (MIT, © 2025 Mario

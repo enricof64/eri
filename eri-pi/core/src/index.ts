@@ -42,7 +42,9 @@ import { withWorkingPrompt } from "./working.ts";
 import { installSync, type SyncOptions } from "./sync/sync.ts";
 import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./advisor.ts";
 import { installBudget } from "./budget.ts";
+import { installBrain, type BrainState } from "./brain.ts";
 
+export { BRAIN_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
 export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
 export { toEvents, type MirrorEvent } from "./sync/events.ts";
 export { SyncClient, folderExcluded, installSync, readSyncState, writeSyncState, type SyncOptions, type SyncState } from "./sync/sync.ts";
@@ -152,6 +154,13 @@ export interface EriExtensionOptions {
   sync?: SyncOptions | null;
   /** The advisor (SPEC §480): what `planAdvisor` decided; the CLI loads pi-advisor itself with `-e`. */
   advisor?: AdvisorPlan | null;
+  /**
+   * The Second Brain (SPEC §482): installed by the CLI only. Work context by default (project recall, coding sessions);
+   * `personal` adds memories, tasks, notes, calendar and `remember`, and is never set in a headless or CI run.
+   */
+  brain?: { personal?: boolean; ticket?: string } | null;
+  /** The named profile of this run (SPEC §484), shown in the status line; unset for the default one. */
+  profile?: string;
   /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
   refreshModels?: ProviderConfig["refreshModels"];
 }
@@ -178,8 +187,10 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     const agentDir = (o.agentDir ?? env.PI_CODING_AGENT_DIR ?? join(home, ".pi", "agent")).replace(/\/+$/, "");
     const tilde = agentDir.startsWith(`${home}/`) ? agentDir.slice(home.length + 1) : null;
     const rx = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const brainState: BrainState = { recalled: false };
     installApprovals(pi, {
       lang,
+      startsPrivate: () => brainState.recalled,
       mode: o.access,
       bus,
       policy: {
@@ -192,6 +203,13 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
         denyAsAsk: true,
       },
     });
+    if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, ticket: o.brain.ticket, state: brainState });
+    if (o.profile) {
+      const label = `${lang === "it" ? "profilo" : "profile"}: ${o.profile}`;
+      pi.on("session_start", (_e, ctx) => {
+        if (ctx.mode === "tui") ctx.ui.setStatus("eri.profile", label);
+      });
+    }
     if (o.sync) installSync(pi, { ...o.sync, lang });
     if (o.advisor?.extension) installAdvisorConsent(pi, { lang, models: o.advisor.models, dir: agentDir });
     else if (o.endpoint) installAdvisorStub(pi, lang, { haveModel: (o.advisor?.models.length ?? 0) > 0 });
