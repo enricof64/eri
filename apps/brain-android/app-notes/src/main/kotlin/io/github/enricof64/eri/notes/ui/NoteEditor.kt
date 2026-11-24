@@ -115,6 +115,7 @@ import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainChip
 import io.github.enricof64.eri.ui.components.EriOrb
+import io.github.enricof64.eri.ui.components.rememberWithMic
 import io.github.enricof64.eri.ui.components.MarkdownText
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle

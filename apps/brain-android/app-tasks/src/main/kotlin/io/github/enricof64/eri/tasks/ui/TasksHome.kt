@@ -1,11 +1,7 @@
 package io.github.enricof64.eri.tasks.ui
 
-import android.app.Activity
-import android.speech.RecognizerIntent
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,12 +54,17 @@ import io.github.enricof64.eri.tasks.domain.QuickAdd
 import io.github.enricof64.eri.tasks.domain.QuickAddParser
 import io.github.enricof64.eri.tasks.domain.Row
 import io.github.enricof64.eri.tasks.domain.TaskView
+import io.github.enricof64.eri.shared.assist.voice.DictationError
+import io.github.enricof64.eri.shared.assist.voice.DictationPhase
 import io.github.enricof64.eri.tasks.eri.Voice
+import io.github.enricof64.eri.tasks.eri.VoiceRoute
+import io.github.enricof64.eri.tasks.eri.rememberTaskDictation
 import io.github.enricof64.eri.tasks.push.TaskLink
 import io.github.enricof64.eri.tasks.sync.SyncStatus
 import io.github.enricof64.eri.ui.account.AccountViewModel
 import io.github.enricof64.eri.ui.account.WithTokenBanner
 import io.github.enricof64.eri.ui.components.OrbMode
+import io.github.enricof64.eri.ui.components.rememberWithMic
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -205,26 +206,42 @@ fun TasksHome(
     }
 
     val c = BrainTheme.colors
-    var orbMode by remember { mutableStateOf(OrbMode.IDLE) }
     val voiceUnavailable = stringResource(R.string.voice_unavailable)
-    val prompt = stringResource(R.string.quick_voice)
-    // dictation into the line (the phone's recogniser), so the parse chips show what was heard
-    val recognise = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        orbMode = OrbMode.IDLE
-        if (r.resultCode == Activity.RESULT_OK) {
-            r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { heard ->
-                if (shopping) shopText = heard else vm.onQuickText(heard)
-            }
-        }
+    val micDenied = stringResource(R.string.mic_denied)
+    val dictNoSpeech = stringResource(R.string.dictation_no_speech)
+    val dictMic = stringResource(R.string.mic_unavailable)
+    val dictFailed = stringResource(R.string.dictation_failed)
+    // dictation into the line with ERI's OWN speech-to-text (SPEC 441): local recording, transcribed by the
+    // server (whisper), so the parse chips show what was heard. Never the phone's recogniser (Google).
+    val dictation = rememberTaskDictation(app) { heard ->
+        if (heard.isNotBlank()) { if (shopping) shopText = heard else vm.onQuickText(heard) }
     }
+    val dictState by dictation.state.collectAsStateWithLifecycle()
+    val orbMode = when (dictState.phase) {
+        DictationPhase.RECORDING -> OrbMode.LISTENING
+        DictationPhase.TRANSCRIBING -> OrbMode.THINKING
+        DictationPhase.IDLE -> if (dictState.error != null) OrbMode.ERROR else OrbMode.IDLE
+    }
+    LaunchedEffect(dictState.error) {
+        val msg = when (dictState.error) {
+            null -> return@LaunchedEffect
+            DictationError.NO_SPEECH -> dictNoSpeech
+            DictationError.MIC -> dictMic
+            DictationError.OFFLINE -> voiceUnavailable
+            DictationError.FAILED -> dictFailed
+        }
+        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
+        dictation.clearError()
+    }
+    val withMic = rememberWithMic { android.widget.Toast.makeText(ctx, micDenied, android.widget.Toast.LENGTH_LONG).show() }
     val pill = { Voice.pillIntent(ctx, BuildConfig.SECOND_BRAIN_PACKAGE) }
     val dictate: () -> Unit = {
-        val rec = Voice.recognizerIntent(ctx, prompt)
         val p = pill()
-        when {
-            rec != null -> { orbMode = OrbMode.LISTENING; recognise.launch(rec) }
-            p != null -> ctx.startActivity(p)
-            else -> android.widget.Toast.makeText(ctx, voiceUnavailable, android.widget.Toast.LENGTH_LONG).show()
+        when (Voice.route(recording = dictState.phase == DictationPhase.RECORDING, online = online, pillAvailable = p != null)) {
+            VoiceRoute.TOGGLE -> withMic { dictation.toggle() }
+            // offline: ERI Brain's pill, which has the on-device STT
+            VoiceRoute.PILL -> p?.let { ctx.startActivity(it) }
+            VoiceRoute.UNAVAILABLE -> android.widget.Toast.makeText(ctx, voiceUnavailable, android.widget.Toast.LENGTH_LONG).show()
         }
     }
     // long press on the orb: ERI's voice pill (Second Brain), which adds the task itself

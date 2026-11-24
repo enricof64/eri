@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- offline / online: when to sync (normal permission, no prompt) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- voice quick add: records on the phone, ERI's own speech-to-text transcribes it (no Google recogniser) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- task reminders: notifications (asked the first time a reminder is set, API 33+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- reminders at the minute: the user grants it in system settings (the app asks, falls
@@ -17,9 +19,6 @@
     <queries>
         <package android:name="${secondBrainPackage}" />
         <package android:name="${chatPackage}" />
-        <intent>
-            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
-        </intent>
     </queries>
 
     <!-- allowBackup=false: tokens are encrypted with a Keystore key that does not

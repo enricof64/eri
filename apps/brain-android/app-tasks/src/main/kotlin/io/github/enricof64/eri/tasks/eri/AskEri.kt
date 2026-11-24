@@ -4,7 +4,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.speech.RecognizerIntent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import io.github.enricof64.eri.assist.voice.ServerDictation
+import io.github.enricof64.eri.shared.net.BrainApiException
+import io.github.enricof64.eri.tasks.TasksContainer
+import java.util.Locale
 import io.github.enricof64.eri.family.ChatHandoff
 
 /**
@@ -24,8 +33,8 @@ object AskEri {
 
 /**
  * Voice quick add «via the pill»: Second Brain's Assist (the pill hears the
- * request and ERI's `task_add` writes it; it shows up here with the next sync),
- * else the phone's own speech recogniser filling the quick-add line.
+ * request and ERI's `task_add` writes it; it shows up here with the next sync).
+ * The orb itself dictates with ERI's own STT (rememberTaskDictation).
  */
 object Voice {
     /** Second Brain's trampoline (androidApp `assist.AssistLaunchActivity`), as in ERI Chat's widget. */
@@ -40,10 +49,37 @@ object Voice {
         }
     }
 
-    fun recognizerIntent(context: Context, prompt: String): Intent? {
-        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
-        return i.takeIf { runCatching { context.packageManager.queryIntentActivities(it, 0).isNotEmpty() }.getOrDefault(false) }
+    /** What the orb does on a tap (pure: unit-tested). Never a system/Google recogniser (SPEC 441). */
+    fun route(recording: Boolean, online: Boolean, pillAvailable: Boolean): VoiceRoute = when {
+        recording || online -> VoiceRoute.TOGGLE // ERI's STT on the server: record locally, transcribe there
+        pillAvailable -> VoiceRoute.PILL // offline: ERI Brain's pill has the on-device STT (sherpa-onnx)
+        else -> VoiceRoute.UNAVAILABLE
     }
+}
+
+enum class VoiceRoute { TOGGLE, PILL, UNAVAILABLE }
+
+/** Dictation for the quick-add orb: ERI's own STT ([ServerDictation]), ends when the screen leaves. */
+@Composable
+fun rememberTaskDictation(app: TasksContainer, onText: (String) -> Unit): ServerDictation {
+    val context = LocalContext.current
+    val latest by rememberUpdatedState(onText)
+    val d = remember {
+        ServerDictation(
+            context = context,
+            online = { app.reachability.online() },
+            transcribeWav = { wav, lang -> app.repository.transcribe().transcribe(wav, lang) },
+            openLive = { lang ->
+                try {
+                    app.repository.transcribe().openLive(lang)
+                } catch (e: BrainApiException) {
+                    null // an older server without the socket, or no network: falls back without partials
+                }
+            },
+            lang = { Locale.getDefault().language.takeIf { it.length == 2 } },
+            onText = { t -> latest(t) },
+        )
+    }
+    DisposableEffect(d) { onDispose { d.close() } }
+    return d
 }
