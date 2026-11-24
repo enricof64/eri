@@ -79,6 +79,17 @@ async def registry() -> Dict[str, Any]:
     return _REG
 
 
+async def group_members(group: str) -> Optional[set]:
+    """Active people who are members of the shared account `group`, from mem0-api's service-only
+    `/v1/internal/groups/{group}/members` (the registry above shows memberships per caller only). None when it
+    cannot be known (route missing, token refused, mem0-api down): callers fail closed (SPEC 447)."""
+    try:
+        d = await _req("GET", _m(f"/v1/internal/groups/{group}/members"), timeout=5)
+        return {str(u) for u in d.get("members") or []}
+    except (ApiError, AttributeError, TypeError):
+        return None
+
+
 def reset_cache() -> None:
     _REG.update({"exp": 0.0, "users": {}, "primary": ""})
     _PERSONA.clear()

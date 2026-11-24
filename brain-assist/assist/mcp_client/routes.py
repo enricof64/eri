@@ -110,6 +110,9 @@ class ServerPatch(BaseModel):
     tool_deny: Optional[List[str]] = Field(None, max_length=100)
     tools: Optional[Dict[str, ToolSetting]] = None
     timeout_s: Optional[float] = Field(None, ge=2, le=120)
+    # SPEC §447: "admin_only" marks it never shareable, "none" clears any mark. "household" is NOT settable
+    # here: only an explicit confirmation when sharing an agent (agents `share_household`) sets it.
+    share_mode: Optional[Literal["admin_only", "none"]] = None
 
 
 class ProbeIn(BaseModel):
@@ -230,6 +233,7 @@ def public(s: Dict[str, Any], p: Principal) -> Dict[str, Any]:
             "last_ok_at": s.get("last_ok_at"), "server_info": s.get("server_info") or {},
             "created_at": s["created_at"], "updated_at": s["updated_at"], "can_manage": can_manage(p),
             "template": s.get("template"),
+            "share_mode": s.get("share_mode") if s.get("share_mode") in templates.SHARE_MODES else None,
             "auth_type": "oauth" if registry.is_oauth(s) else ("header" if s.get("auth_enc") else "none"),
             "oauth": oauth.status_of(s["id"]) if registry.is_oauth(s) else None}
 
@@ -450,6 +454,8 @@ async def patch_server(sid: str, req: ServerPatch, p: Principal = Depends(requir
         v = getattr(req, k)
         if v is not None:
             f[k] = v
+    if req.share_mode is not None:
+        f["share_mode"] = None if req.share_mode == "none" else req.share_mode
     if req.tool_allow is not None:
         f["tool_allow"] = _patterns(req.tool_allow)
     if req.tool_deny is not None:

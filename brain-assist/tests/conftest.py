@@ -4,7 +4,7 @@ import json
 import os
 import sqlite3
 import sys
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 # SQLite without fsync in the tests. The stores open a connection and commit
 # for almost every call; on the CI runner the temp dir sits on docker.img
@@ -158,6 +158,7 @@ TOKENS = {
 class Fake:
     def __init__(self):
         self.calls: List[httpx.Request] = []
+        self.group_members: Optional[Dict[str, List[str]]] = None   # /v1/internal/groups/<g>/members (None = 404)
         self.llm_queue: List[Dict[str, Any]] = []
         self.llm_requests: List[dict] = []
         self.tokens: Dict[str, Dict[str, Any]] = {}   # hash -> verify response
@@ -199,6 +200,11 @@ class Fake:
             h = json.loads(req.content)["token_hash"]
             return httpx.Response(200, json=self.tokens.get(
                 h, {"valid": False, "name": None, "user_scope": None}))
+        if host == "mem0" and path.startswith("/v1/internal/groups/") and path.endswith("/members"):
+            g = path.split("/")[4]
+            if self.group_members is None or g not in self.group_members:
+                return httpx.Response(404)
+            return httpx.Response(200, json={"group": g, "members": self.group_members[g]})
         if host == "mem0" and path == "/v1/users/" and self.users is not None:
             return httpx.Response(200, json={"primary": self.users[0]["user_id"],
                                              "results": self.users})

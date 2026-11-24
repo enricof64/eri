@@ -31,7 +31,7 @@ import { escHtml, toast, modal } from '../ui.js';
 import { menuHtml } from './model-menu.js';
 import { modelLocation } from './models.js';
 import { assist as rawAssist, ChatSocket } from './client.js';
-import { agentForm, agentBody, agentGlyph, cssColor, autonomyOptions, TOOLS_ALL, TOOLS_NONE, TOOLS_CUSTOM } from './agents.js';
+import { agentForm, agentBody, serviceRows, publishReport, agentGlyph, cssColor, autonomyOptions, TOOLS_ALL, TOOLS_NONE, TOOLS_CUSTOM } from './agents.js';
 import { TurnState, newTurnId } from './stream.js';
 import { renderMarkdown } from './markdown.js';
 import { TRANSPORTS, serverBody, toolReasonKey, sortTools } from './automation.js';
@@ -157,10 +157,12 @@ export async function openBuilder(a, { draft = null } = {}) {
   const src = a || draft || null;
   const form = agentForm(src);
   ST.builder = { agent: a || null, base: form, selected: form.tools.slice(), mode: form.toolsMode,
-    prevInstr: null, busy: false, unmapped: (a && a.unmapped_tools) || [] };
+    prevInstr: null, busy: false, unmapped: (a && a.unmapped_tools) || [],
+    sharedWith: form.sharedWith.slice(), household: new Set(), plan: null };
   if (root) render();
   const hadSections = panels.hasSections();
   try { await loadCatalogue(); await panels.setCapsAll((ST.catalogue && ST.catalogue.autonomy) || {}); } catch (e) { fail(e); }
+  if (ST.builder && ST.builder.base.visibility !== 'private') loadShare();
   // SPEC §264: the autonomy selector offers `act` only once the server said so; SPEC §425: so do the sections
   if (root && ST.page === 'builder' && (((ST.catalogue && ST.catalogue.autonomy && ST.catalogue.autonomy.levels) || []).includes('act')
     || (!hadSections && panels.hasSections()))) render();
@@ -168,6 +170,46 @@ export async function openBuilder(a, { draft = null } = {}) {
 }
 
 function alive() { return !!(root && root.isConnected); }
+
+// ── sharing dialog (SPEC §447) ──────────────────────────────────────────────
+
+/** The share panel under «Visibility»: who (everyone / chosen people) and, per tool server the agent uses, its
+ *  state and the action. Empty for «private», for a non-administrator and while the catalogue is off. */
+function shareHtml(vis) {
+  const b = ST.builder;
+  const pl = b && b.plan;
+  if (!b || !pl || vis === 'private') return '';
+  const people = vis === 'people'
+    ? `<div class="st-share-people"><strong>${escHtml(t('tab.chat.studio.share.who'))}</strong>`
+      + (pl.people.length ? pl.people.map(u => { const on = (b.sharedWith || []).includes(u.id);
+          return `<label class="chat-check"><input type="checkbox" data-st-c="share-person" data-id="${escHtml(u.id)}"${on ? ' checked' : ''}> ${escHtml(u.name)}</label>`; }).join('')
+        : `<small class="chat-auto-dim">${escHtml(t('tab.chat.studio.share.nobody'))}</small>`)
+      + ((pl.plan.not_members || []).length ? note(t('tab.chat.studio.share.rep.not_members', { items: pl.plan.not_members.join(', ') }), 'warn') : '') + '</div>'
+    : '';
+  const rowsHtml = serviceRows(pl.plan, Array.from(b.household || [])).map(r => {
+    const what = t(`tab.chat.studio.share.state.${r.state}`);
+    const actHtml = r.can_confirm
+      ? `<label class="chat-check"><input type="checkbox" data-st-c="share-household" data-slug="${escHtml(r.slug)}"${r.action === 'confirmed' ? ' checked' : ''}> ${escHtml(t('tab.chat.studio.share.household_share'))}</label>`
+      : `<small class="chat-auto-dim">${escHtml(t(`tab.chat.studio.share.act.${r.action}`))}</small>`;
+    return `<li class="st-share-row"><code>${escHtml(r.slug)}</code> ${badge(what, r.state === 'admin_only' ? 'warn' : 'idle')} ${actHtml}</li>`;
+  }).join('');
+  return people + (rowsHtml ? `<div class="st-share-svc"><strong>${escHtml(t('tab.chat.studio.share.services'))}</strong><ul class="chat-auto-list">${rowsHtml}</ul></div>` : '');
+}
+
+/** Fetches the plan (administrator only: a 403 just hides the panel) and redraws the panel in place. */
+async function loadShare() {
+  const b = ST.builder;
+  if (!b || !root) return;
+  const vis = root.querySelector('select[name=visibility]')?.value || b.base.visibility;
+  const box = () => root && root.querySelector('[data-st-share]');
+  if (vis === 'private' || !(ST.catalogue && ST.catalogue.autonomy && ST.catalogue.autonomy.catalog)) { if (box()) box().innerHTML = ''; return; }
+  try {
+    const body = currentBody();
+    b.plan = await assist('/v1/agents/share-plan', { body: { tools: Array.isArray(body.tools) ? body.tools : null,
+      shared_with: vis === 'people' ? (b.sharedWith || []) : undefined } });
+  } catch { b.plan = null; }
+  if (alive() && ST.builder === b && box()) box().innerHTML = shareHtml(vis);
+}
 
 async function loadBasics() {
   const jobs = [];
@@ -971,8 +1013,10 @@ function builderHtml() {
         <select name="visibility">
           <option value="private"${f.visibility === 'private' ? ' selected' : ''}>${escHtml(t('tab.chat.studio.b.vis_private'))}</option>
           <option value="everyone"${f.visibility === 'everyone' ? ' selected' : ''}>${escHtml(t('tab.chat.agents.public'))}</option>
+          <option value="people"${f.visibility === 'people' ? ' selected' : ''}>${escHtml(t('tab.chat.studio.share.people'))}</option>
         </select>
         <small class="chat-auto-dim">${escHtml(t('tab.chat.studio.b.vis_hint'))}</small>
+        <div class="st-share" data-st-share>` + shareHtml(f.visibility) + `</div>
       </fieldset>
       ` + autonomyBlock(f, editable, a) + panels.sectionsHtml(a, editable) + `
       <div class="chat-form-actions st-actions">`
@@ -1133,6 +1177,7 @@ function currentBody() {
     model: fd.get('model') ?? b.base.model, toolsMode: b.mode, tools: b.selected,
     starters: fd.get('starters') ?? b.base.starters, knowledge: fd.get('knowledge') ?? b.base.knowledge,
     visibility: fd.get('visibility') ?? b.base.visibility,
+    sharedWith: b.sharedWith || [], shareHousehold: Array.from(b.household || []),
     autonomy: fd.get('autonomy') ?? b.base.autonomy, alias: fd.get('alias') ?? b.base.alias,
     budget: fd.get('budget') ?? b.base.budget, callable: fd.get('callable') !== null ? true : false,
     canConsult: fd.get('canConsult') !== null,
@@ -1149,6 +1194,7 @@ async function saveBuilder() {
     if (b.agent) saved = await assist(`/v1/agents/${enc(b.agent.id)}`, { method: 'PATCH', body });
     else saved = await assist('/v1/agents', { body: owner ? { ...body, owner } : body });
     toast(t('tab.chat.agents.saved'));
+    for (const r of publishReport(saved.publish)) toast(t(`tab.chat.studio.share.rep.${r.key}`, { items: r.items.join(', ') }));
     await ctx.reloadAgents();
     const fresh = findAgent(saved.id) || saved;
     // keep the test chat: same agent, now saved
@@ -1670,6 +1716,7 @@ async function onChange(e) {
   if ((ST.sub === 'presets' || ST.sub === 'skills') && hubUi.onChange(e)) return;
   const x = e.target;
   if (x.matches('.st-file')) { const f = x.files && x.files[0]; x.value = ''; importFile(f); return; }
+  if (x.name === 'visibility' && ST.builder) { loadShare(); return; }
   if (x.name === 'toolsMode' && ST.builder) {
     ST.builder.mode = x.value;
     const box = root.querySelector('.st-picker');
@@ -1691,17 +1738,30 @@ async function onChange(e) {
     return;
   }
   if (c === 'template') { applyTemplate(x.value); x.value = ''; return; }
+  if (c === 'share-person' && ST.builder) {
+    const s = new Set(ST.builder.sharedWith || []);
+    if (x.checked) s.add(x.dataset.id); else s.delete(x.dataset.id);
+    ST.builder.sharedWith = Array.from(s);
+    loadShare();
+    return;
+  }
+  if (c === 'share-household' && ST.builder) {
+    if (x.checked && !confirm(t('tab.chat.studio.share.household_confirm', { slug: x.dataset.slug }))) { x.checked = false; return; }
+    if (x.checked) ST.builder.household.add(x.dataset.slug); else ST.builder.household.delete(x.dataset.slug);
+    loadShare();
+    return;
+  }
   if (c === 'agent-lang') { switchLanguage(x); return; }
   if (c === 'tool') {
     const g = groupByKey(x.dataset.key);
     ST.builder.selected = SX.toggleTool(ST.builder.selected, x.dataset.name, g, x.checked);
-    keepOpen(x); renderPicker();
+    keepOpen(x); renderPicker(); loadShare();
     return;
   }
   if (c === 'group') {
     const g = groupByKey(x.dataset.key);
     if (g) ST.builder.selected = SX.toggleGroup(ST.builder.selected, g, x.checked);
-    keepOpen(x); renderPicker();
+    keepOpen(x); renderPicker(); loadShare();
     return;
   }
   if (c === 'approval') {

@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from .. import brain
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
@@ -56,6 +57,10 @@ class AgentIn(BaseModel):
     owner: Optional[str] = Field(None, max_length=64)
     # SPEC §446: on publishing, also share the per-person tool servers the agent uses with the group (explicit yes)
     share_servers: Optional[bool] = None
+    # SPEC §447: visibility `people` = only these users (registry ids); `share_household` = slugs of servers the
+    # administrator explicitly confirms «the people I share with use MY access on it»
+    shared_with: Optional[List[str]] = Field(None, max_length=50)
+    share_household: Optional[List[str]] = Field(None, max_length=50)
 
 
 async def _owner(owner: Optional[str], p: Principal) -> tuple:
@@ -73,7 +78,7 @@ async def list_agents(archived: Optional[bool] = False,
     """Agents for the chat UI's picker: own, shared accounts', public ones."""
     acc = await history.access(p)
     rows = svc.store().list(acc.scoped(scope), include_public=scope == "all", archived=archived,
-                            space_id=acc.space_id)
+                            space_id=acc.space_id, viewer=acc.user_id if acc.space_id is None else None)
     prefs = svc.store().prefs(acc.viewer)
     if catalog.enabled():       # SPEC §444: a published agent of someone else is here only once added (or used)
         rows = [a for a in rows if acc.can_read(a["owner"]) or (prefs.get(a["id"]) or {}).get("added")
@@ -93,8 +98,9 @@ async def agent_catalog(p: Principal = Depends(require_principal)):
         raise catalog.off()
     acc = await history.access(p)
     prefs = svc.store().prefs(acc.viewer)
-    rows = [a for a in svc.store().list([], include_public=True, archived=False, space_id=acc.space_id)
-            if a.get("visibility") == "everyone" and not acc.can_read(a["owner"]) and svc.can_use(a, acc)]
+    rows = [a for a in svc.store().list([], include_public=True, archived=False, space_id=acc.space_id,
+                                        viewer=acc.user_id if acc.space_id is None else None)
+            if svc.published(a) and not acc.can_read(a["owner"]) and svc.can_use(a, acc)]
     return {"results": [_offered(a, acc, prefs, p) for a in rows]}
 
 
@@ -104,7 +110,7 @@ async def add_to_roster(aid: str, p: Principal = Depends(require_principal)):
         raise catalog.off()
     acc = await history.access(p)
     a = svc.usable(aid, acc)
-    if a.get("visibility") != "everyone" or acc.can_read(a["owner"]):
+    if not svc.published(a) or acc.can_read(a["owner"]):
         raise ApiError(422, "agents.not_published", "only an agent published by someone else can be added")
     svc.store().set_added(acc.viewer, aid, True)
     return _offered(a, acc, svc.store().prefs(acc.viewer), p)
@@ -280,17 +286,43 @@ async def write_instructions(req: WriterIn, p: Principal = Depends(require_princ
     return {"instructions": text}
 
 
+class SharePlanIn(BaseModel):
+    tools: Optional[List[str]] = Field(None, max_length=200)
+    shared_with: Optional[List[str]] = Field(None, max_length=50)
+
+
+@router.post("/share-plan")
+async def share_plan(req: SharePlanIn, p: Principal = Depends(require_principal)):
+    """SPEC §447: what the administrator's share dialog shows BEFORE saving: the people who can be chosen and,
+    per tool server the agent uses, its state (`per_person`, `household_unmarked`, `household`, `admin_only`,
+    `shared`) with what would happen. Changes nothing. Administrator only."""
+    acc = await history.access(p)
+    if not getattr(acc, "admin", False) or acc.space_id:
+        raise ApiError(403, "agents.publish_admin_only", "only an administrator shares an agent")
+    await brain.registry()
+    people = catalog._clean_people(req.shared_with, acc.user_id) if req.shared_with is not None else None
+    await catalog.prefetch_members(p)
+    plan = catalog.share_servers(acc, p, req.tools, True, (), people, dry=True)
+    return {"people": catalog.people_choices(acc.user_id), "catalog": catalog.enabled(), "plan": plan}
+
+
 @router.post("", status_code=201)
 async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
     owner, acc = await _owner(req.owner, p)
     data = req.model_dump(exclude_unset=True)
     data.pop("owner", None)
     confirm_share = data.pop("share_servers", None) is not False   # default: share per-person servers (opt-out)
+    household = data.pop("share_household", None) or []
+    people = data.pop("shared_with", None)
     summary = data.pop("summary", None)
     keywords = data.pop("keywords", None)
     agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
     has_notes, notes_raw = "notes" in data, data.pop("notes", None)
     fields = svc.validate(data, p)
+    await brain.registry()
+    await catalog.prefetch_members(p)
+    if fields.get("visibility") == "people":
+        fields["meta"] = svc.with_shared(fields.get("meta"), people)
     if summary:
         fields["meta"] = svc.with_summary(fields.get("meta"), summary)
     if keywords:
@@ -300,10 +332,12 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
                                               space_id=acc.space_id)
     if has_notes:
         fields["meta"] = notes_mod.with_notes(fields.get("meta"), notes_raw)
-    if fields.get("visibility") == "everyone":
+    if fields.get("visibility") in ("everyone", "people"):
         fields["meta"] = catalog.guard_publish(acc, None, {**fields, "space_id": acc.space_id})
-    pub = (catalog.share_servers(acc, p, fields.get("tools"), confirm_share)
-           if fields.get("visibility") == "everyone" and catalog.enabled() and not acc.space_id else None)
+    pub = (catalog.share_servers(acc, p, fields.get("tools"), confirm_share, household,
+                                 (fields["meta"].get("shared_with") if fields["visibility"] == "people" else None))
+           if fields.get("visibility") in ("everyone", "people") and catalog.enabled() and not acc.space_id
+           else None)
     a = svc.store().create(owner, fields, **svc.space_fields(p))
     studio.record_version(a, p.user_id, "create")
     return {**svc.public(a, acc), **({"publish": pub} if pub else {})}
@@ -535,6 +569,8 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
     data = req.model_dump(exclude_unset=True)
     data.pop("owner", None)
     confirm_share = data.pop("share_servers", None) is not False   # default: share per-person servers (opt-out)
+    household = data.pop("share_household", None) or []
+    has_people, people = "shared_with" in data, data.pop("shared_with", None)
     has_summary, summary = "summary" in data, data.pop("summary", None)
     has_kw, keywords = "keywords" in data, data.pop("keywords", None)
     agency = {k: data.pop(k) for k in AGENCY_KEYS if k in data}
@@ -550,12 +586,17 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
                                               space_id=before.get("space_id"), aid=aid)
     if has_notes:
         fields["meta"] = notes_mod.with_notes(fields.get("meta", before.get("meta")), notes_raw)
-    if fields.get("visibility", before.get("visibility")) == "everyone" or before.get("visibility") == "everyone":
+    vis_after = fields.get("visibility", before.get("visibility"))
+    await brain.registry()
+    await catalog.prefetch_members(p)
+    if has_people and vis_after == "people":
+        fields["meta"] = svc.with_shared(fields.get("meta", before.get("meta")), people)
+    if svc.published({"visibility": vis_after}) or svc.published(before):
         fields["meta"] = catalog.guard_publish(acc, before, fields)
     pub = None
-    if (fields.get("visibility", before.get("visibility")) == "everyone" and catalog.enabled()
-            and not before.get("space_id")):
-        pub = catalog.share_servers(acc, p, fields.get("tools", before.get("tools")), confirm_share)
+    if svc.published({"visibility": vis_after}) and catalog.enabled() and not before.get("space_id"):
+        pub = catalog.share_servers(acc, p, fields.get("tools", before.get("tools")), confirm_share, household,
+                                    (fields["meta"].get("shared_with") if vis_after == "people" else None))
     studio.ensure_baseline(before)
     svc.store().update(aid, fields)
     a = svc.store().get(aid)

@@ -264,7 +264,7 @@ async def agent_id_for(uid: str) -> Optional[str]:
         from ..agents import service as agents
         from ..history import service as history
         acc = await history.access(await principal_for(uid))
-        for a in agents.store().list(list(acc.owners), include_public=True):
+        for a in agents.store().list(list(acc.owners), include_public=True, viewer=acc.user_id):
             if a.get("name") == AGENT_NAME and agents.can_use(a, acc):
                 return a["id"]
     except Exception:  # noqa: BLE001 - without the agent the conversation is plain ERI

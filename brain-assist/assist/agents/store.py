@@ -243,19 +243,23 @@ class AgentStore:
         return rows[0] if rows else None
 
     def list(self, owners: Sequence[str], include_public: bool = True,
-             archived: Optional[bool] = False, space_id: Any = "*") -> List[Dict[str, Any]]:
+             archived: Optional[bool] = False, space_id: Any = "*",
+             viewer: Optional[str] = None) -> List[Dict[str, Any]]:
         """Agents of `owners`, plus (if `include_public`) every agent with
         visibility `everyone`. `space_id` (SPEC §54.5): None = only agents of
         the personal space, a work space id = only that space's, "*" = no
-        filter (internal callers)."""
+        filter (internal callers). `viewer` (SPEC §447): also the `people` agents shared with that person."""
         owners = list(owners)
         cond = [f"owner IN ({','.join('?' * len(owners))})"] if owners else []
+        args: List[Any] = list(owners)
         if include_public:
             cond.append("visibility='everyone'")
+            if viewer:
+                cond.append("(visibility='people' AND meta LIKE ? ESCAPE '\\')")
+                args.append('%"' + viewer.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + '"%')
         if not cond:
             return []
         where = "(" + " OR ".join(cond) + ")"
-        args: List[Any] = list(owners)
         if space_id is None:
             where += " AND space_id IS NULL"
         elif space_id != "*":
@@ -265,7 +269,11 @@ class AgentStore:
         if archived is not None:
             where += " AND archived=?"
             args.append(1 if archived else 0)
-        return self._rows(f"SELECT * FROM agents WHERE {where} ORDER BY name COLLATE NOCASE, id", args)
+        rows = self._rows(f"SELECT * FROM agents WHERE {where} ORDER BY name COLLATE NOCASE, id", args)
+        if viewer and include_public:       # the LIKE is a prefilter: the exact list decides
+            rows = [a for a in rows if a.get("visibility") != "people" or a["owner"] in owners
+                    or viewer in ((a.get("meta") or {}).get("shared_with") or [])]
+        return rows
 
     def create(self, owner: str, fields: Dict[str, Any], source_key: Optional[str] = None,
                space_id: Optional[str] = None, created_by: Optional[str] = None) -> Dict[str, Any]:

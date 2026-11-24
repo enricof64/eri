@@ -26,7 +26,9 @@ from ..config import settings
 from ..errors import ApiError
 from .store import AgentStore, open_store
 
-VISIBILITIES = ("private", "everyone")
+# `people` (SPEC §447): only the persons listed in `meta.shared_with` (plus the owner's account); never listed =
+# a 404 for everybody else. An older build reading a `people` row treats it as not public: it fails closed.
+VISIBILITIES = ("private", "everyone", "people")
 NAME_CHARS = 80
 DESCRIPTION_CHARS = 500
 INSTR_CHARS = 8000
@@ -248,10 +250,37 @@ def space_fields(p: Any) -> Dict[str, Any]:
     return {"space_id": sid, "created_by": spaces.person(p)} if sid else {}
 
 
+def shared_with(agent: Dict[str, Any]) -> List[str]:
+    """SPEC §447: the persons a `people` agent is shared with."""
+    raw = (agent.get("meta") or {}).get("shared_with")
+    return [str(x) for x in raw] if isinstance(raw, list) else []
+
+
+def published(agent: Dict[str, Any]) -> bool:
+    """Offered to somebody other than its owner: to everyone, or to chosen people."""
+    return agent.get("visibility") in ("everyone", "people")
+
+
+def reaches(agent: Dict[str, Any], acc: Any) -> bool:
+    """A published agent that its owner's account does not hold reaches this person."""
+    v = agent.get("visibility")
+    return v == "everyone" or (v == "people" and getattr(acc, "user_id", None) in shared_with(agent)
+                               and getattr(acc, "space_id", None) is None)
+
+
+def with_shared(meta: Optional[Dict[str, Any]], people: Any) -> Dict[str, Any]:
+    out = dict(meta or {})
+    if people:
+        out["shared_with"] = list(people)
+    else:
+        out.pop("shared_with", None)
+    return out
+
+
 def can_use(agent: Dict[str, Any], acc: Any) -> bool:
     if not _in_space(agent, acc):
         return False
-    return acc.can_read(agent["owner"]) or agent.get("visibility") == "everyone"
+    return acc.can_read(agent["owner"]) or reaches(agent, acc)
 
 
 def can_edit(agent: Dict[str, Any], acc: Any) -> bool:
@@ -315,6 +344,8 @@ def public(a: Dict[str, Any], acc: Any = None,
         out["shared"] = a["owner"] != acc.user_id
         out["editable"] = can_edit(a, acc)
         out["deletable"] = can_delete(a, acc)
+        if a.get("visibility") == "people" and out["editable"]:
+            out["shared_with"] = shared_with(a)      # SPEC §447: only the editors see who it is shared with
         # the caller's own view of it (gallery): hidden, recent
         if prefs is None:
             prefs = store().prefs(getattr(acc, "viewer", acc.user_id))
@@ -601,7 +632,7 @@ def validate(data: Dict[str, Any], p: Any, partial: bool = False) -> Dict[str, A
     if has("visibility"):
         v = (data.get("visibility") or "private").strip().lower()
         if v not in VISIBILITIES:
-            raise ApiError(422, "agents.visibility_invalid", "visibility must be private or everyone")
+            raise ApiError(422, "agents.visibility_invalid", "visibility must be private, everyone or people")
         out["visibility"] = v
     if "archived" in data:
         out["archived"] = bool(data.get("archived"))

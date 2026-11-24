@@ -5259,6 +5259,36 @@
           "tab": "Note",
           "pick": "Scegli un agente per leggere, correggere o annullare ciò che tiene tra un'esecuzione e l'altra.",
           "none": "Nessun tuo agente può ancora tenere note. Attivale nelle impostazioni dell'agente o chiedi al tuo amministratore."
+        },
+        "share": {
+          "people": "Solo persone scelte",
+          "who": "Condividi con",
+          "nobody": "Nessun'altra persona attiva nel registro.",
+          "services": "Servizi usati da questo agente",
+          "household_share": "Condividi così com'è",
+          "household_confirm": "Le persone con cui condividi useranno i TUOI accessi su «{slug}» (le tue chiavi, il tuo account su quel servizio). Continuare?",
+          "state": {
+            "per_person": "Per persona",
+            "household": "Condiviso così com'è",
+            "household_unmarked": "Usa i tuoi accessi",
+            "admin_only": "Solo amministratore",
+            "shared": "Già condiviso"
+          },
+          "act": {
+            "auto": "Condiviso in automatico: ogni persona è servita con la propria identità.",
+            "as_is": "Confermato: condiviso così com'è, con i tuoi accessi.",
+            "confirm": "Non condiviso finché non confermi.",
+            "confirmed": "Sarà condiviso con i tuoi accessi.",
+            "none": "Solo amministratore: mai condiviso.",
+            "done": "Niente da fare."
+          },
+          "rep": {
+            "not_members": "Non sono nel gruppo condiviso, quindi i server restano come sono: {items}",
+            "held": "Non condivisi (nessun gruppo adatto): {items}",
+            "household_pending": "Non condivisi, serve la tua conferma: {items}",
+            "pending": "In attesa del tuo sì: {items}",
+            "admin_only": "Solo amministratore, per gli altri non funzioneranno: {items}"
+          }
         }
       },
       "proposals": {

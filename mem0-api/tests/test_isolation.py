@@ -369,3 +369,15 @@ def test_memory_entities_follow_the_snapshots_alias_merge(client, monkeypatch):
                     json={"memory_ids": ["aaaaaaaa-1"]})
     assert r.status_code == 200, r.text
     assert r.json() == {"memories": {"aaaaaaaa-1": ["Alex Doe", "Acme"]}}
+
+
+# ── group members for brain-assist (SPEC 447): service token / admin only ──
+def test_group_members_route(client):
+    r = client.get("/v1/internal/groups/family/members", headers=bearer(T_SERVICE))
+    assert r.status_code == 200, r.text
+    assert r.json() == {"group": "family", "members": ["alice", "bob"]}
+    assert client.get("/v1/internal/groups/alice/members", headers=bearer(T_SERVICE)).status_code == 404
+    assert client.get("/v1/internal/groups/family/members", headers=CALLERS["oidc-bob"]).status_code == 403
+    assert client.get("/v1/internal/groups/family/members", headers=bearer(T_BOB)).status_code == 403
+    assert client.get("/v1/internal/groups/family/members", headers=CALLERS["admin-token"]).status_code == 403
+    assert client.get("/v1/internal/groups/family/members", headers=CALLERS["no-token"]).status_code == 401

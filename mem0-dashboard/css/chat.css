@@ -1488,3 +1488,9 @@ button.chat-title:hover { color: var(--accent); }
 .chat-agent-filter-chip:hover, .chat-agent-filter-chip.active { color: var(--text-strong); border-color: var(--accent); }
 .chat-agent-filter-chip.active { background: var(--glow); }
 .chat-agent-filter-chip span:not(.chat-agent-av) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* SPEC §447: the share panel under «Visibility» */
+.st-share { display: grid; gap: var(--s-3); margin-top: var(--s-3); }
+.st-share:empty { display: none; }
+.st-share-people, .st-share-svc { display: grid; gap: var(--s-2); }
+.st-share-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

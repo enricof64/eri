@@ -112,3 +112,33 @@ test('nginx lets the proposals and per-agent routes of SPEC §264 through', () =
   for (const ok of ['/assist/v1/agents/proposals', '/assist/v1/agents/proposals/0123abcd/approve',
     '/assist/v1/agents/proposals/0123abcd/reject', '/assist/v1/agents/abc123/proposals']) assert.ok(re.test(ok), ok);
 });
+
+test('sharing with chosen people (SPEC §447)', async () => {
+  const { shareBody, serviceRows, publishReport } = await import('../js/chat/agents.js');
+  const base = { name: 'x', toolsMode: TOOLS_ALL, sharedWith: ['carol', 'carol', 'dora'], shareHousehold: ['media'] };
+  const p = agentBody({ ...base, visibility: 'people' });
+  assert.equal(p.visibility, 'people');
+  assert.deepEqual(p.shared_with, ['carol', 'dora']);
+  assert.deepEqual(p.share_household, ['media']);
+  const e = agentBody({ ...base, visibility: 'everyone' });
+  assert.equal(e.shared_with, undefined);
+  assert.deepEqual(e.share_household, ['media']);
+  const v = agentBody({ ...base, visibility: 'private' });
+  assert.equal(v.shared_with, undefined);
+  assert.equal(v.share_household, undefined);
+  assert.deepEqual(shareBody({ visibility: 'people', sharedWith: [] }), { shared_with: [] });
+  const f = agentForm({ name: 'a', visibility: 'people', shared_with: ['carol'] });
+  assert.deepEqual(f.sharedWith, ['carol']);
+  assert.deepEqual(agentForm(null).sharedWith, []);
+
+  const plan = { servers: [{ slug: 'chef', state: 'per_person' }, { slug: 'media', state: 'household_unmarked' },
+    { slug: 'unraid', state: 'admin_only' }, { slug: 'old', state: 'household' }, { slug: 'g', state: 'shared' }] };
+  const act = (h) => Object.fromEntries(serviceRows(plan, h).map(r => [r.slug, r.action]));
+  assert.deepEqual(act([]), { chef: 'auto', media: 'confirm', unraid: 'none', old: 'as_is', g: 'done' });
+  assert.equal(act(['media']).media, 'confirmed');
+  assert.equal(serviceRows(plan).find(r => r.slug === 'unraid').can_confirm, false);
+  assert.equal(serviceRows(plan).find(r => r.slug === 'media').can_confirm, true);
+
+  assert.deepEqual(publishReport(null), []);
+  assert.deepEqual(publishReport({ not_members: ['dora'], held: ['chef'], shared: [] }).map(r => r.key), ['not_members', 'held']);
+});

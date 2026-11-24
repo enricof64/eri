@@ -924,6 +924,7 @@
      "offer_to_eri": true,
      "owner": "alice",
      "server_info": {},
+     "share_mode": null,
      "shared": false,
      "slug": "notes",
      "spec_url": null,

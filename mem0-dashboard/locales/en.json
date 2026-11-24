@@ -5181,6 +5181,36 @@
           "tab": "Notes",
           "pick": "Pick an agent to read, correct or undo what it keeps between runs.",
           "none": "No agent of yours can keep notes yet. Switch it on in the agent's settings or ask your administrator."
+        },
+        "share": {
+          "people": "Only chosen people",
+          "who": "Share with",
+          "nobody": "No other active person in the registry.",
+          "services": "Services this agent uses",
+          "household_share": "Share as it is",
+          "household_confirm": "The people you share with will use YOUR access on «{slug}» (your keys, your account on that service). Continue?",
+          "state": {
+            "per_person": "Per person",
+            "household": "Shared as it is",
+            "household_unmarked": "Uses your access",
+            "admin_only": "Administrator only",
+            "shared": "Already shared"
+          },
+          "act": {
+            "auto": "Shared automatically: each person is served with their own identity.",
+            "as_is": "Confirmed: shared as it is, with your access.",
+            "confirm": "Not shared until you confirm.",
+            "confirmed": "Will be shared with your access.",
+            "none": "Administrator only: never shared.",
+            "done": "Nothing to do."
+          },
+          "rep": {
+            "not_members": "Not in the shared group, so the tool servers stay as they are: {items}",
+            "held": "Not shared (no suitable group): {items}",
+            "household_pending": "Not shared, needs your confirmation: {items}",
+            "pending": "Waiting for your yes: {items}",
+            "admin_only": "Administrator only, will not work for the others: {items}"
+          }
         }
       },
       "proposals": {

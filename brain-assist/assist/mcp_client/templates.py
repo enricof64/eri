@@ -318,3 +318,13 @@ def build(tp: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
     if tp.get("slug"):
         body["slug"] = tp["slug"]
     return body
+
+
+# SPEC §447: servers that act on the administrator's own machine: never shared, whatever the request says.
+NEVER_SHARED_SLUGS = frozenset({"unraid", "server-ops"})
+SHARE_MODES = ("household", "admin_only")
+
+
+def never_shareable(s: Dict[str, Any]) -> bool:
+    """unraid, server-ops and any server marked `admin_only`: a hard refusal for every sharing path."""
+    return str(s.get("slug") or "") in NEVER_SHARED_SLUGS or s.get("share_mode") == "admin_only"

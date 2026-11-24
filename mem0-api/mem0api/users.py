@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional
 from .store import get_pg_conn
-from .identity import _lc, _scope_resolver, _space_store, merge_scopes, norm_user, registry
+from .identity import _lc, require_service, _scope_resolver, _space_store, merge_scopes, norm_user, registry
 from .audit import _audit, _audit_rows
 
 router = APIRouter()
@@ -82,6 +82,20 @@ def list_users(active: bool = False, act = Depends(any_actor)):
                    "services": sorted(s for (u, s) in reg["services"] if u == uid)}
         out.append(row)
     return {"results": out, "primary": act.user_id, "scoped": True}
+
+@router.get("/v1/internal/groups/{group}/members")
+def group_members(group: str, act = Depends(require_service)):
+    """The active people who are members of the shared account `group` (the `member` grants plus the legacy
+    brain_user_groups), whoever asks: /v1/users/ shows memberships only per caller. Service credential only
+    (container to container, like the other /v1/internal routes); brain-assist uses it to prove that EVERY person an agent is shared with is in the group a tool
+    server moves to (SPEC 447)."""
+    g = _lc(group)
+    reg = registry()
+    if (reg["users"].get(g) or {}).get("kind") != "shared":
+        raise HTTPException(404, "not a shared account")
+    members = sorted(u for u, d in reg["users"].items()
+                     if d["kind"] == "human" and d["active"] and g in _scope_resolver.memberships(u))
+    return {"group": g, "members": members}
 
 @router.get("/v1/users/by-email/{email}")
 def user_by_email(email: str, act = Depends(any_actor)):

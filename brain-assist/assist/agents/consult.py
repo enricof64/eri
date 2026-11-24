@@ -132,7 +132,7 @@ def consultable(p: Any, caller: Optional[Dict[str, Any]] = None) -> List[Dict[st
         from . import service as svc
         acc = history.cached_access(p)
         rows = svc.store().list(list(acc.owners), include_public=True, archived=False,
-                                space_id=acc.space_id)
+                                space_id=acc.space_id, viewer=acc.user_id)
         rows = [a for a in rows if svc.can_use(a, acc)]
     except Exception:  # noqa: BLE001 - the turn works without agents
         log.exception("consult: agents unreadable")

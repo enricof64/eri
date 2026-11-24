@@ -59,6 +59,8 @@ export function agentForm(a) {
     toolsMode: toolsMode(tools), tools: Array.isArray(tools) ? tools.slice() : [],
     starters: (a?.starters || []).join('\n'), knowledge: knowledgeText(a?.knowledge),
     visibility: a?.visibility || 'private',
+    // SPEC §447: the persons a `people` agent is shared with (only its editors get the list)
+    sharedWith: Array.isArray(a?.shared_with) ? a.shared_with.slice() : [], shareHousehold: [],
     // SPEC §264: autonomy level, @alias, consult opt-ins, monthly budget (text in the form)
     autonomy: a?.autonomy || 'off', alias: a?.alias || '', callable: !!a?.callable, canConsult: !!a?.can_consult,
     budget: a?.budget?.monthly ? String(a.budget.monthly) : '',
@@ -82,9 +84,46 @@ export function agentBody(f) {
     tools: mode === TOOLS_ALL ? null : mode === TOOLS_NONE ? [] : Array.from(new Set(f.tools || [])),
     starters: parseLines(f.starters, MAX_STARTERS),
     knowledge: parseKnowledge(f.knowledge),
-    visibility: f.visibility === 'everyone' ? 'everyone' : 'private',
+    visibility: f.visibility === 'everyone' ? 'everyone' : f.visibility === 'people' ? 'people' : 'private',
+    ...shareBody(f),
     ...autonomyBody(f),
   };
+}
+
+/** SPEC §447: `shared_with` (only for `people`) and `share_household` (slugs the administrator explicitly confirmed:
+ *  the people use THEIR access on them), only when the agent is shared at all. */
+export function shareBody(f) {
+  const out = {};
+  if (f.visibility === 'people') out.shared_with = Array.from(new Set((f.sharedWith || []).map(String)));
+  if ((f.visibility === 'people' || f.visibility === 'everyone') && (f.shareHousehold || []).length) {
+    out.share_household = Array.from(new Set(f.shareHousehold.map(String)));
+  }
+  return out;
+}
+
+/** SPEC §447: the share dialog's line per tool server: its state, and the action the administrator has.
+ *  per_person: shared with the group automatically · household: already marked, shared as it is ·
+ *  household_unmarked: needs the explicit «they use MY access» yes · admin_only: never · shared: nothing to do. */
+export function serviceRows(plan, household = []) {
+  const yes = new Set(household);
+  return ((plan && plan.servers) || []).map(s => {
+    const action = s.state === 'per_person' ? 'auto' : s.state === 'household' ? 'as_is'
+      : s.state === 'household_unmarked' ? (yes.has(s.slug) ? 'confirmed' : 'confirm')
+      : s.state === 'admin_only' ? 'none' : 'done';
+    return { slug: s.slug, state: s.state, action, can_confirm: s.state === 'household_unmarked' };
+  });
+}
+
+/** SPEC §447: what the save's `publish` answer says did NOT happen, as locale keys (+ the slugs/ids). */
+export function publishReport(pub) {
+  const out = [];
+  if (!pub) return out;
+  if ((pub.not_members || []).length) out.push({ key: 'not_members', items: pub.not_members });
+  if ((pub.held || []).length) out.push({ key: 'held', items: pub.held });
+  if ((pub.household_pending || []).length) out.push({ key: 'household_pending', items: pub.household_pending });
+  if ((pub.pending || []).length) out.push({ key: 'pending', items: pub.pending });
+  if ((pub.admin_only || []).length) out.push({ key: 'admin_only', items: pub.admin_only });
+  return out;
 }
 
 export const AUTONOMY_LEVELS = ['off', 'read', 'propose', 'act'];

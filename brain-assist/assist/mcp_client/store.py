@@ -33,7 +33,10 @@ _ADDED = (("kind", "TEXT NOT NULL DEFAULT 'mcp'"), ("spec_url", "TEXT"),
           ("space_id", "TEXT"),
           # SPEC §247: how the server authenticates: NULL/'header' = the static
           # header above (or nothing), 'oauth' = the MCP authorization flow
-          ("auth_type", "TEXT"))
+          ("auth_type", "TEXT"),
+          # SPEC §447: sharing mark of a server the administrator owns: 'household' = they confirmed that the
+          # people an agent is shared with use THEIR access on it; 'admin_only' = never shared. NULL = neither.
+          ("share_mode", "TEXT"))
 # SPEC §247: one OAuth connection per server (tokens encrypted with a binding
 # to the server), and the one-shot authorization requests in flight.
 _OAUTH_TABLES = (
