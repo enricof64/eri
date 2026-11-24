@@ -267,9 +267,27 @@ export default function advisorExtension(pi: ExtensionAPI) {
 					);
 					return;
 				}
-				const yes = await askPerson(ctx, "Executor is struggling — ask the advisor?",
-					`The local model hit ${reason}.\nEnable ${config.provider}/${config.model} for this session and consult it now?`);
+				// ERI CLI (SPEC §490): a host extension may rewrite the dialog (the cost wording) and learns the "yes",
+				// so the first consultation does not ask a second time. Without a listener nothing changes.
+				const offer = {
+					title: "Executor is struggling — ask the advisor?",
+					message: `The local model hit ${reason}.\nEnable ${config.provider}/${config.model} for this session and consult it now?`,
+					reason,
+					provider: config.provider,
+					model: config.model,
+				};
+				try {
+					pi.events?.emit("advisor:crash-offer", offer);
+				} catch {
+					// a listener's failure never blocks the offer
+				}
+				const yes = await askPerson(ctx, offer.title, offer.message);
 				if (yes) {
+					try {
+						pi.events?.emit("advisor:crash-accepted", { provider: config.provider, model: config.model });
+					} catch {
+						// idem
+					}
 					sessionEnabled = true;
 					updateToolRegistration();
 					ctx.ui.notify(`Advisor enabled for this session (${config.provider}/${config.model})`, "info");

@@ -1,0 +1,50 @@
+[Italiano](publish-eri-cli.it.md) · [Index](README.md)
+
+# Publishing a release of the `eri` CLI
+
+`eri update` reads `{server}/app/eri/latest.json` and installs the tarball it names after checking its sha256. The server serves the
+folder `app-download/eri/` of brain-assist (on Unraid: `/mnt/cache/appdata/brain-assist/app-download/eri/`). Publishing is copying two
+files; no restart.
+
+## 1. Build
+
+```bash
+cd eri-pi
+npm ci && npm test
+npm run pack            # eri-pi/release/enricof64-eri-X.Y.Z.tgz and release/latest.json
+```
+
+`latest.json` has this shape (all four keys; `eri update` rejects a missing or malformed `version`, `tarball` or `sha256`):
+
+```json
+{ "version": "0.3.0", "tarball": "enricof64-eri-0.3.0.tgz", "sha256": "<64 hex>", "pi": "1.3.0" }
+```
+
+## 2. Check in a clean prefix
+
+```bash
+npm install -g --prefix /tmp/eri-try release/enricof64-eri-X.Y.Z.tgz
+/tmp/eri-try/bin/eri --version && /tmp/eri-try/bin/eri about --license | head
+```
+
+## 3. Publish
+
+```bash
+D=/mnt/cache/appdata/brain-assist/app-download/eri
+cp release/enricof64-eri-X.Y.Z.tgz "$D/"                     # the tarball first
+cp "$D/latest.json" "$D/latest.json.bak-<previous version>"  # keep the old pointer
+cp release/latest.json "$D/latest.json"                      # then the pointer
+sha256sum "$D/enricof64-eri-X.Y.Z.tgz"                       # must equal "sha256" in latest.json
+curl -s https://<your-server>/app/eri/latest.json
+```
+
+Order matters: a client that reads `latest.json` before the tarball exists would fail its download. Older tarballs stay in the folder.
+
+## 4. Check from a client
+
+`eri update --check` on a machine with the previous version prints `eri X.Y.Z is available (you have …)`.
+
+## Rollback
+
+`cp "$D/latest.json.bak-<previous version>" "$D/latest.json"`. A client already on the new version is not downgraded by `eri update`
+(it only moves forward): reinstall it by hand from the old tarball.

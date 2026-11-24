@@ -165,7 +165,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
     const hasModels = !!o.endpoint && !!o.models && o.models.length > 0;
     if (hasModels || o.oauth) {
       pi.registerProvider(PROVIDER_ID, {
-        ...(hasModels ? providerConfig(o.endpoint!, o.models!, contextMargin(env)) : { name: "ERI" }),
+        ...(hasModels ? providerConfig(o.endpoint!, o.models!, contextMargin(env), { hidePrice: !!o.server }) : { name: "ERI" }),
         ...(o.oauth ? { oauth: o.oauth } : {}),
         ...(o.refreshModels ? { refreshModels: o.refreshModels } : {}),
       });

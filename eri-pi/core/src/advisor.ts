@@ -108,6 +108,7 @@ const S = {
     refused: "Consulto non autorizzato dalla persona. Prosegui senza consulente.",
     noModel: "Nessun consulente: serve un tuo modello API (chiave in ERI > Modelli) che questo accesso possa usare.",
     noCopy: "Consulente non disponibile: manca la copia di pi-advisor in questa installazione (reinstalla eri).",
+    cost: " Prezzo: {price} per milione di token (ingresso/uscita).",
     desc: "Consulente: un modello API più forte per un secondo parere",
   },
   en: {
@@ -116,16 +117,42 @@ const S = {
     refused: "The person did not allow the consultation. Continue without an advisor.",
     noModel: "No advisor: you need one of your own API models (a key under ERI > Models) that this login may use.",
     noCopy: "Advisor unavailable: this install lacks the bundled pi-advisor (reinstall eri).",
+    cost: " Price: {price} per million tokens (in/out).",
     desc: "Advisor: a stronger API model for a second opinion",
   },
 } as const;
 
-/** The first `advisor` call of a session asks once (the web's paid confirmation); a headless run with advisor.json on is consent. */
+/** The consent text of the web («every consultation is paid, the context leaves this computer») plus the server's price, when it has one. */
+export function consentText(lang: Lang, model: ModelInfo | undefined, fallbackName: string): string {
+  const s = S[lang];
+  const base = s.consent.replace("{model}", model?.name || fallbackName);
+  const c = model?.cost;
+  return c ? base + s.cost.replace("{price}", `$${c.input}/$${c.output}`) : base;
+}
+
+/**
+ * The first `advisor` call of a session asks once (the web's paid confirmation); a headless run with advisor.json on is consent.
+ * The crash offer of pi-advisor (advisor off, the executor keeps failing) is that same question: it carries this text and its
+ * "yes" is the consent, so the person is asked one time, never twice (SPEC §490).
+ */
 export function installAdvisorConsent(pi: ExtensionAPI, o: { lang: Lang; models: readonly ModelInfo[]; dir: string }): void {
   const s = S[o.lang];
   let allowed = false;
+  const current = () => {
+    const id = readAdvisorFile(o.dir)?.model ?? "";
+    return { info: o.models.find((m) => m.id === id), id };
+  };
   pi.on("session_start", () => {
     allowed = false;
+  });
+  pi.events?.on("advisor:crash-offer", (offer: unknown) => {
+    const r = offer as { title?: string; message?: string; reason?: string; model?: string };
+    const { info, id } = current();
+    r.title = s.title;
+    r.message = `${r.reason ? `${r.reason}\n` : ""}${consentText(o.lang, info, id || String(r.model ?? ""))}`;
+  });
+  pi.events?.on("advisor:crash-accepted", () => {
+    allowed = true;
   });
   pi.on("tool_call", async (event, ctx) => {
     if (event.toolName !== "advisor" || allowed) return undefined;
@@ -133,11 +160,10 @@ export function installAdvisorConsent(pi: ExtensionAPI, o: { lang: Lang; models:
       allowed = true; // `advisor.json` turned it on, the person's own setting
       return undefined;
     }
-    const id = readAdvisorFile(o.dir)?.model ?? "";
-    const name = o.models.find((m) => m.id === id)?.name || id;
+    const { info, id } = current();
     let ok = false;
     try {
-      ok = await ctx.ui.confirm(s.title, s.consent.replace("{model}", name), { signal: ctx.signal });
+      ok = await ctx.ui.confirm(s.title, consentText(o.lang, info, id), { signal: ctx.signal });
     } catch {
       ok = false;
     }

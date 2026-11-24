@@ -42,6 +42,12 @@ describe("the model list with roles and the server's price", () => {
     const cfg = providerConfig({ baseUrl: "https://x/v1", token: "t".repeat(12) }, models);
     assert.equal(cfg.models.length, 3);
   });
+  it("with the server's ledger in the status line, Pi's own $ total is kept at 0 (the ledger is the authority)", () => {
+    const ep = { baseUrl: "https://x/v1", token: "t".repeat(12) };
+    assert.deepEqual(chatModel(models[1], undefined, { hidePrice: true }).cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+    assert.deepEqual(providerConfig(ep, models, undefined, { hidePrice: true }).models[1].cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+    assert.equal(providerConfig(ep, models).models[1].cost.output, 15);
+  });
   it("never starts a session on an advisor-only model", () => {
     assert.equal(pickModel(models, "only-advisor"), "local");
     assert.equal(pickModel([models[2]], null), null);
@@ -93,8 +99,14 @@ type H = (e: unknown, ctx: unknown) => unknown;
 function fakePi() {
   const handlers = new Map<string, H[]>();
   const commands = new Map<string, { handler: (a: string, c: unknown) => Promise<void> }>();
+  const bus = new Map<string, ((d: unknown) => void)[]>();
   return {
+    emit: (n: string, d: unknown) => (bus.get(n) ?? []).forEach((h) => h(d)),
     api: {
+      events: {
+        on: (n: string, h: (d: unknown) => void) => bus.set(n, [...(bus.get(n) ?? []), h]),
+        emit: (n: string, d: unknown) => (bus.get(n) ?? []).forEach((h) => h(d)),
+      },
       on: (n: string, h: H) => handlers.set(n, [...(handlers.get(n) ?? []), h]),
       registerCommand: (n: string, c: { handler: (a: string, c: unknown) => Promise<void> }) => commands.set(n, c),
     },
@@ -142,6 +154,26 @@ describe("the paid consent", () => {
     await pi.call("session_start", {}, ctx);
     assert.equal(await pi.call("tool_call", call(), ctx), undefined); // asks again
     assert.equal(asked.length, 3);
+  });
+  it("the crash offer of pi-advisor is the same question: it carries the cost wording and its yes is the consent (one question, not two)", async () => {
+    writeFileSync(join(dir, "advisor.json"), JSON.stringify({ model: "api" }));
+    const pi = fakePi();
+    installAdvisorConsent(pi.api as never, { lang: "en", models, dir });
+    const offer = { title: "Executor is struggling", message: "orig", reason: "3 failing commands", model: "api" };
+    pi.emit("advisor:crash-offer", offer);
+    assert.equal(offer.title, "Paid advisor");
+    assert.match(offer.message, /3 failing commands/);
+    assert.match(offer.message, /paid/);
+    assert.match(offer.message, /off this computer/);
+    assert.match(offer.message, /\$3\/\$15 per million/);
+    pi.emit("advisor:crash-accepted", {});
+    const asked: string[] = [];
+    assert.equal(await pi.call("tool_call", call(), ui([], asked)), undefined);
+    assert.equal(asked.length, 0); // no second dialog
+    await pi.call("session_start", {}, ui([], asked));
+    assert.equal(await pi.call("tool_call", call(), ui([true], asked)), undefined);
+    assert.equal(asked.length, 1); // a new session asks again
+    assert.match(asked[0], /\$3\/\$15/);
   });
   it("other tools are untouched; without a terminal advisor.json is the consent", async () => {
     const pi = fakePi();

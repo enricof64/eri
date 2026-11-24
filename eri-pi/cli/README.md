@@ -5,8 +5,8 @@ Code, the advisor, the activity line, your spend. The same rules as ERI Code in
 the app, on your own machine (Mac, a server over ssh, Termux).
 
 ```bash
-npm install -g https://<your-server>/app/eri/enricof64-eri-0.2.0.tgz   # Node ≥ 22.19 (also Termux)
-npm install -g ./enricof64-eri-0.2.0.tgz                               # or from a downloaded file
+npm install -g https://<your-server>/app/eri/enricof64-eri-0.3.0.tgz   # Node ≥ 22.19 (also Termux)
+npm install -g ./enricof64-eri-0.3.0.tgz                               # or from a downloaded file
 eri login https://<your-server>                # «Accedi con Pocket ID»: open the URL, enter the code
 eri                                            # interactive; eri -p "…" prints one answer
 eri update                                     # the latest release of your ERI server
@@ -37,6 +37,19 @@ Zechner, Earendil Works), the coding agent it runs as a dependency, not a fork.
 Its licence text ships in this package (`eri about --license`), and so does the
 one of pi-advisor (MIT, RimuruW), the advisor tool. `THIRD_PARTY_NOTICES.md` of
 the ERI repository lists everything else.
+
+## 0.3.0
+
+- **Advisor.** The executor can ask a stronger model of yours (an API key under ERI > Models) for a second
+  opinion: `/advisor on`. Nothing is consulted before you say yes, once, with the cost and the fact that the
+  context leaves your computer in the question; the offer made when the model keeps failing is that same
+  question, never a second one.
+- **Spend.** The status line shows your server's own figures (today, month against the cap); Pi's own `$`
+  total is no longer drawn, so there is one number and it is the ledger's.
+- **Without Pi's name.** `eri` is its own thing on screen and on disk (`~/.eri`); your `~/.pi` is never read.
+  The credit and licences stay in `eri about`.
+- **QuERI on mirrored sessions.** Sessions that sync to ERI Code are marked as terminal sessions.
+- **Not yet.** The Brain (memories, documents, journal) is not in the CLI: use the app or ERI Code.
 
 ## Troubleshooting
 

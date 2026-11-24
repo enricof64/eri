@@ -14,11 +14,11 @@ The same engine and rules as ERI Code in the app. Full README: [`eri-pi/cli/READ
 
 ## Install
 
-The package is `@enricof64/eri`, version 0.2.0 (`eri-pi/cli/package.json`). The README installs it from a
+The package is `@enricof64/eri`, version 0.3.0 (`eri-pi/cli/package.json`). The README installs it from a
 tarball served by your ERI server, or from a file you have downloaded:
 
-    npm install -g https://<your-server>/app/eri/enricof64-eri-0.2.0.tgz
-    npm install -g ./enricof64-eri-0.2.0.tgz
+    npm install -g https://<your-server>/app/eri/enricof64-eri-0.3.0.tgz
+    npm install -g ./enricof64-eri-0.3.0.tgz
 
 The package is not published on the public npm registry yet: install the tarball.
 

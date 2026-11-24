@@ -72,7 +72,7 @@ export const PAID_TAG = "API";
 export const isExecutor = (m: ModelInfo | string): boolean => typeof m === "string" || !m.roles || m.roles.includes("executor");
 export const isAdvisor = (m: ModelInfo | string): boolean => typeof m !== "string" && !!m.roles?.includes("advisor");
 
-export function chatModel(m: ModelInfo | string, margin: number = DEFAULT_CONTEXT_MARGIN): ChatModel {
+export function chatModel(m: ModelInfo | string, margin: number = DEFAULT_CONTEXT_MARGIN, o: { hidePrice?: boolean } = {}): ChatModel {
   const info = typeof m === "string" ? { id: m } : m;
   return {
     id: info.id,
@@ -84,7 +84,8 @@ export function chatModel(m: ModelInfo | string, margin: number = DEFAULT_CONTEX
     contextWindow: effectiveWindow(info.contextWindow ?? DEFAULT_CONTEXT_WINDOW, margin),
     maxTokens: info.maxTokens ?? DEFAULT_MAX_TOKENS,
     // the price is the server's (its ledger is the authority); a local model has none
-    cost: info.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    // hidePrice: the status line shows the server's ledger, so Pi's own total (tokens x price, blind to cache discounts) stays at 0 and is not drawn
+    cost: (o.hidePrice ? null : info.cost) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     compat: { maxTokensField: "max_tokens", supportsStore: false },
   };
 }
@@ -189,14 +190,14 @@ export async function fetchModels(
 }
 
 /** The provider registration Pi takes (`pi.registerProvider("eri", …)`). */
-export function providerConfig(ep: EriEndpoint, models: readonly (ModelInfo | string)[], margin: number = DEFAULT_CONTEXT_MARGIN) {
+export function providerConfig(ep: EriEndpoint, models: readonly (ModelInfo | string)[], margin: number = DEFAULT_CONTEXT_MARGIN, o: { hidePrice?: boolean } = {}) {
   return {
     name: "ERI",
     baseUrl: normalizeBaseUrl(ep.baseUrl),
     api: "openai-completions" as const,
     // a validated token68 literal: Pi would expand `$…` or run `!…`, the regex rules both out
     apiKey: ep.token,
-    models: models.map((m) => chatModel(m, margin)),
+    models: models.map((m) => chatModel(m, margin, o)),
   };
 }
 

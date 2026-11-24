@@ -344,6 +344,22 @@ describe("eri update", () => {
     assert.deepEqual(r.lines.slice(-1), ["eri 0.2.0 installed."]);
   });
 
+  it("from 0.2.0 offers 0.3.0 (a latest.json like the server's), installs it, and has nothing for 0.3.0", async () => {
+    const latest = { version: "0.3.0", tarball: "enricof64-eri-0.3.0.tgz", sha256: sha, pi: "1.3.0" };
+    const go = async (current: string, check: boolean) => {
+      const lines: string[] = [];
+      const installed: string[] = [];
+      const code = await update({ lang: "en", current, server: "https://a.example.test", env: {}, check, fetch: server(latest) }, (s) => lines.push(s), (s) => lines.push(`ERR ${s}`), (f) => (installed.push(f), 0));
+      return { code, lines, installed };
+    };
+    const c = await go("0.2.0", true);
+    assert.deepEqual(c.lines, ["eri 0.3.0 is available (you have 0.2.0)."]);
+    const i = await go("0.2.0", false);
+    assert.deepEqual(i.lines.slice(-1), ["eri 0.3.0 installed."]);
+    assert.match(i.installed[0], /enricof64-eri-0\.3\.0\.tgz$/);
+    assert.deepEqual((await go("0.3.0", false)).lines, ["eri 0.3.0 is the latest version."]);
+  });
+
   it("refuses a tarball that does not match, and only reports with --check", async () => {
     assert.equal((await run({ version: "0.2.0", tarball: "x.tgz", sha256: sha }, false, Buffer.from("evil"))).installed.length, 0);
     const c = await run({ version: "0.2.0", tarball: "x.tgz", sha256: sha }, true);

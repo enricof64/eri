@@ -1,6 +1,6 @@
 # pi-advisor (vendored)
 
-[pi-advisor](https://github.com/RimuruW/pi-advisor) 0.3.0 by RimuruW, MIT (`LICENSE`), copied, with ERI changes (marked `SPEC §198/§203`: crash detector, the crash offer to the runner, `execute` refuses while off):
+[pi-advisor](https://github.com/RimuruW/pi-advisor) 0.3.0 by RimuruW, MIT (`LICENSE`), copied, with ERI changes (marked `SPEC §198/§203`: crash detector, the crash offer to the runner, `execute` refuses while off; SPEC §490: the `advisor:crash-offer` / `advisor:crash-accepted` events of the local CLI offer):
 `index.ts` and `src/`. It is the advisor tool of Pi: the executor consults a stronger model for a verdict plus
 numbered action items, with a curated transcript and stage detection.
 
