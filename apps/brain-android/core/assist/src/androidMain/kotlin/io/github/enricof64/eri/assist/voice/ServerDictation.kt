@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * Dictation with ERI's own speech-to-text (SPEC 441): local recording
+ * Dictation with ERI's own speech-to-text (SPEC 445): local recording
  * ([MicCapture] + VAD) streamed to the server over the live socket, with the
  * one-shot POST as the fallback. Never the phone's recogniser
  * (RecognizerIntent / SpeechRecognizer), which hands the audio to a third

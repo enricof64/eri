@@ -5,7 +5,7 @@ import io.github.enricof64.eri.tasks.eri.VoiceRoute
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** SPEC 441: the orb never routes to a system (Google) recogniser. */
+/** SPEC 445: the orb never routes to a system (Google) recogniser. */
 class TaskVoiceRouteTest {
     @Test fun onlineRecordsWithErisOwnStt() = assertEquals(VoiceRoute.TOGGLE, Voice.route(recording = false, online = true, pillAvailable = true))
     @Test fun aSecondTapStopsEvenIfTheNetworkWentAway() = assertEquals(VoiceRoute.TOGGLE, Voice.route(recording = true, online = false, pillAvailable = false))

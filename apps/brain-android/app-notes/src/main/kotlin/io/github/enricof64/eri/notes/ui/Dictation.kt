@@ -15,7 +15,7 @@ import java.util.Locale
 /**
  * Ticket #44: dictation into a note's body with the server's speech-to-text,
  * built on the shared [ServerDictation] (the same streamed session as ERI
- * Chat's composer, SPEC §91, and ERI Task's orb, SPEC 441): partials while it
+ * Chat's composer, SPEC §91, and ERI Task's orb, SPEC 445): partials while it
  * is spoken. A live socket (`/v1/app/transcribe/ws`) carries them;
  * `/v1/notes/transcribe` (POST, the note-specific endpoint) is the fallback.
  * Online only (never add a cloud service for this: both endpoints exist).

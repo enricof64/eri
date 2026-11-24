@@ -79,7 +79,7 @@ dependencies {
     implementation(project(":core:onboarding"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
-    // ERI's own speech-to-text for the orb (ServerDictation, SPEC 441); never the phone's recogniser
+    // ERI's own speech-to-text for the orb (ServerDictation, SPEC 445); never the phone's recogniser
     implementation(project(":core:assist"))
     // SQLite shared with iOS: SQL layer, schemas, store logic and models (SPEC §210).
     implementation(project(":core:store"))

@@ -211,7 +211,7 @@ fun TasksHome(
     val dictNoSpeech = stringResource(R.string.dictation_no_speech)
     val dictMic = stringResource(R.string.mic_unavailable)
     val dictFailed = stringResource(R.string.dictation_failed)
-    // dictation into the line with ERI's OWN speech-to-text (SPEC 441): local recording, transcribed by the
+    // dictation into the line with ERI's OWN speech-to-text (SPEC 445): local recording, transcribed by the
     // server (whisper), so the parse chips show what was heard. Never the phone's recogniser (Google).
     val dictation = rememberTaskDictation(app) { heard ->
         if (heard.isNotBlank()) { if (shopping) shopText = heard else vm.onQuickText(heard) }

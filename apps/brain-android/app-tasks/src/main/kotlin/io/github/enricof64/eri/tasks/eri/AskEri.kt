@@ -49,7 +49,7 @@ object Voice {
         }
     }
 
-    /** What the orb does on a tap (pure: unit-tested). Never a system/Google recogniser (SPEC 441). */
+    /** What the orb does on a tap (pure: unit-tested). Never a system/Google recogniser (SPEC 445). */
     fun route(recording: Boolean, online: Boolean, pillAvailable: Boolean): VoiceRoute = when {
         recording || online -> VoiceRoute.TOGGLE // ERI's STT on the server: record locally, transcribe there
         pillAvailable -> VoiceRoute.PILL // offline: ERI Brain's pill has the on-device STT (sherpa-onnx)

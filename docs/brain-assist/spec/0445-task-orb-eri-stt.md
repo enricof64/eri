@@ -1,11 +1,11 @@
-## 441. ERI Task's orb dictates with ERI's own STT, never Google's recogniser (2026-11-23, branch `fix/note-orb-stt`)
+## 445. ERI Task's orb dictates with ERI's own STT, never Google's recogniser (2026-11-23, branch `fix/note-orb-stt`)
 
 Tapping the orb of the quick-add bar in ERI Task launched `RecognizerIntent.ACTION_RECOGNIZE_SPEECH`: the system's
 Google dialog («Google speech services convert audio to text, shared with the app») took the microphone and the audio went
 to a third party. ERI has its own speech-to-text (whisper on the server, sherpa-onnx on the phone); no app of the family may
 hand audio to a recogniser it does not own.
 
-### 441.1 Behaviour
+### 445.1 Behaviour
 
 - The orb records on the phone (`MicCapture` + Silero VAD, microphone permission asked on the first tap, `RECORD_AUDIO` in the
   manifest) and transcribes with the server: live socket `/v1/app/transcribe/ws` (partials), `POST /v1/app/transcribe` as the
@@ -15,7 +15,7 @@ hand audio to a recogniser it does not own.
   message says that voice input needs the server (VPN or network). No text ever goes to a system recogniser.
 - Errors (en/it): no speech, microphone unavailable, failed, permission denied, offline.
 
-### 441.2 Code
+### 445.2 Code
 
 - `ServerDictation` (`core:assist`, androidMain) is the one Android dictation session on top of `DictationSession`; ERI Note's
   `NoteDictation` was this code and is now a thin factory over it. `rememberWithMic` moved to `core:designsystem`
