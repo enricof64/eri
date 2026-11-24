@@ -112,3 +112,17 @@ def test_pick_media_prefers_gif_at_medium_size_and_falls_back_to_mp4():
     only_mp4 = {"files": {"md": {"mp4": {"url": "https://static.klipy.com/b.mp4"}}}}
     assert gifs.pick_media(only_mp4)["main"][1] == "video/mp4"
     assert gifs.pick_media({"files": {}}) is None
+
+
+def test_pick_media_reads_klipy_real_layout_file_with_numeric_sizes():
+    """Real Klipy item (2026-11-24): the key is `file` (not `files`) and width/height are integers."""
+    item = {"id": 1, "slug": "x", "title": "t", "type": "gif", "file": {
+        "hd": {"gif": {"url": "https://static.klipy.com/ii/a/hd.gif", "width": 284, "height": 294},
+               "mp4": {"url": "https://static.klipy.com/ii/a/hd.mp4", "width": 284, "height": 294}},
+        "md": {"gif": {"url": "https://static.klipy.com/ii/a/md.gif", "width": 284, "height": 294}},
+        "xs": {"jpg": {"url": "https://static.klipy.com/ii/a/xs.jpg", "width": 87, "height": 90}}}}
+    got = gifs.pick_media(item)
+    assert got is not None
+    assert got["main"] == ("https://static.klipy.com/ii/a/md.gif", "image/gif")
+    assert got["width"] == 284 and got["height"] == 294
+    assert got["preview"][1] == "image/jpeg"

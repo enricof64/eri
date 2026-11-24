@@ -124,11 +124,19 @@ def _rank_of(path: Tuple[str, ...]) -> int:
     return len(_SIZE_RANK) // 2
 
 
+def _dim(v: Any) -> Optional[int]:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return int(v) if v > 0 else None
+    return int(v) if str(v).isdigit() else None
+
+
 def pick_media(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The file to send and a small preview from a provider item, or None. Tolerant on purpose: the exact
     `files` layout is read from any `{.. , "<size>": {"<format>": {"url", "width", "height"}}}` nesting."""
     cands: List[Tuple[Tuple[str, ...], Dict[str, Any]]] = []
-    _walk(item.get("files"), (), cands)
+    _walk(item.get("file") or item.get("files"), (), cands)   # Klipy sends `file`
     usable = []
     for path, d in cands:
         url = d["url"]
@@ -151,8 +159,7 @@ def pick_media(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     pfmt, _pr, prev = min(previews, key=lambda u: u[1]) if previews else (fmt, _rank, main)
     return {
         "main": (main["url"], _MIME[fmt]), "preview": (prev["url"], _MIME[pfmt]),
-        "width": int(main["width"]) if str(main.get("width", "")).isdigit() else None,
-        "height": int(main["height"]) if str(main.get("height", "")).isdigit() else None,
+        "width": _dim(main.get("width")), "height": _dim(main.get("height")),
     }
 
 
@@ -160,6 +167,8 @@ def _shape(provider_items: List[Any]) -> List[Dict[str, Any]]:
     items = []
     for raw in provider_items:
         if not isinstance(raw, dict):
+            continue
+        if str(raw.get("type") or "gif").lower() in ("ad", "ads"):
             continue
         picked = pick_media(raw)
         if picked is None:
