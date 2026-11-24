@@ -35,6 +35,8 @@ class TaskAppEnv(
     val openSession: suspend (profileId: String) -> TasksSession,
     /** DEBUG SEAM: runs before the UI (seeds a profile from the launch arguments); never in release builds. */
     val devPrepare: suspend () -> Unit = {},
+    /** No profile (never paired, or signed out): the widget must forget the last person's tasks (SPEC §471). */
+    val onUnpaired: () -> Unit = {},
 )
 
 /** One profile's open tasks: what [TasksEnv] needs plus the way to close it. */
@@ -50,6 +52,7 @@ fun TaskApp(env: TaskAppEnv) {
         val profiles by env.repository.profiles.state.collectAsState()
         val active = profiles.active
         if (active == null) {
+            LaunchedEffect(Unit) { env.onUnpaired() }
             Pairing(env)
             return@BrainTheme
         }

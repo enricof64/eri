@@ -86,6 +86,10 @@ class TasksEnv(
     val accountSection: (@Composable () -> Unit)? = null,
     /** The quick-add orb dictates with ERI's own speech-to-text (SPEC 441/445); null = the orb only puts the cursor in the field. */
     val dictation: io.github.enricof64.eri.tasks.dictation.TaskDictationSource? = null,
+    /** SPEC §470: the titles the share extension left for this app, for the quick-add line; each call hands them over once. Null = no extension. */
+    val shareDrain: (suspend () -> List<String>)? = null,
+    /** SPEC §471: taps on the widget: `new` (focus the quick-add line) or a task's local id (open it); each value is delivered once. Null = no widget. */
+    val linkRequests: kotlinx.coroutines.flow.Flow<String>? = null,
 )
 
 /** Where a debug run opens: a view key (`inbox`, `list:<id>`…), a search text, a quick-add draft, a task title to open (sheet, or [editor]). */
@@ -169,6 +173,14 @@ fun TasksApp(env: TasksEnv) {
         sync.error != null && sync.error != "network" -> SyncDot.ERROR
         else -> SyncDot.OK
     }
+    // SPEC §471: a tap on the widget («+», a row)
+    var newTick by remember { mutableStateOf(0) }
+    LaunchedEffect(env) {
+        env.linkRequests?.collect { k ->
+            editId = null; settings = false; workOpen = false
+            if (k == "new") { sheetId = null; newTick++ } else sheetId = k
+        }
+    }
     ModalNavigationDrawer(
         drawerState = drawer,
         scrimColor = Color.Black.copy(alpha = 0.45f),
@@ -188,7 +200,7 @@ fun TasksApp(env: TasksEnv) {
     ) {
         Box(Modifier.fillMaxSize().background(c.bg)) {
             // the list stays composed under the editor: the snackbar of a delete (with its Undo) lands on it
-            if (workOpen) WorkListScreen(work, workError, onMenu = { scope.launch { drawer.open() } }) else TasksListScreen(env, model, plan, events, sheetId, onSheet = { sheetId = it }, onEdit = { sheetId = null; editId = it }, onMenu = { scope.launch { drawer.open() } })
+            if (workOpen) WorkListScreen(work, workError, onMenu = { scope.launch { drawer.open() } }) else TasksListScreen(env, model, plan, events, sheetId, onSheet = { sheetId = it }, onEdit = { sheetId = null; editId = it }, onMenu = { scope.launch { drawer.open() } }, focusTick = newTick)
             editId?.let { id ->
                 Box(Modifier.fillMaxSize().background(c.bg)) { TaskEditorScreen(env, model, events, id, onClose = { editId = null }) }
             }

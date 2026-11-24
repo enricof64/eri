@@ -106,6 +106,7 @@ fun MainViewController(): UIViewController {
         devIntent = dev?.intent,
         devWorkDialog = dev?.workDialog,
         devFocus = dev?.focus,
+        shareDrain = ::drainChatShares,
     )
     return ComposeUIViewController { ChatApp(env) }
 }

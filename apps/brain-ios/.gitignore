@@ -2,3 +2,5 @@ build/
 xcuserdata/
 *.xcuserstate
 .DS_Store
+# written by generate-xcodeproj.rb when ERI_APPLE_TEAM is set (the team id never goes in the repo)
+*.entitlements

@@ -20,5 +20,17 @@
 	<string>ERI Chat reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ERI Chat listens when you talk to ERI in a voice conversation, and when you dictate a message.</string>
+	<!-- SPEC 471: taps on the app's widget and the shortcuts that open it: eri-chat://new ... -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.enricof64.eri.chat.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>eri-chat</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

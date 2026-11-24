@@ -1,0 +1,13 @@
+"widget.task.name" = "Oggi";
+"widget.task.desc" = "Le attività di oggi in ERI Task e un pulsante per aggiungerne una.";
+"widget.task.empty" = "Niente per oggi";
+"widget.task.setup" = "Apri ERI Task per accedere";
+"widget.stale" = "Apri l'app per aggiornare";
+"widget.note.name" = "Note";
+"widget.note.desc" = "Le ultime note in ERI Note e un pulsante per scriverne una nuova.";
+"widget.note.empty" = "Ancora nessuna nota";
+"widget.note.setup" = "Apri ERI Note per accedere";
+"widget.chat.name" = "ERI";
+"widget.chat.desc" = "Inizia una nuova chat con ERI, oppure parlagli.";
+"widget.chat.new" = "Nuova chat";
+"widget.chat.voice" = "Parla";

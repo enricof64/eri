@@ -1,0 +1,13 @@
+"widget.task.name" = "Today";
+"widget.task.desc" = "The tasks due today in ERI Task, and a button for a new one.";
+"widget.task.empty" = "Nothing for today";
+"widget.task.setup" = "Open ERI Task to sign in";
+"widget.stale" = "Open the app to refresh";
+"widget.note.name" = "Notes";
+"widget.note.desc" = "Your latest notes in ERI Note, and a button for a new one.";
+"widget.note.empty" = "No notes yet";
+"widget.note.setup" = "Open ERI Note to sign in";
+"widget.chat.name" = "ERI";
+"widget.chat.desc" = "Start a new chat with ERI, or talk to it.";
+"widget.chat.new" = "New chat";
+"widget.chat.voice" = "Talk";

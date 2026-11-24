@@ -17,5 +17,17 @@
 		<string>en</string>
 		<string>it</string>
 	</array>
+	<!-- SPEC 471: taps on the app's widget and the shortcuts that open it: eri-note://new ... -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.enricof64.eri.note.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>eri-note</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

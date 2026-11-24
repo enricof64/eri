@@ -9,11 +9,14 @@ struct ERITaskApp: App {
     init() {
         // Early on purpose: a tap on a reminder that launches the app is delivered to the notification delegate (SPEC 401).
         MainViewControllerKt.installReminders()
+        WidgetBridge.start()   // SPEC 471: reloads the widget when the Kotlin side writes a new snapshot
     }
 
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea(.all)
+                // SPEC 471: `eri-task://new` and `eri-task://task/<id>` from the widget
+                .onOpenURL { url in _ = MainViewControllerKt.handleTaskLink(url: url.absoluteString) }
         }
     }
 }

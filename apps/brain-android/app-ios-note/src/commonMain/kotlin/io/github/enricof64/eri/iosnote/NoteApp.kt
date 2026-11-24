@@ -67,6 +67,8 @@ class NoteAppEnv(
     val logoutHooks: LogoutHooks = NoLogoutHooks,
     /** The sessions that are open now, for [logoutHooks]. */
     val sessions: OpenNoteSessions = OpenNoteSessions(),
+    /** No profile (never paired, or signed out): the widget must forget the last person's notes (SPEC §471). */
+    val onUnpaired: () -> Unit = {},
 )
 
 /** The opened [NotesSession]s by profile id: the logout hooks count and sync the unsent notes of the one the person leaves. */
@@ -97,6 +99,7 @@ fun NoteApp(env: NoteAppEnv) {
         val profiles by env.repository.profiles.state.collectAsState()
         val active = profiles.active
         if (active == null) {
+            LaunchedEffect(Unit) { env.onUnpaired() }
             Pairing(env)
             return@BrainTheme
         }

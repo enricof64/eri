@@ -104,6 +104,8 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.jetbrains.compose.resources.getString
@@ -153,6 +155,8 @@ internal fun TasksListScreen(
     onSheet: (String?) -> Unit,
     onEdit: (String) -> Unit,
     onMenu: () -> Unit,
+    /** SPEC §471: grows when something asks to type a new task (the widget's «+»): the quick-add line takes the focus. */
+    focusTick: Int = 0,
 ) {
     val c = BrainTheme.colors
     val st by model.state.collectAsState()
@@ -187,7 +191,12 @@ internal fun TasksListScreen(
         dictation?.clearError()
         snackbar.showSnackbar(msg)
     }
+    LaunchedEffect(focusTick) { if (focusTick > 0) runCatching { focus.requestFocus() } }
     LaunchedEffect(Unit) { env.dev?.search?.let { model.search(it) } }
+    // SPEC §470: a share from another app lands in the quick-add line (as Android's ACTION_SEND); the person confirms it
+    suspend fun takeShares() { env.shareDrain?.invoke()?.lastOrNull()?.let { draft = it } }
+    LaunchedEffect(env) { takeShares() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { scope.launch { takeShares() } }
     LaunchedEffect(events) {
         events.collect { e ->
             when (e) {

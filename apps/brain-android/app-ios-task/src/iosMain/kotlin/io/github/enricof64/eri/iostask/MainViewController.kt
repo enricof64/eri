@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.receiveAsFlow
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSLocale
@@ -86,6 +87,7 @@ fun MainViewController(): UIViewController {
     )
     val env = TaskAppEnv(
         repository = repository,
+        onUnpaired = { io.github.enricof64.eri.shared.share.AppGroupWidgets.clear(io.github.enricof64.eri.shared.widgets.WidgetSnapshots.TASK_FILE) },
         openSession = { profileId ->
             val s = openSession(repository, http, profileId, dev?.fixture == true, dev?.keep == true, accounts, hooks)
             live[profileId] = s
@@ -153,6 +155,10 @@ private fun openSession(
     val ops = TaskOps(store, ::nowMillis, newId, onLocalChange = { sync.requestSoon() })
     // the phone's notifications follow the reminders of the tasks (SPEC §401): local, no server, no entitlement
     val reminders = ReminderController(store, IosReminders.Platform(), scope, ::nowMillis, ops = ops).also { it.start(IosReminders.events) }
+    // SPEC §471: the «today» widget follows the store; it stops with the session's scope
+    io.github.enricof64.eri.tasks.domain.TaskWidget.feed(scope, store, ::nowMillis) {
+        io.github.enricof64.eri.shared.share.AppGroupWidgets.write(io.github.enricof64.eri.shared.widgets.WidgetSnapshots.TASK_FILE, it)
+    }
     return TasksSession(
         env = TasksEnv(
             store, ops, sync, scope, ::nowMillis, reminders = reminders, accountSection = account,
@@ -162,6 +168,9 @@ private fun openSession(
                 transcribe = { wav, lang -> repository.transcribe().transcribe(wav, lang) },
                 offline = { sync.status.value.offline },
             ),
+            linkRequests = taskLinks.receiveAsFlow(),
+            // SPEC §470: tasks shared from other apps (the share extension's inbox in the App Group; empty without one)
+            shareDrain = { io.github.enricof64.eri.shared.share.AppGroupInbox.drainTexts(io.github.enricof64.eri.shared.share.ShareInbox.APP_TASK, io.github.enricof64.eri.shared.share.ShareInbox::taskTitle) },
             // «Plan the day» and «Break into steps»: the server's model (SPEC §44); both throw `network` when offline
             api = api,
             planner = { api().plan(Clock.System.now().toString(), deviceLanguage()) },
@@ -186,4 +195,19 @@ private fun tasksDirectory(): String {
     NSFileManager.defaultManager.createDirectoryAtPath(dir, true, null, null)
     NSURL.fileURLWithPath(dir).setResourceValue(NSNumber(bool = true), NSURLIsExcludedFromBackupKey, null)
     return dir
+}
+
+/** SPEC §471: taps on the widget (`eri-task://new`, `eri-task://task/<id>`) waiting for a session; the Swift `onOpenURL` calls [handleTaskLink]. */
+private val taskLinks = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
+
+/** True = the link was for ERI Task. */
+fun handleTaskLink(url: String): Boolean {
+    val t = io.github.enricof64.eri.shared.widgets.WidgetSnapshots.linkTarget(url, "eri-task") ?: return false
+    val key = when {
+        t == "new" -> "new"
+        t.startsWith("task/") -> t.removePrefix("task/")
+        else -> return false
+    }
+    taskLinks.trySend(key)
+    return true
 }

@@ -40,6 +40,148 @@ APPS = [
     location: 'ERI Brain reads your location only when you ask something that needs it (for example the weather here or places nearby), and only while the app is open.' },
 ].freeze
 
+# --- App Group + share extensions (SPEC 470) ---
+# ERI_APPLE_TEAM (env, the 10-character Apple team id, NEVER written in the repo): when set, the apps and their extensions get
+# DEVELOPMENT_TEAM and an .entitlements file with the App Group. Without it nothing is signed with a capability, the project
+# builds for the simulator, and the share extensions find no App Group (they say so; the apps see an empty inbox).
+TEAM = ENV['ERI_APPLE_TEAM'].to_s.strip
+# ERI_APP_GROUP=0: no App Group at all (no entitlement, no extension targets). A FREE Apple account cannot sign the App Groups
+# capability, so with a free team id set ERI_APP_GROUP=0 (as ERI_PUSH=0 does for push): the apps then sign as before, without share
+# extensions and widgets. Left unset it changes nothing without a team (extensions are built unsigned, which is how CI compiles them).
+APP_GROUP_ON = ENV['ERI_APP_GROUP'] != '0'
+APP_GROUP = 'group.io.github.enricof64.eri'
+# apps that get a share extension (ShareExtension/ShareViewController.swift, one source for all three) -> the kind it serves
+SHARE_KINDS = { 'ERIChat' => 'chat', 'ERINote' => 'note', 'ERITask' => 'task' }.freeze
+
+# What the apps and the extensions are entitled to. Add capabilities here (one key each): the entitlements files are written from it.
+def entitlements_hash
+  ent = {}
+  ent['com.apple.security.application-groups'] = [APP_GROUP] if APP_GROUP_ON
+  ent
+end
+
+# Merges into a file that is already there: the host app's file may already carry the push keys (SPEC 460, written above).
+def write_entitlements(path)
+  FileUtils.mkdir_p(File.dirname(path))
+  current = File.exist?(path) ? (Xcodeproj::Plist.read_from_path(path) || {}) : {}
+  Xcodeproj::Plist.write_to_path(current.merge(entitlements_hash), path)
+end
+
+def sign_with_team(target, entitlements_rel)
+  return if TEAM.empty?
+  target.build_configurations.each do |c|
+    c.build_settings['DEVELOPMENT_TEAM'] = TEAM
+    c.build_settings['CODE_SIGN_ENTITLEMENTS'] = entitlements_rel
+  end
+end
+
+# apps that have a widget (Widgets/<Name>Widget.swift is the @main of its extension) -> same names as SHARE_KINDS
+WIDGET_KINDS = { 'ERIChat' => 'chat', 'ERINote' => 'note', 'ERITask' => 'task' }.freeze
+
+# The WidgetKit extension of [app] (SPEC 471): WidgetCommon.swift + <Name>Widget.swift, no Kotlin; reads the App Group's snapshot.
+def add_widget_extension(project, host, app, root)
+  kind = WIDGET_KINDS.fetch(app[:name])
+  name = "#{app[:name]}Widgets"
+  ext = project.new_target(:app_extension, name, :ios, '16.0')
+  group = project.main_group.new_group(name, 'Widgets')
+  ext.add_file_references([group.new_file('WidgetCommon.swift'), group.new_file("#{app[:name].sub('ERI', '')}Widget.swift")])
+  group.new_file("Info-#{kind}.plist")   # for the editor only
+  variants = project.new(Xcodeproj::Project::Object::PBXVariantGroup)
+  variants.name = 'Localizable.strings'
+  variants.source_tree = '<group>'
+  group << variants
+  %w[en it].each do |lang|
+    ref = project.new(Xcodeproj::Project::Object::PBXFileReference)
+    ref.name = lang
+    ref.path = "#{lang}.lproj/Localizable.strings"
+    ref.last_known_file_type = 'text.plist.strings'
+    ref.source_tree = '<group>'
+    variants << ref
+  end
+  ext.resources_build_phase.add_file_reference(variants)
+
+  ext.build_configurations.each do |c|
+    s = c.build_settings
+    s['PRODUCT_BUNDLE_IDENTIFIER'] = "#{app[:bundle]}.widgets"
+    s['PRODUCT_NAME'] = '$(TARGET_NAME)'
+    s['GENERATE_INFOPLIST_FILE'] = 'YES'
+    s['INFOPLIST_FILE'] = "Widgets/Info-#{kind}.plist"
+    s['INFOPLIST_KEY_CFBundleDisplayName'] = app[:display]
+    s['MARKETING_VERSION'] = '0.1.0'
+    s['CURRENT_PROJECT_VERSION'] = '1'
+    s['SWIFT_VERSION'] = '5.0'
+    s['TARGETED_DEVICE_FAMILY'] = '1'
+    s['SKIP_INSTALL'] = 'YES'
+    s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
+    s['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
+    s['CODE_SIGN_STYLE'] = 'Automatic'
+  end
+  sign_with_team(ext, "Widgets/#{name}.entitlements")
+  write_entitlements(File.join(root, 'Widgets', "#{name}.entitlements")) unless TEAM.empty?
+
+  host.add_dependency(ext)
+  embed = host.copy_files_build_phases.find { |p| p.name == 'Embed Foundation Extensions' } || host.new_copy_files_build_phase('Embed Foundation Extensions').tap { |p| p.dst_subfolder_spec = '13' }
+  file = embed.add_file_reference(ext.product_reference)
+  file.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+  ext
+end
+
+# WidgetBridge.swift (Shared/) in the host app: Kotlin cannot call WidgetCenter, Swift reloads the timelines for it (SPEC 471).
+def add_widget_bridge(project, host)
+  shared = project.main_group.children.find { |g| g.display_name == 'Shared' } || project.main_group.new_group('Shared', 'Shared')
+  host.add_file_references([shared.new_file('WidgetBridge.swift')])
+end
+
+# The Share extension target of [app] (ShareExtension/Info-<kind>.plist has the NSExtension dictionary and the activation rule).
+def add_share_extension(project, host, app, root)
+  kind = SHARE_KINDS.fetch(app[:name])
+  name = "#{app[:name]}Share"
+  ext = project.new_target(:app_extension, name, :ios, '16.0')
+  group = project.main_group.new_group(name, 'ShareExtension')
+  ext.add_file_references([group.new_file('ShareViewController.swift')])
+  group.new_file("Info-#{kind}.plist")   # for the editor only
+  variants = project.new(Xcodeproj::Project::Object::PBXVariantGroup)
+  variants.name = 'Localizable.strings'
+  variants.source_tree = '<group>'
+  group << variants
+  %w[en it].each do |lang|
+    ref = project.new(Xcodeproj::Project::Object::PBXFileReference)
+    ref.name = lang
+    ref.path = "#{lang}.lproj/Localizable.strings"
+    ref.last_known_file_type = 'text.plist.strings'
+    ref.source_tree = '<group>'
+    variants << ref
+  end
+  ext.resources_build_phase.add_file_reference(variants)
+
+  ext.build_configurations.each do |c|
+    s = c.build_settings
+    s['PRODUCT_BUNDLE_IDENTIFIER'] = "#{app[:bundle]}.share"
+    s['PRODUCT_NAME'] = '$(TARGET_NAME)'
+    s['GENERATE_INFOPLIST_FILE'] = 'YES'
+    s['INFOPLIST_FILE'] = "ShareExtension/Info-#{kind}.plist"
+    s['INFOPLIST_KEY_CFBundleDisplayName'] = app[:display]
+    s['MARKETING_VERSION'] = '0.1.0'
+    s['CURRENT_PROJECT_VERSION'] = '1'
+    s['SWIFT_VERSION'] = '5.0'
+    s['TARGETED_DEVICE_FAMILY'] = '1'
+    s['SKIP_INSTALL'] = 'YES'
+    s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
+    s['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
+    s['CODE_SIGN_STYLE'] = 'Automatic'
+  end
+  sign_with_team(ext, "ShareExtension/#{name}.entitlements")
+  write_entitlements(File.join(root, 'ShareExtension', "#{name}.entitlements")) unless TEAM.empty?
+
+  # the host embeds the extension (PlugIns) and builds it first
+  host.add_dependency(ext)
+  embed = host.new_copy_files_build_phase('Embed Foundation Extensions')
+  embed.dst_subfolder_spec = '13'
+  file = embed.add_file_reference(ext.product_reference)
+  file.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+  ext
+end
+
 wanted = ARGV.empty? ? APPS.map { |a| a[:name] } : ARGV
 unknown = wanted - APPS.map { |a| a[:name] }
 abort "unknown app(s): #{unknown.join(', ')}" unless unknown.empty?
@@ -153,6 +295,14 @@ APPS.select { |a| wanted.include?(a[:name]) }.each do |app|
     s['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'x86_64'
     s['ONLY_ACTIVE_ARCH'] = 'YES'
   end
+  if APP_GROUP_ON
+    sign_with_team(target, "#{app[:name]}/#{app[:name]}.entitlements")
+    write_entitlements(File.join(root, app[:name], "#{app[:name]}.entitlements")) unless TEAM.empty?
+    add_share_extension(project, target, app, root) if SHARE_KINDS.key?(app[:name])
+    add_widget_extension(project, target, app, root) if WIDGET_KINDS.key?(app[:name])
+  end
+  # the apps call WidgetBridge from their SwiftUI App: it is compiled in with or without the extensions
+  add_widget_bridge(project, target) if WIDGET_KINDS.key?(app[:name])
   project.save
 
   scheme = Xcodeproj::XCScheme.new

@@ -5,10 +5,13 @@ import ERINoteShared
 struct ERINoteApp: App {
     // APNs registration and notification taps (SPEC §460), apps/brain-ios/Shared/EriPush.swift
     @UIApplicationDelegateAdaptor(EriPushDelegate.self) private var pushDelegate
+    init() { WidgetBridge.start() }   // SPEC 471: reloads the widget when the Kotlin side writes a new snapshot
 
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea(.all)
+                // SPEC 471: `eri-note://new` and `eri-note://note/<id>` from the widget
+                .onOpenURL { url in _ = MainViewControllerKt.handleNoteLink(url: url.absoluteString) }
         }
     }
 }

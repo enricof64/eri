@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 class LaunchRequest(
     /** What to ask in the new chat; blank = just an empty new chat. */
     val text: String,
+    /** SPEC §471: the widget's microphone: a new chat that goes straight into the voice conversation. */
+    val voice: Boolean = false,
 )
 
 object ChatLaunchInbox {

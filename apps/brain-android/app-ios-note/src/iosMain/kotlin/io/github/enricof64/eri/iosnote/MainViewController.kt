@@ -91,6 +91,7 @@ fun MainViewController(): UIViewController {
         repository = repository,
         openSession = { profileId -> openSession(repository, profileId, fixture = dev?.fixture == true, canned = dev?.canned == true, scheduler = scheduler, taps = taps) },
         devPrepare = { dev?.seed(profiles) },
+        onUnpaired = { io.github.enricof64.eri.shared.share.AppGroupWidgets.clear(io.github.enricof64.eri.shared.widgets.WidgetSnapshots.NOTE_FILE) },
         devOpen = dev?.open,
         devSearch = dev?.search,
         devNewText = dev?.newText,
@@ -154,16 +155,35 @@ private fun openSession(
     )
     val reachability = ServerReachability(clock = { nowSeconds() * 1000 })
     val sync = SyncCoordinator(store, engine, reachability, scope)
+    // SPEC §471: the «latest notes» widget follows the store (a fixture run has none); it stops with the session's scope
+    if (!fixture) io.github.enricof64.eri.notes.data.NoteWidget.feed(scope, store, ::nowSeconds) { io.github.enricof64.eri.shared.share.AppGroupWidgets.write(io.github.enricof64.eri.shared.widgets.WidgetSnapshots.NOTE_FILE, it) }
     return NotesSession(
         env = NotesEnv(
             store, sync, scope, ::nowSeconds, newId = { NSUUID().UUIDString }, remote = remote, reachability = reachability,
             tools = IosNoteTools(cannedImage = if (fixture && canned) fixturePng() else null),
             reminders = NoteReminders(scheduler, remote, ::nowSeconds, newId = { NSUUID().UUIDString }),
-            openRequests = taps.receiveAsFlow(),
+            openRequests = kotlinx.coroutines.flow.merge(taps.receiveAsFlow(), noteLinks.receiveAsFlow()),
+            // SPEC §470: notes shared from other apps (the share extension's inbox in the App Group; empty without one)
+            shareDrain = { io.github.enricof64.eri.shared.share.AppGroupInbox.drainTexts(io.github.enricof64.eri.shared.share.ShareInbox.APP_NOTE, io.github.enricof64.eri.shared.share.ShareInbox::noteText) },
             eri = if (fixture) FixtureEriBackend() else RepositoryEriBackend(repository) { (NSLocale.preferredLanguages.firstOrNull() as? String)?.substringBefore("-") ?: "en" },
         ),
         close = { sync.stop(); scope.cancel(); store.close() },
     )
+}
+
+/** SPEC §471: taps on the widget (`eri-note://new`, `eri-note://note/<id>`) waiting for a session; the Swift `onOpenURL` calls [handleNoteLink]. */
+private val noteLinks = Channel<String>(Channel.BUFFERED)
+
+/** True = the link was for ERI Note. */
+fun handleNoteLink(url: String): Boolean {
+    val t = io.github.enricof64.eri.shared.widgets.WidgetSnapshots.linkTarget(url, "eri-note") ?: return false
+    val key = when {
+        t == "new" -> "new"
+        t.startsWith("note/") -> "l:" + t.removePrefix("note/")
+        else -> return false
+    }
+    noteLinks.trySend(key)
+    return true
 }
 
 /** DEBUG SEAM: a conflict copy, which only the phone's store can hold (the in-memory server cannot make one). */

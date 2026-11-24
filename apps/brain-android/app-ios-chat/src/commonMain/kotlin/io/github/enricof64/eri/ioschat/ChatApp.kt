@@ -135,7 +135,12 @@ class ChatAppEnv(
     val devWorkDialog: String? = null,
     /** DEBUG SEAM: start in focus mode (`YES`) or out of it (`NO`). */
     val devFocus: Boolean? = null,
+    /** SPEC §470: the shares the share extension left for ERI Chat (the files already copied to the app's own temp folder); each call hands them over once. Null = no extension. */
+    val shareDrain: (() -> List<SharedChat>)? = null,
 )
+
+/** A message shared from another app: what ERI Chat sends, as a new chat (the same as Android's sheet «Chiedi a ERI»). */
+class SharedChat(val text: String, val files: List<io.github.enricof64.eri.chat.data.PendingAttachment>)
 
 /** ERI Chat on iOS: the shared chat screen (:core:chatui) on the active profile. */
 @Composable
@@ -186,6 +191,7 @@ fun ChatApp(env: ChatAppEnv) {
             if (launchRequest == null) return@LaunchedEffect
             val r = io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.take() ?: return@LaunchedEffect
             controller.newChat()
+            if (r.voice) controller.voice?.start(null)
             if (r.text.isNotBlank()) controller.send(r.text)
         }
         // SPEC §460: a tapped push notification (APNs) opens its conversation; the Swift delegate leaves the link in PushLinkInbox
@@ -195,6 +201,16 @@ fun ChatApp(env: ChatAppEnv) {
             val link = io.github.enricof64.eri.shared.push.PushLinkInbox.take(kotlin.time.Clock.System.now().toEpochMilliseconds()) ?: return@LaunchedEffect
             io.github.enricof64.eri.shared.nav.ChatLink.conversationId(link)?.let { controller.open(it) }
         }
+        // SPEC §470: shares from other apps wait in the App Group inbox; each one becomes a new chat, sent at once (Android's sheet does too)
+        val takeShares = {
+            env.shareDrain?.invoke()?.forEach { r ->
+                controller.newChat()
+                if (r.files.isNotEmpty()) controller.addAttachments(r.files)
+                controller.send(r.text)
+            }
+        }
+        LaunchedEffect(controller) { takeShares() }
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { takeShares() }
         LaunchedEffect(env.devIntent) {
             env.devIntent?.let { io.github.enricof64.eri.chatui.shortcuts.ChatLaunchInbox.post(io.github.enricof64.eri.chatui.shortcuts.LaunchRequest(it.takeIf { t -> t != "-" }.orEmpty())) }
         }

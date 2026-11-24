@@ -1,0 +1,6 @@
+"share.placeholder.chat" = "Add a message for ERI (optional)";
+"share.placeholder.other" = "Add a few words (optional)";
+"share.unavailable" = "Sharing to ERI is not available in this build of the app.";
+"share.failed" = "Could not save what you shared. Try again.";
+"share.empty" = "There is nothing to share here.";
+"share.ok" = "OK";

@@ -161,6 +161,8 @@ class NotesEnv(
     val openRequests: kotlinx.coroutines.flow.Flow<String>? = null,
     /** DEBUG SEAM: open the «Remind me» dialog when a note opens. */
     val devRemind: Boolean = false,
+    /** SPEC §470: the texts the share extension left for this app (already the note's content); each call hands them over once. Null = no extension. */
+    val shareDrain: (suspend () -> List<String>)? = null,
 )
 
 /** ERI Note's screens on any platform: the list (search, folders, favorites) and the editor with its format pill. */
@@ -183,6 +185,8 @@ fun NotesApp(env: NotesEnv) {
     }
     LaunchedEffect(env.openRequests) {
         env.openRequests?.collect { key ->
+            // SPEC §471: the widget's «+» asks for a blank note
+            if (key == "new") { openId = newNote(env, "", onChange); screen = null; return@collect }
             // a reminder carries `r:<remote id>` or `l:<local id>`; a note the sync has not brought yet is looked for a few seconds
             repeat(20) {
                 val n = noteForKey(env.store.list(NoteQuery()), key)
@@ -195,6 +199,10 @@ fun NotesApp(env: NotesEnv) {
         val text = env.devNewText ?: return@LaunchedEffect
         openId = newNote(env, text, onChange)
     }
+    // SPEC §470: what the share extension left in the App Group; looked at on opening and every time the app comes back to the front
+    suspend fun takeShares() { env.shareDrain?.invoke()?.forEach { openId = newNote(env, it, onChange) } }
+    LaunchedEffect(env) { takeShares() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { env.scope.launch { takeShares() } }
     CompositionLocalProvider(LocalNoteScale provides (env.settings?.textSize?.scale ?: 1f)) {
     Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         val id = openId

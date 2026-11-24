@@ -10,3 +10,10 @@ fun askEri(prompt: String) = ChatLaunchInbox.post(LaunchRequest(prompt.trim()))
 
 /** «New chat with ERI»: an empty new chat. */
 fun startNewEriChat() = ChatLaunchInbox.post(LaunchRequest(""))
+
+/** SPEC §471: a tap on the ERI Chat widget (`eri-chat://new`, `eri-chat://voice`), handed over by the app's `onOpenURL`. True = it was ours. */
+fun handleChatLink(url: String): Boolean = when (io.github.enricof64.eri.shared.widgets.WidgetSnapshots.linkTarget(url, "eri-chat")) {
+    "new" -> { ChatLaunchInbox.post(LaunchRequest("")); true }
+    "voice" -> { ChatLaunchInbox.post(LaunchRequest("", voice = true)); true }
+    else -> false
+}
