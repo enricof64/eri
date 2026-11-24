@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from ..auth import Principal, require_principal
 from ..errors import ApiError
 from ..history import service as history
-from . import autonomy, backup, caps, proposals_inbox, triggers
+from . import autonomy, backup, caps, catalog, proposals_inbox, triggers
 from . import notes as notes_mod
 from . import service as svc
 from . import studio
@@ -73,7 +73,49 @@ async def list_agents(archived: Optional[bool] = False,
     rows = svc.store().list(acc.scoped(scope), include_public=scope == "all", archived=archived,
                             space_id=acc.space_id)
     prefs = svc.store().prefs(acc.viewer)
+    if catalog.enabled():       # SPEC §444: a published agent of someone else is here only once added (or used)
+        rows = [a for a in rows if acc.can_read(a["owner"]) or (prefs.get(a["id"]) or {}).get("added")
+                or (prefs.get(a["id"]) or {}).get("last_used_at")]
     return {"results": [svc.public(a, acc, prefs) for a in rows]}
+
+
+def _offered(a: Dict[str, Any], acc: Any, prefs: Dict[str, Any], p: Principal) -> Dict[str, Any]:
+    return {**svc.public(a, acc, prefs), "requires": catalog.needs_for(a, p)}
+
+
+@router.get("/catalog")
+async def agent_catalog(p: Principal = Depends(require_principal)):
+    """SPEC §444: the agents the administrator published, that the caller may add to their own roster, each with
+    the services it needs and whether the CALLER has them (never the administrator's)."""
+    if not catalog.enabled():
+        raise catalog.off()
+    acc = await history.access(p)
+    prefs = svc.store().prefs(acc.viewer)
+    rows = [a for a in svc.store().list([], include_public=True, archived=False, space_id=acc.space_id)
+            if a.get("visibility") == "everyone" and not acc.can_read(a["owner"]) and svc.can_use(a, acc)]
+    return {"results": [_offered(a, acc, prefs, p) for a in rows]}
+
+
+@router.post("/{aid}/add")
+async def add_to_roster(aid: str, p: Principal = Depends(require_principal)):
+    if not catalog.enabled():
+        raise catalog.off()
+    acc = await history.access(p)
+    a = svc.usable(aid, acc)
+    if a.get("visibility") != "everyone" or acc.can_read(a["owner"]):
+        raise ApiError(422, "agents.not_published", "only an agent published by someone else can be added")
+    svc.store().set_added(acc.viewer, aid, True)
+    return _offered(a, acc, svc.store().prefs(acc.viewer), p)
+
+
+@router.delete("/{aid}/add")
+async def remove_from_roster(aid: str, p: Principal = Depends(require_principal)):
+    if not catalog.enabled():
+        raise catalog.off()
+    acc = await history.access(p)
+    svc.usable(aid, acc)
+    svc.store().set_added(acc.viewer, aid, False)
+    return {"ok": True}
 
 
 def _handoff_capabilities() -> Dict[str, Any]:
@@ -91,6 +133,7 @@ async def tools(p: Principal = Depends(require_principal)):
             "autonomy": {"levels": [lv for lv in autonomy.LEVELS if lv != "act" or (
                 autonomy.act_enabled() and bool(getattr(acc, "admin", False)))],
                          **proposals_inbox.capabilities(), **caps.capabilities(), **triggers.capabilities(),
+                         **({"catalog": True} if catalog.enabled() else {}),
                          # SPEC §427/§428: the hand-off record (board). Added only while on; a client never probes.
                          **_handoff_capabilities(),
                          # SPEC §422: the install flag of the per-agent notes (a client never probes the route)
@@ -254,6 +297,8 @@ async def create_agent(req: AgentIn, p: Principal = Depends(require_principal)):
                                               space_id=acc.space_id)
     if has_notes:
         fields["meta"] = notes_mod.with_notes(fields.get("meta"), notes_raw)
+    if fields.get("visibility") == "everyone":
+        fields["meta"] = catalog.guard_publish(acc, None, {**fields, "space_id": acc.space_id})
     a = svc.store().create(owner, fields, **svc.space_fields(p))
     studio.record_version(a, p.user_id, "create")
     return svc.public(a, acc)
@@ -499,6 +544,8 @@ async def patch_agent(aid: str, req: AgentIn, p: Principal = Depends(require_pri
                                               space_id=before.get("space_id"), aid=aid)
     if has_notes:
         fields["meta"] = notes_mod.with_notes(fields.get("meta", before.get("meta")), notes_raw)
+    if fields.get("visibility", before.get("visibility")) == "everyone" or before.get("visibility") == "everyone":
+        fields["meta"] = catalog.guard_publish(acc, before, fields)
     studio.ensure_baseline(before)
     svc.store().update(aid, fields)
     a = svc.store().get(aid)

@@ -4789,6 +4789,23 @@
         "tools_all_short": "tutti gli strumenti",
         "tools_n": "{n} strumenti",
         "ask_approval": "Chiedi conferma",
+        "pub": {
+          "title": "Pubblicati dall'amministratore",
+          "hint": "Agenti offerti a tutti su questa installazione. Aggiungi quelli che vuoi: lavorano sui TUOI dati e servizi, mai su quelli dell'amministratore.",
+          "empty": "Ancora nulla di pubblicato.",
+          "add": "Aggiungi ai miei agenti",
+          "remove": "Rimuovi",
+          "origin": "Pubblicato dall'amministratore",
+          "own_data": "I servizi mancanti vanno collegati prima sul tuo account.",
+          "svc": {
+            "server": "Sorgente di strumenti: {name}",
+            "mail": "La tua posta",
+            "calendar": "Il tuo calendario",
+            "tasks": "I tuoi task",
+            "contacts": "I tuoi contatti",
+            "browser": "Browser"
+          }
+        },
         "needs_sources": "Serve la sorgente di strumenti: {list}",
         "templates": "Parti da un modello",
         "templates_hint": "Istruzioni pronte da adattare: non si salva nulla finché non premi Salva.",

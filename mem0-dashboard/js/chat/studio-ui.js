@@ -178,6 +178,7 @@ async function loadBasics() {
   const had = jobs.length;
   jobs.push(loadCatalogue().then(c => panels.setCapsAll((c && c.autonomy) || {})).catch(() => {}));   // which extra tabs the server offers (feature flags)
   await Promise.all(jobs);
+  if (ST.published === undefined) await reloadPublished();
   if (alive() && (had || ST.page === 'list')) render();
 }
 
@@ -207,6 +208,13 @@ async function loadCatalogue(force = false) {
   if (ST.catalogue && !force) return ST.catalogue;
   ST.catalogue = await assist('/v1/agents/tools');
   return ST.catalogue;
+}
+
+/** SPEC §444: the agents the administrator published (only when the server's catalogue says `catalog`). */
+async function reloadPublished() {
+  const on = !!(ST.catalogue && ST.catalogue.autonomy && ST.catalogue.autonomy.catalog);
+  if (!on) { ST.published = null; return; }
+  try { ST.published = (await assist('/v1/agents/catalog')).results || []; } catch { ST.published = null; }
 }
 
 async function reloadPresets() {
@@ -412,7 +420,7 @@ function presetsHtml() {
       + '</div></li>';
   }).join('');
 
-  let out = `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.templates'))}</h3>
+  let out = publishedHtml() + `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.templates'))}</h3>
       <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.templates_hint'))}</p>
       <ul class="st-tiles">` + tpls + `</ul></section>
     <section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.presets'))}</h3>
@@ -425,6 +433,37 @@ function presetsHtml() {
   out += presets ? '<ul class="st-tiles">' + presets + '</ul>' : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.presets_empty'))}</p>`;
   out += '</section>';
   return out;
+}
+
+function svcLabel(r) {
+  if (r.kind === 'server') return t('tab.chat.studio.pub.svc.server', { name: r.label });
+  const labels = { mail: t('tab.chat.studio.pub.svc.mail'), calendar: t('tab.chat.studio.pub.svc.calendar'),
+    tasks: t('tab.chat.studio.pub.svc.tasks'), contacts: t('tab.chat.studio.pub.svc.contacts'),
+    browser: t('tab.chat.studio.pub.svc.browser') };
+  return labels[r.id] || r.label;
+}
+
+/** SPEC §444: agents published by the administrator, each with the services it needs and which ones THIS person has. */
+function publishedHtml() {
+  const list = ST.published;
+  if (!list) return '';
+  const rows = list.map(a => {
+    const need = (a.requires || []).map(r => `<small class="${r.ok ? 'chat-auto-dim' : 'chat-auto-err'}">${r.ok ? '✓' : '✗'} ${escHtml(svcLabel(r))}</small>`).join(' ');
+    const missing = (a.requires || []).some(r => !r.ok);
+    const btn = a.added
+      ? `<button type="button" class="btn" data-st="cat-remove" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.studio.pub.remove'))}</button>`
+      : `<button type="button" class="btn btn--primary" data-st="cat-add" data-id="${escHtml(a.id)}">${escHtml(t('tab.chat.studio.pub.add'))}</button>`;
+    return `<li class="st-tile" data-focus="pub-${escHtml(a.id)}">
+      <span class="chat-gal-av" aria-hidden="true">${escHtml(a.emoji || '✦')}</span>
+      <strong>${escHtml(a.name)}</strong><small>${escHtml(a.description || '')}</small>
+      <span>${badge(t('tab.chat.studio.pub.origin'), 'idle')}</span>
+      <span>` + need + `</span>
+      ${missing ? `<small class="chat-auto-dim">${escHtml(t('tab.chat.studio.pub.own_data'))}</small>` : ''}
+      <div class="chat-form-actions chat-auto-actions">` + btn + `${(a.requires || []).some(r => !r.ok && r.kind === 'server') ? `<button type="button" class="btn" data-st-sub="sources">${escHtml(t('tab.chat.studio.sub.sources'))}</button>` : ''}</div></li>`;
+  }).join('');
+  return `<section class="chat-gal-sec"><h3>${escHtml(t('tab.chat.studio.pub.title'))}</h3>
+      <p class="chat-auto-dim">${escHtml(t('tab.chat.studio.pub.hint'))}</p>`
+    + (rows ? '<ul class="st-tiles">' + rows + '</ul>' : `<p class="chat-auto-empty">${escHtml(t('tab.chat.studio.pub.empty'))}</p>`) + '</section>';
 }
 
 // ── tool sources ────────────────────────────────────────────────────────────
@@ -1517,6 +1556,14 @@ async function onClick(e) {
         await ctx.reloadAgents(); await reloadPresets();
         toast(t('tab.chat.studio.installed', { name: a.name }));
         openBuilder(findAgent(a.id) || a);
+      } catch (err) { fail(err); b.disabled = false; }
+      break;
+    }
+    case 'cat-add': case 'cat-remove': {
+      b.disabled = true;
+      try {
+        await assist(`/v1/agents/${enc(id)}/add`, { method: b.dataset.st === 'cat-add' ? 'POST' : 'DELETE', body: b.dataset.st === 'cat-add' ? {} : undefined });
+        await ctx.reloadAgents(); await reloadPublished(); render();
       } catch (err) { fail(err); b.disabled = false; }
       break;
     }

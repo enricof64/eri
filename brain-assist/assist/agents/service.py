@@ -322,6 +322,12 @@ def public(a: Dict[str, Any], acc: Any = None,
         out["hidden"] = bool(mine.get("hidden"))
         out["last_used_at"] = mine.get("last_used_at")
         out["last_conversation_id"] = mine.get("last_conversation_id")
+        from . import catalog as _cat      # SPEC §444 (flag AGENT_CATALOG): origin local | published | hub
+        if _cat.enabled():
+            out["added"] = bool(mine.get("added"))
+            out["origin"] = _cat.origin(a, acc)
+            if meta.get("published"):
+                out["published"] = meta["published"]
     from . import notes as _notes
     nf = _notes.public_field(meta)          # SPEC §422: only while AGENT_NOTES_ENABLED is on
     if nf is not None:

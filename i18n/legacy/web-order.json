@@ -18,7 +18,8 @@
     "onboarding",
     "settings2",
     "agentboard",
-    "webpush"
+    "webpush",
+    "voice"
   ],
   "it": [
     "chatpage",
@@ -40,6 +41,7 @@
     "onboarding",
     "settings2",
     "agentboard",
-    "webpush"
+    "webpush",
+    "voice"
   ]
 }

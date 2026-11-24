@@ -604,7 +604,7 @@ def test_migration_8_is_additive_on_an_old_agents_file(tmp_path):
     c = st._connect()
     assert {r[1] for r in c.execute("PRAGMA table_info(agent_hooks)")} >= {"secret_ref", "prev_secret_ref", "fields",
                                                                             "allow", "address", "trigger_schedule"}
-    assert c.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 8
+    assert c.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0] == 9
     c.close()
 
 

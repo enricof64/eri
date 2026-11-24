@@ -176,6 +176,11 @@ CREATE TABLE agent_hook_seen (
 );
 CREATE INDEX ix_agent_hook_seen_ts ON agent_hook_seen(ts);
 """),
+    # Catalogue (SPEC §444): an agent published by the administrator is in a person's roster only once they
+    # added it (`added`); nothing appears by itself. Additive.
+    (9, "agent_prefs_added", """
+ALTER TABLE agent_prefs ADD COLUMN added INTEGER NOT NULL DEFAULT 0;
+"""),
 ]
 
 MAX_VERSIONS = 30
@@ -493,9 +498,9 @@ class AgentStore:
 
     def prefs(self, user_id: str) -> Dict[str, Dict[str, Any]]:
         """agent id -> {hidden, last_used_at, last_conversation_id} of one person."""
-        rows = self._rows("SELECT agent_id, hidden, last_used_at, last_conversation_id "
+        rows = self._rows("SELECT agent_id, hidden, added, last_used_at, last_conversation_id "
                           "FROM agent_prefs WHERE user_id=?", (user_id,))
-        return {r["agent_id"]: {"hidden": bool(r["hidden"]), "last_used_at": r["last_used_at"],
+        return {r["agent_id"]: {"hidden": bool(r["hidden"]), "added": bool(r["added"]), "last_used_at": r["last_used_at"],
                                 "last_conversation_id": r["last_conversation_id"]} for r in rows}
 
     def set_hidden(self, user_id: str, aid: str, hidden: bool) -> None:
@@ -518,6 +523,12 @@ class AgentStore:
         self._rows(
             "UPDATE agents SET hub_ref=?, hub_version=?, hub_sha256=?, hub_base=? WHERE id=?",
             (ref, version, sha256, base, aid))
+
+    def set_added(self, user_id: str, aid: str, added: bool) -> None:
+        """The person's own «add to my agents» of a published agent (SPEC §444)."""
+        self._rows("INSERT INTO agent_prefs (user_id, agent_id, hidden, added) VALUES (?,?,0,?) "
+                   "ON CONFLICT(user_id, agent_id) DO UPDATE SET added=excluded.added, hidden=0",
+                   (user_id, aid, 1 if added else 0))
 
     def personal_active(self) -> List[Dict[str, Any]]:
         """Every non-archived agent of a personal space (the preset link's

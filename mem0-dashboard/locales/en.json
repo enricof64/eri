@@ -4711,6 +4711,23 @@
         "tools_all_short": "all tools",
         "tools_n": "{n} tools",
         "ask_approval": "Ask for approval",
+        "pub": {
+          "title": "Published by the administrator",
+          "hint": "Agents offered to everyone on this install. Add the ones you want: they work on YOUR data and services, never the administrator's.",
+          "empty": "Nothing published yet.",
+          "add": "Add to my agents",
+          "remove": "Remove",
+          "origin": "Published by the administrator",
+          "own_data": "Missing services must be connected on your own account first.",
+          "svc": {
+            "server": "Tool source: {name}",
+            "mail": "Your mailbox",
+            "calendar": "Your calendar",
+            "tasks": "Your tasks",
+            "contacts": "Your contacts",
+            "browser": "Browser"
+          }
+        },
         "needs_sources": "Needs the tool source: {list}",
         "templates": "Start from a template",
         "templates_hint": "Ready-made instructions to adapt: nothing is saved until you press Save.",
