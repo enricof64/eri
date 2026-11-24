@@ -431,6 +431,38 @@ class MatrixSyncEngine(
         api.editText(account.homeserverUrl, token, roomId, eventId, newBody)
     }
 
+    /**
+     * Uploads a sticker image and sends it: as an `m.sticker` event when [asStickerEvent] (WhatsApp chats, whose
+     * bridge turns it into a WhatsApp sticker), otherwise as a plain `m.image` (SMS/RCS has no stickers; the
+     * picture is simply sent).
+     */
+    suspend fun sendSticker(roomId: String, bytes: ByteArray, filename: String, body: String, mimeType: String, sizePx: Int, asStickerEvent: Boolean) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        val mxcUrl = api.uploadMedia(account.homeserverUrl, token, bytes, filename, mimeType)
+        if (asStickerEvent) {
+            api.sendContent(account.homeserverUrl, token, roomId, stickerContent(mxcUrl, body, mimeType, bytes.size.toLong(), sizePx, sizePx), "m.sticker")
+        } else {
+            api.sendContent(account.homeserverUrl, token, roomId, mediaMessageContent("m.image", mxcUrl, filename, mimeType, bytes.size.toLong(), sizePx, sizePx))
+        }
+    }
+
+    /** Sends ready-made message [content] (a forwarded attachment: same `mxc://`, nothing uploaded). */
+    suspend fun sendForwardedContent(roomId: String, content: kotlinx.serialization.json.JsonObject) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        api.sendContent(account.homeserverUrl, token, roomId, content)
+    }
+
+    /** Deletes one of this account's own messages: a plain Matrix redaction. The bridge decides what
+     * it means on the other side (WhatsApp: delete for everyone); the message leaves the timeline when
+     * the redaction echoes back on `/sync`, exactly like a retracted reaction. */
+    suspend fun redactMessage(roomId: String, eventId: String) {
+        val account = session.current() ?: return
+        val token = session.accessToken() ?: return
+        api.redactEvent(account.homeserverUrl, token, roomId, eventId)
+    }
+
     /** Toggles THIS account's own reaction with [key] on [targetEventId] in [roomId] (feature
      * request: `m.reaction` support). Reads [RoomAccumulator.myReactionEventId] first to decide
      * which of the two opposite Matrix operations a single tap means: redact the existing

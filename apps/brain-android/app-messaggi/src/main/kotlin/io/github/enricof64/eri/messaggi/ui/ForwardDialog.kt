@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.R
@@ -34,7 +35,11 @@ import io.github.enricof64.eri.ui.theme.BrainType
  * [rooms] the chat list shows (archived ones left out, see [forwardTargets]). Picking a row calls
  * [onPick] and the caller sends the text through the room's normal send path. */
 @Composable
-internal fun ForwardDialog(rooms: List<ChatRoom>, avatars: AvatarLoader?, onPick: (ChatRoom) -> Unit, onDismiss: () -> Unit) {
+internal fun ForwardDialog(
+    rooms: List<ChatRoom>, avatars: AvatarLoader?, onPick: (ChatRoom) -> Unit, onDismiss: () -> Unit,
+    /** A target that cannot take anything of what is being forwarded: shown dimmed with the reason, not pickable. */
+    isBlocked: (ChatRoom) -> Boolean = { false },
+) {
     val c = BrainTheme.colors
     var query by rememberSaveable { mutableStateOf("") }
     val targets = remember(rooms, query) { forwardTargets(rooms, query) }
@@ -53,15 +58,19 @@ internal fun ForwardDialog(rooms: List<ChatRoom>, avatars: AvatarLoader?, onPick
                 } else {
                     LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
                         items(targets, key = { it.roomId }) { room ->
+                            val blocked = isBlocked(room)
                             Row(
-                                Modifier.fillMaxWidth().clickable { onPick(room) }.padding(vertical = 8.dp),
+                                Modifier.fillMaxWidth().clickable(enabled = !blocked) { onPick(room) }.padding(vertical = 8.dp).alpha(if (blocked) 0.45f else 1f),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 if (avatars != null) {
                                     ChatAvatar(displayName = room.displayName, avatarMxc = room.avatarMxc, phoneCandidate = room.contactPhoneCandidate, avatars = avatars, size = 36.dp)
                                 }
-                                Text(room.displayName, color = c.t1, style = BrainType.body, maxLines = 1)
+                                Column {
+                                    Text(room.displayName, color = c.t1, style = BrainType.body, maxLines = 1)
+                                    if (blocked) Text(stringResource(R.string.forward_blocked), color = c.t3, style = BrainType.meta)
+                                }
                             }
                         }
                     }

@@ -343,4 +343,24 @@
     <string name="search_counter">%1$d di %2$d</string>
     <string name="search_no_results">Nessun risultato</string>
     <string name="search_loading">Cerco nei messaggi più vecchi… %1$d caricati</string>
+    <string name="select_action">Seleziona</string>
+    <string name="selection_count">%1$d selezionati</string>
+    <string name="selection_close_cd">Esci dalla selezione</string>
+    <string name="selection_me_label">Io</string>
+    <string name="selection_selected_cd">Selezionato</string>
+    <string name="selection_not_selected_cd">Non selezionato</string>
+    <string name="selection_delete_cd">Elimina i messaggi selezionati</string>
+    <string name="selection_delete_title">Eliminare %1$d messaggi?</string>
+    <string name="selection_delete_body">L’eliminazione viene inviata alla chat; WhatsApp può rifiutarla dopo il suo limite di tempo. Non si può annullare.</string>
+    <string name="selection_delete_yes">Elimina</string>
+    <string name="forward_skipped_toast">Inoltrato; %d allegato/i non inviato/i: questa chat non può riceverli</string>
+    <string name="forward_blocked">Non può ricevere questi allegati</string>
+    <string name="link_preview_title">Anteprime dei link</string>
+    <string name="link_preview_hint">Mostra sotto un messaggio con un link una scheda con titolo, descrizione e immagine. La pagina la scarica il tuo server, mai questo telefono. Le chat cifrate end-to-end e le chat SMS solo del telefono non hanno mai anteprime.</string>
+    <string name="gif_sticker_cd">GIF e adesivi</string>
+    <string name="gif_tab">GIF</string>
+    <string name="sticker_tab">Adesivi</string>
+    <string name="gif_search_hint">Cerca GIF</string>
+    <string name="gif_none">Nessuna GIF trovata</string>
+    <string name="gif_failed">Impossibile caricare le GIF</string>
 </resources>

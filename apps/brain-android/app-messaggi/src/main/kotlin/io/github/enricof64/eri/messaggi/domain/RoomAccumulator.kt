@@ -178,6 +178,8 @@ class RoomAccumulator(
          * alongside [myPowerLevel] defaulting to `0` means a room this client has no
          * `power_levels` for at all is never misclassified as a channel (`0 < 0` is `false`). */
         var sendMessageRequiredLevel: Int = 0
+        /** An `m.room.encryption` state event was seen: the room is end-to-end encrypted (it never turns back). */
+        var encrypted: Boolean = false
         /** Bumped every time a `limited` sync resets [messages] (see [applySync]). Lets a
          * [prependHistory] call started *before* that reset detect that its page is now stale
          * (fetched for a message list this room doesn't have anymore) and drop it instead of
@@ -356,7 +358,7 @@ class RoomAccumulator(
                 val key = ev.content.relatesToKey() ?: return
                 putReaction(st, targetId, key, sender, eventId)
             }
-            "m.room.message" -> addOrEditMessage(roomId, st, ev)
+            "m.room.message", "m.sticker" -> addOrEditMessage(roomId, st, ev)
             // A tag event's content always REPLACES the whole tag set (see RoomState.pinned's
             // own doc) — both flags are simply reset to whatever this latest event says, exactly
             // like `pinned` alone used to be.
@@ -375,6 +377,7 @@ class RoomAccumulator(
             "m.marked_unread", MARKED_UNREAD_LEGACY_TYPE -> {
                 st.manuallyMarkedUnread = ev.content.bool("unread") ?: false
             }
+            "m.room.encryption" -> st.encrypted = true
             "m.room.power_levels" -> {
                 val usersDefault = ev.content.int("users_default") ?: 0
                 val eventsDefault = ev.content.int("events_default") ?: 0
@@ -448,7 +451,8 @@ class RoomAccumulator(
         val replyTo = ev.content.inReplyToEventId()
         val body = stripReplyFallback(ev.content.str("body") ?: return, replyTo != null)
         if (st.messages.any { it.eventId == eventId }) return
-        val msgtype = ev.content.str("msgtype") ?: "m.text"
+        // An `m.sticker` EVENT has no msgtype: it is a picture, shown like a photo.
+        val msgtype = ev.content.str("msgtype") ?: if (ev.type == "m.sticker") "m.image" else "m.text"
         val info = ev.content.info()
         // senderName and mine here are only placeholders (see ChatMessage's doc): messagesFor()/
         // rooms() recompute both fresh — senderName from the current member map + contact
@@ -762,6 +766,7 @@ class RoomAccumulator(
                     pinned = st.pinned, contactPhoneCandidate = otherPartyPhoneCandidate(st),
                     archived = st.archived, muted = st.muted, myPowerLevel = st.myPowerLevel,
                     sendMessageRequiredLevel = st.sendMessageRequiredLevel, manuallyMarkedUnread = st.manuallyMarkedUnread,
+                    encrypted = st.encrypted,
                 )
             }
             .sortedWith(compareByDescending<ChatRoom> { it.pinned }.thenByDescending { it.sortTimestamp })
@@ -1013,6 +1018,7 @@ class RoomAccumulator(
             backfillToken = st.backfillToken, pinned = st.pinned,
             archived = st.archived, muted = st.muted, myPowerLevel = st.myPowerLevel,
             sendMessageRequiredLevel = st.sendMessageRequiredLevel, manuallyMarkedUnread = st.manuallyMarkedUnread,
+            encrypted = st.encrypted,
             generation = st.generation,
             members = st.members.toSet(), names = st.names.toMap(), memberAvatars = st.memberAvatars.toMap(),
             spaceChildren = spaceChildren,
@@ -1047,6 +1053,7 @@ class RoomAccumulator(
             st.manuallyMarkedUnread = snap.manuallyMarkedUnread
             st.myPowerLevel = snap.myPowerLevel
             st.sendMessageRequiredLevel = snap.sendMessageRequiredLevel
+            st.encrypted = snap.encrypted
             st.generation = snap.generation
             st.members += snap.members
             st.names += snap.names

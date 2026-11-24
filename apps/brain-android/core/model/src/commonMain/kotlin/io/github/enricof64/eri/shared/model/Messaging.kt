@@ -188,3 +188,25 @@ data class BridgeRelinkStep(
     val fields: List<String> = emptyList(),
     val emoji: String = "",
 )
+
+// ── GIF search (ERI Messaggi) ───────────────────────────────────────────────
+// `GET /v1/gifs/search|trending` on brain-assist (`assist/gifs.py`): the server talks to the GIF provider,
+// the phone only ever talks to brain-assist. [url]/[previewUrl] are paths on THAT server
+// (`/v1/gifs/media/<token>`), never a provider address.
+
+@Serializable
+data class GifItem(
+    val id: String = "",
+    val title: String = "",
+    val mime: String = "image/gif",
+    val width: Int? = null,
+    val height: Int? = null,
+    val url: String = "",
+    @SerialName("preview_url") val previewUrl: String = "",
+)
+
+@Serializable
+data class GifPage(
+    val items: List<GifItem> = emptyList(),
+    @SerialName("has_next") val hasNext: Boolean = false,
+)

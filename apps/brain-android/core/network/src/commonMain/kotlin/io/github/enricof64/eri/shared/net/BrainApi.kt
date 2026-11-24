@@ -17,6 +17,7 @@ import io.github.enricof64.eri.shared.model.ChatDraftReplyResponse
 import io.github.enricof64.eri.shared.model.ChatSummaryRequest
 import io.github.enricof64.eri.shared.model.ChatSummaryResponse
 import io.github.enricof64.eri.shared.model.Contact
+import io.github.enricof64.eri.shared.model.GifPage
 import io.github.enricof64.eri.shared.model.InboxAskRequest
 import io.github.enricof64.eri.shared.model.InboxAskResponse
 import io.github.enricof64.eri.shared.model.JournalCreate
@@ -55,6 +56,7 @@ import io.github.enricof64.eri.shared.push.PushTestRequest
 import io.github.enricof64.eri.shared.push.PushUnregistration
 import io.github.enricof64.eri.shared.share.FileUpload
 import io.ktor.client.HttpClient
+import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
@@ -306,6 +308,29 @@ class BrainApi(
      */
     suspend fun pendingReplies(): List<PendingReply> =
         getJson("/v1/messaging/pending-replies", ListSerializer(PendingReply.serializer()))
+
+    // ── GIFs (ERI Messaggi): proxied by brain-assist, the phone never talks to the provider ──
+
+    /** Whether the server has GIF search configured: `GET /v1/gifs/status` is 200 when it is, 501 (or 404 on a
+     * server that predates it) when not — then the app hides its GIF button. Any other failure is thrown. */
+    suspend fun gifsAvailable(): Boolean = try {
+        call { http.get("$baseUrl/v1/gifs/status") { auth() } }
+        true
+    } catch (e: BrainApiException) {
+        if (e.status == 404 || e.status == 501) false else throw e
+    }
+
+    suspend fun gifsSearch(query: String, page: Int = 1): GifPage =
+        getJson("/v1/gifs/search", GifPage.serializer()) { parameter("q", query); parameter("page", page) }
+
+    suspend fun gifsTrending(page: Int = 1): GifPage =
+        getJson("/v1/gifs/trending", GifPage.serializer()) { parameter("page", page) }
+
+    /** A GIF (or its preview) through the server's own proxy; only `/v1/gifs/media/…` paths are accepted. */
+    suspend fun gifBytes(path: String): ByteArray {
+        require(path.startsWith("/v1/gifs/media/")) { "not a GIF proxy path" }
+        return call { http.get("$baseUrl$path") { auth() } }.body()
+    }
 
     // ── chat assist panel (Riassunto / Chiedi a ERI / Bozza di risposta) ─────
 

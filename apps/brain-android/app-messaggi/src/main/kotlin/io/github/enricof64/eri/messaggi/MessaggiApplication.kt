@@ -101,6 +101,10 @@ class MessaggiContainer(context: Context) {
     val staticMaps = StaticMapLoader()
     val composerPrefs = ComposerPrefs(context)
 
+    /** Link previews through the homeserver's `preview_url` (SPEC 453): the switch and the cache. */
+    val linkPreviewPrefs = io.github.enricof64.eri.messaggi.data.LinkPreviewPrefs(context)
+    val linkPreviews = io.github.enricof64.eri.messaggi.data.LinkPreviewLoader(api, session, java.io.File(context.cacheDir, "link-previews.json"))
+
     /** Bubble-colour preset (SPEC §411). */
     val chatColorPrefs = io.github.enricof64.eri.messaggi.data.ChatColorPrefs(context)
 

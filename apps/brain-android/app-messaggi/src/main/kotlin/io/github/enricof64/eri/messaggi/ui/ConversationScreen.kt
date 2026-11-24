@@ -37,6 +37,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
@@ -137,7 +143,15 @@ import io.github.enricof64.eri.messaggi.domain.MessageReaction
 import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.domain.fileDisplayName
+import io.github.enricof64.eri.messaggi.domain.canForwardMessage
+import io.github.enricof64.eri.messaggi.domain.canSelectMessage
+import io.github.enricof64.eri.messaggi.domain.planForward
+import io.github.enricof64.eri.messaggi.domain.selectedInOrder
+import io.github.enricof64.eri.messaggi.domain.selectionCanDelete
+import io.github.enricof64.eri.messaggi.domain.selectionText
+import io.github.enricof64.eri.messaggi.domain.toggleSelection
 import io.github.enricof64.eri.messaggi.domain.findSearchMatches
+import io.github.enricof64.eri.messaggi.domain.firstPreviewUrl
 import io.github.enricof64.eri.messaggi.domain.searchMatchRanges
 import io.github.enricof64.eri.messaggi.domain.shouldLoadMoreForSearch
 import io.github.enricof64.eri.messaggi.domain.stepSearchMatch
@@ -329,9 +343,22 @@ fun ConversationScreen(
     avatarMxc: String? = null,
     contactPhoneCandidate: String? = null,
     avatars: AvatarLoader? = null,
-    /** Chats offered by the long-press «Inoltra» picker (empty hides «Inoltra»); [onForward] sends the text there. */
+    /** Chats offered by the «Inoltra» picker (empty hides «Inoltra»); [onForwardMessages] sends the chosen messages there. */
     forwardRooms: List<ChatRoom> = emptyList(),
-    onForward: (ChatRoom, String) -> Unit = { _, _ -> },
+    /** GIF / sticker button: shown for Matrix chats with attachments ([gifsAvailable] adds the GIF tab, only when brain-assist has it). */
+    gifStickerEnabled: Boolean = false,
+    gifsAvailable: Boolean = false,
+    onLoadGifs: suspend (String) -> List<io.github.enricof64.eri.shared.model.GifItem> = { emptyList() },
+    onLoadGifPreview: suspend (String) -> ByteArray? = { null },
+    onSendGif: (io.github.enricof64.eri.shared.model.GifItem) -> Unit = {},
+    onSendSticker: (String) -> Unit = {},
+    /** Link previews through the homeserver; `null` = off for this chat (setting off, end-to-end encrypted, or a phone-only SMS chat). */
+    linkPreviews: io.github.enricof64.eri.messaggi.data.LinkPreviewLoader? = null,
+    /** «Inoltra» (long press, or from the multi-selection): the chosen messages, in chat order, text and attachments. */
+    onForwardMessages: (ChatRoom, List<ChatMessage>) -> Unit = { _, _ -> },
+    /** Whether this chat lets the account delete its own messages (the bridge turns the redaction into «delete for everyone»). */
+    deleteEnabled: Boolean = false,
+    onDeleteMessages: (List<ChatMessage>) -> Unit = {},
     headerBadge: MessagingApp? = null,
     /** Precomputed "WA FR · +33 6 39 98 xx xx"-style line (short chip label + full number, see
      * [MessagingAppPresentation.shortChipLabel]) — computed by the caller ([ConversationHost]),
@@ -503,21 +530,11 @@ fun ConversationScreen(
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
-    // Text waiting in the «Inoltra a…» picker (null = picker closed).
-    var forwardingText by rememberSaveable { mutableStateOf<String?>(null) }
+    // Messages waiting in the «Inoltra a…» picker (null = picker closed).
+    var forwardingBatch by remember { mutableStateOf<List<ChatMessage>?>(null) }
     val forwardContext = LocalContext.current
     val forwardedText = stringResource(R.string.forward_sent_toast)
-    forwardingText?.let { text ->
-        ForwardDialog(
-            rooms = forwardRooms, avatars = avatars,
-            onPick = { room ->
-                forwardingText = null
-                onForward(room, text)
-                android.widget.Toast.makeText(forwardContext, forwardedText, android.widget.Toast.LENGTH_SHORT).show()
-            },
-            onDismiss = { forwardingText = null },
-        )
-    }
+    val forwardSkippedTemplate = stringResource(R.string.forward_skipped_toast)
     // Message flashed after tapping a quote (scroll-to-original); cleared after ~1.5 s.
     var highlightedEventId by remember { mutableStateOf<String?>(null) }
     val reduceMotion = reducedMotion()
@@ -619,6 +636,47 @@ fun ConversationScreen(
         }
     }
 
+    // ── multi-selection (long press → «Select», then tap to add/remove) ──
+    var selectedIds by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    val selectedMessages = remember(messages, selectedIds) { selectedInOrder(messages, selectedIds) }
+    val selectionMode = selectedMessages.isNotEmpty()
+    var confirmDeleteSelection by remember { mutableStateOf(false) }
+    val meLabel = stringResource(R.string.selection_me_label)
+    val selectionTimeFormat = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    val clipboardForSelection = LocalClipboardManager.current
+    val selectionCopiedText = stringResource(R.string.copied_toast)
+    BackHandler(enabled = selectionMode) { selectedIds = emptyList() }
+    forwardingBatch?.let { batch ->
+        ForwardDialog(
+            rooms = forwardRooms, avatars = avatars,
+            isBlocked = { room -> planForward(batch, room).items.isEmpty() },
+            onPick = { room ->
+                forwardingBatch = null
+                selectedIds = emptyList()
+                val skipped = planForward(batch, room).skippedAttachments
+                onForwardMessages(room, batch)
+                val toast = if (skipped > 0) String.format(forwardSkippedTemplate, skipped) else forwardedText
+                android.widget.Toast.makeText(forwardContext, toast, android.widget.Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { forwardingBatch = null },
+        )
+    }
+    if (confirmDeleteSelection) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelection = false },
+            title = { Text(stringResource(R.string.selection_delete_title, selectedMessages.size)) },
+            text = { Text(stringResource(R.string.selection_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteSelection = false
+                    onDeleteMessages(selectedMessages)
+                    selectedIds = emptyList()
+                }) { Text(stringResource(R.string.selection_delete_yes), color = c.rose) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSelection = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     // ── search inside the conversation ──
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -680,7 +738,37 @@ fun ConversationScreen(
     val searchLoadingLabel = if (searchLoading) stringResource(R.string.search_loading, messages.size) else null
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        if (searchActive) {
+        if (selectionMode) {
+            val selectionPlainText = selectionText(selectedMessages, meLabel) { selectionTimeFormat.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }
+            SelectionBar(
+                count = selectedMessages.size,
+                canCopyShare = selectionPlainText != null,
+                canForward = forwardRooms.isNotEmpty() && selectedMessages.any { canForwardMessage(it) },
+                showDelete = deleteEnabled,
+                canDelete = selectionCanDelete(selectedMessages, myUserId, deleteEnabled, LOCAL_SMS_EVENT_ID_PREFIX),
+                onClose = { selectedIds = emptyList() },
+                onCopy = {
+                    selectionPlainText?.let { text ->
+                        clipboardForSelection.setText(AnnotatedString(text))
+                        if (android.os.Build.VERSION.SDK_INT < 33) {
+                            android.widget.Toast.makeText(forwardContext, selectionCopiedText, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    selectedIds = emptyList()
+                },
+                onForward = { forwardingBatch = selectedMessages },
+                onShare = {
+                    selectionPlainText?.let { text ->
+                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT, text)
+                        }
+                        runCatching { context.startActivity(android.content.Intent.createChooser(send, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }
+                },
+                onDelete = { confirmDeleteSelection = true },
+            )
+        } else if (searchActive) {
             ConversationSearchBar(
                 query = searchQuery, onQueryChange = { searchQuery = it; currentMatchId = null },
                 status = searchStatus, loadingLabel = searchLoadingLabel, canStep = searchMatches.size > 1,
@@ -829,7 +917,11 @@ fun ConversationScreen(
                             MessageBubble(
                                 msg, showSenderName = isGroup,
                                 forwardAvailable = forwardRooms.isNotEmpty(),
-                                onForward = { forwardingText = messageActionText(msg) },
+                                linkPreviews = linkPreviews,
+                                selectionMode = selectionMode,
+                                selected = msg.eventId in selectedIds,
+                                onToggleSelect = { if (canSelectMessage(msg)) selectedIds = toggleSelection(selectedIds, msg.eventId) },
+                                onForward = { forwardingBatch = listOf(msg) },
                                 canReply = canReplyTo(msg, canReply, LOCAL_SMS_EVENT_ID_PREFIX),
                                 onReply = { if (editingMessage != null) { editingMessage = null; selectedMentions = emptyList(); draft = "" }; onStartReply(msg) },
                                 quote = replyQuote,
@@ -1214,6 +1306,21 @@ fun ConversationScreen(
                             },
                         )
                     }
+                }
+            }
+
+            if (gifStickerEnabled) {
+                var pickerOpen by rememberSaveable { mutableStateOf(false) }
+                IconButton(onClick = { pickerOpen = true }, enabled = !busy) {
+                    Icon(Icons.Rounded.EmojiEmotions, contentDescription = stringResource(R.string.gif_sticker_cd), tint = c.t2)
+                }
+                if (pickerOpen) {
+                    GifStickerPicker(
+                        gifsAvailable = gifsAvailable, loadGifs = onLoadGifs, loadPreview = onLoadGifPreview,
+                        onPickGif = { pickerOpen = false; onSendGif(it) },
+                        onPickSticker = { pickerOpen = false; onSendSticker(it) },
+                        onDismiss = { pickerOpen = false },
+                    )
                 }
             }
 
@@ -2125,6 +2232,11 @@ private fun MessageBubble(
     /** Long-press «Inoltra» is offered only when there is somewhere to forward to. */
     forwardAvailable: Boolean = false,
     onForward: () -> Unit = {},
+    /** Multi-selection: while [selectionMode] a tap (or long press) anywhere on the row toggles it. */
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
+    linkPreviews: io.github.enricof64.eri.messaggi.data.LinkPreviewLoader? = null,
 ) {
     if (msg.msgtype == "m.notice") {
         NoticeLine(msg.body)
@@ -2141,7 +2253,7 @@ private fun MessageBubble(
     val canReact = reactionsEnabled && !msg.eventId.startsWith(LOCAL_SMS_EVENT_ID_PREFIX)
     // Long-press menu rows (Copia/Inoltra/Condividi work on ANY message with text — SMS and
     // received ones included — so the old "only if canEdit/canReact/canReply" gate is gone).
-    val menuEntries = messageMenuEntries(msg, canReact, canReply, canEdit, forwardAvailable)
+    val menuEntries = messageMenuEntries(msg, canReact, canReply, canEdit, forwardAvailable, canSelect = true)
     val menuContext = LocalContext.current
     val copiedText = stringResource(R.string.copied_toast)
     val clipboard = LocalClipboardManager.current
@@ -2162,8 +2274,10 @@ private fun MessageBubble(
         if (highlighted) c.t3.copy(alpha = 0.22f) else Color.Transparent,
         animationSpec = if (reduceMotion) snap() else tween(300), label = "replyHighlight",
     )
-    SwipeToReplyBox(enabled = canReply, onReply = onReply, modifier = Modifier.fillMaxWidth().background(highlightColor)) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalAlignment = align) {
+    val selectedTint = if (selected) c.aqua.copy(alpha = 0.16f) else Color.Transparent
+    SwipeToReplyBox(enabled = canReply && !selectionMode, onReply = onReply, modifier = Modifier.fillMaxWidth().background(highlightColor).background(selectedTint)) {
+    Box(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().padding(start = if (selectionMode) 36.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), horizontalAlignment = align) {
         // DESIGN.md §3's own explicit bug fix: a sender name is shown ONLY in a real group chat
         // with more than one non-mine sender — never in a 1:1, however many MXIDs a ghost/own-
         // account quirk happens to add to the room (see [isGroupConversation]'s own doc).
@@ -2200,7 +2314,7 @@ private fun MessageBubble(
                     // do with a plain tap on a bubble. `null` (no long-press feedback at all,
                     // today's exact pre-reaction behaviour) only when NEITHER editing NOR reacting
                     // applies here — never a dead gesture that opens an empty menu.
-                    .combinedClickable(onClick = {}, onLongClick = if (menuEntries.isNotEmpty()) { { reactionMenuOpen = true } } else null)
+                    .combinedClickable(onClick = {}, onLongClick = if (menuEntries.isNotEmpty() && !selectionMode) { { reactionMenuOpen = true } } else null)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Column {
@@ -2228,6 +2342,10 @@ private fun MessageBubble(
                             // media bubble would need its own span-aware renderer, out of scope
                             // this round.
                             Text(mentionHighlightedText(bodyText, msg.mentions), color = fg, style = BrainType.body)
+                        }
+                        if (linkPreviews != null && msg.msgtype == "m.text" && !msg.fromPhone) {
+                            val previewUrl = remember(msg.body) { firstPreviewUrl(msg.body) }
+                            if (previewUrl != null) LinkPreviewCard(previewUrl, linkPreviews, imageThumbnails, fg, Modifier.padding(top = 6.dp))
                         }
                         // Roadmap item 5: "Riassumi" on a long TEXT message only (`m.text` — a
                         // media event with no url that fell back to this same branch, e.g. a
@@ -2339,6 +2457,12 @@ private fun MessageBubble(
                         onClick = { reactionMenuOpen = false; onStartEdit() },
                     )
                 }
+                if (MessageMenuEntry.SELECT in menuEntries) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.select_action)) },
+                        onClick = { reactionMenuOpen = false; onToggleSelect() },
+                    )
+                }
             }
         }
         if (voiceActions) {
@@ -2353,6 +2477,20 @@ private fun MessageBubble(
         if (msg.reactions.isNotEmpty()) {
             ReactionPillsRow(msg.reactions, canReact = canReact, onToggle = onToggleReaction)
         }
+    }
+    if (selectionMode) {
+        // Covers the whole row (it sits above the bubble's own gestures: photo, voice, links) so a tap only selects.
+        Box(
+            Modifier.matchParentSize().combinedClickable(onClick = onToggleSelect, onLongClick = onToggleSelect),
+        ) {
+            Icon(
+                if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = stringResource(if (selected) R.string.selection_selected_cd else R.string.selection_not_selected_cd),
+                tint = if (selected) c.aqua else c.t3,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(22.dp),
+            )
+        }
+    }
     }
     }
 }
@@ -2509,6 +2647,44 @@ private fun mentionHighlightedText(body: String, mentions: List<RoomMention>): A
             addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), range.first, range.last + 1)
         }
     }
+
+/** The top bar while messages are selected: X, «N selected», then Copy, Forward, Share and (when the chat allows it) Delete. */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    canCopyShare: Boolean,
+    canForward: Boolean,
+    showDelete: Boolean,
+    canDelete: Boolean,
+    onClose: () -> Unit,
+    onCopy: () -> Unit,
+    onForward: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.selection_close_cd), tint = c.t1) }
+        Text(
+            stringResource(R.string.selection_count, count), color = c.t1,
+            style = BrainType.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onCopy, enabled = canCopyShare) {
+            Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.copy_action), tint = if (canCopyShare) c.t1 else c.t3)
+        }
+        IconButton(onClick = onForward, enabled = canForward) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = stringResource(R.string.forward_action), tint = if (canForward) c.t1 else c.t3)
+        }
+        IconButton(onClick = onShare, enabled = canCopyShare) {
+            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share_action), tint = if (canCopyShare) c.t1 else c.t3)
+        }
+        if (showDelete) {
+            IconButton(onClick = onDelete, enabled = canDelete) {
+                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.selection_delete_cd), tint = if (canDelete) c.rose else c.t3)
+            }
+        }
+    }
+}
 
 /** [base] with every occurrence of [query] marked (accent/case-insensitive, see [searchMatchRanges]). */
 private fun searchHighlighted(base: AnnotatedString, query: String, color: Color): AnnotatedString =

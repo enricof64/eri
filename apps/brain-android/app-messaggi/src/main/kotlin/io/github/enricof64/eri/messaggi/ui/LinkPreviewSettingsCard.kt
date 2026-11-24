@@ -1,0 +1,47 @@
+package io.github.enricof64.eri.messaggi.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import io.github.enricof64.eri.messaggi.MessaggiContainer
+import io.github.enricof64.eri.messaggi.R
+import io.github.enricof64.eri.ui.components.BrainSwitch
+import io.github.enricof64.eri.ui.theme.BrainTheme
+import io.github.enricof64.eri.ui.theme.BrainType
+import androidx.compose.foundation.layout.fillMaxWidth
+
+/** Settings: «Link previews» — a card under a message with a link, fetched by YOUR homeserver (never by this phone). */
+@Composable
+fun LinkPreviewSettingsCard(app: MessaggiContainer) {
+    var enabled by remember { mutableStateOf(app.linkPreviewPrefs.enabled) }
+    val c = BrainTheme.colors
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(R.string.link_preview_title), style = BrainType.body, color = c.t1)
+                Text(stringResource(R.string.link_preview_hint), style = BrainType.meta, color = c.t3)
+            }
+            BrainSwitch(enabled, { enabled = it; app.linkPreviewPrefs.enabled = it })
+        }
+    }
+}

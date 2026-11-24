@@ -242,6 +242,18 @@ fun mediaMessageContent(
     }
 }
 
+/** Content of an `m.sticker` EVENT (not a message msgtype): the sticker image already uploaded as [mxcUrl]. */
+fun stickerContent(mxcUrl: String, body: String, mimeType: String, sizeBytes: Long, widthPx: Int, heightPx: Int): JsonObject = buildJsonObject {
+    put("body", body)
+    put("url", mxcUrl)
+    putJsonObject("info") {
+        put("mimetype", mimeType)
+        put("size", sizeBytes)
+        put("w", widthPx)
+        put("h", heightPx)
+    }
+}
+
 /** Builds an `m.location` content (P1 point 6). [body]/[formattedBody] mirror exactly the shape
  * a real incoming WhatsApp location carries on this homeserver (verified live, 2026-11-09, shape
  * sanitized here with placeholder coordinates — never the real ones a contact actually sent:

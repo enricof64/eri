@@ -272,6 +272,8 @@ data class ChatRoom(
     /** Bodies of this conversation's local SMS, so the chat-list search also finds text that only
      * exists on this phone (references to the same strings, no copies). Empty without local SMS. */
     val searchBodies: List<String> = emptyList(),
+    /** The room has an `m.room.encryption` state event (end-to-end encrypted): the homeserver must not be told what is in it (no link previews). Both bridges run unencrypted, so today this is `false` everywhere. */
+    val encrypted: Boolean = false,
 ) {
     /** Sort key for the unified chronological list: rooms with no message yet sink to the bottom. */
     val sortTimestamp: Long get() = lastMessage?.timestampMillis ?: 0L
@@ -365,6 +367,8 @@ data class RoomSnapshot(
     val manuallyMarkedUnread: Boolean = false,
     val myPowerLevel: Int = 0,
     val sendMessageRequiredLevel: Int = 0,
+    /** Mirrors [ChatRoom.encrypted]; persisted because an unchanged incremental sync never resends the state event. */
+    val encrypted: Boolean = false,
     val generation: Int = 0,
     val members: Set<String> = emptySet(),
     val names: Map<String, String> = emptyMap(),

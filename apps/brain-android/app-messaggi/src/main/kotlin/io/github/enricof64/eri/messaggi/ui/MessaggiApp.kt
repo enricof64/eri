@@ -36,6 +36,9 @@ import io.github.enricof64.eri.messaggi.data.NativeSmsSims
 import io.github.enricof64.eri.messaggi.data.SignInState
 import io.github.enricof64.eri.messaggi.data.formatGeoCoordinate
 import io.github.enricof64.eri.messaggi.domain.isChannelByPowerLevel
+import io.github.enricof64.eri.messaggi.domain.gifStickerButtonVisible
+import io.github.enricof64.eri.messaggi.domain.linkPreviewAllowed
+import io.github.enricof64.eri.messaggi.domain.stickerAsEvent
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.ComposerChannel
@@ -423,7 +426,7 @@ fun MessaggiApp(
                             onConnectEri = onConnectEri,
                             onDisconnectEri = vm::disconnectEri,
                             bridgeStatus = bridgeStatus,
-                            extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app) },
+                            extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app) },
                             onRelinkBridge = onRelinkBridge,
                             relinkEnabled = relinkEnabled,
                             onRelinkEnabledChange = { relinkEnabled = it; app.relinkPrefs.inAppEnabled = it },
@@ -676,7 +679,7 @@ private fun WideLayout(
                     onDisconnectEri = onDisconnectEri,
                     bridgeStatus = bridgeStatus,
                     onRelinkBridge = onRelinkBridge,
-                    extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app) },
+                    extraContent = { LocalSmsSettingsCard(app); ScheduleSettingsCard(app); ChatColorsSettingsCard(app); LinkPreviewSettingsCard(app) },
                     relinkEnabled = relinkEnabled,
                     onRelinkEnabledChange = onRelinkEnabledChange,
                 )
@@ -882,6 +885,7 @@ private fun ConversationHost(
         else NativeSmsSims.channelForThread(context, app.localSms.state.value.messages.lastOrNull { it.key == room.smsKey }?.subscriptionId)
     }
     val isPhoneOnlyRoom = isLocalRoomId(room.roomId)
+    val gifsAvailable by vm.gifsAvailable.collectAsStateWithLifecycle()
     // With the bridge not delivering (offline, or Matrix healthy but the Google Messages link
     // unpaired: its newest incoming SMS exists only on the phone) a conversation that also exists on
     // the phone defaults to sending as a native SMS, unless the person chose a channel for it before.
@@ -902,7 +906,16 @@ private fun ConversationHost(
             title = room.displayName,
             messages = messages,
             forwardRooms = forwardRooms,
-            onForward = { target, text -> vm.forward(target, text) },
+            onForwardMessages = vm::forwardMessages,
+            gifStickerEnabled = gifStickerButtonVisible(true, isPhoneOnlyRoom),
+            gifsAvailable = gifsAvailable,
+            onLoadGifs = vm::gifPage,
+            onLoadGifPreview = vm::gifPreview,
+            onSendGif = vm::sendGif,
+            onSendSticker = { emoji -> vm.sendEmojiSticker(emoji, stickerAsEvent(room.source)) },
+            linkPreviews = app.linkPreviews.takeIf { linkPreviewAllowed(app.linkPreviewPrefs.enabled, room.encrypted, isPhoneOnlyRoom) },
+            deleteEnabled = room.source == RoomSource.WHATSAPP,
+            onDeleteMessages = vm::deleteMessages,
             sending = ui.sending,
             error = ui.error,
             myUserId = vm.myUserId,

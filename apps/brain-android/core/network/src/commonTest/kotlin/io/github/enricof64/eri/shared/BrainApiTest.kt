@@ -129,6 +129,23 @@ class BrainApiTest {
         assertEquals("Bearer sbmcp_test", r.headers[HttpHeaders.Authorization])
     }
 
+    @Test fun gifsAvailableIsFalseOn501And404ButErrorsOtherwise() = runTest {
+        assertEquals(true, api { respond("{\"enabled\":true}", headers = json) }.gifsAvailable())
+        assertEquals(false, api { respond("{\"error\":{\"code\":\"gifs.not_configured\",\"message\":\"x\"}}", HttpStatusCode.NotImplemented, json) }.gifsAvailable())
+        assertEquals(false, api { respond("{}", HttpStatusCode.NotFound, json) }.gifsAvailable())
+        assertFailsWith<BrainApiException> { api { respond("{}", HttpStatusCode.InternalServerError, json) }.gifsAvailable() }
+    }
+
+    @Test fun gifsSearchSendsQueryAndParsesItemsAndOnlyProxyPathsAreFetched() = runTest {
+        val a = api { respond("{\"items\":[{\"id\":\"1\",\"mime\":\"image/gif\",\"width\":3,\"height\":2,\"url\":\"/v1/gifs/media/t1\",\"preview_url\":\"/v1/gifs/media/t2\"}],\"has_next\":true}", headers = json) }
+        val page = a.gifsSearch("gatto & cane")
+        assertEquals("gatto & cane", seen.single().url.parameters["q"])
+        assertEquals("/v1/gifs/search", seen.single().url.encodedPath)
+        assertEquals("/v1/gifs/media/t2", page.items.single().previewUrl)
+        assertEquals(true, page.hasNext)
+        assertFailsWith<IllegalArgumentException> { a.gifBytes("https://evil.example/x.gif") }
+    }
+
     @Test fun transcribeMessageErrorsKeepCode() = runTest {
         val a = api { respond("""{"error":{"code":"audio.too_large","message":"too big"}}""", HttpStatusCode.PayloadTooLarge, json) }
         val e = assertFailsWith<BrainApiException> { a.transcribeMessage("\$e1", byteArrayOf(), "audio/ogg", "f.ogg") }

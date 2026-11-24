@@ -349,4 +349,24 @@
     <string name="search_counter">%1$d of %2$d</string>
     <string name="search_no_results">No results</string>
     <string name="search_loading">Searching older messages… %1$d loaded</string>
+    <string name="select_action">Select</string>
+    <string name="selection_count">%1$d selected</string>
+    <string name="selection_close_cd">Exit selection</string>
+    <string name="selection_me_label">Me</string>
+    <string name="selection_selected_cd">Selected</string>
+    <string name="selection_not_selected_cd">Not selected</string>
+    <string name="selection_delete_cd">Delete selected messages</string>
+    <string name="selection_delete_title">Delete %1$d messages?</string>
+    <string name="selection_delete_body">The deletion is sent to the chat; WhatsApp may refuse it after its own time limit. This can’t be undone.</string>
+    <string name="selection_delete_yes">Delete</string>
+    <string name="forward_skipped_toast">Forwarded; %d attachment(s) not sent: this chat can’t receive them</string>
+    <string name="forward_blocked">Can’t receive these attachments</string>
+    <string name="link_preview_title">Link previews</string>
+    <string name="link_preview_hint">Shows a card with title, description and image under a message with a link. Your own server fetches the page, never this phone. Chats that are end-to-end encrypted and phone-only SMS chats are never previewed.</string>
+    <string name="gif_sticker_cd">GIF and stickers</string>
+    <string name="gif_tab">GIF</string>
+    <string name="sticker_tab">Stickers</string>
+    <string name="gif_search_hint">Search GIFs</string>
+    <string name="gif_none">No GIFs found</string>
+    <string name="gif_failed">Couldn’t load GIFs</string>
 </resources>

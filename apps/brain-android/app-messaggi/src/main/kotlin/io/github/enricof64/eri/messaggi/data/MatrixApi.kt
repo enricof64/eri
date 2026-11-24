@@ -89,11 +89,11 @@ class MatrixApi(private val client: HttpClient) {
      * special case of (point 1-5 of this phase: images, video, audio/voice, location all go
      * through this one, built by [MatrixSyncEngine] from an already-uploaded `mxc://` url or a
      * `geo_uri`, never from raw bytes — this method itself knows nothing about msgtypes). */
-    suspend fun sendContent(homeserverUrl: String, token: String, roomId: String, content: JsonObject): SendMessageResponse {
+    suspend fun sendContent(homeserverUrl: String, token: String, roomId: String, content: JsonObject, eventType: String = "m.room.message"): SendMessageResponse {
         val base = normalizeServerUrl(homeserverUrl)
         val txnId = UUID.randomUUID().toString()
         val response = client.put(
-            "$base/_matrix/client/v3/rooms/${encode(roomId)}/send/m.room.message/${encode(txnId)}",
+            "$base/_matrix/client/v3/rooms/${encode(roomId)}/send/${encode(eventType)}/${encode(txnId)}",
         ) {
             header("Authorization", "Bearer $token")
             contentType(ContentType.Application.Json)
@@ -170,6 +170,23 @@ class MatrixApi(private val client: HttpClient) {
                 }
             }
         }
+    }
+
+    /**
+     * The Open Graph preview of [url], asked to OUR homeserver (it fetches the page, not this phone):
+     * `GET /_matrix/client/v1/media/preview_url` (authenticated media, spec v1.11), falling back to the older
+     * `/_matrix/media/v3/preview_url`. A homeserver with `url_preview_enabled: false` has neither route and
+     * answers 404 on both: that is thrown as a 404 [MatrixApiException]. Any other failure (the page cannot be
+     * fetched, an address the server's blocklist refuses, rate limit) is thrown with its own status.
+     */
+    suspend fun previewUrl(homeserverUrl: String, token: String, url: String): JsonObject {
+        val base = normalizeServerUrl(homeserverUrl)
+        for (path in listOf("/_matrix/client/v1/media/preview_url", "/_matrix/media/v3/preview_url")) {
+            val response = client.get("$base$path?url=${encode(url)}") { header("Authorization", "Bearer $token") }
+            if (response.status.isSuccess()) return response.body()
+            if (response.status.value != 404 && response.status.value != 405) throw MatrixApiException(response.status.value, null, null)
+        }
+        throw MatrixApiException(404, "M_UNRECOGNIZED", "URL previews are not enabled on this homeserver")
     }
 
     /** Sends an edit (P3 feedback point 4): `m.new_content` + `m.relates_to: m.replace` on the

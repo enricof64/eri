@@ -19,6 +19,13 @@ import io.github.enricof64.eri.messaggi.domain.ComposerChannel
 import io.github.enricof64.eri.messaggi.domain.ReplyTarget
 import io.github.enricof64.eri.messaggi.domain.PendingSms
 import io.github.enricof64.eri.messaggi.domain.RoomMention
+import io.github.enricof64.eri.messaggi.data.EmojiStickerRenderer
+import io.github.enricof64.eri.messaggi.data.forwardedMediaContent
+import io.github.enricof64.eri.messaggi.domain.gifFileName
+import io.github.enricof64.eri.messaggi.domain.gifMessageType
+import io.github.enricof64.eri.shared.model.GifItem
+import io.github.enricof64.eri.messaggi.domain.ForwardItem
+import io.github.enricof64.eri.messaggi.domain.planForward
 import io.github.enricof64.eri.messaggi.domain.sms.SmsBridgeHealth
 import io.github.enricof64.eri.messaggi.domain.sms.SmsMerge
 import io.github.enricof64.eri.messaggi.domain.sms.isLocalRoomId
@@ -584,6 +591,61 @@ class ConversationViewModel(
     fun sendAudio(bytes: ByteArray, filename: String, mimeType: String, durationMillis: Long?, isVoice: Boolean) =
         launchMediaSend { val r = takeReply(); app.engine.sendAudio(roomId, bytes, filename, mimeType, durationMillis, isVoice, r) }
 
+    // ── GIFs and stickers ──
+
+    private val _gifsAvailable = MutableStateFlow(false)
+
+    /** The server has GIF search switched on (brain-assist `GIF_PROVIDER` + key). `false` until known, and for good
+     * when it answers 404/501 or ERI is not linked: the GIF tab is then simply not offered. */
+    val gifsAvailable: StateFlow<Boolean> = _gifsAvailable.asStateFlow()
+
+    init {
+        if (!isLocalRoom) {
+            viewModelScope.launch {
+                _gifsAvailable.value = try { app.repository.api().gifsAvailable() } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+            }
+        }
+    }
+
+    suspend fun gifPage(query: String): List<GifItem> {
+        val api = app.repository.api()
+        return (if (query.isBlank()) api.gifsTrending() else api.gifsSearch(query.trim().take(50))).items
+    }
+
+    private val gifPreviewCache = object : LinkedHashMap<String, ByteArray>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > 80
+    }
+
+    /** A GIF's small preview through brain-assist's proxy, or `null`. */
+    suspend fun gifPreview(path: String): ByteArray? {
+        gifPreviewCache[path]?.let { return it }
+        return try { app.repository.api().gifBytes(path).also { gifPreviewCache[path] = it } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    }
+
+    /** Sends [item]: its bytes come through brain-assist's proxy (the phone never talks to the provider) and go up as
+     * an ordinary photo/video of this chat. */
+    fun sendGif(item: GifItem) {
+        if (isLocalRoom) { rejectLocalRoom(); return }
+        launchMediaSend {
+            val bytes = app.repository.api().gifBytes(item.url)
+            if (bytes.size > app.engine.maxUploadSizeBytes()) throw IllegalStateException(app.appContext.getString(R.string.media_pick_failed))
+            val r = takeReply()
+            val name = gifFileName(item.id, item.mime)
+            if (gifMessageType(item.mime) == "m.video") app.engine.sendVideo(roomId, bytes, name, item.mime, null, item.width, item.height, r)
+            else app.engine.sendImage(roomId, bytes, name, item.mime, item.width, item.height, r)
+        }
+    }
+
+    /** Sends one of the built-in emoji stickers: [asStickerEvent] true on WhatsApp chats (a real sticker), else a picture. */
+    fun sendEmojiSticker(emoji: String, asStickerEvent: Boolean) {
+        if (isLocalRoom) { rejectLocalRoom(); return }
+        launchMediaSend {
+            val png = withContext(Dispatchers.Default) { EmojiStickerRenderer.render(emoji) }
+            val code = emoji.codePoints().toArray().joinToString("-") { Integer.toHexString(it) }
+            app.engine.sendSticker(roomId, png, "sticker-$code.png", emoji, "image/png", EmojiStickerRenderer.SIZE_PX, asStickerEvent)
+        }
+    }
+
     fun sendLocation(latitude: String, longitude: String) =
         launchMediaSend { val r = takeReply(); app.engine.sendLocation(roomId, latitude, longitude, r) }
 
@@ -647,6 +709,49 @@ class ConversationViewModel(
                 app.engine.send(target.roomId, text, emptyList(), null)
             } catch (e: Exception) {
                 _ui.value = _ui.value.copy(error = e.message)
+            }
+        }
+    }
+
+    /** «Inoltra» of one or several messages: texts and attachments, in chat order, one after the other (a single coroutine,
+     * so a slow network cannot swap two of them). A phone-only SMS target goes through [forward]. */
+    fun forwardMessages(target: ChatRoom, messages: List<ChatMessage>) {
+        val plan = planForward(messages, target)
+        if (plan.items.isEmpty()) return
+        if (isLocalRoomId(target.roomId)) {
+            // No MMS sender in this app: only the texts go (the plan already counted the skipped attachments).
+            plan.items.filterIsInstance<ForwardItem.Text>().forEach { forward(target, it.text) }
+            return
+        }
+        viewModelScope.launch {
+            try {
+                for (item in plan.items) {
+                    when (item) {
+                        is ForwardItem.Text -> app.engine.send(target.roomId, item.text.trim(), emptyList(), null)
+                        // Same mxc:// file, nothing re-uploaded; no «forwarded» marker.
+                        is ForwardItem.Media -> forwardedMediaContent(item.message)?.let { app.engine.sendForwardedContent(target.roomId, it) }
+                    }
+                }
+            } catch (e: Exception) {
+                _ui.value = _ui.value.copy(error = e.message)
+            }
+        }
+    }
+
+    /** Deletes [messages] (own, real Matrix events only — the screen already checked with
+     * [io.github.enricof64.eri.messaggi.domain.selectionCanDelete]); they leave the list when the
+     * redaction echoes back on sync. */
+    fun deleteMessages(messages: List<ChatMessage>) {
+        if (isLocalRoom) return
+        viewModelScope.launch {
+            for (m in messages) {
+                if (m.fromPhone || m.eventId.startsWith("local-sms")) continue
+                try {
+                    app.engine.redactMessage(roomId, m.eventId)
+                } catch (e: Exception) {
+                    _ui.value = _ui.value.copy(error = e.message)
+                    break
+                }
             }
         }
     }
