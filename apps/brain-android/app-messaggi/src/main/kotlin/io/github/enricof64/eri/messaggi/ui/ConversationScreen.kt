@@ -37,6 +37,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Call
@@ -83,6 +86,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -129,6 +137,10 @@ import io.github.enricof64.eri.messaggi.domain.MessageReaction
 import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.RoomSource
 import io.github.enricof64.eri.messaggi.domain.fileDisplayName
+import io.github.enricof64.eri.messaggi.domain.findSearchMatches
+import io.github.enricof64.eri.messaggi.domain.searchMatchRanges
+import io.github.enricof64.eri.messaggi.domain.shouldLoadMoreForSearch
+import io.github.enricof64.eri.messaggi.domain.stepSearchMatch
 import io.github.enricof64.eri.messaggi.domain.mentionHighlightRanges
 import io.github.enricof64.eri.ui.components.BrainOutlineIconButton
 import io.github.enricof64.eri.ui.components.EriOrb
@@ -449,6 +461,8 @@ fun ConversationScreen(
     replyTarget: ReplyTarget? = null,
     onStartReply: (ChatMessage) -> Unit = {},
     onCancelReply: () -> Unit = {},
+    /** One more older page for the in-conversation search; `false` = no more history (see [ConversationViewModel.loadOlderForSearch]). */
+    onSearchLoadOlder: suspend () -> Boolean = { false },
 ) {
     val c = BrainTheme.colors
     val context = LocalContext.current
@@ -605,8 +619,76 @@ fun ConversationScreen(
         }
     }
 
+    // ── search inside the conversation ──
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var currentMatchId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchLoading by remember { mutableStateOf(false) }
+    // Where the list was when the search opened, put back when it closes.
+    var searchReturnKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchReturnOffset by rememberSaveable { mutableStateOf(0) }
+    val searchMatches = remember(messages, searchQuery, searchActive) {
+        if (searchActive) findSearchMatches(messages, searchQuery) else emptyList()
+    }
+    val effectiveMatch = currentMatchId?.takeIf { it in searchMatches } ?: searchMatches.lastOrNull()
+    val latestMessages = rememberUpdatedState(messages)
+    val searchLoadOlder = rememberUpdatedState(onSearchLoadOlder)
+    fun openSearch() {
+        searchReturnKey = reversedTimelineItems.getOrNull(listState.firstVisibleItemIndex)?.key
+        searchReturnOffset = listState.firstVisibleItemScrollOffset
+        searchActive = true
+    }
+    fun closeSearch() {
+        searchActive = false
+        searchQuery = ""
+        currentMatchId = null
+        val key = searchReturnKey
+        searchReturnKey = null
+        val idx = if (key == null) -1 else reversedTimelineItems.indexOfFirst { it.key == key }
+        if (idx >= 0) scope.launch { listState.scrollToItem(idx, searchReturnOffset) }
+    }
+    BackHandler(enabled = searchActive) { closeSearch() }
+    LaunchedEffect(effectiveMatch) {
+        val id = effectiveMatch ?: return@LaunchedEffect
+        val idx = reversedTimelineItems.indexOfFirst { it is TimelineItem.Message && it.message.eventId == id }
+        if (idx >= 0) { if (reduceMotion) listState.scrollToItem(idx) else listState.animateScrollToItem(idx) }
+    }
+    // Pages older history in (up to MAX_SEARCH_MESSAGES) while a query is typed; cancelled with the query.
+    LaunchedEffect(searchActive, searchQuery) {
+        if (!searchActive || searchQuery.isBlank()) { searchLoading = false; return@LaunchedEffect }
+        delay(350)
+        searchLoading = true
+        try {
+            var stalls = 0
+            while (true) {
+                val before = latestMessages.value.size
+                if (!shouldLoadMoreForSearch(before, true)) break
+                if (!searchLoadOlder.value()) break
+                delay(60)
+                if (latestMessages.value.size <= before) { if (++stalls >= 3) break } else stalls = 0
+            }
+        } finally {
+            searchLoading = false
+        }
+    }
+    val searchStatus = when {
+        searchQuery.isBlank() -> null
+        searchMatches.isNotEmpty() -> stringResource(R.string.search_counter, searchMatches.indexOf(effectiveMatch) + 1, searchMatches.size)
+        !searchLoading -> stringResource(R.string.search_no_results)
+        else -> null
+    }
+    val searchLoadingLabel = if (searchLoading) stringResource(R.string.search_loading, messages.size) else null
+
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        if (isFoldWidth) {
+        if (searchActive) {
+            ConversationSearchBar(
+                query = searchQuery, onQueryChange = { searchQuery = it; currentMatchId = null },
+                status = searchStatus, loadingLabel = searchLoadingLabel, canStep = searchMatches.size > 1,
+                onPrev = { currentMatchId = stepSearchMatch(searchMatches, effectiveMatch, towardsNewer = false) },
+                onNext = { currentMatchId = stepSearchMatch(searchMatches, effectiveMatch, towardsNewer = true) },
+                onClose = ::closeSearch,
+            )
+        } else if (isFoldWidth) {
             FoldChatHeader(
                 title = title, subtitle = headerSubtitle, avatarMxc = avatarMxc, contactPhoneCandidate = contactPhoneCandidate,
                 avatars = avatars, badge = headerBadge, onTitleClick = onTitleClick,
@@ -616,6 +698,7 @@ fun ConversationScreen(
                 // branch, the sole caller that passes `isFoldWidth = true` — so the coalesce is
                 // just to satisfy this header's own non-nullable param, never a user-visible no-op.
                 isFocusMode = isFocusMode, onToggleFocus = onToggleFocus ?: {},
+                onSearchClick = ::openSearch,
             )
         } else {
             ChatHeader(
@@ -637,6 +720,7 @@ fun ConversationScreen(
                 // own doc on [onToggleFocus] for why `null` here (the phone/narrow call site) means
                 // ChatHeader renders no button at all, rather than one that does nothing.
                 isFocusMode = isFocusMode, onToggleFocus = onToggleFocus,
+                onSearchClick = ::openSearch,
             )
         }
         // System back closes the assist panel first, rather than leaving the whole chat — same
@@ -749,7 +833,8 @@ fun ConversationScreen(
                                 canReply = canReplyTo(msg, canReply, LOCAL_SMS_EVENT_ID_PREFIX),
                                 onReply = { if (editingMessage != null) { editingMessage = null; selectedMentions = emptyList(); draft = "" }; onStartReply(msg) },
                                 quote = replyQuote,
-                                highlighted = highlightedEventId == msg.eventId,
+                                highlighted = highlightedEventId == msg.eventId || (searchActive && effectiveMatch == msg.eventId),
+                                searchQuery = if (searchActive) searchQuery else "",
                                 onQuoteClick = { id ->
                                     val idx = reversedTimelineItems.indexOfFirst { it is TimelineItem.Message && it.message.eventId == id }
                                     if (idx >= 0) scope.launch {
@@ -1389,6 +1474,7 @@ private fun ChatHeader(
      * minimal addition, not a rewire of [onTitleClick] (that tap is reserved for the native
      * contact card / the "Partecipanti" group screen — see this screen's own doc on [onTitleClick]). */
     onMediaGalleryClick: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
     /** "Focus on this chat" (PO bug report, Fold 8 unfolded) at the 600-840dp width, where this
      * header (not [FoldChatHeader]) is what's shown — see [ConversationScreen]'s own doc on why
      * [onToggleFocus] is nullable: `null` (the phone/narrow call site's default) renders no button
@@ -1427,6 +1513,9 @@ private fun ChatHeader(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        IconButton(onClick = onSearchClick) {
+            Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search_cd), tint = c.t1)
         }
         IconButton(onClick = onMediaGalleryClick) {
             Icon(Icons.Rounded.PermMedia, contentDescription = stringResource(R.string.media_gallery_cd), tint = c.t1)
@@ -1507,6 +1596,7 @@ private fun FoldChatHeader(
     onMediaGalleryClick: () -> Unit = {},
     isFocusMode: Boolean = false,
     onToggleFocus: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
     Row(
@@ -1529,6 +1619,7 @@ private fun FoldChatHeader(
                 )
             }
         }
+        BrainOutlineIconButton(Icons.Rounded.Search, stringResource(R.string.search_cd), onSearchClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.PermMedia, stringResource(R.string.media_gallery_cd), onMediaGalleryClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.Call, stringResource(R.string.call_cd), onCallClick, size = 36.dp)
         BrainOutlineIconButton(Icons.Rounded.Videocam, stringResource(R.string.video_cd), onVideoClick, size = 36.dp)
@@ -2027,6 +2118,8 @@ private fun MessageBubble(
     onReply: () -> Unit = {},
     quote: ReplyQuote? = null,
     highlighted: Boolean = false,
+    /** The in-conversation search text: every occurrence in a text bubble is marked. */
+    searchQuery: String = "",
     onQuoteClick: (String) -> Unit = {},
     reduceMotion: Boolean = false,
     /** Long-press «Inoltra» is offered only when there is somewhere to forward to. */
@@ -2123,7 +2216,9 @@ private fun MessageBubble(
                     "m.location" -> LocationBubble(msg, fg, staticMaps)
                     else -> {
                         val bodyText = displayBody(msg)
-                        if (msg.mentions.isEmpty()) {
+                        if (searchQuery.isNotBlank() && msg.msgtype == "m.text") {
+                            Text(searchHighlighted(mentionHighlightedText(bodyText, msg.mentions), searchQuery, fg), color = fg, style = BrainType.body)
+                        } else if (msg.mentions.isEmpty()) {
                             Text(bodyText, color = fg, style = BrainType.body)
                         } else {
                             // Visually recognizing a received "@" mention (feature request) —
@@ -2414,6 +2509,67 @@ private fun mentionHighlightedText(body: String, mentions: List<RoomMention>): A
             addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), range.first, range.last + 1)
         }
     }
+
+/** [base] with every occurrence of [query] marked (accent/case-insensitive, see [searchMatchRanges]). */
+private fun searchHighlighted(base: AnnotatedString, query: String, color: Color): AnnotatedString =
+    buildAnnotatedString {
+        append(base)
+        for (range in searchMatchRanges(base.text, query)) {
+            addStyle(SpanStyle(background = color.copy(alpha = 0.28f), fontWeight = FontWeight.Bold), range.first, range.last + 1)
+        }
+    }
+
+/** The top bar while searching a conversation: close, the query, a «3 of 12» counter and the up (older) / down (newer) arrows. */
+@Composable
+private fun ConversationSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    status: String?,
+    loadingLabel: String?,
+    canStep: Boolean,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val c = BrainTheme.colors
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.search_close_cd), tint = c.t1)
+            }
+            Box(
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(c.s2).padding(horizontal = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = c.t3, style = BrainType.body)
+                BasicTextField(
+                    value = query, onValueChange = onQueryChange, singleLine = true,
+                    textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.aqua),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { if (canStep) onPrev() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+            }
+            if (status != null) {
+                Text(status, color = c.t3, style = BrainType.meta, modifier = Modifier.padding(horizontal = 8.dp))
+            }
+            IconButton(onClick = onPrev, enabled = canStep) {
+                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(R.string.search_prev_cd), tint = if (canStep) c.t1 else c.t3)
+            }
+            IconButton(onClick = onNext, enabled = canStep) {
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.search_next_cd), tint = if (canStep) c.t1 else c.t3)
+            }
+        }
+        if (loadingLabel != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                Text(loadingLabel, color = c.t3, style = BrainType.meta)
+            }
+        }
+    }
+}
 
 // ── Previews ─────────────────────────────────────────────────────────────────────────────────
 // No Compose screenshot-test harness in this repo (see the module README): a Preview that

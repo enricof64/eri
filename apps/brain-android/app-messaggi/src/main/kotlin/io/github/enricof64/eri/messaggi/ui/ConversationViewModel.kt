@@ -674,6 +674,28 @@ class ConversationViewModel(
         }
     }
 
+    /** One more older page for the in-conversation search. `true` = there may be more history, `false` =
+     * nothing left (or a failure): the search then stops paging. A phone-only SMS conversation brings its
+     * whole thread in from the local cache ([loadOlder]'s own first step) and has nothing to page. Shares
+     * the [ConversationUi.loadingOlder] flag with [loadOlder] so the two never fetch the same page twice. */
+    suspend fun loadOlderForSearch(): Boolean {
+        currentSmsKey?.let { key ->
+            app.localSms.state.value.messages.filter { it.key == key }.map { it.threadId }.distinct().forEach(app.localSms::loadThread)
+        }
+        if (isLocalRoom) return false
+        while (_ui.value.loadingOlder) kotlinx.coroutines.delay(100)
+        _ui.value = _ui.value.copy(loadingOlder = true)
+        return try {
+            app.engine.loadOlder(roomId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        } finally {
+            _ui.value = _ui.value.copy(loadingOlder = false)
+        }
+    }
+
     // ── on-demand transcription + summaries (roadmap item 5) ─────────────────
 
     private val aiStore = MessageAiStore(app.appContext)

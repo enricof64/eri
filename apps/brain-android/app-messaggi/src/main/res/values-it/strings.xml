@@ -335,4 +335,12 @@
     <string name="forward_search_hint">Cerca chat</string>
     <string name="forward_none">Nessuna chat trovata</string>
     <string name="forward_sent_toast">Inoltrato</string>
+    <string name="search_cd">Cerca nella conversazione</string>
+    <string name="search_hint">Cerca in questa chat</string>
+    <string name="search_close_cd">Chiudi la ricerca</string>
+    <string name="search_prev_cd">Risultato precedente (più vecchio)</string>
+    <string name="search_next_cd">Risultato successivo (più recente)</string>
+    <string name="search_counter">%1$d di %2$d</string>
+    <string name="search_no_results">Nessun risultato</string>
+    <string name="search_loading">Cerco nei messaggi più vecchi… %1$d caricati</string>
 </resources>

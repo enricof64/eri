@@ -943,6 +943,7 @@ private fun ConversationHost(
             // limit, not worth a new StateFlow just for a dropdown.
             roomMembers = remember(messages) { vm.membersFor() },
             onLoadOlder = vm::loadOlder,
+            onSearchLoadOlder = vm::loadOlderForSearch,
             onEdit = vm::edit,
             onStageImage = vm::stageImage,
             onStageVideo = vm::stageVideo,
