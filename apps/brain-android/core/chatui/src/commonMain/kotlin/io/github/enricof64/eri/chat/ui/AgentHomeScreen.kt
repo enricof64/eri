@@ -1,7 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
 import io.github.enricof64.eri.chatui.resources.proposals_entry_count
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,9 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.shared.history.AgentRosterEntry
 import io.github.enricof64.eri.shared.history.RosterState
 import io.github.enricof64.eri.ui.components.BrainButton
@@ -39,7 +36,7 @@ class AgentHomeActions(
 )
 
 private fun whenText(epochSeconds: Double?): String? =
-    epochSeconds?.let { DateUtils.getRelativeTimeSpanString((it * 1000).toLong(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() }
+    epochSeconds?.let { io.github.enricof64.eri.chatui.relativeTimeSpan(it) }
 
 /**
  * One agent's home page (SPEC §425): its live state, what waits for the person, the last and next run, the usage

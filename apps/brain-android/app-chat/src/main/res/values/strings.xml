@@ -11,8 +11,6 @@
 
     <!-- conversation -->
     <string name="export_markdown">Share as Markdown</string>
-    <string name="delete_conversation_text">Move «%1$s» to the trash? It is deleted for good after 30 days.</string>
-    <string name="delete_shared_conversation_text">«%1$s» is shared: deleting it removes it for every member. It stays in the trash for 30 days.</string>
     <string name="empty_chat">Ask %1$s anything.</string>
     <string name="assistant_reasoned">%1$s · reasoned</string>
 
@@ -71,8 +69,6 @@
     <string name="error_code">(code: %1$s)</string>
 
     <!-- artifacts (SPEC §18) -->
-    <string name="artifact_preview">Preview</string>
-    <string name="artifact_code">Code</string>
     <string name="artifact_to_code_task">"Read the project's artifact «%1$s» (id %2$s) and "</string>
     <!-- Custom agents (SPEC §17) -->
     <string name="agents_edit">Edit agent</string>
@@ -119,13 +115,6 @@
     <string name="agents_imported">Imported from Open WebUI</string>
     <!-- settings pages: MCP tools and scheduled tasks -->
     <string name="back">Back</string>
-    <string name="day_mon">Mon</string>
-    <string name="day_tue">Tue</string>
-    <string name="day_wed">Wed</string>
-    <string name="day_thu">Thu</string>
-    <string name="day_fri">Fri</string>
-    <string name="day_sat">Sat</string>
-    <string name="day_sun">Sun</string>
 
     <string name="mcp_title">MCP tools</string>
     <string name="mcp_intro">External MCP servers whose tools the assistant and your agents can use. Tools that change data run only after you approve them on the phone, unless you mark them trusted.</string>
@@ -180,28 +169,7 @@
     <string name="mcp_delete_text">Remove «%1$s»? Its tools will no longer be available.</string>
 
     <string name="sched_empty">No scheduled task yet.</string>
-    <string name="sched_kind_daily">Every day</string>
-    <string name="sched_kind_weekly">Weekly</string>
-    <string name="sched_kind_hourly">Every N hours</string>
-    <string name="sched_kind_cron">Custom (cron)</string>
-    <string name="sched_notify_always">Always</string>
-    <string name="sched_notify_failure">Only on failure</string>
-    <string name="sched_notify_never">Never</string>
-    <string name="sched_trigger_cron">scheduled</string>
-    <string name="sched_trigger_manual">manual</string>
-    <string name="sched_status_ok">Done</string>
-    <string name="sched_status_failed">Failed</string>
-    <string name="sched_status_interrupted">Interrupted</string>
-    <string name="sched_status_missed">Missed</string>
-    <string name="sched_status_running">Running</string>
-    <string name="sched_status_queued">Queued</string>
-    <string name="sched_status_unknown">Unknown</string>
     <!-- format strings filled in code (String.format): not Android-formatted -->
-    <string name="sched_sum_daily" formatted="false">Every day at %s</string>
-    <string name="sched_sum_weekly" formatted="false">%s at %s</string>
-    <string name="sched_sum_every_hour" formatted="false">Every hour at :%s</string>
-    <string name="sched_sum_every_hours" formatted="false">Every %d hours</string>
-    <string name="sched_sum_cron" formatted="false">Cron: %s</string>
 
     <!-- Claude-style layout: side panel, model selector, question cards (SPEC §22) -->
     <string name="filter_recents">Filter recents</string>
@@ -289,7 +257,6 @@
     <!-- Ticket #42 (SPEC update 26/10): the risky-actions summary of a run, every mode (same ask list differs, same safety net) -->
     <!-- SPEC §27.10: `!<command>` — the owner's own composer bypass, server side already deployed -->
     <!-- SPEC §78: every space at once, no switcher -->
-    <string name="space_opened_first">Opened in its space: do it from here.</string>
     <!-- SPEC §85: the session of a ticket leads back to it -->
     <!-- the orb's state off the server (accessibility) -->
     <!-- SPEC §98: Work Projects and convert folder to project -->
@@ -299,33 +266,10 @@
     <string name="work_project_ci_pending">In progress</string>
     <string name="work_project_ci_none">No CI</string>
     <!-- Galleria agenti (menu «Agenti»), ripristinata 28/10 -->
-    <string name="gallery_all">All</string>
-    <string name="gallery_results">Results</string>
-    <string name="gallery_expanded">Expanded</string>
-    <string name="gallery_collapsed">Collapsed</string>
-    <string name="gallery_edit">Edit</string>
-    <string name="gallery_duplicate">Duplicate</string>
-    <string name="gallery_hide">Hide</string>
-    <string name="gallery_show">Show</string>
-    <string name="gallery_delete">Delete</string>
     <!-- «Non va» on an answer (SPEC §152) -->
     <string name="feedback_note_placeholder">E.g.: the value is not the document\'s</string>
     <string name="feedback_intro">ERI re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat on the web, it also opens a ticket. You get a notification when it is ready.</string>
     <string name="feedback_pending">Analysing: you get a notification when the diagnosis is ready.</string>
-    <string name="feedback_what">What went wrong</string>
-    <string name="feedback_cause">Most likely cause</string>
-    <string name="feedback_evidence">Evidence</string>
-    <string name="feedback_fix">Suggested fix</string>
-    <string name="feedback_cat_retrieval">Retrieval</string>
-    <string name="feedback_cat_tool_error">Tool error</string>
-    <string name="feedback_cat_timeout">Timeout</string>
-    <string name="feedback_cat_reasoning">Reasoning</string>
-    <string name="feedback_cat_prompt">Instructions</string>
-    <string name="feedback_cat_ux">Interface</string>
-    <string name="feedback_cat_data">Data</string>
-    <string name="feedback_level_low">low</string>
-    <string name="feedback_level_medium">medium</string>
-    <string name="feedback_level_high">high</string>
 
     <!-- SPEC §350: quoted reply -->
     <string name="code_err_auto_cap_wall">Auto limit: time used up</string>

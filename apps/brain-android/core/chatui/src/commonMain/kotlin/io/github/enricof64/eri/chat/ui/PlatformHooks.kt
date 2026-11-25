@@ -1,8 +1,10 @@
 package io.github.enricof64.eri.chat.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberCoroutineScope
 import io.github.enricof64.eri.chatui.code.ApprovalGate
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -49,3 +51,15 @@ expect fun KeepScreenOn()
 /** The platform's back gesture while this is in the composition (Android: the system back; iOS has none, every page has its own «‹»). */
 @Composable
 expect fun PlatformBackHandler(onBack: () -> Unit)
+
+/** `StateFlow.collectAsState`, stopped while the screen is not in front where the platform has a lifecycle (Android). SPEC 515. */
+@Composable
+expect fun <T> StateFlow<T>.collectLifecycle(): State<T>
+
+/** [onStart] each time the screen comes to the front (and now, if it is), [onStop] when it goes to the back or leaves the composition (SPEC 515). */
+@Composable
+expect fun LifecycleStartedEffect(key: Any?, onStart: () -> Unit, onStop: () -> Unit)
+
+/** [onResume] each time the screen is resumed (SPEC 515). */
+@Composable
+expect fun LifecycleResumedEffect(onResume: () -> Unit)

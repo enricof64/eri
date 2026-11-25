@@ -17,3 +17,22 @@ actual fun relativeAge(epochSeconds: Double): String? {
     }
     return f.localizedStringForDate(NSDate.dateWithTimeIntervalSince1970(epochSeconds), relativeToDate = NSDate())
 }
+
+// SPEC 515: to compile on a Mac. Same formatter as relativeAge, spelled out (Android's text is not abbreviated here).
+actual fun relativeTimeSpan(epochSeconds: Double): String {
+    val lang = NSLocale.preferredLanguages.firstOrNull()?.toString()
+    val f = NSRelativeDateTimeFormatter().apply {
+        unitsStyle = platform.Foundation.NSRelativeDateTimeFormatterUnitsStyleFull
+        if (lang != null) locale = NSLocale(localeIdentifier = lang)
+    }
+    return f.localizedStringForDate(NSDate.dateWithTimeIntervalSince1970(epochSeconds), relativeToDate = NSDate())
+}
+
+// SPEC 515: to compile on a Mac.
+@androidx.compose.runtime.Composable
+actual fun rememberDateTimeLabel(): (epochSeconds: Double) -> String = androidx.compose.runtime.remember {
+    { t: Double ->
+        val f = platform.Foundation.NSDateFormatter().apply { setLocalizedDateFormatFromTemplate("EEE d MMM HH:mm") }
+        f.stringFromDate(NSDate.dateWithTimeIntervalSince1970(t))
+    }
+}

@@ -29,9 +29,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import io.github.enricof64.eri.chat.artifacts.ApiArtifactSource
+import io.github.enricof64.eri.chatui.artifacts.ApiArtifactSource
 import io.github.enricof64.eri.chat.artifacts.ArtifactLibraryViewModel
-import io.github.enricof64.eri.chat.artifacts.ArtifactViewModel
+import io.github.enricof64.eri.chat.artifacts.ArtifactViewHolder
 import io.github.enricof64.eri.chat.data.PrefsReasoningStore
 import io.github.enricof64.eri.chat.data.PrefsSeenStore
 import io.github.enricof64.eri.chat.agents.AgentsViewModel
@@ -263,8 +263,6 @@ data class SpaceJump(
     val codeProjectId: String? = null,
 )
 
-/** A code request that is not a session id: a new session on a work project (SPEC §78). */
-const val NEW_SESSION_PREFIX = "new:"
 /** Per-profile prefs of what `/v1/me` last said (the assistant's name, shown before the server answers). */
 const val ME_PREFS = "chat-me-"
 internal const val KEY_ASSISTANT_NAME = "assistant_name"
@@ -456,8 +454,8 @@ private fun ChatApp(
     }
 
     val artifacts = viewModel(key = "artifacts-$vmKey") {
-        ArtifactViewModel(ApiArtifactSource(app.repository), describe, lang = Locale.getDefault().language)
-    }
+        ArtifactViewHolder(ApiArtifactSource(app.repository), describe, lang = Locale.getDefault().language)
+    }.model
     val library = viewModel(key = "artifact-library-$vmKey") { ArtifactLibraryViewModel(ApiArtifactSource(app.repository), describe) }
 
     // The assistant's name: the server decides (`/v1/me` → assistant_name), the app only falls back:
@@ -516,6 +514,7 @@ private fun ChatApp(
     WithTokenBanner(account) {
     androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.mailcard.LocalMailCards provides mailCards.registry) {
     ChatHome(
+        platform = LocalContext.current.let { activity -> remember(activity) { io.github.enricof64.eri.chat.ui.AndroidChatHomePlatform(activity) } },
         history = history,
         conversation = conversation,
         artifacts = artifacts,

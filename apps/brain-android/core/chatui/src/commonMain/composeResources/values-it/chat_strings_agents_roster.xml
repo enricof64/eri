@@ -17,4 +17,8 @@
     <string name="roster_usage_tokens">Token questo mese: %1$d su %2$d</string>
     <string name="roster_usage_warn">Vicino a un limite.</string>
     <string name="roster_working_on">Sta lavorando a: %1$s</string>
+    <string name="roster_state_idle">A riposo</string>
+    <string name="roster_state_paused">In pausa</string>
+    <string name="roster_state_waiting">Serve a te</string>
+    <string name="roster_state_working">Al lavoro</string>
 </resources>

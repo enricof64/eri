@@ -18,11 +18,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.agents.AgentForm
 import io.github.enricof64.eri.chat.agents.RosterUiState
 import io.github.enricof64.eri.shared.history.AgentRosterEntry
@@ -35,10 +33,10 @@ import io.github.enricof64.eri.chatui.resources.*
 /** The words of a roster state, from the resources (the state itself is the server's; an unknown one is «idle»). */
 @Composable
 fun rosterStateText(state: RosterState): String = stringResource(when (state) {
-    RosterState.Working -> R.string.roster_state_working
-    RosterState.WaitingForYou -> R.string.roster_state_waiting
-    RosterState.Idle -> R.string.roster_state_idle
-    RosterState.Paused -> R.string.roster_state_paused
+    RosterState.Working -> Res.string.roster_state_working
+    RosterState.WaitingForYou -> Res.string.roster_state_waiting
+    RosterState.Idle -> Res.string.roster_state_idle
+    RosterState.Paused -> Res.string.roster_state_paused
 })
 
 class RosterActions(

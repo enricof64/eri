@@ -1,7 +1,10 @@
 package io.github.enricof64.eri.chat.artifacts
 
-import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
+import io.github.enricof64.eri.chat.ui.currentCodeHost
+import io.github.enricof64.eri.chat.ui.rememberToast
+import io.github.enricof64.eri.chatui.artifacts.ArtifactViewMode
+import io.github.enricof64.eri.chatui.artifacts.ArtifactViewerState
+import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
@@ -46,38 +49,41 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
-import io.github.enricof64.eri.chat.ui.copyToClipboard
 import io.github.enricof64.eri.shared.history.ArtifactContent
 import io.github.enricof64.eri.shared.history.ArtifactSummary
 import io.github.enricof64.eri.shared.history.ArtifactType
 import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 
-class ArtifactViewerActions(
-    val onClose: () -> Unit,
-    val onVersion: (Int) -> Unit,
-    val onMode: (ArtifactViewMode) -> Unit,
-    val onOpenOther: (ArtifactSummary) -> Unit,
-    val onRetry: () -> Unit,
-    val onPreviewCrashed: () -> Unit,
-    /** The file's bytes for share/save ([ArtifactViewModel.fileBytes]): downloaded for binary artifacts. */
-    val fileBytes: suspend (ArtifactContent) -> ByteArray,
-    /** #354: a validated message of an OpenUI card (a tapped follow-up). */
-    val onCardMessage: ((ArtifactCardChannel.Message) -> Unit)? = null,
-    /** SPEC §145: «Manda a ERI Code» (a new session on the chat's project that reads it); null = not offered. */
-    val onSendToCode: (() -> Unit)? = null,
-)
+/**
+ * What the artifact viewer needs from the platform (SPEC 515): the «save as» file picker, the share sheet with the file, the
+ * locked web view of the preview and the date style of the version list. Android's is `AndroidArtifactViewerPlatform`.
+ */
+interface ArtifactViewerPlatform {
+    /**
+     * The system's «save as…» for an artifact: calling the returned function opens it; once a place is chosen the bytes
+     * ([fileBytes]) are written there and [onDone] says whether that worked. A cancelled picker says nothing.
+     */
+    @Composable
+    fun rememberSave(fileBytes: suspend (ArtifactContent) -> ByteArray, onDone: (saved: Boolean) -> Unit): (ArtifactContent) -> Unit
+
+    /** The system share sheet with the file ([bytes]) under [title]; throws when it cannot be opened. */
+    suspend fun share(content: ArtifactContent, bytes: ByteArray, title: String)
+
+    /** The preview: the document in a locked web view (null html is handled by the caller). */
+    @Composable
+    fun Preview(state: ArtifactViewerState, html: String, actions: ArtifactViewerActions, modifier: Modifier)
+
+    /** «5/12/26, 14:30»: a version's date, the device's short style. */
+    @Composable
+    fun rememberVersionDate(): (epochSeconds: Double) -> String
+}
 
 /**
  * The artifact viewer: full screen on phones, a side pane next to the chat on
@@ -85,48 +91,41 @@ class ArtifactViewerActions(
  * artifacts), version switcher, preview/code, share, download, close.
  */
 @Composable
-fun ArtifactViewer(state: ArtifactViewerState, actions: ArtifactViewerActions, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+fun ArtifactViewer(platform: ArtifactViewerPlatform, state: ArtifactViewerState, actions: ArtifactViewerActions, modifier: Modifier = Modifier) {
+    val host = currentCodeHost()
+    val toast = rememberToast()
     val scope = rememberCoroutineScope()
     val savedText = stringResource(Res.string.artifact_saved)
     val saveFailed = stringResource(Res.string.artifact_save_failed)
     val shareTitle = stringResource(Res.string.artifact_share)
     val downloadFailed = stringResource(Res.string.artifact_download_failed)
     val copiedText = stringResource(Res.string.copied)
-    var pendingSave by remember { mutableStateOf<ArtifactContent?>(null) }
-    val save = rememberLauncherForActivityResult(CreateArtifactDocument()) { uri ->
-        val c = pendingSave
-        pendingSave = null
-        if (uri != null && c != null) scope.launch {
-            val bytes = runCatching { actions.fileBytes(c) }.getOrNull()
-            val ok = bytes != null && ArtifactFiles.save(context, uri, bytes)
-            Toast.makeText(context, if (ok) savedText else saveFailed, Toast.LENGTH_SHORT).show()
-        }
-    }
+    val save = platform.rememberSave(actions.fileBytes) { ok -> toast(if (ok) savedText else saveFailed, false) }
 
     Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             ViewerBar(
+                platform = platform,
                 state = state,
                 actions = actions,
                 onShare = {
                     state.content?.let { c ->
                         scope.launch {
                             val bytes = runCatching { actions.fileBytes(c) }.getOrNull()
-                            if (bytes == null) Toast.makeText(context, downloadFailed, Toast.LENGTH_SHORT).show()
-                            else runCatching { ArtifactFiles.share(context, c, bytes, shareTitle) }
+                            if (bytes == null) toast(downloadFailed, false)
+                            else runCatching { platform.share(c, bytes, shareTitle) }
                         }
                     }
                 },
-                onSave = { state.content?.let { c -> pendingSave = c; save.launch(c) } },
+                onSave = { state.content?.let { c -> save(c) } },
                 onCopy = {
-                    state.content?.let { c -> copyToClipboard(context, state.title, c.content); Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show() }
+                    state.content?.let { c -> host.copyText(state.title, c.content); toast(copiedText, false) }
                 },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.shownMode) {
-                    ArtifactViewMode.PREVIEW -> Preview(state, actions)
+                    ArtifactViewMode.PREVIEW -> Preview(platform, state, actions)
                     ArtifactViewMode.CODE -> Code(state, actions)
                 }
             }
@@ -135,7 +134,7 @@ fun ArtifactViewer(state: ArtifactViewerState, actions: ArtifactViewerActions, m
 }
 
 @Composable
-private fun ViewerBar(state: ArtifactViewerState, actions: ArtifactViewerActions, onShare: () -> Unit, onSave: () -> Unit, onCopy: () -> Unit) {
+private fun ViewerBar(platform: ArtifactViewerPlatform, state: ArtifactViewerState, actions: ArtifactViewerActions, onShare: () -> Unit, onSave: () -> Unit, onCopy: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xs, vertical = Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -151,11 +150,11 @@ private fun ViewerBar(state: ArtifactViewerState, actions: ArtifactViewerActions
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Space.sm, end = Space.sm, bottom = Space.xs)) {
-            VersionSwitcher(state, actions.onVersion)
+            VersionSwitcher(platform, state, actions.onVersion)
             Spacer(Modifier.weight(1f))
             // binary (PDF): no source to show, the preview card is the only view
             if (!state.binary) SingleChoiceSegmentedButtonRow {
-                val modes = listOf(ArtifactViewMode.PREVIEW to R.string.artifact_preview, ArtifactViewMode.CODE to R.string.artifact_code)
+                val modes = listOf(ArtifactViewMode.PREVIEW to Res.string.artifact_preview, ArtifactViewMode.CODE to Res.string.artifact_code)
                 modes.forEachIndexed { i, (mode, label) ->
                     SegmentedButton(
                         selected = state.mode == mode,
@@ -203,7 +202,7 @@ private fun TitleSwitcher(state: ArtifactViewerState, actions: ArtifactViewerAct
 }
 
 @Composable
-private fun VersionSwitcher(state: ArtifactViewerState, onVersion: (Int) -> Unit) {
+private fun VersionSwitcher(platform: ArtifactViewerPlatform, state: ArtifactViewerState, onVersion: (Int) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val version = state.version ?: return
     val versions = state.versions
@@ -213,7 +212,7 @@ private fun VersionSwitcher(state: ArtifactViewerState, onVersion: (Int) -> Unit
             if (versions.size > 1) Icon(Icons.Rounded.ArrowDropDown, stringResource(Res.string.artifact_versions))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+            val dateOf = platform.rememberVersionDate()
             versions.sortedByDescending { it.version }.forEach { v ->
                 val latest = v.version == state.latestVersion
                 DropdownMenuItem(
@@ -223,7 +222,7 @@ private fun VersionSwitcher(state: ArtifactViewerState, onVersion: (Int) -> Unit
                                 if (latest) stringResource(Res.string.artifact_version_latest, v.version) else stringResource(Res.string.artifact_version_item, v.version),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                            val sub = listOfNotNull(v.title.takeIf { it.isNotBlank() }, v.createdAt.takeIf { it > 0 }?.let { fmt.format(Date((it * 1000).toLong())) })
+                            val sub = listOfNotNull(v.title.takeIf { it.isNotBlank() }, v.createdAt.takeIf { it > 0 }?.let { dateOf(it) })
                             if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -237,22 +236,11 @@ private fun VersionSwitcher(state: ArtifactViewerState, onVersion: (Int) -> Unit
 }
 
 @Composable
-private fun Preview(state: ArtifactViewerState, actions: ArtifactViewerActions) {
+private fun Preview(platform: ArtifactViewerPlatform, state: ArtifactViewerState, actions: ArtifactViewerActions) {
     val html = state.html
-    val bg = MaterialTheme.colorScheme.surface
     when {
-        html != null -> ArtifactWebView(
-            html = html,
-            // a new WebView for every document (artifact, version, theme, type)
-            documentKey = listOf(state.ref?.id, state.version, System.identityHashCode(html), state.type),
-            background = bg,
-            onRendererGone = actions.onPreviewCrashed,
-            modifier = Modifier.fillMaxSize(),
-            onCardMessage = actions.onCardMessage,
-            artifactType = state.type,
-            serverBaseUrl = state.serverBaseUrl,
-        )
-        state.error != null -> ViewerError(state.error, actions.onRetry)
+        html != null -> platform.Preview(state, html, actions, Modifier.fillMaxSize())
+        state.error != null -> ViewerError(state.error.orEmpty(), actions.onRetry)
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
 }
@@ -273,7 +261,7 @@ private fun Code(state: ArtifactViewerState, actions: ArtifactViewerActions) {
                     .padding(Space.md),
             )
         }
-        state.error != null -> ViewerError(state.error, actions.onRetry)
+        state.error != null -> ViewerError(state.error.orEmpty(), actions.onRetry)
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
 }

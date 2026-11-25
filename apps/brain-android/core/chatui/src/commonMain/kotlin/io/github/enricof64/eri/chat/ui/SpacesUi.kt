@@ -19,9 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.shared.spaces.Space
 import io.github.enricof64.eri.shared.spaces.SpaceProject
 import io.github.enricof64.eri.shared.spaces.SpaceRules
@@ -83,8 +81,8 @@ class ChatSpaces(
         fun initialChoice(projects: List<SpaceProject>, current: String?): String =
             current?.takeIf { id -> projects.any { it.id == id } } ?: NO_PROJECT
         /** #30: the private switch's subtitle says the CURRENT state. */
-        fun visibilityHint(private: Boolean): Int =
-            if (private) R.string.space_chat_private_hint else R.string.space_chat_shared_hint
+        fun visibilityHint(private: Boolean): org.jetbrains.compose.resources.StringResource =
+            if (private) Res.string.space_chat_private_hint else Res.string.space_chat_shared_hint
 
         /** Where a new chat goes (SPEC §78, ticket: the person is always the person): a work project's chat in its space; anything else is personal, never the space of the chat opened last. */
         fun newChatRoute(activeSpace: String?, folderSpace: String?, folderIsWorkProject: Boolean, hasFolder: Boolean): NewChatRoute =

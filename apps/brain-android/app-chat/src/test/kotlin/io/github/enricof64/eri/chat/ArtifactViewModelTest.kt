@@ -1,9 +1,10 @@
 package io.github.enricof64.eri.chat
 
-import io.github.enricof64.eri.chat.artifacts.ArtifactFileNames
-import io.github.enricof64.eri.chat.artifacts.ArtifactSource
-import io.github.enricof64.eri.chat.artifacts.ArtifactViewMode
-import io.github.enricof64.eri.chat.artifacts.ArtifactViewModel
+import io.github.enricof64.eri.chatui.artifacts.ArtifactFileNames
+import io.github.enricof64.eri.chatui.artifacts.ArtifactSource
+import io.github.enricof64.eri.chatui.artifacts.ArtifactViewMode
+import io.github.enricof64.eri.chatui.artifacts.ArtifactViewerModel
+import kotlinx.coroutines.CoroutineScope
 import io.github.enricof64.eri.shared.history.ArtifactContent
 import io.github.enricof64.eri.shared.history.ArtifactList
 import io.github.enricof64.eri.shared.history.ArtifactRef
@@ -90,7 +91,7 @@ class ArtifactViewModelTest {
     @BeforeTest fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
-    private fun vm(lang: String = "it") = ArtifactViewModel(server, { it.message ?: "error" }, lang = lang)
+    private fun vm(lang: String = "it") = ArtifactViewerModel(CoroutineScope(UnconfinedTestDispatcher()), server, { it.message ?: "error" }, lang = lang)
     private val chart = ArtifactRef("chart-1", 2, "chart", "Rainfall", conversationId = "c1")
 
     @Test fun openingLoadsThatVersionItsVersionsAndThePreview() = runTest {

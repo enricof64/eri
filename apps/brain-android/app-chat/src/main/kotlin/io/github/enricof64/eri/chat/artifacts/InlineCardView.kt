@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.artifacts
 
+import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.LruCache
@@ -70,7 +71,7 @@ import io.github.enricof64.eri.chatui.resources.*
 
 /**
  * What the message list needs to draw OpenUI cards inline (one per chat
- * screen): the rendered pages ([ArtifactViewModel.inline]), the WebView
+ * screen): the rendered pages ([ArtifactViewerModel.inline]), the WebView
  * budget, the measured heights and the snapshots of cards without a WebView.
  */
 class InlineCardHost(

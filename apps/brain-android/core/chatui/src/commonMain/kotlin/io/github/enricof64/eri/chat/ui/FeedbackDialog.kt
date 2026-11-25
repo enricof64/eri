@@ -19,10 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.shared.history.ChatFeedback
 import io.github.enricof64.eri.shared.history.ChatFeedbacks
 import io.github.enricof64.eri.shared.history.FeedbackVerdict
@@ -102,15 +100,15 @@ fun FeedbackDialog(
 @Composable
 private fun VerdictView(v: FeedbackVerdict) {
     @Composable
-    fun row(label: Int, value: String) {
+    fun row(label: org.jetbrains.compose.resources.StringResource, value: String) {
         if (value.isBlank()) return
         Text(stringResource(label), fontWeight = FontWeight.SemiBold)
         Text(value)
     }
-    row(R.string.feedback_what, v.whatWentWrong)
-    row(R.string.feedback_cause, v.cause)
-    if (v.evidence.isNotEmpty()) row(R.string.feedback_evidence, v.evidence.joinToString("\n") { "• $it" })
-    row(R.string.feedback_fix, v.fix)
+    row(Res.string.feedback_what, v.whatWentWrong)
+    row(Res.string.feedback_cause, v.cause)
+    if (v.evidence.isNotEmpty()) row(Res.string.feedback_evidence, v.evidence.joinToString("\n") { "• $it" })
+    row(Res.string.feedback_fix, v.fix)
     Text(listOf(categoryLabel(v.category),
         stringResource(Res.string.feedback_severity, levelLabel(v.severity)),
         stringResource(Res.string.feedback_confidence, levelLabel(v.confidence))).joinToString(" · "),
@@ -119,18 +117,18 @@ private fun VerdictView(v: FeedbackVerdict) {
 
 @Composable
 private fun categoryLabel(c: String): String = stringResource(when (c) {
-    "retrieval" -> R.string.feedback_cat_retrieval
-    "tool_error" -> R.string.feedback_cat_tool_error
-    "timeout" -> R.string.feedback_cat_timeout
-    "prompt" -> R.string.feedback_cat_prompt
-    "ux" -> R.string.feedback_cat_ux
-    "data" -> R.string.feedback_cat_data
-    else -> R.string.feedback_cat_reasoning
+    "retrieval" -> Res.string.feedback_cat_retrieval
+    "tool_error" -> Res.string.feedback_cat_tool_error
+    "timeout" -> Res.string.feedback_cat_timeout
+    "prompt" -> Res.string.feedback_cat_prompt
+    "ux" -> Res.string.feedback_cat_ux
+    "data" -> Res.string.feedback_cat_data
+    else -> Res.string.feedback_cat_reasoning
 })
 
 @Composable
 private fun levelLabel(l: String): String = stringResource(when (l) {
-    "low" -> R.string.feedback_level_low
-    "high" -> R.string.feedback_level_high
-    else -> R.string.feedback_level_medium
+    "low" -> Res.string.feedback_level_low
+    "high" -> Res.string.feedback_level_high
+    else -> Res.string.feedback_level_medium
 })

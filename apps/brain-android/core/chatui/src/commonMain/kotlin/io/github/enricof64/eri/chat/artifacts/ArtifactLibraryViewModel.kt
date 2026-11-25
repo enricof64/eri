@@ -2,6 +2,7 @@ package io.github.enricof64.eri.chat.artifacts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.enricof64.eri.chatui.artifacts.ArtifactSource
 import io.github.enricof64.eri.shared.history.ArtifactRef
 import io.github.enricof64.eri.shared.history.ArtifactSummary
 import kotlinx.coroutines.CancellationException

@@ -57,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -67,7 +66,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.agents.AgentForm
 import io.github.enricof64.eri.chat.agents.AgentGallery
 import io.github.enricof64.eri.chat.agents.AgentsState
@@ -157,7 +155,7 @@ fun AgentGalleryPage(
                 header("h-recent") { GalleryHeader(stringResource(Res.string.gallery_recent)) }
                 items(sec.recent, key = { "r-" + it.id }) { a -> AgentCard(a, a.id == currentId, actions) }
             }
-            header("h-all") { GalleryHeader(stringResource(if (searching) R.string.gallery_results else R.string.gallery_all)) }
+            header("h-all") { GalleryHeader(stringResource(if (searching) Res.string.gallery_results else Res.string.gallery_all)) }
             if (sec.eri) item(key = "eri") { EriCard(assistantName, currentId == null) { actions.onPick(null) } }
             items(sec.all, key = { "a-" + it.id }) { a -> AgentCard(a, a.id == currentId, actions) }
             if (!searching) item(key = "new") { NewAgentCard(actions.onNew) }
@@ -169,7 +167,7 @@ fun AgentGalleryPage(
                 val open = hiddenOpen || searching
                 header("h-hidden") {
                     val label = stringResource(Res.string.gallery_hidden, sec.hidden.size)
-                    val stateText = stringResource(if (open) R.string.gallery_expanded else R.string.gallery_collapsed)
+                    val stateText = stringResource(if (open) Res.string.gallery_expanded else Res.string.gallery_collapsed)
                     Row(
                         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { hiddenOpen = !open }
                             .semantics { stateDescription = stateText }.padding(vertical = Space.xs),
@@ -272,11 +270,11 @@ private fun AgentCard(a: ChatAgent, selected: Boolean, actions: AgentGalleryActi
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         AgentGallery.actions(a).forEach { act ->
                             val (label, icon) = when (act) {
-                                GalleryAction.EDIT -> R.string.gallery_edit to Icons.Rounded.Edit
-                                GalleryAction.DUPLICATE -> R.string.gallery_duplicate to Icons.Rounded.ContentCopy
-                                GalleryAction.HIDE -> R.string.gallery_hide to Icons.Rounded.VisibilityOff
-                                GalleryAction.SHOW -> R.string.gallery_show to Icons.Rounded.Visibility
-                                GalleryAction.DELETE -> R.string.gallery_delete to Icons.Rounded.Delete
+                                GalleryAction.EDIT -> Res.string.gallery_edit to Icons.Rounded.Edit
+                                GalleryAction.DUPLICATE -> Res.string.gallery_duplicate to Icons.Rounded.ContentCopy
+                                GalleryAction.HIDE -> Res.string.gallery_hide to Icons.Rounded.VisibilityOff
+                                GalleryAction.SHOW -> Res.string.gallery_show to Icons.Rounded.Visibility
+                                GalleryAction.DELETE -> Res.string.gallery_delete to Icons.Rounded.Delete
                             }
                             val danger = act == GalleryAction.DELETE
                             DropdownMenuItem(

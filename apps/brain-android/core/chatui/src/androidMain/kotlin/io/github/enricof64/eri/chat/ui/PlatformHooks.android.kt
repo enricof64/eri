@@ -2,6 +2,9 @@ package io.github.enricof64.eri.chat.ui
 
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import io.github.enricof64.eri.chatui.code.ApprovalGate
@@ -34,3 +37,14 @@ actual fun KeepScreenOn() {
 
 @Composable
 actual fun PlatformBackHandler(onBack: () -> Unit) = androidx.activity.compose.BackHandler(onBack = onBack)
+
+@Composable
+actual fun <T> StateFlow<T>.collectLifecycle(): State<T> = collectAsStateWithLifecycle()
+
+@Composable
+actual fun LifecycleStartedEffect(key: Any?, onStart: () -> Unit, onStop: () -> Unit) =
+    androidx.lifecycle.compose.LifecycleStartEffect(key) { onStart(); onStopOrDispose { onStop() } }
+
+@Composable
+actual fun LifecycleResumedEffect(onResume: () -> Unit) =
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { onResume() }

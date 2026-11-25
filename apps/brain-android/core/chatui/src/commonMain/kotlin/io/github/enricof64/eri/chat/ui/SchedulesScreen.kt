@@ -1,7 +1,5 @@
 package io.github.enricof64.eri.chat.ui
 
-import android.text.format.DateUtils
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,8 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,8 +53,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.automation.ScheduleForm
 import io.github.enricof64.eri.chat.automation.SchedulesState
 import io.github.enricof64.eri.chat.automation.SchedulesViewModel
@@ -83,11 +77,11 @@ private sealed interface SchedulePage {
 
 @Composable
 private fun scheduleWords() = ScheduleWords(
-    daily = stringResource(R.string.sched_sum_daily),
-    weekly = stringResource(R.string.sched_sum_weekly),
-    everyHour = stringResource(R.string.sched_sum_every_hour),
-    everyHours = stringResource(R.string.sched_sum_every_hours),
-    cron = stringResource(R.string.sched_sum_cron),
+    daily = stringResource(Res.string.sched_sum_daily),
+    weekly = stringResource(Res.string.sched_sum_weekly),
+    everyHour = stringResource(Res.string.sched_sum_every_hour),
+    everyHours = stringResource(Res.string.sched_sum_every_hours),
+    cron = stringResource(Res.string.sched_sum_cron),
     dayNames = ScheduleSpec.DAY_KEYS.zip(dayLabels()).toMap(),
     everyDay = stringResource(Res.string.sched_every_day),
     weekdays = stringResource(Res.string.sched_weekdays),
@@ -95,23 +89,23 @@ private fun scheduleWords() = ScheduleWords(
 
 @Composable
 private fun dayLabels(): List<String> = listOf(
-    R.string.day_mon, R.string.day_tue, R.string.day_wed, R.string.day_thu, R.string.day_fri, R.string.day_sat, R.string.day_sun,
+    Res.string.day_mon, Res.string.day_tue, Res.string.day_wed, Res.string.day_thu, Res.string.day_fri, Res.string.day_sat, Res.string.day_sun,
 ).map { stringResource(it) }
 
 private fun whenText(epochS: Double?): String? = epochS?.let {
-    DateUtils.getRelativeTimeSpanString((it * 1000).toLong(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+    io.github.enricof64.eri.chatui.relativeTimeSpan(it)
 }
 
 @Composable
 private fun statusLabel(status: String?): String? = status?.let {
     stringResource(when (it) {
-        "ok" -> R.string.sched_status_ok
-        "failed" -> R.string.sched_status_failed
-        "interrupted" -> R.string.sched_status_interrupted
-        "missed" -> R.string.sched_status_missed
-        "running" -> R.string.sched_status_running
-        "queued" -> R.string.sched_status_queued
-        else -> R.string.sched_status_unknown
+        "ok" -> Res.string.sched_status_ok
+        "failed" -> Res.string.sched_status_failed
+        "interrupted" -> Res.string.sched_status_interrupted
+        "missed" -> Res.string.sched_status_missed
+        "running" -> Res.string.sched_status_running
+        "queued" -> Res.string.sched_status_queued
+        else -> Res.string.sched_status_unknown
     })
 }
 
@@ -121,10 +115,10 @@ private fun statusLabel(status: String?): String? = status?.let {
  */
 @Composable
 fun SchedulesScreen(vm: SchedulesViewModel, onClose: () -> Unit, onOpenChat: (String) -> Unit, onNotice: (String) -> Unit, modifier: Modifier = Modifier) {
-    val st by vm.state.collectAsStateWithLifecycle()
+    val st by vm.state.collectLifecycle()
     var page by remember { mutableStateOf<SchedulePage>(SchedulePage.List) }
     LaunchedEffect(Unit) { vm.notices.collect(onNotice) }
-    BackHandler {
+    PlatformBackHandler {
         page = when (val p = page) {
             SchedulePage.List -> { onClose(); SchedulePage.List }
             is SchedulePage.Edit -> SchedulePage.Detail(p.id)
@@ -264,7 +258,7 @@ private fun RunRow(r: ScheduleRun, onOpenChat: (String) -> Unit) {
         r.conversationId?.let { cid -> m.clickable { onOpenChat(cid) } } ?: m
     }) {
         Column(Modifier.padding(Space.md)) {
-            val trig = stringResource(if (r.trigger == "manual") R.string.sched_trigger_manual else R.string.sched_trigger_cron)
+            val trig = stringResource(if (r.trigger == "manual") Res.string.sched_trigger_manual else Res.string.sched_trigger_cron)
             Text("${statusLabel(r.status)} · $trig · ${whenText(r.finished ?: r.started ?: r.created) ?: ""}",
                 style = MaterialTheme.typography.labelLarge,
                 color = if (r.status in setOf("failed", "interrupted", "missed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
@@ -277,9 +271,9 @@ private fun RunRow(r: ScheduleRun, onOpenChat: (String) -> Unit) {
 
 @Composable
 private fun notifyLabel(p: String) = stringResource(when (p) {
-    NotifyPolicy.FAILURE -> R.string.sched_notify_failure
-    NotifyPolicy.NEVER -> R.string.sched_notify_never
-    else -> R.string.sched_notify_always
+    NotifyPolicy.FAILURE -> Res.string.sched_notify_failure
+    NotifyPolicy.NEVER -> Res.string.sched_notify_never
+    else -> Res.string.sched_notify_always
 })
 
 @Composable
@@ -298,7 +292,7 @@ private fun ScheduleEditor(st: SchedulesState, vm: SchedulesViewModel, existing:
     // Preview of the next runs, debounced while typing.
     LaunchedEffect(spec) { delay(400); vm.preview(spec) }
     val labels = dayLabels()
-    val context = LocalContext.current
+    val dateTime = io.github.enricof64.eri.chatui.rememberDateTimeLabel()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         OutlinedTextField(name, { name = it }, label = { Text(stringResource(Res.string.sched_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -306,8 +300,8 @@ private fun ScheduleEditor(st: SchedulesState, vm: SchedulesViewModel, existing:
             placeholder = { Text(stringResource(Res.string.sched_prompt_hint)) }, minLines = 3, modifier = Modifier.fillMaxWidth())
         Text(stringResource(Res.string.sched_when), style = MaterialTheme.typography.labelLarge)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            listOf(ScheduleKind.DAILY to R.string.sched_kind_daily, ScheduleKind.WEEKLY to R.string.sched_kind_weekly,
-                ScheduleKind.HOURLY to R.string.sched_kind_hourly, ScheduleKind.CRON to R.string.sched_kind_cron).forEach { (k, res) ->
+            listOf(ScheduleKind.DAILY to Res.string.sched_kind_daily, ScheduleKind.WEEKLY to Res.string.sched_kind_weekly,
+                ScheduleKind.HOURLY to Res.string.sched_kind_hourly, ScheduleKind.CRON to Res.string.sched_kind_cron).forEach { (k, res) ->
                 FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(stringResource(res)) })
             }
         }
@@ -332,8 +326,7 @@ private fun ScheduleEditor(st: SchedulesState, vm: SchedulesViewModel, existing:
         st.preview?.let { p ->
             Text(stringResource(Res.string.sched_preview, p.timezone), style = MaterialTheme.typography.labelLarge)
             p.nextRuns.take(5).forEach { t ->
-                Text("• " + DateUtils.formatDateTime(context, (t * 1000).toLong(),
-                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL),
+                Text("• " + dateTime(t),
                     style = MaterialTheme.typography.bodySmall)
             }
         }

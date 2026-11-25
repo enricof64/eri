@@ -30,12 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.history.TrashState
 import io.github.enricof64.eri.shared.history.TrashedConversation
 import io.github.enricof64.eri.shared.history.daysLeft
@@ -76,7 +73,7 @@ fun TrashPage(state: TrashState, actions: TrashActions, modifier: Modifier = Mod
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             else -> {
-                val now = System.currentTimeMillis() / 1000.0
+                val now = kotlin.time.Clock.System.now().toEpochMilliseconds() / 1000.0
                 LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(state.items, key = { it.id }) { item ->
                         val shape = RoundedCornerShape(16.dp)

@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.chat
 
-import io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel
-import io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel.Message
+import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
+import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel.Message
 import java.net.URLEncoder
 import kotlin.test.Test
 import kotlin.test.assertEquals

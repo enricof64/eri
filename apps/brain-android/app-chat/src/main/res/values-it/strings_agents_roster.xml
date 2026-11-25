@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Agent roster and home (SPEC §425) -->
-<resources>
-    <string name="roster_state_working">Al lavoro</string>
-    <string name="roster_state_waiting">Serve a te</string>
-    <string name="roster_state_idle">A riposo</string>
-    <string name="roster_state_paused">In pausa</string>
-</resources>

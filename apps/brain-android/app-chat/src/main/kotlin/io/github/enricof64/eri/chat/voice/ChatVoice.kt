@@ -148,12 +148,12 @@ class ChatDictation(context: Context, app: ChatContainer, onText: (String) -> Un
  * this conversation with its model (`audio_end.conversation_id/model`) and are
  * shown as normal messages ([VoiceChatBridge]).
  */
-class ChatVoiceChat(context: Context, private val app: ChatContainer, private val conversation: ConversationViewModel) {
+class ChatVoiceChat(context: Context, private val app: ChatContainer, private val conversation: ConversationViewModel) : io.github.enricof64.eri.chat.ui.VoiceChatSession {
     private val appContext = context.applicationContext
 
     private val _state = MutableStateFlow<VoiceChatUiState?>(null)
     /** null = no voice chat. */
-    val state: StateFlow<VoiceChatUiState?> = _state.asStateFlow()
+    override val state: StateFlow<VoiceChatUiState?> = _state.asStateFlow()
 
     private var scope: CoroutineScope? = null
     private var session: AssistVoiceSession? = null
@@ -162,13 +162,13 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
     private var runner: Job? = null
 
     /** What ERI is saying right now, 0..1 (the bar's meter). */
-    fun outputLevel(): Float = playback?.level() ?: 0f
+    override fun outputLevel(): Float = playback?.level() ?: 0f
 
     val active: Boolean get() = _state.value != null
 
     /** Starts on [uiScope] (the screen's): the conversation first, then the socket and the microphone. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun start(uiScope: CoroutineScope, onError: (String) -> Unit) {
+    override fun start(uiScope: CoroutineScope, onError: (String) -> Unit) {
         if (active) return
         _state.value = VoiceChatUiState()
         runner = uiScope.launch {
@@ -240,7 +240,7 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
     }
 
     /** Mute / unmute the microphone; unmuting with nothing going on listens again. */
-    fun toggleMute() {
+    override fun toggleMute() {
         val st = _state.value ?: return
         val sess = session ?: return
         val muted = !st.muted
@@ -251,20 +251,20 @@ class ChatVoiceChat(context: Context, private val app: ChatContainer, private va
     }
 
     /** The voice bar's main button: listen again / close the sentence / interrupt ERI, by phase. */
-    fun tapMic() {
+    override fun tapMic() {
         val st = _state.value ?: return
         if (st.muted) return toggleMute()
         session?.toggleMic()
     }
 
     /** Stop ERI's answer (and keep the conversation going). */
-    fun stopAnswer() {
+    override fun stopAnswer() {
         val p = _state.value?.voice?.phase ?: return
         if (p == VoicePhase.THINKING || p == VoicePhase.SPEAKING) session?.toggleMic()
     }
 
     /** End the voice chat (button, screen left, other chat). */
-    fun end() {
+    override fun end() {
         if (!active) return
         _state.value = null
         runner?.cancel()

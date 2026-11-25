@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.artifacts
 
+import io.github.enricof64.eri.chatui.artifacts.ArtifactFileNames
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -13,7 +14,7 @@ import java.io.File
 
 /**
  * Share and save of an artifact version: the same bytes as `GET /v1/artifacts/{id}/download`.
- * The caller passes them ([ArtifactViewModel.fileBytes]): the UTF-8 text for text
+ * The caller passes them ([ArtifactViewerModel.fileBytes]): the UTF-8 text for text
  * artifacts, the downloaded file for binary ones (whose `content` is only a summary).
  */
 object ArtifactFiles {

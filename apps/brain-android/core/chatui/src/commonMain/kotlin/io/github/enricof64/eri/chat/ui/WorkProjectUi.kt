@@ -1,7 +1,5 @@
 package io.github.enricof64.eri.chat.ui
 
-import io.github.enricof64.eri.core.onboarding.generated.resources.Res as CoreRes
-import io.github.enricof64.eri.core.onboarding.generated.resources.work_project_tab_maps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,10 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.projects.WorkProjectModel
 import io.github.enricof64.eri.chat.projects.WorkTab
 import io.github.enricof64.eri.shared.history.HistoryProject
@@ -50,6 +46,8 @@ data class WorkProjectActions(
     val onBack: () -> Unit,
     val onNewChat: () -> Unit,
     val onOpenInWork: (HistoryProject) -> Unit,
+    /** The «Mappe» tab: the code map of (space, project) in the platform's locked web view (Android only, SPEC 515); null = no such tab content. */
+    val maps: (@Composable (spaceId: String, projectId: String) -> Unit)? = null,
 )
 
 /**
@@ -80,7 +78,7 @@ fun WorkProjectPage(
             tabs.forEach { t ->
                 val label = when (t) {
                     WorkTab.CHAT -> stringResource(Res.string.work_project_tab_chat)
-                    WorkTab.MAPS -> org.jetbrains.compose.resources.stringResource(CoreRes.string.work_project_tab_maps)
+                    WorkTab.MAPS -> stringResource(Res.string.work_project_tab_maps)
                     WorkTab.SETTINGS -> stringResource(Res.string.work_project_tab_settings)
                 }
                 Tab(selected = t == tab, onClick = { tab = t },
@@ -90,7 +88,7 @@ fun WorkProjectPage(
 
         val ref = WorkProjectModel.workRef(p)
         if (tab == WorkTab.MAPS && ref != null) {
-            CodeMapsPane(ref.first, ref.second)
+            actions.maps?.invoke(ref.first, ref.second)
             return@Column
         }
         LazyColumn(
@@ -126,7 +124,7 @@ private fun LazyListScope.settingsItems(p: HistoryProject, actions: WorkProjectA
     item("color-display") {
         val colorHex = p.color
         val color = if (!colorHex.isNullOrBlank()) {
-            runCatching { Color(android.graphics.Color.parseColor(colorHex)) }.getOrNull()
+            parseWorkColor(colorHex)
         } else {
             null
         }

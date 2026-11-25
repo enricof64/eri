@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.artifacts
 
+import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Message

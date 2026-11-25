@@ -18,7 +18,7 @@ import io.github.enricof64.eri.chat.settings.ChatUiPrefs
  * landscape (an open foldable is used both ways); the person's choice, on the
  * server since SPEC brain-assist §182.5 (edited on the web too).
  */
-class ChatFocus(private val store: Store, private val orientation: Orientation) {
+class ChatFocus(private val store: Store, private val orientation: Orientation) : ChatFocusSwitch {
     enum class Orientation { PORTRAIT, LANDSCAPE }
 
     /** Where the two switches live (device storage in the app, a map in tests). */
@@ -29,9 +29,9 @@ class ChatFocus(private val store: Store, private val orientation: Orientation) 
 
     private var state by mutableStateOf(store.get(key(orientation)))
 
-    val on: Boolean get() = state
+    override val on: Boolean get() = state
 
-    fun toggle() {
+    override fun toggle() {
         state = !state
         store.set(key(orientation), state)
     }

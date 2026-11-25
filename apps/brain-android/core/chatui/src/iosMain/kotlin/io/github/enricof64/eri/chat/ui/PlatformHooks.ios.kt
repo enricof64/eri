@@ -1,6 +1,9 @@
 package io.github.enricof64.eri.chat.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.remember
 import io.github.enricof64.eri.chatui.code.ApprovalGate
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -50,3 +53,21 @@ actual fun KeepScreenOn() {
 
 @Composable
 actual fun PlatformBackHandler(onBack: () -> Unit) = Unit
+
+// SPEC 515: to compile on a Mac.
+@Composable
+actual fun <T> StateFlow<T>.collectLifecycle(): State<T> = collectAsState()
+
+// SPEC 515: to compile on a Mac (no lifecycle owner is read: «in front» = in the composition).
+@Composable
+actual fun LifecycleStartedEffect(key: Any?, onStart: () -> Unit, onStop: () -> Unit) {
+    androidx.compose.runtime.DisposableEffect(key) {
+        onStart()
+        onDispose { onStop() }
+    }
+}
+
+@Composable
+actual fun LifecycleResumedEffect(onResume: () -> Unit) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { onResume() }
+}

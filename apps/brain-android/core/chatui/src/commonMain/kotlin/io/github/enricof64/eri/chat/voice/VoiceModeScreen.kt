@@ -1,6 +1,5 @@
 package io.github.enricof64.eri.chat.voice
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,8 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -54,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.shared.assist.voice.VoicePhase
 import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.components.VoiceOrb
@@ -123,21 +119,17 @@ fun VoiceModeScreen(
     modifier: Modifier = Modifier,
 ) {
     val c = BrainTheme.colors
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
-    BackHandler(onBack = onMinimize)
+    io.github.enricof64.eri.chat.ui.KeepScreenOn()
+    io.github.enricof64.eri.chat.ui.PlatformBackHandler(onBack = onMinimize)
     val v = ui.voice
     val phase = if (ui.starting) VoicePhase.CONNECTING else v.phase
     val label = VoiceModeText.label(v.phase, ui.muted, ui.starting)
     val input by rememberUpdatedState(v.inputLevel)
     val visuals = rememberVoiceVisuals(voiceOrbMode(phase, ui.muted), inputLevel = { input }, outputLevel = outputLevel)
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableLongStateOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) }
     LaunchedEffect(ui.startedAt) {
         while (true) {
-            now = System.currentTimeMillis()
+            now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             delay(1000)
         }
     }
@@ -203,7 +195,7 @@ fun VoiceModeScreen(
             verticalAlignment = Alignment.CenterVertically) {
             RoundButton(
                 if (ui.muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                stringResource(if (ui.muted) R.string.voice_chat_unmute else R.string.voice_chat_mute),
+                stringResource(if (ui.muted) Res.string.voice_chat_unmute else Res.string.voice_chat_mute),
                 onMute, filled = ui.muted, enabled = !ui.starting,
             )
             RoundButton(Icons.AutoMirrored.Rounded.Chat, stringResource(Res.string.voice_mode_minimize), onMinimize)

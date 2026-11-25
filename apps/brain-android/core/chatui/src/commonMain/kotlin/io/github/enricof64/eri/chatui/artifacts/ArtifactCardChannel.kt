@@ -107,7 +107,10 @@ object ArtifactCardChannel {
     }
 }
 
-/** `decodeURIComponent` without the JVM: `%XX` as UTF-8 bytes; null on a malformed sequence. */
+/**
+ * `URLDecoder.decode` without the JVM: `%XX` as UTF-8 bytes and a `+` as a space (what Android always did; the card page writes
+ * `encodeURIComponent`, which never emits a raw `+`); null on a malformed sequence.
+ */
 internal object PercentDecoder {
     fun decode(s: String): String? {
         val out = ArrayList<Byte>(s.length)
@@ -120,6 +123,8 @@ internal object PercentDecoder {
                 if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
                 val v = hex.toInt(16)
                 out.add(v.toByte()); i += 3
+            } else if (ch == '+') {
+                out.add(' '.code.toByte()); i++
             } else {
                 val b = ch.toString().encodeToByteArray()
                 for (x in b) out.add(x)

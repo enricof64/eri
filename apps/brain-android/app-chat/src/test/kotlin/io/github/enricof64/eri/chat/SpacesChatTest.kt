@@ -7,6 +7,9 @@ import io.github.enricof64.eri.chat.code.CodeSessionSource
 import io.github.enricof64.eri.chat.code.CodeText
 import io.github.enricof64.eri.chat.code.NewSessionForm
 import io.github.enricof64.eri.chat.ui.ChatSpaces
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.space_chat_private_hint
+import io.github.enricof64.eri.chatui.resources.space_chat_shared_hint
 import io.github.enricof64.eri.shared.history.CodeProject
 import io.github.enricof64.eri.shared.history.CodeProjectRef
 import io.github.enricof64.eri.shared.history.CodeSpaceProject
@@ -146,8 +149,8 @@ class SpacesChatTest {
 
     @Test fun visibilityHintMapsBoolean() {
         // #30: the subtitle text for the private switch
-        assertEquals(R.string.space_chat_private_hint, ChatSpaces.visibilityHint(true))
-        assertEquals(R.string.space_chat_shared_hint, ChatSpaces.visibilityHint(false))
+        assertEquals(Res.string.space_chat_private_hint, ChatSpaces.visibilityHint(true))
+        assertEquals(Res.string.space_chat_shared_hint, ChatSpaces.visibilityHint(false))
     }
 
     @Test fun newChatRouteDecision() {

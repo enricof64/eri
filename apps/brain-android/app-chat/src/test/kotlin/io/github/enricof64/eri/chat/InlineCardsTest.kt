@@ -1,7 +1,8 @@
 package io.github.enricof64.eri.chat
 
-import io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel
-import io.github.enricof64.eri.chat.artifacts.ArtifactViewModel
+import io.github.enricof64.eri.chatui.artifacts.ArtifactCardChannel
+import io.github.enricof64.eri.chatui.artifacts.ArtifactViewerModel
+import kotlinx.coroutines.CoroutineScope
 import io.github.enricof64.eri.chatui.artifacts.InlineCardState
 import io.github.enricof64.eri.chatui.artifacts.InlineCards
 import io.github.enricof64.eri.chatui.artifacts.InlineWebViewBudget
@@ -91,7 +92,7 @@ class InlineCardsTest {
 
     @Test fun pagesAreRenderedOncePerVersionAndTheme() = runTest {
         val server = FakeArtifacts()
-        val vm = ArtifactViewModel(server, { it.message ?: "error" }, lang = "it", theme = "dark")
+        val vm = ArtifactViewerModel(CoroutineScope(UnconfinedTestDispatcher()), server, { it.message ?: "error" }, lang = "it", theme = "dark")
         vm.loadInline(card)
         vm.loadInline(card)
         assertEquals(listOf("card-1@2/dark/it"), server.renders)
@@ -104,7 +105,7 @@ class InlineCardsTest {
 
     @Test fun aPageThatCannotBeRenderedBecomesTextAndCanBeRetried() = runTest {
         val server = FakeArtifacts().apply { failRender = true }
-        val vm = ArtifactViewModel(server, { it.message ?: "error" }, lang = "it")
+        val vm = ArtifactViewerModel(CoroutineScope(UnconfinedTestDispatcher()), server, { it.message ?: "error" }, lang = "it")
         vm.loadInline(card)
         val st = vm.inline.value[vm.inlineKey(card)]
         assertIs<InlineCardState.Failed>(st)
@@ -118,13 +119,13 @@ class InlineCardsTest {
 
     @Test fun anInlineCardsActionIsBoundToThatCard() = runTest {
         val calls = mutableListOf<String>()
-        val server = object : io.github.enricof64.eri.chat.artifacts.ArtifactSource by FakeArtifacts() {
+        val server = object : io.github.enricof64.eri.chatui.artifacts.ArtifactSource by FakeArtifacts() {
             override suspend fun cardAction(id: String, version: Int, action: String, form: Map<String, String>): String {
                 calls += "$id@$version:$action"
                 return "created"
             }
         }
-        val vm = ArtifactViewModel(server, { it.message ?: "error" }, lang = "it")
+        val vm = ArtifactViewerModel(CoroutineScope(UnconfinedTestDispatcher()), server, { it.message ?: "error" }, lang = "it")
         assertEquals("created", vm.cardAction(card, ArtifactCardChannel.Message.Action("a1", emptyMap())))
         assertEquals(listOf("card-1@2:a1"), calls)
         // the viewer is closed: the viewer's own path has no card to act on

@@ -5,8 +5,6 @@
 
 
     <string name="export_markdown">Condividi in Markdown</string>
-    <string name="delete_conversation_text">Spostare «%1$s» nel cestino? Dopo 30 giorni viene eliminata per sempre.</string>
-    <string name="delete_shared_conversation_text">«%1$s» è condivisa: eliminarla la toglie a tutti i membri. Resta nel cestino 30 giorni.</string>
     <string name="empty_chat">Chiedi qualcosa a %1$s.</string>
     <string name="assistant_reasoned">%1$s · ragionato</string>
 
@@ -62,8 +60,6 @@
     <string name="error_code">(codice: %1$s)</string>
 
     <!-- artefatti (SPEC §17) -->
-    <string name="artifact_preview">Anteprima</string>
-    <string name="artifact_code">Codice</string>
     <string name="artifact_to_code_task">"Leggi l'artifact «%1$s» (id %2$s) del progetto e "</string>
     <!-- Custom agents (SPEC §17) -->
     <string name="agents_edit">Modifica agente</string>
@@ -110,13 +106,6 @@
     <string name="agents_imported">Importato da Open WebUI</string>
     <!-- pagine di impostazioni: strumenti MCP e attività pianificate -->
     <string name="back">Indietro</string>
-    <string name="day_mon">Lun</string>
-    <string name="day_tue">Mar</string>
-    <string name="day_wed">Mer</string>
-    <string name="day_thu">Gio</string>
-    <string name="day_fri">Ven</string>
-    <string name="day_sat">Sab</string>
-    <string name="day_sun">Dom</string>
 
     <string name="mcp_title">Strumenti MCP</string>
     <string name="mcp_intro">Server MCP esterni i cui strumenti possono essere usati dall\'assistente e dai tuoi agenti. Gli strumenti che modificano dati partono solo dopo la tua approvazione sul telefono, salvo che tu li segni come fidati.</string>
@@ -171,27 +160,6 @@
     <string name="mcp_delete_text">Rimuovere «%1$s»? I suoi strumenti non saranno più disponibili.</string>
 
     <string name="sched_empty">Nessuna attività pianificata.</string>
-    <string name="sched_kind_daily">Ogni giorno</string>
-    <string name="sched_kind_weekly">Settimanale</string>
-    <string name="sched_kind_hourly">Ogni N ore</string>
-    <string name="sched_kind_cron">Personalizzato (cron)</string>
-    <string name="sched_notify_always">Sempre</string>
-    <string name="sched_notify_failure">Solo se fallisce</string>
-    <string name="sched_notify_never">Mai</string>
-    <string name="sched_trigger_cron">pianificata</string>
-    <string name="sched_trigger_manual">manuale</string>
-    <string name="sched_status_ok">Fatto</string>
-    <string name="sched_status_failed">Non riuscita</string>
-    <string name="sched_status_interrupted">Interrotta</string>
-    <string name="sched_status_missed">Saltata</string>
-    <string name="sched_status_running">In corso</string>
-    <string name="sched_status_queued">In coda</string>
-    <string name="sched_status_unknown">Sconosciuto</string>
-    <string name="sched_sum_daily" formatted="false">Ogni giorno alle %s</string>
-    <string name="sched_sum_weekly" formatted="false">%s alle %s</string>
-    <string name="sched_sum_every_hour" formatted="false">Ogni ora al minuto %s</string>
-    <string name="sched_sum_every_hours" formatted="false">Ogni %d ore</string>
-    <string name="sched_sum_cron" formatted="false">Cron: %s</string>
 
     <!-- Claude-style layout: side panel, model selector, question cards (SPEC §22) -->
     <string name="filter_recents">Filtra i recenti</string>
@@ -277,7 +245,6 @@
     <!-- Ticket #42 (aggiornamento 26/10): riepilogo delle azioni rischiose di una sessione, in ogni modalità -->
     <!-- SPEC §27.10: `!<comando>` — il bypass del composer del proprietario, lato server già pubblicato -->
     <!-- SPEC §78: every space at once, no switcher -->
-    <string name="space_opened_first">Aperta nel suo spazio: puoi farlo da qui.</string>
     <!-- SPEC §85: the session of a ticket leads back to it -->
     <!-- the orb's state off the server (accessibility) -->
     <!-- SPEC §98: Work Projects and convert folder to project -->
@@ -287,33 +254,10 @@
     <string name="work_project_ci_pending">In corso</string>
     <string name="work_project_ci_none">Nessuna CI</string>
     <!-- Galleria agenti (menu «Agenti»), ripristinata 28/10 -->
-    <string name="gallery_all">Tutti</string>
-    <string name="gallery_results">Risultati</string>
-    <string name="gallery_expanded">Aperto</string>
-    <string name="gallery_collapsed">Chiuso</string>
-    <string name="gallery_edit">Modifica</string>
-    <string name="gallery_duplicate">Duplica</string>
-    <string name="gallery_hide">Nascondi</string>
-    <string name="gallery_show">Mostra</string>
-    <string name="gallery_delete">Elimina</string>
     <!-- «Non va» su una risposta (SPEC §152) -->
     <string name="feedback_note_placeholder">Es.: il valore non è quello del documento</string>
     <string name="feedback_intro">ERI rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat sul web, apre anche un ticket. Ti avviso quando è pronta.</string>
     <string name="feedback_pending">Analisi in corso: ti avviso quando la diagnosi è pronta.</string>
-    <string name="feedback_what">Cosa non va</string>
-    <string name="feedback_cause">Causa probabile</string>
-    <string name="feedback_evidence">Evidenze</string>
-    <string name="feedback_fix">Correzione proposta</string>
-    <string name="feedback_cat_retrieval">Recupero</string>
-    <string name="feedback_cat_tool_error">Errore di strumento</string>
-    <string name="feedback_cat_timeout">Tempo scaduto</string>
-    <string name="feedback_cat_reasoning">Ragionamento</string>
-    <string name="feedback_cat_prompt">Istruzioni</string>
-    <string name="feedback_cat_ux">Interfaccia</string>
-    <string name="feedback_cat_data">Dati</string>
-    <string name="feedback_level_low">bassa</string>
-    <string name="feedback_level_medium">media</string>
-    <string name="feedback_level_high">alta</string>
 
     <!-- SPEC §350: risposta citata -->
     <string name="code_err_auto_cap_wall">Limite Auto: tempo esaurito</string>

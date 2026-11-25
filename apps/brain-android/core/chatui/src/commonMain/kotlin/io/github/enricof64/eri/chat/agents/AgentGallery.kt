@@ -2,7 +2,6 @@ package io.github.enricof64.eri.chat.agents
 
 import io.github.enricof64.eri.shared.history.ChatAgent
 import io.github.enricof64.eri.chat.UniqueKeys
-import java.text.Normalizer
 
 /** An entry of a gallery card's menu (long press). */
 enum class GalleryAction { EDIT, DUPLICATE, HIDE, SHOW, DELETE }
@@ -33,10 +32,9 @@ data class GallerySections(
  */
 object AgentGallery {
     const val RECENT_MAX = 6
-    private val MARKS = Regex("\\p{Mn}+")
 
     /** Lower case, without accents: «Città» matches «citta». */
-    fun fold(s: String): String = MARKS.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase().trim()
+    fun fold(s: String): String = decomposeNfd(s).filter { it.category != CharCategory.NON_SPACING_MARK }.lowercase().trim()
 
     /** Every word of [query] in the name or the description. */
     fun matches(name: String, description: String, query: String): Boolean {
@@ -81,3 +79,6 @@ object AgentGallery {
         return if (resume && last != null) GalleryPick.Resume(last) else GalleryPick.NewChat(a?.id)
     }
 }
+
+/** [s] in Unicode normal form D (accents split from their letters): `java.text.Normalizer` on Android, `NSString` on iOS. */
+internal expect fun decomposeNfd(s: String): String
