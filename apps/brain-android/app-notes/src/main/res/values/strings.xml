@@ -14,9 +14,7 @@
     <string name="select_note">Pick a note, or write a new one.</string>
 
     <!-- editor -->
-    <string name="move_folder">Move to folder</string>
     <string name="cancel">Cancel</string>
-    <string name="save">Save</string>
     <string name="conflict_title">%1$s (conflict %2$s)</string>
     <plurals name="conflicts_made">
         <item quantity="one">A note changed in two places: your version was saved as a separate note.</item>
@@ -45,8 +43,6 @@
     <string name="logout_body">Your notes on this phone are deleted. Notes not synced yet are never deleted without asking you.</string>
 
     <!-- redesign v1 -->
-    <string name="new_folder">New folder</string>
-    <string name="new_folder_create">Create</string>
     <string name="image_unreadable">This image cannot be read.</string>
     <string name="image_needs_sync">The note must reach the server before an image can be added: try again when it is synced.</string>
     <string name="image_failed">Image not added: %1$s</string>

@@ -138,13 +138,8 @@ fun NoteEditorPane(
                 val (bytes, mime) = NoteImages.forUpload(context, uri)
                     ?: return@launch Toast.makeText(context, R.string.image_unreadable, Toast.LENGTH_LONG).show()
                 // the image lives next to the note on the server: a new note is sent first
-                var remote = notes.store.get(localId)?.remoteId
-                if (remote == null) {
-                    vm.flush()
-                    notes.sync.syncNow(force = true)
-                    remote = notes.store.get(localId)?.remoteId
-                }
-                if (remote == null) return@launch Toast.makeText(context, R.string.image_needs_sync, Toast.LENGTH_LONG).show()
+                val remote = ensureRemoteId(notes.store, notes.sync, localId, vm::flush)
+                    ?: return@launch Toast.makeText(context, R.string.image_needs_sync, Toast.LENGTH_LONG).show()
                 val img = app.repository.notes().addImage(remote, bytes, mime)
                 text.insertLines(listOf(img.markdown))
             } catch (e: BrainApiException) {
@@ -198,12 +193,7 @@ fun NoteEditorPane(
             try {
                 val png = withContext(Dispatchers.Default) { InkRender.png(doc) }
                 // the drawing lives next to the note on the server: a new note is sent first
-                var remote = notes.store.get(localId)?.remoteId
-                if (remote == null) {
-                    vm.flush()
-                    notes.sync.syncNow(force = true)
-                    remote = notes.store.get(localId)?.remoteId
-                }
+                val remote = ensureRemoteId(notes.store, notes.sync, localId, vm::flush)
                 if (remote == null) {
                     Toast.makeText(context, R.string.drawing_needs_sync, Toast.LENGTH_LONG).show()
                     return@launch
@@ -276,21 +266,7 @@ fun NoteEditorPane(
         preview = st.preview,
         chrome = editorChromeForDictation(dictationState, uploading, eriOn != false),
         eri = eriState,
-        eriActions = NoteEriActions(
-            summarize = eri::summarize,
-            tasks = eri::proposeTasks,
-            remember = eri::remember,
-            toggleTask = eri::toggleTask,
-            createTasks = eri::createTasks,
-            addSummary = {
-                eriState.summary?.let { s ->
-                    text.insertLines(listOf("", localRes.getString(R.string.eri_summary_heading)) + s.lines())
-                    eri.summaryAdded()
-                }
-            },
-            retry = eri::retry,
-            close = eri::close,
-        ),
+        eriActions = noteEriActions(eri, eriState, text, localRes.getString(R.string.eri_summary_heading)),
         assistantName = assistantName,
         nowSeconds = System.currentTimeMillis() / 1000,
         dates = dates,
@@ -340,16 +316,7 @@ fun NoteEditorPane(
         NoteReminderDialog(app, remindRemote, n.title.ifBlank { untitled }, online, onDismiss = { reminderDialog = false })
     }
 
-    if (folderDialog) {
-        NoteFolderDialog(
-            title = stringResource(R.string.move_folder),
-            initial = n?.category.orEmpty(),
-            folders = folders,
-            confirm = stringResource(R.string.save),
-            onDismiss = { folderDialog = false },
-            onSave = { folderDialog = false; vm.setCategory(it) },
-        )
-    }
+    if (folderDialog) MoveFolderDialog(n?.category, folders, onDismiss = { folderDialog = false }, onSave = vm::setCategory)
     if (chatMissing) {
         val uri = LocalUriHandler.current
         val page = ChatLink.downloadPage(profile.serverUrl)

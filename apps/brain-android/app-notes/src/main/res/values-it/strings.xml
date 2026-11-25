@@ -10,9 +10,7 @@
     <string name="untitled">Senza titolo</string>
     <string name="select_note">Scegli una nota, o scrivine una nuova.</string>
 
-    <string name="move_folder">Sposta in cartella</string>
     <string name="cancel">Annulla</string>
-    <string name="save">Salva</string>
     <string name="conflict_title">%1$s (conflitto %2$s)</string>
     <plurals name="conflicts_made">
         <item quantity="one">Una nota è stata modificata in due posti: la tua versione è stata salvata come nota a parte.</item>
@@ -39,8 +37,6 @@
     <string name="error_generic">Errore di sincronizzazione: %1$s</string>
     <string name="logout_body">Le note su questo telefono vengono cancellate. Quelle non ancora sincronizzate non vengono mai cancellate senza chiedertelo.</string>
 
-    <string name="new_folder">Nuova cartella</string>
-    <string name="new_folder_create">Crea</string>
     <string name="image_unreadable">Questa immagine non si può leggere.</string>
     <string name="image_needs_sync">La nota deve arrivare sul server prima di aggiungere un\'immagine: riprova quando è sincronizzata.</string>
     <string name="image_failed">Immagine non aggiunta: %1$s</string>

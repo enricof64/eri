@@ -64,3 +64,33 @@ fun NoteFolderDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel), color = c.t2) } },
     )
 }
+
+/** «New folder»: a name, then [onCreate] gets the cleaned path (nothing happens for an empty one). */
+@Composable
+fun NewFolderDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+    NoteFolderDialog(
+        title = stringResource(Res.string.new_folder),
+        initial = "",
+        folders = emptyList(),
+        confirm = stringResource(Res.string.new_folder_create),
+        onDismiss = onDismiss,
+        onSave = { name ->
+            onDismiss()
+            val path = cleanFolderPath(name)
+            if (path.isNotEmpty()) onCreate(path)
+        },
+    )
+}
+
+/** «Move to folder»: [current] preset, the [folders] already there as chips; [onSave] gets the typed name as it is. */
+@Composable
+fun MoveFolderDialog(current: String?, folders: List<String>, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    NoteFolderDialog(
+        title = stringResource(Res.string.move_folder),
+        initial = current.orEmpty(),
+        folders = folders,
+        confirm = stringResource(Res.string.save),
+        onDismiss = onDismiss,
+        onSave = { onDismiss(); onSave(it) },
+    )
+}

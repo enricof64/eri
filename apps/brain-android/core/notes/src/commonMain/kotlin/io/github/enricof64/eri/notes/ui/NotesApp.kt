@@ -246,17 +246,8 @@ private fun NotesListScreen(env: NotesEnv, onOpen: (String) -> Unit, onChange: (
         )
     }
     if (newFolder) {
-        NoteFolderDialog(
-            title = stringResource(Res.string.new_folder), initial = "", folders = emptyList(),
-            confirm = stringResource(Res.string.new_folder_create),
-            onDismiss = { newFolder = false },
-            onSave = { name ->
-                newFolder = false
-                val path = cleanFolderPath(name)
-                // a folder on Nextcloud Notes is a note's category: the new folder starts with a note in it
-                if (path.isNotEmpty()) scope.launch { vm.showFolder(path); onOpen(vm.newNote(category = path)) }
-            },
-        )
+        // a folder on Nextcloud Notes is a note's category: the new folder starts with a note in it
+        NewFolderDialog(onDismiss = { newFolder = false }) { path -> scope.launch { vm.showFolder(path); onOpen(vm.newNote(category = path)) } }
     }
 }
 
@@ -317,12 +308,7 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
                 env.scope.launch {
                     try {
                         // the image lives next to the note on the server: a new note is sent first
-                        var remote = env.store.get(localId)?.remoteId
-                        if (remote == null) {
-                            vm.flush()
-                            env.sync?.syncNow(force = true)
-                            remote = env.store.get(localId)?.remoteId
-                        }
+                        val remote = ensureRemoteId(env.store, env.sync, localId, vm::flush)
                         if (remote == null) { notice = getString(Res.string.image_needs_sync); return@launch }
                         val img = remoteApi.addImage(remote, picked.bytes, picked.mime)
                         text.insertLines(listOf(img.markdown))
@@ -389,12 +375,7 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
             try {
                 val sheet = io.github.enricof64.eri.notes.ink.renderInkSheet(doc)
                 val png = inkPng?.encodePng(sheet) ?: return@launch
-                var remote = env.store.get(localId)?.remoteId
-                if (remote == null) {
-                    vm.flush()
-                    env.sync?.syncNow(force = true)
-                    remote = env.store.get(localId)?.remoteId
-                }
+                val remote = ensureRemoteId(env.store, env.sync, localId, vm::flush)
                 if (remote == null || remoteApi == null) { notice = getString(Res.string.drawing_needs_sync); return@launch }
                 val saved = remoteApi.saveDrawing(remote, png, doc.toJson())
                 NoteImagesCache.put("${env.hashCode()}:$remote:${saved.path}", sheet)
@@ -433,17 +414,7 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
             recording = recording, transcribing = transcribing, uploading = uploading, eriEnabled = eriOn, notice = notice,
         ),
         eri = eriState,
-        eriActions = NoteEriActions(
-            summarize = { eri?.summarize() }, tasks = { eri?.proposeTasks() }, remember = { eri?.remember() },
-            toggleTask = { eri?.toggleTask(it) }, createTasks = { eri?.createTasks() },
-            addSummary = {
-                eriState.summary?.let { sm ->
-                    text.insertLines(listOf("", summaryHeading) + sm.lines())
-                    eri?.summaryAdded()
-                }
-            },
-            retry = { eri?.retry() }, close = { eri?.close() },
-        ),
+        eriActions = noteEriActions(eri, eriState, text, summaryHeading),
         assistantName = ERI_NAME, nowSeconds = env.clock(), dates = env.dates,
         onBack = { vm.flush(); onClose() },
         onStar = vm::toggleFavorite,
@@ -467,14 +438,7 @@ private fun NoteEditorScreen(env: NotesEnv, localId: String, onChange: () -> Uni
             onDismiss = { remindDialog = false },
         )
     }
-    if (folderDialog) {
-        NoteFolderDialog(
-            title = stringResource(Res.string.move_folder), initial = note?.category.orEmpty(), folders = folders,
-            confirm = stringResource(Res.string.save),
-            onDismiss = { folderDialog = false },
-            onSave = { folderDialog = false; vm.setCategory(it) },
-        )
-    }
+    if (folderDialog) MoveFolderDialog(note?.category, folders, onDismiss = { folderDialog = false }, onSave = vm::setCategory)
 }
 
 /** What the assistant is called in the editor (Android reads it from the profile's brand; the iOS app is ERI Note). */

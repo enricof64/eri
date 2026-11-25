@@ -240,22 +240,8 @@ fun NotesHome(
     }
 
     if (newFolder) {
-        NoteFolderDialog(
-            title = stringResource(R.string.new_folder),
-            initial = "",
-            folders = emptyList(),
-            confirm = stringResource(R.string.new_folder_create),
-            onDismiss = { newFolder = false },
-            onSave = { name ->
-                newFolder = false
-                val path = cleanFolderPath(name)
-                if (path.isNotEmpty()) {
-                    // A folder on Nextcloud Notes is a note's category: the new folder starts with a new note in it.
-                    list.showFolder(path)
-                    newNote(category = path)
-                }
-            },
-        )
+        // A folder on Nextcloud Notes is a note's category: the new folder starts with a new note in it.
+        NewFolderDialog(onDismiss = { newFolder = false }) { path -> list.showFolder(path); newNote(category = path) }
     }
 }
 
