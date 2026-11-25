@@ -22,17 +22,11 @@
     <string name="not_configured_banner">No task store is linked for you yet: link your Nextcloud in ERI Brain settings (Connected modules).</string>
 
     <!-- quick add -->
-    <string name="quick_hint">Add… «call Anna tomorrow at 6pm»</string>
     <string name="quick_add">Add</string>
-    <string name="quick_added">Added «%1$s»</string>
-    <string name="quick_added_in">Added «%1$s» to %2$s</string>
-    <string name="no_list">No list yet: sync with the server first.</string>
 
     <!-- row actions -->
     <string name="action_done">Done</string>
     <string name="action_snooze_hour">Snooze 1 h</string>
-    <string name="deleted">Task deleted</string>
-    <string name="undo">Undo</string>
 
     <!-- editor -->
     <string name="list">List</string>
@@ -89,7 +83,6 @@
     <string name="notif_settings_denied">Notifications are blocked for ERI Task: allow them in Android settings.</string>
     <string name="notif_settings_system">Android notification settings</string>
     <!-- Lists from the drawer, Mealie shopping list (SPEC §36.10) -->
-    <string name="shopping_add_hint">Add: 2 kg potatoes, milk…</string>
     <!-- redesign v1 (handoff «ERI Task») -->
     <string name="today_subtitle">%1$s · %2$d of %3$d done</string>
     <string name="shared_with_names">shared with %1$s</string>
@@ -106,12 +99,5 @@
         <item quantity="other">%d tasks</item>
     </plurals>
     <!-- ERI helps: day plan, break into steps (SPEC §44) -->
-    <string name="split_none">No new steps</string>
-    <string name="split_failed_offline">Breaking a task into steps needs the connection.</string>
-    <string name="split_failed">Could not break the task into steps. Try again.</string>
-    <plurals name="split_added">
-        <item quantity="one">%d step added</item>
-        <item quantity="other">%d steps added</item>
-    </plurals>
     <!-- SPEC §79: «Lavoro: assegnati a me» -->
 </resources>

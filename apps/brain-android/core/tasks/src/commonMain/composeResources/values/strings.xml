@@ -314,4 +314,6 @@
     <string name="shared_with_names">shared with %1$s</string>
     <string name="sync_not_linked">No task store linked</string>
     <string name="sync_ok_ago">Synced with %1$s · %2$s</string>
+    <string name="quick_hint">Add… «call Anna tomorrow at 6pm»</string>
+    <string name="shopping_add_hint">Add: 2 kg potatoes, milk…</string>
 </resources>

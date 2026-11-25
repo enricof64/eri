@@ -188,6 +188,37 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
         TaskEditorContent(t, emptyList(), Fx.lists + ro, null, onClose = {}, onEdit = { _, _ -> }, onToggle = {}, onDelete = {}, onAddSub = {})
     }
 
+    // ---- SPEC 517: the whole home (real container, real store), before/after of `TasksHome` moving to :core:tasks ----
+
+    @Test fun homeReal() {
+        val app = Fx.container()
+        val store = app.tasksFor("p1").store
+        kotlinx.coroutines.runBlocking { store.setLists(Fx.lists); Fx.tasks.forEach { store.insert(it) } }
+        val vm = io.github.enricof64.eri.tasks.ui.TasksViewModel(store, app.tasksFor("p1").actions)
+        val account = io.github.enricof64.eri.ui.account.AccountViewModel(app.accounts, app.logoutHooks)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
+                    io.github.enricof64.eri.tasks.ui.TasksHome(
+                        app, io.github.enricof64.eri.shared.profile.Profile("p1", "Test", serverUrl = "https://eri.invalid"), vm, account, "ERI",
+                        kotlinx.coroutines.flow.MutableStateFlow(null), {}, kotlinx.coroutines.flow.MutableStateFlow(null), {},
+                        kotlinx.coroutines.flow.MutableStateFlow(null), {},
+                    )
+                }
+            }
+        }
+        // the view model loads on the main looper and the store answers from a worker thread: pump the looper (not the Compose clock,
+        // whose sync loop would run for ever) until the rows are there
+        var tries = 0
+        while (vm.ui.value.rows.isEmpty() && tries++ < 200) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(25)
+        }
+        org.junit.Assert.assertTrue("the home never loaded its rows", vm.ui.value.rows.isNotEmpty())
+        Parity.shoot(rule, "tasks", "home-real", lang, dark)
+    }
+
     /** The words of the Today screen come from the shared `homeSubtitle`; they must read exactly as Android's `EEEE d MMMM` did. */
     @Test fun homeTextMatchesJava() {
         var got = ""
@@ -244,7 +275,7 @@ private fun Screen(view: BoardView, draft: String = "") {
             })
         val q = if (draft.isBlank()) null else NaturalQuickAdd.parse(draft, Fx.nowK, Fx.tz, Fx.lists.map { it.name })
         val target = Fx.lists.first { it.id == "inbox" }.let { QuickTarget(it.name, listDot(it)) }.takeIf { q != null }
-        QuickAddBar(draft, q, target, stringResource(R.string.quick_hint), OrbMode.IDLE, {}, {}, {}, null, Modifier.align(Alignment.BottomCenter))
+        QuickAddBar(draft, q, target, io.github.enricof64.eri.tasks.screens.homeQuickHint(), OrbMode.IDLE, {}, {}, {}, null, Modifier.align(Alignment.BottomCenter))
     }
 }
 

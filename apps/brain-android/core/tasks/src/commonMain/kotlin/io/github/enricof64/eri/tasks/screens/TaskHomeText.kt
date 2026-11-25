@@ -16,6 +16,10 @@ import org.jetbrains.compose.resources.stringResource
 // target, the banner under the title and the sync line of the drawer. Pure text over [TasksUi]; the host only supplies
 // what is the phone's (the relative time).
 
+/** The placeholder of the quick-add line. */
+@Composable
+fun homeQuickHint(): String = stringResource(Res.string.quick_hint)
+
 @Composable
 fun homeTitle(ui: TasksUi): String = when (val v = ui.view) {
     BoardView.Inbox -> stringResource(Res.string.view_inbox)

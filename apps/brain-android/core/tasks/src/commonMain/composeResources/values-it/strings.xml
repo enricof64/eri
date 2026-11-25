@@ -316,4 +316,6 @@
     <string name="shared_with_names">condivisa con %1$s</string>
     <string name="sync_not_linked">Nessun archivio collegato</string>
     <string name="sync_ok_ago">Sincronizzato con %1$s · %2$s</string>
+    <string name="quick_hint">Aggiungi… «chiamare Anna domani alle 18»</string>
+    <string name="shopping_add_hint">Aggiungi alla spesa…</string>
 </resources>

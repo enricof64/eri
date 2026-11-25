@@ -18,16 +18,10 @@
     <string name="offline_banner">Offline: le modifiche restano sul telefono e si sincronizzano dopo.</string>
     <string name="not_configured_banner">Non hai ancora un archivio di task collegato: collega il tuo Nextcloud nelle impostazioni di ERI Brain (Moduli collegati).</string>
 
-    <string name="quick_hint">Aggiungi… «chiamare Anna domani alle 18»</string>
     <string name="quick_add">Aggiungi</string>
-    <string name="quick_added">Aggiunto «%1$s»</string>
-    <string name="quick_added_in">Aggiunto «%1$s» in %2$s</string>
-    <string name="no_list">Ancora nessuna lista: sincronizza prima con il server.</string>
 
     <string name="action_done">Fatto</string>
     <string name="action_snooze_hour">Rimanda 1 h</string>
-    <string name="deleted">Task eliminato</string>
-    <string name="undo">Annulla</string>
 
     <string name="list">Lista</string>
     <string name="reminder_exact_off">I promemoria possono suonare con qualche minuto di ritardo: consenti «Sveglie e promemoria» per l\'ora esatta.</string>
@@ -80,7 +74,6 @@
     <string name="notif_settings_denied">Le notifiche di ERI Task sono bloccate: consentile nelle impostazioni di Android.</string>
     <string name="notif_settings_system">Impostazioni notifiche di Android</string>
     <!-- Liste dal pannello laterale, lista della spesa di Mealie (SPEC §36.10) -->
-    <string name="shopping_add_hint">Aggiungi alla spesa…</string>
     <!-- redesign v1 (handoff «ERI Task») -->
     <string name="today_subtitle">%1$s · %2$d di %3$d fatti</string>
     <string name="shared_with_names">condivisa con %1$s</string>
@@ -98,13 +91,5 @@
         <item quantity="other">%d task</item>
     </plurals>
     <!-- ERI helps: day plan, break into steps (SPEC §44) -->
-    <string name="split_none">Nessun passo nuovo</string>
-    <string name="split_failed_offline">Per spezzare la task in passi serve la connessione.</string>
-    <string name="split_failed">Non sono riuscito a spezzare la task. Riprova.</string>
-    <plurals name="split_added">
-        <item quantity="one">%d passo aggiunto</item>
-        <item quantity="many">%d passi aggiunti</item>
-        <item quantity="other">%d passi aggiunti</item>
-    </plurals>
     <!-- SPEC §79: «Lavoro: assegnati a me» -->
 </resources>
