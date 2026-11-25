@@ -52,16 +52,12 @@
     <string name="relday_days_ago">%1$d giorni fa</string>
     <string name="today_task_not_updated">Task non aggiornato: %1$s</string>
     <string name="today_access_denied">Accesso negato</string>
-    <string name="today_unavailable">Oggi non disponibile</string>
-    <string name="today_refresh_failed">Aggiornamento non riuscito: %1$s</string>
     <string name="vm_image_unreadable">Immagine non leggibile: %1$s</string>
     <string name="vm_what_do_you_see">Cosa vedi in questa immagine?</string>
     <string name="vm_empty_reply">(risposta vuota)</string>
     <string name="vm_unexpected_error">Errore inatteso: %1$s</string>
     <string name="vm_error">Errore: %1$s</string>
     <string name="vm_interrupted">(interrotta)</string>
-    <string name="card_task_done">fatto</string>
-    <string name="card_task_todo">da fare</string>
     <string name="error_generic">Errore</string>
     <string name="action_close">Chiudi</string>
     <string name="no_app_for_link">Nessuna app per aprire questo link</string>

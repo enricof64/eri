@@ -23,11 +23,11 @@ import io.github.enricof64.eri.shared.model.Weather
 import io.github.enricof64.eri.shared.model.WeatherNow
 import io.github.enricof64.eri.shared.profile.Profile
 import io.github.enricof64.eri.ui.AssistViewModel
-import io.github.enricof64.eri.ui.Extra
+import io.github.enricof64.eri.today.Extra
 import io.github.enricof64.eri.ui.HomeScreen
 import io.github.enricof64.eri.ui.ShellTab
-import io.github.enricof64.eri.ui.TodayExtras
-import io.github.enricof64.eri.ui.TodayUi
+import io.github.enricof64.eri.today.full.TodayExtras
+import io.github.enricof64.eri.today.full.TodayUi
 import io.github.enricof64.eri.ui.TodayViewModel
 import io.github.enricof64.eri.brainshell.sections.AgendaView
 import io.github.enricof64.eri.ui.sections.AppSection

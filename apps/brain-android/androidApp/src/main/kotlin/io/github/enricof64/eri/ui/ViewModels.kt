@@ -31,7 +31,9 @@ import io.github.enricof64.eri.shared.model.Timings
 import io.github.enricof64.eri.shared.assist.local.LocalOutcome
 import io.github.enricof64.eri.shared.assist.local.Tier
 import io.github.enricof64.eri.shared.assist.local.TurnOrigin
-import io.github.enricof64.eri.shared.model.Today
+import io.github.enricof64.eri.today.full.TodayExtras
+import io.github.enricof64.eri.today.full.TodayFullController
+import io.github.enricof64.eri.today.full.TodayUi
 import io.github.enricof64.eri.shared.net.BrainApiException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -49,130 +51,34 @@ import java.time.format.DateTimeFormatter
 
 // ── Oggi ────────────────────────────────────────────────────────────────────
 
-sealed interface TodayUi {
-    data object Loading : TodayUi
-    data class Loaded(val today: Today, val refreshing: Boolean = false, val refreshError: String? = null) : TodayUi
-    data class Failed(val title: String, val message: String) : TodayUi
-}
-
 /**
- * Un riquadro in più della home (meteo, patrimonio, salute, posizione,
- * notifiche): ognuno si carica e fallisce per conto suo, senza fermare Oggi.
- * `hidden` = servizio non configurato per questo profilo (404): la card non
- * compare, invece di mostrare un errore che non è un guasto.
+ * The state of the Android «Oggi» lives in `:core:today` ([TodayFullController], SPEC 551); this is the `ViewModel` that gives it
+ * a scope and the three things only Android has: the wording of a server failure, the phone's language and where the forecast
+ * is kept for the offline Assist.
  */
-data class Extra<T>(val value: T? = null, val error: String? = null, val loading: Boolean = true, val hidden: Boolean = false)
-
-data class TodayExtras(
-    val weather: Extra<io.github.enricof64.eri.shared.model.Weather> = Extra(),
-    val finance: Extra<io.github.enricof64.eri.shared.model.Finance> = Extra(),
-    val health: Extra<io.github.enricof64.eri.shared.model.Health> = Extra(),
-    val location: Extra<io.github.enricof64.eri.shared.model.CurrentLocation> = Extra(),
-    val notifications: Extra<io.github.enricof64.eri.shared.model.InboxPage> = Extra(),
-    /** «Needs you» (brain-assist SPEC §421): hidden when the server does not offer it (404/403). */
-    val needsYou: Extra<io.github.enricof64.eri.shared.needsyou.NeedsYou> = Extra(),
-)
-
 class TodayViewModel(
-    private val app: BrainServices,
+    app: BrainServices,
     /** Every forecast read from the server (the host keeps it for the offline Assist: «che tempo fa?» without a network). */
-    private val onWeather: (io.github.enricof64.eri.shared.model.Weather) -> Unit = {},
+    onWeather: (io.github.enricof64.eri.shared.model.Weather) -> Unit = {},
 ) : ViewModel() {
-    private val _state = MutableStateFlow<TodayUi>(TodayUi.Loading)
-    val state: StateFlow<TodayUi> = _state.asStateFlow()
-    private val _extras = MutableStateFlow(TodayExtras())
-    val extras: StateFlow<TodayExtras> = _extras.asStateFlow()
-    private var job: Job? = null
-    private var extrasJob: Job? = null
-    // declared before init {}: the first load runs synchronously from it
-    private var frozen = false
-    private val _doneTasks = MutableStateFlow<Set<String>>(emptySet())
+    private val controller = TodayFullController(
+        viewModelScope, app,
+        describe = { it.humanMessage() },
+        language = { java.util.Locale.getDefault().language },  // i18n-ok: never shown, sent to the server
+        onWeather = onWeather,
+    )
+    val state: StateFlow<TodayUi> get() = controller.state
+    val extras: StateFlow<TodayExtras> get() = controller.extras
     /** Tasks ticked on Oggi (the check answers at once, the server after; a refresh drops them). */
-    val doneTasks: StateFlow<Set<String>> = _doneTasks.asStateFlow()
-    private val _taskError = MutableStateFlow<String?>(null)
-    val taskError: StateFlow<String?> = _taskError.asStateFlow()
+    val doneTasks: StateFlow<Set<String>> get() = controller.doneTasks
+    val taskError: StateFlow<String?> get() = controller.taskError
 
-    init {
-        viewModelScope.launch {
-            app.profiles.state.map { it.active?.id }.distinctUntilChanged().collect { load(fresh = true) }
-        }
-    }
+    fun refresh() = controller.refresh()
+    fun toggleTask(t: io.github.enricof64.eri.shared.model.BrainTask) = controller.toggleTask(t)
+    fun consumeTaskError() = controller.consumeTaskError()
 
-    fun refresh() = load(fresh = false)
-
-
-    /** Oggi's round checkbox: completes (or reopens) [t] on the server; reverts if that fails. */
-    fun toggleTask(t: io.github.enricof64.eri.shared.model.BrainTask) {
-        val done = t.id !in _doneTasks.value
-        _doneTasks.update { if (done) it + t.id else it - t.id }
-        viewModelScope.launch {
-            try {
-                app.repository.api().updateTask(t.id, io.github.enricof64.eri.shared.model.TaskUpdate(done = done))
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _doneTasks.update { if (done) it - t.id else it + t.id }
-                _taskError.value = (e as? BrainApiException)?.humanMessage() ?: (e.message ?: "errore")
-            }
-        }
-    }
-
-    fun consumeTaskError() { _taskError.value = null }
-
-    /** Debug design gallery: show fixed sample data and stop loading from the server. */
-    internal fun preview(ui: TodayUi, extras: TodayExtras) {
-        frozen = true; job?.cancel(); extrasJob?.cancel()
-        _state.value = ui; _extras.value = extras
-    }
-
-    private fun load(fresh: Boolean) {
-        if (frozen) return
-        job?.cancel()
-        val previous = (_state.value as? TodayUi.Loaded)?.takeIf { !fresh }
-        _state.value = previous?.copy(refreshing = true, refreshError = null) ?: TodayUi.Loading
-        if (fresh) _doneTasks.value = emptySet()
-        job = viewModelScope.launch {
-            _state.value = try {
-                TodayUi.Loaded(app.repository.api().today())
-            } catch (e: BrainApiException) {
-                if (previous != null) previous.copy(refreshing = false, refreshError = e.humanMessage())
-                else TodayUi.Failed(if (e.isAuth) AppText.s(R.string.today_access_denied) else AppText.s(R.string.today_unavailable), e.humanMessage())
-            }
-        }
-        loadExtras(fresh)
-    }
-
-    /** In parallelo e in background: la home appare subito, i riquadri arrivano quando ci sono. */
-    private fun loadExtras(fresh: Boolean) {
-        extrasJob?.cancel()
-        if (fresh) _extras.value = TodayExtras()
-        extrasJob = viewModelScope.launch {
-            fun <T> one(get: TodayExtras.() -> Extra<T>, set: TodayExtras.(Extra<T>) -> TodayExtras, call: suspend () -> T) = launch {
-                _extras.update { it.set(it.get().copy(loading = true)) }
-                val r: Extra<T> = try {
-                    Extra(call(), loading = false)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: BrainApiException) {
-                    Extra(_extras.value.get().value, e.humanMessage(), loading = false, hidden = e.status == 404 || e.status == 403)
-                } catch (e: Exception) {
-                    Extra(_extras.value.get().value, e.message ?: "errore", loading = false)
-                }
-                _extras.update { it.set(r) }
-            }
-            val api = try { app.sections.api() } catch (e: Exception) { return@launch }
-            // salvato anche per l'Assist offline: «che tempo fa?» senza rete risponde con queste
-            one({ weather }, { copy(weather = it) }) { api.weather().also { w -> runCatching { onWeather(w) } } }
-            one({ finance }, { copy(finance = it) }) { api.finance(historyDays = 31) }
-            one({ health }, { copy(health = it) }) { api.health(limit = 7) }
-            one({ location }, { copy(location = it) }) { api.currentLocation() }
-            one({ notifications }, { copy(notifications = it) }) { api.notifications(limit = 3) }
-            // null = the server does not have the card (off, or older): hidden, not an error
-            one({ needsYou }, { copy(needsYou = it) }) {
-                app.repository.needsYou().get(java.util.Locale.getDefault().language) ?: throw BrainApiException(404, "needs_you.disabled", "not offered")  // i18n-ok: never shown, the card is hidden on 404
-            }
-        }
-    }
+    /** Debug design gallery and parity screenshots: show fixed sample data and stop loading from the server. */
+    internal fun preview(ui: TodayUi, extras: TodayExtras) = controller.preview(ui, extras)
 }
 
 // ── Assist (chat testuale) ──────────────────────────────────────────────────

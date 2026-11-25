@@ -203,11 +203,11 @@ private fun Loaded(
         item { AgendaCard(day, now) }
         item { TasksCard(day, done, onToggleTask) }
         // the same order as Android's Today: weather, notifications, people, finance, health, journal
-        extras.weather?.let { w -> item { WeatherCard(w) } }
-        extras.notifications?.takeIf { it.results.isNotEmpty() }?.let { n -> item { NotificationsHomeCard(n, unread, onOpenNotifications) } }
+        extras.weather?.let { w -> item { WeatherCard(Extra.of(w)) } }
+        extras.notifications?.takeIf { it.results.isNotEmpty() }?.let { n -> item { NotificationsHomeCard(Extra.of(n), unread, onOpenNotifications) } }
         if (day.birthdays.isNotEmpty() || day.reminders.isNotEmpty()) item { PeopleCard(day) }
-        extras.finance?.let { f -> item { FinanceSnapshotCard(f) } }
-        extras.health?.let { h -> item { HealthSnapshotCard(h) } }
+        extras.finance?.let { f -> item { FinanceSnapshotCard(Extra.of(f)) } }
+        extras.health?.let { h -> item { HealthSnapshotCard(Extra.of(h)) } }
         if (extras.journalLoaded) item { JournalCard(extras.journal, onOpenJournal) }
         if (taskErrorText != null) item { Text(taskErrorText, style = BrainType.meta, color = c.rose, modifier = Modifier.padding(horizontal = 6.dp)) }
         if (TodayRules.isEmptyDay(day, now)) item {

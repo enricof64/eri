@@ -58,10 +58,10 @@
     <string name="today_section_birthdays">compleanni</string>
     <string name="today_section_reminders">promemoria</string>
 
-    <string name="today_error_title">Oggi non è disponibile</string>
+    <string name="today_error_title">Oggi non disponibile</string>
     <string name="today_error_auth_title">Accesso negato</string>
     <string name="today_error_retry">Riprova</string>
-    <string name="today_refresh_failed">Aggiornamento non riuscito. %1$s</string>
+    <string name="today_refresh_failed">Aggiornamento non riuscito: %1$s</string>
     <string name="today_task_failed">Task non aggiornato. %1$s</string>
     <string name="err_offline">Sembra che tu sia offline. Controlla la connessione e riprova.</string>
     <string name="err_timeout">ERI ci mette troppo a rispondere. Riprova tra poco.</string>
@@ -72,27 +72,15 @@
     <string-array name="today_weekdays_short"><item>Lun</item><item>Mar</item><item>Mer</item><item>Gio</item><item>Ven</item><item>Sab</item><item>Dom</item></string-array>
     <string-array name="today_months_short"><item>gen</item><item>feb</item><item>mar</item><item>apr</item><item>mag</item><item>giu</item><item>lug</item><item>ago</item><item>set</item><item>ott</item><item>nov</item><item>dic</item></string-array>
     <string name="today_short">Oggi</string>
-    <string name="today_weather_title">Meteo</string>
-    <string name="today_weather_feels">percepita %1$s</string>
-    <string name="today_weather_wind">vento %1$d km/h</string>
     <string name="today_needs_you_title">Serve a te</string>
     <plurals name="today_needs_you_more">
         <item quantity="one">+%1$d altra</item>
         <item quantity="other">+%1$d altre</item>
     </plurals>
     <string name="today_needs_you_partial">Alcune fonti non si sono potute leggere: potrebbe esserci altro in attesa.</string>
-    <string name="today_notifications_title">Notifiche</string>
-    <string name="today_notifications_new">%1$d nuove</string>
-    <string name="today_finance_title">Patrimonio</string>
-    <string name="today_finance_30d">30 gg</string>
     <string name="today_money">%1$s €</string>
     <string name="today_thousands">.</string>
     <string name="today_decimal">,</string>
     <string name="today_health_title">Salute</string>
-    <string name="today_health_empty">Nessun dato recente</string>
-    <string name="today_health_recovery">Recupero</string>
-    <string name="today_health_sleep">Sonno</string>
-    <string name="today_health_strain">Sforzo</string>
     <string name="today_journal_title">Diario</string>
-    <string name="today_journal_empty">Nessuna pagina di diario. Stasera, due righe?</string>
 </resources>

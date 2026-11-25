@@ -42,6 +42,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.MyLocation
+import io.github.enricof64.eri.shared.model.CurrentLocation
+import io.github.enricof64.eri.ui.components.SkeletonLine
+import kotlin.math.roundToLong
 import io.github.enricof64.eri.shared.model.Finance
 import io.github.enricof64.eri.shared.model.Health
 import io.github.enricof64.eri.shared.model.InboxCategory
@@ -53,6 +58,7 @@ import io.github.enricof64.eri.ui.components.BrainCard
 import io.github.enricof64.eri.ui.components.BrainCardHeader
 import io.github.enricof64.eri.ui.components.BrainRing
 import io.github.enricof64.eri.ui.components.BrainSparkline
+import io.github.enricof64.eri.ui.theme.BrainPalette
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringArrayResource
@@ -75,82 +81,94 @@ fun weatherIcon(code: Int?, isDay: Boolean = true): ImageVector = when (code) {
 /** «21°» from a temperature; a dash when the server has none. */
 internal fun deg(v: Double?): String = v?.let { "${it.roundToInt()}°" } ?: "—"
 
-/** Number text with a thousands separator and an optional decimal: pure, the separators come from the language. */
-internal fun groupDigits(whole: Long, sep: String): String {
-    val s = abs(whole).toString()
-    val out = StringBuilder()
-    s.forEachIndexed { i, ch -> if (i > 0 && (s.length - i) % 3 == 0) out.append(sep); out.append(ch) }
-    return (if (whole < 0) "-" else "") + out
-}
-
-/** One decimal of a percentage without `String.format`: 1.26 → "1.3" (or "1,3"). */
-internal fun oneDecimal(v: Double, decimal: String): String {
-    val r = (abs(v) * 10).roundToInt()
-    return "${r / 10}$decimal${r % 10}"
+/** Dot colour of a notification by category (accents for data only). */
+fun notificationColor(cat: InboxCategory, p: BrainPalette): Color = when (cat) {
+    InboxCategory.BRIEFING -> p.amber
+    InboxCategory.REMINDER -> p.lilac
+    InboxCategory.ALERT -> p.rose
+    InboxCategory.MESSAGE -> p.aqua
+    InboxCategory.APPROVAL -> p.amber
+    InboxCategory.JOB -> p.aqua
 }
 
 @Composable
 private fun Chevron() = Icon(Icons.Rounded.ChevronRight, null, tint = BrainTheme.colors.t3, modifier = Modifier.size(20.dp))
 
 @Composable
-private fun MonoMeta(text: String, color: Color = BrainTheme.colors.t3) = Text(text, style = BrainType.mono, color = color, maxLines = 1)
+internal fun MonoMeta(text: String, color: Color = BrainTheme.colors.t3) = Text(text, style = BrainType.mono, color = color, maxLines = 1)
 
 @Composable
-private fun Empty(text: String) = Text(text, style = BrainType.bodySmall, color = BrainTheme.colors.t2)
+internal fun Empty(text: String) = Text(text, style = BrainType.bodySmall, color = BrainTheme.colors.t2)
 
+/** One failed section of a card: the red icon and what the server said. */
 @Composable
-private fun euro(v: Double): String {
-    val sep = stringResource(Res.string.today_thousands)
-    val n = groupDigits(v.roundToInt().toLong(), sep)
-    return stringResource(Res.string.today_money, n)
+internal fun SectionFailure(error: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Rounded.ErrorOutline, null, tint = BrainTheme.colors.rose, modifier = Modifier.size(16.dp))
+        Text(stringResource(Res.string.card_section_unavailable, error), style = BrainType.meta, color = BrainTheme.colors.t2, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** What a card under the day gets: the value, or why there is none yet (loading, failed). */
+@Composable
+private fun <T> ExtraBody(e: Extra<T>, content: @Composable (T) -> Unit) {
+    val v = e.value
+    when {
+        v != null -> content(v)
+        e.loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SkeletonLine(0.6f, height = 22.dp); SkeletonLine(0.85f) }
+        else -> Text(stringResource(Res.string.card_unavailable, e.error ?: stringResource(Res.string.card_error_generic)), style = BrainType.meta, color = BrainTheme.colors.t2, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 // ── Meteo ───────────────────────────────────────────────────────────────────
 
 @Composable
-fun WeatherCard(w: Weather) {
+fun WeatherCard(e: Extra<Weather>, formats: TodayFormats = CommonTodayFormats) {
     val c = BrainTheme.colors
-    val shortDays = stringArrayResource(Res.array.today_weekdays_short)
+    val w = e.value
+    val weatherTitle = stringResource(Res.string.card_weather)
     BrainCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(weatherIcon(w.current.code, w.current.isDay), null, tint = c.t2, modifier = Modifier.size(20.dp))
+            Icon(weatherIcon(w?.current?.code, w?.current?.isDay ?: true), null, tint = c.t2, modifier = Modifier.size(20.dp))
             Text(
                 buildAnnotatedString {
-                    append(stringResource(Res.string.today_weather_title))
-                    w.place?.takeIf { it.isNotBlank() }?.let { p -> withStyle(SpanStyle(color = c.t3, fontWeight = FontWeight.Normal)) { append(" · $p") } }
+                    append(weatherTitle)
+                    w?.place?.let { p -> withStyle(SpanStyle(color = c.t3, fontWeight = FontWeight.Normal)) { append(" · $p") } }
                 },
                 style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(deg(w.current.temp), style = BrainType.display.copy(fontSize = 46.sp, lineHeight = 46.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp), color = c.t1)
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(w.current.text.replaceFirstChar { it.uppercase() }, style = BrainType.body.copy(fontWeight = FontWeight.Medium), color = c.t1)
-                Text(
-                    stringResource(Res.string.today_weather_feels, deg(w.current.feels)) +
-                        (w.current.wind?.let { " · " + stringResource(Res.string.today_weather_wind, it.roundToInt()) } ?: ""),
-                    style = BrainType.meta, color = c.t3,
-                )
+        ExtraBody(e) { wx ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(deg(wx.current.temp), style = BrainType.display.copy(fontSize = 46.sp, lineHeight = 46.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp), color = c.t1)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(wx.current.text.replaceFirstChar { it.uppercase() }, style = BrainType.body.copy(fontWeight = FontWeight.Medium), color = c.t1)
+                    Text(
+                        stringResource(Res.string.card_weather_feels, deg(wx.current.feels)) +
+                            (wx.current.wind?.let { " · " + stringResource(Res.string.card_weather_wind, it.roundToInt()) } ?: ""),
+                        style = BrainType.meta, color = c.t3,
+                    )
+                }
             }
-        }
-        if (w.daily.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            HorizontalDivider(thickness = 1.dp, color = c.line)
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth()) {
-                w.daily.take(4).forEachIndexed { i, d ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (i == 0) stringResource(Res.string.today_short) else TodayRules.dateParts(d.date)?.let { shortDays[it.weekday] } ?: "",
-                            style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t3,
-                        )
-                        Icon(weatherIcon(d.code), null, tint = c.t2, modifier = Modifier.size(20.dp))
-                        Text(
-                            buildAnnotatedString { append(deg(d.max)); append(" "); withStyle(SpanStyle(color = c.t3)) { append(deg(d.min)) } },
-                            style = BrainType.mono, color = c.t1,
-                        )
-                        d.rainPct?.takeIf { it >= 30 }?.let { Text("$it%", style = BrainType.mono.copy(fontSize = 11.sp), color = c.aqua) }
+            if (wx.daily.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(thickness = 1.dp, color = c.line)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    wx.daily.take(4).forEachIndexed { i, d ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (i == 0) stringResource(Res.string.today_short) else formats.shortWeekday(d.date),
+                                style = BrainType.label.copy(fontSize = 11.5.sp), color = c.t3,
+                            )
+                            Icon(weatherIcon(d.code), null, tint = c.t2, modifier = Modifier.size(20.dp))
+                            Text(
+                                buildAnnotatedString { append(deg(d.max)); append(" "); withStyle(SpanStyle(color = c.t3, fontWeight = FontWeight.Normal)) { append(deg(d.min)) } },
+                                style = BrainType.mono, color = c.t1,
+                            )
+                            d.rainPct?.takeIf { it >= 30 }?.let { Text("$it%", style = BrainType.mono.copy(fontSize = 11.sp), color = c.aqua) }
+                        }
                     }
                 }
             }
@@ -161,28 +179,25 @@ fun WeatherCard(w: Weather) {
 // ── Notifiche ───────────────────────────────────────────────────────────────
 
 @Composable
-fun NotificationsHomeCard(page: InboxPage, unread: Int, onOpen: () -> Unit) {
-    if (page.results.isEmpty()) return
+fun NotificationsHomeCard(e: Extra<InboxPage>, unread: Int, onOpen: () -> Unit) {
+    val page = e.value
+    if (e.hidden || (page != null && page.results.isEmpty())) return
     val c = BrainTheme.colors
     BrainCard(onClick = onOpen) {
-        BrainCardHeader(stringResource(Res.string.today_notifications_title), Icons.Rounded.Notifications) {
-            if (unread > 0) MonoMeta(stringResource(Res.string.today_notifications_new, unread), c.t1)
+        BrainCardHeader(stringResource(Res.string.nav_notifications), Icons.Rounded.Notifications) {
+            if (unread > 0) MonoMeta(stringResource(Res.string.card_notif_new, unread), c.t1)
             Chevron()
         }
         Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            page.results.take(3).forEach { n ->
-                val dot = when (n.kind) {
-                    InboxCategory.BRIEFING, InboxCategory.APPROVAL -> c.amber
-                    InboxCategory.REMINDER -> c.lilac
-                    InboxCategory.ALERT -> c.rose
-                    InboxCategory.MESSAGE, InboxCategory.JOB -> c.aqua
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.padding(top = 7.dp).size(6.dp).background(if (n.read) c.s3 else dot, CircleShape))
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(n.title.ifBlank { n.body.take(60) }, style = BrainType.bodySmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (n.body.isNotBlank() && n.title.isNotBlank()) Text(n.body, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        ExtraBody(e) { p ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                p.results.take(3).forEach { n ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.padding(top = 7.dp).size(6.dp).background(if (n.read) c.s3 else notificationColor(n.kind, c), CircleShape))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(n.title.ifBlank { n.body.take(60) }, style = BrainType.bodySmall.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium), color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (n.body.isNotBlank() && n.title.isNotBlank()) Text(n.body, style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -192,55 +207,63 @@ fun NotificationsHomeCard(page: InboxPage, unread: Int, onOpen: () -> Unit) {
 
 // ── Patrimonio ──────────────────────────────────────────────────────────────
 
+/** [onOpen] null = the card is not a link (iOS); non-null = a tap opens Finanza and a chevron says so (Android). */
 @Composable
-fun FinanceSnapshotCard(f: Finance) {
+fun FinanceSnapshotCard(e: Extra<Finance>, onOpen: (() -> Unit)? = null, formats: TodayFormats = CommonTodayFormats) {
+    if (e.hidden) return
     val c = BrainTheme.colors
-    val dec = stringResource(Res.string.today_decimal)
-    BrainCard {
-        BrainCardHeader(stringResource(Res.string.today_finance_title), Icons.Rounded.AccountBalanceWallet)
+    BrainCard(onClick = onOpen) {
+        BrainCardHeader(stringResource(Res.string.card_net_worth), Icons.Rounded.AccountBalanceWallet) { if (onOpen != null) Chevron() }
         Spacer(Modifier.height(14.dp))
-        val ch = f.change30d
-        val up = (ch?.delta ?: 0.0) >= 0
-        val trend = if (up) c.aqua else c.rose
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(euro(f.total), style = BrainType.bigNumber, color = c.t1, maxLines = 1)
-                if (ch != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(if (up) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown, null, tint = trend, modifier = Modifier.size(15.dp))
-                    val sign = if (ch.delta > 0) "+" else if (ch.delta < 0) "−" else ""
-                    val pct = ch.pct?.let { " · " + (if (it > 0) "+" else if (it < 0) "−" else "") + oneDecimal(it, dec) + "%" } ?: ""
-                    Text(sign + euro(abs(ch.delta)) + pct + " · " + stringResource(Res.string.today_finance_30d), style = BrainType.label.copy(fontSize = 12.sp), color = trend, maxLines = 1)
+        ExtraBody(e) { f ->
+            val ch = f.change30d
+            val up = (ch?.delta ?: 0.0) >= 0
+            val trend = if (up) c.aqua else c.rose
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(formats.money(f.total), style = BrainType.bigNumber, color = c.t1, maxLines = 1)
+                    if (ch != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(if (up) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown, null, tint = trend, modifier = Modifier.size(15.dp))
+                        Text(
+                            formats.signedMoney(ch.delta) + (ch.pct?.let { " · ${formats.signedPercent(it)}" } ?: "") + " · " + stringResource(Res.string.card_30_days),
+                            style = BrainType.label.copy(fontSize = 12.sp), color = trend, maxLines = 1,
+                        )
+                    } else f.asOf?.let { Text(stringResource(Res.string.card_as_of, formats.relativeDay(it)), style = BrainType.meta, color = c.t3) }
                 }
+                if (f.history.size >= 2) BrainSparkline(f.history.map { it.value }, trend)
             }
-            if (f.history.size >= 2) BrainSparkline(f.history.map { it.value }, trend)
         }
     }
 }
 
 // ── Salute ──────────────────────────────────────────────────────────────────
 
+/** The three rings of Oggi: recovery (aqua), sleep (lilac), strain (amber), theme-aware. */
 @Composable
-fun HealthSnapshotCard(h: Health) {
+fun HealthSnapshotCard(e: Extra<Health>, onOpen: (() -> Unit)? = null, formats: TodayFormats = CommonTodayFormats) {
+    if (e.hidden) return
     val c = BrainTheme.colors
-    BrainCard {
-        BrainCardHeader(stringResource(Res.string.today_health_title), Icons.Rounded.Favorite)
+    BrainCard(onClick = onOpen) {
+        BrainCardHeader(stringResource(Res.string.today_health_title), Icons.Rounded.Favorite) { if (onOpen != null) Chevron() }
         Spacer(Modifier.height(10.dp))
-        if (h.latest.isEmpty()) Empty(stringResource(Res.string.today_health_empty))
-        else Row(Modifier.fillMaxWidth()) {
-            listOf(
-                Triple("recovery", stringResource(Res.string.today_health_recovery), 100.0 to c.aqua),
-                Triple("sleep", stringResource(Res.string.today_health_sleep), 100.0 to c.lilac),
-                Triple("strain", stringResource(Res.string.today_health_strain), 21.0 to c.amber),
-            ).forEach { (key, label, scale) ->
-                val s = h.latest[key] ?: return@forEach
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    BrainRing(((s.value ?: 0.0) / scale.first).toFloat(), scale.second) {
-                        Text(
-                            (s.value?.let { (it * 10).roundToInt().let { r -> if (r % 10 == 0) "${r / 10}" else "${r / 10}.${r % 10}" } } ?: "—") + if (scale.first == 100.0) "%" else "",
-                            style = BrainType.cardTitle.copy(fontSize = 15.sp, letterSpacing = (-0.3).sp), color = c.t1,
-                        )
+        ExtraBody(e) { h ->
+            if (h.latest.isEmpty()) Empty(stringResource(Res.string.card_health_empty))
+            else Row(Modifier.fillMaxWidth()) {
+                listOf(
+                    Triple("recovery", stringResource(Res.string.card_recovery), 100.0 to c.aqua),
+                    Triple("sleep", stringResource(Res.string.card_sleep), 100.0 to c.lilac),
+                    Triple("strain", stringResource(Res.string.card_strain), 21.0 to c.amber),
+                ).forEach { (key, label, scale) ->
+                    val s = h.latest[key] ?: return@forEach
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BrainRing(((s.value ?: 0.0) / scale.first).toFloat(), scale.second) {
+                            Text(
+                                formats.score(s.value) + if (scale.first == 100.0) "%" else "",
+                                style = BrainType.cardTitle.copy(fontSize = 15.sp, letterSpacing = (-0.3).sp), color = c.t1,
+                            )
+                        }
+                        Text(label, style = BrainType.label.copy(fontSize = 12.sp), color = c.t2)
                     }
-                    Text(label, style = BrainType.label.copy(fontSize = 12.sp), color = c.t2)
                 }
             }
         }
@@ -249,26 +272,65 @@ fun HealthSnapshotCard(h: Health) {
 
 // ── Diario ──────────────────────────────────────────────────────────────────
 
+/**
+ * [entry] null with no [error] = «no page yet». [chevron]: Android's card is a link without the arrow (the date takes its place).
+ */
 @Composable
-fun JournalCard(entry: JournalEntry?, onOpen: () -> Unit) {
+fun JournalCard(
+    entry: JournalEntry?,
+    onOpen: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    chevron: Boolean = onOpen != null,
+    formats: TodayFormats = CommonTodayFormats,
+) {
     val c = BrainTheme.colors
-    val months = stringArrayResource(Res.array.today_months_short)
-    BrainCard(onClick = onOpen) {
+    BrainCard(modifier = modifier, onClick = onOpen) {
         BrainCardHeader(stringResource(Res.string.today_journal_title), Icons.AutoMirrored.Rounded.MenuBook) {
-            TodayRules.dateParts(entry?.metadata?.date)?.let { MonoMeta("${it.day} ${months[it.month - 1]}".uppercase()) }
-            Chevron()
+            if (entry != null) formats.journalDate(entry.metadata?.date)?.let { MonoMeta(it) }
+            if (chevron) Chevron()
         }
         Spacer(Modifier.height(10.dp))
-        if (entry == null) Empty(stringResource(Res.string.today_journal_empty))
-        else {
-            Text(
-                entry.metadata?.analysis?.summary?.takeIf { it.isNotBlank() } ?: entry.memory,
-                style = BrainType.bodySmall.copy(fontSize = 14.5.sp, lineHeight = 22.5.sp), color = c.t1, maxLines = 6, overflow = TextOverflow.Ellipsis,
-            )
-            entry.metadata?.analysis?.mood?.takeIf { it.isNotBlank() }?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(it, style = BrainType.meta, color = c.t3)
+        when {
+            error != null -> SectionFailure(error)
+            entry == null -> Empty(stringResource(Res.string.card_journal_empty))
+            else -> {
+                Text(
+                    entry.metadata?.analysis?.summary?.takeIf { it.isNotBlank() } ?: entry.memory,
+                    style = BrainType.bodySmall.copy(fontSize = 14.5.sp, lineHeight = 22.5.sp), color = c.t1, maxLines = 6, overflow = TextOverflow.Ellipsis,
+                )
+                entry.metadata?.analysis?.mood?.takeIf { it.isNotBlank() }?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, style = BrainType.meta, color = c.t3)
+                }
             }
+        }
+    }
+}
+
+// ── Posizione (Android's Oggi; iOS has no location card yet) ────────────────
+
+/** «45.7578, 4.8320»: four decimals, a dot, in every language (a coordinate, not prose). */
+internal fun coordinate(lat: Double, lon: Double): String = "${fixed4(lat)}, ${fixed4(lon)}"
+
+private fun fixed4(v: Double): String {
+    val r = (abs(v) * 10_000).roundToLong()
+    return (if (v < 0 && r != 0L) "-" else "") + "${r / 10_000}.${(r % 10_000).toString().padStart(4, '0')}"
+}
+
+@Composable
+fun LocationCard(e: Extra<CurrentLocation>, onOpen: (() -> Unit)? = null) {
+    if (e.hidden || (e.value != null && e.value?.found != true)) return
+    val c = BrainTheme.colors
+    BrainCard(onClick = onOpen) {
+        BrainCardHeader(stringResource(Res.string.card_location), Icons.Rounded.MyLocation) { if (onOpen != null) Chevron() }
+        Spacer(Modifier.height(10.dp))
+        ExtraBody(e) { l ->
+            Text(
+                l.place?.takeIf { it.isNotBlank() } ?: coordinate(l.lat ?: 0.0, l.lon ?: 0.0),
+                style = BrainType.bodySmall, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            l.ageHuman?.let { Text(stringResource(Res.string.card_updated, it), style = BrainType.meta, color = c.t3) }
         }
     }
 }

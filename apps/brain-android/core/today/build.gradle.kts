@@ -1,7 +1,7 @@
 // :core:today — the «Oggi» view of ERI Brain for iOS (SPEC §230): the day from `GET /v1/agenda/widget`, the
 // state holder (load, refresh, optimistic task tick) and the Compose Multiplatform screen. The pure rules
-// (what is still to come, the counts, the date) are tested on the JVM. Android's own Today (androidApp) is
-// NOT built on this module: it keeps its screen and view model unchanged.
+// (what is still to come, the counts, the date) are tested on the JVM. Android's Today (SPEC 551) is in the `full`
+// package (TodayFullScreen + TodayFullController, `GET /v1/today`); the cards under the day are shared with iOS.
 plugins {
     alias(libs.plugins.brain.kmp.library)
     alias(libs.plugins.compose.compiler)

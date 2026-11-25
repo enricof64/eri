@@ -28,12 +28,6 @@
     <string name="card_weather_feels">percepita %1$s</string>
     <string name="card_weather_wind">vento %1$d km/h</string>
     <string name="nav_notifications">Notifiche</string>
-    <plurals name="needs_you_more">
-        <item quantity="one">+%1$d altra</item>
-        <item quantity="other">+%1$d altre</item>
-    </plurals>
-    <string name="needs_you_partial">Alcune fonti non si sono potute leggere: potrebbe esserci altro in attesa.</string>
-    <string name="needs_you_title">Serve a te</string>
     <plurals name="today_birthdays_chip">
         <item quantity="one">%1$d compleanno</item>
         <item quantity="other">%1$d compleanni</item>
@@ -47,4 +41,8 @@
         <item quantity="one">%1$d task aperto</item>
         <item quantity="other">%1$d task aperti</item>
     </plurals>
+    <string name="card_tasks_title">Task</string>
+    <string name="card_tasks_more">+%1$d altri</string>
+    <string name="card_task_done">fatto</string>
+    <string name="card_task_todo">da fare</string>
 </resources>

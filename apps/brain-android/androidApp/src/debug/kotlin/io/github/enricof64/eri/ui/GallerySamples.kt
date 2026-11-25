@@ -19,6 +19,9 @@ import io.github.enricof64.eri.shared.model.TodayTasks
 import io.github.enricof64.eri.shared.model.Weather
 import io.github.enricof64.eri.shared.model.WeatherDay
 import io.github.enricof64.eri.shared.model.WeatherNow
+import io.github.enricof64.eri.today.Extra
+import io.github.enricof64.eri.today.full.TodayExtras
+import io.github.enricof64.eri.today.full.TodayUi
 import java.time.LocalDate
 
 /**
