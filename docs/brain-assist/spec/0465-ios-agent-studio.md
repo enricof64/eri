@@ -14,7 +14,7 @@ The Studio is shared Compose, same screens on both platforms; the platform parts
 - **Slots of `StudioPage`:** `sources` (the «Tools» tab, MCP sources) and `skills`. Android passes `McpScreen` and `StudioSkills`; iOS passes nothing, so the tabs are not offered and tool sources / skills stay on the web («Open Studio on the web» is kept under the page).
 - **Export / import:** Android keeps the file pickers and share chooser (`StudioFilesUi.kt`, `app-chat`). iOS has `StudioShareExportDialog` (the system share sheet) and `StudioPasteImportDialog` (pasted JSON), `chat/ui/StudioShareDialogs.kt`.
 - **iOS host:** `StudioHost` (panel `StudioArea`) builds the view models from `PanelBackend.repository` (new, null on a fixture, which keeps the old read-only page) and wires the same actions as Android's `ChatHome`: chat, edit, duplicate, hide, delete (with confirmation), install, import, export, versions + restore, «Help me write them», publish and share (SPEC 447/448), the post-save report. Notices are a short banner instead of a toast.
-- **Not on iOS (by choice):** the tool-source screen and the skills tab; the shared accounts' «Belongs to» picker; «Create agent» from a tool source (it lives on the sources tab).
+- **Not on iOS (by choice):** the tool-source screen and the skills tab; the shared accounts' «Belongs to» picker; «Create agent» from a tool source (it lives on the sources tab). *(All four were ported in §502.)*
 
 ### Tests
 

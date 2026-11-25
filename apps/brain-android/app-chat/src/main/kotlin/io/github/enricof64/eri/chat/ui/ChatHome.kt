@@ -1104,6 +1104,7 @@ fun ChatHome(
                             McpScreen(
                                 m, onClose = studioActions.onClose, onNotice = studioActions.onNotice, embedded = true,
                                 agents = ags.agents, onMakeAgent = studioActions.onMakeAgent, integrations = sts.integrations,
+                                lang = studioLang, back = { h -> BackHandler(onBack = h) },
                             )
                         }
                     },

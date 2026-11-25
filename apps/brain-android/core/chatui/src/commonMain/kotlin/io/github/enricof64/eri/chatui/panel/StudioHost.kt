@@ -27,11 +27,16 @@ import io.github.enricof64.eri.chat.agents.AgentsViewModel
 import io.github.enricof64.eri.chat.data.ApiAgentSource
 import io.github.enricof64.eri.chat.studio.ApiStudioSource
 import io.github.enricof64.eri.chat.studio.DraftTarget
+import io.github.enricof64.eri.chat.studio.SharedAccounts
 import io.github.enricof64.eri.chat.studio.StudioTab
 import io.github.enricof64.eri.chat.studio.StudioViewModel
 import io.github.enricof64.eri.chat.ui.AgentEditor
 import io.github.enricof64.eri.chat.ui.AgentEditorStudio
 import io.github.enricof64.eri.chat.ui.AgentShareReport
+import io.github.enricof64.eri.chat.ui.McpScreen
+import io.github.enricof64.eri.chat.ui.StudioSkillsPanel
+import io.github.enricof64.eri.chat.automation.ApiAutomationSource
+import io.github.enricof64.eri.chat.automation.McpViewModel
 import io.github.enricof64.eri.chat.ui.StudioActions
 import io.github.enricof64.eri.chat.ui.StudioPage
 import io.github.enricof64.eri.chat.ui.StudioPasteImportDialog
@@ -56,6 +61,7 @@ import io.github.enricof64.eri.chatui.resources.studio_imp_size
 import io.github.enricof64.eri.chatui.resources.studio_installed
 import io.github.enricof64.eri.chatui.resources.studio_v_restored
 import io.github.enricof64.eri.shared.BrainRepository
+import io.github.enricof64.eri.shared.spaces.SpaceRules
 import io.github.enricof64.eri.chat.agents.AgentForm
 import io.github.enricof64.eri.shared.history.AgentPublish
 import io.github.enricof64.eri.shared.history.ChatAgent
@@ -78,7 +84,8 @@ private fun String.fmt1(arg: Any): String = replace("%1\$s", arg.toString()).rep
  * The Agent Studio on iOS (SPEC 444-448, same screens and view models as Android): the person's agents, the catalogue of
  * templates and ready agents, the editor (instructions, tools, documents, who can use it, publishing, «only chosen people»,
  * service states, «share as it is»), versions, duplicate / hide / delete, import (pasted) and export (share sheet).
- * Not here: the tool sources (MCP) and the skills, which stay on the web; «Open Studio on the web» is below the page.
+ * SPEC 502 adds the «Tools» tab (the tool sources, MCP, with «Create agent» on a source), the «Skills» tab and «Belongs to» (the
+ * shared accounts) in the editor; «Open Studio on the web» stays below the page.
  */
 @Composable
 fun StudioHost(ctx: PanelContext, repository: BrainRepository) {
@@ -86,6 +93,15 @@ fun StudioHost(ctx: PanelContext, repository: BrainRepository) {
     val errorsNow by rememberUpdatedState(errors)
     val agentsVm = remember(repository) { AgentsViewModel(ApiAgentSource(repository)) { e -> errorsNow.text(e) } }
     val studioVm = remember(repository) { StudioViewModel(ApiStudioSource(repository) { repository.sections() }) { e -> errorsNow.text(e) } }
+    // SPEC 502: the tool sources (MCP) of the Studio's «Tools» tab, the same view model and API as Android
+    val mcpVm = remember(repository) { McpViewModel(ApiAutomationSource(repository)) { e -> errorsNow.text(e) } }
+    val profile by repository.profiles.state.collectAsState()
+    val spaces = repository.spaces?.state?.collectAsState()?.value
+    val activeProfile = profile.active
+    // «Belongs to» of a new agent: the shared accounts of the profile, none inside a work space (Android's rule)
+    val sharedAccounts = remember(activeProfile?.id, activeProfile?.scope, activeProfile?.userId, spaces) {
+        activeProfile?.let { p -> SharedAccounts.of(p.scope, p.userId, spaces?.get(p.id)?.let { SpaceRules.activeWork(it) } != null) }.orEmpty()
+    }
     val lang = remember { if (ctx.controller.language.lowercase().startsWith("it")) "it" else "en" }
     val ags by agentsVm.state.collectAsState()
     val sts by studioVm.state.collectAsState()
@@ -138,7 +154,20 @@ fun StudioHost(ctx: PanelContext, repository: BrainRepository) {
                 dialog = StudioDialogState.Edit(a)
             }
         },
-        onMakeAgent = { _ -> },   // «Create agent» sits on the tool sources, which iOS leaves to the web
+        // «Create agent» on a tool source (its detail page): a draft in the editor, or the installed ready agent (as Android's ChatHome)
+        onMakeAgent = { src ->
+            studioVm.agentFromServer(src.id, lang, find = agentsVm::find) { target ->
+                when (target) {
+                    is DraftTarget.Form -> dialog = StudioDialogState.Edit(null, target.form)
+                    is DraftTarget.Agent -> {
+                        target.agent?.let { agentsVm.upsert(it) }
+                        if (target.installed) notice = installedText.fmt1(target.agent?.name.orEmpty())
+                        val a = target.agent ?: agentsVm.find(target.id)
+                        if (a != null) dialog = StudioDialogState.Edit(a) else { agentsVm.refresh(); notice = notFoundText }
+                    }
+                }
+            }
+        },
         onLoad = { studioVm.loadTemplates(lang); agentsVm.refresh() },
         onNotice = { notice = it },
         onHide = { a, on -> agentsVm.setHidden(a, on) { notice = (if (on) hiddenText else shownText).fmt1(a.name) } },
@@ -148,7 +177,14 @@ fun StudioHost(ctx: PanelContext, repository: BrainRepository) {
     Box(Modifier.fillMaxSize().background(BrainTheme.colors.bg)) {
         Column(Modifier.fillMaxSize()) {
             StudioPage(
-                tab = tab, agents = ags, studio = sts, sources = null, skills = null, actions = actions,
+                tab = tab, agents = ags, studio = sts, actions = actions,
+                sources = {
+                    McpScreen(
+                        mcpVm, onClose = actions.onClose, onNotice = actions.onNotice, embedded = true,
+                        agents = ags.agents, onMakeAgent = actions.onMakeAgent, integrations = sts.integrations, lang = lang,
+                    )
+                },
+                skills = { StudioSkillsPanel(repository, activeProfile?.id) },
                 modifier = Modifier.weight(1f),
             )
             (web.state as? PanelLoad.Ok)?.value?.let { base ->
@@ -168,7 +204,7 @@ fun StudioHost(ctx: PanelContext, repository: BrainRepository) {
         is StudioDialogState.Edit -> AgentEditor(
             existing = d.existing,
             catalogue = ags.catalogue,
-            sharedAccounts = emptyList(),
+            sharedAccounts = sharedAccounts,
             saving = ags.saving,
             // a source may have been added since the last time: the tools are fetched again
             onLoadCatalogue = { agentsVm.loadCatalogue(force = true) },

@@ -23,14 +23,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.chat.R
-import io.github.enricof64.eri.chat.chatContainer
-import io.github.enricof64.eri.shared.net.SkillsApi
+import io.github.enricof64.eri.chatui.resources.studio_skills_all_off
+import io.github.enricof64.eri.chatui.resources.studio_skills_all_on
+import io.github.enricof64.eri.chatui.resources.studio_skills_always
+import io.github.enricof64.eri.chatui.resources.studio_skills_catalog
+import io.github.enricof64.eri.chatui.resources.studio_skills_collection
+import io.github.enricof64.eri.chatui.resources.studio_skills_collection_count
+import io.github.enricof64.eri.chatui.resources.studio_skills_empty
+import io.github.enricof64.eri.chatui.resources.studio_skills_error
+import io.github.enricof64.eri.chatui.resources.studio_skills_lead
+import io.github.enricof64.eri.chatui.resources.studio_skills_learned
+import io.github.enricof64.eri.chatui.resources.studio_skills_no_match
+import io.github.enricof64.eri.chatui.resources.studio_skills_on_request
+import io.github.enricof64.eri.chatui.resources.studio_skills_search
+import io.github.enricof64.eri.chatui.resources.studio_skills_title
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.shared.BrainRepository
+import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.shared.skills.SkillEntry
 import io.github.enricof64.eri.shared.skills.SkillsList
 import io.github.enricof64.eri.shared.skills.matches
@@ -42,7 +54,6 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * Studio → Skill (SPEC brain-assist §42, PR #194/#195, catalog §42.8): ERI's
@@ -54,27 +65,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * of the procedures ERI learned (§159): here they carry a tag.
  */
 @Composable
-fun StudioSkills() {
-    val ctx = LocalContext.current
-    val app = ctx.chatContainer
+fun StudioSkillsPanel(repository: BrainRepository, profileKey: String?) {
     val scope = rememberCoroutineScope()
-    val active = app.profiles.state.collectAsStateWithLifecycle().value.active
-    var data by remember(active?.id) { mutableStateOf<SkillsList?>(null) }
-    var error by remember(active?.id) { mutableStateOf<String?>(null) }
-    var loading by remember(active?.id) { mutableStateOf(true) }
+    val active = profileKey
+    var data by remember(active) { mutableStateOf<SkillsList?>(null) }
+    var error by remember(active) { mutableStateOf<String?>(null) }
+    var loading by remember(active) { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
-    var query by remember(active?.id) { mutableStateOf("") }
+    var query by remember(active) { mutableStateOf("") }
     val c = BrainTheme.colors
 
-    suspend fun api(): SkillsApi? {
-        val p = app.profiles.state.value.active ?: return null
-        val token = app.profiles.token(p.id) ?: return null
-        return SkillsApi(p.serverUrl, token, app.http)
-    }
+    // the same client as Android's tab: the active profile's `/v1/skills`
+    suspend fun api() = repository.skills()
 
-    LaunchedEffect(active?.id) {
+    LaunchedEffect(active) {
         try {
-            data = api()?.list(); error = null
+            data = api().list(); error = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -88,7 +94,7 @@ fun StudioSkills() {
         busy = true
         scope.launch {
             try {
-                val a = api() ?: return@launch
+                val a = api()
                 a.setState(id, enabled = enabled, mode = mode)
                 data = a.list(); error = null   // where each sits in the prompt depends on all of them
             } catch (e: CancellationException) {
@@ -105,7 +111,7 @@ fun StudioSkills() {
         busy = true
         scope.launch {
             try {
-                val a = api() ?: return@launch
+                val a = api()
                 a.setCollection(collection, enabled)
                 data = a.list(); error = null
             } catch (e: CancellationException) {
@@ -120,23 +126,23 @@ fun StudioSkills() {
 
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item("lead") {
-            Text(stringResource(R.string.studio_skills_lead), style = BrainType.meta, color = c.t2, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(stringResource(Res.string.studio_skills_lead), style = BrainType.meta, color = c.t2, modifier = Modifier.padding(horizontal = 4.dp))
         }
         val d = data
         when {
             loading -> item("load") { Loading() }
             d == null || d.skills.isEmpty() -> item("empty") {
-                Text(error?.let { stringResource(R.string.studio_skills_error, it) } ?: stringResource(R.string.studio_skills_empty),
+                Text(error?.let { stringResource(Res.string.studio_skills_error, it) } ?: stringResource(Res.string.studio_skills_empty),
                     style = BrainType.bodySmall, color = if (error != null) c.rose else c.t2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
             }
             else -> {
-                item("h") { Overline(stringResource(R.string.studio_skills_title), Modifier.padding(start = 4.dp, top = 6.dp)) }
+                item("h") { Overline(stringResource(Res.string.studio_skills_title), Modifier.padding(start = 4.dp, top = 6.dp)) }
                 if (d.skills.size > 5) item("search") {
-                    BrainSearchField(query, { query = it }, stringResource(R.string.studio_skills_search, d.skills.size))
+                    BrainSearchField(query, { query = it }, stringResource(Res.string.studio_skills_search, d.skills.size))
                 }
                 val shown = d.skills.filter { it.matches(query) }
                 if (shown.isEmpty()) item("none") {
-                    Text(stringResource(R.string.studio_skills_no_match), style = BrainType.bodySmall, color = c.t2,
+                    Text(stringResource(Res.string.studio_skills_no_match), style = BrainType.bodySmall, color = c.t2,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
                 }
                 val seenCols = mutableSetOf<String>()      // one header per collection (unique keys)
@@ -145,13 +151,13 @@ fun StudioSkills() {
                     if (col != null && query.isBlank() && seenCols.add(col)) item("c-" + col) {
                         val all = d.skills.filter { it.collection == col }
                         Column(Modifier.padding(start = 4.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Overline(stringResource(R.string.studio_skills_collection, col.substringAfter("github.com/")))
+                            Overline(stringResource(Res.string.studio_skills_collection, col.substringAfter("github.com/")))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(stringResource(R.string.studio_skills_collection_count, all.count { it.enabled }, all.size),
+                                Text(stringResource(Res.string.studio_skills_collection_count, all.count { it.enabled }, all.size),
                                     style = BrainType.meta, color = c.t3, modifier = Modifier.weight(1f))
-                                BrainChip(stringResource(R.string.studio_skills_all_on), selected = false,
+                                BrainChip(stringResource(Res.string.studio_skills_all_on), selected = false,
                                     onClick = { if (!busy) changeCollection(col, true) })
-                                BrainChip(stringResource(R.string.studio_skills_all_off), selected = false,
+                                BrainChip(stringResource(Res.string.studio_skills_all_off), selected = false,
                                     onClick = { if (!busy) changeCollection(col, false) })
                             }
                         }
@@ -168,7 +174,7 @@ fun StudioSkills() {
                                         Text(s.name, style = BrainType.cardTitle, color = c.t1, modifier = Modifier.weight(1f, fill = false))
                                         KindTag(s.origin)
                                         // SPEC §159: a procedure ERI learned (read, edit and undo on the web)
-                                        if (s.learned != null) KindTag(stringResource(R.string.studio_skills_learned))
+                                        if (s.learned != null) KindTag(stringResource(Res.string.studio_skills_learned))
                                     }
                                     if (s.description.isNotBlank()) Text(s.description, style = BrainType.meta, color = c.t3, maxLines = 3)
                                 }
@@ -176,11 +182,11 @@ fun StudioSkills() {
                             }
                             if (s.enabled) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 val fits = s.chars <= d.limits.always
-                                BrainChip(stringResource(R.string.studio_skills_always), selected = s.mode == SkillEntry.MODE_ALWAYS,
+                                BrainChip(stringResource(Res.string.studio_skills_always), selected = s.mode == SkillEntry.MODE_ALWAYS,
                                     onClick = { if (!busy && fits) change(s.id, mode = SkillEntry.MODE_ALWAYS) })
-                                BrainChip(stringResource(R.string.studio_skills_on_request), selected = s.mode == SkillEntry.MODE_ON_REQUEST,
+                                BrainChip(stringResource(Res.string.studio_skills_on_request), selected = s.mode == SkillEntry.MODE_ON_REQUEST,
                                     onClick = { if (!busy) change(s.id, mode = SkillEntry.MODE_ON_REQUEST) })
-                                BrainChip(stringResource(R.string.studio_skills_catalog), selected = s.mode == SkillEntry.MODE_CATALOG,
+                                BrainChip(stringResource(Res.string.studio_skills_catalog), selected = s.mode == SkillEntry.MODE_CATALOG,
                                     onClick = { if (!busy) change(s.id, mode = SkillEntry.MODE_CATALOG) })
                             }
                         }

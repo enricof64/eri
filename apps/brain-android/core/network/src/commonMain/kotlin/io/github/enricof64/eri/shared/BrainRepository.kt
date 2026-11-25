@@ -5,6 +5,7 @@ import io.github.enricof64.eri.shared.net.AgendaApi
 import io.github.enricof64.eri.shared.net.AgentsApi
 import io.github.enricof64.eri.shared.net.AssistSocket
 import io.github.enricof64.eri.shared.net.AutomationApi
+import io.github.enricof64.eri.shared.net.SkillsApi
 import io.github.enricof64.eri.shared.net.BrainApi
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.shared.net.CodeApi
@@ -164,6 +165,15 @@ class BrainRepository(
         val token = profiles.token(p.id)
             ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
         return AutomationApi(p.serverUrl, token, http)
+    }
+
+    /** ERI's skills (`/v1/skills`, SPEC §42) of the active profile: the same client Android's Studio «Skills» tab uses. */
+    suspend fun skills(): SkillsApi {
+        val p = profiles.state.value.active
+            ?: throw BrainApiException(0, "no_profile", "Nessun profilo configurato")
+        val token = profiles.token(p.id)
+            ?: throw BrainApiException(401, "no_token", "Il profilo «${p.name}» non ha un token")
+        return SkillsApi(p.serverUrl, token, http)
     }
 
     /** ERI Code (SPEC §25) of the active profile: owner only (403 `code.forbidden` otherwise). */

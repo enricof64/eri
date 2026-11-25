@@ -469,7 +469,7 @@ private fun ChatApp(
         me?.personName()?.let { personName -> userName = personName; userDisplayName = personName }
     }
     // Shared accounts this profile can write to (family projects): the scope minus the user.
-    val sharedAccounts = if (workSpace != null) emptyList() else active.scope.filter { it != (active.userId ?: active.scope.firstOrNull()) }
+    val sharedAccounts = io.github.enricof64.eri.chat.studio.SharedAccounts.of(active.scope, active.userId, workSpace != null)
 
     val automation = remember { ApiAutomationSource(app.repository) }
     val mcp = viewModel(key = "mcp-$vmKey") { McpViewModel(automation, describe) }
