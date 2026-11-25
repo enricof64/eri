@@ -1685,23 +1685,15 @@ class ConversationViewModel(
      * `remember` (SPEC §157.3): «Consenti … per questa sessione», only when the card offers it.
      */
     fun decideApproval(id: String, approve: Boolean, remember: Boolean = false) {
-        val call = decideApproval ?: return
+        val decider = approvalDecider ?: return
         val card = _approvals.value.cards.firstOrNull { it.id == id } ?: return
-        val nonce = card.nonce ?: return
-        if (id in _approvals.value.sending) return
-        _approvals.update { InlineApprovalsUi.sending(it, id) }
-        viewModelScope.launch {
-            try {
-                val r = call(id, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, nonce,
-                    approve && remember && card.canRemember)
-                _approvals.update { InlineApprovalsUi.confirmed(InlineApprovalsUi.decided(it, id, approve), id, r.status) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: BrainApiException) {
-                _approvals.update { InlineApprovalsUi.failed(it, id, ApprovalLogic.errorLabel(e.status, e.code)) }
-            } catch (_: Exception) {
-                _approvals.update { InlineApprovalsUi.failed(it, id, ApprovalLogic.errorLabel(0, null)) }
-            }
+        if (!decider.canDecide(card)) return
+        viewModelScope.launch { decider.decide(card, approve, remember) }
+    }
+
+    private val approvalDecider by lazy {
+        decideApproval?.let { call ->
+            io.github.enricof64.eri.chatui.approval.ApprovalDecider(get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = call)
         }
     }
 
@@ -1809,7 +1801,7 @@ class ConversationViewModel(
         val tries = if (restartNoticed) RESTART_REATTACH_TRIES else REATTACH_TRIES
         reattachJob = viewModelScope.launch {
             repeat(tries) { attempt ->
-                if (attempt > 0) delay(if (restartNoticed) restartBackoff.next() else REATTACH_BACKOFF_MS * (1L shl (attempt - 1)))
+                if (attempt > 0) delay(if (restartNoticed) restartBackoff.next() else ReattachPolicy.pauseBeforeMs(attempt))
                 val s = _state.value
                 if (!s.reattaching || s.conversation?.id != cid) return@launch
                 if (!canReconnectNow) return@launch          // resumed by onForeground / onConnectivity
@@ -2321,8 +2313,7 @@ class ConversationViewModel(
         private const val LIVE_POLL_MS = 12_000L
 
         /** Re-attach attempts after the socket closed mid-turn: immediately, then 1 and 2 s. */
-        const val REATTACH_TRIES = 3
-        private const val REATTACH_BACKOFF_MS = 1_000L
+        const val REATTACH_TRIES = ReattachPolicy.TRIES
 
         /** SPEC §217: the server announced a restart: about a minute and a half of jittered back-off (cap 30 s). */
         const val RESTART_REATTACH_TRIES = 8

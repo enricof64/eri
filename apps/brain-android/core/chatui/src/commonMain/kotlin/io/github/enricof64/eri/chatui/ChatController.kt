@@ -225,6 +225,8 @@ class ChatController(
     private val _approvalNotice = MutableStateFlow<ApprovalNotice?>(null)
     /** What the last unlock said when it did not go through (no lock on the device, refused). */
     val approvalNotice: StateFlow<ApprovalNotice?> = _approvalNotice.asStateFlow()
+    private val approvalDecider = io.github.enricof64.eri.chatui.approval.ApprovalDecider(
+        get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = { id, decision, nonce, _ -> backend.decideApproval(id, decision, nonce) })
     private val batchRunner = io.github.enricof64.eri.chatui.approval.ApprovalBatchRunner(
         get = { _approvals.value }, set = { f -> _approvals.update(f) }, call = { backend.decideBatch(it) })
 
@@ -1414,8 +1416,8 @@ class ChatController(
         val cid = _state.value.conversation.conversation?.id ?: return
         reattach?.cancel()
         reattach = scope.launch {
-            repeat(REATTACH_TRIES) { attempt ->
-                if (attempt > 0) delay(REATTACH_BACKOFF_MS * (1L shl (attempt - 1)))
+            repeat(io.github.enricof64.eri.chat.conversation.ReattachPolicy.TRIES) { attempt ->
+                if (attempt > 0) delay(io.github.enricof64.eri.chat.conversation.ReattachPolicy.pauseBeforeMs(attempt))
                 val s = _state.value.conversation
                 if (!s.reattaching || s.conversation?.id != cid) return@launch
                 val ok = try {
@@ -1459,22 +1461,10 @@ class ChatController(
 
     /** One card: «Approve» (after the unlock) or «Deny» (never gated). */
     fun decideApproval(card: io.github.enricof64.eri.shared.model.ApprovalCard, approve: Boolean, unlockTitle: String) {
-        val nonce = card.nonce ?: return
-        val id = card.id
-        if (id in _approvals.value.sending) return
+        if (!approvalDecider.canDecide(card)) return
         scope.launch {
             if (approve && !unlocked(unlockTitle)) return@launch
-            _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.sending(it, id) }
-            try {
-                val r = backend.decideApproval(id, if (approve) io.github.enricof64.eri.shared.model.ApprovalDecision.APPROVE else io.github.enricof64.eri.shared.model.ApprovalDecision.DENY, nonce)
-                _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.confirmed(io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.decided(it, id, approve), id, r.status) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: BrainApiException) {
-                _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.failed(it, id, io.github.enricof64.eri.shared.model.ApprovalLogic.errorLabel(e.status, e.code)) }
-            } catch (_: Exception) {
-                _approvals.update { io.github.enricof64.eri.chat.conversation.InlineApprovalsUi.failed(it, id, io.github.enricof64.eri.shared.model.ApprovalLogic.errorLabel(0, null)) }
-            }
+            approvalDecider.decide(card, approve)
         }
     }
 
@@ -1496,7 +1486,5 @@ class ChatController(
         const val CHAT_CLIENT = "chat"
         /** [panelRequest]: open the agents page on the proposals inbox. */
         const val PANEL_PROPOSALS = "agents/proposals"
-        private const val REATTACH_TRIES = 3
-        private const val REATTACH_BACKOFF_MS = 1_000L
     }
 }
