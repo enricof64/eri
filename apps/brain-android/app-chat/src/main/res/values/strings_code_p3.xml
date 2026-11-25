@@ -4,9 +4,7 @@
 
     <!-- ERI Chat: model selector (P3) -->
 
-    <!-- Model picker row tag: where the model answers from (SPEC §…) -->
 
-    <string name="second_opinion_header">Ask for a second opinion</string>
 
 
     <!-- ERI Code advisor (SPEC §193) -->

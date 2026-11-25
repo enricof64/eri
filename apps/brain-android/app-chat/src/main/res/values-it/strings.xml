@@ -4,19 +4,10 @@
 
 
 
-    <string name="export_markdown">Condividi in Markdown</string>
-    <string name="empty_chat">Chiedi qualcosa a %1$s.</string>
-    <string name="assistant_reasoned">%1$s · ragionato</string>
 
     <!-- step timeline (SPEC §23) -->
 
 
-    <string name="ironic_tone_title">Tono ironico</string>
-    <string name="ironic_tone_body">Battute asciutte e leggere nelle chat scritte, mai su argomenti seri. Non vale per la voce.</string>
-    <string name="ironic_tone_error">Non salvato: %1$s</string>
-    <string name="mic_denied">Per dettare serve il permesso del microfono</string>
-    <string name="voice_chat_mute">Spegni il microfono</string>
-    <string name="voice_chat_unmute">Riaccendi il microfono</string>
 
     <string name="error_no_profile">Nessun profilo configurato.</string>
     <string name="error_network">Il server non risponde e la richiesta non è arrivata. Controlla la connessione a internet e riprova.</string>
@@ -61,115 +52,15 @@
 
     <!-- artefatti (SPEC §17) -->
     <string name="artifact_to_code_task">"Leggi l'artifact «%1$s» (id %2$s) del progetto e "</string>
-    <!-- Custom agents (SPEC §17) -->
-    <string name="agents_edit">Modifica agente</string>
-    <string name="agents_delete_text">Eliminare l\'agente %1$s? Le sue conversazioni restano e continuano senza di lui.</string>
-    <string name="agents_name">Nome</string>
-    <string name="agents_look">Emoji e colore</string>
-    <string name="agents_instructions_help">Come si comporta l\'agente: ruolo, tono, regole, cosa fare e cosa no.</string>
-    <string name="agents_model">Modello</string>
-    <string name="agents_model_auto">Automatico</string>
-    <string name="agents_model_fast">Veloce</string>
-    <string name="agents_model_reasoning">Ragionamento</string>
-    <string name="agents_tools">Strumenti</string>
-    <string name="agents_tools_all">Tutti i miei strumenti</string>
-    <string name="agents_tools_none">Nessuno strumento</string>
-    <string name="agents_tools_custom">Solo questi</string>
-    <string name="agents_tools_help">Uno strumento fuori da questa lista viene rifiutato quando l\'agente prova a usarlo.</string>
-    <string name="agents_unmapped">Non disponibili qui (dall\'importazione): %1$s</string>
-    <string name="agents_starters">Domande di partenza</string>
-    <string name="agents_one_per_line">Una per riga</string>
-    <string name="agents_knowledge">Documenti di riferimento</string>
-    <string name="agents_knowledge_help">Uno per riga: l\'id di un documento, o una cartella di Nextcloud come /Documenti/Ricette</string>
-    <string name="agents_visibility">Chi può usarlo</string>
-    <string name="agents_private">Solo io (o l\'account condiviso)</string>
-    <string name="agents_public">Tutti su questo server</string>
-    <string name="agents_people">Solo persone scelte</string>
-    <string name="agents_share_people">Scegli chi può usarlo</string>
-    <string name="agents_share_people_none">Scegli almeno una persona.</string>
-    <string name="agents_share_services">Servizi usati da questo agente</string>
-    <string name="agents_share_s_auto">Automatico: ognuno usa il proprio accesso</string>
-    <string name="agents_share_s_shared">Già condiviso</string>
-    <string name="agents_share_s_household">Già condiviso così com\'è: useranno i TUOI accessi</string>
-    <string name="agents_share_s_admin">Solo amministratore: non condivisibile</string>
-    <string name="agents_share_s_confirmed">Sarà condiviso così com\'è (i tuoi accessi)</string>
-    <string name="agents_share_as_is">Condividi così com\'è</string>
-    <string name="agents_share_undo">Annulla</string>
-    <string name="agents_share_confirm_title">Condividere %1$s così com\'è?</string>
-    <string name="agents_share_confirm_text">Le persone con cui condividi useranno i TUOI accessi su questo servizio, non i loro.</string>
-    <string name="agents_share_not_members">Non sono nel gruppo condiviso, quindi i servizi restano come sono: %1$s</string>
-    <string name="agents_share_report_title">Agente salvato, ma non tutto è stato condiviso</string>
-    <string name="agents_share_report_refused">Non condivisibili (solo amministratore): %1$s</string>
-    <string name="agents_share_report_held">Lasciati com\'erano, con te: %1$s</string>
-    <string name="agents_share_report_not_members">Queste persone non sono nel gruppo condiviso: %1$s</string>
-    <string name="agents_share_report_household">Non condivisi, aspettano la tua conferma: %1$s</string>
-    <string name="agents_imported">Importato da Open WebUI</string>
     <!-- pagine di impostazioni: strumenti MCP e attività pianificate -->
-    <string name="back">Indietro</string>
 
-    <string name="mcp_title">Strumenti MCP</string>
-    <string name="mcp_intro">Server MCP esterni i cui strumenti possono essere usati dall\'assistente e dai tuoi agenti. Gli strumenti che modificano dati partono solo dopo la tua approvazione sul telefono, salvo che tu li segni come fidati.</string>
-    <string name="mcp_add">Aggiungi server</string>
-    <string name="mcp_empty">Nessun server MCP collegato.</string>
-    <string name="mcp_disabled">I server MCP sono disattivati su questo server.</string>
-    <string name="mcp_no_approvals">Le approvazioni dal telefono non sono configurate sul server: gli strumenti che modificano dati sono nascosti, salvo quelli fidati.</string>
-    <string name="mcp_no_encryption">Il server non ha una chiave di cifratura: non si possono salvare segreti.</string>
-    <string name="mcp_read_only">Solo i proprietari possono modificare i server MCP: qui puoi solo consultarli.</string>
-    <string name="mcp_tools_count">%1$d di %2$d strumenti disponibili</string>
-    <string name="mcp_last_error">Ultimo errore: %1$s</string>
-    <string name="mcp_last_ok">Ultimo contatto: %1$s</string>
-    <string name="mcp_name">Nome</string>
-    <string name="mcp_url">URL del server</string>
-    <string name="mcp_type">Tipo di server</string>
-    <string name="mcp_type_mcp">MCP</string>
-    <string name="mcp_type_openapi">OpenAPI</string>
-    <string name="mcp_openapi_hint">Server di strumenti OpenAPI: ogni operazione del documento diventa uno strumento. GET/HEAD leggono; le altre modificano dati e chiedono l\'approvazione, salvo se fidate.</string>
-    <string name="mcp_base_url">URL di base dell\'API</string>
-    <string name="mcp_spec_url">Documento OpenAPI</string>
-    <string name="mcp_spec_url_hint">Vuoto = &lt;URL di base&gt;/openapi.json</string>
-    <string name="mcp_transport">Trasporto</string>
-    <string name="mcp_transport_auto">Automatico</string>
-    <string name="mcp_transport_http">HTTP streamable</string>
-    <string name="mcp_transport_sse">SSE (vecchio)</string>
-    <string name="mcp_auth_header">Intestazione di autenticazione</string>
-    <string name="mcp_secret">Segreto (es. token Bearer)</string>
-    <string name="mcp_secret_hint">Salvato cifrato sul server e mai più mostrato.</string>
-    <string name="mcp_secret_empty_removes">Lascia vuoto per eliminare il segreto salvato.</string>
-    <string name="mcp_secret_set">segreto impostato (%1$s)</string>
-    <string name="mcp_no_secret">nessun segreto</string>
-    <string name="mcp_change_secret">Cambia segreto</string>
-    <string name="mcp_offer_to_eri">Offri all\'assistente</string>
-    <string name="mcp_offer_to_eri_hint">Spento: solo gli agenti che elencano questi strumenti possono usarli.</string>
-    <string name="mcp_enabled">Attivo</string>
-    <string name="mcp_test">Prova la connessione</string>
-    <string name="mcp_test_ok">Collegato: %1$d strumenti via %2$s in %3$d ms</string>
-    <string name="mcp_test_failed">Connessione non riuscita: %1$s</string>
-    <string name="mcp_detail_meta">%1$s · %2$s · %3$s</string>
-    <string name="mcp_tools">Strumenti</string>
-    <string name="mcp_refresh_tools">Aggiorna strumenti</string>
-    <string name="mcp_risk_read">Lettura</string>
-    <string name="mcp_risk_write">Scrittura</string>
-    <string name="mcp_trusted">Fidato</string>
-    <string name="mcp_trusted_hint">Parte senza chiedere l\'approvazione sul telefono.</string>
-    <string name="mcp_tool_needs_approval">Chiede l\'approvazione sul telefono prima di partire.</string>
-    <string name="mcp_reason_approvals">Nascosto: richiede le approvazioni, che non sono configurate.</string>
-    <string name="mcp_reason_denied">Nascosto: nell\'elenco dei vietati del server.</string>
-    <string name="mcp_reason_allowlist">Nascosto: non nell\'elenco dei permessi del server.</string>
-    <string name="mcp_reason_disabled">Spento.</string>
-    <string name="mcp_delete">Rimuovi server</string>
-    <string name="mcp_delete_text">Rimuovere «%1$s»? I suoi strumenti non saranno più disponibili.</string>
 
-    <string name="sched_empty">Nessuna attività pianificata.</string>
 
-    <!-- Claude-style layout: side panel, model selector, question cards (SPEC §22) -->
-    <string name="filter_recents">Filtra i recenti</string>
-    <string name="ask_closed">Domande</string>
     <!-- Offline mode (SPEC §16.9) -->
     <string name="offline_unavailable">Per usare %1$s offline installa ERI Brain e scarica il modello locale.</string>
     <string name="offline_no_model">Per usare %1$s offline scarica il modello locale in ERI Brain (Profili → Modello sul telefono).</string>
     <string name="offline_failed">Il modello del telefono non ha risposto. Riprova.</string>
     <string name="offline_no_attachments">Offline gli allegati non si possono inviare.</string>
-    <string name="assistant_offline">%1$s · offline, sul telefono</string>
     <string name="offline_system_prompt">Sei %1$s, un assistente personale. Ora sei OFFLINE: rispondi dal telefono, senza strumenti né accesso al server (niente ricerche, promemoria, messaggi, casa, web). Se ti chiedono un\'azione, di\' che la farai quando torni online. Usa solo i fatti qui sotto o quelli della conversazione; se non ci sono, dillo senza inventare. Rispondi breve, nella lingua di chi scrive.</string>
     <string name="offline_cache_header">Fatti dalla cache del telefono ([tipo · aggiornato il]):</string>
     <string name="offline_citation">Dalla cache del %1$s · %2$s</string>
@@ -179,15 +70,9 @@
     <string name="offline_kind_contacts">Contatti</string>
     <string name="offline_kind_notifications">Notifiche</string>
 
-    <!-- Impostazioni (SPEC §37.3): impostazioni della chat, account, ...-->
-    <string name="settings_loading">Caricamento…</string>
     <!-- States and reason codes of GET /v1/integrations (brain-assist/assist/integrations.py) -->
 
     <!-- ERI Code (SPEC §25): sessioni, nuova sessione, sessione dal vivo, diff, chiusura -->
-    <!-- «Nuova sessione» stile Claude Code (SPEC §28.5): progetto → sorgente → dentro la sessione vuota -->
-    <string name="code_badge_local">sul server</string>
-    <string name="code_project_git">git · %1$s</string>
-    <string name="code_project_git_dirty">git · %1$s · modifiche non salvate</string>
     <!-- SPEC §148: the session header folded to one line, the live bars to a slim line -->
     <string name="code_approve">Approva</string>
     <string name="code_deny">Nega</string>
@@ -195,10 +80,6 @@
     <string name="code_unlock_title">Approva: %1$s</string>
     <string name="code_unlock_none">Per approvare serve un blocco schermo (impronta, volto o PIN): impostalo nelle impostazioni di Android.</string>
 
-    <!-- Nuovo progetto (SPEC §112) -->
-    <string name="new_project_description_hint">Descrizione opzionale del progetto (max 350 caratteri)</string>
-    <string name="new_project_cancel">Annulla</string>
-    <string name="new_project_approval_title">Crea progetto</string>
 
     <!-- Notifiche di ERI Chat (SPEC §4.A.3) e approvazioni nella conversazione (SPEC §26.3) -->
     <string name="notif_channel_answers">Risposte</string>
@@ -216,8 +97,6 @@
     <string name="approval_approved_title">Approvato: %1$s</string>
     <string name="approval_nothing_done">Non è stato eseguito nulla.</string>
     <!-- ERI Code: modalità di sessione (SPEC §25.16) -->
-    <!-- Ticket #42, aggiornamento 26/10: le modalità hanno le stesse capacità, cambia solo l'elenco di ciò che chiede -->
-    <string name="code_mode_confirm_title">Passare a %1$s?</string>
     <!-- in-chat timers (SPEC §33) -->
     <string name="timer_label">Timer</string>
     <!-- Galleria degli agenti (SPEC §17.6) -->
@@ -226,38 +105,18 @@
     <!-- SPEC §37: citazioni e blocco «Ragionamento» -->
     <!-- Spazi (SPEC §56) -->
     <string name="space_personal">Personale</string>
-    <string name="space_switcher_label">Spazio: %1$s. Tocca per cambiare.</string>
-    <string name="space_chat_private_hint">Attiva: la vedi solo tu.</string>
-    <string name="space_chat_shared_hint">Disattivata: tutti nel progetto possono leggerla e continuarla.</string>
-    <!-- Accesso al server (SPEC §27.9) -->
-    <string name="code_host_access_always">Accesso al server: sempre attivo in questo progetto</string>
-    <string name="code_host_access_on">Accesso al server attivo · Revoca</string>
-    <string name="code_host_access_request">Accesso al server…</string>
     <!-- SPEC §137: files ERI Code's agent shared -->
     <string name="code_shared_downloading">Scarico %1$s…</string>
     <string name="code_shared_saved">%1$s salvato in Download</string>
     <string name="code_shared_saved_apk">%1$s salvato in Download: toccalo lì per installarlo</string>
     <string name="code_shared_failed">Download non riuscito: %1$s</string>
-    <!-- SPEC §144: an ERI Code session started from the chat -->
-    <string name="code_task_failed">ERI Code si è fermato su %1$s</string>
-    <string name="code_task_mode_semi_auto">Semi-auto</string>
     <!-- Ticket #42: avvisi di approvazione per Full-auto -->
     <!-- Ticket #42 (aggiornamento 26/10): riepilogo delle azioni rischiose di una sessione, in ogni modalità -->
     <!-- SPEC §27.10: `!<comando>` — il bypass del composer del proprietario, lato server già pubblicato -->
     <!-- SPEC §78: every space at once, no switcher -->
     <!-- SPEC §85: the session of a ticket leads back to it -->
     <!-- the orb's state off the server (accessibility) -->
-    <!-- SPEC §98: Work Projects and convert folder to project -->
-    <string name="project_managed_label">Gestito da ERI Work</string>
-    <string name="work_project_ci_success">Verde</string>
-    <string name="work_project_ci_failure">Rossa</string>
-    <string name="work_project_ci_pending">In corso</string>
-    <string name="work_project_ci_none">Nessuna CI</string>
     <!-- Galleria agenti (menu «Agenti»), ripristinata 28/10 -->
-    <!-- «Non va» su una risposta (SPEC §152) -->
-    <string name="feedback_note_placeholder">Es.: il valore non è quello del documento</string>
-    <string name="feedback_intro">ERI rilegge il turno (strumenti, fonti, lavori in background) e scrive una diagnosi. Se hai scelto un progetto per le segnalazioni in Impostazioni → Chat sul web, apre anche un ticket. Ti avviso quando è pronta.</string>
-    <string name="feedback_pending">Analisi in corso: ti avviso quando la diagnosi è pronta.</string>
 
     <!-- SPEC §350: risposta citata -->
     <string name="code_err_auto_cap_wall">Limite Auto: tempo esaurito</string>

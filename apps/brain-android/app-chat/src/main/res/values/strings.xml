@@ -9,22 +9,12 @@
 
     <!-- projects -->
 
-    <!-- conversation -->
-    <string name="export_markdown">Share as Markdown</string>
-    <string name="empty_chat">Ask %1$s anything.</string>
-    <string name="assistant_reasoned">%1$s · reasoned</string>
 
     <!-- step timeline (SPEC §23) -->
 
     <!-- message actions -->
 
     <!-- composer -->
-    <string name="ironic_tone_title">Ironic tone</string>
-    <string name="ironic_tone_body">Dry, light jokes in typed chats, never on serious topics. Not for voice.</string>
-    <string name="ironic_tone_error">Could not save: %1$s</string>
-    <string name="mic_denied">Dictation needs the microphone permission</string>
-    <string name="voice_chat_mute">Mute the microphone</string>
-    <string name="voice_chat_unmute">Turn the microphone on</string>
 
     <!-- errors -->
     <string name="error_no_profile">No profile configured.</string>
@@ -70,116 +60,16 @@
 
     <!-- artifacts (SPEC §18) -->
     <string name="artifact_to_code_task">"Read the project's artifact «%1$s» (id %2$s) and "</string>
-    <!-- Custom agents (SPEC §17) -->
-    <string name="agents_edit">Edit agent</string>
-    <string name="agents_delete_text">Delete the agent %1$s? Its conversations stay, and continue without it.</string>
-    <string name="agents_name">Name</string>
-    <string name="agents_look">Emoji and colour</string>
-    <string name="agents_instructions_help">How this agent behaves: role, tone, rules, what to do and not to do.</string>
-    <string name="agents_model">Model</string>
-    <string name="agents_model_auto">Automatic</string>
-    <string name="agents_model_fast">Fast</string>
-    <string name="agents_model_reasoning">Reasoning</string>
-    <string name="agents_tools">Tools</string>
-    <string name="agents_tools_all">All my tools</string>
-    <string name="agents_tools_none">No tools</string>
-    <string name="agents_tools_custom">Only these</string>
-    <string name="agents_tools_help">A tool outside this list is refused when the agent tries to use it.</string>
-    <string name="agents_unmapped">Not available here (from the import): %1$s</string>
-    <string name="agents_starters">Starter prompts</string>
-    <string name="agents_one_per_line">One per line</string>
-    <string name="agents_knowledge">Reference documents</string>
-    <string name="agents_knowledge_help">One per line: a document id, or a Nextcloud folder such as /Documents/Recipes</string>
-    <string name="agents_visibility">Who can use it</string>
-    <string name="agents_private">Only me (or the shared account)</string>
-    <string name="agents_public">Everyone on this server</string>
-    <string name="agents_people">Only chosen people</string>
-    <string name="agents_share_people">Choose who can use it</string>
-    <string name="agents_share_people_none">Choose at least one person.</string>
-    <string name="agents_share_services">Services this agent uses</string>
-    <string name="agents_share_s_auto">Automatic: each person uses their own access</string>
-    <string name="agents_share_s_shared">Already shared</string>
-    <string name="agents_share_s_household">Already shared as it is: they use YOUR access</string>
-    <string name="agents_share_s_admin">Administrator only: cannot be shared</string>
-    <string name="agents_share_s_confirmed">Will be shared as it is (your access)</string>
-    <string name="agents_share_as_is">Share as it is</string>
-    <string name="agents_share_undo">Undo</string>
-    <string name="agents_share_confirm_title">Share %1$s as it is?</string>
-    <string name="agents_share_confirm_text">The people you share with will use YOUR access on this service, not their own.</string>
-    <string name="agents_share_not_members">Not in the shared group, so services are left as they are: %1$s</string>
-    <string name="agents_share_report_title">Agent saved, but not everything was shared</string>
-    <string name="agents_share_report_refused">Not shareable (administrator only): %1$s</string>
-    <string name="agents_share_report_held">Left as they are, with you: %1$s</string>
-    <string name="agents_share_report_not_members">These people are not in the shared group: %1$s</string>
-    <string name="agents_share_report_household">Not shared, waiting for your confirmation: %1$s</string>
-    <string name="agents_imported">Imported from Open WebUI</string>
     <!-- settings pages: MCP tools and scheduled tasks -->
-    <string name="back">Back</string>
 
-    <string name="mcp_title">MCP tools</string>
-    <string name="mcp_intro">External MCP servers whose tools the assistant and your agents can use. Tools that change data run only after you approve them on the phone, unless you mark them trusted.</string>
-    <string name="mcp_add">Add server</string>
-    <string name="mcp_empty">No MCP server connected yet.</string>
-    <string name="mcp_disabled">MCP servers are turned off on this server.</string>
-    <string name="mcp_no_approvals">Phone approvals are not configured on the server: tools that change data are hidden unless marked trusted.</string>
-    <string name="mcp_no_encryption">The server has no encryption key: secrets cannot be stored.</string>
-    <string name="mcp_read_only">Only the owners can change MCP servers: here you can only look.</string>
-    <string name="mcp_tools_count">%1$d of %2$d tools available</string>
-    <string name="mcp_last_error">Last error: %1$s</string>
-    <string name="mcp_last_ok">Last contact: %1$s</string>
-    <string name="mcp_name">Name</string>
-    <string name="mcp_url">Server URL</string>
-    <string name="mcp_type">Server type</string>
-    <string name="mcp_type_mcp">MCP</string>
-    <string name="mcp_type_openapi">OpenAPI</string>
-    <string name="mcp_openapi_hint">OpenAPI tool server: every operation of the document becomes a tool. GET/HEAD read; the others change data and need approval unless trusted.</string>
-    <string name="mcp_base_url">API base URL</string>
-    <string name="mcp_spec_url">OpenAPI document</string>
-    <string name="mcp_spec_url_hint">Empty = &lt;base URL&gt;/openapi.json</string>
-    <string name="mcp_transport">Transport</string>
-    <string name="mcp_transport_auto">Automatic</string>
-    <string name="mcp_transport_http">Streamable HTTP</string>
-    <string name="mcp_transport_sse">SSE (legacy)</string>
-    <string name="mcp_auth_header">Auth header</string>
-    <string name="mcp_secret">Secret (e.g. Bearer token)</string>
-    <string name="mcp_secret_hint">Stored encrypted on the server and never shown again.</string>
-    <string name="mcp_secret_empty_removes">Leave empty to remove the stored secret.</string>
-    <string name="mcp_secret_set">secret set (%1$s)</string>
-    <string name="mcp_no_secret">no secret</string>
-    <string name="mcp_change_secret">Change secret</string>
-    <string name="mcp_offer_to_eri">Offer to the assistant</string>
-    <string name="mcp_offer_to_eri_hint">Off: only agents that list these tools can use them.</string>
-    <string name="mcp_enabled">Enabled</string>
-    <string name="mcp_test">Test connection</string>
-    <string name="mcp_test_ok">Connected: %1$d tools via %2$s in %3$d ms</string>
-    <string name="mcp_test_failed">Connection failed: %1$s</string>
-    <string name="mcp_detail_meta">%1$s · %2$s · %3$s</string>
-    <string name="mcp_tools">Tools</string>
-    <string name="mcp_refresh_tools">Refresh tools</string>
-    <string name="mcp_risk_read">Read</string>
-    <string name="mcp_risk_write">Write</string>
-    <string name="mcp_trusted">Trusted</string>
-    <string name="mcp_trusted_hint">Runs without asking for approval on the phone.</string>
-    <string name="mcp_tool_needs_approval">Asks for approval on the phone before running.</string>
-    <string name="mcp_reason_approvals">Hidden: needs approvals, which are not configured.</string>
-    <string name="mcp_reason_denied">Hidden: in the server\'s deny list.</string>
-    <string name="mcp_reason_allowlist">Hidden: not in the server\'s allow list.</string>
-    <string name="mcp_reason_disabled">Turned off.</string>
-    <string name="mcp_delete">Remove server</string>
-    <string name="mcp_delete_text">Remove «%1$s»? Its tools will no longer be available.</string>
 
-    <string name="sched_empty">No scheduled task yet.</string>
     <!-- format strings filled in code (String.format): not Android-formatted -->
 
-    <!-- Claude-style layout: side panel, model selector, question cards (SPEC §22) -->
-    <string name="filter_recents">Filter recents</string>
-    <string name="ask_closed">Questions</string>
     <!-- Offline mode (SPEC §16.9) -->
     <string name="offline_unavailable">To use %1$s offline, install ERI Brain and download the local model.</string>
     <string name="offline_no_model">To use %1$s offline, download the local model in ERI Brain (Profiles → Model on the phone).</string>
     <string name="offline_failed">The phone\'s model did not answer. Try again.</string>
     <string name="offline_no_attachments">Attachments cannot be sent offline.</string>
-    <string name="assistant_offline">%1$s · offline, on the phone</string>
     <string name="offline_system_prompt">You are %1$s, a personal assistant. You are OFFLINE now: answering from the phone, with no tools and no server (no search, reminders, messages, home, web). If asked to do something, say you will do it once back online. Use only the facts below or in the conversation; if they are not there, say so instead of guessing. Answer briefly, in the user\'s language.</string>
     <string name="offline_cache_header">Facts from the phone\'s cache ([kind · refreshed on]):</string>
     <string name="offline_citation">From the cache of %1$s · %2$s</string>
@@ -189,15 +79,9 @@
     <string name="offline_kind_contacts">Contacts</string>
     <string name="offline_kind_notifications">Notifications</string>
 
-    <!-- Settings (SPEC §37.3): chat settings, account, ... -->
-    <string name="settings_loading">Loading…</string>
     <!-- States and reason codes of GET /v1/integrations (brain-assist/assist/integrations.py) -->
 
     <!-- ERI Code (SPEC §25): sessions, a new session, a session live, diff, finish -->
-    <!-- «New session», Claude Code style (SPEC §28.5): project → source → inside the empty session -->
-    <string name="code_badge_local">on the server</string>
-    <string name="code_project_git">git · %1$s</string>
-    <string name="code_project_git_dirty">git · %1$s · uncommitted changes</string>
     <!-- SPEC §148: the session header folded to one line, the live bars to a slim line -->
     <string name="code_approve">Approve</string>
     <string name="code_deny">Deny</string>
@@ -206,10 +90,6 @@
     <string name="code_unlock_title">Approve: %1$s</string>
     <string name="code_unlock_none">To approve, set a screen lock (fingerprint, face or PIN) in Android settings.</string>
 
-    <!-- New project (SPEC §112) -->
-    <string name="new_project_description_hint">Optional project description (max 350 chars)</string>
-    <string name="new_project_cancel">Cancel</string>
-    <string name="new_project_approval_title">Create project</string>
 
     <!-- Notifications of ERI Chat (SPEC §4.A.3) and approvals in the conversation (SPEC §26.3) -->
     <string name="notif_channel_answers">Answers</string>
@@ -227,8 +107,6 @@
     <string name="approval_approved_title">Approved: %1$s</string>
     <string name="approval_nothing_done">Nothing was executed.</string>
     <!-- ERI Code session modes (SPEC §25.16) -->
-    <!-- Unified execution modes (ticket #42, SPEC §25; help texts per the 26/10 owner decision: same capabilities in every mode, only the ask list differs) -->
-    <string name="code_mode_confirm_title">Switch to %1$s?</string>
     <!-- in-chat timers (SPEC §33) -->
     <string name="timer_label">Timer</string>
     <!-- Agent gallery (SPEC §17.6) -->
@@ -237,39 +115,19 @@
     <!-- SPEC §37: citations and the reasoning block -->
     <!-- Spaces (SPEC §56) -->
     <string name="space_personal">Personal</string>
-    <string name="space_switcher_label">Space: %1$s. Tap to switch.</string>
-    <string name="space_chat_private_hint">On: only you see it.</string>
-    <string name="space_chat_shared_hint">Off: everyone in the project can read and continue it.</string>
     <!-- ERI Code permission modes (SPEC §25.17) -->
-    <!-- ERI Code server access (SPEC §27.9) -->
-    <string name="code_host_access_always">Server access: always on in this project</string>
-    <string name="code_host_access_on">Server access on · Revoke</string>
-    <string name="code_host_access_request">Server access…</string>
     <!-- SPEC §137: files ERI Code's agent shared -->
     <string name="code_shared_downloading">Downloading %1$s…</string>
     <string name="code_shared_saved">%1$s saved in Downloads</string>
     <string name="code_shared_saved_apk">%1$s saved in Downloads: tap it there to install</string>
     <string name="code_shared_failed">Download failed: %1$s</string>
-    <!-- SPEC §144: an ERI Code session started from the chat -->
-    <string name="code_task_failed">ERI Code stopped on %1$s</string>
-    <string name="code_task_mode_semi_auto">Semi-auto</string>
     <!-- Ticket #42: Full-auto phone approval notices -->
     <!-- Ticket #42 (SPEC update 26/10): the risky-actions summary of a run, every mode (same ask list differs, same safety net) -->
     <!-- SPEC §27.10: `!<command>` — the owner's own composer bypass, server side already deployed -->
     <!-- SPEC §78: every space at once, no switcher -->
     <!-- SPEC §85: the session of a ticket leads back to it -->
     <!-- the orb's state off the server (accessibility) -->
-    <!-- SPEC §98: Work Projects and convert folder to project -->
-    <string name="project_managed_label">Managed by ERI Work</string>
-    <string name="work_project_ci_success">Success</string>
-    <string name="work_project_ci_failure">Failed</string>
-    <string name="work_project_ci_pending">In progress</string>
-    <string name="work_project_ci_none">No CI</string>
     <!-- Galleria agenti (menu «Agenti»), ripristinata 28/10 -->
-    <!-- «Non va» on an answer (SPEC §152) -->
-    <string name="feedback_note_placeholder">E.g.: the value is not the document\'s</string>
-    <string name="feedback_intro">ERI re-reads the turn (tools, sources, background jobs) and writes a diagnosis. If you chose a project for reports in Settings → Chat on the web, it also opens a ticket. You get a notification when it is ready.</string>
-    <string name="feedback_pending">Analysing: you get a notification when the diagnosis is ready.</string>
 
     <!-- SPEC §350: quoted reply -->
     <string name="code_err_auto_cap_wall">Auto limit: time used up</string>
