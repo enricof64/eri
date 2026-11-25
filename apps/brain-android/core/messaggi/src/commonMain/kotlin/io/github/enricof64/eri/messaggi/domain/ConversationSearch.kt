@@ -1,7 +1,5 @@
 package io.github.enricof64.eri.messaggi.domain
 
-import java.text.Normalizer
-
 /** Search in a conversation never pages back further than this many loaded messages. */
 const val MAX_SEARCH_MESSAGES = 2000
 
@@ -15,7 +13,7 @@ private val NO_SEARCH_TEXT = setOf("m.image", "m.video", "m.audio", "m.location"
 fun foldForSearch(s: String): String {
     val sb = StringBuilder(s.length)
     for (ch in s) {
-        val d = Normalizer.normalize(ch.toString(), Normalizer.Form.NFD)
+        val d = unicodeNfd(ch.toString())
         sb.append((d.firstOrNull() ?: ch).lowercaseChar())
     }
     return sb.toString()

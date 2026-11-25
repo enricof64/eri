@@ -45,6 +45,9 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import io.github.enricof64.eri.messaggi.resources.*
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
 
 /**
  * In-app re-link of the Google Messages bridge (EXPERIMENT, SPEC §352). The owner signs in to
@@ -68,63 +71,63 @@ fun RelinkScreen(vm: RelinkViewModel, onClose: (relinked: Boolean) -> Unit) {
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onClose(ui is RelinkUi.Done) }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
             }
-            Text(stringResource(R.string.relink_title), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1)
+            Text(stringResource(Res.string.relink_title), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1)
         }
         when (val s = ui) {
-            RelinkUi.Starting -> Busy(R.string.relink_starting)
-            RelinkUi.Sending -> Busy(R.string.relink_sending)
+            RelinkUi.Starting -> Busy(Res.string.relink_starting)
+            RelinkUi.Sending -> Busy(Res.string.relink_sending)
             is RelinkUi.SignIn -> SignIn(s, onCookies = vm::submitCookies)
             is RelinkUi.Emoji -> Column(
                 Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(s.emoji, fontSize = 120.sp, textAlign = TextAlign.Center)
                 Text(
-                    stringResource(R.string.relink_emoji_instruction), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1,
+                    stringResource(Res.string.relink_emoji_instruction), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp),
                 )
                 Text(
-                    stringResource(R.string.relink_emoji_waiting), style = BrainType.meta, color = c.t3,
+                    stringResource(Res.string.relink_emoji_waiting), style = BrainType.meta, color = c.t3,
                     textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp),
                 )
             }
             RelinkUi.Done -> Column(
                 Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(stringResource(R.string.relink_done), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1, textAlign = TextAlign.Center)
-                BrainButton(stringResource(R.string.relink_close), { onClose(true) }, modifier = Modifier.padding(top = 20.dp))
+                Text(stringResource(Res.string.relink_done), style = BrainType.screenTitle.copy(fontSize = 20.sp), color = c.t1, textAlign = TextAlign.Center)
+                BrainButton(stringResource(Res.string.relink_close), { onClose(true) }, modifier = Modifier.padding(top = 20.dp))
             }
             is RelinkUi.Failed -> Column(
                 Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(stringResource(relinkProblemText(s.problem)), color = c.t1, style = BrainType.body, textAlign = TextAlign.Center)
                 Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BrainButton(stringResource(R.string.relink_retry), vm::start)
-                    BrainButton(stringResource(R.string.relink_close), { onClose(false) }, filled = false)
+                    BrainButton(stringResource(Res.string.relink_retry), vm::start)
+                    BrainButton(stringResource(Res.string.relink_close), { onClose(false) }, filled = false)
                 }
             }
         }
     }
 }
 
-private fun relinkProblemText(p: RelinkProblem): Int = when (p) {
-    RelinkProblem.Network -> R.string.relink_err_network
-    RelinkProblem.WrongEmoji -> R.string.relink_err_wrong_emoji
-    RelinkProblem.CancelledOnPhone -> R.string.relink_err_cancelled
-    RelinkProblem.Timeout -> R.string.relink_err_timeout
-    RelinkProblem.PhoneNotResponding -> R.string.relink_err_phone_not_responding
-    RelinkProblem.NoDevices -> R.string.relink_err_no_devices
-    RelinkProblem.PhoneInactive -> R.string.relink_err_phone_inactive
-    RelinkProblem.AccountCantPair -> R.string.relink_err_account
-    RelinkProblem.CookiesMissing -> R.string.relink_err_cookies_missing
-    RelinkProblem.CookiesUnreadable -> R.string.relink_err_cookies_unreadable
-    RelinkProblem.BridgeUnavailable -> R.string.relink_err_bridge
-    RelinkProblem.Other -> R.string.relink_err_other
+private fun relinkProblemText(p: RelinkProblem): StringResource = when (p) {
+    RelinkProblem.Network -> Res.string.relink_err_network
+    RelinkProblem.WrongEmoji -> Res.string.relink_err_wrong_emoji
+    RelinkProblem.CancelledOnPhone -> Res.string.relink_err_cancelled
+    RelinkProblem.Timeout -> Res.string.relink_err_timeout
+    RelinkProblem.PhoneNotResponding -> Res.string.relink_err_phone_not_responding
+    RelinkProblem.NoDevices -> Res.string.relink_err_no_devices
+    RelinkProblem.PhoneInactive -> Res.string.relink_err_phone_inactive
+    RelinkProblem.AccountCantPair -> Res.string.relink_err_account
+    RelinkProblem.CookiesMissing -> Res.string.relink_err_cookies_missing
+    RelinkProblem.CookiesUnreadable -> Res.string.relink_err_cookies_unreadable
+    RelinkProblem.BridgeUnavailable -> Res.string.relink_err_bridge
+    RelinkProblem.Other -> Res.string.relink_err_other
 }
 
 @Composable
-private fun Busy(label: Int) {
+private fun Busy(label: StringResource) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         CircularProgressIndicator(color = BrainTheme.colors.aqua)
         Text(stringResource(label), color = BrainTheme.colors.t2, modifier = Modifier.padding(top = 16.dp))
@@ -137,7 +140,7 @@ private fun SignIn(s: RelinkUi.SignIn, onCookies: (String) -> Unit) {
     var paste by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Text(
-            stringResource(R.string.relink_signin_hint), color = c.t2, style = BrainType.meta,
+            stringResource(Res.string.relink_signin_hint), color = c.t2, style = BrainType.meta,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
         )
         if (s.problem != null) {
@@ -151,7 +154,7 @@ private fun SignIn(s: RelinkUi.SignIn, onCookies: (String) -> Unit) {
         } else {
             GoogleSignInWebView(url = s.loginUrl, onSignedIn = onCookies, modifier = Modifier.weight(1f).fillMaxWidth())
             BrainButton(
-                stringResource(R.string.relink_paste_cta), { paste = true }, filled = false,
+                stringResource(Res.string.relink_paste_cta), { paste = true }, filled = false,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
             )
         }
@@ -163,14 +166,14 @@ private fun PasteCookies(onSend: (String) -> Unit, onBack: () -> Unit) {
     val c = BrainTheme.colors
     var text by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.relink_paste_hint), color = c.t2, style = BrainType.body)
+        Text(stringResource(Res.string.relink_paste_hint), color = c.t2, style = BrainType.body)
         OutlinedTextField(
             value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth().height(180.dp),
-            label = { Text(stringResource(R.string.relink_paste_label)) },
+            label = { Text(stringResource(Res.string.relink_paste_label)) },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BrainButton(stringResource(R.string.relink_send), { onSend(text) }, enabled = text.isNotBlank())
-            BrainButton(stringResource(R.string.relink_use_google), onBack, filled = false)
+            BrainButton(stringResource(Res.string.relink_send), { onSend(text) }, enabled = text.isNotBlank())
+            BrainButton(stringResource(Res.string.relink_use_google), onBack, filled = false)
         }
     }
 }

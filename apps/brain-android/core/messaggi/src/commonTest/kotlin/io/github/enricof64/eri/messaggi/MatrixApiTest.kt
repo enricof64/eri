@@ -9,7 +9,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.headersOf
-import java.net.URLDecoder
+import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +43,7 @@ class MatrixApiTest {
 
         val req = seen.single()
         assertEquals(HttpMethod.Post, req.method)
-        val segments = req.url.encodedPath.split("/").map { URLDecoder.decode(it, "UTF-8") }
+        val segments = req.url.encodedPath.split("/").map { it.decodeURLPart() }
         assertEquals(
             listOf("", "_matrix", "client", "v3", "rooms", roomId, "receipt", "m.read", eventId),
             segments,
@@ -72,7 +72,7 @@ class MatrixApiTest {
 
         val req = seen.single()
         assertEquals(HttpMethod.Put, req.method)
-        val segments = req.url.encodedPath.split("/").map { URLDecoder.decode(it, "UTF-8") }
+        val segments = req.url.encodedPath.split("/").map { it.decodeURLPart() }
         assertEquals(
             listOf("", "_matrix", "client", "v3", "user", userId, "rooms", roomId, "account_data", "m.marked_unread"),
             segments,
@@ -108,7 +108,7 @@ class MatrixApiTest {
 
         val req = seen.single()
         assertEquals(HttpMethod.Put, req.method)
-        val segments = req.url.encodedPath.split("/").map { URLDecoder.decode(it, "UTF-8") }
+        val segments = req.url.encodedPath.split("/").map { it.decodeURLPart() }
         assertEquals("_matrix", segments[1])
         assertEquals("client", segments[2])
         assertEquals("v3", segments[3])
@@ -133,7 +133,7 @@ class MatrixApiTest {
 
         val req = seen.single()
         assertEquals(HttpMethod.Put, req.method)
-        val segments = req.url.encodedPath.split("/").map { URLDecoder.decode(it, "UTF-8") }
+        val segments = req.url.encodedPath.split("/").map { it.decodeURLPart() }
         assertEquals("rooms", segments[4])
         assertEquals(roomId, segments[5])
         assertEquals("redact", segments[6])

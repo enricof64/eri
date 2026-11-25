@@ -47,6 +47,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** How long the «Undo» stays after an event was created. */
 private const val UNDO_WINDOW_MS = 10_000L
@@ -98,29 +100,29 @@ fun ScheduleCardTop(app: MessaggiContainer, roomId: String, messages: List<ChatM
     ) {
         when (state.phase) {
             SchedulePhase.Created -> {
-                Text(stringResource(R.string.sched_added), style = BrainType.body, color = c.t1)
+                Text(stringResource(Res.string.sched_added), style = BrainType.body, color = c.t1)
                 TextButton(onClick = {
                     scope.launch {
                         try { app.repository.api().undoScheduleCard(card.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the event stays; the card closes */ }
                         state = state.onClosed()
                     }
-                }) { Text(stringResource(R.string.sched_undo)) }
+                }) { Text(stringResource(Res.string.sched_undo)) }
                 LaunchedEffect(card.id) { delay(UNDO_WINDOW_MS); state = state.onClosed() }
             }
             else -> {
                 Text(scheduleLine(card), style = BrainType.body, color = c.t1)
                 if (card.excerpt.isNotBlank()) Text("“${card.excerpt}”", style = BrainType.meta, color = c.t3, maxLines = 2)
-                if (state.phase == SchedulePhase.Failed) Text(stringResource(R.string.sched_failed), style = BrainType.meta, color = c.t3)
+                if (state.phase == SchedulePhase.Failed) Text(stringResource(Res.string.sched_failed), style = BrainType.meta, color = c.t3)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         enabled = state.phase != SchedulePhase.Creating,
                         onClick = { state = state.onAddTapped() },
-                    ) { Text(stringResource(R.string.sched_add)) }
+                    ) { Text(stringResource(Res.string.sched_add)) }
                     TextButton(onClick = {
                         val id = card.id
                         state = state.onIgnore()
                         scope.launch { try { app.repository.api().dismissScheduleCard(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* best effort */ } }
-                    }) { Text(stringResource(R.string.sched_ignore)) }
+                    }) { Text(stringResource(Res.string.sched_ignore)) }
                 }
             }
         }
@@ -153,16 +155,16 @@ private fun scheduleLine(card: ScheduleCardDto): String {
     val whenText = whenLabel(start)
     val fb = card.freeBusy
     val base = when (fb.state) {
-        "free" -> stringResource(R.string.sched_free, whenText)
-        "busy" -> if (fb.source == "work") stringResource(R.string.sched_busy_work, whenText)
-        else stringResource(R.string.sched_busy, fb.title.ifBlank { stringResource(R.string.sched_something) }, whenText)
-        "overlap" -> stringResource(R.string.sched_overlap, fb.title.ifBlank { stringResource(R.string.sched_work_item) }, fb.at, fb.to, whenText)
-        else -> stringResource(R.string.sched_unknown, whenText)
+        "free" -> stringResource(Res.string.sched_free, whenText)
+        "busy" -> if (fb.source == "work") stringResource(Res.string.sched_busy_work, whenText)
+        else stringResource(Res.string.sched_busy, fb.title.ifBlank { stringResource(Res.string.sched_something) }, whenText)
+        "overlap" -> stringResource(Res.string.sched_overlap, fb.title.ifBlank { stringResource(Res.string.sched_work_item) }, fb.at, fb.to, whenText)
+        else -> stringResource(Res.string.sched_unknown, whenText)
     }
     val extra = buildString {
-        if (card.ambiguous) append(" ").append(stringResource(R.string.sched_ambiguous))
-        fb.info.filter { it.kind == "all_day" }.forEach { append(". ").append(stringResource(R.string.sched_all_day, it.title)) }
-        if (card.workUnchecked) append(". ").append(stringResource(R.string.sched_work_unchecked))
+        if (card.ambiguous) append(" ").append(stringResource(Res.string.sched_ambiguous))
+        fb.info.filter { it.kind == "all_day" }.forEach { append(". ").append(stringResource(Res.string.sched_all_day, it.title)) }
+        if (card.workUnchecked) append(". ").append(stringResource(Res.string.sched_work_unchecked))
     }
     return base + extra
 }
@@ -171,12 +173,12 @@ private fun scheduleLine(card: ScheduleCardDto): String {
 private fun whenLabel(start: OffsetDateTime): String {
     val locale = LocalConfiguration.current.locales[0]
     val day = when (relativeDay(start, LocalDate.now())) {
-        0 -> stringResource(R.string.sched_today)
-        1 -> stringResource(R.string.sched_tomorrow)
-        2 -> stringResource(R.string.sched_after_tomorrow)
+        0 -> stringResource(Res.string.sched_today)
+        1 -> stringResource(Res.string.sched_tomorrow)
+        2 -> stringResource(Res.string.sched_after_tomorrow)
         else -> start.format(DateTimeFormatter.ofPattern("EEE d MMM", locale))
     }
-    return stringResource(R.string.sched_at, day, start.format(DateTimeFormatter.ofPattern("HH:mm")))
+    return stringResource(Res.string.sched_at, day, start.format(DateTimeFormatter.ofPattern("HH:mm")))
 }
 
 /** The final, editable confirmation: title, day, time, calendar and Busy/Free. Nothing is created before its button. */
@@ -193,10 +195,10 @@ private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, onCancel
     var menu by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
-        title = { Text(stringResource(R.string.sched_confirm_title)) },
+        title = { Text(stringResource(Res.string.sched_confirm_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it.take(120) }, label = { Text(stringResource(R.string.sched_field_title)) }, singleLine = true)
+                OutlinedTextField(value = title, onValueChange = { title = it.take(120) }, label = { Text(stringResource(Res.string.sched_field_title)) }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
                         val s = slot.first
@@ -212,7 +214,7 @@ private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, onCancel
                     }) { Text(slot.first.format(DateTimeFormatter.ofPattern("HH:mm"))) }
                 }
                 if (card.calendars.isEmpty()) {
-                    Text(stringResource(R.string.sched_no_calendar), style = BrainType.meta)
+                    Text(stringResource(Res.string.sched_no_calendar), style = BrainType.meta)
                 } else {
                     TextButton(onClick = { menu = true }) { Text(calendar) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -220,7 +222,7 @@ private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, onCancel
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(if (free) R.string.sched_show_free else R.string.sched_show_busy), modifier = Modifier.weight(1f))
+                    Text(stringResource(if (free) Res.string.sched_show_free else Res.string.sched_show_busy), modifier = Modifier.weight(1f))
                     Switch(checked = free, onCheckedChange = { free = it })
                 }
             }
@@ -231,8 +233,8 @@ private fun ScheduleConfirmDialog(card: ScheduleCardDto, busy: Boolean, onCancel
                 onClick = {
                     onConfirm(ScheduleEventEdit(title.trim(), slot.first.toString(), slot.second.toString(), calendar.ifBlank { null }, free))
                 },
-            ) { Text(stringResource(R.string.sched_confirm_add)) }
+            ) { Text(stringResource(Res.string.sched_confirm_add)) }
         },
-        dismissButton = { TextButton(enabled = !busy, onClick = onCancel) { Text(stringResource(R.string.sched_cancel)) } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onCancel) { Text(stringResource(Res.string.sched_cancel)) } },
     )
 }

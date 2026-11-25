@@ -68,6 +68,8 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /**
  * Feature request ("quando clicco sul nome dovrebbe darmi tipo tutti i media che sono stati
@@ -129,8 +131,8 @@ fun ChatMediaGalleryDialog(
     // that order is kept as-is rather than re-sorted again here.
     val viewerImages = remember(mediaMessages) { imageViewerItems(mediaMessages) }
 
-    val openLinkFailedMessage = stringResource(R.string.media_gallery_open_link_failed)
-    val fileOpenFailedMessage = stringResource(R.string.file_open_failed)
+    val openLinkFailedMessage = stringResource(Res.string.media_gallery_open_link_failed)
+    val fileOpenFailedMessage = stringResource(Res.string.file_open_failed)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(c.bg)) {
@@ -139,11 +141,11 @@ fun ChatMediaGalleryDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.close_cd), tint = c.t1)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.close_cd), tint = c.t1)
                 }
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     Text(
-                        stringResource(R.string.media_gallery_title), style = BrainType.cardTitle, color = c.t1,
+                        stringResource(Res.string.media_gallery_title), style = BrainType.cardTitle, color = c.t1,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(roomTitle, style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -152,15 +154,15 @@ fun ChatMediaGalleryDialog(
             TabRow(selectedTabIndex = tab.ordinal, containerColor = c.bg, contentColor = c.t1, divider = {}) {
                 Tab(
                     selected = tab == GalleryTab.MEDIA, onClick = { tab = GalleryTab.MEDIA },
-                    text = { Text(stringResource(R.string.media_gallery_tab_media), style = BrainType.label) },
+                    text = { Text(stringResource(Res.string.media_gallery_tab_media), style = BrainType.label) },
                 )
                 Tab(
                     selected = tab == GalleryTab.LINKS, onClick = { tab = GalleryTab.LINKS },
-                    text = { Text(stringResource(R.string.media_gallery_tab_links), style = BrainType.label) },
+                    text = { Text(stringResource(Res.string.media_gallery_tab_links), style = BrainType.label) },
                 )
                 Tab(
                     selected = tab == GalleryTab.DOCUMENTS, onClick = { tab = GalleryTab.DOCUMENTS },
-                    text = { Text(stringResource(R.string.media_gallery_tab_documents), style = BrainType.label) },
+                    text = { Text(stringResource(Res.string.media_gallery_tab_documents), style = BrainType.label) },
                 )
             }
             val currentError = error
@@ -222,7 +224,7 @@ private enum class GalleryTab { MEDIA, LINKS, DOCUMENTS }
 private fun MediaGrid(messages: List<ChatMessage>, thumbnails: ImageThumbnailLoader, onOpenImage: (String) -> Unit, onOpenVideo: (String) -> Unit) {
     val c = BrainTheme.colors
     if (messages.isEmpty()) {
-        EmptySection(stringResource(R.string.media_gallery_empty_media))
+        EmptySection(stringResource(Res.string.media_gallery_empty_media))
         return
     }
     LazyVerticalGrid(
@@ -241,7 +243,7 @@ private fun MediaGrid(messages: List<ChatMessage>, thumbnails: ImageThumbnailLoa
                     // No per-video thumbnail exists on this bridge pair (see [VideoBubble]'s own
                     // doc: neither bridge advertises `info.thumbnail_url`) — same static
                     // play-icon placeholder tile that bubble already shows, just square here.
-                    Icon(Icons.Rounded.Videocam, contentDescription = stringResource(R.string.media_video), tint = c.t2, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Rounded.Videocam, contentDescription = stringResource(Res.string.media_video), tint = c.t2, modifier = Modifier.size(28.dp))
                 } else {
                     MediaGridImageThumbnail(mxcUrl, thumbnails)
                 }
@@ -276,7 +278,7 @@ private fun MediaGridImageThumbnail(mxcUrl: String, thumbnails: ImageThumbnailLo
 private fun LinkList(links: List<SharedLink>, onOpenLink: (String) -> Unit) {
     val c = BrainTheme.colors
     if (links.isEmpty()) {
-        EmptySection(stringResource(R.string.media_gallery_empty_links))
+        EmptySection(stringResource(Res.string.media_gallery_empty_links))
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -311,7 +313,7 @@ private fun DocumentList(
     onOpenFailed: () -> Unit,
 ) {
     if (messages.isEmpty()) {
-        EmptySection(stringResource(R.string.media_gallery_empty_documents))
+        EmptySection(stringResource(Res.string.media_gallery_empty_documents))
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -328,7 +330,7 @@ private fun DocumentRow(
 ) {
     val c = BrainTheme.colors
     val mxcUrl = msg.mediaUrl ?: return
-    val filename = msg.fileDisplayName ?: stringResource(R.string.media_file)
+    val filename = msg.fileDisplayName ?: stringResource(Res.string.media_file)
     var downloading by remember(mxcUrl) { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable(enabled = !downloading) { downloading = true }.padding(vertical = 8.dp),

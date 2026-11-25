@@ -54,6 +54,8 @@ import io.github.enricof64.eri.shared.calls.PhoneNumbers
 import io.github.enricof64.eri.shared.model.BridgeStatus
 import io.github.enricof64.eri.shared.model.PendingReply
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** Below this width there is no room for a permanent category rail + list + conversation side by
  * side (Fold cover screen, a phone in portrait): standard Material medium-width-class cutoff. */
@@ -194,7 +196,7 @@ fun MessaggiApp(
     val syncError = if (smsState.active) null else rawSyncError
     val smsNote = when {
         !smsState.active -> null
-        rawSyncError != null -> stringResource(R.string.sms_note_offline)
+        rawSyncError != null -> stringResource(Res.string.sms_note_offline)
         else -> null
     }
     val hasSyncedOnce by vm.hasSyncedOnce.collectAsStateWithLifecycle()
@@ -704,7 +706,7 @@ private fun WideLayout(
                     } else if (!hasSyncedOnce) {
                         CircularProgressIndicator(color = c.aqua)
                     } else {
-                        Text(stringResource(R.string.no_chats), color = c.t3, style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(Res.string.no_chats), color = c.t3, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 openRoom != null -> {
@@ -729,7 +731,7 @@ private fun WideLayout(
                         )
                     }
                 }
-                else -> Text(stringResource(R.string.select_chat_hint), color = c.t3, style = MaterialTheme.typography.bodyMedium)
+                else -> Text(stringResource(Res.string.select_chat_hint), color = c.t3, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -1212,7 +1214,7 @@ private fun PendingComposeHost(
         audioController = vm.audioController,
         onTitleClick = null,
         banner = stringResource(
-            if (wasNewNumber) R.string.pending_sms_waiting_room else R.string.pending_sms_existing_room,
+            if (wasNewNumber) Res.string.pending_sms_waiting_room else Res.string.pending_sms_existing_room,
         ),
         // Restyle stage 3: this lane carries plain text only, same honest limit as before this
         // round (see the [locationSupported] comment above) — the whole `+` attachments menu

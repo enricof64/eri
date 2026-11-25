@@ -45,6 +45,8 @@ import io.github.enricof64.eri.ui.onboarding.OnboardingScreen
 import io.github.enricof64.eri.ui.onboarding.QrScanResult
 import io.github.enricof64.eri.ui.onboarding.rememberQrScanner
 import io.github.enricof64.eri.ui.theme.BrainAppTheme
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 class MainActivity : ComponentActivity() {
     // No custom rationale screen (P3 punch list point 4): this is a personal app for Enrico
@@ -182,8 +184,8 @@ private fun EriOnboarding(app: MessaggiContainer, onBack: () -> Unit) {
     val res = LocalResources.current
     val vm = viewModel(key = "eri_onboarding") { OnboardingViewModel(app.repository) }
     var invite by remember { mutableStateOf<ProfileInvite?>(null) }
-    val notShared = stringResource(R.string.second_brain_profile_not_shared)
-    val cameraDenied = stringResource(R.string.qr_camera_denied)
+    val notShared = stringResource(Res.string.second_brain_profile_not_shared)
+    val cameraDenied = stringResource(Res.string.qr_camera_denied)
     val importProfile = rememberLauncherForActivityResult(ImportSharedProfile(BuildConfig.SECOND_BRAIN_PACKAGE)) { shared ->
         if (shared != null) invite = shared else Toast.makeText(ctx, notShared, Toast.LENGTH_SHORT).show()
     }
@@ -201,12 +203,12 @@ private fun EriOnboarding(app: MessaggiContainer, onBack: () -> Unit) {
     OnboardingScreen(
         vm = vm, isFirstProfile = true, onDone = { invite = null }, onBack = onBack, onScanQr = scanQr, invite = invite,
         firstProfileTitle = stringResource(R.string.app_name),
-        firstProfileSubtitle = stringResource(R.string.eri_onboarding_subtitle),
+        firstProfileSubtitle = stringResource(Res.string.eri_onboarding_subtitle),
         defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
         extraAction = if (canImport) {
             {
                 OutlinedButton(onClick = { importProfile.launch(Unit) }, shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(stringResource(R.string.use_second_brain_profile)) }
+                    modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(stringResource(Res.string.use_second_brain_profile)) }
             }
         } else null,
     )

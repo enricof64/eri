@@ -1,6 +1,5 @@
 package io.github.enricof64.eri.messaggi.data
 
-import android.util.Log
 import io.github.enricof64.eri.messaggi.domain.ChatCategory
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.ChatRoom
@@ -12,7 +11,6 @@ import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.messaggi.domain.muteExpiryAtMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,12 +75,12 @@ class MatrixSyncEngine(
 
     // `accumulator` is written from the ViewModel's scope (login/logout, normally
     // Dispatchers.Main) and read+mutated both from there (loadOlder/markRead) and from the sync
-    // loop's own coroutine (`scope`, Dispatchers.Default) — @Volatile for cross-thread visibility
+    // loop's own coroutine (`scope`, Dispatchers.Default) — @kotlin.concurrent.Volatile for cross-thread visibility
     // of the reference itself, and every *compound* read-then-mutate on the accumulator's
     // contents goes through [accLock] below. Network calls (api.sync/olderMessages/...) are
     // always made outside the lock.
-    @Volatile private var accumulator: RoomAccumulator? = null
-    private val accLock = Any()
+    @kotlin.concurrent.Volatile private var accumulator: RoomAccumulator? = null
+    private val accLock = PlatformLock()
 
     /** The last `/sync` `next_batch` this engine knows about — the in-memory mirror of what
      * [localStore] has on disk (see [persist]), seeded from the cache on a cold accumulator (see
@@ -91,7 +89,7 @@ class MatrixSyncEngine(
      * class's doc for why living there, written separately from the room state it resumes, was
      * the wrong place). `null` only ever means "no cache, no sync has completed yet" — a true cold
      * start with nothing to resume from. */
-    @Volatile private var currentSince: String? = null
+    @kotlin.concurrent.Volatile private var currentSince: String? = null
 
     /** Serializes every "drain [accumulator]'s dirty rooms, then write them to [localStore]"
      * sequence — the sync loop's own tick, [loadOlder], [markRead], [setPinned] — so persisted
@@ -151,7 +149,7 @@ class MatrixSyncEngine(
         // see MessaggiDatabase.clear's doc. Same for the per-room local-only facts in [roomPrefs]
         // (a stale "Canali" override or mute-expiry timestamp surviving into someone else's
         // session on a shared device).
-        withContext(Dispatchers.IO) { localStore?.clear() }
+        withContext(ioDispatcher) { localStore?.clear() }
         roomPrefs?.clear()
         accumulator = null
         currentSince = null
@@ -173,7 +171,7 @@ class MatrixSyncEngine(
      * as it goes (point 4: migration from a version with no cache needs nothing special). */
     private suspend fun buildAccumulator(userId: String): RoomAccumulator {
         val acc = RoomAccumulator(userId, resolveContact)
-        val cached = localStore?.let { store -> withContext(Dispatchers.IO) { store.load(userId) } }
+        val cached = localStore?.let { store -> withContext(ioDispatcher) { store.load(userId) } }
         if (cached != null) {
             acc.restore(cached.rooms)
             currentSince = cached.nextBatch
@@ -189,7 +187,7 @@ class MatrixSyncEngine(
      * caller has not already taken it (there is no concurrent writer yet for a `acc` nobody else
      * has a reference to), but locking unconditionally here is simpler than two call shapes. */
     private fun publish(acc: RoomAccumulator) {
-        val rooms = synchronized(accLock) { acc.rooms() }
+        val rooms = accLock.withLock { acc.rooms() }
         _rooms.value = rooms
         _categories.value = acc.categories()
         _accounts.value = acc.accounts()
@@ -203,8 +201,8 @@ class MatrixSyncEngine(
         val store = localStore ?: return
         val account = session.current() ?: return
         persistMutex.withLock {
-            val dirty = synchronized(accLock) { acc.drainDirty() }
-            withContext(Dispatchers.IO) { store.writeBatch(account.userId, nextBatch, dirty) }
+            val dirty = accLock.withLock { acc.drainDirty() }
+            withContext(ioDispatcher) { store.writeBatch(account.userId, nextBatch, dirty) }
         }
     }
 
@@ -232,7 +230,7 @@ class MatrixSyncEngine(
                 val token = session.accessToken() ?: break
                 try {
                     val sync = api.sync(account.homeserverUrl, token, currentSince, timeoutMs = 25_000)
-                    synchronized(accLock) {
+                    accLock.withLock {
                         acc.applySync(sync)
                         val rooms = acc.rooms()
                         _rooms.value = rooms
@@ -316,7 +314,7 @@ class MatrixSyncEngine(
      * accumulator for yet (not signed in, or nothing synced). */
     fun membersFor(roomId: String): List<RoomMention> {
         val acc = accumulator ?: return emptyList()
-        return synchronized(accLock) { acc.membersFor(roomId) }
+        return accLock.withLock { acc.membersFor(roomId) }
     }
 
     /** Best-effort phone candidate for one member of [roomId] (feature request: "Partecipanti"
@@ -327,10 +325,10 @@ class MatrixSyncEngine(
      * an accumulator for yet, same as that call. */
     fun memberPhoneCandidate(roomId: String, userId: String): String? {
         val acc = accumulator ?: return null
-        return synchronized(accLock) { acc.memberPhoneCandidate(roomId, userId) }
+        return accLock.withLock { acc.memberPhoneCandidate(roomId, userId) }
     }
 
-    @Volatile private var cachedMaxUploadSize: Long? = null
+    @kotlin.concurrent.Volatile private var cachedMaxUploadSize: Long? = null
 
     /** Synapse's `m.upload.size` (see [MatrixApi.mediaConfig]'s doc), fetched once and cached for
      * the life of this engine — called before reading a picked file's bytes into memory, so a
@@ -483,16 +481,16 @@ class MatrixSyncEngine(
         val account = session.current() ?: return
         val token = session.accessToken() ?: return
         val acc = accumulator ?: return
-        val existing = synchronized(accLock) { acc.myReactionEventId(roomId, targetEventId, key) }
+        val existing = accLock.withLock { acc.myReactionEventId(roomId, targetEventId, key) }
         if (existing != null) {
             api.redactEvent(account.homeserverUrl, token, roomId, existing)
-            synchronized(accLock) {
+            accLock.withLock {
                 acc.removeReactionLocally(roomId, targetEventId, key, account.userId)
                 _messages.update { it + (roomId to acc.messagesFor(roomId)) }
             }
         } else {
             val response = api.sendReaction(account.homeserverUrl, token, roomId, targetEventId, key)
-            synchronized(accLock) {
+            accLock.withLock {
                 acc.addReactionLocally(roomId, targetEventId, key, account.userId, response.eventId)
                 _messages.update { it + (roomId to acc.messagesFor(roomId)) }
             }
@@ -508,7 +506,7 @@ class MatrixSyncEngine(
         val token = session.accessToken() ?: return
         val acc = accumulator ?: return
         api.setFavouriteTag(account.homeserverUrl, token, account.userId, roomId, pinned)
-        synchronized(accLock) {
+        accLock.withLock {
             acc.setPinned(roomId, pinned)
             _rooms.value = acc.rooms()
         }
@@ -522,7 +520,7 @@ class MatrixSyncEngine(
         val token = session.accessToken() ?: return
         val acc = accumulator ?: return
         api.setArchivedTag(account.homeserverUrl, token, account.userId, roomId, archived)
-        synchronized(accLock) {
+        accLock.withLock {
             acc.setArchived(roomId, archived)
             _rooms.value = acc.rooms()
         }
@@ -543,7 +541,7 @@ class MatrixSyncEngine(
         val token = session.accessToken() ?: return
         val acc = accumulator ?: return
         api.setMarkedUnread(account.homeserverUrl, token, account.userId, roomId, unread)
-        synchronized(accLock) {
+        accLock.withLock {
             acc.setManuallyUnread(roomId, unread)
             _rooms.value = acc.rooms()
         }
@@ -563,12 +561,12 @@ class MatrixSyncEngine(
         val acc = accumulator ?: return
         val muted = duration != null
         api.setRoomMuteRule(account.homeserverUrl, token, roomId, muted)
-        synchronized(accLock) {
+        accLock.withLock {
             acc.setMutedLocally(roomId, muted)
             _rooms.value = acc.rooms()
         }
         currentSince?.let { persist(acc, it) }
-        val expiryAt = duration?.let { muteExpiryAtMillis(it, System.currentTimeMillis()) }
+        val expiryAt = duration?.let { muteExpiryAtMillis(it, kotlin.time.Clock.System.now().toEpochMilliseconds()) }
         roomPrefs?.setMuteExpiryAtFor(roomId, expiryAt)
     }
 
@@ -582,8 +580,8 @@ class MatrixSyncEngine(
     private suspend fun checkExpiredMutes() {
         val prefs = roomPrefs ?: return
         val acc = accumulator ?: return
-        val now = System.currentTimeMillis()
-        val mutedNow = synchronized(accLock) { acc.mutedRoomIds() }
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        val mutedNow = accLock.withLock { acc.mutedRoomIds() }
         val due = prefs.allMuteExpiries().filterKeys { it in mutedNow }.filterValues { it <= now }
         for (roomId in due.keys) {
             setMuted(roomId, null)
@@ -612,12 +610,12 @@ class MatrixSyncEngine(
         val account = session.current() ?: return StartChatResult.Timeout
         val token = session.accessToken() ?: return StartChatResult.Timeout
         val acc = accumulator ?: return StartChatResult.Timeout
-        val knownEventIds = synchronized(accLock) { acc.messagesFor(managementRoomId).mapTo(mutableSetOf()) { it.eventId } }
+        val knownEventIds = accLock.withLock { acc.messagesFor(managementRoomId).mapTo(mutableSetOf()) { it.eventId } }
         val command = if (loginId != null) "start-chat $loginId $identifier" else "start-chat $identifier"
         api.sendText(account.homeserverUrl, token, managementRoomId, command)
         repeat(STARTCHAT_POLL_ATTEMPTS) {
             delay(STARTCHAT_POLL_INTERVAL_MS)
-            val reply = synchronized(accLock) {
+            val reply = accLock.withLock {
                 acc.messagesFor(managementRoomId).lastOrNull { !it.mine && it.eventId !in knownEventIds }
             }
             if (reply != null) {
@@ -647,20 +645,20 @@ class MatrixSyncEngine(
             // bring back belongs to a message list that no longer exists. `expectedGeneration`
             // below is what lets `prependHistory` recognize and drop exactly that stale page,
             // instead of re-opening the gap the reset just closed.
-            val (from, expectedGeneration) = synchronized(accLock) {
+            val (from, expectedGeneration) = accLock.withLock {
                 (acc.backfillToken(roomId) ?: return gained) to acc.generationOf(roomId)
             }
-            val before = synchronized(accLock) { acc.messagesFor(roomId).size }
+            val before = accLock.withLock { acc.messagesFor(roomId).size }
             val page = api.olderMessages(account.homeserverUrl, token, roomId, from, limit = BACKFILL_PAGE_SIZE)
             if (page.chunk.isEmpty()) {
-                synchronized(accLock) { acc.prependHistory(roomId, emptyList(), nextToken = null, expectedGeneration) }
+                accLock.withLock { acc.prependHistory(roomId, emptyList(), nextToken = null, expectedGeneration) }
                 currentSince?.let { persist(acc, it) }
                 return gained
             }
             // `dir=b` returns the chunk newest-first; replay oldest-first so an edit/redaction in
             // the page is applied after the message it targets already exists (see
             // RoomAccumulator.prependHistory's doc).
-            val after = synchronized(accLock) {
+            val after = accLock.withLock {
                 acc.prependHistory(roomId, page.chunk.asReversed(), page.end, expectedGeneration)
                 _messages.update { it + (roomId to acc.messagesFor(roomId)) }
                 acc.messagesFor(roomId).size
@@ -713,7 +711,7 @@ class MatrixSyncEngine(
      * `{"unread": false}` for a room that was never manually marked. */
     fun markRead(roomId: String) {
         val acc = accumulator ?: return
-        val (lastEventId, wasManuallyUnread) = synchronized(accLock) {
+        val (lastEventId, wasManuallyUnread) = accLock.withLock {
             val wasManuallyUnread = acc.markRead(roomId)
             _rooms.value = acc.rooms()
             acc.lastEventIdFor(roomId) to wasManuallyUnread
@@ -724,13 +722,13 @@ class MatrixSyncEngine(
         if (account != null && token != null && lastEventId != null) {
             scope.launch {
                 runCatching { api.sendReadReceipt(account.homeserverUrl, token, roomId, lastEventId) }
-                    .onFailure { Log.w(TAG, "read receipt for $roomId: ${it.message}") }
+                    .onFailure { logWarning(TAG, "read receipt for $roomId: ${it.message}") }
             }
         }
         if (account != null && token != null && wasManuallyUnread) {
             scope.launch {
                 runCatching { api.setMarkedUnread(account.homeserverUrl, token, account.userId, roomId, false) }
-                    .onFailure { Log.w(TAG, "clear marked-unread for $roomId: ${it.message}") }
+                    .onFailure { logWarning(TAG, "clear marked-unread for $roomId: ${it.message}") }
             }
         }
     }

@@ -132,6 +132,9 @@ import io.ktor.client.HttpClient
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /**
  * The unified chat list (redesign-handoff DESIGN.md §3 "Phone (closed) -> Lista", PR stage 2/5):
@@ -302,9 +305,9 @@ fun ChatListScreen(
     // Resolved here, not inline at the LazyColumn call site below: [chatGroup] is a plain
     // (non-@Composable) LazyListScope extension, and the Compose compiler refuses a @Composable
     // call (stringResource) as an argument expression to one.
-    val pinnedTitle = stringResource(R.string.group_pinned)
-    val chatTitle = stringResource(R.string.group_chat)
-    val channelsTitle = stringResource(R.string.group_channels)
+    val pinnedTitle = stringResource(Res.string.group_pinned)
+    val chatTitle = stringResource(Res.string.group_chat)
+    val channelsTitle = stringResource(Res.string.group_channels)
     val archivedCount = remember(rooms) { rooms.count { it.archived } }
 
     Scaffold(
@@ -327,7 +330,7 @@ fun ChatListScreen(
                     shape = CircleShape,
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp, pressedElevation = 4.dp),
                     icon = { Icon(Icons.Rounded.Create, contentDescription = null) },
-                    text = { Text(stringResource(R.string.fab_new_label)) },
+                    text = { Text(stringResource(Res.string.fab_new_label)) },
                     modifier = Modifier.navigationBarsPadding(),
                 )
             }
@@ -341,7 +344,7 @@ fun ChatListScreen(
             }
             BrainSearchField(
                 value = query, onValueChange = { query = it },
-                placeholder = stringResource(R.string.search_placeholder),
+                placeholder = stringResource(Res.string.search_placeholder),
                 height = if (isFoldWidth) 42.dp else 46.dp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
@@ -359,7 +362,7 @@ fun ChatListScreen(
             LocalSmsListNote.current?.let { SmsListNote(it) }
             if (syncError != null) {
                 Text(
-                    stringResource(R.string.sync_error, syncError), color = c.rose, style = BrainType.meta,
+                    stringResource(Res.string.sync_error, syncError), color = c.rose, style = BrainType.meta,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                 )
             }
@@ -370,7 +373,7 @@ fun ChatListScreen(
                     // selected account, if any) is already read — [R.string.no_chats] alone would
                     // read as "the sync is broken / there is nothing here at all", which is wrong
                     // and worrying when the real reason is just "nothing unread right now".
-                    val message = if (unreadOnly) stringResource(R.string.no_unread_chats) else stringResource(R.string.no_chats)
+                    val message = if (unreadOnly) stringResource(Res.string.no_unread_chats) else stringResource(Res.string.no_chats)
                     Text(message, color = c.t3, style = MaterialTheme.typography.bodyMedium)
                 }
                 // Every group is laid out through [chatGroup]'s own `item`/`itemsIndexed` calls,
@@ -427,7 +430,7 @@ private fun MessaggiListHeader(
     onOpenArchive: () -> Unit = {},
 ) {
     val c = BrainTheme.colors
-    val eriSummaryCd = stringResource(R.string.eri_summary_cd)
+    val eriSummaryCd = stringResource(Res.string.eri_summary_cd)
     var settingsMenuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
@@ -435,7 +438,7 @@ private fun MessaggiListHeader(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            stringResource(R.string.messaggi_list_title),
+            stringResource(Res.string.messaggi_list_title),
             style = BrainType.display.copy(
                 fontSize = if (isFoldWidth) 28.sp else 32.sp,
                 lineHeight = if (isFoldWidth) 30.sp else 34.sp,
@@ -444,7 +447,7 @@ private fun MessaggiListHeader(
             modifier = Modifier.weight(1f),
         )
         if (isFoldWidth) {
-            BrainButton(stringResource(R.string.fab_new_label), onNewChat, icon = Icons.Rounded.Create, height = 36.dp)
+            BrainButton(stringResource(Res.string.fab_new_label), onNewChat, icon = Icons.Rounded.Create, height = 36.dp)
         }
         Box(
             Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onEriSummaryTap)
@@ -452,18 +455,18 @@ private fun MessaggiListHeader(
             contentAlignment = Alignment.Center,
         ) { EriOrb(size = 40.dp, style = OrbStyle.TopBar) }
         Box {
-            BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), { settingsMenuOpen = true }, size = 40.dp)
+            BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(Res.string.open_settings), { settingsMenuOpen = true }, size = 40.dp)
             DropdownMenu(expanded = settingsMenuOpen, onDismissRequest = { settingsMenuOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.archive_destination, archivedCount)) },
+                    text = { Text(stringResource(Res.string.archive_destination, archivedCount)) },
                     onClick = { settingsMenuOpen = false; onOpenArchive() },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.open_settings)) },
+                    text = { Text(stringResource(Res.string.open_settings)) },
                     onClick = { settingsMenuOpen = false; onOpenSettings() },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sign_out)) },
+                    text = { Text(stringResource(Res.string.sign_out)) },
                     onClick = { settingsMenuOpen = false; onSignOut() },
                 )
             }
@@ -485,8 +488,8 @@ private fun ArchiveListHeader(onBack: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        BrainOutlineIconButton(Icons.Rounded.ArrowBack, stringResource(R.string.back), onBack, size = 40.dp)
-        Text(stringResource(R.string.archive_title), style = BrainType.display.copy(fontSize = 22.sp), color = c.t1)
+        BrainOutlineIconButton(Icons.Rounded.ArrowBack, stringResource(Res.string.back), onBack, size = 40.dp)
+        Text(stringResource(Res.string.archive_title), style = BrainType.display.copy(fontSize = 22.sp), color = c.t1)
     }
 }
 
@@ -536,18 +539,18 @@ private fun PendingRepliesCard(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EriOrb(size = 24.dp, style = OrbStyle.Avatar, animate = false)
             Text(
-                stringResource(R.string.pending_replies_title), style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                stringResource(Res.string.pending_replies_title), style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                 color = c.t1, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
                 Icon(
-                    Icons.Rounded.Close, contentDescription = stringResource(R.string.pending_replies_dismiss_cd),
+                    Icons.Rounded.Close, contentDescription = stringResource(Res.string.pending_replies_dismiss_cd),
                     tint = c.t3, modifier = Modifier.size(16.dp),
                 )
             }
         }
         if (unavailable) {
-            Text(stringResource(R.string.pending_replies_unavailable), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 6.dp))
+            Text(stringResource(Res.string.pending_replies_unavailable), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(top = 6.dp))
             return@Column
         }
         val visible = if (expanded) entries else entries.take(PENDING_REPLIES_INLINE_ROWS)
@@ -557,7 +560,7 @@ private fun PendingRepliesCard(
         val hiddenCount = entries.size - PENDING_REPLIES_INLINE_ROWS
         if (hiddenCount > 0) {
             Text(
-                if (expanded) stringResource(R.string.pending_replies_collapse) else pluralStringResource(R.plurals.pending_replies_more, hiddenCount, hiddenCount),
+                if (expanded) stringResource(Res.string.pending_replies_collapse) else pluralStringResource(Res.plurals.pending_replies_more, hiddenCount, hiddenCount),
                 style = BrainType.meta, color = c.aqua, modifier = Modifier.padding(top = 10.dp).clickable(onClick = onToggleExpanded),
             )
         }
@@ -568,7 +571,7 @@ private fun PendingRepliesCard(
 private fun PendingReplyRow(entry: PendingReply, onClick: () -> Unit) {
     val c = BrainTheme.colors
     val hoursLabel = formatHoursAgo(entry.hoursSince)
-    val rowCd = stringResource(R.string.pending_replies_row_cd, entry.contactName, hoursLabel, entry.gloss)
+    val rowCd = stringResource(Res.string.pending_replies_row_cd, entry.contactName, hoursLabel, entry.gloss)
     Column(
         Modifier.fillMaxWidth().clickable(onClick = onClick).semantics { contentDescription = rowCd },
     ) {
@@ -629,11 +632,11 @@ fun InboxAssistSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 EriOrb(size = 32.dp, style = OrbStyle.Avatar)
-                Text(stringResource(R.string.inbox_assist_title), style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1)
+                Text(stringResource(Res.string.inbox_assist_title), style = BrainType.body.copy(fontWeight = FontWeight.SemiBold), color = c.t1)
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    stringResource(R.string.inbox_assist_suggestions_title),
+                    stringResource(Res.string.inbox_assist_suggestions_title),
                     style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = c.t2,
                 )
                 // Loading/Unavailable/Idle-or-Hidden all render the SAME short, honest line
@@ -645,10 +648,10 @@ fun InboxAssistSheet(
                         CircularProgressIndicator(strokeWidth = 2.dp, color = c.lilac, modifier = Modifier.size(16.dp))
                     }
                     PendingRepliesUi.Unavailable, PendingRepliesUi.Idle, PendingRepliesUi.Hidden ->
-                        Text(stringResource(R.string.pending_replies_unavailable), style = BrainType.meta, color = c.t3)
+                        Text(stringResource(Res.string.pending_replies_unavailable), style = BrainType.meta, color = c.t3)
                     is PendingRepliesUi.Loaded ->
                         if (resolvedPendingReplies.isEmpty()) {
-                            Text(stringResource(R.string.inbox_assist_suggestions_empty), style = BrainType.meta, color = c.t3)
+                            Text(stringResource(Res.string.inbox_assist_suggestions_empty), style = BrainType.meta, color = c.t3)
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 resolvedPendingReplies.forEach { entry ->
@@ -676,34 +679,34 @@ private fun InboxAskSection(state: ChatAssistState, onAsk: (String) -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            stringResource(R.string.inbox_assist_ask_title),
+            stringResource(Res.string.inbox_assist_ask_title),
             style = BrainType.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = c.t2,
         )
         when (state) {
             ChatAssistState.Loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(strokeWidth = 2.dp, color = c.lilac, modifier = Modifier.size(16.dp))
-                Text(stringResource(R.string.chat_assist_thinking), style = BrainType.bodySmall, color = c.t2)
+                Text(stringResource(Res.string.chat_assist_thinking), style = BrainType.bodySmall, color = c.t2)
             }
             // No `heightIn` cap here, unlike `ChatAssistPanel`'s own Done branch: THAT composable
             // pairs its cap with its own `verticalScroll`, but this sheet's outer `Column` is
             // already one scrollable region (see `InboxAssistSheet`) — a second, nested scroll
             // container here would fight it instead of just letting a long answer flow.
             is ChatAssistState.Done -> Text(
-                state.text.ifBlank { stringResource(R.string.chat_assist_empty) }, style = BrainType.bodySmall, color = c.t1,
+                state.text.ifBlank { stringResource(Res.string.chat_assist_empty) }, style = BrainType.bodySmall, color = c.t1,
             )
             is ChatAssistState.Failed -> Text(chatAssistErrorText(state.code), style = BrainType.bodySmall, color = c.rose)
             ChatAssistState.Idle -> {}
         }
         OutlinedTextField(
             value = input, onValueChange = { input = it },
-            label = { Text(stringResource(R.string.chat_assist_question_label)) },
+            label = { Text(stringResource(Res.string.chat_assist_question_label)) },
             modifier = Modifier.fillMaxWidth(),
         )
         Button(
             onClick = { onAsk(input.trim()) },
             enabled = input.isNotBlank() && state !is ChatAssistState.Loading,
             modifier = Modifier.align(Alignment.End),
-        ) { Text(stringResource(R.string.chat_assist_ask_button)) }
+        ) { Text(stringResource(Res.string.chat_assist_ask_button)) }
     }
 }
 
@@ -731,9 +734,9 @@ internal fun hoursAgoBucket(hoursSince: Double): HoursAgoBucket {
 
 @Composable
 internal fun formatHoursAgo(hoursSince: Double): String = when (val bucket = hoursAgoBucket(hoursSince)) {
-    HoursAgoBucket.LessThanAnHour -> stringResource(R.string.duration_less_than_hour)
-    is HoursAgoBucket.Hours -> pluralStringResource(R.plurals.duration_hours, bucket.count, bucket.count)
-    is HoursAgoBucket.Days -> pluralStringResource(R.plurals.duration_days, bucket.count, bucket.count)
+    HoursAgoBucket.LessThanAnHour -> stringResource(Res.string.duration_less_than_hour)
+    is HoursAgoBucket.Hours -> pluralStringResource(Res.plurals.duration_hours, bucket.count, bucket.count)
+    is HoursAgoBucket.Days -> pluralStringResource(Res.plurals.duration_days, bucket.count, bucket.count)
 }
 
 /** The whole filter-chip header area: the "Non lette" unread-only toggle (always present, own
@@ -768,7 +771,7 @@ private fun FilterChipsRow(
         // not [totalUnreadCount]'s summed message count the account chips show — a deliberately
         // different number for a deliberately different question ("how many chats will I see" vs.
         // "how many unread messages does this account have").
-        AccountChip(stringResource(R.string.filter_unread_only), selected = unreadOnly, unread = unreadRoomCount, app = null, onClick = onToggleUnreadOnly)
+        AccountChip(stringResource(Res.string.filter_unread_only), selected = unreadOnly, unread = unreadRoomCount, app = null, onClick = onToggleUnreadOnly)
         if (showCategoryChips && categories.isNotEmpty()) {
             AccountFilterChipsRow(
                 categories = categories, rooms = rooms, selected = selected, onSelect = onSelectCategory,
@@ -811,7 +814,7 @@ private fun AccountFilterChipsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            AccountChip(stringResource(R.string.category_all), selected = selected == null, unread = totalUnread, app = null) { onSelect(null) }
+            AccountChip(stringResource(Res.string.category_all), selected = selected == null, unread = totalUnread, app = null) { onSelect(null) }
         }
         items(categories, key = { it.id }) { category ->
             val unread = remember(rooms, category.id) { unreadCountFor(category, rooms) }
@@ -820,7 +823,7 @@ private fun AccountFilterChipsRow(
         }
         item(key = CHANNELS_FILTER_ID) {
             val unread = remember(rooms, channelOverrides) { channelUnreadCount(rooms, channelOverrides) }
-            AccountChip(stringResource(R.string.group_channels), selected == CHANNELS_FILTER_ID, unread, channelsMessagingApp()) { onSelect(CHANNELS_FILTER_ID) }
+            AccountChip(stringResource(Res.string.group_channels), selected == CHANNELS_FILTER_ID, unread, channelsMessagingApp()) { onSelect(CHANNELS_FILTER_ID) }
         }
     }
 }
@@ -852,7 +855,7 @@ private fun SyncingState() {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(color = c.aqua)
             Text(
-                stringResource(R.string.syncing), color = c.t3, style = MaterialTheme.typography.bodyMedium,
+                stringResource(Res.string.syncing), color = c.t3, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 12.dp),
             )
         }
@@ -1168,14 +1171,14 @@ private fun SwipeableListaRow(
         ) {
             SwipeActionButton(
                 icon = if (room.archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
-                label = stringResource(if (room.archived) R.string.action_unarchive else R.string.action_archive),
+                label = stringResource(if (room.archived) Res.string.action_unarchive else Res.string.action_archive),
                 width = SWIPE_ACTION_WIDTH,
                 onClick = { scope.launch { swipe.close() }; rowActions.onToggleArchive(room) },
             )
             if (room.muted) {
                 SwipeActionButton(
                     icon = Icons.Rounded.NotificationsActive,
-                    label = stringResource(R.string.action_unmute),
+                    label = stringResource(Res.string.action_unmute),
                     width = SWIPE_ACTION_WIDTH,
                     onClick = { scope.launch { swipe.close() }; rowActions.onUnmute(room) },
                 )
@@ -1184,7 +1187,7 @@ private fun SwipeableListaRow(
                 Box(Modifier.fillMaxHeight()) {
                     SwipeActionButton(
                         icon = Icons.Rounded.NotificationsOff,
-                        label = stringResource(R.string.action_mute),
+                        label = stringResource(Res.string.action_mute),
                         width = SWIPE_ACTION_WIDTH,
                         onClick = { durationMenuOpen = true },
                     )
@@ -1197,7 +1200,7 @@ private fun SwipeableListaRow(
             }
             SwipeActionButton(
                 icon = Icons.Rounded.Campaign,
-                label = stringResource(if (isChannel) R.string.action_remove_from_channels else R.string.action_move_to_channels),
+                label = stringResource(if (isChannel) Res.string.action_remove_from_channels else Res.string.action_move_to_channels),
                 width = SWIPE_ACTION_WIDTH,
                 onClick = {
                     scope.launch { swipe.close() }
@@ -1211,7 +1214,7 @@ private fun SwipeableListaRow(
         ) {
             SwipeActionButton(
                 icon = if (isUnread) Icons.Rounded.MarkChatRead else Icons.Rounded.MarkChatUnread,
-                label = stringResource(if (isUnread) R.string.action_mark_read else R.string.action_mark_unread),
+                label = stringResource(if (isUnread) Res.string.action_mark_read else Res.string.action_mark_unread),
                 width = SWIPE_ACTION_WIDTH,
                 onClick = {
                     scope.launch { swipe.close() }
@@ -1294,10 +1297,10 @@ private fun SwipeActionButton(icon: ImageVector, label: String, width: Dp, onCli
 @Composable
 internal fun MuteDurationMenu(expanded: Boolean, onDismiss: () -> Unit, onSelect: (MuteDuration) -> Unit) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text(stringResource(R.string.mute_forever)) }, onClick = { onSelect(MuteDuration.FOREVER) })
-        DropdownMenuItem(text = { Text(stringResource(R.string.mute_8h)) }, onClick = { onSelect(MuteDuration.HOURS_8) })
-        DropdownMenuItem(text = { Text(stringResource(R.string.mute_1d)) }, onClick = { onSelect(MuteDuration.DAY_1) })
-        DropdownMenuItem(text = { Text(stringResource(R.string.mute_1w)) }, onClick = { onSelect(MuteDuration.WEEK_1) })
+        DropdownMenuItem(text = { Text(stringResource(Res.string.mute_forever)) }, onClick = { onSelect(MuteDuration.FOREVER) })
+        DropdownMenuItem(text = { Text(stringResource(Res.string.mute_8h)) }, onClick = { onSelect(MuteDuration.HOURS_8) })
+        DropdownMenuItem(text = { Text(stringResource(Res.string.mute_1d)) }, onClick = { onSelect(MuteDuration.DAY_1) })
+        DropdownMenuItem(text = { Text(stringResource(Res.string.mute_1w)) }, onClick = { onSelect(MuteDuration.WEEK_1) })
     }
 }
 
@@ -1363,8 +1366,8 @@ private fun ListaRow(
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (room.lastMessage != null) {
-                Text(formatTime(room.lastMessage.timestampMillis), style = BrainType.mono.copy(fontSize = 11.sp), color = if (unread) c.t1 else c.t3)
+            room.lastMessage?.let { last ->
+                Text(formatTime(last.timestampMillis), style = BrainType.mono.copy(fontSize = 11.sp), color = if (unread) c.t1 else c.t3)
             }
             if (room.unreadCount > 0) {
                 // Bug fix (feature request: "se è silenziato vuol dire che non me ne frega

@@ -24,6 +24,8 @@ import io.github.enricof64.eri.ui.components.BrainSwitch
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import androidx.compose.foundation.layout.fillMaxWidth
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** Settings: «Link previews» — a card under a message with a link, fetched by YOUR homeserver (never by this phone). */
 @Composable
@@ -38,8 +40,8 @@ fun LinkPreviewSettingsCard(app: MessaggiContainer) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(stringResource(R.string.link_preview_title), style = BrainType.body, color = c.t1)
-                Text(stringResource(R.string.link_preview_hint), style = BrainType.meta, color = c.t3)
+                Text(stringResource(Res.string.link_preview_title), style = BrainType.body, color = c.t1)
+                Text(stringResource(Res.string.link_preview_hint), style = BrainType.meta, color = c.t3)
             }
             BrainSwitch(enabled, { enabled = it; app.linkPreviewPrefs.enabled = it })
         }

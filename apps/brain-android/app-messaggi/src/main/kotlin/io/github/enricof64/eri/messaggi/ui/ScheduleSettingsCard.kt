@@ -31,6 +31,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** Settings: «ERI proposes events from messages» (default OFF) and «also in group chats» (default OFF). */
 @Composable
@@ -54,8 +56,8 @@ fun ScheduleSettingsCard(app: MessaggiContainer) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(stringResource(R.string.sched_setting_title), style = BrainType.body, color = c.t1)
-                Text(stringResource(if (failed) R.string.sched_setting_failed else R.string.sched_setting_hint), style = BrainType.meta, color = c.t3)
+                Text(stringResource(Res.string.sched_setting_title), style = BrainType.body, color = c.t1)
+                Text(stringResource(if (failed) Res.string.sched_setting_failed else Res.string.sched_setting_hint), style = BrainType.meta, color = c.t3)
             }
             Switch(
                 checked = p?.messagesOn == true, enabled = p != null,
@@ -63,7 +65,7 @@ fun ScheduleSettingsCard(app: MessaggiContainer) {
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.sched_setting_groups), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.sched_setting_groups), style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
             Switch(
                 checked = p?.messagesGroups == true, enabled = p?.messagesOn == true,
                 onCheckedChange = { on -> save(JsonObject(mapOf("messages_groups" to JsonPrimitive(on)))) },

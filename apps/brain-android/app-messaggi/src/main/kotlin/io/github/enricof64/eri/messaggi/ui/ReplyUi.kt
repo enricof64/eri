@@ -56,6 +56,8 @@ import io.github.enricof64.eri.ui.components.reducedMotion
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** WhatsApp's gesture: drag a message to the right (64 dp, with resistance, one haptic tick when
  * the threshold is crossed), release to reply; the bubble then returns (snaps under reduced
@@ -110,7 +112,7 @@ internal fun SwipeToReplyBox(enabled: Boolean, onReply: () -> Unit, modifier: Mo
 
 @Composable
 internal fun replyQuoteSenderLabel(msg: ChatMessage): String =
-    if (msg.mine) stringResource(R.string.reply_quote_you) else msg.senderName
+    if (msg.mine) stringResource(Res.string.reply_quote_you) else msg.senderName
 
 /** The quote shown INSIDE a bubble (and, via [ReplyComposerChip], above the composer): accent bar,
  * sender, two lines of the original. Tapping a found quote calls [onClick] (scroll + highlight). */
@@ -129,7 +131,7 @@ internal fun ReplyQuoteBlock(quote: ReplyQuote, fg: Color, onClick: () -> Unit, 
         is ReplyQuote.Unavailable -> Row(base.height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(fg.copy(alpha = 0.3f)))
             Text(
-                stringResource(R.string.reply_original_unavailable), color = fg.copy(alpha = 0.6f), style = BrainType.meta,
+                stringResource(Res.string.reply_original_unavailable), color = fg.copy(alpha = 0.6f), style = BrainType.meta,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
@@ -151,11 +153,11 @@ internal fun ReplyComposerChip(quote: ReplyQuote, onCancel: () -> Unit, modifier
                     Text(replyQuoteSenderLabel(quote.message), color = c.t1, style = BrainType.meta, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(displayBody(quote.message), color = c.t3, style = BrainType.meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                is ReplyQuote.Unavailable -> Text(stringResource(R.string.reply_original_unavailable), color = c.t3, style = BrainType.meta)
+                is ReplyQuote.Unavailable -> Text(stringResource(Res.string.reply_original_unavailable), color = c.t3, style = BrainType.meta)
             }
         }
         IconButton(onClick = onCancel) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.reply_cancel), tint = c.t3)
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.reply_cancel), tint = c.t3)
         }
     }
 }

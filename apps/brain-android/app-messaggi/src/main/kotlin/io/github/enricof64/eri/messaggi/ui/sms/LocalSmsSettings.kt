@@ -56,6 +56,8 @@ import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
+import io.github.enricof64.eri.messaggi.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /** What the settings row tells the person about «Read SMS from this phone». */
 enum class LocalSmsStatus { OFF, ON, PERMISSION_REVOKED, PERMISSION_DENIED }
@@ -124,8 +126,8 @@ fun LocalSmsSettingsCard(app: MessaggiContainer) {
     if (confirmErase) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmErase = false },
-            title = { Text(stringResource(R.string.sms_copy_erase_title)) },
-            text = { Text(stringResource(if (eraseFailed) R.string.sms_copy_erase_failed else R.string.sms_copy_erase_body)) },
+            title = { Text(stringResource(Res.string.sms_copy_erase_title)) },
+            text = { Text(stringResource(if (eraseFailed) Res.string.sms_copy_erase_failed else Res.string.sms_copy_erase_body)) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     scope.launch {
@@ -140,10 +142,10 @@ fun LocalSmsSettingsCard(app: MessaggiContainer) {
                             }
                             .onFailure { eraseFailed = true }
                     }
-                }) { Text(stringResource(R.string.sms_copy_erase_confirm)) }
+                }) { Text(stringResource(Res.string.sms_copy_erase_confirm)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirmErase = false; eraseFailed = false }) { Text(stringResource(R.string.sms_rationale_not_now)) }
+                androidx.compose.material3.TextButton(onClick = { confirmErase = false; eraseFailed = false }) { Text(stringResource(Res.string.sms_rationale_not_now)) }
             },
         )
     }
@@ -180,16 +182,16 @@ fun LocalSmsSettingsCardContent(
             Icon(Icons.Rounded.Sms, null, tint = c.t2, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    stringResource(R.string.sms_local_title),
+                    stringResource(Res.string.sms_local_title),
                     style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1,
                 )
                 Text(
                     stringResource(
                         when (status) {
-                            LocalSmsStatus.OFF -> R.string.sms_local_status_off
-                            LocalSmsStatus.ON -> R.string.sms_local_status_on
-                            LocalSmsStatus.PERMISSION_REVOKED -> R.string.sms_local_status_revoked
-                            LocalSmsStatus.PERMISSION_DENIED -> R.string.sms_local_status_denied
+                            LocalSmsStatus.OFF -> Res.string.sms_local_status_off
+                            LocalSmsStatus.ON -> Res.string.sms_local_status_on
+                            LocalSmsStatus.PERMISSION_REVOKED -> Res.string.sms_local_status_revoked
+                            LocalSmsStatus.PERMISSION_DENIED -> Res.string.sms_local_status_denied
                         },
                     ),
                     style = BrainType.meta, color = c.t3,
@@ -203,10 +205,10 @@ fun LocalSmsSettingsCardContent(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        stringResource(R.string.sms_notify_title),
+                        stringResource(Res.string.sms_notify_title),
                         style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1,
                     )
-                    Text(stringResource(R.string.sms_notify_status), style = BrainType.meta, color = c.t3)
+                    Text(stringResource(Res.string.sms_notify_status), style = BrainType.meta, color = c.t3)
                 }
                 Switch(checked = notifyChecked, onCheckedChange = onNotifyToggle)
             }
@@ -217,20 +219,20 @@ fun LocalSmsSettingsCardContent(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        stringResource(R.string.sms_copy_title),
+                        stringResource(Res.string.sms_copy_title),
                         style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1,
                     )
-                    Text(stringResource(R.string.sms_copy_explain), style = BrainType.meta, color = c.t3)
+                    Text(stringResource(Res.string.sms_copy_explain), style = BrainType.meta, color = c.t3)
                     if (copyChecked && copyStatusText.isNotBlank()) Text(copyStatusText, style = BrainType.meta, color = c.t2)
                 }
                 Switch(checked = copyChecked, onCheckedChange = onCopyToggle)
             }
             Spacer(Modifier.height(8.dp))
-            BrainButton(stringResource(R.string.sms_copy_erase), onEraseServerCopy, filled = false)
+            BrainButton(stringResource(Res.string.sms_copy_erase), onEraseServerCopy, filled = false)
         }
         if (status == LocalSmsStatus.PERMISSION_DENIED || status == LocalSmsStatus.PERMISSION_REVOKED) {
             Spacer(Modifier.height(10.dp))
-            BrainButton(stringResource(R.string.sms_local_open_settings), onOpenSystemSettings, filled = false)
+            BrainButton(stringResource(Res.string.sms_local_open_settings), onOpenSystemSettings, filled = false)
         }
     }
 }
@@ -248,14 +250,14 @@ fun SmsRationaleScreen(onContinue: () -> Unit, onNotNow: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(Icons.Rounded.Sms, null, tint = c.t1, modifier = Modifier.size(32.dp))
-        Text(stringResource(R.string.sms_rationale_title), style = BrainType.screenTitle, color = c.t1)
-        Text(stringResource(R.string.sms_rationale_why), style = BrainType.body, color = c.t2)
-        Text(stringResource(R.string.sms_rationale_does), style = BrainType.body, color = c.t2)
-        Text(stringResource(R.string.sms_rationale_never), style = BrainType.body, color = c.t2)
-        Text(stringResource(R.string.sms_rationale_permission), style = BrainType.meta, color = c.t3)
+        Text(stringResource(Res.string.sms_rationale_title), style = BrainType.screenTitle, color = c.t1)
+        Text(stringResource(Res.string.sms_rationale_why), style = BrainType.body, color = c.t2)
+        Text(stringResource(Res.string.sms_rationale_does), style = BrainType.body, color = c.t2)
+        Text(stringResource(Res.string.sms_rationale_never), style = BrainType.body, color = c.t2)
+        Text(stringResource(Res.string.sms_rationale_permission), style = BrainType.meta, color = c.t3)
         Spacer(Modifier.height(6.dp))
-        BrainButton(stringResource(R.string.sms_rationale_continue), onContinue, modifier = Modifier.fillMaxWidth())
-        BrainButton(stringResource(R.string.sms_rationale_not_now), onNotNow, modifier = Modifier.fillMaxWidth(), filled = false)
+        BrainButton(stringResource(Res.string.sms_rationale_continue), onContinue, modifier = Modifier.fillMaxWidth())
+        BrainButton(stringResource(Res.string.sms_rationale_not_now), onNotNow, modifier = Modifier.fillMaxWidth(), filled = false)
     }
 }
 
@@ -294,15 +296,15 @@ private fun copyStatusLine(s: PhoneSmsSyncStatus, on: Boolean): String {
     s.lastError?.let { err ->
         return stringResource(
             when (err) {
-                SyncError.OFFLINE -> R.string.sms_copy_err_offline
-                SyncError.NOT_LINKED -> R.string.sms_copy_err_not_linked
-                SyncError.REFUSED -> R.string.sms_copy_err_refused
-                SyncError.SERVER_NOT_READY -> R.string.sms_copy_err_not_ready
-                SyncError.SERVER -> R.string.sms_copy_err_server
+                SyncError.OFFLINE -> Res.string.sms_copy_err_offline
+                SyncError.NOT_LINKED -> Res.string.sms_copy_err_not_linked
+                SyncError.REFUSED -> Res.string.sms_copy_err_refused
+                SyncError.SERVER_NOT_READY -> Res.string.sms_copy_err_not_ready
+                SyncError.SERVER -> Res.string.sms_copy_err_server
             },
         )
     }
-    if (s.lastSyncMillis <= 0) return stringResource(R.string.sms_copy_waiting)
+    if (s.lastSyncMillis <= 0) return stringResource(Res.string.sms_copy_waiting)
     val ago = android.text.format.DateUtils.getRelativeTimeSpanString(s.lastSyncMillis, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS)
-    return stringResource(R.string.sms_copy_last, ago.toString())
+    return stringResource(Res.string.sms_copy_last, ago.toString())
 }

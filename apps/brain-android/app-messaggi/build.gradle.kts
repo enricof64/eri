@@ -68,10 +68,15 @@ android {
         compose = true
     }
 
+    // Robolectric needs the merged resources and manifest (Android reference screenshots, src/testDebug/.../parity).
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/INDEX.LIST", "/META-INF/io.netty.versions.properties")
     }
 }
+
+apply(from = "../gradle/parity.gradle.kts")
 
 dependencies {
     // KeystoreSecretStorage/PrefsKeyValueStorage for the Matrix session, and the
@@ -83,6 +88,8 @@ dependencies {
     // SQLite shared with iOS: SQL layer, schemas, store logic and models (SPEC §210).
     implementation(project(":core:store"))
     implementation(project(":core:designsystem"))
+    // The shared part of ERI Messaggi: the strings in Compose Multiplatform resources (SPEC 530).
+    implementation(project(":core:messaggi"))
     // «Collega ERI» (roadmap item 4): the same account-linking flow (OnboardingScreen/
     // OnboardingViewModel/QR scan) already used by app-phone/app-notes/app-tasks, reused wholesale
     // rather than reimplemented — see MainActivity's `EriOnboarding`. The Matrix login above is
@@ -117,4 +124,9 @@ dependencies {
     // call against a fake transport, same pattern :core:network's own *ApiTest files use for
     // BrainApi — no real network call, no server needed.
     testImplementation(libs.ktor.client.mock)
+    // Reference screenshots on the JVM (see src/testDebug/.../parity); skipped unless PARITY_SHOTS_DIR is set.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.compose.ui.test.junit4)
 }

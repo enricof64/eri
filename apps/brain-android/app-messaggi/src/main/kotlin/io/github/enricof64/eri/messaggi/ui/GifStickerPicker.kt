@@ -46,6 +46,8 @@ import io.github.enricof64.eri.shared.model.GifItem
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /**
  * The composer's GIF / sticker sheet. Stickers are the built-in emoji pack (always there). GIFs are shown only
@@ -70,8 +72,8 @@ internal fun GifStickerPicker(
         ) {
             if (gifsAvailable) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { tab = 0 }) { Text(stringResource(R.string.gif_tab), color = if (tab == 0) c.t1 else c.t3) }
-                    TextButton(onClick = { tab = 1 }) { Text(stringResource(R.string.sticker_tab), color = if (tab == 1) c.t1 else c.t3) }
+                    TextButton(onClick = { tab = 0 }) { Text(stringResource(Res.string.gif_tab), color = if (tab == 0) c.t1 else c.t3) }
+                    TextButton(onClick = { tab = 1 }) { Text(stringResource(Res.string.sticker_tab), color = if (tab == 1) c.t1 else c.t3) }
                 }
             }
             if (tab == 0 && gifsAvailable) {
@@ -103,13 +105,13 @@ private fun GifTab(loadGifs: suspend (String) -> List<GifItem>, loadPreview: sus
     }
     OutlinedTextField(
         value = query, onValueChange = { query = it.take(50) }, singleLine = true,
-        placeholder = { Text(stringResource(R.string.gif_search_hint)) },
+        placeholder = { Text(stringResource(Res.string.gif_search_hint)) },
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     )
     val shown = items
     when {
         shown == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) }
-        shown.isEmpty() -> Text(stringResource(if (failed) R.string.gif_failed else R.string.gif_none), color = c.t3, style = BrainType.body, modifier = Modifier.padding(12.dp))
+        shown.isEmpty() -> Text(stringResource(if (failed) Res.string.gif_failed else Res.string.gif_none), color = c.t3, style = BrainType.body, modifier = Modifier.padding(12.dp))
         else -> LazyVerticalGrid(
             columns = GridCells.Fixed(3), modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),

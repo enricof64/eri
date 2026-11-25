@@ -27,6 +27,8 @@ import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** Settings: «Colori delle chat» (SPEC §411) — a list of presets with a live preview of the one picked. */
 @Composable
@@ -43,8 +45,8 @@ internal fun ChatColorsCard(selected: ChatColorPreset, onSelect: (ChatColorPrese
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(stringResource(R.string.chat_colors_title), style = BrainType.body, color = c.t1)
-        Text(stringResource(R.string.chat_colors_hint), style = BrainType.meta, color = c.t3)
+        Text(stringResource(Res.string.chat_colors_title), style = BrainType.body, color = c.t1)
+        Text(stringResource(Res.string.chat_colors_hint), style = BrainType.meta, color = c.t3)
         ChatColorsPreview(selected)
         for (preset in ChatColorPresets.all) {
             Row(
@@ -70,12 +72,12 @@ private fun ChatColorsPreview(preset: ChatColorPreset) {
     val tone = preset.tones.firstOrNull()
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            stringResource(R.string.chat_colors_preview_in), style = BrainType.bodySmall, color = c.t1,
+            stringResource(Res.string.chat_colors_preview_in), style = BrainType.bodySmall, color = c.t1,
             modifier = Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)).background(c.s2).padding(horizontal = 12.dp, vertical = 8.dp),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(
-                stringResource(R.string.chat_colors_preview_out), style = BrainType.bodySmall, color = tone?.fg(c.isDark) ?: c.bg,
+                stringResource(Res.string.chat_colors_preview_out), style = BrainType.bodySmall, color = tone?.fg(c.isDark) ?: c.bg,
                 modifier = Modifier.clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)).background(tone?.bg(c.isDark) ?: c.t1).padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }

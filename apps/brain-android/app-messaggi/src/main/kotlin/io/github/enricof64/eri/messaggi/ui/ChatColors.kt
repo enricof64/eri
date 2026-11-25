@@ -4,6 +4,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import io.github.enricof64.eri.messaggi.R
 import kotlin.math.pow
+import io.github.enricof64.eri.messaggi.resources.*
+import org.jetbrains.compose.resources.StringResource
 
 /**
  * Colours of the OUTGOING chat bubbles (SPEC §411). Pure data + two small functions, so adding a
@@ -22,7 +24,7 @@ data class BubbleTone(val bgLight: Long, val fgLight: Long, val bgDark: Long, va
 
 data class ChatColorPreset(
     val id: String,
-    val nameRes: Int,
+    val nameRes: StringResource,
     /** Empty = «Minimal»: use the theme's own `t1` bubble with `bg` text (today's look). */
     val tones: List<BubbleTone>,
 ) {
@@ -36,7 +38,7 @@ object ChatColorPresets {
     private const val PAPER = 0xFFEEEEF0L
 
     val PASTEL = ChatColorPreset(
-        "pastel", R.string.chat_colors_pastel,
+        "pastel", Res.string.chat_colors_pastel,
         listOf(
             BubbleTone(0xFFCDE6E2, INK, 0xFF1E4A44, PAPER), // teal (Orb aqua)
             BubbleTone(0xFFCFE0EE, INK, 0xFF28425C, PAPER), // dusty blue
@@ -47,11 +49,11 @@ object ChatColorPresets {
             BubbleTone(0xFFD9DCEF, INK, 0xFF363A66, PAPER), // muted indigo (Orb lilac, cooled)
         ),
     )
-    val WHATSAPP = ChatColorPreset("whatsapp", R.string.chat_colors_whatsapp, listOf(BubbleTone(0xFFDCF8C6, 0xFF111B21, 0xFF005C4B, 0xFFE9EDEF)))
+    val WHATSAPP = ChatColorPreset("whatsapp", Res.string.chat_colors_whatsapp, listOf(BubbleTone(0xFFDCF8C6, 0xFF111B21, 0xFF005C4B, 0xFFE9EDEF)))
     // The classic iMessage blue (#0B84FE) gives only 3.9:1 with white text, below AA: a slightly deeper blue.
-    val IMESSAGE = ChatColorPreset("imessage", R.string.chat_colors_imessage, listOf(BubbleTone(0xFF0A66C2, 0xFFFFFFFF, 0xFF0A66C2, 0xFFFFFFFF)))
-    val MINIMAL = ChatColorPreset("minimal", R.string.chat_colors_minimal, emptyList())
-    val SALVIA = ChatColorPreset("salvia", R.string.chat_colors_salvia, listOf(BubbleTone(0xFFDCE8D8, INK, 0xFF2F4A33, PAPER)))
+    val IMESSAGE = ChatColorPreset("imessage", Res.string.chat_colors_imessage, listOf(BubbleTone(0xFF0A66C2, 0xFFFFFFFF, 0xFF0A66C2, 0xFFFFFFFF)))
+    val MINIMAL = ChatColorPreset("minimal", Res.string.chat_colors_minimal, emptyList())
+    val SALVIA = ChatColorPreset("salvia", Res.string.chat_colors_salvia, listOf(BubbleTone(0xFFDCE8D8, INK, 0xFF2F4A33, PAPER)))
 
     /** Order = order in Settings. The first one is the default. */
     val all = listOf(PASTEL, WHATSAPP, IMESSAGE, MINIMAL, SALVIA)

@@ -66,6 +66,8 @@ import io.github.enricof64.eri.messaggi.data.sanitizeFilename
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.ui.components.FileDownloads
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** Every `m.image` message with a real [ChatMessage.mediaUrl] from [messages], in the SAME order
  * the caller passed them in — never re-sorted here. The two real call sites feed different
@@ -123,10 +125,10 @@ fun ImageViewerDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, images.lastIndex)) { images.size }
-    val downloadedMessage = stringResource(R.string.image_viewer_downloaded)
-    val downloadFailedMessage = stringResource(R.string.image_viewer_download_failed)
-    val shareFailedMessage = stringResource(R.string.image_viewer_share_failed)
-    val shareTitle = stringResource(R.string.image_viewer_share_title)
+    val downloadedMessage = stringResource(Res.string.image_viewer_downloaded)
+    val downloadFailedMessage = stringResource(Res.string.image_viewer_download_failed)
+    val shareFailedMessage = stringResource(Res.string.image_viewer_share_failed)
+    val shareTitle = stringResource(Res.string.image_viewer_share_title)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black)) {
@@ -135,7 +137,7 @@ fun ImageViewerDialog(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.close_cd), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.close_cd), tint = Color.White)
                 }
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = {
@@ -154,7 +156,7 @@ fun ImageViewerDialog(
                         Toast.makeText(context, if (ok) downloadedMessage else downloadFailedMessage, Toast.LENGTH_SHORT).show()
                     }
                 }) {
-                    Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.image_viewer_download_cd), tint = Color.White)
+                    Icon(Icons.Rounded.Download, contentDescription = stringResource(Res.string.image_viewer_download_cd), tint = Color.White)
                 }
                 IconButton(onClick = {
                     val msg = images.getOrNull(pagerState.currentPage) ?: return@IconButton
@@ -173,7 +175,7 @@ fun ImageViewerDialog(
                         }
                     }
                 }) {
-                    Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.image_viewer_share_cd), tint = Color.White)
+                    Icon(Icons.Rounded.Share, contentDescription = stringResource(Res.string.image_viewer_share_cd), tint = Color.White)
                 }
             }
             HorizontalPager(
@@ -244,7 +246,7 @@ private fun ZoomableImagePage(mxcUrl: String, loader: FullImageLoader) {
                     scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY,
                 ),
             )
-            failed -> Text(stringResource(R.string.media_load_failed), color = Color.White)
+            failed -> Text(stringResource(Res.string.media_load_failed), color = Color.White)
             else -> CircularProgressIndicator(color = Color.White)
         }
     }
@@ -306,7 +308,7 @@ fun VideoPlayerDialog(mxcUrl: String, mediaFiles: MediaFileCache, onDismiss: () 
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
-                failed -> Text(stringResource(R.string.media_load_failed), color = Color.White)
+                failed -> Text(stringResource(Res.string.media_load_failed), color = Color.White)
                 else -> CircularProgressIndicator(color = Color.White)
             }
         }

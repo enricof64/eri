@@ -48,6 +48,8 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.MuteDuration
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /**
  * "Info chat" (Enrico compared this app against Element's own group-info screen and asked which
@@ -115,11 +117,11 @@ fun InfoChatScreen(
     ) {
         Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
             }
         }
         Text(
-            stringResource(R.string.info_chat_title), style = BrainType.screenTitle, color = c.t1,
+            stringResource(Res.string.info_chat_title), style = BrainType.screenTitle, color = c.t1,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
         )
         // The avatar + room name "card header" (spec point 1) — centered, same `ChatAvatar` loader
@@ -142,14 +144,14 @@ fun InfoChatScreen(
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             if (room.muted) {
-                InfoChatRow(Icons.Rounded.NotificationsActive, stringResource(R.string.action_unmute), onClick = onUnmute)
+                InfoChatRow(Icons.Rounded.NotificationsActive, stringResource(Res.string.action_unmute), onClick = onUnmute)
             } else {
                 // Same anchored-`DropdownMenu` pattern [SwipeableListaRow] already uses for the
                 // identical picker — see [MuteDurationMenu]'s own doc on why it is shared, not
                 // copied.
                 var muteMenuOpen by remember { mutableStateOf(false) }
                 Box {
-                    InfoChatRow(Icons.Rounded.NotificationsOff, stringResource(R.string.action_mute), onClick = { muteMenuOpen = true })
+                    InfoChatRow(Icons.Rounded.NotificationsOff, stringResource(Res.string.action_mute), onClick = { muteMenuOpen = true })
                     MuteDurationMenu(
                         expanded = muteMenuOpen, onDismiss = { muteMenuOpen = false },
                         onSelect = { duration -> muteMenuOpen = false; onMute(duration) },
@@ -159,18 +161,18 @@ fun InfoChatScreen(
             // [ChatRoom.showsAsUnread] — same toggle condition [SwipeableListaRow]'s own
             // mark-unread action already uses, see that row's doc.
             if (room.showsAsUnread) {
-                InfoChatRow(Icons.Rounded.MarkChatRead, stringResource(R.string.action_mark_read), onClick = onMarkRead)
+                InfoChatRow(Icons.Rounded.MarkChatRead, stringResource(Res.string.action_mark_read), onClick = onMarkRead)
             } else {
-                InfoChatRow(Icons.Rounded.MarkChatUnread, stringResource(R.string.action_mark_unread), onClick = onMarkUnread)
+                InfoChatRow(Icons.Rounded.MarkChatUnread, stringResource(Res.string.action_mark_unread), onClick = onMarkUnread)
             }
-            InfoChatRow(Icons.Rounded.PermMedia, stringResource(R.string.media_gallery_title), onClick = onOpenMediaGallery)
+            InfoChatRow(Icons.Rounded.PermMedia, stringResource(Res.string.media_gallery_title), onClick = onOpenMediaGallery)
             // Last row, no divider below it — whichever of the two still-distinct destinations
             // fits this room kind (see this function's own doc on why both survive as one tap
             // further rather than disappearing).
             if (isGroup) {
-                InfoChatRow(Icons.Rounded.Group, stringResource(R.string.participants_title), onClick = onOpenParticipants, divider = false)
+                InfoChatRow(Icons.Rounded.Group, stringResource(Res.string.participants_title), onClick = onOpenParticipants, divider = false)
             } else {
-                InfoChatRow(Icons.Rounded.Person, stringResource(R.string.info_chat_contact_card), onClick = onOpenContactCard, divider = false)
+                InfoChatRow(Icons.Rounded.Person, stringResource(Res.string.info_chat_contact_card), onClick = onOpenContactCard, divider = false)
             }
         }
     }

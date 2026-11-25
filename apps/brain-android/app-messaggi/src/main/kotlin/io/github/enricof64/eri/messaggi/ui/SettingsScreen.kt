@@ -48,6 +48,8 @@ import io.github.enricof64.eri.ui.components.DataDot
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
+import io.github.enricof64.eri.messaggi.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * "Impostazioni" (bug fix, post-v1.0.50: the header's `tune` icon used to open a menu whose
@@ -92,11 +94,11 @@ fun SettingsScreen(
     ) {
         Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
             }
         }
         Text(
-            stringResource(R.string.settings_title), style = BrainType.screenTitle, color = c.t1,
+            stringResource(Res.string.settings_title), style = BrainType.screenTitle, color = c.t1,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp),
         )
         val shape = RoundedCornerShape(22.dp)
@@ -105,15 +107,15 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             SettingsInfoRow(
-                Icons.Rounded.Person, stringResource(R.string.settings_account),
-                account?.userId ?: stringResource(R.string.settings_not_signed_in), divider = account != null,
+                Icons.Rounded.Person, stringResource(Res.string.settings_account),
+                account?.userId ?: stringResource(Res.string.settings_not_signed_in), divider = account != null,
             )
             if (account != null) {
-                SettingsInfoRow(Icons.Rounded.Dns, stringResource(R.string.login_homeserver), account.homeserverUrl, divider = false)
+                SettingsInfoRow(Icons.Rounded.Dns, stringResource(Res.string.login_homeserver), account.homeserverUrl, divider = false)
             }
         }
         Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-            BrainButton(stringResource(R.string.sign_out), onSignOut, icon = Icons.AutoMirrored.Rounded.Logout, filled = false)
+            BrainButton(stringResource(Res.string.sign_out), onSignOut, icon = Icons.AutoMirrored.Rounded.Logout, filled = false)
         }
 
         // Roadmap item 4: ERI/brain-assist link, a card of its own — separate from the Matrix
@@ -125,11 +127,11 @@ fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Rounded.Hub, null, tint = c.t2, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(stringResource(R.string.eri_profile_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                    Text(stringResource(Res.string.eri_profile_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DataDot(if (eriConnected) c.aqua else c.t3)
                         Text(
-                            stringResource(if (eriConnected) R.string.eri_connected else R.string.eri_not_connected),
+                            stringResource(if (eriConnected) Res.string.eri_connected else Res.string.eri_not_connected),
                             style = BrainType.meta, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -137,9 +139,9 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(10.dp))
             if (eriConnected) {
-                BrainButton(stringResource(R.string.eri_disconnect), onDisconnectEri, filled = false)
+                BrainButton(stringResource(Res.string.eri_disconnect), onDisconnectEri, filled = false)
             } else {
-                BrainButton(stringResource(R.string.eri_connect), onConnectEri)
+                BrainButton(stringResource(Res.string.eri_connect), onConnectEri)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -153,20 +155,20 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 val disconnected = isBridgeDisconnected(bridgeStatus)
-                Text(stringResource(R.string.settings_links_title), style = BrainType.meta, color = c.t3)
+                Text(stringResource(Res.string.settings_links_title), style = BrainType.meta, color = c.t3)
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.Hub, null, tint = c.t2, modifier = Modifier.size(20.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(stringResource(R.string.bridge_gmessages_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                        Text(stringResource(Res.string.bridge_gmessages_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             DataDot(if (disconnected) c.rose else if (bridgeStatus?.status == "connected") c.aqua else c.t3)
                             Text(
                                 stringResource(
                                     when {
-                                        disconnected -> R.string.bridge_status_disconnected
-                                        bridgeStatus?.status == "connected" -> R.string.bridge_status_connected
-                                        else -> R.string.bridge_status_unknown
+                                        disconnected -> Res.string.bridge_status_disconnected
+                                        bridgeStatus?.status == "connected" -> Res.string.bridge_status_connected
+                                        else -> Res.string.bridge_status_unknown
                                     },
                                 ),
                                 style = BrainType.meta, color = c.t3, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -176,13 +178,13 @@ fun SettingsScreen(
                 }
                 if (disconnected) {
                     Spacer(Modifier.height(10.dp))
-                    BrainButton(stringResource(R.string.bridge_relink), onRelinkBridge)
+                    BrainButton(stringResource(Res.string.bridge_relink), onRelinkBridge)
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(stringResource(R.string.relink_toggle_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
-                        Text(stringResource(R.string.relink_toggle_desc), style = BrainType.meta, color = c.t3)
+                        Text(stringResource(Res.string.relink_toggle_title), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp), color = c.t1)
+                        Text(stringResource(Res.string.relink_toggle_desc), style = BrainType.meta, color = c.t3)
                     }
                     BrainSwitch(relinkEnabled, onRelinkEnabledChange)
                 }
@@ -196,7 +198,7 @@ fun SettingsScreen(
         ) {
             Icon(Icons.Rounded.Info, contentDescription = null, tint = c.t3, modifier = Modifier.size(16.dp))
             Text(
-                stringResource(R.string.settings_app_version, BuildConfig.VERSION_NAME), style = BrainType.meta, color = c.t3,
+                stringResource(Res.string.settings_app_version, BuildConfig.VERSION_NAME), style = BrainType.meta, color = c.t3,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }

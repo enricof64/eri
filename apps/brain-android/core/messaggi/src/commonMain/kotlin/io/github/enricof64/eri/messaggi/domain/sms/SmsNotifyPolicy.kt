@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.messaggi.domain.sms
 
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
-import java.security.MessageDigest
+import io.github.enricof64.eri.shared.auth.sha256
 
 /** Who posted a notification: this app's local one, or the bridge's Matrix push. */
 enum class SmsNotifySource { LOCAL, MATRIX }
@@ -44,8 +44,8 @@ object SmsNotifyPolicy {
     }
 
     fun fingerprint(titleKey: String, body: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest((titleKey + "\u0000" + SmsAddress.normalizeBody(body)).toByteArray())
-        return digest.take(10).joinToString("") { "%02x".format(it) }
+        val digest = sha256((titleKey + "\u0000" + SmsAddress.normalizeBody(body)).encodeToByteArray())
+        return digest.take(10).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
     }
 
     /** The title a local notification for [row] carries (the contact name, else the raw address). */

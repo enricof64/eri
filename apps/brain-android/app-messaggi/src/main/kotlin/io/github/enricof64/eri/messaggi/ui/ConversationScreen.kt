@@ -182,6 +182,9 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** The bridge's own WhatsApp edit window (verified in `mautrix-whatsapp`'s `capabilities.go`:
  * `EditMaxAge = 15 * time.Minute`) — a client-side mirror of it, just to stop offering "Modifica"
@@ -530,15 +533,15 @@ fun ConversationScreen(
     // callback below: Android Lint's Compose rules forbid that pattern (`LocalContextGet
     // ResourceValueCall`) precisely because it bypasses the usual recomposition-aware resource
     // lookup; these plain strings, captured once, are what those callbacks assign instead.
-    val mediaPickFailedMessage = stringResource(R.string.media_pick_failed)
-    val locationUnsupportedMessage = stringResource(R.string.location_unsupported)
-    val locationFailedMessage = stringResource(R.string.location_failed)
-    val fileUnsupportedMessage = stringResource(R.string.file_unsupported)
-    val fileOpenFailedMessage = stringResource(R.string.file_open_failed)
-    val recordingTooShortMessage = stringResource(R.string.recording_too_short)
-    val mediaTooLargeTemplate = stringResource(R.string.media_too_large)
-    val micPermissionDeniedMessage = stringResource(R.string.mic_permission_denied)
-    val locationPermissionDeniedMessage = stringResource(R.string.location_permission_denied)
+    val mediaPickFailedMessage = stringResource(Res.string.media_pick_failed)
+    val locationUnsupportedMessage = stringResource(Res.string.location_unsupported)
+    val locationFailedMessage = stringResource(Res.string.location_failed)
+    val fileUnsupportedMessage = stringResource(Res.string.file_unsupported)
+    val fileOpenFailedMessage = stringResource(Res.string.file_open_failed)
+    val recordingTooShortMessage = stringResource(Res.string.recording_too_short)
+    val mediaTooLargeTemplate = stringResource(Res.string.media_too_large)
+    val micPermissionDeniedMessage = stringResource(Res.string.mic_permission_denied)
+    val locationPermissionDeniedMessage = stringResource(Res.string.location_permission_denied)
     // Non-null while editing an existing message (P3 feedback point 4): the composer below
     // switches its Send button to call [onEdit] instead of [onSend], and shows a small banner so
     // Enrico can tell he is not about to post a brand new message.
@@ -546,7 +549,7 @@ fun ConversationScreen(
     // Messages waiting in the «Inoltra a…» picker (null = picker closed).
     var forwardingBatch by remember { mutableStateOf<List<ChatMessage>?>(null) }
     val forwardContext = LocalContext.current
-    val forwardedText = stringResource(R.string.forward_sent_toast)
+    val forwardedText = stringResource(Res.string.forward_sent_toast)
     val forwardSkippedTemplate = stringResource(R.string.forward_skipped_toast)
     // Message flashed after tapping a quote (scroll-to-original); cleared after ~1.5 s.
     var highlightedEventId by remember { mutableStateOf<String?>(null) }
@@ -654,10 +657,10 @@ fun ConversationScreen(
     val selectedMessages = remember(messages, selectedIds) { selectedInOrder(messages, selectedIds) }
     val selectionMode = selectedMessages.isNotEmpty()
     var confirmDeleteSelection by remember { mutableStateOf(false) }
-    val meLabel = stringResource(R.string.selection_me_label)
+    val meLabel = stringResource(Res.string.selection_me_label)
     val selectionTimeFormat = remember { DateTimeFormatter.ofPattern("HH:mm") }
     val clipboardForSelection = LocalClipboardManager.current
-    val selectionCopiedText = stringResource(R.string.copied_toast)
+    val selectionCopiedText = stringResource(Res.string.copied_toast)
     BackHandler(enabled = selectionMode) { selectedIds = emptyList() }
     forwardingBatch?.let { batch ->
         ForwardDialog(
@@ -677,16 +680,16 @@ fun ConversationScreen(
     if (confirmDeleteSelection) {
         AlertDialog(
             onDismissRequest = { confirmDeleteSelection = false },
-            title = { Text(stringResource(R.string.selection_delete_title, selectedMessages.size)) },
-            text = { Text(stringResource(R.string.selection_delete_body)) },
+            title = { Text(stringResource(Res.string.selection_delete_title, selectedMessages.size)) },
+            text = { Text(stringResource(Res.string.selection_delete_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDeleteSelection = false
                     onDeleteMessages(selectedMessages)
                     selectedIds = emptyList()
-                }) { Text(stringResource(R.string.selection_delete_yes), color = c.rose) }
+                }) { Text(stringResource(Res.string.selection_delete_yes), color = c.rose) }
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteSelection = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmDeleteSelection = false }) { Text(stringResource(Res.string.cancel)) } },
         )
     }
 
@@ -744,11 +747,11 @@ fun ConversationScreen(
     }
     val searchStatus = when {
         searchQuery.isBlank() -> null
-        searchMatches.isNotEmpty() -> stringResource(R.string.search_counter, searchMatches.indexOf(effectiveMatch) + 1, searchMatches.size)
-        !searchLoading -> stringResource(R.string.search_no_results)
+        searchMatches.isNotEmpty() -> stringResource(Res.string.search_counter, searchMatches.indexOf(effectiveMatch) + 1, searchMatches.size)
+        !searchLoading -> stringResource(Res.string.search_no_results)
         else -> null
     }
-    val searchLoadingLabel = if (searchLoading) stringResource(R.string.search_loading, messages.size) else null
+    val searchLoadingLabel = if (searchLoading) stringResource(Res.string.search_loading, messages.size) else null
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
         if (selectionMode) {
@@ -859,9 +862,9 @@ fun ConversationScreen(
         }
         if (assistAction == ChatAssistAction.ASK) {
             ChatAssistPanel(
-                title = stringResource(R.string.chat_assist_ask_title),
-                inputLabel = stringResource(R.string.chat_assist_question_label),
-                submitLabel = stringResource(R.string.chat_assist_ask_button),
+                title = stringResource(Res.string.chat_assist_ask_title),
+                inputLabel = stringResource(Res.string.chat_assist_question_label),
+                submitLabel = stringResource(Res.string.chat_assist_ask_button),
                 inputRequired = true,
                 state = chatAssist,
                 onSubmit = onAskEri,
@@ -877,14 +880,14 @@ fun ConversationScreen(
         // would otherwise leave an ambiguous "what does Send do now" state.
         if (assistAction == ChatAssistAction.DRAFT) {
             ChatAssistPanel(
-                title = stringResource(R.string.chat_assist_draft_title),
-                inputLabel = stringResource(R.string.chat_assist_instruction_label),
-                submitLabel = stringResource(R.string.chat_assist_draft_button),
+                title = stringResource(Res.string.chat_assist_draft_title),
+                inputLabel = stringResource(Res.string.chat_assist_instruction_label),
+                submitLabel = stringResource(Res.string.chat_assist_draft_button),
                 inputRequired = false,
                 state = chatAssist,
                 onSubmit = { instruction -> onDraftReply(instruction.ifBlank { null }) },
                 onDismiss = { assistAction = null; onResetChatAssist() },
-                resultActionLabel = stringResource(R.string.chat_assist_use_draft),
+                resultActionLabel = stringResource(Res.string.chat_assist_use_draft),
                 onResultAction = { text ->
                     editingMessage = null
                     selectedMentions = emptyList()
@@ -1002,11 +1005,11 @@ fun ConversationScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.editing_message), color = c.t3, style = BrainType.meta,
+                    stringResource(Res.string.editing_message), color = c.t3, style = BrainType.meta,
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = { editingMessage = null; selectedMentions = emptyList(); draft = "" }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cancel), tint = c.t3)
                 }
             }
         }
@@ -1086,7 +1089,7 @@ fun ConversationScreen(
                 file?.delete()
             }
         }
-        val cameraUnavailableMessage = stringResource(R.string.camera_unavailable)
+        val cameraUnavailableMessage = stringResource(Res.string.camera_unavailable)
         fun startCamera() {
             val dir = File(context.cacheDir, "camera").apply { mkdirs() }
             val file = File(dir, "capture-${System.currentTimeMillis()}.jpg")
@@ -1135,9 +1138,9 @@ fun ConversationScreen(
         var levelsVersion by remember { mutableStateOf(0) }
         var confirmDiscard by remember { mutableStateOf(false) }
         var pausedByDialog by remember { mutableStateOf(false) }
-        val micStartFailedMessage = stringResource(R.string.recording_start_failed)
-        val pauseFailedMessage = stringResource(R.string.recording_pause_failed)
-        val resumeFailedMessage = stringResource(R.string.recording_resume_failed)
+        val micStartFailedMessage = stringResource(Res.string.recording_start_failed)
+        val pauseFailedMessage = stringResource(Res.string.recording_pause_failed)
+        val resumeFailedMessage = stringResource(Res.string.recording_resume_failed)
         LaunchedEffect(isRecording) {
             if (!isRecording) {
                 elapsedMillis = 0L
@@ -1308,11 +1311,11 @@ fun ConversationScreen(
                 var attachMenuOpen by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { attachMenuOpen = true }, enabled = !busy) {
-                        Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.attach_media), tint = c.t2)
+                        Icon(Icons.Rounded.Add, contentDescription = stringResource(Res.string.attach_media), tint = c.t2)
                     }
                     DropdownMenu(expanded = attachMenuOpen, onDismissRequest = { attachMenuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.attach_photo_video)) },
+                            text = { Text(stringResource(Res.string.attach_photo_video)) },
                             leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null) },
                             onClick = {
                                 attachMenuOpen = false
@@ -1320,12 +1323,12 @@ fun ConversationScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.attach_camera)) },
+                            text = { Text(stringResource(Res.string.attach_camera)) },
                             leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
                             onClick = { attachMenuOpen = false; launchCamera() },
                         )
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.attach_document)) },
+                            text = { Text(stringResource(Res.string.attach_document)) },
                             leadingIcon = { Icon(Icons.Rounded.InsertDriveFile, contentDescription = null) },
                             onClick = {
                                 attachMenuOpen = false
@@ -1333,7 +1336,7 @@ fun ConversationScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.send_location)) },
+                            text = { Text(stringResource(Res.string.send_location)) },
                             leadingIcon = {
                                 if (requestingLocation) CircularProgressIndicator(modifier = Modifier.size(18.dp))
                                 else Icon(Icons.Rounded.LocationOn, contentDescription = null)
@@ -1354,7 +1357,7 @@ fun ConversationScreen(
             if (gifStickerEnabled) {
                 var pickerOpen by rememberSaveable { mutableStateOf(false) }
                 IconButton(onClick = { pickerOpen = true }, enabled = !busy) {
-                    Icon(Icons.Rounded.EmojiEmotions, contentDescription = stringResource(R.string.gif_sticker_cd), tint = c.t2)
+                    Icon(Icons.Rounded.EmojiEmotions, contentDescription = stringResource(Res.string.gif_sticker_cd), tint = c.t2)
                 }
                 if (pickerOpen) {
                     GifStickerPicker(
@@ -1382,10 +1385,10 @@ fun ConversationScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                     IconButton(onClick = { launchCamera() }, enabled = !busy && attachmentsEnabled, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(R.string.attach_camera), tint = c.t3, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.CameraAlt, contentDescription = stringResource(Res.string.attach_camera), tint = c.t3, modifier = Modifier.size(22.dp))
                     }
                     Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                        if (draft.isEmpty()) Text(stringResource(R.string.message_hint), color = c.t3, style = BrainType.body)
+                        if (draft.isEmpty()) Text(stringResource(Res.string.message_hint), color = c.t3, style = BrainType.body)
                         BasicTextField(
                             value = draft, onValueChange = { draft = it },
                             textStyle = BrainType.body.copy(color = c.t1),
@@ -1405,7 +1408,7 @@ fun ConversationScreen(
                     onClick = { requestRecordPermission.launch(android.Manifest.permission.RECORD_AUDIO) },
                     enabled = !sending && !uploadingMedia,
                 ) {
-                    Icon(Icons.Rounded.Mic, contentDescription = stringResource(R.string.recording_start), tint = c.bg)
+                    Icon(Icons.Rounded.Mic, contentDescription = stringResource(Res.string.recording_start), tint = c.bg)
                 }
             } else {
                 ComposerCircleButton(
@@ -1435,7 +1438,7 @@ fun ConversationScreen(
                     },
                     enabled = canSendComposer(draft, stagedAttachment) && !sending && !uploadingMedia,
                 ) {
-                    Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
+                    Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(Res.string.send), tint = c.bg)
                 }
             }
         }        }
@@ -1446,14 +1449,14 @@ fun ConversationScreen(
                     confirmDiscard = false
                     if (pausedByDialog) { pausedByDialog = false; if (capture?.session?.resume() != true) mediaError = resumeFailedMessage }
                 },
-                title = { Text(stringResource(R.string.recording_discard_confirm_title)) },
-                text = { Text(stringResource(R.string.recording_discard_confirm_body, formatDuration(elapsedMillis))) },
-                confirmButton = { TextButton(onClick = ::discardRecording) { Text(stringResource(R.string.recording_discard_confirm_yes), color = c.rose) } },
+                title = { Text(stringResource(Res.string.recording_discard_confirm_title)) },
+                text = { Text(stringResource(Res.string.recording_discard_confirm_body, formatDuration(elapsedMillis))) },
+                confirmButton = { TextButton(onClick = ::discardRecording) { Text(stringResource(Res.string.recording_discard_confirm_yes), color = c.rose) } },
                 dismissButton = {
                     TextButton(onClick = {
                         confirmDiscard = false
                         if (pausedByDialog) { pausedByDialog = false; if (capture?.session?.resume() != true) mediaError = resumeFailedMessage }
-                    }) { Text(stringResource(R.string.recording_discard_confirm_no)) }
+                    }) { Text(stringResource(Res.string.recording_discard_confirm_no)) }
                 },
             )
         }
@@ -1636,14 +1639,14 @@ private fun ChatHeader(
     // [ChatListScreen]'s own single-purpose summary orb and [CategoryPanel]'s): this orb is now a
     // three-action menu, not a summary shortcut, so "ERI summary" alone would mislabel it for
     // accessibility.
-    val chatAssistCd = stringResource(R.string.chat_assist_cd)
+    val chatAssistCd = stringResource(Res.string.chat_assist_cd)
     var assistMenuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.back), tint = c.t1)
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(Res.string.back), tint = c.t1)
         }
         if (avatars != null) {
             ChatAvatar(title, avatarMxc, contactPhoneCandidate, avatars, size = 38.dp, app = badge, badgeBorderColor = c.bg)
@@ -1664,19 +1667,19 @@ private fun ChatHeader(
             }
         }
         IconButton(onClick = onSearchClick) {
-            Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.search_cd), tint = c.t1)
+            Icon(Icons.Rounded.Search, contentDescription = stringResource(Res.string.search_cd), tint = c.t1)
         }
         IconButton(onClick = onMediaGalleryClick) {
-            Icon(Icons.Rounded.PermMedia, contentDescription = stringResource(R.string.media_gallery_cd), tint = c.t1)
+            Icon(Icons.Rounded.PermMedia, contentDescription = stringResource(Res.string.media_gallery_cd), tint = c.t1)
         }
         IconButton(onClick = onCallClick) {
-            Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.call_cd), tint = c.t1)
+            Icon(Icons.Rounded.Call, contentDescription = stringResource(Res.string.call_cd), tint = c.t1)
         }
         if (onToggleFocus != null) {
             IconButton(onClick = onToggleFocus) {
                 Icon(
                     if (isFocusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                    contentDescription = stringResource(if (isFocusMode) R.string.collapse_chat_cd else R.string.expand_chat_cd),
+                    contentDescription = stringResource(if (isFocusMode) Res.string.collapse_chat_cd else Res.string.expand_chat_cd),
                     tint = c.t1,
                 )
             }
@@ -1689,15 +1692,15 @@ private fun ChatHeader(
             ) { EriOrb(size = 32.dp, style = OrbStyle.TopBar) }
             DropdownMenu(expanded = assistMenuOpen, onDismissRequest = { assistMenuOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_assist_summarize)) },
+                    text = { Text(stringResource(Res.string.chat_assist_summarize)) },
                     onClick = { assistMenuOpen = false; onAssistSummarize() },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_assist_ask)) },
+                    text = { Text(stringResource(Res.string.chat_assist_ask)) },
                     onClick = { assistMenuOpen = false; onAssistAskEri() },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_assist_draft)) },
+                    text = { Text(stringResource(Res.string.chat_assist_draft)) },
                     onClick = { assistMenuOpen = false; onAssistDraftReply() },
                 )
             }
@@ -1768,14 +1771,14 @@ private fun FoldChatHeader(
                 )
             }
         }
-        BrainOutlineIconButton(Icons.Rounded.Search, stringResource(R.string.search_cd), onSearchClick, size = 36.dp)
-        BrainOutlineIconButton(Icons.Rounded.PermMedia, stringResource(R.string.media_gallery_cd), onMediaGalleryClick, size = 36.dp)
-        BrainOutlineIconButton(Icons.Rounded.Call, stringResource(R.string.call_cd), onCallClick, size = 36.dp)
-        BrainOutlineIconButton(Icons.Rounded.Videocam, stringResource(R.string.video_cd), onVideoClick, size = 36.dp)
-        BrainOutlineIconButton(Icons.Rounded.MoreVert, stringResource(R.string.menu_cd), onMenuClick, size = 36.dp)
+        BrainOutlineIconButton(Icons.Rounded.Search, stringResource(Res.string.search_cd), onSearchClick, size = 36.dp)
+        BrainOutlineIconButton(Icons.Rounded.PermMedia, stringResource(Res.string.media_gallery_cd), onMediaGalleryClick, size = 36.dp)
+        BrainOutlineIconButton(Icons.Rounded.Call, stringResource(Res.string.call_cd), onCallClick, size = 36.dp)
+        BrainOutlineIconButton(Icons.Rounded.Videocam, stringResource(Res.string.video_cd), onVideoClick, size = 36.dp)
+        BrainOutlineIconButton(Icons.Rounded.MoreVert, stringResource(Res.string.menu_cd), onMenuClick, size = 36.dp)
         BrainOutlineIconButton(
             if (isFocusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-            stringResource(if (isFocusMode) R.string.collapse_chat_cd else R.string.expand_chat_cd),
+            stringResource(if (isFocusMode) Res.string.collapse_chat_cd else Res.string.expand_chat_cd),
             onToggleFocus, size = 36.dp,
         )
     }
@@ -1804,7 +1807,7 @@ private fun ReplyWithEriCard(onClick: () -> Unit, modifier: Modifier = Modifier)
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         EriOrb(size = 28.dp, style = OrbStyle.Avatar, animate = false)
-        Text(stringResource(R.string.reply_with_eri), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
+        Text(stringResource(Res.string.reply_with_eri), style = BrainType.bodySmall, color = c.t1, modifier = Modifier.weight(1f))
     }
 }
 
@@ -1816,9 +1819,9 @@ private fun ChatEriSummaryCard(unreadCount: Int, onClick: () -> Unit, modifier: 
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(Radii.tile)
     val text = if (unreadCount > 0) {
-        androidx.compose.ui.res.pluralStringResource(R.plurals.eri_chat_summary_unread, unreadCount, unreadCount)
+        org.jetbrains.compose.resources.pluralStringResource(Res.plurals.eri_chat_summary_unread, unreadCount, unreadCount)
     } else {
-        stringResource(R.string.eri_chat_summary_long)
+        stringResource(Res.string.eri_chat_summary_long)
     }
     Row(
         modifier.fillMaxWidth().clip(shape)
@@ -1863,8 +1866,8 @@ private fun ChatAssistSummaryCard(state: ChatAssistState, onDismiss: () -> Unit,
             // own doc) — [R.string.summarizing_chip]'s existing "Riassunto…" copy fits it, not
             // [R.string.chat_assist_thinking]'s "can take about a minute" ([ChatAssistPanel]'s own
             // Ask/Draft loading copy, which both run a real ~57s tool-using turn instead).
-            ChatAssistState.Loading -> stringResource(R.string.summarizing_chip)
-            is ChatAssistState.Done -> state.text.ifBlank { stringResource(R.string.chat_assist_empty) }
+            ChatAssistState.Loading -> stringResource(Res.string.summarizing_chip)
+            is ChatAssistState.Done -> state.text.ifBlank { stringResource(Res.string.chat_assist_empty) }
             is ChatAssistState.Failed -> chatAssistErrorText(state.code)
             ChatAssistState.Idle -> ""
         }
@@ -1876,7 +1879,7 @@ private fun ChatAssistSummaryCard(state: ChatAssistState, onDismiss: () -> Unit,
             modifier = Modifier.weight(1f).heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
         )
         IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cancel), tint = c.t3)
         }
     }
 }
@@ -1889,9 +1892,9 @@ private fun ChatAssistSummaryCard(state: ChatAssistState, onDismiss: () -> Unit,
  * [InboxAssistSheet] (a different file, same module) reuses it instead of a second copy. */
 @Composable
 internal fun chatAssistErrorText(code: String): String = when (code) {
-    "no_profile", "no_token" -> stringResource(R.string.ai_feature_needs_eri_profile)
-    "scope.primary_only" -> stringResource(R.string.chat_assist_primary_only)
-    else -> stringResource(R.string.chat_assist_failed)
+    "no_profile", "no_token" -> stringResource(Res.string.ai_feature_needs_eri_profile)
+    "scope.primary_only" -> stringResource(Res.string.chat_assist_primary_only)
+    else -> stringResource(Res.string.chat_assist_failed)
 }
 
 /** Shared by "Chiedi a ERI" and "Bozza di risposta" (DESIGN.md §3's header orb menu): an INLINE
@@ -1937,7 +1940,7 @@ private fun ChatAssistPanel(
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cancel), tint = c.t3)
             }
         }
         Spacer(Modifier.size(10.dp))
@@ -1945,12 +1948,12 @@ private fun ChatAssistPanel(
             ChatAssistState.Loading -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(strokeWidth = 2.dp, color = c.lilac, modifier = Modifier.size(16.dp))
-                    Text(stringResource(R.string.chat_assist_thinking), style = BrainType.bodySmall, color = c.t2)
+                    Text(stringResource(Res.string.chat_assist_thinking), style = BrainType.bodySmall, color = c.t2)
                 }
             }
             is ChatAssistState.Done -> {
                 Text(
-                    state.text.ifBlank { stringResource(R.string.chat_assist_empty) },
+                    state.text.ifBlank { stringResource(Res.string.chat_assist_empty) },
                     style = BrainType.bodySmall, color = c.t1,
                     modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState()),
                 )
@@ -2013,12 +2016,12 @@ private fun StagedAttachmentPreview(staged: StagedAttachment, onRemove: () -> Un
             )
         }
         Text(
-            stringResource(if (staged.isVideo) R.string.staged_video_ready else R.string.staged_photo_ready),
+            stringResource(if (staged.isVideo) Res.string.staged_video_ready else Res.string.staged_photo_ready),
             style = BrainType.bodySmall, color = c.t2, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = c.t3)
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.cancel), tint = c.t3)
         }
     }
 }
@@ -2064,7 +2067,7 @@ private fun VoiceRecordingPanel(
         targetValue = if (isPaused) 0.6f else 0.7f + 0.3f * (levels.lastOrNull() ?: 0f),
         animationSpec = tween(RECORDING_POLL_INTERVAL_MILLIS.toInt()), label = "recording-dot",
     )
-    val recordingDescription = stringResource(R.string.recording_in_progress_cd)
+    val recordingDescription = stringResource(Res.string.recording_in_progress_cd)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp).semantics { contentDescription = recordingDescription },
@@ -2082,11 +2085,11 @@ private fun VoiceRecordingPanel(
                 onClick = onDiscard,
                 modifier = Modifier.size(48.dp).clip(CircleShape).background(c.rose.copy(alpha = 0.16f)),
             ) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.discard_voice_note_cd), tint = c.rose)
+                Icon(Icons.Rounded.Delete, contentDescription = stringResource(Res.string.discard_voice_note_cd), tint = c.rose)
             }
             val pillBg = if (isPaused) VoicePausedPillGreen else c.s2
             val pillFg = if (isPaused) VoicePausedPillText else c.t1
-            val pillLabel = stringResource(if (isPaused) R.string.recording_resume_label else R.string.recording_pause_label)
+            val pillLabel = stringResource(if (isPaused) Res.string.recording_resume_label else Res.string.recording_pause_label)
             Row(
                 Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(pillBg)
                     .clickable(role = Role.Button, onClick = onTogglePause)
@@ -2101,7 +2104,7 @@ private fun VoiceRecordingPanel(
                 onClick = onSend,
                 modifier = Modifier.size(48.dp).clip(CircleShape).background(VoiceSendGreen),
             ) {
-                Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.recording_send_cd), tint = Color.White)
+                Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(Res.string.recording_send_cd), tint = Color.White)
             }
         }
     }
@@ -2142,7 +2145,7 @@ private fun VoiceNoteReviewRow(
     if (staged.interrupted) {
         // SPEC 496: the recording was cut short by something other than Enrico; nothing was lost.
         Text(
-            stringResource(R.string.voice_draft_interrupted),
+            stringResource(Res.string.voice_draft_interrupted),
             color = c.t2, style = BrainType.meta,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
@@ -2152,14 +2155,14 @@ private fun VoiceNoteReviewRow(
             onClick = onDiscard,
             modifier = Modifier.size(48.dp).clip(CircleShape).background(c.s2),
         ) {
-            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.discard_voice_note_cd), tint = c.rose)
+            Icon(Icons.Rounded.Delete, contentDescription = stringResource(Res.string.discard_voice_note_cd), tint = c.rose)
         }
         if (onResume != null) {
             IconButton(
                 onClick = onResume,
                 modifier = Modifier.size(48.dp).clip(CircleShape).background(c.s2),
             ) {
-                Icon(Icons.Rounded.Mic, contentDescription = stringResource(R.string.voice_draft_resume_cd), tint = c.t1)
+                Icon(Icons.Rounded.Mic, contentDescription = stringResource(Res.string.voice_draft_resume_cd), tint = c.t1)
             }
         }
         Box(
@@ -2173,9 +2176,9 @@ private fun VoiceNoteReviewRow(
                     modifier = Modifier.size(32.dp).clip(CircleShape).background(c.t1),
                 ) {
                     if (isThis && audioController.isPlaying) {
-                        Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.audio_pause), tint = c.bg)
+                        Icon(Icons.Rounded.Pause, contentDescription = stringResource(Res.string.audio_pause), tint = c.bg)
                     } else {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.audio_play), tint = c.bg)
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(Res.string.audio_play), tint = c.bg)
                     }
                 }
                 WaveformBars(
@@ -2192,7 +2195,7 @@ private fun VoiceNoteReviewRow(
         ComposerCircleButton(
             onClick = onSend,
         ) {
-            Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.send), tint = c.bg)
+            Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(Res.string.send), tint = c.bg)
         }
     }
     }
@@ -2221,7 +2224,7 @@ private fun SendWithRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (roomBadge != null) SendWithBadge(roomBadge, size = 14.dp)
-            Text(stringResource(R.string.composer_send_with_label), color = c.t3, style = BrainType.meta)
+            Text(stringResource(Res.string.composer_send_with_label), color = c.t3, style = BrainType.meta)
             Text(roomLabel, color = c.t2, style = BrainType.meta.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         return
@@ -2231,7 +2234,7 @@ private fun SendWithRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(stringResource(R.string.composer_send_with_label), color = c.t3, style = BrainType.meta, modifier = Modifier.padding(end = 4.dp))
+        Text(stringResource(Res.string.composer_send_with_label), color = c.t3, style = BrainType.meta, modifier = Modifier.padding(end = 4.dp))
         MessaggiChip(
             label = roomLabel, selected = selectedId == null || selectedId == ROOM_CHANNEL_ID, compact = true,
             onClick = { onSelect(ROOM_CHANNEL_ID) }, leading = roomBadge?.let { badge -> { SendWithBadge(badge, size = 16.dp) } },
@@ -2317,7 +2320,7 @@ private fun MessageBubble(
     // received ones included — so the old "only if canEdit/canReact/canReply" gate is gone).
     val menuEntries = messageMenuEntries(msg, canReact, canReply, canEdit, forwardAvailable, canSelect = true)
     val menuContext = LocalContext.current
-    val copiedText = stringResource(R.string.copied_toast)
+    val copiedText = stringResource(Res.string.copied_toast)
     val clipboard = LocalClipboardManager.current
     // DESIGN.md §3 "Bubbles": received = `s1` bg, radius 20/20/20/6 (tail bottom-left); sent =
     // `t1` bg with `bg`-colour text, radius 20/20/6/20 (tail bottom-right).
@@ -2415,12 +2418,12 @@ private fun MessageBubble(
                         if (msg.msgtype == "m.text" && !msg.fromPhone && bodyText.length >= ERI_CARD_LONG_MESSAGE_CHARS) {
                             Row(Modifier.padding(top = 4.dp)) {
                                 AiChip(
-                                    label = stringResource(R.string.summarize_chip), loadingLabel = stringResource(R.string.summarizing_chip),
-                                    failedLabel = stringResource(R.string.summarize_failed), state = aiState, forTranscript = false,
+                                    label = stringResource(Res.string.summarize_chip), loadingLabel = stringResource(Res.string.summarizing_chip),
+                                    failedLabel = stringResource(Res.string.summarize_failed), state = aiState, forTranscript = false,
                                     fg = fg, onClick = onSummarizeText,
                                 )
                             }
-                            AiFailureLine(aiState, stringResource(R.string.summarize_failed), fg, Modifier.padding(top = 2.dp))
+                            AiFailureLine(aiState, stringResource(Res.string.summarize_failed), fg, Modifier.padding(top = 2.dp))
                             val summary = (aiState as? MessageAiState.Done)?.summary
                             if (summary != null) {
                                 AiResultBlock(transcript = null, summary = summary, fg = fg, modifier = Modifier.padding(top = 4.dp))
@@ -2434,11 +2437,11 @@ private fun MessageBubble(
                         // same 60% applies to this suffix, now that both sit directly on the
                         // bubble's own `bg` (never the screen default `t3`, which disappears on
                         // a sent `t1` bubble — see this function's own [fg] doc).
-                        Text(stringResource(R.string.edited_suffix), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
+                        Text(stringResource(Res.string.edited_suffix), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
                     }
                     if (msg.fromPhone) {
                         // «from this phone»: this message exists only in the phone's own SMS provider.
-                        Text(stringResource(R.string.sms_from_phone_marker), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
+                        Text(stringResource(Res.string.sms_from_phone_marker), color = fg.copy(alpha = 0.6f), style = BrainType.mono.copy(fontSize = 10.sp))
                     }
                     Text(
                         bubbleTimeFormatter.format(Instant.ofEpochMilli(msg.timestampMillis).atZone(ZoneId.systemDefault())),
@@ -2469,13 +2472,13 @@ private fun MessageBubble(
                 }
                 if (MessageMenuEntry.REPLY in menuEntries) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.reply_action)) },
+                        text = { Text(stringResource(Res.string.reply_action)) },
                         onClick = { reactionMenuOpen = false; onReply() },
                     )
                 }
                 if (MessageMenuEntry.COPY in menuEntries) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.copy_action)) },
+                        text = { Text(stringResource(Res.string.copy_action)) },
                         onClick = {
                             reactionMenuOpen = false
                             messageActionText(msg)?.let { text ->
@@ -2490,13 +2493,13 @@ private fun MessageBubble(
                 }
                 if (MessageMenuEntry.FORWARD in menuEntries) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.forward_action)) },
+                        text = { Text(stringResource(Res.string.forward_action)) },
                         onClick = { reactionMenuOpen = false; onForward() },
                     )
                 }
                 if (MessageMenuEntry.SHARE in menuEntries) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.share_action)) },
+                        text = { Text(stringResource(Res.string.share_action)) },
                         onClick = {
                             reactionMenuOpen = false
                             messageActionText(msg)?.let { text ->
@@ -2515,13 +2518,13 @@ private fun MessageBubble(
                 }
                 if (canEdit) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.edit_message_action)) },
+                        text = { Text(stringResource(Res.string.edit_message_action)) },
                         onClick = { reactionMenuOpen = false; onStartEdit() },
                     )
                 }
                 if (MessageMenuEntry.SELECT in menuEntries) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.select_action)) },
+                        text = { Text(stringResource(Res.string.select_action)) },
                         onClick = { reactionMenuOpen = false; onToggleSelect() },
                     )
                 }
@@ -2547,7 +2550,7 @@ private fun MessageBubble(
         ) {
             Icon(
                 if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = stringResource(if (selected) R.string.selection_selected_cd else R.string.selection_not_selected_cd),
+                contentDescription = stringResource(if (selected) Res.string.selection_selected_cd else Res.string.selection_not_selected_cd),
                 tint = if (selected) c.aqua else c.t3,
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(22.dp),
             )
@@ -2689,12 +2692,12 @@ private val bubbleTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
  * the plain-text fallback for a media event with no [ChatMessage.mediaUrl] at all. */
 @Composable
 internal fun displayBody(msg: ChatMessage): String = when (msg.msgtype) {
-    "m.image" -> stringResource(R.string.media_photo)
-    "m.video" -> stringResource(R.string.media_video)
-    "m.audio" -> stringResource(R.string.media_voice)
+    "m.image" -> stringResource(Res.string.media_photo)
+    "m.video" -> stringResource(Res.string.media_video)
+    "m.audio" -> stringResource(Res.string.media_voice)
     // Bug fix: same `filename`-first fallback as [mediaPreviewText]/[FileBubble] — see
     // [io.github.enricof64.eri.messaggi.domain.ChatMessage.fileDisplayName]'s own doc.
-    "m.file" -> msg.fileDisplayName?.let { "📎 $it" } ?: stringResource(R.string.media_file)
+    "m.file" -> msg.fileDisplayName?.let { "📎 $it" } ?: stringResource(Res.string.media_file)
     else -> msg.body
 }
 
@@ -2726,23 +2729,23 @@ private fun SelectionBar(
 ) {
     val c = BrainTheme.colors
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.selection_close_cd), tint = c.t1) }
+        IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.selection_close_cd), tint = c.t1) }
         Text(
-            stringResource(R.string.selection_count, count), color = c.t1,
+            stringResource(Res.string.selection_count, count), color = c.t1,
             style = BrainType.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onCopy, enabled = canCopyShare) {
-            Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.copy_action), tint = if (canCopyShare) c.t1 else c.t3)
+            Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(Res.string.copy_action), tint = if (canCopyShare) c.t1 else c.t3)
         }
         IconButton(onClick = onForward, enabled = canForward) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = stringResource(R.string.forward_action), tint = if (canForward) c.t1 else c.t3)
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = stringResource(Res.string.forward_action), tint = if (canForward) c.t1 else c.t3)
         }
         IconButton(onClick = onShare, enabled = canCopyShare) {
-            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share_action), tint = if (canCopyShare) c.t1 else c.t3)
+            Icon(Icons.Rounded.Share, contentDescription = stringResource(Res.string.share_action), tint = if (canCopyShare) c.t1 else c.t3)
         }
         if (showDelete) {
             IconButton(onClick = onDelete, enabled = canDelete) {
-                Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.selection_delete_cd), tint = if (canDelete) c.rose else c.t3)
+                Icon(Icons.Rounded.Delete, contentDescription = stringResource(Res.string.selection_delete_cd), tint = if (canDelete) c.rose else c.t3)
             }
         }
     }
@@ -2775,13 +2778,13 @@ private fun ConversationSearchBar(
     Column(Modifier.fillMaxWidth().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) {
-                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.search_close_cd), tint = c.t1)
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.search_close_cd), tint = c.t1)
             }
             Box(
                 Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(c.s2).padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (query.isEmpty()) Text(stringResource(R.string.search_hint), color = c.t3, style = BrainType.body)
+                if (query.isEmpty()) Text(stringResource(Res.string.search_hint), color = c.t3, style = BrainType.body)
                 BasicTextField(
                     value = query, onValueChange = onQueryChange, singleLine = true,
                     textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.aqua),
@@ -2794,10 +2797,10 @@ private fun ConversationSearchBar(
                 Text(status, color = c.t3, style = BrainType.meta, modifier = Modifier.padding(horizontal = 8.dp))
             }
             IconButton(onClick = onPrev, enabled = canStep) {
-                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(R.string.search_prev_cd), tint = if (canStep) c.t1 else c.t3)
+                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = stringResource(Res.string.search_prev_cd), tint = if (canStep) c.t1 else c.t3)
             }
             IconButton(onClick = onNext, enabled = canStep) {
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.search_next_cd), tint = if (canStep) c.t1 else c.t3)
+                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(Res.string.search_next_cd), tint = if (canStep) c.t1 else c.t3)
             }
         }
         if (loadingLabel != null) {

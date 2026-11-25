@@ -1,7 +1,7 @@
 package io.github.enricof64.eri.messaggi.domain.sms
 
 import io.github.enricof64.eri.shared.calls.PhoneNumbers
-import java.text.Normalizer
+import io.github.enricof64.eri.messaggi.domain.unicodeNfc
 
 /**
  * Normalisation of an SMS correspondent, shared by the local provider reader and the matching
@@ -85,5 +85,5 @@ object SmsAddress {
 
     /** Body comparison form: Unicode NFC, every whitespace run collapsed to one space, trimmed. */
     fun normalizeBody(body: String): String =
-        Normalizer.normalize(body, Normalizer.Form.NFC).replace(Regex("\\s+"), " ").trim()
+        unicodeNfc(body).replace(Regex("\\s+"), " ").trim()
 }

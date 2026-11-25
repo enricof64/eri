@@ -30,6 +30,8 @@ import io.github.enricof64.eri.messaggi.domain.ChatRoom
 import io.github.enricof64.eri.messaggi.domain.forwardTargets
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** «Inoltra a…»: the chat list of ERI Messaggi in pick mode — a searchable dialog over the same
  * [rooms] the chat list shows (archived ones left out, see [forwardTargets]). Picking a row calls
@@ -45,16 +47,16 @@ internal fun ForwardDialog(
     val targets = remember(rooms, query) { forwardTargets(rooms, query) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.forward_title)) },
+        title = { Text(stringResource(Res.string.forward_title)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    placeholder = { Text(stringResource(R.string.forward_search_hint)) },
+                    placeholder = { Text(stringResource(Res.string.forward_search_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (targets.isEmpty()) {
-                    Text(stringResource(R.string.forward_none), color = c.t3, style = BrainType.body, modifier = Modifier.padding(top = 12.dp))
+                    Text(stringResource(Res.string.forward_none), color = c.t3, style = BrainType.body, modifier = Modifier.padding(top = 12.dp))
                 } else {
                     LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
                         items(targets, key = { it.roomId }) { room ->
@@ -69,7 +71,7 @@ internal fun ForwardDialog(
                                 }
                                 Column {
                                     Text(room.displayName, color = c.t1, style = BrainType.body, maxLines = 1)
-                                    if (blocked) Text(stringResource(R.string.forward_blocked), color = c.t3, style = BrainType.meta)
+                                    if (blocked) Text(stringResource(Res.string.forward_blocked), color = c.t3, style = BrainType.meta)
                                 }
                             }
                         }
@@ -78,6 +80,6 @@ internal fun ForwardDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }

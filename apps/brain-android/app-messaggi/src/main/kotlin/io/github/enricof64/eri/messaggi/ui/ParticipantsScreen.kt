@@ -35,6 +35,8 @@ import io.github.enricof64.eri.messaggi.domain.RoomMention
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Radii
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /**
  * "Partecipanti" (feature request: tapping a GROUP room's title did nothing — Enrico wanted the
@@ -76,11 +78,11 @@ fun ParticipantsScreen(
     Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp))
             }
         }
         Text(
-            stringResource(R.string.participants_title), style = BrainType.screenTitle, color = c.t1,
+            stringResource(Res.string.participants_title), style = BrainType.screenTitle, color = c.t1,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 4.dp),
         )
         Text(

@@ -1,16 +1,10 @@
 package io.github.enricof64.eri.messaggi.data
 
-import android.content.Context
 import io.github.enricof64.eri.messaggi.domain.ChatMessage
 import io.github.enricof64.eri.messaggi.domain.RoomExport
 import io.github.enricof64.eri.messaggi.domain.RoomSnapshot
 import io.github.enricof64.eri.shared.model.BrainJson
 import io.github.enricof64.eri.store.MessaggiSchema
-import io.github.enricof64.eri.store.openAndroidSqlDb
-
-/** The cache database on Android: the shared [MessaggiDatabase] over the framework helper that has
- * always written `messaggi.db` in the app's `databases/` folder (same name, same versions, SPEC §210). */
-fun MessaggiDatabase(context: Context): MessaggiDatabase = MessaggiDatabase(openAndroidSqlDb(context, "messaggi.db", MessaggiSchema))
 
 /** JSON (de)serialization on top of the dumb [MessaggiDatabase] — the only place this module
  * reasons about *what* a cached row means. Uses [BrainJson] (the app's one lenient config:

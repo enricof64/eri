@@ -53,6 +53,8 @@ import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Radii
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /**
  * The category list used both as the permanent left rail (wide/open-Fold layout) and as the
@@ -77,11 +79,11 @@ fun CategoryList(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.padding(vertical = 8.dp)) {
-        CategoryRow(stringResource(R.string.category_all), isSelected = selected == null, onClick = { onSelect(null) })
+        CategoryRow(stringResource(Res.string.category_all), isSelected = selected == null, onClick = { onSelect(null) })
         categories.forEach { category ->
             CategoryRow(category.label, isSelected = selected == category.id, onClick = { onSelect(category.id) })
         }
-        CategoryRow(stringResource(R.string.group_channels), isSelected = selected == CHANNELS_FILTER_ID, onClick = { onSelect(CHANNELS_FILTER_ID) })
+        CategoryRow(stringResource(Res.string.group_channels), isSelected = selected == CHANNELS_FILTER_ID, onClick = { onSelect(CHANNELS_FILTER_ID) })
     }
 }
 
@@ -158,7 +160,7 @@ fun FoldRail(
     channelOverrides: Map<String, Boolean> = emptyMap(),
 ) {
     val c = BrainTheme.colors
-    val orbCd = stringResource(R.string.eri_summary_cd)
+    val orbCd = stringResource(Res.string.eri_summary_cd)
     Column(
         modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -173,7 +175,7 @@ fun FoldRail(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             RailItem(
-                label = stringResource(R.string.category_all), icon = Icons.Rounded.Forum, badgeColor = c.t3,
+                label = stringResource(Res.string.category_all), icon = Icons.Rounded.Forum, badgeColor = c.t3,
                 selected = selected == null, unread = totalUnreadCount(rooms), onClick = { onSelect(null) },
             )
             categories.forEach { category ->
@@ -186,12 +188,12 @@ fun FoldRail(
             }
             val channelsApp = channelsMessagingApp()
             RailItem(
-                label = stringResource(R.string.group_channels), icon = channelsApp.icon, badgeColor = channelsApp.color,
+                label = stringResource(Res.string.group_channels), icon = channelsApp.icon, badgeColor = channelsApp.color,
                 selected = selected == CHANNELS_FILTER_ID, unread = channelUnreadCount(rooms, channelOverrides),
                 onClick = { onSelect(CHANNELS_FILTER_ID) },
             )
         }
-        BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(R.string.open_settings), onTune, size = 40.dp)
+        BrainOutlineIconButton(Icons.Rounded.Tune, stringResource(Res.string.open_settings), onTune, size = 40.dp)
     }
 }
 
@@ -234,7 +236,7 @@ fun CategoryChipsRow(categories: List<ChatCategory>, selected: String?, onSelect
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            CategoryChip(stringResource(R.string.category_all), selected == null) { onSelect(null) }
+            CategoryChip(stringResource(Res.string.category_all), selected == null) { onSelect(null) }
         }
         items(categories, key = { it.id }) { category ->
             CategoryChip(category.label, selected == category.id) { onSelect(category.id) }

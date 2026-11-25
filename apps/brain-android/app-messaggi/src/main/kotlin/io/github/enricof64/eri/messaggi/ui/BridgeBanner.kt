@@ -29,6 +29,8 @@ import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** Only a CONFIRMED `disconnected` raises the alarm: `null` (not fetched yet / no ERI profile /
  * network error / secondary profile) and `unknown` (bridge not configured, unreachable or
@@ -51,11 +53,11 @@ fun BridgeBanner(onRelink: () -> Unit, modifier: Modifier = Modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             Icon(Icons.Rounded.LinkOff, null, tint = c.rose, modifier = Modifier.size(20.dp))
             Text(
-                stringResource(R.string.bridge_banner_text), color = c.t1,
+                stringResource(Res.string.bridge_banner_text), color = c.t1,
                 style = BrainType.body.copy(fontWeight = FontWeight.Medium),
             )
         }
-        BrainButton(stringResource(R.string.bridge_relink), onRelink)
+        BrainButton(stringResource(Res.string.bridge_relink), onRelink)
     }
 }
 
@@ -67,9 +69,9 @@ fun BridgeBanner(onRelink: () -> Unit, modifier: Modifier = Modifier) {
 fun BridgeRelinkInfoDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close_cd)) } },
-        title = { Text(stringResource(R.string.bridge_relink)) },
-        text = { Text(stringResource(R.string.bridge_relink_not_yet)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close_cd)) } },
+        title = { Text(stringResource(Res.string.bridge_relink)) },
+        text = { Text(stringResource(Res.string.bridge_relink_not_yet)) },
     )
 }
 

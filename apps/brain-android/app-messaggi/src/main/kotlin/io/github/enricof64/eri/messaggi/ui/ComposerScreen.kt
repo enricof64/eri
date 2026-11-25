@@ -62,6 +62,8 @@ import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.Radii
 import io.github.enricof64.eri.ui.theme.ThemeMode
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /**
  * "Nuovo messaggio" (Obj 1), restyle stage 4/5 (DESIGN.md §3 "Nuovo messaggio"), Google-Messages
@@ -141,10 +143,10 @@ private fun ComposerContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_cd), tint = c.t1)
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(Res.string.close_cd), tint = c.t1)
         }
         Text(
-            stringResource(R.string.new_chat), style = MaterialTheme.typography.titleLarge, color = c.t1,
+            stringResource(Res.string.new_chat), style = MaterialTheme.typography.titleLarge, color = c.t1,
             modifier = Modifier.padding(start = 4.dp),
         )
     }
@@ -157,7 +159,7 @@ private fun ComposerContent(
 
     if (ui.channels.isEmpty()) {
         Text(
-            stringResource(R.string.new_chat_no_accounts), color = c.t3, style = BrainType.meta,
+            stringResource(Res.string.new_chat_no_accounts), color = c.t3, style = BrainType.meta,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         )
     }
@@ -209,7 +211,7 @@ private fun RecipientField(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(stringResource(R.string.composer_to_label), color = c.t3, style = BrainType.body)
+        Text(stringResource(Res.string.composer_to_label), color = c.t3, style = BrainType.body)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             BasicTextField(
                 value = value, onValueChange = onValueChange, singleLine = true,
@@ -221,7 +223,7 @@ private fun RecipientField(
         }
         IconButton(onClick = onToggleNumericMode, modifier = Modifier.size(32.dp)) {
             Icon(
-                Icons.Rounded.Dialpad, contentDescription = stringResource(R.string.composer_dialpad_cd),
+                Icons.Rounded.Dialpad, contentDescription = stringResource(Res.string.composer_dialpad_cd),
                 tint = if (numericMode) c.t1 else c.t3,
             )
         }
@@ -241,7 +243,7 @@ private fun SendWithSection(
 ) {
     val c = BrainTheme.colors
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-        Overline(stringResource(R.string.composer_send_with_label), modifier = Modifier.padding(bottom = 8.dp))
+        Overline(stringResource(Res.string.composer_send_with_label), modifier = Modifier.padding(bottom = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             channels.forEach { channel ->
                 SendWithTile(
@@ -255,7 +257,7 @@ private fun SendWithSection(
         val selected = channels.firstOrNull { it.id == selectedChannelId }
         if (selected != null) {
             Text(
-                stringResource(R.string.composer_sending_from, "${channelSourceName(selected)} · ${channelDetail(selected)}"),
+                stringResource(Res.string.composer_sending_from, "${channelSourceName(selected)} · ${channelDetail(selected)}"),
                 style = BrainType.mono, color = c.t3, modifier = Modifier.padding(top = 10.dp),
             )
         }
@@ -346,7 +348,7 @@ private fun SendToRow(e164: String, enabled: Boolean, modifier: Modifier = Modif
         Box(Modifier.size(40.dp).clip(CircleShape).background(c.s2), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Send, contentDescription = null, tint = c.aqua, modifier = Modifier.size(18.dp))
         }
-        Text(stringResource(R.string.composer_send_to, e164), color = c.t1, style = BrainType.body)
+        Text(stringResource(Res.string.composer_send_to, e164), color = c.t1, style = BrainType.body)
     }
 }
 
@@ -365,12 +367,12 @@ private fun LazyListScope.contactsSection(
     onConfirm: (String) -> Unit,
 ) {
     item(key = "contacts-header") {
-        Overline(stringResource(R.string.composer_contacts_header), modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
+        Overline(stringResource(Res.string.composer_contacts_header), modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp))
     }
     if (contacts.isEmpty()) {
         item(key = "contacts-empty") {
             Text(
-                stringResource(R.string.contact_not_found), color = BrainTheme.colors.t3, style = BrainType.meta,
+                stringResource(Res.string.contact_not_found), color = BrainTheme.colors.t3, style = BrainType.meta,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }

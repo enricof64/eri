@@ -24,6 +24,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.messaggi.R
 import io.github.enricof64.eri.ui.theme.BrainTheme
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /**
  * Login to the homeserver with Enrico's own Matrix account. No invite/QR flow
@@ -46,26 +48,26 @@ fun LoginScreen(
     Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, color = c.t1)
         Text(
-            stringResource(R.string.login_subtitle), style = MaterialTheme.typography.bodyMedium, color = c.t3,
+            stringResource(Res.string.login_subtitle), style = MaterialTheme.typography.bodyMedium, color = c.t3,
             modifier = Modifier.padding(top = 4.dp, bottom = 24.dp),
         )
 
         OutlinedTextField(
             value = homeserver, onValueChange = { homeserver = it },
-            label = { Text(stringResource(R.string.login_homeserver)) },
+            label = { Text(stringResource(Res.string.login_homeserver)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         )
         OutlinedTextField(
             value = username, onValueChange = { username = it },
-            label = { Text(stringResource(R.string.login_username)) },
+            label = { Text(stringResource(Res.string.login_username)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
         )
         OutlinedTextField(
             value = password, onValueChange = { password = it },
-            label = { Text(stringResource(R.string.login_password)) },
+            label = { Text(stringResource(Res.string.login_password)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -84,7 +86,7 @@ fun LoginScreen(
             if (loading) {
                 CircularProgressIndicator(modifier = Modifier.height(20.dp))
             } else {
-                Text(stringResource(R.string.login_sign_in))
+                Text(stringResource(Res.string.login_sign_in))
             }
         }
     }

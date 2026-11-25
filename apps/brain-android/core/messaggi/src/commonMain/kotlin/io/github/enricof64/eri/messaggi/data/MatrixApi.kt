@@ -17,15 +17,24 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readAvailable
-import java.io.File
-import java.net.URLEncoder
-import java.util.UUID
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+/** Where [MatrixApi.downloadMediaStreaming] puts the bytes: [write] the first [length] bytes of [buffer]. */
+interface DownloadSink {
+    fun write(buffer: ByteArray, length: Int)
+
+    fun close()
+}
+
+@OptIn(ExperimentalUuidApi::class)
+private fun newTxnId(): String = Uuid.random().toString()
 
 /** Any non-2xx reply from the homeserver, with Synapse's own `errcode`/`error` when it sent one. */
 class MatrixApiException(val status: Int, val errcode: String?, message: String?) : Exception(message ?: "HTTP $status")
@@ -74,7 +83,7 @@ class MatrixApi(private val client: HttpClient) {
 
     suspend fun sendText(homeserverUrl: String, token: String, roomId: String, body: String): SendMessageResponse {
         val base = normalizeServerUrl(homeserverUrl)
-        val txnId = UUID.randomUUID().toString()
+        val txnId = newTxnId()
         val response = client.put(
             "$base/_matrix/client/v3/rooms/${encode(roomId)}/send/m.room.message/${encode(txnId)}",
         ) {
@@ -91,7 +100,7 @@ class MatrixApi(private val client: HttpClient) {
      * `geo_uri`, never from raw bytes — this method itself knows nothing about msgtypes). */
     suspend fun sendContent(homeserverUrl: String, token: String, roomId: String, content: JsonObject, eventType: String = "m.room.message"): SendMessageResponse {
         val base = normalizeServerUrl(homeserverUrl)
-        val txnId = UUID.randomUUID().toString()
+        val txnId = newTxnId()
         val response = client.put(
             "$base/_matrix/client/v3/rooms/${encode(roomId)}/send/${encode(eventType)}/${encode(txnId)}",
         ) {
@@ -147,14 +156,17 @@ class MatrixApi(private val client: HttpClient) {
         return response.body()
     }
 
-    /** Streams an `mxc://` file straight to [dest] (audio/video for [MediaFileCache]): a local
-     * file lets [android.media.MediaPlayer]/`VideoView` seek correctly, which streaming the
+    /** Streams an `mxc://` file into the sink [openSink] returns (audio/video for `MediaFileCache`, which wraps a
+     * file: see `downloadMediaToFile` in `:app-messaggi`): a local
+     * file lets `MediaPlayer`/`VideoView` seek correctly, which streaming the
      * authenticated URL directly to them cannot — verified live, 2026-11-09, with a `Range`
      * request against this same homeserver: it replies `200`/full body, not `206`, with no
-     * `Accept-Ranges` header at all. Streamed to disk in 8 KiB chunks rather than buffered whole
+     * `Accept-Ranges` header at all. Streamed in 8 KiB chunks rather than buffered whole
      * in memory (unlike [mediaDownload]/[uploadMedia]): video can be tens of MiB, and this one
-     * path is exercised on every voice-note/video open, not just once per sent message. */
-    suspend fun downloadMediaToFile(homeserverUrl: String, token: String, mxcServer: String, mediaId: String, dest: File) {
+     * path is exercised on every voice-note/video open, not just once per sent message.
+     * [openSink] is called only once the server answered 2xx (a failed request leaves nothing behind) and the
+     * sink is closed when the body ends or fails. */
+    suspend fun downloadMediaStreaming(homeserverUrl: String, token: String, mxcServer: String, mediaId: String, openSink: () -> DownloadSink) {
         val base = normalizeServerUrl(homeserverUrl)
         client.prepareGet(
             "$base/_matrix/client/v1/media/download/${encode(mxcServer)}/${encode(mediaId)}",
@@ -162,12 +174,15 @@ class MatrixApi(private val client: HttpClient) {
             if (!response.status.isSuccess()) throw MatrixApiException(response.status.value, null, null)
             val channel = response.bodyAsChannel()
             val buffer = ByteArray(8192)
-            dest.outputStream().use { out ->
+            val sink = openSink()
+            try {
                 while (true) {
                     val read = channel.readAvailable(buffer)
                     if (read == -1) break
-                    if (read > 0) out.write(buffer, 0, read)
+                    if (read > 0) sink.write(buffer, read)
                 }
+            } finally {
+                sink.close()
             }
         }
     }
@@ -195,7 +210,7 @@ class MatrixApi(private val client: HttpClient) {
      * does not, same division of concerns as [sendText]. */
     suspend fun editText(homeserverUrl: String, token: String, roomId: String, eventId: String, newBody: String): SendMessageResponse {
         val base = normalizeServerUrl(homeserverUrl)
-        val txnId = UUID.randomUUID().toString()
+        val txnId = newTxnId()
         val response = client.put(
             "$base/_matrix/client/v3/rooms/${encode(roomId)}/send/m.room.message/${encode(txnId)}",
         ) {
@@ -221,7 +236,7 @@ class MatrixApi(private val client: HttpClient) {
      * itself does not check whether [key] is already set by this account on [targetEventId]. */
     suspend fun sendReaction(homeserverUrl: String, token: String, roomId: String, targetEventId: String, key: String): SendMessageResponse {
         val base = normalizeServerUrl(homeserverUrl)
-        val txnId = UUID.randomUUID().toString()
+        val txnId = newTxnId()
         val response = client.put(
             "$base/_matrix/client/v3/rooms/${encode(roomId)}/send/m.reaction/${encode(txnId)}",
         ) {
@@ -241,7 +256,7 @@ class MatrixApi(private val client: HttpClient) {
      * reactions in any way here. */
     suspend fun redactEvent(homeserverUrl: String, token: String, roomId: String, eventId: String): SendMessageResponse {
         val base = normalizeServerUrl(homeserverUrl)
-        val txnId = UUID.randomUUID().toString()
+        val txnId = newTxnId()
         val response = client.put(
             "$base/_matrix/client/v3/rooms/${encode(roomId)}/redact/${encode(eventId)}/${encode(txnId)}",
         ) {
@@ -515,7 +530,7 @@ class MatrixApi(private val client: HttpClient) {
         throw MatrixApiException(status.value, err?.errcode, err?.error)
     }
 
-    private fun encode(s: String): String = URLEncoder.encode(s, "UTF-8")
+    private fun encode(s: String): String = urlEncode(s)
 
     private companion object {
         /** `lazy_load_members` on both the room `state` and `timeline` sections — see [sync]'s own

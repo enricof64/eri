@@ -13,7 +13,8 @@
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/notes",
-      ":(exclude)apps/brain-android/core/tasks"
+      ":(exclude)apps/brain-android/core/tasks",
+      ":(exclude)apps/brain-android/core/messaggi"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -52,7 +53,8 @@
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/notes",
-      ":(exclude)apps/brain-android/core/tasks"
+      ":(exclude)apps/brain-android/core/tasks",
+      ":(exclude)apps/brain-android/core/messaggi"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -87,7 +89,8 @@
       ":(exclude)apps/brain-android/app-tasks",
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/app-messaggi",
-      ":(exclude)apps/brain-android/core/tasks"
+      ":(exclude)apps/brain-android/core/tasks",
+      ":(exclude)apps/brain-android/core/messaggi"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -126,7 +129,8 @@
       ":(exclude)apps/brain-android/app-notes",
       ":(exclude)apps/brain-android/app-phone",
       ":(exclude)apps/brain-android/app-messaggi",
-      ":(exclude)apps/brain-android/core/notes"
+      ":(exclude)apps/brain-android/core/notes",
+      ":(exclude)apps/brain-android/core/messaggi"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -165,7 +169,8 @@
       ":(exclude)apps/brain-android/app-tasks",
       ":(exclude)apps/brain-android/app-messaggi",
       ":(exclude)apps/brain-android/core/notes",
-      ":(exclude)apps/brain-android/core/tasks"
+      ":(exclude)apps/brain-android/core/tasks",
+      ":(exclude)apps/brain-android/core/messaggi"
     ],
     "tests": [
       ":core:model:testDebugUnitTest",
@@ -203,6 +208,7 @@
       ":core:network:testDebugUnitTest",
       ":core:onboarding:testDebugUnitTest",
       ":core:store:testDebugUnitTest",
+      ":core:messaggi:testDebugUnitTest",
       ":app-messaggi:testDebugUnitTest"
     ],
     "lint": [
@@ -211,7 +217,8 @@
       ":core:designsystem:lintDebug",
       ":core:model:lintDebug",
       ":core:network:lintDebug",
-      ":core:store:lintDebug"
+      ":core:store:lintDebug",
+      ":core:messaggi:lintDebug"
     ],
     "release": false
   }

@@ -734,7 +734,7 @@ class RoomAccumulator(
             val stateKey = ev.stateKey
             when {
                 stateKey == null -> applyEvent(roomId, st, ev)
-                ev.type == "m.room.member" -> ev.content.str("displayname")?.let { st.names.putIfAbsent(stateKey, it) }
+                ev.type == "m.room.member" -> ev.content.str("displayname")?.let { if (!st.names.containsKey(stateKey)) st.names[stateKey] = it }
                 else -> Unit
             }
         }

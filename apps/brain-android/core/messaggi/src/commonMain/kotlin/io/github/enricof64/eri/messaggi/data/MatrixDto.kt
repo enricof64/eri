@@ -341,9 +341,9 @@ fun reactionContent(targetEventId: String, key: String): JsonObject = buildJsonO
  * HTML parser: every pill this app itself ever sends ([mentionMessageContent]) and every one
  * mautrix-whatsapp itself ever produces on the way in (`fmt.Sprintf("<a href=\"%s\">%s</a>",
  * mxid.URI().MatrixToURL(), html.EscapeString(displayname))`, `from-whatsapp.go` line 121) is
- * exactly this shape. `RegexOption.DOT_MATCHES_ALL` since nothing stops a long caption's pill
+ * exactly this shape. `[\s\S]*?` instead of `.*?` (`RegexOption.DOT_MATCHES_ALL` is JVM-only) since nothing stops a long caption's pill
  * text from containing a literal newline. Deduplicated by id, first-seen wins. */
-private val MATRIX_TO_PILL = Regex("""<a\s+href="https://matrix\.to/#/(@[^"]+)">(.*?)</a>""", RegexOption.DOT_MATCHES_ALL)
+private val MATRIX_TO_PILL = Regex("""<a\s+href="https://matrix\.to/#/(@[^"]+)">([\s\S]*?)</a>""")
 
 fun extractMatrixToPillPairs(html: String): List<Pair<String, String>> =
     MATRIX_TO_PILL.findAll(html).map { it.groupValues[1] to unescapeMentionHtmlEntities(it.groupValues[2]) }.distinctBy { it.first }.toList()

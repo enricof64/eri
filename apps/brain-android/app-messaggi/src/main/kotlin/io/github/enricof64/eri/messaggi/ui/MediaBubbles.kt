@@ -99,6 +99,8 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import java.io.File
 import java.util.concurrent.TimeUnit
+import org.jetbrains.compose.resources.stringResource
+import io.github.enricof64.eri.messaggi.resources.*
 
 /** Text fallback for a media message with nothing (yet) to render — the same placeholder the
  * MVP round used for every media bubble, kept for: [ChatListScreen]'s one-line preview (never a
@@ -106,13 +108,13 @@ import java.util.concurrent.TimeUnit
  * (verified live on a handful of `m.video` events — see [ChatMessage]'s own doc). */
 @Composable
 fun mediaPreviewText(msg: ChatMessage): String = when (msg.msgtype) {
-    "m.image" -> stringResource(R.string.media_photo)
-    "m.video" -> stringResource(R.string.media_video)
-    "m.audio" -> if (msg.mediaIsVoice) stringResource(R.string.media_voice) else stringResource(R.string.media_audio)
+    "m.image" -> stringResource(Res.string.media_photo)
+    "m.video" -> stringResource(Res.string.media_video)
+    "m.audio" -> if (msg.mediaIsVoice) stringResource(Res.string.media_voice) else stringResource(Res.string.media_audio)
     // Bug fix: prefer the real filename (`content.filename`, see [ChatMessage.fileDisplayName]'s
     // own doc) over the bare `body`, which a live bridge can leave generic/blank.
-    "m.file" -> msg.fileDisplayName?.let { "📎 $it" } ?: stringResource(R.string.media_file)
-    "m.location" -> stringResource(R.string.media_location)
+    "m.file" -> msg.fileDisplayName?.let { "📎 $it" } ?: stringResource(Res.string.media_file)
+    "m.location" -> stringResource(Res.string.media_location)
     else -> msg.body
 }
 
@@ -190,7 +192,7 @@ fun VideoBubble(msg: ChatMessage, onOpen: (mxcUrl: String) -> Unit) {
             .clickable { onOpen(mxcUrl) },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Rounded.Videocam, contentDescription = stringResource(R.string.media_video), tint = c.t2, modifier = Modifier.size(36.dp))
+        Icon(Icons.Rounded.Videocam, contentDescription = stringResource(Res.string.media_video), tint = c.t2, modifier = Modifier.size(36.dp))
         msg.mediaDurationMillis?.let { duration ->
             Text(
                 formatDuration(duration), style = BrainType.meta, color = c.t1,
@@ -272,8 +274,8 @@ fun AudioBubble(
             ) {
                 when {
                     file == null && !failed -> CircularProgressIndicator(color = bubbleBg, modifier = Modifier.size(18.dp))
-                    isThis && controller.isPlaying -> Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.audio_pause), tint = bubbleBg, modifier = Modifier.size(24.dp))
-                    else -> Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.audio_play), tint = bubbleBg, modifier = Modifier.size(24.dp))
+                    isThis && controller.isPlaying -> Icon(Icons.Rounded.Pause, contentDescription = stringResource(Res.string.audio_pause), tint = bubbleBg, modifier = Modifier.size(24.dp))
+                    else -> Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(Res.string.audio_play), tint = bubbleBg, modifier = Modifier.size(24.dp))
                 }
             }
             // The scrubber: bars stay inside the row height, with a visible handle.
@@ -295,7 +297,7 @@ fun AudioBubble(
             if (isThis) {
                 SpeedChip(
                     label = speedLabel(controller.playbackSpeed), fg = fg,
-                    description = stringResource(R.string.audio_speed_cd, speedLabel(controller.playbackSpeed)),
+                    description = stringResource(Res.string.audio_speed_cd, speedLabel(controller.playbackSpeed)),
                     onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         controller.cycleSpeed()
@@ -305,7 +307,7 @@ fun AudioBubble(
         }
         val failedFor = (doneState?.failure?.forTranscript ?: true)
         AiFailureLine(
-            aiState, if (failedFor) stringResource(R.string.transcribe_failed) else stringResource(R.string.summarize_failed), fg,
+            aiState, if (failedFor) stringResource(Res.string.transcribe_failed) else stringResource(Res.string.summarize_failed), fg,
             Modifier.padding(top = 2.dp),
         )
         if (doneState != null && (doneState.transcript != null || doneState.summary != null)) {
@@ -329,13 +331,13 @@ internal val VOICE_ACTION_SIZE = 40.dp
 fun VoiceAiActions(msg: ChatMessage, aiState: MessageAiState, onTranscribe: () -> Unit, onSummarize: () -> Unit, modifier: Modifier = Modifier) {
     val doneState = aiState as? MessageAiState.Done
     val availability = voiceSummaryAvailability(doneState?.transcript, doneState?.summary)
-    val summarizeLabel = stringResource(R.string.summarize_chip)
+    val summarizeLabel = stringResource(Res.string.summarize_chip)
     val summarizeDesc = if (availability == VoiceSummaryAvailability.DISABLED_TOO_SHORT) {
-        stringResource(R.string.voice_summarize_unavailable_cd, summarizeLabel, stringResource(R.string.summarize_too_short))
+        stringResource(Res.string.voice_summarize_unavailable_cd, summarizeLabel, stringResource(Res.string.summarize_too_short))
     } else summarizeLabel
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         VoiceActionButton(
-            Icons.Rounded.Subtitles, stringResource(R.string.transcribe_chip), aiChipStateFor(aiState, true),
+            Icons.Rounded.Subtitles, stringResource(Res.string.transcribe_chip), aiChipStateFor(aiState, true),
             enabled = true, onClick = onTranscribe,
         )
         VoiceActionButton(
@@ -497,7 +499,7 @@ internal fun aiFailureText(state: MessageAiState, failedLabel: String, needsProf
 
 @Composable
 internal fun AiFailureLine(state: MessageAiState, failedLabel: String, fg: Color, modifier: Modifier = Modifier) {
-    val text = aiFailureText(state, failedLabel, stringResource(R.string.ai_feature_needs_eri_profile)) ?: return
+    val text = aiFailureText(state, failedLabel, stringResource(Res.string.ai_feature_needs_eri_profile)) ?: return
     Text(text, style = BrainType.meta, color = fg.copy(alpha = 0.7f), modifier = modifier)
 }
 
@@ -660,7 +662,7 @@ fun LocationBubble(msg: ChatMessage, fg: Color, staticMaps: StaticMapLoader) {
                 // height so the glyph's visual TIP (a `LocationOn` pin narrows to a point at its
                 // bottom) sits on the coordinate, not the icon's bounding-box centre.
                 Icon(
-                    Icons.Rounded.LocationOn, contentDescription = stringResource(R.string.media_location), tint = c.aqua,
+                    Icons.Rounded.LocationOn, contentDescription = stringResource(Res.string.media_location), tint = c.aqua,
                     modifier = Modifier.size(32.dp).offset(y = (-16).dp),
                 )
             } else {
@@ -685,7 +687,7 @@ private fun LocationFallbackRow(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
-        Text(geoUri?.removePrefix("geo:") ?: stringResource(R.string.media_location), style = textStyle, color = fg)
+        Text(geoUri?.removePrefix("geo:") ?: stringResource(Res.string.media_location), style = textStyle, color = fg)
     }
 }
 
@@ -815,7 +817,7 @@ fun FileBubble(msg: ChatMessage, mediaFiles: MediaFileCache, pdfThumbnails: PdfT
     var downloading by remember(mxcUrl) { mutableStateOf(false) }
     // Bug fix: prefer the real filename (`content.filename`) over the bare `body`, which a live
     // bridge can leave generic/blank — see [ChatMessage.fileDisplayName]'s own doc.
-    val filename = msg.fileDisplayName ?: stringResource(R.string.media_file)
+    val filename = msg.fileDisplayName ?: stringResource(Res.string.media_file)
     val kind = fileKindFor(msg.mediaMimeType, filename)
     val isPdf = kind == FileKind.PDF
 
