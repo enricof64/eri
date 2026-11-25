@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SmsAddressTest {
     @Test fun sameFrenchNumberInEveryFormatSharesOneKey() {
@@ -74,7 +75,7 @@ class SmsAddressTest {
     @Test fun localRoomIds() {
         val id = localRoomId("612345678")
         assertEquals("612345678", localRoomKey(id))
-        assert(isLocalRoomId(id))
+        assertTrue(isLocalRoomId(id))
         assertFalse(isLocalRoomId("!abc:example.org"))
         assertNull(localRoomKey("!abc:example.org"))
     }

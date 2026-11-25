@@ -72,7 +72,7 @@ class FakeShoppingServer : ShoppingRemote {
     override suspend fun shoppingCheck(listId: String, ids: List<String>, checked: Boolean): ShopList {
         check("check $listId ${ids.joinToString()} $checked")
         val l = list(listId)
-        l.replaceAll { if (it.id in ids) it.copy(checked = checked) else it }
+        for (i in l.indices) if (l[i].id in ids) l[i] = l[i].copy(checked = checked)
         return out(listId)
     }
 

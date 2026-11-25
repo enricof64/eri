@@ -17,4 +17,4 @@ internal actual fun logWarning(tag: String, message: String) {
     println("W/$tag: $message")
 }
 
-internal actual val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+internal actual val ioDispatcher: CoroutineDispatcher = Dispatchers.Default

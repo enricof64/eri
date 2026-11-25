@@ -10,7 +10,9 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.suspendCancellableCoroutine
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSLocale
 import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.Foundation.preferredLanguages
 import platform.LocalAuthentication.LAContext
 import platform.LocalAuthentication.LAPolicyDeviceOwnerAuthentication
 import kotlin.coroutines.resume
@@ -40,7 +42,7 @@ actual fun clockText(epochMillis: Long): String {
 }
 
 actual fun deviceLanguage(): String =
-    platform.Foundation.NSLocale.preferredLanguages.firstOrNull()?.toString()?.substringBefore('-')?.lowercase() ?: "en"
+    NSLocale.preferredLanguages.firstOrNull()?.toString()?.substringBefore('-')?.lowercase() ?: "en"
 
 // SPEC 513: to compile on a Mac.
 @Composable
