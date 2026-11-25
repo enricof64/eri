@@ -332,6 +332,7 @@ internal fun TasksListScreen(
                                 onOpen = { onSheet(r.task.localId) },
                                 onToggle = { scope.launch { env.ops.setDone(r.task.localId, !r.task.fields.done); events.tryEmit(TasksEvent.Changed(r.task, false)) } },
                                 onSnooze = { scope.launch { env.ops.snooze(r.task.localId); events.tryEmit(TasksEvent.Changed(r.task, true)) } },
+                                me = st.me,
                             )
                             if (last) Spacer(Modifier.height(10.dp))
                         }
@@ -340,7 +341,7 @@ internal fun TasksListScreen(
             }
         }
         if (st.view != BoardView.Completed && !searching) {
-            QuickAddBar(
+            ListQuickAddBar(
                 draft, { draft = it.take(200) }, parsed, target, today, focus, onAdd = ::add,
                 dictation = dictation, dictState = dictState,
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -380,7 +381,7 @@ private fun TaskSheetHost(
         onAddSub = { title -> scope.launch { env.ops.addTitle(title, t.listId, parentUid = t.uid) } },
         onSnooze = { scope.launch { env.ops.snooze(t.localId) }; onDismiss() },
         onEdit = onEdit,
-        splitting = splitting, onSplit = if (env.splitter != null) ({ onSplit(t) }) else null,
+        splitting = splitting, onSplit = if (env.splitter != null) ({ onSplit(t) }) else null, me = st.me,
     )
 }
 
@@ -422,14 +423,11 @@ fun EmptyState(hint: String?) {
 }
 
 /**
- * The sticky quick-add bar (as Android's): over a fade to the background, a card with the live parse chips above the field
- * (date, time, list, priority, labels, repeat, reminder: the words they stand for are already out of the title), the field,
- * and on the right the 44 dp orb (empty field: a tap dictates with ERI's own speech-to-text; without one, it puts the cursor in the field) or the
- * send button (text).
+ * The sticky quick-add bar of the shared list screen: the one of Android (`QuickAddBar`), fed with the dictation of the
+ * shared model (empty field: a tap dictates with ERI's own speech-to-text; without one, it puts the cursor in the field).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun QuickAddBar(
+private fun ListQuickAddBar(
     value: String,
     onValue: (String) -> Unit,
     q: ParsedQuickAdd?,
@@ -441,69 +439,18 @@ private fun QuickAddBar(
     dictState: TaskDictationUi,
     modifier: Modifier = Modifier,
 ) {
-    val c = BrainTheme.colors
-    val shape = RoundedCornerShape(26.dp)
-    val addHint = stringResource(Res.string.add_hint)
-    val sendLabel = stringResource(Res.string.add_button)
-    Box(
-        modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to c.bg, 1f to c.bg))
-            .imePadding().navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 16.dp),
-    ) {
-        Column(
-            Modifier.fillMaxWidth()
-                .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.35f))
-                .clip(shape).background(c.s1).border(1.dp, c.line2, shape)
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (q != null) {
-                val rrule = q.rrule?.let { RecurrenceRules.describe(it, isItalian()) ?: it }
-                val prio = when (q.priority) { 3 -> Res.string.prio_high; 2 -> Res.string.prio_medium; 1 -> Res.string.prio_low; else -> null }
-                val chipPriority = stringResource(Res.string.chip_priority)
-                FlowRow(Modifier.padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    q.due?.let { d -> MetaChip(dayChip(d.date, today), Icons.Rounded.Event, c.aqua) }
-                    q.due?.time?.let { t -> MetaChip(hhmm(t.hour, t.minute), Icons.Rounded.Schedule, c.lilac) }
-                    target?.let { MetaChip(it.name, null, listDot(it), dot = true) }
-                    prio?.let { MetaChip(if (q.priority >= 3) chipPriority else stringResource(it), Icons.Rounded.Flag, if (q.priority >= 3) c.rose else c.t2) }
-                    q.labels.forEach { MetaChip(it, Icons.Rounded.Tag, c.t2) }
-                    rrule?.let { MetaChip(it, Icons.Rounded.Repeat, c.t2) }
-                    q.reminderMin?.takeIf { it > 0 }?.let { MetaChip(stringResource(Res.string.chip_reminder_short, it), Icons.Rounded.NotificationsActive, c.t2) }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty()) Text(stringResource(Res.string.add_hint), style = BrainType.body, color = c.t3, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    BasicTextField(
-                        value, onValue, singleLine = true, textStyle = BrainType.body.copy(color = c.t1), cursorBrush = SolidColor(c.t1),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = addHint },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onAdd() }),
-                    )
-                }
-                if (value.isBlank() || dictState.phase != TaskDictationUi.Phase.IDLE) {
-                    val voice = stringResource(Res.string.quick_voice)
-                    val orbMode = when {
-                        dictState.phase == TaskDictationUi.Phase.RECORDING -> OrbMode.LISTENING
-                        dictState.phase == TaskDictationUi.Phase.TRANSCRIBING -> OrbMode.THINKING
-                        dictState.error != null -> OrbMode.ERROR
-                        else -> OrbMode.IDLE
-                    }
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = voice) {
-                            // with a dictation the orb records; without one (dev fixture) it only puts the cursor in the field
-                            if (dictation != null) dictation.toggle() else runCatching { focus.requestFocus() }
-                        }.semantics { contentDescription = voice },
-                        contentAlignment = Alignment.Center,
-                    ) { EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle.ComposerButton.copy(core = 0.62f)) }
-                } else {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(c.t1).clickable(role = Role.Button, onClick = onAdd)
-                            .semantics { contentDescription = sendLabel },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.ArrowUpward, stringResource(Res.string.add_button), tint = c.bg, modifier = Modifier.size(22.dp)) }
-                }
-            }
-        }
+    val orbMode = when {
+        dictState.phase == TaskDictationUi.Phase.RECORDING -> OrbMode.LISTENING
+        dictState.phase == TaskDictationUi.Phase.TRANSCRIBING -> OrbMode.THINKING
+        dictState.error != null -> OrbMode.ERROR
+        else -> OrbMode.IDLE
     }
+    QuickAddBar(
+        text = value, quick = q, target = target?.let { QuickTarget(it.name, listDot(it)) }, placeholder = stringResource(Res.string.add_hint),
+        orbMode = orbMode, onText = onValue, onSubmit = onAdd,
+        // with a dictation the orb records; without one (dev fixture) it only puts the cursor in the field
+        onDictate = { if (dictation != null) dictation.toggle() else runCatching { focus.requestFocus() } },
+        onDictateLong = null, modifier = modifier, focus = focus, today = today,
+        orbVisible = value.isBlank() || dictState.phase != TaskDictationUi.Phase.IDLE,
+    )
 }

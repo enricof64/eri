@@ -5,8 +5,8 @@
     <string name="no_profile_body">Collega questa app al tuo server per vedere e sincronizzare i task.</string>
 
     <string name="view_today">Oggi</string>
-    <string name="view_upcoming">In arrivo</string>
-    <string name="view_inbox">Inbox</string>
+    <string name="view_upcoming">Prossimi</string>
+    <string name="view_inbox">In arrivo</string>
     <string name="header_today">Oggi</string>
     <string name="header_later">Più avanti</string>
 
@@ -20,7 +20,7 @@
     <string name="empty_list">Nessun task in questa lista.</string>
 
     <string name="syncing">Sincronizzo…</string>
-    <string name="offline_hint">Offline: le modifiche sono salvate e si sincronizzeranno dopo.</string>
+    <string name="offline_hint">Offline: i task restano sul telefono e si sincronizzano appena il server è raggiungibile.</string>
     <string name="sync_error">Errore di sincronizzazione: %1$s</string>
     <string name="sync_pending">%1$d modifiche in attesa di sincronizzare</string>
     <string name="save_synced">Sincronizzato</string>
@@ -38,7 +38,6 @@
     <string name="due_next_week">Settimana prossima</string>
     <string name="due_earlier">Giorno prima</string>
     <string name="due_later">Giorno dopo</string>
-    <string name="due_at">%1$s alle %2$s</string>
     <string name="prio_none">Nessuna</string>
     <string name="prio_low">Bassa</string>
     <string name="prio_medium">Media</string>
@@ -52,10 +51,10 @@
     <string name="delete_body">Verrà rimosso insieme ai suoi sotto-task.</string>
     <string name="cancel">Annulla</string>
     <string name="close">Chiudi</string>
-    <string name="shared_by">Assegnato a qualcun altro</string>
+    <string name="shared_by">condivisa da %1$s</string>
 
     <string name="search">Cerca</string>
-    <string name="search_hint">Cerca task</string>
+    <string name="search_hint">Cerca nei task</string>
     <string name="search_none">Nessun task corrisponde.</string>
     <string name="empty_title">Niente qui</string>
     <string name="empty_hint">Scrivi un task qui sotto: «chiama Anna domani alle 18».</string>
@@ -63,6 +62,7 @@
     <string name="chip_reminder_short">%1$d min prima</string>
     <plurals name="task_count">
         <item quantity="one">%1$d task</item>
+        <item quantity="many">%1$d task</item>
         <item quantity="other">%1$d task</item>
     </plurals>
 
@@ -232,13 +232,12 @@
     <string name="share_title">Condividi «%1$s»</string>
     <string name="share_can_edit">Può modificare</string>
     <string name="share_not_possible">%1$s non ha ancora un account sul tuo server dei task.</string>
-    <string name="share_unsupported">Questo archivio non può condividere liste. Chiedi a chi gestisce il server di passare le liste a CalDAV.</string>
+    <string name="share_unsupported">Questo archivio non può condividere liste (passa a CalDAV).</string>
     <string name="share_pending">In attesa: %1$s la riceve quando collega Nextcloud.</string>
     <string name="share_failed">Impossibile cambiare la condivisione (%1$s). Controlla la VPN o la connessione e riprova.</string>
     <string name="field_assignee">Assegnato a</string>
     <string name="assignee_nobody">Nessuno</string>
     <string name="assigned_empty">Niente assegnato a te.</string>
-    <string name="work_list_drawer">Lavoro</string>
     <string name="work_list_title">Lavoro: assegnati a me</string>
     <string name="work_list_subtitle">Ticket dei tuoi spazi di lavoro · sola lettura · si aprono in ERI Brain</string>
     <string name="work_list_loading">Caricamento…</string>
@@ -255,7 +254,7 @@
     <string name="work_handoff_cd">Affidato a %1$s: %2$s. Apre la sua lavagna sul web.</string>
     <string name="work_handoff_cd_nolink">Affidato a %1$s: %2$s.</string>
     <string name="work_list_setting">Mostra «Lavoro: assegnati a me»</string>
-    <string name="work_list_setting_hint">I ticket aperti assegnati a te nei tuoi spazi di lavoro, accanto alle tue liste. Sola lettura; niente viene copiato nei tuoi task personali.</string>
+    <string name="work_list_setting_hint">I ticket aperti assegnati a te nei tuoi spazi di lavoro, accanto alle tue liste. Sola lettura: niente viene copiato nei tuoi task personali.</string>
     <string name="work_list_unavailable">Gli spazi di lavoro non sono disponibili su questo server.</string>
     <string name="work_list_failed">Impossibile cambiare l’impostazione (%1$s). Controlla la VPN o la connessione e riprova.</string>
 
@@ -287,4 +286,34 @@
     <string name="shared_list_new">Crea lista condivisa</string>
     <string name="shared_list_owner">Proprietario</string>
     <string name="shared_list_with">Condivisa con</string>
+    <string name="priority_high">Alta</string>
+    <string name="priority_low">Bassa</string>
+    <string name="priority_medium">Media</string>
+    <string name="priority_none">Nessuna</string>
+    <string name="quick_add">Aggiungi</string>
+    <string name="add_time">Aggiungi ora</string>
+    <string name="allow">Consenti</string>
+    <string name="clear">Togli</string>
+    <string name="delete_task_text">Eliminare «%1$s» e i suoi sottotask? Viene eliminato anche sul server.</string>
+    <string name="due">Scadenza</string>
+    <string name="label_add">Aggiungi etichetta</string>
+    <string name="list">Lista</string>
+    <string name="list_notify_in_brain">Arrivano in ERI Brain: attiva Notifiche qui sotto per riceverle qui.</string>
+    <string name="list_visible">Mostra in Oggi e Prossimi</string>
+    <string name="notes_hint">Note</string>
+    <string name="priority">Priorità</string>
+    <string name="reminder_add">Aggiungi promemoria</string>
+    <string name="reminder_before">%1$s prima</string>
+    <string name="reminder_needs_due">Metti prima una scadenza.</string>
+    <string name="reminders">Promemoria</string>
+    <string name="rename">Rinomina</string>
+    <string name="repeat">Ripeti</string>
+    <string name="subtasks">Sottotask</string>
+    <string name="sync_model">I task stanno nel tuo archivio (CalDAV su Nextcloud: le stesse liste funzionano in Tasks.org, DAVx5 e Promemoria di Apple). Il telefono ne tiene una copia: tutto funziona offline. Se un task cambia in due posti, le modifiche si uniscono campo per campo e nessun testo va perso.</string>
+    <string name="title_hint">Cosa c'è da fare?</string>
+    <string name="not_configured_banner">Non hai ancora un archivio di task collegato: collega il tuo Nextcloud nelle impostazioni di ERI Brain (Moduli collegati).</string>
+    <string name="offline_banner">Offline: le modifiche restano sul telefono e si sincronizzano dopo.</string>
+    <string name="shared_with_names">condivisa con %1$s</string>
+    <string name="sync_not_linked">Nessun archivio collegato</string>
+    <string name="sync_ok_ago">Sincronizzato con %1$s · %2$s</string>
 </resources>

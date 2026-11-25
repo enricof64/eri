@@ -187,13 +187,14 @@ fun TasksApp(env: TasksEnv) {
         gesturesEnabled = editId == null && !settings,
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = c.bg, drawerContentColor = c.t1, drawerShape = RectangleShape, windowInsets = WindowInsets(0), modifier = Modifier.width(296.dp)) {
-                TasksDrawer(
-                    st, stringResource(Res.string.app_title), online = env.api != null && sync?.offline != true, syncLine = syncLine, syncDot = syncDot,
+                TasksDrawerBody(
+                    st.view, st.lists, emptySet(), st.labels, st.counts, st.me, stringResource(Res.string.app_title),
+                    online = env.api != null && sync?.offline != true, syncLine = syncLine, syncDot = syncDot,
                     onPick = { v -> workOpen = false; model.select(v); model.search(null); scope.launch { drawer.close() } },
                     onNewList = { newList = true }, onEdit = { editing = it }, onDelete = { deleting = it }, onShare = { sharing = it; scope.launch { drawer.close() } },
                     onSettings = { settings = true; scope.launch { drawer.close() } },
-                    workCount = work?.takeIf(WorkTaskRules::inDrawer)?.items?.size, workOpen = workOpen,
-                    onWork = { workOpen = true; scope.launch { drawer.close() } },
+                    workCount = work?.takeIf(WorkTaskRules::inDrawer)?.items?.size, work = workOpen,
+                    onWork = { workOpen = true; scope.launch { drawer.close() } }, labelCounts = true,
                 )
             }
         },

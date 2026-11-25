@@ -29,38 +29,46 @@ internal fun dayLabel(d: LocalDate): String {
 
 /** «Monday 16 November», «Lunedì 16 novembre»: the long date of the Today subtitle (as Android's `EEEE d MMMM`, capitalised). */
 @Composable
-internal fun longDate(d: LocalDate): String {
+fun longDate(d: LocalDate): String {
     val wd = stringArrayResource(Res.array.weekdays_long)
     val mo = stringArrayResource(Res.array.months_long)
     return "${wd[d.dayOfWeek.ordinal].replaceFirstChar { it.uppercase() }} ${d.day} ${mo[d.month.number - 1]}"
 }
 
+/** «Fri 20 Nov» this year, «20 Nov 2027» in another one (Android's `EEE d MMM` / `d MMM yyyy`). */
+@Composable
+fun dayLabel(d: LocalDate, today: LocalDate): String {
+    if (d.year == today.year) return dayLabel(d)
+    val mo = stringArrayResource(Res.array.months_short)
+    return "${d.day} ${mo[d.month.number - 1]} ${d.year}"
+}
+
 /** «Today», «Tomorrow», «Day after tomorrow», else «Fri 20 Nov» (the quick-add chip and the sheet). */
 @Composable
-internal fun dayChip(d: LocalDate, today: LocalDate): String = when (d) {
+fun dayChip(d: LocalDate, today: LocalDate): String = when (d) {
     today -> stringResource(Res.string.due_today)
     today.plus(1, DateTimeUnit.DAY) -> stringResource(Res.string.header_tomorrow)
     today.plus(2, DateTimeUnit.DAY) -> stringResource(Res.string.day_after_tomorrow)
-    else -> dayLabel(d)
+    else -> dayLabel(d, today)
 }
 
-internal fun hhmm(h: Int, m: Int) = "${if (h < 10) "0" else ""}$h:${if (m < 10) "0" else ""}$m"
+fun hhmm(h: Int, m: Int) = "${if (h < 10) "0" else ""}$h:${if (m < 10) "0" else ""}$m"
 
-/** «Fri 16 Oct 18:00», «Today 18:00», «Tomorrow», the due of a row or of the editor. */
+/** «Fri 16 Oct 18:00», «Today 18:00», «Tomorrow», «16 Oct 2027» in another year: the due of a row or of the editor (Android's wording). */
 @Composable
-internal fun dueText(d: DueValue, today: LocalDate): String {
+fun dueText(d: DueValue, today: LocalDate): String {
     val day = when (d.date) {
         today -> stringResource(Res.string.due_today)
         today.plus(1, DateTimeUnit.DAY) -> stringResource(Res.string.due_tomorrow)
-        else -> dayLabel(d.date)
+        else -> dayLabel(d.date, today)
     }
     val t = d.time ?: return day
-    return stringResource(Res.string.due_at, day, hhmm(t.hour, t.minute))
+    return "$day ${hhmm(t.hour, t.minute)}"
 }
 
 /** The overline of a group: «LATE», «TODAY», «TOMORROW», «WEDNESDAY 18», «LATER». */
 @Composable
-internal fun headerTitle(h: BoardRow.Header, today: LocalDate): String = when {
+fun headerTitle(h: BoardRow.Header, today: LocalDate): String = when {
     h.kind == BoardRow.Kind.OVERDUE -> stringResource(Res.string.header_overdue)
     h.kind == BoardRow.Kind.LATER -> stringResource(Res.string.header_later)
     h.day == today -> stringResource(Res.string.header_today)
@@ -76,4 +84,4 @@ internal fun headerTitle(h: BoardRow.Header, today: LocalDate): String = when {
 
 /** Italian when the app's strings are (the weekday resource is the cheapest probe that needs no platform API). */
 @Composable
-internal fun isItalian(): Boolean = stringArrayResource(Res.array.weekdays_short).firstOrNull() == "lun"
+fun isItalian(): Boolean = stringArrayResource(Res.array.weekdays_short).firstOrNull() == "lun"

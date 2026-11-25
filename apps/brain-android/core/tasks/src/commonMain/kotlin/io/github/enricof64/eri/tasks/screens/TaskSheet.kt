@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -82,7 +83,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TaskSheet(
+fun TaskSheet(
     task: LocalTask,
     subs: List<LocalTask>,
     list: LocalList?,
@@ -96,6 +97,8 @@ internal fun TaskSheet(
     onEdit: () -> Unit,
     splitting: Boolean = false,
     onSplit: (() -> Unit)? = null,
+    /** The profile's user id: «→ you» on a shared list. */
+    me: String? = null,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 ) {
     val c = BrainTheme.colors
@@ -109,13 +112,13 @@ internal fun TaskSheet(
         tonalElevation = 0.dp,
         dragHandle = { Box(Modifier.padding(top = 10.dp).size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(c.s3)) },
     ) {
-        TaskSheetContent(task, subs, list, today, zone, lateDays, onToggle, onAddSub, onSnooze, onEdit, splitting, onSplit)
+        TaskSheetContent(task, subs, list, today, zone, lateDays, onToggle, onAddSub, onSnooze, onEdit, splitting, onSplit, me)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TaskSheetContent(
+fun TaskSheetContent(
     task: LocalTask,
     subs: List<LocalTask>,
     list: LocalList?,
@@ -128,6 +131,7 @@ internal fun TaskSheetContent(
     onEdit: () -> Unit,
     splitting: Boolean = false,
     onSplit: (() -> Unit)? = null,
+    me: String? = null,
 ) {
     val c = BrainTheme.colors
     val f = task.fields
@@ -135,7 +139,7 @@ internal fun TaskSheetContent(
     val due: DueValue? = Dues.parse(f.due, zone)
     val late = if (f.done) 0 else lateDays
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding()
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -158,11 +162,15 @@ internal fun TaskSheetContent(
             due?.time?.let { t -> MetaChip(hhmm(t.hour, t.minute), Icons.Rounded.Schedule, c.t2, outlined = true, height = 32.dp, onClick = onEdit) }
             if (list != null) MetaChip(list.name, null, listDot(list), outlined = true, height = 32.dp, onClick = onEdit, dot = true)
             if (f.priority > 0) MetaChip(
-                stringResource(when (f.priority) { 3 -> Res.string.priority_high_long; 2 -> Res.string.prio_medium; else -> Res.string.prio_low }),
+                stringResource(when (f.priority) { 3 -> Res.string.priority_high_long; 2 -> Res.string.priority_medium; else -> Res.string.priority_low }),
                 Icons.Rounded.Flag, if (f.priority >= 3) c.rose else c.t2, outlined = true, height = 32.dp, onClick = onEdit,
             )
             f.rrule?.let { r -> MetaChip(RecurrenceRules.describe(r, isItalian()) ?: r, Icons.Rounded.Repeat, c.t2, outlined = true, height = 32.dp, onClick = onEdit) }
+            if (list?.isShared == true) assigneeLabel(task, list, me)?.let { a ->
+                MetaChip(a, null, c.t2, outlined = true, height = 32.dp, onClick = onEdit)
+            }
         }
+        if (list?.isShared == true) attributionLine(task, list, me)?.let { Text(it, style = BrainType.meta, color = c.t3) }
         if (f.notes.isNotBlank()) Text(f.notes, style = BrainType.bodySmall, color = c.t2, maxLines = 5, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clickable(onClick = onEdit))
 
@@ -217,7 +225,7 @@ private fun SubSteps(subs: List<LocalTask>, readonly: Boolean, onToggle: (LocalT
                     BasicTextField(
                         draft, { draft = it }, singleLine = true, textStyle = BrainType.bodySmall.copy(color = c.t1), cursorBrush = SolidColor(c.t1),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { if (draft.isNotBlank()) onAdd(draft); draft = "" }),
+                        keyboardActions = KeyboardActions(onDone = { onAdd(draft); draft = "" }),
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint },
                     )
                 }

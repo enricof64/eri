@@ -1,6 +1,21 @@
 package io.github.enricof64.eri.tasks.ui
 
 import io.github.enricof64.eri.tasks.screens.PlanCard
+import io.github.enricof64.eri.tasks.screens.QuickAddBar
+import io.github.enricof64.eri.tasks.screens.homeBanner
+import io.github.enricof64.eri.tasks.screens.homeQuickTarget
+import io.github.enricof64.eri.tasks.screens.homeSubtitle
+import io.github.enricof64.eri.tasks.screens.homeSyncLine
+import io.github.enricof64.eri.tasks.screens.homeTitle
+import io.github.enricof64.eri.tasks.screens.QuickTarget
+import io.github.enricof64.eri.tasks.screens.ShowDoneButton
+import io.github.enricof64.eri.tasks.screens.SyncDot
+import io.github.enricof64.eri.tasks.screens.TaskListActions
+import io.github.enricof64.eri.tasks.screens.TaskListScreen
+import io.github.enricof64.eri.tasks.screens.TaskSheet
+import io.github.enricof64.eri.tasks.screens.TasksDrawer
+import io.github.enricof64.eri.tasks.domain.TaskBoard
+import kotlinx.datetime.TimeZone
 import io.github.enricof64.eri.tasks.screens.listDot
 import io.github.enricof64.eri.tasks.screens.PlanPhase
 import io.github.enricof64.eri.tasks.screens.PlanState
@@ -258,7 +273,9 @@ fun TasksHome(
     // long press on the orb: ERI's voice pill (Second Brain), which adds the task itself
     val pillLong: (() -> Unit)? = pill()?.let { { runCatching { ctx.startActivity(it) }; Unit } }
 
-    val syncLine = syncLine(status, online, ui.backend)
+    val syncLine = homeSyncLine(status, online, ui.backend) { last ->
+        DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+    }
     val syncDot = when {
         status.error != null && status.error != "network" -> SyncDot.ERROR
         !online || status.offline -> SyncDot.OFFLINE
@@ -323,10 +340,10 @@ fun TasksHome(
                         val (done, total) = ui.progress
                         TaskListScreen(
                             ui = ui,
-                            title = viewTitle(ui),
-                            subtitle = viewSubtitle(ui),
+                            title = homeTitle(ui),
+                            subtitle = homeSubtitle(ui),
                             progress = if (ui.view == BoardView.Today && total > 0) done.toFloat() / total else null,
-                            banner = bannerText(status, online),
+                            banner = homeBanner(status, online),
                             searching = searching,
                             searchText = searchText,
                             onSearchText = { searchText = it; vm.show(BoardView.Search(it)) },
@@ -345,7 +362,7 @@ fun TasksHome(
                         )
                         val q = ui.quick
                         QuickAddBar(
-                            text = ui.quickText, quick = q, target = quickTarget(ui, q),
+                            text = ui.quickText, quick = q, target = homeQuickTarget(ui, q),
                             placeholder = stringResource(R.string.quick_hint), orbMode = orbMode,
                             onText = vm::onQuickText, onSubmit = { vm.submitQuick() },
                             onDictate = dictate, onDictateLong = pillLong, focus = quickFocus,
@@ -392,81 +409,6 @@ fun TasksHome(
     }
 }
 
-@Composable
-private fun viewTitle(ui: TasksUi): String = when (val v = ui.view) {
-    BoardView.Inbox -> stringResource(R.string.view_inbox)
-    BoardView.Today -> stringResource(R.string.view_today)
-    BoardView.Upcoming -> stringResource(R.string.view_upcoming)
-    BoardView.Overdue -> stringResource(R.string.view_overdue)
-    BoardView.Completed -> stringResource(R.string.view_completed)
-    BoardView.Assigned -> stringResource(R.string.view_assigned)
-    is BoardView.InList -> ui.lists.firstOrNull { it.id == v.listId }?.name ?: stringResource(R.string.list)
-    is BoardView.Label -> "#" + v.name
-    is BoardView.Search -> stringResource(R.string.search)
-}
-
-/** «Martedì 14 ottobre · 2 di 6 fatti» on Oggi; «N task» elsewhere (+ who a shared list is shared with). */
-@Composable
-private fun viewSubtitle(ui: TasksUi): String {
-    val n = ui.rows.count { it is BoardRow.Item && !it.task.fields.done }
-    return when (val v = ui.view) {
-        BoardView.Today -> {
-            val day = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", (LocalConfiguration.current.locales[0] ?: Locale.ROOT)))
-                .replaceFirstChar { it.titlecase((LocalConfiguration.current.locales[0] ?: Locale.ROOT)) }
-            stringResource(R.string.today_subtitle, day, ui.progress.first, ui.progress.second)
-        }
-        is BoardView.InList -> {
-            val l = ui.lists.firstOrNull { it.id == v.listId }
-            val others = l?.members?.filter { it.userId == null || it.userId != ui.me }?.map { it.displayName }.orEmpty()
-            val base = pluralStringResource(R.plurals.task_count, n, n)
-            when {
-                l == null -> base
-                l.isShared && others.isNotEmpty() -> base + " · " + stringResource(R.string.shared_with_names, others.joinToString(", "))
-                l.shared && l.owner != null -> base + " · " + stringResource(R.string.shared_by, l.owner!!)
-                else -> base
-            }
-        }
-        BoardView.Completed -> pluralStringResource(R.plurals.task_count, ui.rows.count { it is BoardRow.Item }, ui.rows.count { it is BoardRow.Item })
-        else -> pluralStringResource(R.plurals.task_count, n, n)
-    }
-}
-
-/** The list a quick-added task goes to: the one written (#lista), the list on screen, else the default one. */
-@Composable
-private fun quickTarget(ui: TasksUi, q: ParsedQuickAdd?): QuickTarget? {
-    if (q == null) return null
-    val l = q.listName?.let { n -> ui.lists.firstOrNull { NaturalQuickAdd.fold(it.name) == NaturalQuickAdd.fold(n) } }
-        ?: (ui.view as? BoardView.InList)?.let { v -> ui.lists.firstOrNull { it.id == v.listId } }
-        ?: ui.lists.firstOrNull { it.id == ui.defaultListId }
-        ?: return null
-    return QuickTarget(l.name, listDot(l))
-}
-
-@Composable
-private fun bannerText(status: SyncStatus, online: Boolean): String? = when {
-    status.error == "tasks.not_configured" -> stringResource(R.string.not_configured_banner)
-    !online || status.offline -> stringResource(R.string.offline_banner)
-    else -> null
-}
-
-/** «Sincronizzato con Nextcloud · 2 min fa», «Offline · 3 da inviare»… */
-@Composable
-private fun syncLine(status: SyncStatus, online: Boolean, backend: String?): String {
-    val store = stringResource(if (backend?.startsWith("vikunja") == true) R.string.sync_store_vikunja else R.string.sync_store_nextcloud)
-    val last = status.lastSyncAt
-    val ago = last?.let {
-        DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString()
-    }
-    return when {
-        status.error == "tasks.not_configured" -> stringResource(R.string.sync_not_linked)
-        !online || status.offline -> if (status.pending > 0) stringResource(R.string.sync_offline_pending, status.pending)
-            else stringResource(R.string.sync_offline)
-        status.error != null -> stringResource(R.string.sync_error_short)
-        ago != null -> stringResource(R.string.sync_ok_ago, store, ago)
-        else -> stringResource(R.string.sync_ok, store)
-    }
-}
-
 /** «Piano di oggi» above the groups of Oggi (SPEC §44); none while searching, dismissed or with nothing to plan. */
 private fun planHeader(ui: TasksUi, searching: Boolean, assistantName: String, vm: TasksViewModel,
                        onOpen: (PlanItem) -> Unit): (LazyListScope.() -> Unit)? {
@@ -498,8 +440,11 @@ private fun TaskSheetHost(vm: TasksViewModel, ui: TasksUi, localId: String, onDi
         if (loaded) LaunchedEffect(Unit) { onDismiss() }
         return
     }
+    val zone = TimeZone.currentSystemDefault()
+    val now = kotlin.time.Clock.System.now()
     TaskSheet(
         task = t, subs = subs, list = ui.lists.firstOrNull { it.id == t.listId }, me = ui.me,
+        today = TaskBoard.today(now, zone), zone = zone, lateDays = TaskBoard.lateDays(t, now, zone),
         onDismiss = onDismiss, onToggle = vm::toggleDone, onAddSub = { vm.addSubtask(t, it) },
         onSnooze = { vm.snooze(t); onDismiss() }, onEdit = onEdit,
         splitting = ui.splitting == t.localId, onSplit = { vm.split(t) },

@@ -20,7 +20,7 @@
     <string name="empty_list">No tasks in this list.</string>
 
     <string name="syncing">Syncing…</string>
-    <string name="offline_hint">Offline: changes are saved and will sync later.</string>
+    <string name="offline_hint">Offline: tasks are saved on the phone and sync as soon as the server is reachable.</string>
     <string name="sync_error">Sync error: %1$s</string>
     <string name="sync_pending">%1$d changes waiting to sync</string>
     <string name="save_synced">Synced</string>
@@ -38,7 +38,6 @@
     <string name="due_next_week">Next week</string>
     <string name="due_earlier">Earlier day</string>
     <string name="due_later">Later day</string>
-    <string name="due_at">%1$s at %2$s</string>
     <string name="prio_none">None</string>
     <string name="prio_low">Low</string>
     <string name="prio_medium">Medium</string>
@@ -52,7 +51,7 @@
     <string name="delete_body">It will be removed together with its subtasks.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
-    <string name="shared_by">Assigned to someone else</string>
+    <string name="shared_by">shared by %1$s</string>
 
     <string name="search">Search</string>
     <string name="search_hint">Search tasks</string>
@@ -231,13 +230,12 @@
     <string name="share_title">Share «%1$s»</string>
     <string name="share_can_edit">Can edit</string>
     <string name="share_not_possible">%1$s has no account on your task server yet.</string>
-    <string name="share_unsupported">This task store cannot share lists. Ask the person who runs your server to move the lists to CalDAV.</string>
+    <string name="share_unsupported">This task store cannot share lists (move to CalDAV).</string>
     <string name="share_pending">Waiting: %1$s gets it when they link Nextcloud.</string>
     <string name="share_failed">Could not change the sharing (%1$s). Check the VPN or your connection and try again.</string>
     <string name="field_assignee">Assigned to</string>
     <string name="assignee_nobody">Nobody</string>
     <string name="assigned_empty">Nothing is assigned to you.</string>
-    <string name="work_list_drawer">Work</string>
     <string name="work_list_title">Work: assigned to me</string>
     <string name="work_list_subtitle">Tickets of your work spaces · read-only · open in ERI Brain</string>
     <string name="work_list_loading">Loading…</string>
@@ -286,4 +284,34 @@
     <string name="shared_list_new">New shared list</string>
     <string name="shared_list_owner">Owner</string>
     <string name="shared_list_with">Shared with</string>
+    <string name="priority_high">High</string>
+    <string name="priority_low">Low</string>
+    <string name="priority_medium">Medium</string>
+    <string name="priority_none">None</string>
+    <string name="quick_add">Add</string>
+    <string name="add_time">Add time</string>
+    <string name="allow">Allow</string>
+    <string name="clear">Clear</string>
+    <string name="delete_task_text">Delete «%1$s» and its subtasks? It is deleted on the server too.</string>
+    <string name="due">Due</string>
+    <string name="label_add">Add label</string>
+    <string name="list">List</string>
+    <string name="list_notify_in_brain">They arrive in ERI Brain: turn on Notifications below to get them here.</string>
+    <string name="list_visible">Show in Today and Upcoming</string>
+    <string name="notes_hint">Notes</string>
+    <string name="priority">Priority</string>
+    <string name="reminder_add">Add reminder</string>
+    <string name="reminder_before">%1$s before</string>
+    <string name="reminder_needs_due">Set a due date first.</string>
+    <string name="reminders">Reminders</string>
+    <string name="rename">Rename</string>
+    <string name="repeat">Repeat</string>
+    <string name="subtasks">Subtasks</string>
+    <string name="sync_model">Tasks live in your own task store (CalDAV on Nextcloud: the same lists work in Tasks.org, DAVx5 and Apple Reminders). The phone keeps a copy: everything works offline. If a task changes in two places, the changes are merged field by field and no text is lost.</string>
+    <string name="title_hint">What needs doing?</string>
+    <string name="not_configured_banner">No task store is linked for you yet: link your Nextcloud in ERI Brain settings (Connected modules).</string>
+    <string name="offline_banner">Offline: changes are saved on the phone and synced later.</string>
+    <string name="shared_with_names">shared with %1$s</string>
+    <string name="sync_not_linked">No task store linked</string>
+    <string name="sync_ok_ago">Synced with %1$s · %2$s</string>
 </resources>

@@ -41,14 +41,14 @@ import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.TaskBoard
 import kotlinx.datetime.toKotlinTimeZone
-import io.github.enricof64.eri.tasks.ui.QuickAddBar
-import io.github.enricof64.eri.tasks.ui.QuickTarget
+import io.github.enricof64.eri.tasks.screens.QuickAddBar
+import io.github.enricof64.eri.tasks.screens.QuickTarget
 import io.github.enricof64.eri.tasks.ui.ShoppingUi
-import io.github.enricof64.eri.tasks.ui.SyncDot
-import io.github.enricof64.eri.tasks.ui.TaskListActions
-import io.github.enricof64.eri.tasks.ui.TaskListScreen
-import io.github.enricof64.eri.tasks.ui.TaskSheet
-import io.github.enricof64.eri.tasks.ui.TasksDrawer
+import io.github.enricof64.eri.tasks.screens.SyncDot
+import io.github.enricof64.eri.tasks.screens.TaskListActions
+import io.github.enricof64.eri.tasks.screens.TaskListScreen
+import io.github.enricof64.eri.tasks.screens.TaskSheet
+import io.github.enricof64.eri.tasks.screens.TasksDrawer
 import io.github.enricof64.eri.tasks.ui.TasksUi
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.theme.BrainTheme
@@ -220,8 +220,8 @@ private fun Gallery(screen: String) {
         "sheet", "split" -> {
             TodayScreen()
             val t = Sample.tasks.first { it.uid == "fg" }
-            TaskSheet(t, Sample.tasks.filter { it.fields.parentUid == "fg" }, Sample.lists.first { it.id == t.listId }, "alice",
-                onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = screen == "split", onSplit = {})
+            TaskSheet(t, Sample.tasks.filter { it.fields.parentUid == "fg" }, Sample.lists.first { it.id == t.listId }, sheetToday(), sheetZone(), sheetLate(t),
+                onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = screen == "split", onSplit = {}, me = "alice")
         }
         "drawer" -> {
             val st = rememberDrawerState(DrawerValue.Open)
@@ -239,3 +239,8 @@ private fun Gallery(screen: String) {
         else -> TodayScreen()
     }
 }
+
+private fun sheetZone() = kotlinx.datetime.TimeZone.currentSystemDefault()
+private fun sheetToday() = io.github.enricof64.eri.tasks.screens.systemToday()
+private fun sheetLate(t: io.github.enricof64.eri.tasks.data.LocalTask) =
+    io.github.enricof64.eri.tasks.domain.TaskBoard.lateDays(t, kotlin.time.Clock.System.now(), sheetZone())

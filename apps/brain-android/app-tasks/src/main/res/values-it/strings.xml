@@ -13,74 +13,27 @@
     <string name="view_upcoming">Prossimi</string>
     <string name="view_overdue">Scaduti</string>
     <string name="view_completed">Completati</string>
-    <string name="lists">Liste</string>
-    <string name="labels">Etichette</string>
     <string name="shared_by">condivisa da %1$s</string>
-    <string name="header_overdue">In ritardo</string>
-    <string name="header_today">Oggi</string>
-    <string name="header_tomorrow">Domani</string>
-    <string name="header_later">Più avanti</string>
-    <string name="search_hint">Cerca nei task</string>
-    <string name="settings">Impostazioni</string>
     <string name="search">Cerca</string>
-    <string name="close">Chiudi</string>
-    <string name="show_done">Mostra completati</string>
-    <string name="hide_done">Nascondi completati</string>
     <string name="offline_banner">Offline: le modifiche restano sul telefono e si sincronizzano dopo.</string>
     <string name="not_configured_banner">Non hai ancora un archivio di task collegato: collega il tuo Nextcloud nelle impostazioni di ERI Brain (Moduli collegati).</string>
 
     <string name="quick_hint">Aggiungi… «chiamare Anna domani alle 18»</string>
     <string name="quick_add">Aggiungi</string>
-    <string name="quick_voice">Aggiungi a voce</string>
     <string name="quick_added">Aggiunto «%1$s»</string>
     <string name="quick_added_in">Aggiunto «%1$s» in %2$s</string>
     <string name="no_list">Ancora nessuna lista: sincronizza prima con il server.</string>
 
     <string name="action_done">Fatto</string>
-    <string name="action_undone">Da fare</string>
-    <string name="action_snooze">Domani</string>
     <string name="action_snooze_hour">Rimanda 1 h</string>
     <string name="deleted">Task eliminato</string>
     <string name="undo">Annulla</string>
-    <string name="subtasks_count">%1$d/%2$d</string>
 
-    <string name="back">Indietro</string>
-    <string name="title_hint">Cosa c\'è da fare?</string>
-    <string name="notes_hint">Note</string>
     <string name="list">Lista</string>
-    <string name="due">Scadenza</string>
-    <string name="no_due">Nessuna data</string>
-    <string name="add_time">Aggiungi ora</string>
-    <string name="clear">Togli</string>
-    <string name="repeat">Ripeti</string>
-    <string name="repeat_none">Non si ripete</string>
-    <string name="repeat_daily">Ogni giorno</string>
-    <string name="repeat_weekdays">Nei giorni feriali</string>
-    <string name="repeat_weekly">Ogni settimana</string>
-    <string name="repeat_monthly">Ogni mese</string>
-    <string name="repeat_yearly">Ogni anno</string>
-    <string name="priority">Priorità</string>
-    <string name="priority_none">Nessuna</string>
-    <string name="priority_low">Bassa</string>
-    <string name="priority_medium">Media</string>
-    <string name="priority_high">Alta</string>
-    <string name="reminders">Promemoria</string>
-    <string name="reminder_at_due">All\'ora della scadenza</string>
-    <string name="reminder_before">%1$s prima</string>
-    <string name="reminder_add">Aggiungi promemoria</string>
-    <string name="reminder_needs_due">Metti prima una scadenza.</string>
     <string name="reminder_exact_off">I promemoria possono suonare con qualche minuto di ritardo: consenti «Sveglie e promemoria» per l\'ora esatta.</string>
     <string name="reminder_notif_off">Le notifiche di questa app sono spente: i promemoria non possono comparire.</string>
     <string name="allow">Consenti</string>
-    <string name="label_add">Aggiungi etichetta</string>
-    <string name="subtasks">Sottotask</string>
-    <string name="subtask_add">Aggiungi un passo</string>
-    <string name="delete">Elimina</string>
-    <string name="delete_task_text">Eliminare «%1$s» e i suoi sottotask? Viene eliminato anche sul server.</string>
     <string name="cancel">Annulla</string>
-    <string name="ok">OK</string>
-    <string name="unsynced">Non ancora sincronizzato</string>
-    <string name="read_only_list">Questa lista è condivisa in sola lettura.</string>
 
     <string name="ask_eri">Chiedi a %1$s</string>
     <string name="ask_plan">Pianificalo</string>
@@ -100,30 +53,6 @@
     <string name="dictation_no_speech">Non ho sentito nulla</string>
     <string name="dictation_failed">Input vocale non riuscito, riprova</string>
 
-    <string name="sync">Sincronizzazione</string>
-    <string name="sync_now">Sincronizza ora</string>
-    <string name="last_sync">Ultima sincronizzazione: %1$s</string>
-    <string name="never_synced">Mai sincronizzato</string>
-    <string name="pending_count">In attesa di sincronizzazione: %1$d</string>
-    <string name="offline_hint">Offline: i task restano sul telefono e si sincronizzano appena il server è raggiungibile.</string>
-    <string name="sync_model">I task stanno nel tuo archivio (CalDAV su Nextcloud: le stesse liste funzionano in Tasks.org, DAVx5 e Promemoria di Apple). Il telefono ne tiene una copia: tutto funziona offline. Se un task cambia in due posti, le modifiche si uniscono campo per campo e nessun testo va perso.</string>
-    <string name="backend_label">Archivio: %1$s</string>
-    <string name="error_not_linked">Nessun archivio di task collegato per questo utente: collega Nextcloud (o il connettore «Attività») nelle impostazioni di ERI Brain.</string>
-    <string name="error_auth">Il server ha rifiutato il token di questo profilo.</string>
-    <string name="error_generic">Errore di sincronizzazione: %1$s</string>
-    <string name="lists_settings">Liste</string>
-    <string name="list_visible">Mostra in Oggi e Prossimi</string>
-    <string name="new_list">Nuova lista</string>
-    <string name="list_name">Nome</string>
-    <string name="rename">Rinomina</string>
-    <string name="share">Condividi</string>
-    <string name="share_title">Condividi «%1$s»</string>
-    <string name="share_can_edit">Può modificare</string>
-    <string name="share_not_possible">%1$s non ha ancora un account sul tuo server dei task.</string>
-    <string name="share_unsupported">Questo archivio non può condividere liste (passa a CalDAV).</string>
-    <string name="share_nobody">Nessun altro su questo server.</string>
-    <string name="online_only">Serve il server: sei offline.</string>
-    <string name="failed">Non riuscito: %1$s</string>
     <string name="reminders_settings">Promemoria</string>
     <string name="notifications_on">Notifiche consentite</string>
     <string name="exact_on">Sveglie esatte consentite</string>
@@ -136,9 +65,6 @@
     <string name="widget_no_profile">Apri ERI Task per collegare un profilo</string>
     <!-- liste condivise (SPEC §36.9) -->
     <string name="view_assigned">Assegnate a me</string>
-    <string name="shared_list_new">Crea lista condivisa</string>
-    <string name="list_notify">Avvisami delle modifiche degli altri</string>
-    <string name="share_pending">In attesa: %1$s la riceve quando collega Nextcloud.</string>
 
     <!-- Push di ERI Task (liste condivise, SPEC §36.9) -->
     <string name="channel_shared">Liste condivise</string>
@@ -153,26 +79,9 @@
     <string name="notif_settings_pending">Registro questo telefono…</string>
     <string name="notif_settings_denied">Le notifiche di ERI Task sono bloccate: consentile nelle impostazioni di Android.</string>
     <string name="notif_settings_system">Impostazioni notifiche di Android</string>
-    <string name="list_notify_in_brain">Arrivano in ERI Brain: attiva Notifiche qui sotto per riceverle qui.</string>
     <!-- Liste dal pannello laterale, lista della spesa di Mealie (SPEC §36.10) -->
-    <string name="new_list_drawer">Nuova lista</string>
-    <string name="list_edit">Modifica</string>
-    <string name="shopping">Spesa</string>
     <string name="shopping_add_hint">Aggiungi alla spesa…</string>
     <!-- redesign v1 (handoff «ERI Task») -->
-    <string name="late_yesterday">ieri</string>
-    <string name="late_days">%1$d gg fa</string>
-    <string name="row_new">nuova</string>
-    <string name="chip_priority">Priorità</string>
-    <string name="chip_reminder_short">%1$d min prima</string>
-    <string name="day_after_tomorrow">Dopodomani</string>
-    <string name="priority_high_long">Priorità alta</string>
-    <string name="sheet_edit">Modifica</string>
-    <string name="split_thinking">Divido la task in passi…</string>
-    <string name="split_steps">Spezza in passi</string>
-    <string name="sheet_yesterday">Ieri</string>
-    <string name="sheet_days_ago">%1$d giorni fa</string>
-    <string name="empty_today_hint">Niente in scadenza oggi. Scrivi o detta un task qui sotto.</string>
     <string name="today_subtitle">%1$s · %2$d di %3$d fatti</string>
     <string name="shared_with_names">condivisa con %1$s</string>
     <string name="sync_store_nextcloud">Nextcloud</string>
@@ -198,8 +107,4 @@
         <item quantity="other">%d passi aggiunti</item>
     </plurals>
     <!-- SPEC §79: «Lavoro: assegnati a me» -->
-    <string name="work_list_title">Lavoro: assegnati a me</string>
-    <string name="work_list_setting">Mostra «Lavoro: assegnati a me»</string>
-    <string name="work_list_setting_hint">I ticket aperti assegnati a te nei tuoi spazi di lavoro, accanto alle tue liste. Sola lettura: niente viene copiato nei tuoi task personali.</string>
-    <string name="work_list_unavailable">Gli spazi di lavoro non sono disponibili su questo server.</string>
 </resources>

@@ -27,8 +27,8 @@ import io.github.enricof64.eri.tasks.domain.NaturalQuickAdd
 import io.github.enricof64.eri.tasks.domain.BoardView
 import io.github.enricof64.eri.tasks.domain.TaskBoard
 import kotlinx.datetime.toKotlinTimeZone
-import io.github.enricof64.eri.tasks.ui.TasksDrawer
-import io.github.enricof64.eri.tasks.ui.SyncDot
+import io.github.enricof64.eri.tasks.screens.TasksDrawer
+import io.github.enricof64.eri.tasks.screens.SyncDot
 import io.github.enricof64.eri.tasks.screens.ShoppingContent
 import io.github.enricof64.eri.tasks.screens.WorkListScreen
 import io.github.enricof64.eri.tasks.screens.NewListDialog
@@ -37,12 +37,16 @@ import io.github.enricof64.eri.tasks.screens.DeleteListDialog
 import io.github.enricof64.eri.tasks.screens.PlanPhase
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
-import io.github.enricof64.eri.tasks.ui.QuickAddBar
-import io.github.enricof64.eri.tasks.ui.QuickTarget
-import io.github.enricof64.eri.tasks.ui.TaskListActions
-import io.github.enricof64.eri.tasks.ui.TaskListScreen
-import io.github.enricof64.eri.tasks.ui.TaskSheet
+import io.github.enricof64.eri.tasks.screens.QuickAddBar
+import io.github.enricof64.eri.tasks.screens.QuickTarget
+import io.github.enricof64.eri.tasks.screens.TaskListActions
+import io.github.enricof64.eri.tasks.screens.TaskListScreen
+import io.github.enricof64.eri.tasks.screens.TaskSheet
 import io.github.enricof64.eri.tasks.ui.TasksUi
+import io.github.enricof64.eri.tasks.screens.homeSubtitle
+import io.github.enricof64.eri.tasks.screens.PermissionHint
+import io.github.enricof64.eri.tasks.screens.TaskEditorContent
+import io.github.enricof64.eri.tasks.screens.TaskSettingsContent
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
@@ -97,8 +101,8 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun editor() = shoot("editor") {
         Screen(BoardView.Today)
         val t = Fx.tasks.first { it.fields.title == "Call the dentist" }
-        TaskSheet(t, emptyList(), Fx.lists.first { it.id == t.listId }, null,
-            onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = false, onSplit = {})
+        TaskSheet(t, emptyList(), Fx.lists.first { it.id == t.listId }, sheetToday(), sheetZone(), sheetLate(t),
+            onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = false, onSplit = {}, me = null)
     }
 
     // ---- states added for SPEC 509 (before/after of the screens that move to :core:tasks) ----
@@ -136,8 +140,8 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun sheet() = shoot("sheet", screen = true) {
         val t = Fx.tasks.first { it.fields.title == "Plan the weekend trip" }
         val subs = Fx.tasks.filter { it.fields.parentUid == "trip" }
-        TaskSheet(t, subs, Fx.lists.first { it.id == t.listId }, null,
-            onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = false, onSplit = {})
+        TaskSheet(t, subs, Fx.lists.first { it.id == t.listId }, sheetToday(), sheetZone(), sheetLate(t),
+            onDismiss = {}, onToggle = {}, onAddSub = {}, onSnooze = {}, onEdit = {}, splitting = false, onSplit = {}, me = null)
     }
 
     @Test fun planCard() = shoot("plan") {
@@ -159,6 +163,56 @@ class TasksParityTest(private val lang: String, private val dark: Boolean) {
                 RoundCheck(true, null); SquareCheck(true); SquareCheck(false)
             }
         }
+    }
+
+    // ---- states added for SPEC 512 (before/after of the editor and the settings moving to :core:tasks) ----
+
+    @Test fun taskEditor() = shoot("task-editor") {
+        val t = Fx.tasks.first { it.fields.title == "Call the dentist" }
+            .let { it.copy(fields = it.fields.copy(notes = "Ask for the appointment before 5 pm.", priority = 2, rrule = "FREQ=WEEKLY")) }
+        val subs = listOf(Fx.tasks.first { it.fields.title == "Book the train" })
+        TaskEditorContent(t, subs, Fx.lists, null, onClose = {}, onEdit = { _, _ -> }, onToggle = {}, onDelete = {}, onAddSub = {},
+            reminderHints = { PermissionHint(stringResource(R.string.reminder_notif_off)) {} })
+    }
+
+    @Test fun taskEditorShared() = shoot("task-editor-shared") {
+        val t = LocalTask("sx", "sh", "sxu", TaskFields("Buy detergent", due = Fx.today.plusDays(1).toString(), priority = 3, assignedTo = "u2",
+            createdBy = "u2", labels = listOf("home", "shop"), reminders = listOf(Reminder(beforeMin = 0), Reminder(beforeMin = 1440))))
+        TaskEditorContent(t, emptyList(), Fx.lists + Fx.shared, "me", onClose = {}, onEdit = { _, _ -> }, onToggle = {}, onDelete = {}, onAddSub = {},
+            reminderHints = { PermissionHint(stringResource(R.string.reminder_exact_off)) {} })
+    }
+
+    @Test fun taskEditorReadonly() = shoot("task-editor-readonly") {
+        val ro = LocalList("ro", "Subscribed", readonly = true)
+        val t = LocalTask("rx", "ro", "rxu", TaskFields("Read the minutes", due = Fx.today.minusDays(1).toString(), done = true))
+        TaskEditorContent(t, emptyList(), Fx.lists + ro, null, onClose = {}, onEdit = { _, _ -> }, onToggle = {}, onDelete = {}, onAddSub = {})
+    }
+
+    /** The words of the Today screen come from the shared `homeSubtitle`; they must read exactly as Android's `EEEE d MMMM` did. */
+    @Test fun homeTextMatchesJava() {
+        var got = ""
+        var want = ""
+        shoot("home-text") {
+            val ui = Fx.ui(BoardView.Today)
+            val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: Locale.ROOT
+            val day = Fx.today.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale)).replaceFirstChar { it.titlecase(locale) }
+            want = stringResource(R.string.today_subtitle, day, ui.progress.first, ui.progress.second)
+            got = homeSubtitle(ui)
+            Text(got, color = BrainTheme.colors.t1)
+        }
+        org.junit.Assert.assertEquals(want, got)
+    }
+
+    @Test fun settings() = shoot("settings") {
+        TaskSettingsContent(
+            profileKey = "p", api = { null }, refresh = {}, syncNow = {}, online = true,
+            status = io.github.enricof64.eri.tasks.sync.SyncStatus(lastSyncAt = System.currentTimeMillis() - 5 * 60_000, pending = 2),
+            lists = Fx.lists + Fx.shared, hidden = setOf("work"), me = "me", pushEnabled = false, onSetHidden = { _, _ -> }, onBack = {},
+            relativeAgo = { "5 minutes ago" },
+            themePicker = { Text("Theme", color = BrainTheme.colors.t1) }, notifications = { Text("Notifications", color = BrainTheme.colors.t1) },
+            notifyChannels = { Text("Channels", color = BrainTheme.colors.t1) }, reminders = { Text("Reminders", color = BrainTheme.colors.t1) },
+            account = { Text("Account", color = BrainTheme.colors.t1) },
+        )
     }
 }
 
@@ -278,3 +332,8 @@ private object Fx {
         backend = "caldav",
     )
 }
+
+private fun sheetZone() = kotlinx.datetime.TimeZone.currentSystemDefault()
+private fun sheetToday() = io.github.enricof64.eri.tasks.screens.systemToday()
+private fun sheetLate(t: io.github.enricof64.eri.tasks.data.LocalTask) =
+    io.github.enricof64.eri.tasks.domain.TaskBoard.lateDays(t, kotlin.time.Clock.System.now(), sheetZone())

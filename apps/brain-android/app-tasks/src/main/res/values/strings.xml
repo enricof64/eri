@@ -16,77 +16,30 @@
     <string name="view_upcoming">Upcoming</string>
     <string name="view_overdue">Overdue</string>
     <string name="view_completed">Completed</string>
-    <string name="lists">Lists</string>
-    <string name="labels">Labels</string>
     <string name="shared_by">shared by %1$s</string>
-    <string name="header_overdue">Late</string>
-    <string name="header_today">Today</string>
-    <string name="header_tomorrow">Tomorrow</string>
-    <string name="header_later">Later</string>
-    <string name="search_hint">Search tasks</string>
-    <string name="settings">Settings</string>
     <string name="search">Search</string>
-    <string name="close">Close</string>
-    <string name="show_done">Show completed</string>
-    <string name="hide_done">Hide completed</string>
     <string name="offline_banner">Offline: changes are saved on the phone and synced later.</string>
     <string name="not_configured_banner">No task store is linked for you yet: link your Nextcloud in ERI Brain settings (Connected modules).</string>
 
     <!-- quick add -->
     <string name="quick_hint">Add… «call Anna tomorrow at 6pm»</string>
     <string name="quick_add">Add</string>
-    <string name="quick_voice">Add by voice</string>
     <string name="quick_added">Added «%1$s»</string>
     <string name="quick_added_in">Added «%1$s» to %2$s</string>
     <string name="no_list">No list yet: sync with the server first.</string>
 
     <!-- row actions -->
     <string name="action_done">Done</string>
-    <string name="action_undone">Not done</string>
-    <string name="action_snooze">Tomorrow</string>
     <string name="action_snooze_hour">Snooze 1 h</string>
     <string name="deleted">Task deleted</string>
     <string name="undo">Undo</string>
-    <string name="subtasks_count">%1$d/%2$d</string>
 
     <!-- editor -->
-    <string name="back">Back</string>
-    <string name="title_hint">What needs doing?</string>
-    <string name="notes_hint">Notes</string>
     <string name="list">List</string>
-    <string name="due">Due</string>
-    <string name="no_due">No date</string>
-    <string name="add_time">Add time</string>
-    <string name="clear">Clear</string>
-    <string name="repeat">Repeat</string>
-    <string name="repeat_none">Does not repeat</string>
-    <string name="repeat_daily">Every day</string>
-    <string name="repeat_weekdays">Every weekday</string>
-    <string name="repeat_weekly">Every week</string>
-    <string name="repeat_monthly">Every month</string>
-    <string name="repeat_yearly">Every year</string>
-    <string name="priority">Priority</string>
-    <string name="priority_none">None</string>
-    <string name="priority_low">Low</string>
-    <string name="priority_medium">Medium</string>
-    <string name="priority_high">High</string>
-    <string name="reminders">Reminders</string>
-    <string name="reminder_at_due">At the due time</string>
-    <string name="reminder_before">%1$s before</string>
-    <string name="reminder_add">Add reminder</string>
-    <string name="reminder_needs_due">Set a due date first.</string>
     <string name="reminder_exact_off">Reminders may ring a few minutes late: allow «Alarms &amp; reminders» for exact times.</string>
     <string name="reminder_notif_off">Notifications are off for this app: reminders cannot be shown.</string>
     <string name="allow">Allow</string>
-    <string name="label_add">Add label</string>
-    <string name="subtasks">Subtasks</string>
-    <string name="subtask_add">Add a step</string>
-    <string name="delete">Delete</string>
-    <string name="delete_task_text">Delete «%1$s» and its subtasks? It is deleted on the server too.</string>
     <string name="cancel">Cancel</string>
-    <string name="ok">OK</string>
-    <string name="unsynced">Not synced yet</string>
-    <string name="read_only_list">This list is shared read-only.</string>
 
     <!-- ask ERI -->
     <string name="ask_eri">Ask %1$s</string>
@@ -108,30 +61,6 @@
     <string name="dictation_failed">Voice input failed, try again</string>
 
     <!-- settings -->
-    <string name="sync">Sync</string>
-    <string name="sync_now">Sync now</string>
-    <string name="last_sync">Last sync: %1$s</string>
-    <string name="never_synced">Never synced yet</string>
-    <string name="pending_count">Waiting for sync: %1$d</string>
-    <string name="offline_hint">Offline: tasks are saved on the phone and sync as soon as the server is reachable.</string>
-    <string name="sync_model">Tasks live in your own task store (CalDAV on Nextcloud: the same lists work in Tasks.org, DAVx5 and Apple Reminders). The phone keeps a copy: everything works offline. If a task changes in two places, the changes are merged field by field and no text is lost.</string>
-    <string name="backend_label">Store: %1$s</string>
-    <string name="error_not_linked">No task store is linked for this user: link Nextcloud (or the «Tasks» connector) in ERI Brain settings.</string>
-    <string name="error_auth">The server refused the token of this profile.</string>
-    <string name="error_generic">Sync error: %1$s</string>
-    <string name="lists_settings">Lists</string>
-    <string name="list_visible">Show in Today and Upcoming</string>
-    <string name="new_list">New list</string>
-    <string name="list_name">Name</string>
-    <string name="rename">Rename</string>
-    <string name="share">Share</string>
-    <string name="share_title">Share «%1$s»</string>
-    <string name="share_can_edit">Can edit</string>
-    <string name="share_not_possible">%1$s has no account on your task server yet.</string>
-    <string name="share_unsupported">This task store cannot share lists (move to CalDAV).</string>
-    <string name="share_nobody">Nobody else on this server.</string>
-    <string name="online_only">Needs the server: you are offline.</string>
-    <string name="failed">Failed: %1$s</string>
     <string name="reminders_settings">Reminders</string>
     <string name="notifications_on">Notifications allowed</string>
     <string name="exact_on">Exact alarms allowed</string>
@@ -145,9 +74,6 @@
     <string name="widget_no_profile">Open ERI Task to connect a profile</string>
     <!-- shared lists (SPEC §36.9) -->
     <string name="view_assigned">Assigned to me</string>
-    <string name="shared_list_new">New shared list</string>
-    <string name="list_notify">Notify me of the others\' changes</string>
-    <string name="share_pending">Waiting: %1$s gets it when they link Nextcloud.</string>
 
     <!-- ERI Task's own push (shared lists, SPEC §36.9) -->
     <string name="channel_shared">Shared lists</string>
@@ -162,26 +88,9 @@
     <string name="notif_settings_pending">Registering this phone…</string>
     <string name="notif_settings_denied">Notifications are blocked for ERI Task: allow them in Android settings.</string>
     <string name="notif_settings_system">Android notification settings</string>
-    <string name="list_notify_in_brain">They arrive in ERI Brain: turn on Notifications below to get them here.</string>
     <!-- Lists from the drawer, Mealie shopping list (SPEC §36.10) -->
-    <string name="new_list_drawer">New list</string>
-    <string name="list_edit">Edit</string>
-    <string name="shopping">Shopping</string>
     <string name="shopping_add_hint">Add: 2 kg potatoes, milk…</string>
     <!-- redesign v1 (handoff «ERI Task») -->
-    <string name="late_yesterday">yesterday</string>
-    <string name="late_days">%1$d d ago</string>
-    <string name="row_new">new</string>
-    <string name="chip_priority">Priority</string>
-    <string name="chip_reminder_short">%1$d min before</string>
-    <string name="day_after_tomorrow">Day after tomorrow</string>
-    <string name="priority_high_long">High priority</string>
-    <string name="sheet_edit">Edit</string>
-    <string name="split_thinking">Breaking the task into steps…</string>
-    <string name="split_steps">Break into steps</string>
-    <string name="sheet_yesterday">Yesterday</string>
-    <string name="sheet_days_ago">%1$d days ago</string>
-    <string name="empty_today_hint">Nothing due today. Type or dictate a task below.</string>
     <string name="today_subtitle">%1$s · %2$d of %3$d done</string>
     <string name="shared_with_names">shared with %1$s</string>
     <string name="sync_store_nextcloud">Nextcloud</string>
@@ -205,8 +114,4 @@
         <item quantity="other">%d steps added</item>
     </plurals>
     <!-- SPEC §79: «Lavoro: assegnati a me» -->
-    <string name="work_list_title">Work: assigned to me</string>
-    <string name="work_list_setting">Show «Work: assigned to me»</string>
-    <string name="work_list_setting_hint">The open tickets assigned to you in your work spaces, next to your lists. Read-only; nothing is copied into your personal tasks.</string>
-    <string name="work_list_unavailable">Work spaces are not available on this server.</string>
 </resources>

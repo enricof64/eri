@@ -1,6 +1,5 @@
-package io.github.enricof64.eri.tasks.ui
+package io.github.enricof64.eri.tasks.screens
 
-import io.github.enricof64.eri.tasks.screens.MetaChip
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,26 +42,26 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.tasks.R
+import io.github.enricof64.eri.tasks.resources.Res
+import io.github.enricof64.eri.tasks.resources.*
 import io.github.enricof64.eri.tasks.domain.ParsedQuickAdd
 import io.github.enricof64.eri.tasks.domain.RecurrenceRules
-import kotlinx.datetime.toJavaLocalDate
 import io.github.enricof64.eri.ui.components.EriOrb
 import io.github.enricof64.eri.ui.components.OrbMode
 import io.github.enricof64.eri.ui.components.OrbStyle
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import io.github.enricof64.eri.tasks.domain.TaskBoard
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlin.time.Clock
 
 /** Where a quick-added task goes, for its chip: the list's name and dot colour. */
 data class QuickTarget(val name: String, val dot: Color)
@@ -89,6 +88,10 @@ fun QuickAddBar(
     onDictateLong: (() -> Unit)?,
     modifier: Modifier = Modifier,
     focus: FocusRequester? = null,
+    /** The day «today» of the chips; the phone's clock. */
+    today: LocalDate = systemToday(),
+    /** Show the orb (dictation) instead of the send button; default = the line is empty. */
+    orbVisible: Boolean = text.isBlank(),
 ) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(26.dp)
@@ -105,7 +108,7 @@ fun QuickAddBar(
                 .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val chips = if (quick != null && text.isNotBlank()) parseChips(quick, target) else emptyList()
+            val chips = if (quick != null && text.isNotBlank()) parseChips(quick, target, today) else emptyList()
             if (chips.isNotEmpty()) {
                 FlowRow(Modifier.padding(top = 8.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -124,8 +127,8 @@ fun QuickAddBar(
                             .semantics { contentDescription = placeholder },
                     )
                 }
-                if (text.isBlank()) {
-                    val voice = stringResource(R.string.quick_voice)
+                if (orbVisible) {
+                    val voice = stringResource(Res.string.quick_voice)
                     Box(
                         Modifier.size(44.dp).clip(CircleShape)
                             .combinedClickable(role = Role.Button, onClickLabel = voice, onClick = onDictate, onLongClick = onDictateLong)
@@ -135,7 +138,7 @@ fun QuickAddBar(
                         EriOrb(size = 44.dp, mode = orbMode, style = OrbStyle.ComposerButton.copy(core = 0.62f))
                     }
                 } else {
-                    val add = stringResource(R.string.quick_add)
+                    val add = stringResource(Res.string.quick_add)
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).background(c.t1).clickable(role = Role.Button, onClick = onSubmit)
                             .semantics { contentDescription = add },
@@ -149,30 +152,21 @@ fun QuickAddBar(
 
 /** The chips of what the line means right now. */
 @Composable
-private fun parseChips(q: ParsedQuickAdd, target: QuickTarget?): List<@Composable () -> Unit> {
+private fun parseChips(q: ParsedQuickAdd, target: QuickTarget?, today: LocalDate): List<@Composable () -> Unit> {
     val c = BrainTheme.colors
     return buildList {
-        q.due?.let { d -> add { MetaChip(dayLabel(d.date.toJavaLocalDate()), Icons.Rounded.Event, c.aqua) } }
-        q.due?.time?.let { t -> add { MetaChip("%02d:%02d".format(t.hour, t.minute), Icons.Rounded.Schedule, c.lilac) } }
+        q.due?.let { d -> add { MetaChip(dayChip(d.date, today), Icons.Rounded.Event, c.aqua) } }
+        q.due?.time?.let { t -> add { MetaChip(hhmm(t.hour, t.minute), Icons.Rounded.Schedule, c.lilac) } }
         target?.let { t -> add { MetaChip(t.name, null, t.dot, dot = true) } }
         if (q.priority > 0) add {
-            MetaChip(stringResource(if (q.priority >= 3) R.string.chip_priority else listOf(R.string.priority_none, R.string.priority_low,
-                R.string.priority_medium, R.string.priority_high)[q.priority]), Icons.Rounded.Flag, if (q.priority >= 3) c.rose else c.t2)
+            MetaChip(stringResource(if (q.priority >= 3) Res.string.chip_priority else listOf(Res.string.priority_none, Res.string.priority_low,
+                Res.string.priority_medium, Res.string.priority_high)[q.priority]), Icons.Rounded.Flag, if (q.priority >= 3) c.rose else c.t2)
         }
         q.labels.forEach { l -> add { MetaChip(l, Icons.Rounded.Tag, c.t2) } }
-        q.rrule?.let { r -> add { MetaChip(RecurrenceRules.describe(r, Locale.getDefault().language == "it") ?: r, Icons.Rounded.Repeat, c.t2) } }
-        q.reminderMin?.takeIf { it > 0 }?.let { m -> add { MetaChip(stringResource(R.string.chip_reminder_short, m), Icons.Rounded.NotificationsActive, c.t2) } }
+        q.rrule?.let { r -> add { MetaChip(RecurrenceRules.describe(r, isItalian()) ?: r, Icons.Rounded.Repeat, c.t2) } }
+        q.reminderMin?.takeIf { it > 0 }?.let { m -> add { MetaChip(stringResource(Res.string.chip_reminder_short, m), Icons.Rounded.NotificationsActive, c.t2) } }
     }
 }
 
-/** «Oggi», «Domani», «Dopodomani», else «ven 17 ott». */
-@Composable
-fun dayLabel(d: LocalDate): String {
-    val today = LocalDate.now()
-    return when (d) {
-        today -> stringResource(R.string.header_today)
-        today.plusDays(1) -> stringResource(R.string.header_tomorrow)
-        today.plusDays(2) -> stringResource(R.string.day_after_tomorrow)
-        else -> d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "EEE d MMM" else "d MMM yyyy", LocalConfiguration.current.locales[0] ?: Locale.ROOT))
-    }
-}
+/** Today on the phone's clock and zone. */
+fun systemToday(): LocalDate = TaskBoard.today(Clock.System.now(), TimeZone.currentSystemDefault())
