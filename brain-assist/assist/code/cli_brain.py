@@ -89,6 +89,10 @@ TOOLS = [
     {"name": "agenda", "tier": "personal", "method": "GET", "path": "/v1/code/cli/brain/agenda",
      "description": "The person's calendar events from start to end (dates, end exclusive; default today). Read-only.",
      "params": {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}},
+    {"name": "remember_project", "tier": "work", "method": "POST", "path": "/v1/code/cli/brain/remember", "write": True,
+     "description": "Save ONE lasting fact about a PROJECT (a decision, a convention, a gotcha) to the person's Brain, filed under that project. "
+                    "The person approves each call. Never a secret.",
+     "params": {"fact": "string, required, up to 500 characters", "project": "string, required, the project slug"}},
     {"name": "remember", "tier": "personal", "method": "POST", "path": "/v1/code/cli/brain/remember", "write": True,
      "description": "Save ONE lasting fact about the person to the Brain. The person approves each call.",
      "params": {"fact": "string, required, up to 500 characters", "category": "optional"}},
@@ -357,6 +361,8 @@ class RememberIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     fact: str = Field(min_length=3, max_length=500)
     category: Optional[str] = Field(None, pattern=r"^(personal|finance|health|homelab|work|travel|coding)$")
+    # SPEC §498: a fact about a PROJECT is work-tier (no personal switch needed): filed under that project, category coding
+    project: Optional[str] = Field(None, min_length=1, max_length=80, pattern=r"^[A-Za-z0-9._-]+$")
 
 
 _wrote: Dict[str, Deque[float]] = defaultdict(deque)
@@ -365,7 +371,7 @@ WRITE_PER_10MIN = 10
 
 @router.post("/v1/code/cli/brain/remember")
 async def remember(req: RememberIn, request: Request, p: Principal = Depends(require_principal)):
-    who = _person(p, request, True)
+    who = _person(p, request, not req.project)        # a project fact is work; a fact about the person needs the personal switch
     if not writes_enabled():
         raise ApiError(404, "cli_brain.writes_disabled", "writing to the Second Brain from the CLI is not enabled on this server")
     q = _wrote[f"{who}\0{p.token_name or ''}"]
@@ -378,7 +384,11 @@ async def remember(req: RememberIn, request: Request, p: Principal = Depends(req
         raise ApiError(422, "cli_brain.secret", "the fact looks like it contains a secret: not saved")
     q.append(now)
     # always the token's own person; unconfirmed (the assistant wrote the sentence): it lands in «Da rivedere»
-    await asyncio.wait_for(brain.add_memory(req.fact.strip(), who, category=req.category, infer=True,
+    slug = req.project.lower() if req.project else None
+    if slug and req.category not in (None, "coding", "work"):
+        raise ApiError(422, "cli_brain.bad_category", "a project fact is filed as coding or work")
+    await asyncio.wait_for(brain.add_memory(req.fact.strip(), who, category=(req.category or "coding") if slug else req.category,
+                                            infer=True, tags=["eri-cli", slug] if slug else None, project=slug,
                                             provenance={"kind": "cli", "via": "eri-cli", "said_by": "assistant"},
                                             source_ui="eri-cli"), timeout=30)
-    return {"saved": True}
+    return {"saved": True, **({"project": slug} if slug else {})}

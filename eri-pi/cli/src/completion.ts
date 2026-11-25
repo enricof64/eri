@@ -24,6 +24,7 @@ export const GLOBAL_FLAGS: readonly Flag[] = [
   { name: "--no-anim" },
   { name: "--access", value: ["ask", "auto", "plan", "bypass"] },
   { name: "--profile", value: true },
+  { name: "--space", value: true },
   { name: "--ticket", value: true },
   { name: "--version" },
   { name: "--help" },

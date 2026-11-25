@@ -136,6 +136,15 @@ export function parseEriArgs(argv: readonly string[]): EriArgs {
         continue;
       }
     }
+    if (out.command === "run") {
+      const sp = valueOf(rest, i, "--space");
+      if (sp) {
+        if (!sp[0] || !/^[A-Za-z0-9_:-]{1,80}$/.test(sp[0])) out.error ??= "--space ID";
+        else out.space = sp[0];
+        i += sp[1];
+        continue;
+      }
+    }
     if (out.command === "ask" || out.command === "task" || out.command === "note" || out.command === "agenda") {
       out.words ??= [];
       if (a === "--json") out.json = true;

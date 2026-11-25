@@ -156,7 +156,8 @@ async def list_memories(user_id: str, limit: int = 50) -> List[dict]:
 
 async def add_memory(text: str, user_id: str, *, tags: Optional[List[str]] = None,
                      category: Optional[str] = None, infer: bool = True,
-                     provenance: Optional[Dict[str, Any]] = None, source_ui: str = "brain-assist") -> Any:
+                     provenance: Optional[Dict[str, Any]] = None, source_ui: str = "brain-assist",
+                     project: Optional[str] = None) -> Any:
     payload: Dict[str, Any] = {
         "messages": [{"role": "user", "content": text}], "user_id": user_id,
         "infer": infer, "tags": tags or ["brain-assist"],
@@ -166,6 +167,8 @@ async def add_memory(text: str, user_id: str, *, tags: Optional[List[str]] = Non
         payload["metadata"]["provenance"] = {k: v for k, v in provenance.items() if v not in (None, "")}
     if category:
         payload["category"] = category
+    if project:
+        payload["project"] = project
     # infer=True fa girare l'estrazione LLM di mem0: puo' metterci secondi.
     return await _req("POST", _m("/v1/memories/"), timeout=60, json=payload)
 

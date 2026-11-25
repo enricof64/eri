@@ -277,6 +277,40 @@ def test_remember_refuses_secrets_bounds_and_floods(client, writes):
     assert client.post("/v1/code/cli/brain/remember", json={"fact": "one more"}, headers=PCLI).status_code == 429
 
 
+def test_a_project_fact_is_work_not_personal(client, writes):
+    """SPEC §498: `remember` about a PROJECT needs no personal switch: it is filed under the project (tag + project field,
+    category coding), as the token's own person, unconfirmed. Without `project` it is still the personal tier."""
+    r = client.post("/v1/code/cli/brain/remember", json={"fact": "ACME builds with pnpm, not npm", "project": "Acme-Care"}, headers=CLI)
+    assert r.status_code == 200 and r.json() == {"saved": True, "project": "acme-care"}
+    b = writes[0]
+    assert b["user_id"] == "erin" and b["category"] == "coding" and b["project"] == "acme-care"
+    assert b["tags"] == ["eri-cli", "acme-care"] and b["metadata"]["provenance"]["said_by"] == "assistant"
+    assert client.post("/v1/code/cli/brain/remember", json={"fact": "Bob builds with make", "project": "x"}, headers=BOB_CLI).status_code == 200
+    assert writes[1]["user_id"] == "bob"
+    # a fact about the person, no project: the personal switch is needed, as before
+    r = client.post("/v1/code/cli/brain/remember", json={"fact": "Erin likes tea"}, headers=CLI)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "cli_brain.personal_off" and len(writes) == 2
+    # a project fact is not filed as health/finance/…, never names another person, never holds a secret
+    assert client.post("/v1/code/cli/brain/remember", json={"fact": "a fact", "project": "x", "category": "health"}, headers=CLI).status_code == 422
+    assert client.post("/v1/code/cli/brain/remember", json={"fact": "a fact", "project": "x", "user_id": "bob"}, headers=CLI).status_code == 422
+    assert client.post("/v1/code/cli/brain/remember", json={"fact": "a fact", "project": "../x"}, headers=CLI).status_code == 422
+    secret = "the key is sk-" + "a1b2c3d4e5f6g7h8i9j0k1l2"
+    assert client.post("/v1/code/cli/brain/remember", json={"fact": secret, "project": "x"}, headers=CLI).status_code == 422
+    assert len(writes) == 2
+
+
+def test_the_project_remember_is_in_the_work_manifest_only_with_writes(client, brainw, writes):
+    names = lambda h: [t["name"] for t in client.get("/v1/code/cli/brain", headers=h).json()["tools"]]  # noqa: E731
+    assert "remember_project" in names(CLI) and "remember" not in names(CLI)
+    assert {"remember_project", "remember"} <= set(names(PCLI))
+
+
+def test_the_project_remember_is_off_unless_enabled(client, brainw):
+    assert "remember_project" not in [t["name"] for t in client.get("/v1/code/cli/brain", headers=CLI).json()["tools"]]
+    r = client.post("/v1/code/cli/brain/remember", json={"fact": "a fact", "project": "x"}, headers=CLI)
+    assert r.status_code == 404 and r.json()["error"]["code"] == "cli_brain.writes_disabled"
+
+
 PERSONAL_ROUTES = [("post", "/v1/code/cli/brain/ask", {"query": "x"}), ("post", "/v1/code/cli/brain/memories/search", {"query": "x"}),
                    ("get", "/v1/code/cli/brain/tasks", None), ("get", "/v1/code/cli/brain/notes?query=x", None),
                    ("get", "/v1/code/cli/brain/agenda", None), ("post", "/v1/code/cli/brain/remember", {"fact": "a fact"})]
@@ -290,9 +324,9 @@ def test_personal_data_is_off_by_default(client, brainw, writes):
         assert r.status_code == 403 and r.json()["error"]["code"] == "cli_brain.personal_off", path
     assert brainw["ask"] == [] and brainw["mem"] == [] and writes == []
     d = client.get("/v1/code/cli/brain", headers=CLI).json()
-    assert [t["name"] for t in d["tools"]] == ["recall_coding_sessions"]           # the manifest shows work only
+    assert [t["name"] for t in d["tools"]] == ["recall_coding_sessions", "remember_project"]   # work only (writes are on in this fixture)
     assert client.get("/v1/code/cli/brain", headers=PCLI).json()["tools"].__len__() > 1
-    assert client.get("/v1/code/cli/brain", headers={**CLI, "X-ERI-Personal": "0"}).json()["tools"].__len__() == 1
+    assert client.get("/v1/code/cli/brain", headers={**CLI, "X-ERI-Personal": "0"}).json()["tools"].__len__() == 2
 
 
 def test_recall_is_about_the_project_not_the_person(client, brainw, fake):

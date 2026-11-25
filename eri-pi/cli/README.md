@@ -73,6 +73,33 @@ A profile is one server, one login and one space; its sessions live in their own
 source <(eri completion bash)      # or zsh; fish: eri completion fish | source
 ```
 
+## After 0.3.1: tickets, work context and project memory
+
+With a work space (`eri --space ws_…`, `ERI_SPACE`, or `space` in the profile; SPEC §497) the session also gets the **work context** of that space and a
+few ticket tools. Without one nothing changes and nothing extra is asked of the server.
+
+- At the start: the ticket you named with `--ticket ACME-12` (fields, last comments) or, without one, your few open tickets, added to the prompt as data.
+- Tools the model can use: `get_work_context` (projects, your open tickets, the project's latest decisions), `list_tickets`, `get_ticket` (reads), and
+  `claim_ticket`, `transition_ticket`, `comment_ticket` (writes: **eri asks you every time**, and the space's policy may ask again on your phone; closing
+  a ticket usually waits for you there, or becomes «proposed done»).
+- **The server decides who you are in that space**: it checks you are a member, applies your role and projects, and the space's agent policy. A space
+  you are not in looks like one that does not exist. eri never holds a key to a space, only your own login.
+- Offline, with an older server or without the right: no tools, no message, no delay.
+
+**`remember`, ready to use (SPEC §498).** Two explicit writes, both off until the *server* allows writes (`CODE_CLI_BRAIN_WRITE=1`, set by the owner;
+the model sees the write tools only when they are on). eri asks you for every call, with the text, and the server refuses text that
+still looks like a secret:
+
+- `remember_project`: one fact about a **project** (a decision, a convention, a gotcha), filed under that project's slug and tagged with it, as
+  your own memory, marked «to review» in the Brain. It works for work only: no personal switch needed, never the family's, never another person's.
+  The next session in that project recalls it.
+- `remember`: a fact about **you**. Only with `eri brain personal on --yes`, as above.
+
+At most 10 saved facts every 10 minutes. Nothing is saved on its own: no hook, no end-of-session summary.
+
+**Phone control** (driving a running session from the app) does not exist yet; the design is in
+`docs/design/2026-11-25-eri-cli-remote-control.md`. What you can already do is *watch* mirrored sessions from the app (SPEC §495).
+
 ## Built on Pi
 
 eri is built on [Pi](https://github.com/earendil-works/pi) (MIT, © 2025 Mario

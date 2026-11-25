@@ -76,6 +76,7 @@ eri commands:
   eri brain personal on|off|status [--yes]
                           Personal data (memories, tasks, notes, agenda) in the terminal: off by default,
                           work context only; never in -p / piped runs or with ERI_TOKEN (SPEC §482)
+  eri --space ID          Work in a work space: tickets and work context (also ERI_SPACE, or space in the profile)
   eri --ticket ID         Work on a ticket: labels the mirrored session and steers the start recall
   eri about [--license]   What eri is built on, and the licence texts
   eri --version [--verbose]   Versions (--verbose: the credits of eri about)
@@ -136,6 +137,12 @@ function doctorLines(dir: string, fromEnv: boolean): string[] {
 }
 
 /** The mirror, only for a logged-in CLI session: not with `ERI_TOKEN` from the environment (CI) unless `eri sync enable --ci`. */
+/** The work space of a session (SPEC §497): `--space`, else `ERI_SPACE`, else the profile's; none = no work tools. */
+function workSpace(flag: string | undefined, env: NodeJS.ProcessEnv, cfg: string | undefined): string | undefined {
+  const v = flag ?? env.ERI_SPACE ?? cfg;
+  return v && /^[A-Za-z0-9_:-]{1,80}$/.test(v) ? v : undefined;
+}
+
 function syncOptions(dir: string, token: string | null, io: RunIo, cfgServer?: string, ticket?: string) {
   const server = io.env.ERI_SERVER ?? cfgServer;
   if (!server || !token || io.env.ERI_NO_SYNC === "1") return null;
@@ -308,7 +315,7 @@ export async function run(argv: readonly string[], io: RunIo): Promise<number> {
           // the Brain is optional: no server or no login = nothing happens. Personal data only when the person turned it
           // on, never in a headless run and never with a token from the environment (CI)
           profile: profile === DEFAULT_PROFILE ? undefined : profile,
-          brain: endpoint ? { personal: !!config.brainPersonal && !headless && !io.envToken && io.env.ERI_BRAIN_PERSONAL !== "0", ticket: a.ticket } : null,
+          brain: endpoint ? { personal: !!config.brainPersonal && !headless && !io.envToken && io.env.ERI_BRAIN_PERSONAL !== "0", ticket: a.ticket, space: workSpace(a.space, io.env, config.space) } : null,
           doctor: () => doctorLines(dir, io.envToken !== null),
           oauth: createEriOAuth({ env: io.env, lang, dir, fetch: io.fetch }),
           refreshModels: endpoint ? undefined : createEriRefreshModels({ dir, fetch: io.fetch }),

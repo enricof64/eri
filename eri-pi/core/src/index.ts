@@ -44,7 +44,7 @@ import { installAdvisorConsent, installAdvisorStub, type AdvisorPlan } from "./a
 import { installBudget } from "./budget.ts";
 import { installBrain, type BrainState } from "./brain.ts";
 
-export { BRAIN_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
+export { BRAIN_TOOLS, WORK_TOOLS, brainToolDefs, callBrain, fetchRecall, installBrain, probeBrain, type BrainOptions, type BrainState } from "./brain.ts";
 export { Redactor, ignoreMatchers, parseEnvFile } from "./sync/redact.ts";
 export { toEvents, type MirrorEvent } from "./sync/events.ts";
 export { SyncClient, folderExcluded, installSync, readSyncState, writeSyncState, type SyncOptions, type SyncState } from "./sync/sync.ts";
@@ -158,7 +158,7 @@ export interface EriExtensionOptions {
    * The Second Brain (SPEC §482): installed by the CLI only. Work context by default (project recall, coding sessions);
    * `personal` adds memories, tasks, notes, calendar and `remember`, and is never set in a headless or CI run.
    */
-  brain?: { personal?: boolean; ticket?: string } | null;
+  brain?: { personal?: boolean; ticket?: string; space?: string } | null;
   /** The named profile of this run (SPEC §484), shown in the status line; unset for the default one. */
   profile?: string;
   /** Pairs with `oauth`: lets a session started without a login pick up the server's models right after `/login`, no restart. */
@@ -203,7 +203,7 @@ export function createEriExtension(o: EriExtensionOptions = {}) {
         denyAsAsk: true,
       },
     });
-    if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, ticket: o.brain.ticket, state: brainState });
+    if (o.brain && o.server && o.endpoint) installBrain(pi, { server: o.server, token: o.endpoint.token, lang, personal: !!o.brain.personal, space: o.brain.space, ticket: o.brain.ticket, state: brainState });
     if (o.profile) {
       const label = `${lang === "it" ? "profilo" : "profile"}: ${o.profile}`;
       pi.on("session_start", (_e, ctx) => {

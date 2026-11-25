@@ -342,8 +342,8 @@ by value over effort; each item says why it fits and what it is not.
 | 3 | **Partly.** Connection (`● host` / `○` / `✗`), spend and the `sync` segment are in the footer; the person's name is not (the host says which server, `/whoami` says who) | §480.2 |
 | 4 | **Done** (§253), read-only | |
 | 5 | **Done** except the auto-advisor router: vendored `pi-advisor` loaded with `-e`, advisor models listed by the relay with the `advisor` role, `advisor.json` seeded/repaired, paid consent, metered by the relay | §480.1 |
-| 6 | **Done for work context** (not the MCP: a narrow window on brain-assist, SPEC §482). Optional and quiet when offline; recall at the start centred on the project/ticket; personal tools (memories, tasks, notes, agenda, `remember` with approval) behind `eri brain personal on`, default off, never in `-p`/CI | §482 |
-| 8 | **Partly.** `--ticket ID` labels the mirrored session and steers the recall. `work_context`/`get_ticket`/`claim_ticket` are not offered: the server has them only behind a work-space-bound token (`/v1/work/agent/*`), the CLI window is personal-space only | §482.3 |
+| 6 | **Done for work context** (not the MCP: a narrow window on brain-assist, SPEC §482). Optional and quiet when offline; recall at the start centred on the project/ticket; personal tools (memories, tasks, notes, agenda, `remember` with approval) behind `eri brain personal on`, default off, never in `-p`/CI. **`remember` is ready to use** (2026-11-25): `remember_project` (a fact about a project, filed under its slug, work tier, no personal switch) and the personal `remember`, both asking every time, both off until the server sets `CODE_CLI_BRAIN_WRITE=1` | §482, §498 |
+| 8 | **Done** (2026-11-25). `--space ID` (or `ERI_SPACE`, or the profile's) gives the session a work space: `get_work_context`, `list_tickets`, `get_ticket` and, with `CODE_CLI_BRAIN_WRITE=1`, `claim_ticket`/`transition_ticket`/`comment_ticket` (each asks the person; the space's agent policy applies). The CLI keeps its own login and sends `X-Brain-Space`; **membership is checked by the server** and no space token is involved. `--ticket ID` now loads the ticket into the start recall | §497 (was §482.3) |
 | 7 | **Done.** `eri ask`, `eri task add|list|done`, `eri note add|search`, `eri agenda`: the apps' routes, work space by default (`--space`), `--personal` after a one-time confirmation, `--json`, exit codes | §483 |
 | 10 | **Done.** `eri profile add|use|list|rm`, `--profile`/`ERI_PROFILE`: server + login + space per profile, tokens per profile in the 0600 credentials file, sessions in a folder per profile, `profile: NAME` in the status line | §484 |
 | 11 | **Done** (bash tested for real; zsh/fish structure only). `eri completion bash|zsh|fish`, eri's own commands and flags from one table that a test ties to the parser | §485 |
@@ -355,6 +355,10 @@ network and a login, never required: offline it works as before, without noise o
 the Brain exposes work context; personal data (health, money, diary, private messages, personal memories) is off, behind an explicit per-profile
 switch, never in headless or CI runs. `eri ask/task/note/agenda` (item 7) default to the work space and take `--personal` (one-time confirmation)
 for the personal one. The recall at the start is short and centred on the current repo and ticket, not a summary of the person.
+
+**Remote control (feature B, 2026-11-25).** Still design only. `2026-11-25-eri-cli-remote-control.md` turns §4 into phases (about 20 days): phase 0 is a
+*read-only live state* (running / waiting for you / finished, plus one push «eri is waiting for you») on top of the viewer the apps already have (§495) and
+needs no channel into the computer; machine registry, Plan-only prompts and Face ID approvals follow only if phase 0 shows the need.
 
 ### 5.2 «Really QuERI» (2026-11-24, SPEC §481)
 
@@ -373,7 +377,7 @@ real agent loop with approvals and four permission modes, the advisor, spend and
 phone. What is missing is what makes a coding CLI feel finished: (1) none of the Brain in the loop: no memory recall at session
 start, no documents, tasks, tickets or MCP tools (items 6 to 9), and no `eri ask/task/note`; (2) nothing runs on a real terminal
 yet in our tests: the TUI, the consent dialog, the status segment and Pi's trust prompt were exercised through a fake Pi API and
-print mode, not by a person typing for an hour; (3) no remote control (feature B) and no apps that can see mirrored sessions;
+print mode, not by a person typing for an hour; (3) no remote control (feature B; the apps can see mirrored sessions since §495; phased plan in the 2026-11-25 design);
 (4) a local session has no live egress feed (queue, model loading, retries show nothing), no planner/plan state, no diff or PR
 flow; (5) skills, sub-agents and hooks are Pi's, not ERI's catalogue; (6) the release channel does not bump the CLI version by
 itself (`eri update` offers a build only when `eri-pi/cli/package.json` moves; it has been 0.2.0 since v1.0) and a few Pi strings
@@ -392,7 +396,7 @@ first, then a small pinned patch recorded in `THIRD_PARTY_NOTICES.md`; never a f
 | 1 | Feature A read-only: server store, routes, retention/deletion, nginx allowlist; CLI capture, redaction, cursor/queue, `eri sync status\|pause\|purge`; dashboard list and viewer; `eri doctor`, status indicator | 8 |
 | 2 | Apps: `include=cli` list and a read-only viewer (Android/iOS shared code); summaries into the journal; advisor in the CLI | 6 |
 | 3 | Brain tools (MCP) and `eri ask/task/note/agenda`, tickets, skills, profiles, completions | 8 |
-| 4 | Feature B: machine registry, WS, grants, approval cards, audit, kill switches | 12 |
+| 4 | Feature B: machine registry, WS, grants, approval cards, audit, kill switches | 12 (re-estimated in the 2026-11-25 design: phases 0-4, about 20) |
 | 5 | Hardening: external review of §4.2, soak, load | 4 |
 
 **Tests.** Server: pytest with a fake principal per person; per-person isolation (a second person gets 404 on
