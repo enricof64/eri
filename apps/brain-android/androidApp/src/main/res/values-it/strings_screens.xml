@@ -62,10 +62,6 @@
     <string name="vm_interrupted">(interrotta)</string>
     <string name="card_task_done">fatto</string>
     <string name="card_task_todo">da fare</string>
-    <string name="agenda_view_day">Giorno</string>
-    <string name="agenda_view_week">Settimana</string>
-    <string name="agenda_view_month">Mese</string>
-    <string name="cal_unavailable">Agenda non disponibile</string>
     <string name="error_generic">Errore</string>
     <string name="action_close">Chiudi</string>
     <string name="no_app_for_link">Nessuna app per aprire questo link</string>

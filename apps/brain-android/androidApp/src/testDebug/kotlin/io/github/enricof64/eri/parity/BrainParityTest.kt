@@ -29,7 +29,7 @@ import io.github.enricof64.eri.ui.ShellTab
 import io.github.enricof64.eri.ui.TodayExtras
 import io.github.enricof64.eri.ui.TodayUi
 import io.github.enricof64.eri.ui.TodayViewModel
-import io.github.enricof64.eri.ui.sections.AgendaView
+import io.github.enricof64.eri.brainshell.sections.AgendaView
 import io.github.enricof64.eri.ui.sections.AppSection
 import io.github.enricof64.eri.ui.sections.CalendarViewModel
 import io.github.enricof64.eri.ui.sections.MemoriesViewModel
@@ -67,7 +67,7 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
         SectionNav.consumeSection()
     }
 
-    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null) {
+    private fun shoot(state: String, tab: ShellTab = ShellTab.OGGI, section: AppSection? = null, view: AgendaView = AgendaView.DAY, detail: Boolean = false) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
@@ -86,7 +86,8 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
                         // back, in REAL time, until the shot is taken.
                         repeat(14) {
                             todayVm.preview(Fx.todayUi(), Fx.extras())
-                            cal.preview(Fx.events(), AgendaView.DAY)
+                            cal.preview(Fx.events(), view)
+                            if (detail) cal.open(Fx.events()[1])
                             mem.preview(Fx.memories(), io.github.enricof64.eri.shared.model.MemoryFacets())
                             notif.preview(Fx.notifications())
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.delay(250) }
@@ -102,6 +103,9 @@ class BrainParityTest(private val lang: String, private val dark: Boolean) {
 
     @Test fun today() = shoot("today")
     @Test fun agenda() = shoot("agenda", ShellTab.AGENDA)
+    @Test fun agendaWeek() = shoot("agenda-week", ShellTab.AGENDA, view = AgendaView.WEEK)
+    @Test fun agendaDetail() = shoot("agenda-detail", ShellTab.AGENDA, detail = true)
+    @Test fun agendaMonth() = shoot("agenda-month", ShellTab.AGENDA, view = AgendaView.MONTH)
     @Test fun memories() = shoot("memories", ShellTab.MEMORIE)
     @Test fun more() = shoot("more", ShellTab.ALTRO)
     @Test fun notifications() = shoot("notifications", ShellTab.ALTRO, AppSection.NOTIFICHE)

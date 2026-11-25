@@ -83,4 +83,13 @@ class AgendaMathTest {
         assertEquals(AgendaMath.Kind.WORK, AgendaMath.kind("work calendar"))
         assertEquals(AgendaMath.Kind.PERSONAL, AgendaMath.kind(null))
     }
+
+    @Test fun labelsAreCapitalisedAndTheWeekEndsAreMondayAndSunday() {
+        assertEquals("Ottobre 2026", AgendaMath.capitalized("ottobre 2026"))
+        assertEquals("Mercoledì 14 ottobre", AgendaMath.capitalized("mercoledì 14 ottobre"))
+        assertEquals("Wednesday 14 October", AgendaMath.capitalized("Wednesday 14 October"))
+        assertEquals("", AgendaMath.capitalized(""))
+        assertEquals(Triple(2026, 10, 12) to Triple(2026, 10, 18), AgendaMath.weekEnds(wed))
+        assertEquals(Triple(2026, 9, 28) to Triple(2026, 10, 4), AgendaMath.weekEnds(d("2026-10-01")), "a week across two months")
+    }
 }

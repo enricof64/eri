@@ -26,17 +26,23 @@ data class AgendaUi(
 /** DEBUG SEAM: the view Agenda opens on (`-eriDevTab agenda-week`); null in normal use. */
 var devAgendaView: AgendaView? = null
 
-/** Agenda's state, as Android's `CalendarViewModel`: one fetch per visible range (cached), search, calendar filters. */
+/**
+ * Agenda's state: one fetch per visible range (cached), search, calendar filters. The one controller of both apps: iOS
+ * builds it per profile in [SectionLoaders]; Android's `CalendarViewModel` holds one and calls [reset] when the profile changes.
+ */
 class AgendaController(
     private val backend: SectionsBackend,
     private val scope: CoroutineScope,
     /** Today `YYYY-MM-DD` (the phone's zone). */
     private val todayIso: () -> String,
 ) {
-    private val _state = MutableStateFlow(AgendaUi(view = devAgendaView ?: AgendaView.DAY, day = today()))
+    private val _state = MutableStateFlow(initial())
     val state: StateFlow<AgendaUi> = _state.asStateFlow()
     private val cache = HashMap<Pair<Long, Long>, List<CalendarEvent>>()
     private var job: Job? = null
+    private var frozen = false
+
+    private fun initial() = AgendaUi(view = devAgendaView ?: AgendaView.DAY, day = today())
 
     fun today(): Long = SectionDates.epochDay(todayIso()) ?: 0L
 
@@ -52,7 +58,17 @@ class AgendaController(
     fun reload() { cache.clear(); load() }
     fun start() { if (_state.value.events is Load.Loading) load() }
 
+    /** Another profile is active: its calendar is somebody else's, so forget everything and load again. */
+    fun reset() { cache.clear(); frozen = false; _state.value = initial(); load() }
+
+    /** DEBUG SEAM (design gallery and the parity screenshots): fixed events, no server; the screen no longer loads. */
+    fun preview(events: List<CalendarEvent>, view: AgendaView) {
+        job?.cancel(); frozen = true
+        _state.update { it.copy(view = view, events = Load.Loaded(events)) }
+    }
+
     private fun load() {
+        if (frozen) return
         job?.cancel()
         val s = _state.value
         val key = AgendaMath.range(s.view, s.day)

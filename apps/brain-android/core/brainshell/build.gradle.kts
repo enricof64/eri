@@ -1,7 +1,7 @@
 // :core:brainshell — the frame of ERI Brain on iOS (SPEC §230): the gate (no profile = onboarding), the three tabs
 // (Oggi, ERI, Impostazioni), the settings and the router of `brain://` links. It sits in its own module with an
 // Android target so that all of it compiles and its pure parts are tested on Linux; the iOS app (:app-ios-brain)
-// only wires the platform in. Android's ERI Brain does NOT use it.
+// only wires the platform in. Android's ERI Brain draws its Agenda from here (SPEC 550); the rest of its screens still have their own copy.
 plugins {
     alias(libs.plugins.brain.kmp.library)
     alias(libs.plugins.compose.compiler)

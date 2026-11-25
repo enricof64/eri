@@ -68,11 +68,13 @@
     <string name="ag_all_day_short">tutto</string>
     <string name="ag_event">Evento</string>
     <string name="ag_open_maps">Apri nelle mappe</string>
+    <string name="ag_tap_event">Tocca un evento per i dettagli</string>
+    <string name="ag_close">Chiudi</string>
     <string name="ag_back">Torna all'agenda</string>
     <string-array name="ag_views"><item>Giorno</item><item>Settimana</item><item>Mese</item></string-array>
     <string-array name="ag_weekdays_long"><item>Lunedì</item><item>Martedì</item><item>Mercoledì</item><item>Giovedì</item><item>Venerdì</item><item>Sabato</item><item>Domenica</item></string-array>
     <string-array name="ag_weekdays_narrow"><item>L</item><item>M</item><item>M</item><item>G</item><item>V</item><item>S</item><item>D</item></string-array>
-    <string-array name="ag_months_long"><item>Gennaio</item><item>Febbraio</item><item>Marzo</item><item>Aprile</item><item>Maggio</item><item>Giugno</item><item>Luglio</item><item>Agosto</item><item>Settembre</item><item>Ottobre</item><item>Novembre</item><item>Dicembre</item></string-array>
+    <string-array name="ag_months_long"><item>gennaio</item><item>febbraio</item><item>marzo</item><item>aprile</item><item>maggio</item><item>giugno</item><item>luglio</item><item>agosto</item><item>settembre</item><item>ottobre</item><item>novembre</item><item>dicembre</item></string-array>
     <string name="ag_day_long">%1$s %2$d %3$s</string>
     <string name="ag_week_range">%1$d %2$s – %3$d %4$s</string>
     <string name="ag_month_year">%1$s %2$d</string>

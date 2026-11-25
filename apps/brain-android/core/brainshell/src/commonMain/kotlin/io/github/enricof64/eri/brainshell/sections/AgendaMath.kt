@@ -145,6 +145,12 @@ object AgendaMath {
     /** y (in hours from H0) of a minute of the day: for the grid and the current-time line. */
     fun hoursFromTop(minute: Int): Float = (minute - H0 * 60) / 60f
 
+    /** The first letter in capitals («ottobre 2026» becomes «Ottobre 2026»): the day and month names come lowercase in some languages. */
+    fun capitalized(s: String): String = s.replaceFirstChar { it.titlecase() }
+
+    /** The first and last day (year, month, day) of the week of [anchor], Monday to Sunday: the range line of Settimana. */
+    fun weekEnds(anchor: Long): Pair<Triple<Int, Int, Int>, Triple<Int, Int, Int>> = ymd(monday(anchor)) to ymd(monday(anchor) + 6)
+
     /** «15:30», from an ISO date-time ("" when it has no time). */
     fun time(iso: String): String = moment(iso)?.takeIf { iso.length >= 16 }?.minute?.let { "${(it / 60).toString().padStart(2, '0')}:${(it % 60).toString().padStart(2, '0')}" } ?: ""
 

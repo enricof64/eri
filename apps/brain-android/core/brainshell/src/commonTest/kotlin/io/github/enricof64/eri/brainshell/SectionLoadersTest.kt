@@ -94,6 +94,27 @@ class SectionLoadersTest {
         assertEquals("2026-11-23" to "2026-11-30", f.range)
     }
 
+    @Test fun resetForgetsTheCacheAndTheViewAndLoadsAgain() = runTest(StandardTestDispatcher()) {
+        val f = Fake(); val l = loaders(f)
+        l.agenda.start(); testScheduler.advanceUntilIdle()
+        l.agenda.setView(AgendaView.MONTH); l.agenda.open(CalendarEvent("x", summary = "Open")); testScheduler.advanceUntilIdle()
+        f.range = null
+        l.agenda.reset(); testScheduler.advanceUntilIdle()
+        assertEquals("2026-11-16" to "2026-11-23", f.range, "another profile: a fresh request for the week of today")
+        assertEquals(AgendaView.DAY, l.agenda.state.value.view)
+        assertEquals(null, l.agenda.state.value.selected)
+    }
+
+    @Test fun aPreviewFreezesTheAgendaOnItsEvents() = runTest(StandardTestDispatcher()) {
+        val f = Fake(); val l = loaders(f)
+        l.agenda.start()                                   // a load is under way when the preview arrives
+        l.agenda.preview(listOf(CalendarEvent("p", summary = "Sample")), AgendaView.WEEK); testScheduler.advanceUntilIdle()
+        assertEquals(AgendaView.WEEK, l.agenda.state.value.view)
+        assertEquals("Sample", assertIs<Load.Loaded<List<CalendarEvent>>>(l.agenda.state.value.events).value.single().summary)
+        l.agenda.shift(1); l.agenda.reload(); testScheduler.advanceUntilIdle()
+        assertEquals("Sample", assertIs<Load.Loaded<List<CalendarEvent>>>(l.agenda.state.value.events).value.single().summary, "frozen: no request replaces it")
+    }
+
     @Test fun aSameSearchDoesNotReloadButANewOneDoes() = runTest(StandardTestDispatcher()) {
         val f = Fake(); val l = loaders(f)
         l.memories.refresh(); testScheduler.advanceUntilIdle()      // opening the tab: query ""

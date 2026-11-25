@@ -60,24 +60,26 @@
     <!-- Agenda -->
     <string name="ag_today">Today</string>
     <string name="ag_prev">Back</string>
-    <string name="ag_next">Forward</string>
+    <string name="ag_next">Next</string>
     <string name="ag_search">Search</string>
     <string name="ag_search_close">Close search</string>
     <string name="ag_filter_hint">Filter events…</string>
-    <string name="ag_free_day">Nothing planned.</string>
-    <string name="ag_no_match">No event matches «%1$s»</string>
+    <string name="ag_free_day">Free day.</string>
+    <string name="ag_no_match">No event matches “%1$s”</string>
     <string name="ag_all_day_short">all</string>
     <string name="ag_event">Event</string>
-    <string name="ag_open_maps">Open in Maps</string>
+    <string name="ag_open_maps">Open in maps</string>
+    <string name="ag_tap_event">Tap an event for details</string>
+    <string name="ag_close">Close</string>
     <string name="ag_back">Back to the agenda</string>
     <string-array name="ag_views"><item>Day</item><item>Week</item><item>Month</item></string-array>
     <string-array name="ag_weekdays_long"><item>Monday</item><item>Tuesday</item><item>Wednesday</item><item>Thursday</item><item>Friday</item><item>Saturday</item><item>Sunday</item></string-array>
     <string-array name="ag_weekdays_narrow"><item>M</item><item>T</item><item>W</item><item>T</item><item>F</item><item>S</item><item>S</item></string-array>
     <string-array name="ag_months_long"><item>January</item><item>February</item><item>March</item><item>April</item><item>May</item><item>June</item><item>July</item><item>August</item><item>September</item><item>October</item><item>November</item><item>December</item></string-array>
     <!-- 1: weekday, 2: day of the month, 3: month -->
-    <string name="ag_day_long">%1$s, %3$s %2$d</string>
+    <string name="ag_day_long">%1$s %2$d %3$s</string>
     <!-- 1: first day, 2: first month, 3: last day, 4: last month -->
-    <string name="ag_week_range">%2$s %1$d – %4$s %3$d</string>
+    <string name="ag_week_range">%1$d %2$s – %3$d %4$s</string>
     <string name="ag_month_year">%1$s %2$d</string>
     <!-- Notifications -->
     <string name="nt_filter_all">All</string>

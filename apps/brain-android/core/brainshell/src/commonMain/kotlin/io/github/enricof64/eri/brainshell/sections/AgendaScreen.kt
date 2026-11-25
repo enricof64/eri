@@ -1,5 +1,9 @@
 package io.github.enricof64.eri.brainshell.sections
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,11 +38,15 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,16 +62,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.brainshell.resources.*
 import io.github.enricof64.eri.shared.model.CalendarEvent
+import io.github.enricof64.eri.today.resources.card_all_day
+import io.github.enricof64.eri.today.resources.Res as TodayRes
 import io.github.enricof64.eri.ui.components.BrainButton
 import io.github.enricof64.eri.ui.components.BrainChip
 import io.github.enricof64.eri.ui.components.BrainDashedEmpty
@@ -101,50 +115,89 @@ internal fun rememberNames() = Names(
     stringArrayResource(Res.array.ag_months_long), stringArrayResource(Res.array.sec_months_short),
 )
 
-/** «Monday, November 16» / «Lunedì 16 Novembre». */
+/** «Monday 16 November» / «Lunedì 16 novembre» (as Android's `EEEE d MMMM`, first letter in capitals). */
 @Composable
 internal fun dayLabel(day: Long, n: Names): String {
     val (_, m, d) = AgendaMath.ymd(day)
-    return stringResource(Res.string.ag_day_long, n.weekdaysLong[AgendaMath.weekday(day)], d, n.monthsLong[m - 1])
+    return AgendaMath.capitalized(stringResource(Res.string.ag_day_long, n.weekdaysLong[AgendaMath.weekday(day)], d, n.monthsLong[m - 1]))
 }
 
 @Composable
 private fun rangeLabel(view: AgendaView, anchor: Long, n: Names): String = when (view) {
     AgendaView.DAY -> dayLabel(anchor, n)
     AgendaView.WEEK -> {
-        val a = AgendaMath.ymd(AgendaMath.monday(anchor)); val b = AgendaMath.ymd(AgendaMath.monday(anchor) + 6)
+        val (a, b) = AgendaMath.weekEnds(anchor)
         stringResource(Res.string.ag_week_range, a.third, n.monthsShort[a.second - 1], b.third, n.monthsShort[b.second - 1])
     }
-    AgendaView.MONTH -> AgendaMath.ymd(anchor).let { stringResource(Res.string.ag_month_year, n.monthsLong[it.second - 1], it.first) }
+    AgendaView.MONTH -> AgendaMath.ymd(anchor).let { AgendaMath.capitalized(stringResource(Res.string.ag_month_year, n.monthsLong[it.second - 1], it.first)) }
 }
 
 @Composable
 private fun timeLabel(e: CalendarEvent): String =
-    if (e.allDay) stringResource(Res.string.sec_all_day)
+    if (e.allDay) stringResource(TodayRes.string.card_all_day)
     else listOf(AgendaMath.time(e.start), AgendaMath.time(e.end)).filter { it.isNotBlank() }.joinToString("–")
 
 /** The phone's minute of the day (for the current-time line of the week grid). */
 internal fun currentMinute(): Int = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).let { it.hour * 60 + it.minute }
 
-/** Agenda as on Android: Giorno / Settimana / Mese, search, calendar chips, and the event detail. */
+/**
+ * What the app around [AgendaScreen] decides. Every default is what iOS has always had; Android's ERI Brain sets the rest
+ * (SPEC 550).
+ */
+class AgendaHost(
+    /** Space above and below the title row: the shell of iOS draws its own bar, Android's starts at the screen edge. */
+    val headerTop: Dp = 4.dp,
+    val headerBottom: Dp = 12.dp,
+    /** Width from which the list and the open event sit side by side (a tablet, a foldable); null = never. */
+    val splitAt: Dp? = null,
+    /** Opens [place] in a maps app; null = Apple Maps through the URI handler. */
+    val openMap: ((place: String) -> Unit)? = null,
+    /** The system back gesture closes the open event: `back(enabled) { close }`, called while the screen is composed. */
+    val back: @Composable (enabled: Boolean, onBack: () -> Unit) -> Unit = { _, _ -> },
+)
+
+/** Agenda: Giorno / Settimana / Mese, search, calendar chips, and the event detail, on one screen for Android and iOS. */
 @Composable
-fun AgendaScreen(controller: AgendaController, now: () -> Int = ::currentMinute) {
+fun AgendaScreen(controller: AgendaController, now: () -> Int = ::currentMinute, host: AgendaHost = AgendaHost()) {
     val ui by controller.state.collectAsState()
     LaunchedEffect(controller) { controller.start() }
-    val sel = ui.selected
-    if (sel != null) EventDetail(sel, onClose = { controller.open(null) }) else AgendaPane(ui, controller, now)
+    val close = { controller.open(null) }
+    val list: @Composable (Boolean) -> Unit = { _ -> AgendaPane(ui, controller, now, host) }
+    val detail: @Composable (Boolean) -> Unit = { wide -> ui.selected?.let { EventDetail(it, wide, host, close) } }
+    val split = host.splitAt
+    if (split == null) Stacked(ui.selected != null, host, close, list, detail)
+    else BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= split) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(0.4f).fillMaxHeight()) { list(true) }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.weight(0.6f).fillMaxHeight()) {
+                    if (ui.selected != null) detail(true) else AgendaHint(Icons.Rounded.CalendarMonth, stringResource(Res.string.ag_tap_event))
+                }
+            }
+        } else Stacked(ui.selected != null, host, close, list, detail)
+    }
+}
+
+/** One at a time: the list, or the open event over it with the system back gesture to return. */
+@Composable
+private fun Stacked(open: Boolean, host: AgendaHost, close: () -> Unit, list: @Composable (Boolean) -> Unit, detail: @Composable (Boolean) -> Unit) {
+    host.back(open, close)
+    AnimatedContent(open, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "agenda") { sel ->
+        if (sel) detail(false) else list(false)
+    }
 }
 
 @Composable
-private fun AgendaPane(ui: AgendaUi, vm: AgendaController, now: () -> Int) {
+private fun AgendaPane(ui: AgendaUi, vm: AgendaController, now: () -> Int, host: AgendaHost) {
     val c = BrainTheme.colors
     val n = rememberNames()
-    var searching by remember { mutableStateOf(ui.query.isNotEmpty()) }
+    var searching by rememberSaveable { mutableStateOf(ui.query.isNotEmpty()) }
     val all = (ui.events as? Load.Loaded)?.value.orEmpty()
     val cals = all.mapNotNull { it.calendar?.takeIf { x -> x.isNotBlank() } }.distinct().sorted()
     val visible = all.filter { it.calendar == null || it.calendar !in ui.hidden }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = host.headerTop, bottom = host.headerBottom), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(Res.string.sec_agenda_title), style = BrainType.screenTitle, color = c.t1)
                 Text(rangeLabel(ui.view, ui.day, n), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2, maxLines = 1)
@@ -159,7 +212,7 @@ private fun AgendaPane(ui: AgendaUi, vm: AgendaController, now: () -> Int) {
             BrainOutlineIconButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(Res.string.ag_next), { vm.shift(1) })
         }
         if (searching) {
-            var text by remember { mutableStateOf(ui.query) }
+            var text by rememberSaveable { mutableStateOf(ui.query) }
             BrainSearchField(text, { text = it; vm.setQuery(it) }, stringResource(Res.string.ag_filter_hint), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
         BrainSegmented(stringArrayResource(Res.array.ag_views), ui.view.ordinal, { vm.setView(AgendaView.entries[it]) }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
@@ -241,14 +294,7 @@ private fun EventRow(e: CalendarEvent, onOpen: (CalendarEvent) -> Unit) {
 @Composable
 private fun SearchResults(events: List<CalendarEvent>, query: String, n: Names, onOpen: (CalendarEvent) -> Unit) {
     val c = BrainTheme.colors
-    if (events.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.Rounded.EventBusy, null, tint = c.t3, modifier = Modifier.size(36.dp))
-            Spacer(Modifier.height(10.dp))
-            Text(stringResource(Res.string.ag_no_match, query), style = BrainType.bodySmall, color = c.t2, textAlign = TextAlign.Center)
-        }
-        return
-    }
+    if (events.isEmpty()) { AgendaHint(Icons.Rounded.EventBusy, stringResource(Res.string.ag_no_match, query)); return }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
         events.groupBy { AgendaMath.startDay(it) }.forEach { (d, list) ->
             Text(d?.let { dayLabel(it, n) } ?: "—", style = BrainType.overline, color = c.t3, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 2.dp))
@@ -378,17 +424,32 @@ private fun MonthView(day: Long, today: Long, events: List<CalendarEvent>, n: Na
 
 // ── Dettaglio ───────────────────────────────────────────────────────────────
 
+/** A centred icon in a rounded tile and a line under it: «no match», «tap an event». */
 @Composable
-private fun EventDetail(e: CalendarEvent, onClose: () -> Unit) {
+private fun AgendaHint(icon: ImageVector, text: String) {
+    val c = BrainTheme.colors
+    Column(Modifier.fillMaxSize().padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(c.s2), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c.t2)
+        }
+        Spacer(Modifier.height(Space.md))
+        Text(text, style = BrainType.bodySmall, color = c.t2, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun EventDetail(e: CalendarEvent, wide: Boolean, host: AgendaHost, onClose: () -> Unit) {
     val c = BrainTheme.colors
     val uri = LocalUriHandler.current
     val n = rememberNames()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.ag_back), tint = c.t1) }
-            Text(e.summary.ifBlank { stringResource(Res.string.ag_event) }, style = BrainType.cardTitle, color = c.t1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = onClose) {
+                Icon(if (wide) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack, stringResource(if (wide) Res.string.ag_close else Res.string.ag_back), tint = c.t1)
+            }
+            Text(e.summary.ifBlank { stringResource(Res.string.ag_event) }, style = BrainType.cardTitle.copy(fontSize = 15.sp), color = c.t1, maxLines = 1, modifier = Modifier.weight(1f))
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = Space.sm)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = Space.sm).widthIn(max = 720.dp)) {
             e.calendar?.takeIf { it.isNotBlank() }?.let { cal ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(calendarColor(cal, c)))
@@ -407,7 +468,7 @@ private fun EventDetail(e: CalendarEvent, onClose: () -> Unit) {
                     Text(loc, style = BrainType.body, color = c.t1, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(Space.md))
-                BrainButton(stringResource(Res.string.ag_open_maps), { runCatching { uri.openUri("https://maps.apple.com/?q=" + urlEncode(loc)) } }, filled = false, icon = Icons.Rounded.Directions)
+                BrainButton(stringResource(Res.string.ag_open_maps), { host.openMap?.invoke(loc) ?: runCatching { uri.openUri("https://maps.apple.com/?q=" + urlEncode(loc)) } }, filled = false, icon = Icons.Rounded.Directions)
             }
             e.description?.takeIf { it.isNotBlank() }?.let { d ->
                 Spacer(Modifier.height(Space.lg))

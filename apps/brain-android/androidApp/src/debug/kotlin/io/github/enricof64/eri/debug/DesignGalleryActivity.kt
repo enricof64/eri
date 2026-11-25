@@ -100,8 +100,8 @@ class DesignGalleryActivity : ComponentActivity() {
                         // phase 3: Agenda (view = DAY|WEEK|MONTH) and Memorie with sample data
                         if (intent.getStringExtra("sample") == "agenda") {
                             val cal = viewModel { io.github.enricof64.eri.ui.sections.CalendarViewModel(app) }
-                            val v = io.github.enricof64.eri.ui.sections.AgendaView.entries.firstOrNull { it.name == intent.getStringExtra("view") }
-                                ?: io.github.enricof64.eri.ui.sections.AgendaView.DAY
+                            val v = io.github.enricof64.eri.brainshell.sections.AgendaView.entries.firstOrNull { it.name == intent.getStringExtra("view") }
+                                ?: io.github.enricof64.eri.brainshell.sections.AgendaView.DAY
                             androidx.compose.runtime.LaunchedEffect(v) { cal.preview(io.github.enricof64.eri.ui.GallerySamples3.events(), v) }
                         }
                         if (intent.getStringExtra("sample") == "memorie") {

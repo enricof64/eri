@@ -6,16 +6,6 @@
     <string name="action_ok">OK</string>
     <string name="action_open_named">Apri %1$s</string>
     <string name="action_save">Salva</string>
-    <string name="cal_all_short">tutto</string>
-    <string name="cal_close_search">Chiudi la ricerca</string>
-    <string name="cal_event">Evento</string>
-    <string name="cal_filter">Filtra eventi…</string>
-    <string name="cal_free_day">Giornata libera.</string>
-    <string name="cal_next">Avanti</string>
-    <string name="cal_no_match">Nessun evento corrisponde a «%1$s»</string>
-    <string name="cal_open_maps">Apri nelle mappe</string>
-    <string name="cal_search">Cerca</string>
-    <string name="cal_tap_event">Tocca un evento per i dettagli</string>
     <string name="chip_all">Tutto</string>
     <string name="journal_empty">Ancora nessuna pagina di diario</string>
     <plurals name="journal_facts">

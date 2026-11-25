@@ -4,14 +4,13 @@ import io.github.enricof64.eri.shared.model.CalendarEvent
 import io.github.enricof64.eri.shared.model.Facet
 import io.github.enricof64.eri.shared.model.MemoryFacets
 import io.github.enricof64.eri.shared.model.MemoryItem
-import io.github.enricof64.eri.ui.sections.AgendaMath
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.time.LocalDate
 
 /** DEBUG ONLY — sample events and memories for the design gallery (phase 3). */
 object GallerySamples3 {
-    private val monday = AgendaMath.monday(LocalDate.now())
+    private val monday = LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
     private fun d(plus: Long) = monday.plusDays(plus).toString()
     private fun ev(id: String, cal: String, title: String, day: Long, from: String?, to: String?) =
         if (from == null) CalendarEvent(uid = id, calendar = cal, summary = title, start = d(day), end = d(day + 1), allDay = true)
