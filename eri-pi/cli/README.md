@@ -5,8 +5,8 @@ Code, the advisor, the activity line, your spend. The same rules as ERI Code in
 the app, on your own machine (Mac, a server over ssh, Termux).
 
 ```bash
-npm install -g https://<your-server>/app/eri/enricof64-eri-0.3.1.tgz   # Node ≥ 22.19 (also Termux)
-npm install -g ./enricof64-eri-0.3.1.tgz                               # or from a downloaded file
+npm install -g https://<your-server>/app/eri/enricof64-eri-0.3.2.tgz   # Node ≥ 22.19 (also Termux)
+npm install -g ./enricof64-eri-0.3.2.tgz                               # or from a downloaded file
 eri login https://<your-server>                # «Accedi con Pocket ID»: open the URL, enter the code
 eri                                            # interactive; eri -p "…" prints one answer
 eri update                                     # the latest release of your ERI server
@@ -107,6 +107,16 @@ Zechner, Earendil Works), the coding agent it runs as a dependency, not a fork.
 Its licence text ships in this package (`eri about --license`), and so does the
 one of pi-advisor (MIT, RimuruW), the advisor tool. `THIRD_PARTY_NOTICES.md` of
 the ERI repository lists everything else.
+
+## 0.3.2
+
+- **Tickets and the work context.** With `--space ID` (or `ERI_SPACE`, or `space` in the profile) the session can read the
+  work context and the tickets of that space; `--ticket ID` loads the ticket into the start recall (SPEC 497). The server
+  checks that you belong to the space. Claiming, moving and commenting on a ticket always ask first, and only exist once the
+  server has `CODE_CLI_BRAIN_WRITE=1`.
+- **Remember a project fact** (SPEC 498): an explicit, confirmed note filed under the project; never a secret.
+- **`eri <command> --help`** now prints that command's usage (it used to answer «Unknown option»).
+- **Not yet.** Driving a session from the phone (design only: `docs/design/2026-11-25-eri-cli-remote-control.md`).
 
 ## 0.3.1
 

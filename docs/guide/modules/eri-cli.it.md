@@ -14,11 +14,11 @@ Stesso motore e stesse regole di ERI Code nell'app. README completo: [`eri-pi/cl
 
 ## Installazione
 
-Il pacchetto è `@enricof64/eri`, versione 0.3.1 (`eri-pi/cli/package.json`). Il README lo installa da un
+Il pacchetto è `@enricof64/eri`, versione 0.3.2 (`eri-pi/cli/package.json`). Il README lo installa da un
 tarball servito dal tuo server ERI, oppure da un file che hai scaricato:
 
-    npm install -g https://<tuo-server>/app/eri/enricof64-eri-0.3.1.tgz
-    npm install -g ./enricof64-eri-0.3.1.tgz
+    npm install -g https://<tuo-server>/app/eri/enricof64-eri-0.3.2.tgz
+    npm install -g ./enricof64-eri-0.3.2.tgz
 
 Il pacchetto non è ancora pubblicato sul registro npm pubblico: installa il tarball.
 
