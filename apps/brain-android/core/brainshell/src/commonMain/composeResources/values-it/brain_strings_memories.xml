@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Memorie and the layout pieces of the sections (SPEC 552) -->
+    <string name="mem_page_n">Pagina %1$d</string>
+    <string name="mem_new_example">Es. «Il codice del cancello è nel portachiavi blu»</string>
+    <string name="kit_close">Chiudi</string>
+    <string name="kit_back">Indietro</string>
+</resources>

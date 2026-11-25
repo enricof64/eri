@@ -620,7 +620,6 @@ io/github/enricof64/eri/ui/sections/MapScreen.kt:Ultima posizione
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Ultima posizione — ${c.ageHuman ?: 
 io/github/enricof64/eri/ui/sections/MapScreen.kt:Video: qui solo l'anteprima
 io/github/enricof64/eri/ui/sections/MapScreen.kt:© OpenStreetMap contributors
-io/github/enricof64/eri/ui/sections/MemoriesScreen.kt:Es. «Il codice del cancello è nel portachiavi blu»
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:${story.section.uppercase()} · IN PRIMO PIANO
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:Altre azioni
 io/github/enricof64/eri/ui/sections/NewsScreen.kt:Altre azioni: ${story.title}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Memorie and the layout pieces of the sections (SPEC 552) -->
+    <string name="mem_page_n">Page %1$d</string>
+    <string name="mem_new_example">e.g. «The gate code is on the blue keyring»</string>
+    <string name="kit_close">Close</string>
+    <string name="kit_back">Back</string>
+</resources>

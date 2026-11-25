@@ -1,6 +1,6 @@
 package io.github.enricof64.eri.ui
 
-import io.github.enricof64.eri.ui.sections.memoryCategoryColor
+import io.github.enricof64.eri.brainshell.sections.memoryCategoryColor
 import io.github.enricof64.eri.ui.theme.DarkPalette
 import kotlin.test.Test
 import kotlin.test.assertEquals

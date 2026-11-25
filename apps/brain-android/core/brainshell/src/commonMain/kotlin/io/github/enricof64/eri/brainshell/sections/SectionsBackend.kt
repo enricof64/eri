@@ -74,6 +74,8 @@ interface SectionsBackend {
     suspend fun confirmMemory(id: String) {}
     suspend fun useDocument(id: String, docId: String?) {}
     suspend fun deleteMemory(id: String) {}
+    /** Memorie as a whole (SPEC 552): filters, facets, «about», the source document. The default reads the calls above. */
+    val memoriesPort: MemoriesBackend get() = SectionsMemoriesBackend(this)
 }
 
 /** The real thing: the active profile's `SectionsApi` (the same calls as Android's sections). */
@@ -112,4 +114,8 @@ class RepositorySectionsBackend(private val repository: BrainRepository) : Secti
     override suspend fun confirmMemory(id: String) { repository.sections().confirmMemory(id) }
     override suspend fun useDocument(id: String, docId: String?) { repository.sections().useDocument(id, docId) }
     override suspend fun deleteMemory(id: String) { repository.sections().deleteMemory(id) }
+    override val memoriesPort: MemoriesBackend = ApiMemoriesBackend(
+        api = { repository.sections() },
+        scopeUsersOf = { repository.profiles.state.value.active?.let { p -> p.scope.ifEmpty { listOfNotNull(p.userId) } }.orEmpty() },
+    )
 }

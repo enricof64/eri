@@ -9,6 +9,7 @@ import io.github.enricof64.eri.shared.model.InboxNotification
 import io.github.enricof64.eri.shared.model.InboxPage
 import io.github.enricof64.eri.shared.model.JournalEntry
 import io.github.enricof64.eri.shared.model.MemoryItem
+import io.github.enricof64.eri.shared.model.MemoryQuery
 import io.github.enricof64.eri.shared.net.BrainApiException
 import io.github.enricof64.eri.today.ErrorKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -115,11 +116,11 @@ class SectionLoadersTest {
         assertEquals("Sample", assertIs<Load.Loaded<List<CalendarEvent>>>(l.agenda.state.value.events).value.single().summary, "frozen: no request replaces it")
     }
 
-    @Test fun aSameSearchDoesNotReloadButANewOneDoes() = runTest(StandardTestDispatcher()) {
+    @Test fun aNewSearchReloadsMemorie() = runTest(StandardTestDispatcher()) {
         val f = Fake(); val l = loaders(f)
-        l.memories.refresh(); testScheduler.advanceUntilIdle()      // opening the tab: query ""
-        l.searchMemories(""); testScheduler.advanceUntilIdle()       // the field's first emission: nothing new
-        l.searchMemories("tea"); testScheduler.advanceUntilIdle()
+        l.memoryActions.start(); testScheduler.advanceUntilIdle()      // opening the tab: query ""
+        l.memoryActions.start(); testScheduler.advanceUntilIdle()      // coming back to it: nothing new
+        l.memoryActions.setQuery(MemoryQuery(text = "tea")); testScheduler.advanceUntilIdle()
         assertEquals(listOf("", "tea"), f.queries)
     }
 }

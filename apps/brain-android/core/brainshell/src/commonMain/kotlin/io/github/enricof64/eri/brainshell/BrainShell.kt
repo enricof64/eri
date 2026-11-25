@@ -71,7 +71,7 @@ import io.github.enricof64.eri.brainshell.sections.AgendaReminders
 import io.github.enricof64.eri.brainshell.sections.AgendaRemindersCard
 import io.github.enricof64.eri.brainshell.sections.JournalSection
 import io.github.enricof64.eri.brainshell.sections.NewsSection
-import io.github.enricof64.eri.brainshell.sections.MemoriesSection
+import io.github.enricof64.eri.brainshell.sections.MemoriesScreen
 import io.github.enricof64.eri.brainshell.sections.MoreScreen
 import io.github.enricof64.eri.brainshell.sections.NotificationsSection
 import io.github.enricof64.eri.brainshell.sections.RepositorySectionsBackend
@@ -346,7 +346,7 @@ private fun Main(env: BrainShellEnv, router: ShellRouter, profileId: String, dis
                     }
                     state.tab == ShellTab.AGENDA -> Box(top) { AgendaScreen(sections.agenda) }
                     state.tab == ShellTab.CHAT -> if (full != null) ChatFull(chat, chatBackend, env.repository, env.hello, full) else ChatRoot(chat)
-                    state.tab == ShellTab.MEMORIES -> Box(top) { MemoriesSection(sections.memories, sections::searchMemories, sections.memoryActions) }
+                    state.tab == ShellTab.MEMORIES -> Box(top) { MemoriesScreen(sections.memoryActions, imePadding = true) }
                     else -> Box(top) { MoreScreen(unread) { router.open(it) } }
                 }
             }

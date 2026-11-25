@@ -3,7 +3,6 @@ package io.github.enricof64.eri.brainshell.sections
 import io.github.enricof64.eri.shared.model.CalendarEvent
 import io.github.enricof64.eri.shared.model.InboxNotification
 import io.github.enricof64.eri.shared.model.JournalEntry
-import io.github.enricof64.eri.shared.model.MemoryItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,18 +29,8 @@ class SectionLoaders(
     val journalWriter = JournalWriter(backend, scope, journal, recorder)
     val agenda = AgendaController(backend, scope, todayIso)
 
-    private var memoryQuery = ""
-    val memories = Loader(scope) { backend.memories(memoryQuery) }
-
-    /** Open, edit, delete, add and the review queue of Memorie (SPEC §407). */
-    val memoryActions = MemoriesController(backend, scope, memories)
-
-    /** A new search: reloads Memorie when the text changed (the first call, on open, also loads). */
-    fun searchMemories(text: String) {
-        if (text == memoryQuery && memories.state.value is Load.Loaded) return
-        memoryQuery = text
-        memories.refresh()
-    }
+    /** Search, open, edit, delete, add and the review queue of Memorie (SPEC §407, 552). */
+    val memoryActions = MemoriesController(backend.memoriesPort, scope)
 
     fun refreshUnread() {
         scope.launch { runCatching { backend.unread() }.onSuccess { _unread.value = it } }
