@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Il cestino: quello di Nextcloud, solo le note (SPEC §74.5). La schermata è in :core:notes (TrashScreen); qui resta solo l'etichetta della riga del drawer. -->
 <resources>
-    <string name="trash_title">Cestino</string>
 </resources>

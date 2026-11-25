@@ -8,23 +8,9 @@
     <string name="qr_invalid">Non è il QR di un profilo: %1$s</string>
 
     <string name="untitled">Senza titolo</string>
-    <string name="all_notes">Tutte le note</string>
-    <string name="favorites">Preferite</string>
-    <string name="folders">Cartelle</string>
-    <string name="search_hint">Cerca nelle note</string>
-    <string name="clear_search">Cancella la ricerca</string>
-    <string name="new_note">Nuova nota</string>
-    <string name="list_empty">Nessuna nota qui</string>
-    <string name="search_empty">Nessun risultato.</string>
-    <string name="badge_conflict">Conflitto</string>
-    <string name="badge_unsynced">Non sincronizzata</string>
-    <string name="menu">Menu</string>
-    <string name="settings">Impostazioni</string>
     <string name="select_note">Scegli una nota, o scrivine una nuova.</string>
 
     <string name="move_folder">Sposta in cartella</string>
-    <string name="folder_name">Cartella</string>
-    <string name="folder_help">Sottocartelle con /, es. Lavoro/Progetti. Vuoto = nessuna cartella.</string>
     <string name="cancel">Annulla</string>
     <string name="save">Salva</string>
     <string name="conflict_title">%1$s (conflitto %2$s)</string>
@@ -46,7 +32,6 @@
     <string name="dictation_no_speech">Non ho sentito nulla</string>
     <string name="dictation_offline">La dettatura usa il server: offline non è disponibile.</string>
 
-    <string name="offline_hint">Offline: le note si salvano sul telefono e si sincronizzano appena il server è raggiungibile.</string>
     <string name="error_not_linked">Nextcloud non è collegato per questo utente: collegalo nelle impostazioni di ERI Brain (I miei collegamenti → Nextcloud).</string>
     <string name="error_shared_account">Le note sono personali: questo profilo non ha un account Nextcloud suo.</string>
     <string name="error_unavailable">L\'app Note non è attiva su Nextcloud.</string>
@@ -54,23 +39,8 @@
     <string name="error_generic">Errore di sincronizzazione: %1$s</string>
     <string name="logout_body">Le note su questo telefono vengono cancellate. Quelle non ancora sincronizzate non vengono mai cancellate senza chiedertelo.</string>
 
-    <plurals name="notes_count">
-        <item quantity="one">%1$d nota</item>
-        <item quantity="many">%1$d note</item>
-        <item quantity="other">%1$d note</item>
-    </plurals>
-    <string name="count_synced">sincronizzate</string>
-    <string name="count_syncing">sincronizzazione…</string>
-    <string name="count_offline">offline</string>
-    <string name="count_pending">%1$d da sincronizzare</string>
-    <string name="count_error">errore di sync</string>
-    <string name="group_this_week">Questa settimana</string>
     <string name="new_folder">Nuova cartella</string>
     <string name="new_folder_create">Crea</string>
-    <string name="sync_dot_ok">sync</string>
-    <string name="sync_dot_offline">offline</string>
-    <string name="sync_dot_pending">in attesa</string>
-    <string name="sync_dot_error">errore</string>
     <string name="image_unreadable">Questa immagine non si può leggere.</string>
     <string name="image_needs_sync">La nota deve arrivare sul server prima di aggiungere un\'immagine: riprova quando è sincronizzata.</string>
     <string name="image_failed">Immagine non aggiunta: %1$s</string>

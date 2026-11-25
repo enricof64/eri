@@ -14,12 +14,7 @@
     <string name="view_inbox">Inbox</string>
     <string name="view_today">Today</string>
     <string name="view_upcoming">Upcoming</string>
-    <string name="view_overdue">Overdue</string>
     <string name="view_completed">Completed</string>
-    <string name="shared_by">shared by %1$s</string>
-    <string name="search">Search</string>
-    <string name="offline_banner">Offline: changes are saved on the phone and synced later.</string>
-    <string name="not_configured_banner">No task store is linked for you yet: link your Nextcloud in ERI Brain settings (Connected modules).</string>
 
     <!-- quick add -->
     <string name="quick_add">Add</string>
@@ -29,7 +24,6 @@
     <string name="action_snooze_hour">Snooze 1 h</string>
 
     <!-- editor -->
-    <string name="list">List</string>
     <string name="reminder_exact_off">Reminders may ring a few minutes late: allow «Alarms &amp; reminders» for exact times.</string>
     <string name="reminder_notif_off">Notifications are off for this app: reminders cannot be shown.</string>
     <string name="allow">Allow</string>
@@ -67,7 +61,6 @@
     <string name="widget_empty">Nothing due today</string>
     <string name="widget_no_profile">Open ERI Task to connect a profile</string>
     <!-- shared lists (SPEC §36.9) -->
-    <string name="view_assigned">Assigned to me</string>
 
     <!-- ERI Task's own push (shared lists, SPEC §36.9) -->
     <string name="channel_shared">Shared lists</string>
@@ -85,15 +78,6 @@
     <!-- Lists from the drawer, Mealie shopping list (SPEC §36.10) -->
     <!-- redesign v1 (handoff «ERI Task») -->
     <string name="today_subtitle">%1$s · %2$d of %3$d done</string>
-    <string name="shared_with_names">shared with %1$s</string>
-    <string name="sync_store_nextcloud">Nextcloud</string>
-    <string name="sync_store_vikunja">Vikunja</string>
-    <string name="sync_ok_ago">Synced with %1$s · %2$s</string>
-    <string name="sync_ok">Synced with %1$s</string>
-    <string name="sync_offline">Offline · saved on the phone</string>
-    <string name="sync_offline_pending">Offline · %1$d to send</string>
-    <string name="sync_error_short">Sync error</string>
-    <string name="sync_not_linked">No task store linked</string>
     <plurals name="task_count">
         <item quantity="one">%d task</item>
         <item quantity="other">%d tasks</item>

@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The trash: Nextcloud's own trash bin, notes only (SPEC §74.5). The screen itself is :core:notes (TrashScreen); only the drawer row's label lives here. -->
 <resources>
-    <string name="trash_title">Trash</string>
 </resources>

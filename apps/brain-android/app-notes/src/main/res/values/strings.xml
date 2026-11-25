@@ -11,24 +11,10 @@
 
     <!-- list -->
     <string name="untitled">Untitled</string>
-    <string name="all_notes">All notes</string>
-    <string name="favorites">Favorites</string>
-    <string name="folders">Folders</string>
-    <string name="search_hint">Search notes</string>
-    <string name="clear_search">Clear search</string>
-    <string name="new_note">New note</string>
-    <string name="list_empty">No notes here</string>
-    <string name="search_empty">Nothing found.</string>
-    <string name="badge_conflict">Conflict</string>
-    <string name="badge_unsynced">Not synced</string>
-    <string name="menu">Menu</string>
-    <string name="settings">Settings</string>
     <string name="select_note">Pick a note, or write a new one.</string>
 
     <!-- editor -->
     <string name="move_folder">Move to folder</string>
-    <string name="folder_name">Folder</string>
-    <string name="folder_help">Sub-folders with /, e.g. Work/Projects. Empty = no folder.</string>
     <string name="cancel">Cancel</string>
     <string name="save">Save</string>
     <string name="conflict_title">%1$s (conflict %2$s)</string>
@@ -51,7 +37,6 @@
     <string name="dictation_offline">Dictation uses the server: not available offline.</string>
 
     <!-- settings / sync -->
-    <string name="offline_hint">Offline: notes are saved on the phone and sync as soon as the server is reachable.</string>
     <string name="error_not_linked">Nextcloud is not linked for this user: link it in ERI Brain settings (My connections → Nextcloud).</string>
     <string name="error_shared_account">Notes are personal: this profile has no Nextcloud account of its own.</string>
     <string name="error_unavailable">The Notes app is not enabled on Nextcloud.</string>
@@ -60,22 +45,8 @@
     <string name="logout_body">Your notes on this phone are deleted. Notes not synced yet are never deleted without asking you.</string>
 
     <!-- redesign v1 -->
-    <plurals name="notes_count">
-        <item quantity="one">%1$d note</item>
-        <item quantity="other">%1$d notes</item>
-    </plurals>
-    <string name="count_synced">synced</string>
-    <string name="count_syncing">syncing…</string>
-    <string name="count_offline">offline</string>
-    <string name="count_pending">%1$d to sync</string>
-    <string name="count_error">sync error</string>
-    <string name="group_this_week">This week</string>
     <string name="new_folder">New folder</string>
     <string name="new_folder_create">Create</string>
-    <string name="sync_dot_ok">sync</string>
-    <string name="sync_dot_offline">offline</string>
-    <string name="sync_dot_pending">waiting</string>
-    <string name="sync_dot_error">error</string>
     <string name="image_unreadable">This image cannot be read.</string>
     <string name="image_needs_sync">The note must reach the server before an image can be added: try again when it is synced.</string>
     <string name="image_failed">Image not added: %1$s</string>

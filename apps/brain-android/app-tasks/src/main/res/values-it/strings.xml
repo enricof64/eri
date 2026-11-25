@@ -11,19 +11,13 @@
     <string name="view_inbox">In arrivo</string>
     <string name="view_today">Oggi</string>
     <string name="view_upcoming">Prossimi</string>
-    <string name="view_overdue">Scaduti</string>
     <string name="view_completed">Completati</string>
-    <string name="shared_by">condivisa da %1$s</string>
-    <string name="search">Cerca</string>
-    <string name="offline_banner">Offline: le modifiche restano sul telefono e si sincronizzano dopo.</string>
-    <string name="not_configured_banner">Non hai ancora un archivio di task collegato: collega il tuo Nextcloud nelle impostazioni di ERI Brain (Moduli collegati).</string>
 
     <string name="quick_add">Aggiungi</string>
 
     <string name="action_done">Fatto</string>
     <string name="action_snooze_hour">Rimanda 1 h</string>
 
-    <string name="list">Lista</string>
     <string name="reminder_exact_off">I promemoria possono suonare con qualche minuto di ritardo: consenti «Sveglie e promemoria» per l\'ora esatta.</string>
     <string name="reminder_notif_off">Le notifiche di questa app sono spente: i promemoria non possono comparire.</string>
     <string name="allow">Consenti</string>
@@ -58,7 +52,6 @@
     <string name="widget_empty">Niente in scadenza oggi</string>
     <string name="widget_no_profile">Apri ERI Task per collegare un profilo</string>
     <!-- liste condivise (SPEC §36.9) -->
-    <string name="view_assigned">Assegnate a me</string>
 
     <!-- Push di ERI Task (liste condivise, SPEC §36.9) -->
     <string name="channel_shared">Liste condivise</string>
@@ -76,15 +69,6 @@
     <!-- Liste dal pannello laterale, lista della spesa di Mealie (SPEC §36.10) -->
     <!-- redesign v1 (handoff «ERI Task») -->
     <string name="today_subtitle">%1$s · %2$d di %3$d fatti</string>
-    <string name="shared_with_names">condivisa con %1$s</string>
-    <string name="sync_store_nextcloud">Nextcloud</string>
-    <string name="sync_store_vikunja">Vikunja</string>
-    <string name="sync_ok_ago">Sincronizzato con %1$s · %2$s</string>
-    <string name="sync_ok">Sincronizzato con %1$s</string>
-    <string name="sync_offline">Offline · salvato sul telefono</string>
-    <string name="sync_offline_pending">Offline · %1$d da inviare</string>
-    <string name="sync_error_short">Errore di sincronizzazione</string>
-    <string name="sync_not_linked">Nessun archivio collegato</string>
     <plurals name="task_count">
         <item quantity="one">%d task</item>
         <item quantity="many">%d task</item>
