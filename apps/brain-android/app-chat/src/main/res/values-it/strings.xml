@@ -11,24 +11,11 @@
     <string name="assistant_reasoned">%1$s · ragionato</string>
 
     <!-- step timeline (SPEC §23) -->
-    <string name="steps_thinking">Sta ragionando…</string>
-    <string name="steps_working">Sto lavorando…</string>
-    <string name="steps_writing">Sta scrivendo…</string>
-    <string name="steps_expand">Mostra dettagli</string>
-    <string name="steps_collapse">Nascondi dettagli</string>
-    <string name="steps_consulting">Chiedo a %1$s…</string>
-    <string name="steps_consulted">Ha chiesto a %1$s</string>
 
 
-    <string name="reasoning_on">acceso</string>
-    <string name="reasoning_off">spento</string>
     <string name="ironic_tone_title">Tono ironico</string>
     <string name="ironic_tone_body">Battute asciutte e leggere nelle chat scritte, mai su argomenti seri. Non vale per la voce.</string>
     <string name="ironic_tone_error">Non salvato: %1$s</string>
-    <string name="dictation_offline">Dettatura non disponibile offline</string>
-    <string name="dictation_no_speech">Non ho sentito nulla</string>
-    <string name="dictation_failed">Dettatura non riuscita, riprova</string>
-    <string name="mic_unavailable">Microfono non disponibile</string>
     <string name="mic_denied">Per dettare serve il permesso del microfono</string>
     <string name="voice_chat_mute">Spegni il microfono</string>
     <string name="voice_chat_unmute">Riaccendi il microfono</string>
@@ -78,14 +65,6 @@
     <string name="artifact_preview">Anteprima</string>
     <string name="artifact_code">Codice</string>
     <string name="artifact_to_code_task">"Leggi l'artifact «%1$s» (id %2$s) del progetto e "</string>
-    <string name="artifact_type_html">Pagina web</string>
-    <string name="artifact_type_svg">Immagine</string>
-    <string name="artifact_type_mermaid">Diagramma</string>
-    <string name="artifact_type_markdown">Documento</string>
-    <string name="artifact_type_code">Codice</string>
-    <string name="artifact_type_chart">Grafico</string>
-    <string name="artifact_type_pdf">PDF</string>
-    <string name="artifact_type_other">Artefatto</string>
     <!-- Custom agents (SPEC §17) -->
     <string name="agents_edit">Modifica agente</string>
     <string name="agents_delete_text">Eliminare l\'agente %1$s? Le sue conversazioni restano e continuano senza di lui.</string>
@@ -265,8 +244,6 @@
     <string name="approval_card_label">Approvazione</string>
     <string name="approval_unlock_subtitle">ERI chiede di agire per conto tuo</string>
     <string name="approval_unlock_pin_subtitle">Serve il PIN del telefono: prima approvazione di questo profilo, o impronte/volti cambiati</string>
-    <string name="approval_details_show">Dettagli tecnici</string>
-    <string name="approval_details_hide">Nascondi dettagli tecnici</string>
     <string name="approval_denied_title">Negato: %1$s</string>
     <string name="approval_approved_title">Approvato: %1$s</string>
     <string name="approval_nothing_done">Non è stato eseguito nulla.</string>
@@ -294,15 +271,7 @@
     <string name="code_shared_saved_apk">%1$s salvato in Download: toccalo lì per installarlo</string>
     <string name="code_shared_failed">Download non riuscito: %1$s</string>
     <!-- SPEC §144: an ERI Code session started from the chat -->
-    <string name="code_task_approval">In attesa della tua approvazione: ERI Code su %1$s</string>
-    <string name="code_task_running">Sessione ERI Code avviata su %1$s</string>
-    <string name="code_task_done">ERI Code ha finito su %1$s</string>
     <string name="code_task_failed">ERI Code si è fermato su %1$s</string>
-    <string name="code_task_denied">ERI Code non avviato su %1$s: approvazione negata</string>
-    <string name="code_task_expired">ERI Code non avviato su %1$s: approvazione scaduta</string>
-    <string name="code_task_cancelled">ERI Code non avviato su %1$s: richiesta annullata</string>
-    <string name="code_task_mode_classic">Classic</string>
-    <string name="code_task_mode_plan">Plan</string>
     <string name="code_task_mode_semi_auto">Semi-auto</string>
     <!-- Ticket #42: avvisi di approvazione per Full-auto -->
     <!-- Ticket #42 (aggiornamento 26/10): riepilogo delle azioni rischiose di una sessione, in ogni modalità -->

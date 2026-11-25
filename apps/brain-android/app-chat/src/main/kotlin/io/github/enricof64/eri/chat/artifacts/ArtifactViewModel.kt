@@ -1,5 +1,7 @@
 package io.github.enricof64.eri.chat.artifacts
 
+import io.github.enricof64.eri.chatui.artifacts.InlineCardState
+import io.github.enricof64.eri.chatui.artifacts.InlineCards
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.enricof64.eri.shared.history.ArtifactContent

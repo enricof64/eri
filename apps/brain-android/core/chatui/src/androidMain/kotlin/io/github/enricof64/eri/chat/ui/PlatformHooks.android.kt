@@ -1,0 +1,36 @@
+package io.github.enricof64.eri.chat.ui
+
+import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import io.github.enricof64.eri.chatui.code.ApprovalGate
+
+@Composable
+actual fun rememberToast(): (message: String, long: Boolean) -> Unit {
+    val context = LocalContext.current
+    return remember(context) { { message, long -> Toast.makeText(context, message, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() } }
+}
+
+@Composable
+actual fun rememberApprovalGateFactory(): (subtitle: String) -> ApprovalGate {
+    val context = LocalContext.current
+    return remember(context) { { subtitle -> AndroidApprovalGate(context, subtitle) } }
+}
+
+actual fun clockText(epochMillis: Long): String =
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(epochMillis))
+
+actual fun deviceLanguage(): String = java.util.Locale.getDefault().language
+
+@Composable
+actual fun KeepScreenOn() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+@Composable
+actual fun PlatformBackHandler(onBack: () -> Unit) = androidx.activity.compose.BackHandler(onBack = onBack)

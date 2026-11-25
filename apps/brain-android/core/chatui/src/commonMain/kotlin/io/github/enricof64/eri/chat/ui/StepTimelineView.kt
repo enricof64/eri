@@ -42,15 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.conversation.StepTimeline
 import io.github.enricof64.eri.chat.conversation.TimelineRow
 import io.github.enricof64.eri.shared.history.ChatStep
@@ -100,11 +98,11 @@ fun StepsPill(steps: List<ChatStep>, stateKey: String, reasoning: Boolean = true
     val sum = StepTimeline.summary(steps, reasoning)
     var open by rememberSaveable(stateKey) { mutableStateOf(false) }
     val n = sum.count.coerceAtLeast(1)
-    val count = pluralStringResource(R.plurals.steps_pill_count, n, n)
+    val count = pluralStringResource(Res.plurals.steps_pill_count, n, n)
     val total = StepTimeline.fmtTurn(totalMs)
     val label = when {
         // SPEC §153.2: while it runs, the live line under the pill says what and for how long
-        sum.running -> pluralStringResource(R.plurals.steps_so_far, n, n)
+        sum.running -> pluralStringResource(Res.plurals.steps_so_far, n, n)
         total.isNotEmpty() -> "$count · $total"
         sum.duration.isNotEmpty() -> count + " · " + sum.duration
         else -> count
@@ -138,7 +136,7 @@ fun TurnTimelineBlock(
         if (work.any { it.kind != ChatStep.COMPACTION && it.kind != ChatStep.SHARED_FILE && it.kind != ChatStep.CODE_TASK })
             StepsPill(work, stateKey, reasoning = false, totalMs = totalMs)
         // SPEC §312.5b: a tool's live progress list, kept visible (never folded)
-        val progressStrings = androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(java.util.Locale.getDefault().language) }
+        val progressStrings = androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(deviceLanguage()) }
         androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides animations) {
             timeline.progress.forEach { p -> key(p.key) { io.github.enricof64.eri.chatui.approval.ProgressDisplayCard(p.display, "$stateKey:${p.key}", progressStrings) } }
         }
@@ -193,7 +191,7 @@ private fun StepRow(r: TimelineRow) {
         is TimelineRow.Compaction -> CompactionDivider(r)
         // SPEC §138: internet for the session after a private read
         is TimelineRow.NetAccess -> StepLine(Icons.Rounded.Public,
-            stringResource(if (r.on) R.string.steps_net_on else R.string.steps_net_off), tint = if (r.on) c.amber else c.t2)
+            stringResource(if (r.on) Res.string.steps_net_on else Res.string.steps_net_off), tint = if (r.on) c.amber else c.t2)
         is TimelineRow.PermissionMode -> StepLine(Icons.Rounded.Tune,
             // SPEC §25, ticket #42: the step's `mode` now carries the unified code mode value
             stringResource(Res.string.steps_permission_mode, codeModeLabel(r.mode)), tint = c.t2)
@@ -207,7 +205,7 @@ private fun StepRow(r: TimelineRow) {
             val asked = r.calls.mapNotNull { it.agent?.takeIf { a -> a.isNotBlank() } }.distinct().joinToString(", ")
             val title = when {
                 asks -> stringResource(Res.string.steps_asked_you)
-                asked.isNotEmpty() -> stringResource(if (r.running) R.string.steps_consulting else R.string.steps_consulted, asked)
+                asked.isNotEmpty() -> stringResource(if (r.running) Res.string.steps_consulting else Res.string.steps_consulted, asked)
                 r.count > 1 -> stringResource(Res.string.steps_used_n, name, r.count)
                 else -> stringResource(Res.string.steps_used, name)
             }
@@ -231,9 +229,9 @@ private fun ReasoningBlock(r: TimelineRow.Reasoning) {
     var open by rememberSaveable(r.key) { mutableStateOf(false) }
     val c = BrainTheme.colors
     val hasText = r.text.isNotBlank()
-    val title = if (r.running) stringResource(R.string.steps_thinking)
+    val title = if (r.running) stringResource(Res.string.steps_thinking)
         else stringResource(Res.string.steps_thought, StepTimeline.seconds(r.ms))
-    val state = stringResource(if (open) R.string.steps_collapse else R.string.steps_expand)
+    val state = stringResource(if (open) Res.string.steps_collapse else Res.string.steps_expand)
     val thought = BrainType.mono.copy(fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp)
     Column(Modifier.fillMaxWidth()) {
         Box(
@@ -329,7 +327,7 @@ private fun Expandable(
     body: @Composable () -> Unit,
 ) {
     var open by rememberSaveable(stateKey) { mutableStateOf(false) }
-    val state = stringResource(if (open) R.string.steps_collapse else R.string.steps_expand)
+    val state = stringResource(if (open) Res.string.steps_collapse else Res.string.steps_expand)
     Column {
         Box(
             Modifier.clip(MaterialTheme.shapes.small)
@@ -347,7 +345,7 @@ private fun Expandable(
 
 /** Friendly tool name: a translation when there is one, else `update_task` → "update task". */
 @Composable
-internal fun toolLabel(name: String): String = when (name) {
+fun toolLabel(name: String): String = when (name) {
     "ask_brain" -> stringResource(Res.string.step_tool_ask_brain)
     "web_search" -> stringResource(Res.string.step_tool_web_search)
     "read_url" -> stringResource(Res.string.step_tool_read_url)

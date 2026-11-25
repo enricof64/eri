@@ -1,11 +1,5 @@
 package io.github.enricof64.eri.chat.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -57,7 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -65,25 +59,16 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.voice.ComposerVoice
 import io.github.enricof64.eri.chat.voice.DictationButton
 import io.github.enricof64.eri.chat.voice.DictationErrors
 import io.github.enricof64.eri.chat.voice.PrimaryAction
-import io.github.enricof64.eri.chat.voice.rememberChatDictation
-import io.github.enricof64.eri.chat.voice.rememberWithMic
 import io.github.enricof64.eri.shared.assist.voice.DictationPhase
 import io.github.enricof64.eri.shared.assist.voice.DictationSession
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.shared.history.CodeModelInfo
 import io.github.enricof64.eri.shared.history.ModelLocation
 import io.github.enricof64.eri.shared.history.ModelThinking
@@ -112,8 +97,6 @@ import io.github.enricof64.eri.chatui.composer.ModelPriceLabels
 import io.github.enricof64.eri.chatui.composer.ModelPriceLine
 import io.github.enricof64.eri.chatui.composer.modelPriceLabels
 import androidx.compose.ui.unit.sp
-import java.io.File
-import java.util.UUID
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 
@@ -187,13 +170,8 @@ fun Composer(
     replyWhatsApp: Boolean = false,
     onCancelReply: () -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val resolver = context.contentResolver
     var input by rememberSaveable(editing?.id) { mutableStateOf(editing?.text ?: "") }
     var menu by remember { mutableStateOf(false) }
-    var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
-    val micDenied = stringResource(R.string.mic_denied)
-    val noCamera = stringResource(Res.string.camera_unavailable)
 
     LaunchedEffect(editing?.id) { if (editing != null) input = editing.text }
     // a draft (another app, the share sheet, the widget) also brings the keyboard up
@@ -208,33 +186,12 @@ fun Composer(
         }
     }
 
-    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5)) { uris ->
-        onAttach(uris.map { describeUri(resolver, it) })
-    }
-    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        onAttach(uris.map { describeUri(resolver, it) })
-    }
-    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val u = cameraUri
-        if (ok && u != null) onAttach(listOf(describeUri(resolver, u.toUri()).copy(mime = "image/jpeg")))
-    }
-    fun launchCamera() {
-        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-        val f = File(dir, "photo-${UUID.randomUUID()}.jpg")
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", f)
-        cameraUri = uri.toString()
-        runCatching { takePhoto.launch(uri) }.onFailure { onNotice(noCamera) }
-    }
-    // The merged manifest declares CAMERA (QR scanner), so the capture intent needs it granted.
-    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) launchCamera() else onNotice(noCamera)
-    }
-    // Dictation with our STT: the text goes INTO the field, never sent by itself.
-    val dictation = rememberChatDictation { text -> input = DictationSession.insert(input, text) }
-    val realDictating by dictation.state.collectAsStateWithLifecycle()
+    // pickers, camera, permissions and dictation: the platform's (SPEC 513); the text goes INTO the field, never sent by itself
+    val platform = LocalComposerPlatform.current.provide(onAttach, onNotice) { text -> input = DictationSession.insert(input, text) }
+    val realDictating = platform.dictationState()
     val dictating = io.github.enricof64.eri.chat.voice.LocalDictationPreview.current ?: realDictating
-    DictationErrors(dictation, dictating, onNotice)
-    val withMic = rememberWithMic { onNotice(micDenied) }
+    DictationErrors(platform::clearDictationError, dictating, onNotice)
+    val withMic = platform::withMic
 
     // ERI Code steers a running agent: with text in the field, «busy» does not block sending
     val blocked = busy && !(sendWhileBusy && (input.isNotBlank() || attachments.isNotEmpty()))
@@ -272,7 +229,7 @@ fun Composer(
         if (reply != null) ReplyChip(reply, assistantName, replyWhatsApp, onCancelReply)
         if (attachments.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                attachments.forEach { a -> AttachmentPreview(a, onRemove = { onRemoveAttachment(a.id) }) }
+                attachments.forEach { a -> AttachmentPreview(a, platform, onRemove = { onRemoveAttachment(a.id) }) }
             }
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
@@ -301,15 +258,11 @@ fun Composer(
                     outline = true, enabled = (!busy || sendWhileBusy) && attachments.size < 5 && offlineLabel == null)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(Res.string.attach_photos)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
-                        onClick = { menu = false; pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                        onClick = { menu = false; platform.pickPhotos() })
                     DropdownMenuItem(text = { Text(stringResource(Res.string.attach_camera)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) },
-                        onClick = {
-                            menu = false
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
-                            else cameraPermission.launch(Manifest.permission.CAMERA)
-                        })
+                        onClick = { menu = false; platform.takePhoto() })
                     DropdownMenuItem(text = { Text(stringResource(Res.string.attach_files)) }, leadingIcon = { Icon(Icons.Rounded.AttachFile, null) },
-                        onClick = { menu = false; pickFiles.launch(arrayOf("*/*")) })
+                        onClick = { menu = false; platform.pickFiles() })
                     onLinkFolder?.let { link ->
                         DropdownMenuItem(text = { Text(stringResource(Res.string.pf_link_folder)) },
                             leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
@@ -345,7 +298,7 @@ fun Composer(
             // with something to send the send button replaces mic + orb (handoff «Composer»)
             if (primary.action != PrimaryAction.SEND || !primary.enabled || dictating.phase != DictationPhase.IDLE) {
                 DictationButton(dictating, enabled = !busy || sendWhileBusy || dictating.phase != DictationPhase.IDLE,
-                    onClick = { if (dictating.phase == DictationPhase.IDLE) withMic { dictation.toggle() } else dictation.toggle() })
+                    onClick = { if (dictating.phase == DictationPhase.IDLE) withMic { platform.toggleDictation() } else platform.toggleDictation() })
             }
             when (primary.action) {
                 PrimaryAction.STOP -> RoundAction(Icons.Rounded.Stop, stringResource(Res.string.stop_generation), onClick = onStop)
@@ -387,7 +340,7 @@ private val inputStyle = BrainType.body.copy(fontSize = 15.5.sp, lineHeight = 22
  */
 @Composable
 private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
-    val state = stringResource(if (on) R.string.reasoning_on else R.string.reasoning_off)
+    val state = stringResource(if (on) Res.string.reasoning_on else Res.string.reasoning_off)
     val hint = stringResource(Res.string.deep_search_hint)
     val label = stringResource(Res.string.deep_search_toggle)
     ChatChip(label, selected = on, onClick = { onToggle(!on) }, enabled = enabled, icon = Icons.Rounded.TravelExplore,
@@ -503,9 +456,8 @@ private fun SecondOpinionChip(models: List<CodeModelInfo>, enabled: Boolean, onP
 }
 
 @Composable
-private fun AttachmentPreview(a: PendingAttachment, onRemove: () -> Unit) {
-    val resolver = LocalContext.current.contentResolver
-    val thumb by produceState<Bitmap?>(null, a.uri) { value = if (a.isImage) loadThumbnail(resolver, a.uri) else null }
+private fun AttachmentPreview(a: PendingAttachment, platform: ComposerPlatform, onRemove: () -> Unit) {
+    val thumb by produceState<ImageBitmap?>(a.thumb, a.uri) { value = if (a.isImage) a.thumb ?: platform.thumbnail(a) else null }
     Box {
         Row(
             Modifier.clip(RoundedCornerShape(14.dp)).background(BrainTheme.colors.s2).padding(6.dp),
@@ -513,7 +465,7 @@ private fun AttachmentPreview(a: PendingAttachment, onRemove: () -> Unit) {
         ) {
             val b = thumb
             if (b != null) {
-                Image(b.asImageBitmap(), a.name, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(MaterialTheme.shapes.extraSmall))
+                Image(b, a.name, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(MaterialTheme.shapes.extraSmall))
             } else {
                 Icon(Icons.Rounded.AttachFile, null, Modifier.size(20.dp), tint = BrainTheme.colors.t2)
                 Spacer(Modifier.width(6.dp))

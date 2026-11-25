@@ -13,8 +13,6 @@
 
     <!-- Cloud models with your own key (SPEC §73) -->
     <!-- The session's pull request, longer limits, approvals for the session (SPEC §97) -->
-    <string name="steps_net_on">Internet consentito per questa sessione</string>
-    <string name="steps_net_off">Internet revocato: le richieste tornano a chiedere</string>
     <string name="code_err_disk_low">Spazio su disco insufficiente sul server: libera spazio (o pulisci i vecchi worktree) e riprova.</string>
     <string name="code_err_runner_down">L\'esecutore di Code non risponde. Riprova tra poco.</string>
     <string name="code_err_not_configured">Code non è configurato su questo server.</string>

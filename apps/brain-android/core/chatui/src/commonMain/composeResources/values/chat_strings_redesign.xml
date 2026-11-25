@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string-array name="assistant_suggestions">
+        <item>What do I have tomorrow?</item>
+        <item>Summarise my notifications</item>
+        <item>What is the weather tomorrow?</item>
+    </string-array>
     <string name="agents_sub">Who do you want to talk to? Tap an agent to start a chat.</string>
     <string name="agents_tab_roster_failed">Agent list not loaded.</string>
     <string name="chat_popup_actions">This chat</string>
@@ -33,4 +38,8 @@
     <string name="greeting_evening">Good evening</string>
     <string name="greeting_morning">Good morning</string>
     <string name="greeting_night">Good evening</string>
+    <plurals name="steps_pill_count">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
 </resources>

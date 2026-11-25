@@ -3,8 +3,6 @@ package io.github.enricof64.eri.chat.conversation
 import io.github.enricof64.eri.shared.history.ChatContext
 import io.github.enricof64.eri.ui.components.ContextLevel
 import io.github.enricof64.eri.ui.components.ContextRingMath
-import java.text.NumberFormat
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Colour band of the context ring: green, amber, red (the shared ring's bands). */
@@ -48,21 +46,24 @@ object ChatContextRing {
     fun thresholdPercent(condenseAt: Double): Int = (condenseAt * 100).roundToInt()
 
     /**
-     * Token counts the way people say them, in [locale]: 950 → «950»,
+     * Token counts the way people say them, with the decimal separator of the language ([decimalComma]): 950 → «950»,
      * 12 400 → «12,4k» (it) / «12.4k» (en), 32 768 → «32k» (a window in
      * binary thousands), 200 000 → «200k», 1 200 000 → «1,2M».
      */
-    fun tokens(n: Long, locale: Locale): String {
-        val nf = NumberFormat.getNumberInstance(locale).apply {
-            maximumFractionDigits = 1
-            minimumFractionDigits = 0
-            isGroupingUsed = true
+    fun tokens(n: Long, decimalComma: Boolean): String {
+        fun one(v: Double): String {
+            // one decimal at most, none when it is .0 (12.0 -> «12»), the separator of the language
+            val tenths = (v * 10).roundToInt()
+            val whole = tenths / 10
+            val frac = tenths % 10
+            val grouped = if (whole >= 1_000) whole.toString().let { it.dropLast(3) + (if (decimalComma) "." else ",") + it.takeLast(3) } else whole.toString()
+            return if (frac == 0) grouped else grouped + (if (decimalComma) "," else ".") + frac
         }
         return when {
             n < 1_000 -> n.coerceAtLeast(0).toString()
             n % 1_024 == 0L && n < 1_048_576 -> "${n / 1_024}k"
-            n < 1_000_000 -> nf.format(round1(n / 1_000.0)) + "k"
-            else -> nf.format(round1(n / 1_000_000.0)) + "M"
+            n < 1_000_000 -> one(n / 1_000.0) + "k"
+            else -> one(n / 1_000_000.0) + "M"
         }
     }
 

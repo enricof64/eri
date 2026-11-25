@@ -13,8 +13,6 @@
 
     <!-- Cloud models with your own key (SPEC §73) -->
     <!-- The session's pull request, longer limits, approvals for the session (SPEC §97) -->
-    <string name="steps_net_on">Internet allowed for this session</string>
-    <string name="steps_net_off">Internet revoked: requests ask again</string>
     <string name="code_err_disk_low">Not enough disk space on the server: free some space (or clean up old worktrees) and try again.</string>
     <string name="code_err_runner_down">The Code runner is not answering. Try again in a moment.</string>
     <string name="code_err_not_configured">Code is not configured on this server.</string>

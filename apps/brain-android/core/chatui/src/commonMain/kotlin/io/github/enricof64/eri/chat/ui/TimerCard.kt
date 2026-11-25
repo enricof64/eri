@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -35,7 +34,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.shared.history.ChatTimer
 import io.github.enricof64.eri.shared.history.ChatTimers
 import io.github.enricof64.eri.ui.theme.Space
@@ -56,7 +54,7 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
     LaunchedEffect(timer.id, timer.state, timer.endsAt) {
         while (ChatTimers.state(timer, nowSeconds()) == ChatTimer.RUNNING) {
             now = nowSeconds()
-            delay(1000L - (System.currentTimeMillis() % 1000L))
+            delay(1000L - (kotlin.time.Clock.System.now().toEpochMilliseconds() % 1000L))
         }
         now = nowSeconds()
     }
@@ -67,7 +65,7 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
         ChatTimer.CANCELLED -> stringResource(Res.string.timer_cancelled)
         else -> stringResource(Res.string.timer_done)
     }
-    val label = timer.label.ifBlank { stringResource(R.string.timer_label) }
+    val label = timer.label.ifBlank { stringResource(Res.string.timer_label) }
     val ended = state == ChatTimer.DONE || state == ChatTimer.CANCELLED
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -120,4 +118,4 @@ fun TimerCard(timer: ChatTimer, onCancel: ((ChatTimer) -> Unit)?) {
     }
 }
 
-private fun nowSeconds(): Double = System.currentTimeMillis() / 1000.0
+private fun nowSeconds(): Double = kotlin.time.Clock.System.now().toEpochMilliseconds() / 1000.0

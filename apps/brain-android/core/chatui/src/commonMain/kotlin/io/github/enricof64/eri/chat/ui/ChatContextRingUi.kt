@@ -33,9 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.conversation.ChatContextRing
 import io.github.enricof64.eri.chat.conversation.CondenseError
 import io.github.enricof64.eri.shared.history.ChatContext
@@ -53,8 +50,10 @@ import io.github.enricof64.eri.ui.components.ContextLevel
 import io.github.enricof64.eri.ui.theme.BrainPalette
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
+import org.jetbrains.compose.resources.pluralStringResource
 
 /** The ring's colour (data, not UI): aqua, amber from the middle band, rose from the server's threshold. */
 fun BrainPalette.contextColor(level: ContextLevel): Color = when (level) {
@@ -100,11 +99,11 @@ fun ChatContextRingButton(context: ChatContext, onClick: () -> Unit, modifier: M
 @Composable
 fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -> Unit)?, spend: String? = null) {
     val c = BrainTheme.colors
-    val locale = LocalConfiguration.current.locales[0]
+    val comma = decimalComma()
     val pct = context.pct
     val pctText = ChatContextRing.percentText(pct)
-    val used = ChatContextRing.tokens(context.usedTokens, locale)
-    val window = ChatContextRing.tokens(context.windowTokens, locale)
+    val used = ChatContextRing.tokens(context.usedTokens, comma)
+    val window = ChatContextRing.tokens(context.windowTokens, comma)
     val title = stringResource(Res.string.chat_ctx_title)
     val color = c.contextColor(ChatContextRing.level(context))
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -127,12 +126,12 @@ fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -
             if (context.auto) Box(Modifier.offset(x = maxWidth * mark).width(1.5.dp).fillMaxHeight().background(c.t3))
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(if (context.estimated) R.string.chat_ctx_usage_estimated else R.string.chat_ctx_usage, used, window, pctText),
+            Text(stringResource(if (context.estimated) Res.string.chat_ctx_usage_estimated else Res.string.chat_ctx_usage, used, window, pctText),
                 style = BrainType.bodySmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = c.t1)
             Text(if (context.auto) stringResource(Res.string.chat_ctx_auto, ChatContextRing.thresholdPercent(context.condenseAt))
                 else stringResource(Res.string.chat_ctx_auto_off), style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2)
             if (context.condensations > 0) {
-                Text(pluralStringResource(R.plurals.chat_ctx_condensations, context.condensations, context.condensations),
+                Text(pluralStringResource(Res.plurals.chat_ctx_condensations, context.condensations, context.condensations),
                     style = BrainType.bodySmall.copy(fontSize = 13.sp), color = c.t2)
             }
             // SPEC §197: what this chat has cost on API models — as the main model, a second opinion or an advisor
@@ -141,7 +140,7 @@ fun ChatContextCard(context: ChatContext, condensing: Boolean, onCondense: (() -
         if (onCondense != null || condensing) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BrainButton(
-                    stringResource(if (condensing) R.string.chat_ctx_condensing else R.string.chat_ctx_condense_now),
+                    stringResource(if (condensing) Res.string.chat_ctx_condensing else Res.string.chat_ctx_condense_now),
                     onClick = { onCondense?.invoke() }, enabled = !condensing && onCondense != null, icon = Icons.Rounded.Compress,
                 )
                 if (condensing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.t2)
@@ -163,9 +162,9 @@ fun CondensedDivider(modifier: Modifier = Modifier) {
 }
 
 /** «Condensa ora» refused or failed, in the user's language. */
-fun condenseErrorRes(e: CondenseError): Int = when (e) {
-    CondenseError.NOTHING_TO_CONDENSE -> R.string.chat_ctx_err_nothing
-    CondenseError.BUSY -> R.string.chat_ctx_err_busy
-    CondenseError.READ_ONLY -> R.string.error_read_only
-    CondenseError.FAILED -> R.string.chat_ctx_err_failed
+fun condenseErrorText(e: CondenseError): StringResource = when (e) {
+    CondenseError.NOTHING_TO_CONDENSE -> Res.string.chat_ctx_err_nothing
+    CondenseError.BUSY -> Res.string.chat_ctx_err_busy
+    CondenseError.READ_ONLY -> Res.string.error_read_only
+    CondenseError.FAILED -> Res.string.chat_ctx_err_failed
 }

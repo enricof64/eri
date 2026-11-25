@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.enricof64.eri.chat.R
+import io.github.enricof64.eri.chatui.artifacts.InlineCardState
+import io.github.enricof64.eri.chatui.artifacts.InlineCards
+import io.github.enricof64.eri.chatui.artifacts.InlineWebViewBudget
 import io.github.enricof64.eri.shared.history.ArtifactRef
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.Space
@@ -77,7 +80,13 @@ class InlineCardHost(
     /** A validated message of THAT card ([ArtifactCardChannel]): follow-up or action. */
     val onCardMessage: (ArtifactRef, ArtifactCardChannel.Message) -> Unit,
     val budget: InlineWebViewBudget = InlineWebViewBudget(),
-) {
+) : InlineCardSlot {
+    @Composable
+    override fun Card(ref: ArtifactRef, onOpenFull: (ArtifactRef) -> Unit) = InlineArtifactCard(ref, this, onOpenFull)
+
+    @Composable
+    override fun Pending() = InlineCardPending()
+
     internal val heights = HashMap<String, Int>()
     internal val snapshots = object : LruCache<String, Bitmap>(SNAPSHOT_BYTES) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount

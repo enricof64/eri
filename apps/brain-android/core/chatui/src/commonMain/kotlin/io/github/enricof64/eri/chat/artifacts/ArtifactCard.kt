@@ -27,10 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.shared.history.ArtifactRef
 import io.github.enricof64.eri.shared.history.ArtifactType
 import io.github.enricof64.eri.ui.theme.Space
@@ -53,14 +51,14 @@ fun artifactIcon(kind: ArtifactType?): ImageVector = when (kind) {
 fun artifactTypeLabel(kind: ArtifactType?, language: String?): String {
     val base = stringResource(
         when (kind) {
-            ArtifactType.HTML -> R.string.artifact_type_html
-            ArtifactType.SVG -> R.string.artifact_type_svg
-            ArtifactType.MERMAID -> R.string.artifact_type_mermaid
-            ArtifactType.MARKDOWN -> R.string.artifact_type_markdown
-            ArtifactType.CODE -> R.string.artifact_type_code
-            ArtifactType.CHART -> R.string.artifact_type_chart
-            ArtifactType.PDF -> R.string.artifact_type_pdf
-            null -> R.string.artifact_type_other
+            ArtifactType.HTML -> Res.string.artifact_type_html
+            ArtifactType.SVG -> Res.string.artifact_type_svg
+            ArtifactType.MERMAID -> Res.string.artifact_type_mermaid
+            ArtifactType.MARKDOWN -> Res.string.artifact_type_markdown
+            ArtifactType.CODE -> Res.string.artifact_type_code
+            ArtifactType.CHART -> Res.string.artifact_type_chart
+            ArtifactType.PDF -> Res.string.artifact_type_pdf
+            null -> Res.string.artifact_type_other
         },
     )
     return if (kind == ArtifactType.CODE && !language.isNullOrBlank()) "$base · $language" else base

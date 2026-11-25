@@ -68,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.conversation.ConversationReducer
 import io.github.enricof64.eri.chat.conversation.ConversationState
 import io.github.enricof64.eri.chat.conversation.Role
@@ -658,7 +657,7 @@ private fun ChatPopup(
     val conv = s.conversation
     val c = BrainTheme.colors
     val density = androidx.compose.ui.platform.LocalDensity.current
-    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    PlatformBackHandler(onBack = onDismiss)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
         val shape = RoundedCornerShape(22.dp)
@@ -761,7 +760,7 @@ private fun ReadOnlyBar(canPromote: Boolean, onPromote: () -> Unit) {
 
 /** The bar in the composer's place when nothing can be sent here: a lock, why, maybe one action. */
 @Composable
-internal fun NoticeBar(text: String, action: String? = null, onAction: () -> Unit = {}) {
+fun NoticeBar(text: String, action: String? = null, onAction: () -> Unit = {}) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(26.dp)
     Row(
@@ -818,7 +817,7 @@ private fun EmptyChat(model: ConversationPaneModel, actions: ConversationPaneAct
                 modifier = Modifier.widthIn(max = 300.dp))
         }
         val starters = agent?.starters?.takeIf { it.isNotEmpty() }
-            ?: if (agent == null) androidx.compose.ui.res.stringArrayResource(R.array.assistant_suggestions).toList() else emptyList()
+            ?: if (agent == null) org.jetbrains.compose.resources.stringArrayResource(Res.array.assistant_suggestions).toList() else emptyList()
         if (starters.isNotEmpty() && model.state.canSend) {
             FlowRow(
                 Modifier.padding(top = 16.dp).widthIn(max = 520.dp),
@@ -834,7 +833,7 @@ private fun EmptyChat(model: ConversationPaneModel, actions: ConversationPaneAct
 }
 
 /** The greeting of [tod] in the app's language (TimeOfDay.greeting is Italian only). */
-internal fun greetingRes(tod: io.github.enricof64.eri.ui.theme.TimeOfDay): org.jetbrains.compose.resources.StringResource = when (tod) {
+fun greetingRes(tod: io.github.enricof64.eri.ui.theme.TimeOfDay): org.jetbrains.compose.resources.StringResource = when (tod) {
     io.github.enricof64.eri.ui.theme.TimeOfDay.MATTINA -> Res.string.greeting_morning
     io.github.enricof64.eri.ui.theme.TimeOfDay.POMERIGGIO -> Res.string.greeting_afternoon
     io.github.enricof64.eri.ui.theme.TimeOfDay.SERA -> Res.string.greeting_evening

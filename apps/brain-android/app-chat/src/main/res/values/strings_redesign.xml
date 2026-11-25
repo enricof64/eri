@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ERI Chat redesign v1 (handoff «ERI Chat.dc.html»). -->
 <resources>
-    <plurals name="steps_pill_count">
-        <item quantity="one">%d step</item>
-        <item quantity="other">%d steps</item>
-    </plurals>
-    <string-array name="assistant_suggestions">
-        <item>What do I have tomorrow?</item>
-        <item>Summarise my notifications</item>
-        <item>What is the weather tomorrow?</item>
-    </string-array>
     <string name="artifacts_sub">Documents and charts made in the chats.</string>
     <string name="studio_sub">Build agents: instructions, tools, documents.</string>
     <string name="studio_tab_skills">Skills</string>

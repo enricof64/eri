@@ -1,5 +1,6 @@
 package io.github.enricof64.eri.chat.ui
 
+import io.github.enricof64.eri.chatui.artifacts.InlineCards
 import io.github.enricof64.eri.chat.code.pickAttachment
 import io.github.enricof64.eri.chat.code.downloadShared
 import android.widget.Toast
@@ -196,7 +197,7 @@ fun ChatHome(
     val rs = roster?.state?.collectAsStateWithLifecycle()?.value
     // SPEC §423: the proposals page (all agents, or the one whose home page the person came from); Approve after the device unlock
     var proposalsAgent by remember { mutableStateOf<String?>(null) }
-    val unlockSubtitle = stringResource(R.string.approval_unlock_subtitle)
+    val unlockSubtitle = stringResource(Res.string.approval_unlock_subtitle)
     val proposalsModel = remember(proposals, context) {
         proposals?.let { io.github.enricof64.eri.chatui.proposals.ProposalsModel(it, scope, AndroidApprovalGate(context, unlockSubtitle)) }
     }
@@ -357,7 +358,7 @@ fun ChatHome(
                 is ConversationEvent.Notice -> toast(e.text)
                 // an OpenUI card is drawn inside its message: it does not open the viewer by itself
                 is ConversationEvent.ArtifactStored ->
-                    artifacts.onStored(e.artifact, autoOpen = wideNow && !io.github.enricof64.eri.chat.artifacts.InlineCards.isInline(e.artifact))
+                    artifacts.onStored(e.artifact, autoOpen = wideNow && !InlineCards.isInline(e.artifact))
                 is ConversationEvent.OpenUrl -> runCatching { uriHandler.openUri(e.url) }
             }
         }

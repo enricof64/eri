@@ -63,7 +63,18 @@ def android_decode(s):
         else:
             out.append(c)
             i += 1
-    return ''.join(out)
+    return percent_to_compose(''.join(out))
+
+
+def percent_to_compose(t):
+    """`%%` -> `%` (Compose Resources does not collapse it) and bare `%d` / `%s` -> positional `%1$d` ... (SPEC 513)."""
+    n = [0]
+    def sub(m):
+        if m.group(0) == '%%':
+            return '%'
+        n[0] += 1
+        return '%%%d$%s' % (n[0], m.group(1))
+    return re.sub(r'%%|%([sd])', sub, t)
 
 
 def cmp_encode(s):
@@ -92,7 +103,7 @@ def movable_text(e):
     raw = text_of(e)
     items = [t for _, t in raw] if e.tag == 'plurals' else [raw]
     for t in items:
-        if t.strip().startswith('"') or re.search(r'%(?!\d+\$[sd])', t) or '\\u' in t or '@string' in t:
+        if t.strip().startswith('"') or re.search(r'%(?![sd]|\d+\$[sd])', t.replace('%%', '')) or '\\u' in t or '@string' in t:
             return False
         if re.search(r'\\[^nt\'"@?\\]', t):
             return False

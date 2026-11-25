@@ -33,6 +33,8 @@ kotlin {
         androidMain.dependencies {
             // ERI Code follows its event stream only while the app is in front (iOS watches the application notifications instead)
             implementation(libs.androidx.lifecycle.runtime.compose)
+            // the system back gesture (PlatformBackHandler)
+            implementation(libs.androidx.activity.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

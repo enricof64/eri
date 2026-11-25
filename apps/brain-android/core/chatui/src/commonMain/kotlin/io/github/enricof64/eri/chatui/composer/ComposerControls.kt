@@ -353,10 +353,10 @@ private fun DeepSearchChip(on: Boolean, enabled: Boolean, onToggle: (Boolean) ->
 @Composable
 private fun ContextRing(ctx: ChatContext, st: ComposerState, spend: String?, canCondense: Boolean, onCondense: () -> Unit) {
     val pct = ctx.pct
-    val pctText = ContextRingMath.percent(pct) + " %"
+    val pctText = ContextRingMath.percent(pct)
     val used = ContextRingMath.tokens(ctx.usedTokens)
     val window = ContextRingMath.tokens(ctx.windowTokens)
-    val atText = (ctx.condenseAt * 100).toInt().toString() + " %"
+    val atText = (ctx.condenseAt * 100).toInt()
     val extra = listOfNotNull(
         when {
             ctx.condensations == 1 -> stringResource(Res.string.chat_ctx_condensed_once)

@@ -1,0 +1,51 @@
+package io.github.enricof64.eri.chat.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import io.github.enricof64.eri.chatui.code.ApprovalGate
+import kotlinx.coroutines.launch
+
+/**
+ * A short notice over the screen (Android: a `Toast`, [long] = `LENGTH_LONG`). iOS has no such primitive and none of its
+ * screens asks for one yet, so there it is a no-op (SPEC 513).
+ */
+@Composable
+expect fun rememberToast(): (message: String, long: Boolean) -> Unit
+
+/** The device-owner check in front of an «Approve», with [subtitle] under the title (Android: biometric or screen lock; iOS: Face ID / passcode). */
+@Composable
+expect fun rememberApprovalGateFactory(): (subtitle: String) -> ApprovalGate
+
+/**
+ * Approve only after the unlock, like Second Brain's approvals: [then] runs once the person unlocked; a phone with no lock
+ * shows [noLock] and does nothing; a refused or cancelled unlock does nothing.
+ */
+@Composable
+fun rememberUnlockThen(): (title: String, subtitle: String, noLock: String, then: () -> Unit) -> Unit {
+    val gate = rememberApprovalGateFactory()
+    val toast = rememberToast()
+    val scope = rememberCoroutineScope()
+    return { title, subtitle, noLock, then ->
+        scope.launch {
+            when (gate(subtitle).unlock(title)) {
+                true -> then()
+                null -> toast(noLock, true)
+                false -> Unit
+            }
+        }
+    }
+}
+
+/** [epochMillis] as the local time of day, «HH:mm». */
+expect fun clockText(epochMillis: Long): String
+
+/** The device language code (`it`, `en`…) the strings written in Kotlin (approval cards, progress list) speak. */
+expect fun deviceLanguage(): String
+
+/** Keeps the screen on while this is in the composition (a voice chat in progress). */
+@Composable
+expect fun KeepScreenOn()
+
+/** The platform's back gesture while this is in the composition (Android: the system back; iOS has none, every page has its own «‹»). */
+@Composable
+expect fun PlatformBackHandler(onBack: () -> Unit)

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_ctx_divider">Conversazione condensata</string>
+    <plurals name="chat_ctx_condensations">
+        <item quantity="one">Condensata una volta in questa conversazione</item>
+        <item quantity="other">Condensata %1$d volte in questa conversazione</item>
+    </plurals>
 </resources>

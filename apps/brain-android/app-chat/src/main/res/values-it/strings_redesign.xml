@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ERI Chat redesign v1 (handoff «ERI Chat.dc.html»). -->
 <resources>
-    <plurals name="steps_pill_count">
-        <item quantity="one">%d passaggio</item>
-        <item quantity="other">%d passaggi</item>
-    </plurals>
-    <string-array name="assistant_suggestions">
-        <item>Cosa ho domani?</item>
-        <item>Riassumi le notifiche</item>
-        <item>Che tempo fa domani?</item>
-    </string-array>
     <string name="artifacts_sub">Documenti e grafici creati nelle chat.</string>
     <string name="studio_sub">Costruisci agenti: istruzioni, strumenti, documenti.</string>
     <string name="studio_tab_skills">Skill</string>

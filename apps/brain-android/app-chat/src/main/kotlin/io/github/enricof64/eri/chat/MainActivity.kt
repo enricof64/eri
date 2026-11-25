@@ -95,7 +95,12 @@ class MainActivity : ComponentActivity() {
             BrainAppTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     ProvideAndroidCodeHost {
-                        ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests) { openRequests.value = null }
+                        // the composer's pickers, camera and dictation are this app's (SPEC 513)
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            io.github.enricof64.eri.chat.ui.LocalComposerPlatform provides io.github.enricof64.eri.chat.ui.AndroidComposerPlatformProvider,
+                        ) {
+                            ChatApp(chatContainer, openRequests, draftRequests, codeRequests, chatRequests, spaceRequests) { openRequests.value = null }
+                        }
                     }
                 }
             }

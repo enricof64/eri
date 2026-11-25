@@ -139,17 +139,6 @@ class ChatDictation(context: Context, app: ChatContainer, onText: (String) -> Un
     }
 }
 
-/** What the in-chat voice bar shows. */
-data class VoiceChatUiState(
-    val voice: VoiceState = VoiceState(),
-    /** The user muted the microphone (ERI may still be speaking). */
-    val muted: Boolean = false,
-    /** Opening: the conversation is being created / the socket opened. */
-    val starting: Boolean = true,
-    /** When the voice chat started (epoch ms): the voice mode's timer. */
-    val startedAt: Long = System.currentTimeMillis(),
-)
-
 /**
  * A hands-free spoken conversation INSIDE the open chat, like the Assist pill:
  * the same [AssistVoiceSession] (VAD turn-taking over `/v1/assist/ws`, STT →

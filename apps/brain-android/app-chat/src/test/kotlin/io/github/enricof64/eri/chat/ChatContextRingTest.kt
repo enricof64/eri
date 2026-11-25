@@ -23,7 +23,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import java.util.Locale
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -38,8 +37,8 @@ class ChatContextRingTest {
     @BeforeTest fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
-    private val itLocale = Locale.ITALIAN
-    private val en = Locale.ENGLISH
+    private val itLocale = true   // decimal comma
+    private val en = false
 
     private fun ctx(pct: Double, upto: String? = null) =
         ChatContext(usedTokens = 12400, windowTokens = 32768, percent = pct, uptoId = upto)

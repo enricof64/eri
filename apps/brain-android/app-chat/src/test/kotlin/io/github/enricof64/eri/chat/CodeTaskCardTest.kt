@@ -4,6 +4,9 @@ import io.github.enricof64.eri.chat.conversation.CodeTask
 import io.github.enricof64.eri.chat.conversation.StepTimeline
 import io.github.enricof64.eri.chat.conversation.TimelineRow
 import io.github.enricof64.eri.chat.ui.codeTaskMode
+import io.github.enricof64.eri.chatui.resources.Res
+import io.github.enricof64.eri.chatui.resources.code_task_failed
+import io.github.enricof64.eri.chatui.resources.code_task_mode_semi_auto
 import io.github.enricof64.eri.chat.ui.codeTaskTitle
 import io.github.enricof64.eri.shared.history.ChatStep
 import io.github.enricof64.eri.shared.model.BrainJson
@@ -52,8 +55,8 @@ class CodeTaskCardTest {
 
     @Test fun everyStateHasATitleAndModesTheirLabel() {
         for (st in StepTimeline.CODE_TASK_STATES) codeTaskTitle(st)
-        assertEquals(R.string.code_task_failed, codeTaskTitle("other"))
-        assertEquals(R.string.code_task_mode_semi_auto, codeTaskMode("semi_auto"))
+        assertEquals(Res.string.code_task_failed, codeTaskTitle("other"))
+        assertEquals(Res.string.code_task_mode_semi_auto, codeTaskMode("semi_auto"))
         assertNull(codeTaskMode("full_auto"))
     }
 }

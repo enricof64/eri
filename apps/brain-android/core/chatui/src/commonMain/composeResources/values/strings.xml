@@ -136,10 +136,10 @@ Connect a profile to start.</string>
     <string name="chat_paid_ok">Use it</string>
     <string name="chat_total">This chat ≈ %1$s</string>
     <string name="chat_ctx_title">Conversation context</string>
-    <string name="chat_ctx_description">Context used: %1$s</string>
-    <string name="chat_ctx_usage">Used %1$s of %2$s tokens · %3$s</string>
-    <string name="chat_ctx_usage_estimated">≈ %1$s of %2$s tokens · %3$s (estimate)</string>
-    <string name="chat_ctx_auto">Automatic condensation at %1$s</string>
+    <string name="chat_ctx_description">Context used: %1$s%</string>
+    <string name="chat_ctx_usage">Used %1$s of %2$s tokens · %3$s%</string>
+    <string name="chat_ctx_usage_estimated">≈ %1$s of %2$s tokens · %3$s% (estimate)</string>
+    <string name="chat_ctx_auto">Automatic condensation at %1$d%</string>
     <string name="chat_ctx_auto_off">Automatic condensation is off</string>
     <string name="chat_ctx_condensed_once">Condensed once in this conversation</string>
     <string name="chat_ctx_condensed_many">Condensed %1$s times in this conversation</string>

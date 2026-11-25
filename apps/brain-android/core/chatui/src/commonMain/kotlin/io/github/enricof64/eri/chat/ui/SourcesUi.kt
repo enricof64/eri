@@ -39,14 +39,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.conversation.ChatSources
 import io.github.enricof64.eri.chat.conversation.SourcePreview
 import io.github.enricof64.eri.shared.history.ChatSource
@@ -138,7 +136,7 @@ fun SourcePreviewDialog(p: SourcePreview, onOpenLink: (String) -> Unit, onDismis
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = Space.sm))
                 if (hit || p.page != null) {
                     val where = listOfNotNull(
-                        if (hit) stringResource(if (p.atQuote) R.string.source_at_quote else R.string.source_at_passage) else null,
+                        if (hit) stringResource(if (p.atQuote) Res.string.source_at_quote else Res.string.source_at_passage) else null,
                         p.page?.let { stringResource(Res.string.source_page, it) },
                     ).joinToString(" · ")
                     Text(where, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

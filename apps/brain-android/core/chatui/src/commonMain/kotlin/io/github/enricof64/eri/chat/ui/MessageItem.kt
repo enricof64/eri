@@ -52,17 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.artifacts.ArtifactCard
-import io.github.enricof64.eri.chat.artifacts.InlineArtifactCard
-import io.github.enricof64.eri.chat.artifacts.InlineCardPending
-import io.github.enricof64.eri.chat.artifacts.InlineCards
+import io.github.enricof64.eri.chat.artifacts.InlineCardSlot
+import io.github.enricof64.eri.chatui.artifacts.InlineCards
 import io.github.enricof64.eri.chat.conversation.ChatSources
 import io.github.enricof64.eri.chat.conversation.Role
 import io.github.enricof64.eri.chat.conversation.UiMessage
@@ -88,6 +84,7 @@ import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.ui.unit.sp
 import io.github.enricof64.eri.ui.theme.Space
 import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
 
@@ -105,7 +102,7 @@ class MessageActions(
     /** The artifact the viewer is showing, highlighted on its card. */
     val openArtifactId: String? = null,
     /** #354: OpenUI cards drawn inside the answer; null = every artifact is a chip. */
-    val inlineCards: io.github.enricof64.eri.chat.artifacts.InlineCardHost? = null,
+    val inlineCards: InlineCardSlot? = null,
     /** Opens a cited project file (SPEC §21.4); null = chips not tappable. */
     val onCitation: ((Citation) -> Unit)? = null,
     /** «Salva nella cartella del progetto» (SPEC §21.7); null = not a project with folders. */
@@ -161,8 +158,8 @@ fun MessageItem(
         m.backgroundResult -> BackgroundResultChip(m)
         // SPEC §312.4: the outcome of an approval is a compact row, also a batch ("12 done, 2 failed") rebuilt from the history
         m.outcomes.isNotEmpty() -> androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chatui.approval.LocalChatAnimations provides actions.animations) { io.github.enricof64.eri.chatui.approval.ApprovalOutcomeView(m.outcomes,
-            androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(java.util.Locale.getDefault().language) },
-            progressStrings = androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(java.util.Locale.getDefault().language) }) }
+            androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.OutcomeStrings.forLanguage(deviceLanguage()) },
+            progressStrings = androidx.compose.runtime.remember { io.github.enricof64.eri.chatui.approval.ProgressStrings.forLanguage(deviceLanguage()) }) }
         m.role == Role.USER -> UserMessage(m, actions, assistantName, replyable, onOpenQuote)
         else -> AssistantMessage(m, assistantName, isLastAssistant, actions, status, markdownLabels, reasoningModel,
             askAnswerable && onAnswerAsk != null, onAnswerAsk, askAnswer, footer, orbLink, statusFresh, turnStartedAt, replyable, onOpenQuote)
@@ -273,9 +270,9 @@ private fun AssistantMessage(
             m.text.isEmpty() && m.streaming && (m.steps.isNotEmpty() || (statusFresh && status != null)) ->
                 NowLineView(m.steps, status, statusFresh, turnStartedAt)
             m.text.isEmpty() && m.streaming -> Typing(status ?: stringResource(when (StepTimeline.waiting(m.steps, m.reasoning)) {
-                Waiting.THINKING -> R.string.steps_thinking
-                Waiting.WORKING -> R.string.steps_working
-                Waiting.WRITING -> R.string.steps_writing
+                Waiting.THINKING -> Res.string.steps_thinking
+                Waiting.WORKING -> Res.string.steps_working
+                Waiting.WRITING -> Res.string.steps_writing
             }))
             m.text.isEmpty() -> Unit
             else -> {
@@ -304,10 +301,10 @@ private fun AssistantMessage(
             val inline = actions.inlineCards
             m.artifacts.forEach { a ->
                 // #354: a card is the answer itself, drawn here; every other type keeps its chip
-                if (inline != null && InlineCards.isInline(a)) InlineArtifactCard(a, inline, onOpenFull = open)
+                if (inline != null && InlineCards.isInline(a)) inline.Card(a, onOpenFull = open)
                 else ArtifactCard(a, selected = a.id == actions.openArtifactId, onOpen = open)
             }
-            if (inline != null && InlineCards.pending(m)) InlineCardPending()
+            if (inline != null && InlineCards.pending(m)) inline.Pending()
         }
         CitationChips(m.citations) { ct -> actions.onCitation?.invoke(ct) }
         // SPEC §263: the email ERI prepared; the person's click on Send is the only way it leaves
@@ -369,12 +366,13 @@ private fun ToolsUsed(m: UiMessage) {
             Text(stringResource(Res.string.tools_used, names.size), style = BrainType.label, color = BrainTheme.colors.t2)
         }
         if (open) {
+            val comma = decimalComma()
             if (m.toolTimings.isNotEmpty()) m.toolTimings.forEach { t ->
                 val parts = listOfNotNull(
                     t.label,
                     t.source,
                     t.results?.let { pluralStringResource(Res.plurals.tool_results, it, it) },
-                    t.ms?.let { if (it >= 1000) "%.1f s".format(it / 1000) else "${it.toInt()} ms" },
+                    t.ms?.let { if (it >= 1000) oneDecimal(it / 1000, comma) + " s" else "${it.toInt()} ms" },
                     t.err?.let { stringResource(Res.string.tool_error, it.substringBefore(": ").take(60)) },
                 )
                 Text(parts.joinToString(" · "), style = BrainType.meta,
@@ -454,20 +452,20 @@ fun CodeTaskCard(t: io.github.enricof64.eri.chat.conversation.CodeTask, onOpen: 
 }
 
 /** The card's title for a state (SPEC §144). */
-internal fun codeTaskTitle(state: String): Int = when (state) {
-    "approval" -> R.string.code_task_approval
-    "running" -> R.string.code_task_running
-    "done" -> R.string.code_task_done
-    "denied" -> R.string.code_task_denied
-    "expired" -> R.string.code_task_expired
-    "cancelled" -> R.string.code_task_cancelled
-    else -> R.string.code_task_failed
+fun codeTaskTitle(state: String): StringResource = when (state) {
+    "approval" -> Res.string.code_task_approval
+    "running" -> Res.string.code_task_running
+    "done" -> Res.string.code_task_done
+    "denied" -> Res.string.code_task_denied
+    "expired" -> Res.string.code_task_expired
+    "cancelled" -> Res.string.code_task_cancelled
+    else -> Res.string.code_task_failed
 }
 
-internal fun codeTaskMode(mode: String): Int? = when (mode) {
-    "classic" -> R.string.code_task_mode_classic
-    "plan" -> R.string.code_task_mode_plan
-    "semi_auto" -> R.string.code_task_mode_semi_auto
+fun codeTaskMode(mode: String): StringResource? = when (mode) {
+    "classic" -> Res.string.code_task_mode_classic
+    "plan" -> Res.string.code_task_mode_plan
+    "semi_auto" -> Res.string.code_task_mode_semi_auto
     else -> null
 }
 
@@ -499,4 +497,10 @@ private fun Typing(status: String) {
             Box(Modifier.padding(horizontal = 2.dp).size(5.dp).alpha(a).clip(CircleShape).background(c.t3))
         }
     }
+}
+
+/** [v] with one decimal and the separator of the language, like `"%.1f".format(v)` (SPEC 513). */
+internal fun oneDecimal(v: Double, comma: Boolean): String {
+    val tenths = kotlin.math.round(v * 10).toLong()
+    return (tenths / 10).toString() + (if (comma) "," else ".") + (tenths % 10)
 }

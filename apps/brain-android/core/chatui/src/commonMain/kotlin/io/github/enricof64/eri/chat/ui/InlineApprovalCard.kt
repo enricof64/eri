@@ -1,6 +1,5 @@
 package io.github.enricof64.eri.chat.ui
 
-import android.widget.Toast
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -30,13 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.shared.model.ApprovalCard
 import io.github.enricof64.eri.shared.model.ApprovalLogic
 import io.github.enricof64.eri.shared.model.ApprovalSummary
@@ -45,6 +40,7 @@ import io.github.enricof64.eri.ui.theme.Space
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import io.github.enricof64.eri.chatui.resources.*
+import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /**
  * An approval asked from this conversation (SPEC §26.3): what, who, why, the
@@ -64,31 +60,31 @@ fun InlineApprovalCard(
     onDecide: ((approve: Boolean, remember: Boolean) -> Unit)?,
     loadImage: (suspend (id: String) -> ByteArray?)? = null,
 ) {
-    val context = LocalContext.current
-    var now by androidx.compose.runtime.remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val unlockThen = rememberUnlockThen()
+    var now by androidx.compose.runtime.remember { mutableLongStateOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) }
     LaunchedEffect(card.id, card.status) {
         while (card.status == "pending" && now < card.expiresMillis) {
             delay(1_000)
-            now = System.currentTimeMillis()
+            now = kotlin.time.Clock.System.now().toEpochMilliseconds()
         }
     }
     val pending = ApprovalLogic.canDecide(card.status, card.expiresMillis, now)
     val title = card.title.ifBlank { card.text }
     val unlockTitle = stringResource(Res.string.code_unlock_title, title)
-    val unlockSub = stringResource(R.string.approval_unlock_subtitle)
+    val unlockSub = stringResource(Res.string.approval_unlock_subtitle)
     val noLock = stringResource(Res.string.code_unlock_none)
     var picture by androidx.compose.runtime.remember(card.id) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(card.imageId) {
         val id = card.imageId ?: return@LaunchedEffect
         val bytes = loadImage?.invoke(id) ?: return@LaunchedEffect
-        picture = runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+        picture = runCatching { bytes.decodeToImageBitmap() }.getOrNull()
     }
     Surface(
         shape = MaterialTheme.shapes.large, color = BrainTheme.colors.amberDeep,
         modifier = Modifier.fillMaxWidth().border(1.dp, BrainTheme.colors.amberContainer, MaterialTheme.shapes.large),
     ) {
         Column(Modifier.padding(Space.md)) {
-            Text(stringResource(R.string.approval_card_label), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber)
+            Text(stringResource(Res.string.approval_card_label), style = MaterialTheme.typography.labelSmall, color = BrainColors.Amber)
             Text(title, style = MaterialTheme.typography.titleSmall, color = BrainTheme.colors.t1,
                 modifier = Modifier.padding(top = Space.xs))
             if (card.agent.isNotBlank()) Text(stringResource(Res.string.approval_card_agent, card.agent),
@@ -109,7 +105,7 @@ fun InlineApprovalCard(
                         style = MaterialTheme.typography.bodySmall, color = BrainTheme.colors.t2)
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(top = Space.xs)) {
                         Button(enabled = !sending && card.actionable(now), onClick = {
-                            unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
+                            unlockThen(unlockTitle, unlockSub, noLock) {
                                 onDecide(true, false)
                             }
                         }) { Text(stringResource(Res.string.code_approve)) }
@@ -120,7 +116,7 @@ fun InlineApprovalCard(
                     if (card.canRemember) {
                         // «Consenti su example.org per questa sessione»: the server's label, same unlock
                         TextButton(enabled = !sending && card.actionable(now), onClick = {
-                            unlockThen(context, unlockTitle, unlockSub, onNoLock = { Toast.makeText(context, noLock, Toast.LENGTH_LONG).show() }) {
+                            unlockThen(unlockTitle, unlockSub, noLock) {
                                 onDecide(true, true)
                             }
                         }) { Text(card.remember.orEmpty()) }
@@ -143,7 +139,7 @@ fun InlineApprovalCard(
             ApprovalSummary.details(card.result)?.let { raw ->
                 var open by rememberSaveable(card.id) { mutableStateOf(false) }
                 TextButton(onClick = { open = !open }) {
-                    Text(stringResource(if (open) R.string.approval_details_hide else R.string.approval_details_show))
+                    Text(stringResource(if (open) Res.string.approval_details_hide else Res.string.approval_details_show))
                 }
                 if (open) Text(raw, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
                     color = BrainTheme.colors.t2, modifier = Modifier.horizontalScroll(rememberScrollState()))
@@ -152,5 +148,4 @@ fun InlineApprovalCard(
     }
 }
 
-private fun hhmm(ms: Long): String =
-    java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
+private fun hhmm(ms: Long): String = clockText(ms)

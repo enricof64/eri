@@ -2,9 +2,9 @@ package io.github.enricof64.eri.chat
 
 import io.github.enricof64.eri.chat.artifacts.ArtifactCardChannel
 import io.github.enricof64.eri.chat.artifacts.ArtifactViewModel
-import io.github.enricof64.eri.chat.artifacts.InlineCardState
-import io.github.enricof64.eri.chat.artifacts.InlineCards
-import io.github.enricof64.eri.chat.artifacts.InlineWebViewBudget
+import io.github.enricof64.eri.chatui.artifacts.InlineCardState
+import io.github.enricof64.eri.chatui.artifacts.InlineCards
+import io.github.enricof64.eri.chatui.artifacts.InlineWebViewBudget
 import io.github.enricof64.eri.chat.conversation.Role
 import io.github.enricof64.eri.chat.conversation.UiMessage
 import io.github.enricof64.eri.shared.history.ArtifactRef

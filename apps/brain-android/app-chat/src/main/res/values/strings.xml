@@ -17,26 +17,13 @@
     <string name="assistant_reasoned">%1$s · reasoned</string>
 
     <!-- step timeline (SPEC §23) -->
-    <string name="steps_thinking">Reasoning…</string>
-    <string name="steps_working">Working…</string>
-    <string name="steps_writing">Writing…</string>
-    <string name="steps_expand">Show details</string>
-    <string name="steps_collapse">Hide details</string>
-    <string name="steps_consulting">Asking %1$s…</string>
-    <string name="steps_consulted">Asked %1$s</string>
 
     <!-- message actions -->
 
     <!-- composer -->
-    <string name="reasoning_on">on</string>
-    <string name="reasoning_off">off</string>
     <string name="ironic_tone_title">Ironic tone</string>
     <string name="ironic_tone_body">Dry, light jokes in typed chats, never on serious topics. Not for voice.</string>
     <string name="ironic_tone_error">Could not save: %1$s</string>
-    <string name="dictation_offline">Dictation not available offline</string>
-    <string name="dictation_no_speech">I didn\'t hear anything</string>
-    <string name="dictation_failed">Dictation failed, try again</string>
-    <string name="mic_unavailable">Microphone not available</string>
     <string name="mic_denied">Dictation needs the microphone permission</string>
     <string name="voice_chat_mute">Mute the microphone</string>
     <string name="voice_chat_unmute">Turn the microphone on</string>
@@ -87,14 +74,6 @@
     <string name="artifact_preview">Preview</string>
     <string name="artifact_code">Code</string>
     <string name="artifact_to_code_task">"Read the project's artifact «%1$s» (id %2$s) and "</string>
-    <string name="artifact_type_html">Web page</string>
-    <string name="artifact_type_svg">Image</string>
-    <string name="artifact_type_mermaid">Diagram</string>
-    <string name="artifact_type_markdown">Document</string>
-    <string name="artifact_type_code">Code</string>
-    <string name="artifact_type_chart">Chart</string>
-    <string name="artifact_type_pdf">PDF</string>
-    <string name="artifact_type_other">Artifact</string>
     <!-- Custom agents (SPEC §17) -->
     <string name="agents_edit">Edit agent</string>
     <string name="agents_delete_text">Delete the agent %1$s? Its conversations stay, and continue without it.</string>
@@ -276,8 +255,6 @@
     <string name="approval_card_label">Approval</string>
     <string name="approval_unlock_subtitle">ERI asks to act on your behalf</string>
     <string name="approval_unlock_pin_subtitle">The phone PIN is needed: first approval of this profile, or fingerprints/faces changed</string>
-    <string name="approval_details_show">Technical details</string>
-    <string name="approval_details_hide">Hide technical details</string>
     <string name="approval_denied_title">Denied: %1$s</string>
     <string name="approval_approved_title">Approved: %1$s</string>
     <string name="approval_nothing_done">Nothing was executed.</string>
@@ -306,15 +283,7 @@
     <string name="code_shared_saved_apk">%1$s saved in Downloads: tap it there to install</string>
     <string name="code_shared_failed">Download failed: %1$s</string>
     <!-- SPEC §144: an ERI Code session started from the chat -->
-    <string name="code_task_approval">Waiting for your approval: ERI Code on %1$s</string>
-    <string name="code_task_running">ERI Code session started on %1$s</string>
-    <string name="code_task_done">ERI Code finished on %1$s</string>
     <string name="code_task_failed">ERI Code stopped on %1$s</string>
-    <string name="code_task_denied">ERI Code not started on %1$s: approval denied</string>
-    <string name="code_task_expired">ERI Code not started on %1$s: approval expired</string>
-    <string name="code_task_cancelled">ERI Code not started on %1$s: request withdrawn</string>
-    <string name="code_task_mode_classic">Classic</string>
-    <string name="code_task_mode_plan">Plan</string>
     <string name="code_task_mode_semi_auto">Semi-auto</string>
     <!-- Ticket #42: Full-auto phone approval notices -->
     <!-- Ticket #42 (SPEC update 26/10): the risky-actions summary of a run, every mode (same ask list differs, same safety net) -->

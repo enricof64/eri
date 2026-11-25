@@ -35,4 +35,10 @@
     <string name="now_tool_web_search">Cerco sul web…</string>
     <string name="now_wait">Penso…</string>
     <string name="source_page">pag. %1$d</string>
+    <plurals name="steps_so_far">
+        <item quantity="one">%1$d passaggio finora</item>
+        <item quantity="other">%1$d passaggi finora</item>
+    </plurals>
+    <string name="source_at_passage">Aperto al passaggio usato nella risposta</string>
+    <string name="source_at_quote">Aperto alla frase citata</string>
 </resources>

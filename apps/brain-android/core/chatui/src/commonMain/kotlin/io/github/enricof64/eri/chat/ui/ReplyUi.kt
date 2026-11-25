@@ -1,6 +1,5 @@
 package io.github.enricof64.eri.chat.ui
 
-import android.provider.Settings
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -42,19 +41,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.conversation.ReplyQuote
 import io.github.enricof64.eri.shared.history.ReplyRef
+import io.github.enricof64.eri.chatui.approval.rememberReduceMotion
 import io.github.enricof64.eri.shared.model.AnimationMode
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
@@ -65,10 +62,7 @@ import io.github.enricof64.eri.chatui.resources.*
 /** SPEC §350.3: the system's «remove animations» (or the app's own `animations` = off): no follow, no spring, no fade. */
 @Composable
 fun rememberReplyReduceMotion(animations: String?): Boolean {
-    val context = LocalContext.current
-    val system = remember {
-        runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
-    }
+    val system = rememberReduceMotion()
     return AnimationMode.effective(animations, system) == AnimationMode.OFF
 }
 
@@ -76,7 +70,7 @@ fun rememberReplyReduceMotion(animations: String?): Boolean {
 private val ARM = 64.dp
 
 /** How far the bubble shows [raw] px of finger travel: it follows with resistance (about half), and gives less past the threshold. */
-internal fun replyFollow(raw: Float, arm: Float): Float {
+fun replyFollow(raw: Float, arm: Float): Float {
     val r = raw.coerceAtLeast(0f)
     return if (r <= arm) r * 0.55f else arm * 0.55f + ((r - arm) * 0.15f).coerceAtMost(arm * 0.3f)
 }

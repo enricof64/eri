@@ -136,10 +136,10 @@ Collega un profilo per iniziare.</string>
     <string name="chat_paid_ok">Usalo</string>
     <string name="chat_total">Questa chat ≈ %1$s</string>
     <string name="chat_ctx_title">Contesto della conversazione</string>
-    <string name="chat_ctx_description">Contesto usato: %1$s</string>
-    <string name="chat_ctx_usage">Usati %1$s di %2$s token · %3$s</string>
-    <string name="chat_ctx_usage_estimated">≈ %1$s di %2$s token · %3$s (stima)</string>
-    <string name="chat_ctx_auto">Condensazione automatica al %1$s</string>
+    <string name="chat_ctx_description">Contesto usato: %1$s %</string>
+    <string name="chat_ctx_usage">Usati %1$s di %2$s token · %3$s %</string>
+    <string name="chat_ctx_usage_estimated">≈ %1$s di %2$s token · %3$s % (stima)</string>
+    <string name="chat_ctx_auto">Condensazione automatica al %1$d %</string>
     <string name="chat_ctx_auto_off">Condensazione automatica disattivata</string>
     <string name="chat_ctx_condensed_once">Condensata una volta in questa conversazione</string>
     <string name="chat_ctx_condensed_many">Condensata %1$s volte in questa conversazione</string>

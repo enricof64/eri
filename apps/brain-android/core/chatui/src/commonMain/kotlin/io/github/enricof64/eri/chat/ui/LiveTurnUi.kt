@@ -30,14 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.enricof64.eri.chat.R
 import io.github.enricof64.eri.chat.conversation.NowLine
 import io.github.enricof64.eri.chat.conversation.StepTimeline
 import io.github.enricof64.eri.chat.conversation.UiMessage
@@ -63,11 +61,11 @@ fun NowLineView(steps: List<ChatStep>, status: String?, statusFresh: Boolean, st
         NowLine.Kind.THINK -> stringResource(Res.string.now_think)
         NowLine.Kind.WRITE, NowLine.Kind.WAIT -> stringResource(Res.string.now_wait)
     }
-    val since = remember(startedAt) { if (startedAt > 0) startedAt else System.currentTimeMillis() }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val since = remember(startedAt) { if (startedAt > 0) startedAt else kotlin.time.Clock.System.now().toEpochMilliseconds() }
+    var now by remember { mutableLongStateOf(kotlin.time.Clock.System.now().toEpochMilliseconds()) }
     LaunchedEffect(since) {
         while (true) {
-            now = System.currentTimeMillis()
+            now = kotlin.time.Clock.System.now().toEpochMilliseconds()
             delay(1_000)
         }
     }
@@ -92,7 +90,7 @@ fun NowLineView(steps: List<ChatStep>, status: String?, statusFresh: Boolean, st
 
 /** The tool in words, as the web says it (`tab.chat.now.tool.<name>`); «Uso <tool>…» otherwise. */
 @Composable
-internal fun nowToolLabel(name: String): String = when (name) {
+fun nowToolLabel(name: String): String = when (name) {
     "ask_brain" -> stringResource(Res.string.now_tool_ask_brain)
     "elenca_documenti" -> stringResource(Res.string.now_tool_elenca_documenti)
     "conta_documenti" -> stringResource(Res.string.now_tool_conta_documenti)

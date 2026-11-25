@@ -60,27 +60,29 @@ class ChatGalleryActivity : ComponentActivity() {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
                 Surface(Modifier.fillMaxSize(), color = BrainTheme.colors.bg) {
                     val chrome = Modifier.statusBarsPadding().navigationBarsPadding()
-                    when (screen) {
-                        "voice" -> VoiceModeScreen(
-                            ui = VoiceChatUiState(
-                                voice = VoiceState(phase = VoicePhase.LISTENING, transcript = "Che tempo fa domani a Torino?", inputLevel = 0.5f),
-                                starting = false, startedAt = System.currentTimeMillis() - 72_000,
-                            ),
-                            agentName = "ERI", outputLevel = { 0f }, onMinimize = {}, onMic = {}, onMute = {}, onEnd = {},
-                        )
-                        "empty" -> ConversationPane(GalleryData.model(empty = true), GalleryData.actions(), chrome)
-                        // empty-[agent-]mattina|pomeriggio|sera|notte[-anon]: the greeting pinned to a time of day
-                        in GalleryData.emptyVariants -> ConversationPane(GalleryData.emptyModel(screen), GalleryData.actions(), chrome)
-                        "popup" -> ConversationPane(GalleryData.model(), GalleryData.actions(), chrome, popupOpen = true)
-                        "chat" -> ConversationPane(GalleryData.model(), GalleryData.actions(), chrome)
-                        // the phone's model picked in the selector / the server unreachable with the phone's model offered
-                        "phone", "phone-offline" -> ConversationPane(GalleryData.phoneModel(offline = screen == "phone-offline"), GalleryData.actions(), chrome)
-                        "phone-thinking", "offline-local" -> ConversationPane(GalleryData.phoneLive(offline = screen == "offline-local"), GalleryData.actions(), chrome)
-                        // SPEC §91: the composer while dictating, the live text tentative in the field
-                        "dictation" -> androidx.compose.runtime.CompositionLocalProvider(
-                            io.github.enricof64.eri.chat.voice.LocalDictationPreview provides GalleryDictation.state,
-                        ) { ConversationPane(GalleryData.model(), GalleryData.actions(), chrome) }
-                        else -> GalleryPages.Screen(screen, chrome)
+                    androidx.compose.runtime.CompositionLocalProvider(io.github.enricof64.eri.chat.ui.LocalComposerPlatform provides io.github.enricof64.eri.chat.ui.AndroidComposerPlatformProvider) {
+                        when (screen) {
+                            "voice" -> VoiceModeScreen(
+                                ui = VoiceChatUiState(
+                                    voice = VoiceState(phase = VoicePhase.LISTENING, transcript = "Che tempo fa domani a Torino?", inputLevel = 0.5f),
+                                    starting = false, startedAt = System.currentTimeMillis() - 72_000,
+                                ),
+                                agentName = "ERI", outputLevel = { 0f }, onMinimize = {}, onMic = {}, onMute = {}, onEnd = {},
+                            )
+                            "empty" -> ConversationPane(GalleryData.model(empty = true), GalleryData.actions(), chrome)
+                            // empty-[agent-]mattina|pomeriggio|sera|notte[-anon]: the greeting pinned to a time of day
+                            in GalleryData.emptyVariants -> ConversationPane(GalleryData.emptyModel(screen), GalleryData.actions(), chrome)
+                            "popup" -> ConversationPane(GalleryData.model(), GalleryData.actions(), chrome, popupOpen = true)
+                            "chat" -> ConversationPane(GalleryData.model(), GalleryData.actions(), chrome)
+                            // the phone's model picked in the selector / the server unreachable with the phone's model offered
+                            "phone", "phone-offline" -> ConversationPane(GalleryData.phoneModel(offline = screen == "phone-offline"), GalleryData.actions(), chrome)
+                            "phone-thinking", "offline-local" -> ConversationPane(GalleryData.phoneLive(offline = screen == "offline-local"), GalleryData.actions(), chrome)
+                            // SPEC §91: the composer while dictating, the live text tentative in the field
+                            "dictation" -> androidx.compose.runtime.CompositionLocalProvider(
+                                io.github.enricof64.eri.chat.voice.LocalDictationPreview provides GalleryDictation.state,
+                            ) { ConversationPane(GalleryData.model(), GalleryData.actions(), chrome) }
+                            else -> GalleryPages.Screen(screen, chrome)
+                        }
                     }
                 }
             }
