@@ -11,7 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
-import io.github.enricof64.eri.notes.TextSize
+import io.github.enricof64.eri.notes.ui.NoteTextSize
 import io.github.enricof64.eri.notes.data.Folder
 import io.github.enricof64.eri.notes.data.LocalNote
 import io.github.enricof64.eri.notes.data.NoteQuery
@@ -26,7 +26,7 @@ import io.github.enricof64.eri.notes.ui.NoteListScreen
 import io.github.enricof64.eri.notes.ui.NoteTextState
 import io.github.enricof64.eri.notes.ui.NotesDrawer
 import io.github.enricof64.eri.notes.ui.SaveState
-import io.github.enricof64.eri.notes.ui.SettingsContent
+import io.github.enricof64.eri.notes.ui.NoteSettingsContent
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
 import org.junit.Rule
@@ -77,9 +77,9 @@ class NotesParityTest(private val lang: String, private val dark: Boolean) {
     @Test fun preview() = shoot("preview") { Editor(preview = true) }
 
     @Test fun settings() = shoot("settings") {
-        SettingsContent(
-            status = synced, online = true, problem = null, theme = ThemeMode.SYSTEM, textSize = TextSize.NORMAL, eriReads = true,
-            nowSeconds = now, onBack = {}, onSyncNow = {}, onTheme = {}, onTextSize = {}, onEri = {}, account = {},
+        NoteSettingsContent(
+            status = synced, online = true, problem = null, theme = ThemeMode.SYSTEM, textSize = NoteTextSize.NORMAL, eriReads = true,
+            now = now, dates = io.github.enricof64.eri.notes.ui.AndroidNoteDates(), justNowSeconds = 0, onBack = {}, onSyncNow = {}, onTheme = {}, onTextSize = {}, onEri = {}, account = {},
             initiallyOpen = null,
         )
     }

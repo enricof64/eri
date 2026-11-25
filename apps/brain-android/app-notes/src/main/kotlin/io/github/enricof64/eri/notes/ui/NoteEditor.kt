@@ -319,7 +319,7 @@ fun NoteEditorPane(
     }
     drawing?.let { session ->
         val oldId = session.path?.let { InkPaths.id(it) }
-        DrawingEditor(
+        DrawingScreen(
             initial = session.doc,
             stylusKnown = remember { NotesPrefs.stylusSeen(context) },
             saving = drawingSaving,
@@ -328,6 +328,7 @@ fun NoteEditorPane(
             onDone = { doc -> saveDrawing(session, doc) },
             onDiscard = { scope.launch { ink.dropDraft(localId, oldId) }; drawing = null },
             modifier = modifier,
+            backHandler = { onBack -> BackHandler(onBack = onBack) },
         )
         return
     }

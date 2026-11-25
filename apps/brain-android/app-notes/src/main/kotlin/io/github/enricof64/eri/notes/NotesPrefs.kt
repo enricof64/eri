@@ -3,14 +3,12 @@ package io.github.enricof64.eri.notes
 import android.content.Context
 import androidx.core.content.edit
 import io.github.enricof64.eri.appsettings.AppSettingsBinding
+import io.github.enricof64.eri.notes.ui.NoteTextSize
 import io.github.enricof64.eri.shared.appsettings.AppSettingsFields as F
 import io.github.enricof64.eri.shared.appsettings.AppSettingsValues
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-
-/** «Dimensione testo» in Settings: the notes' text (list cards and editor), not the rest of the UI. */
-enum class TextSize(val scale: Float) { SMALL(0.9f), NORMAL(1f), LARGE(1.15f) }
 
 /**
  * The app's own choices (Settings): text size, whether ERI may read a note (the orb
@@ -28,7 +26,7 @@ object NotesPrefs {
     private const val KEY_LIST_HIDDEN = "list_hidden"
     private const val KEY_STYLUS = "stylus_seen"
 
-    private val _size = MutableStateFlow<TextSize?>(null)
+    private val _size = MutableStateFlow<NoteTextSize?>(null)
     private val _eri = MutableStateFlow<Boolean?>(null)
     private val _listHidden = MutableStateFlow<Boolean?>(null)
 
@@ -37,12 +35,12 @@ object NotesPrefs {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun textSize(c: Context): StateFlow<TextSize?> {
+    fun textSize(c: Context): StateFlow<NoteTextSize?> {
         if (_size.value == null) _size.value = parseSize(prefs(c).getString(KEY_SIZE, null))
         return _size.asStateFlow()
     }
 
-    fun setTextSize(c: Context, size: TextSize) {
+    fun setTextSize(c: Context, size: NoteTextSize) {
         prefs(c).edit { putString(KEY_SIZE, size.name) }
         _size.value = size
         onUserChange?.invoke(F.NOTES_TEXT_SIZE)
@@ -80,14 +78,14 @@ object NotesPrefs {
 
     fun setStylusSeen(c: Context) = prefs(c).edit { putBoolean(KEY_STYLUS, true) }
 
-    fun parseSize(raw: String?): TextSize = TextSize.entries.firstOrNull { it.name == raw } ?: TextSize.NORMAL
+    fun parseSize(raw: String?): NoteTextSize = NoteTextSize.entries.firstOrNull { it.name == raw } ?: NoteTextSize.NORMAL
 
     /** The mirror of these preferences with the server's fields (wire values: lowercase names). */
     class Binding(context: Context) : AppSettingsBinding {
         private val app = context.applicationContext
 
         override fun local(into: AppSettingsValues) = into.copy(
-            notesTextSize = (textSize(app).value ?: TextSize.NORMAL).name.lowercase(),
+            notesTextSize = (textSize(app).value ?: NoteTextSize.NORMAL).name.lowercase(),
             notesEriReads = eriReadsNotes(app).value ?: true,
             notesListHidden = listHidden(app).value ?: false,
         )
@@ -101,7 +99,7 @@ object NotesPrefs {
 
         override fun apply(v: AppSettingsValues) {
             val p = prefs(app)
-            v.notesTextSize?.let { w -> TextSize.entries.firstOrNull { it.name.equals(w, ignoreCase = true) } }?.let { size ->
+            v.notesTextSize?.let { w -> NoteTextSize.entries.firstOrNull { it.name.equals(w, ignoreCase = true) } }?.let { size ->
                 p.edit { putString(KEY_SIZE, size.name) }
                 _size.value = size
             }

@@ -22,7 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import io.github.enricof64.eri.notes.TextSize
+import io.github.enricof64.eri.notes.ui.NoteTextSize
 import io.github.enricof64.eri.notes.data.Folder
 import io.github.enricof64.eri.notes.data.LocalNote
 import io.github.enricof64.eri.notes.data.NoteQuery
@@ -30,7 +30,7 @@ import io.github.enricof64.eri.notes.eri.EriState
 import io.github.enricof64.eri.notes.sync.SyncStatus
 import io.github.enricof64.eri.notes.ui.EditorChrome
 import io.github.enricof64.eri.notes.ui.EriActions
-import io.github.enricof64.eri.notes.ui.DrawingEditor
+import io.github.enricof64.eri.notes.ui.DrawingScreen
 import io.github.enricof64.eri.notes.ink.InkDoc
 import io.github.enricof64.eri.notes.ink.InkPaths
 import io.github.enricof64.eri.notes.ink.InkRender
@@ -47,7 +47,7 @@ import io.github.enricof64.eri.notes.ui.NoteListScreen
 import io.github.enricof64.eri.notes.ui.NoteTextState
 import io.github.enricof64.eri.notes.ui.NotesDrawer
 import io.github.enricof64.eri.notes.ui.SaveState
-import io.github.enricof64.eri.notes.ui.SettingsContent
+import io.github.enricof64.eri.notes.ui.NoteSettingsContent
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.ThemeMode
 
@@ -67,7 +67,7 @@ class NotesGalleryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val screen = intent.getStringExtra("screen") ?: "list"
         galleryStylus = intent.getBooleanExtra("stylus", false)
-        val size = TextSize.entries.firstOrNull { it.name == intent.getStringExtra("size") } ?: TextSize.NORMAL
+        val size = NoteTextSize.entries.firstOrNull { it.name == intent.getStringExtra("size") } ?: NoteTextSize.NORMAL
         setContent {
             BrainTheme(if (dark) ThemeMode.DARK else ThemeMode.LIGHT) {
                 CompositionLocalProvider(LocalNoteScale provides size.scale) {
@@ -120,14 +120,14 @@ private fun Gallery(screen: String) {
         }
         "wide-focus" -> Editor("note", ListToggle(hidden = true) {})
         // handwriting (SPEC §24.7): the sheet, and a note with a drawing block
-        "draw" -> DrawingEditor(initial = sampleInk(), stylusKnown = galleryStylus, saving = false,
+        "draw" -> DrawingScreen(initial = sampleInk(), stylusKnown = galleryStylus, saving = false,
             onStylusSeen = {}, onChange = {}, onDone = {}, onDiscard = {})
-        "draw-empty" -> DrawingEditor(initial = InkDoc(), stylusKnown = false, saving = false,
+        "draw-empty" -> DrawingScreen(initial = InkDoc(), stylusKnown = false, saving = false,
             onStylusSeen = {}, onChange = {}, onDone = {}, onDiscard = {})
         "note-drawing" -> Editor("note-drawing")
-        "settings" -> SettingsContent(
-            status = synced, online = true, problem = null, theme = ThemeMode.SYSTEM, textSize = TextSize.NORMAL, eriReads = true,
-            nowSeconds = now, onBack = {}, onSyncNow = {}, onTheme = {}, onTextSize = {}, onEri = {}, account = {},
+        "settings" -> NoteSettingsContent(
+            status = synced, online = true, problem = null, theme = ThemeMode.SYSTEM, textSize = NoteTextSize.NORMAL, eriReads = true,
+            now = now, dates = io.github.enricof64.eri.notes.ui.AndroidNoteDates(), justNowSeconds = 0, onBack = {}, onSyncNow = {}, onTheme = {}, onTextSize = {}, onEri = {}, account = {},
             initiallyOpen = "theme",
         )
         else -> ListScreen()

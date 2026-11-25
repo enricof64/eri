@@ -74,14 +74,8 @@
     <string name="dictation_offline">Dictation uses the server: not available offline.</string>
 
     <!-- settings / sync -->
-    <string name="sync">Sync</string>
-    <string name="sync_now">Sync now</string>
     <string name="syncing">Syncing…</string>
-    <string name="never_synced">Never synced yet</string>
-    <string name="pending_count">Waiting for sync: %1$d</string>
-    <string name="conflicts_count">Conflicts to look at: %1$d</string>
     <string name="offline_hint">Offline: notes are saved on the phone and sync as soon as the server is reachable.</string>
-    <string name="sync_model">Notes live in your Nextcloud (Notes app). The phone keeps a copy: everything works offline and syncs by itself. If a note is changed in two places at once, both versions are kept.</string>
     <string name="error_not_linked">Nextcloud is not linked for this user: link it in ERI Brain settings (My connections → Nextcloud).</string>
     <string name="error_shared_account">Notes are personal: this profile has no Nextcloud account of its own.</string>
     <string name="error_unavailable">The Notes app is not enabled on Nextcloud.</string>
@@ -119,8 +113,6 @@
     <string name="fmt_heading_normal">Normal</string>
     <string name="fmt_code_inline">Inline code</string>
     <string name="fmt_code_block">Code block</string>
-    <string name="image">Image</string>
-    <string name="image_remove">Remove image</string>
     <string name="image_unreadable">This image cannot be read.</string>
     <string name="image_needs_sync">The note must reach the server before an image can be added: try again when it is synced.</string>
     <string name="image_failed">Image not added: %1$s</string>
@@ -159,43 +151,10 @@
     <string name="eri_task_from">From the note «%1$s»</string>
     <string name="eri_memory_text">Note «%1$s»: %2$s</string>
 
-    <string name="sync_sub">Nextcloud Notes · %1$s</string>
-    <string name="sync_sub_offline">Nextcloud Notes · offline</string>
-    <string name="theme">Theme</string>
-    <string name="theme_system">System</string>
-    <string name="theme_light">Light</string>
-    <string name="theme_dark">Dark</string>
-    <string name="theme_sub_system">Follows the system</string>
-    <string name="text_size">Text size</string>
-    <string name="text_small">Small</string>
-    <string name="text_normal">Normal</string>
-    <string name="text_large">Large</string>
-    <string name="eri_setting">ERI</string>
-    <string name="eri_setting_on">Can read a note to answer you</string>
-    <string name="eri_setting_off">Does not read your notes</string>
     <string name="list_hide">Hide the list (focus)</string>
     <string name="list_show">Show the list</string>
-    <string name="drawing">Drawing</string>
     <string name="drawing_new">Draw</string>
     <string name="drawing_edit">Edit</string>
-    <string name="drawing_close">Close</string>
-    <string name="drawing_undo">Undo</string>
-    <string name="drawing_redo">Redo</string>
-    <string name="drawing_done">Done</string>
-    <string name="drawing_pen">Pen</string>
-    <string name="drawing_highlighter">Highlighter</string>
-    <string name="drawing_eraser">Eraser</string>
-    <string name="drawing_color">Color %1$d</string>
-    <string name="drawing_size_s">Thin</string>
-    <string name="drawing_size_m">Medium</string>
-    <string name="drawing_size_l">Thick</string>
-    <string name="drawing_finger_on">Finger draws (tap: only the pen)</string>
-    <string name="drawing_finger_off">Only the pen draws (tap: finger too)</string>
-    <string name="drawing_more_room">More room below</string>
-    <string name="drawing_discard_title">Discard the drawing?</string>
-    <string name="drawing_discard_text">What you drew since the last save will be lost.</string>
-    <string name="drawing_discard">Discard</string>
-    <string name="drawing_sheet">Drawing sheet</string>
     <string name="drawing_unavailable">This drawing cannot be opened now (offline?)</string>
     <string name="drawing_offline">Saving a drawing needs the connection: it stays here, try again when online</string>
     <string name="drawing_needs_sync">The note is not on the server yet: try again in a moment</string>

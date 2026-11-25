@@ -84,11 +84,11 @@
     <string name="save">Salva</string>
     <string name="settings">Impostazioni</string>
     <string name="sync">Sincronizzazione</string>
-    <string name="never_synced">Mai sincronizzato</string>
-    <string name="pending_count">In attesa di sincronizzazione: %1$d</string>
-    <string name="sync_model">Le note vivono nel tuo Nextcloud (app Note). Il telefono ne tiene una copia: tutto funziona offline e si sincronizza da solo. Se una nota cambia in due posti insieme, restano entrambe le versioni.</string>
-    <string name="sync_sub">Nextcloud Note · %1$s</string>
-    <string name="sync_sub_offline">Nextcloud Note · offline</string>
+    <string name="never_synced">Non ancora sincronizzata</string>
+    <string name="pending_count">In attesa di sync: %1$d</string>
+    <string name="sync_model">Le note stanno nel tuo Nextcloud (app Note). Il telefono ne tiene una copia: tutto funziona offline e si sincronizza da solo. Se una nota viene modificata in due posti insieme, si tengono entrambe le versioni.</string>
+    <string name="sync_sub">Nextcloud Notes · %1$s</string>
+    <string name="sync_sub_offline">Nextcloud Notes · offline</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Sistema</string>
     <string name="theme_light">Chiaro</string>

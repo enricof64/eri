@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,7 +79,7 @@ import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-internal sealed interface DrawerChoice {
+sealed interface DrawerChoice {
     data object All : DrawerChoice
     data object Favorites : DrawerChoice
     data class Folder(val path: String) : DrawerChoice
@@ -84,15 +87,21 @@ internal sealed interface DrawerChoice {
     data object Settings : DrawerChoice
 }
 
-/** Drawer (296 dp): app name, all / favorites, FOLDERS, «New folder». Same layout as Android's. */
+/** Drawer (296 dp): app name, all / favorites, FOLDERS, «New folder». Android and iOS draw this one (SPEC §504). */
 @Composable
-internal fun NotesDrawerContent(
+fun NotesDrawerContent(
     state: ListState,
     status: SyncStatus?,
     onPick: (DrawerChoice) -> Unit,
     onNewFolder: () -> Unit,
     trash: Boolean,
     settings: Boolean,
+    /** The family's reachability rule (Android); false also paints the sync dot as offline. */
+    online: Boolean = true,
+    /** The name above the list; null = «ERI Note». */
+    title: String? = null,
+    /** The ERI orb before the name (Android has it). */
+    orb: (@Composable () -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
     val q = state.query
@@ -103,8 +112,10 @@ internal fun NotesDrawerContent(
         windowInsets = WindowInsets(0),
     ) {
         Column(Modifier.fillMaxHeight().statusBarsPadding()) {
-            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(Res.string.app_title), style = BrainType.cardTitle.copy(fontSize = 18.sp, letterSpacing = (-0.3).sp), color = c.t1)
+            Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (orb != null) Arrangement.spacedBy(10.dp) else Arrangement.Start) {
+                orb?.invoke()
+                Text(title ?: stringResource(Res.string.app_title), style = BrainType.cardTitle.copy(fontSize = 18.sp, letterSpacing = (-0.3).sp), color = c.t1)
             }
             LazyColumn(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 item {
@@ -151,7 +162,7 @@ internal fun NotesDrawerContent(
                     Icon(Icons.Rounded.Settings, null, tint = c.t2, modifier = Modifier.size(21.dp))
                     Text(stringResource(Res.string.settings), style = BrainType.body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), color = c.t1, modifier = Modifier.weight(1f))
                 } else Spacer(Modifier.weight(1f))
-                val (dot, label) = syncDot(status)
+                val (dot, label) = syncDot(status, online)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
                     Text(label, style = BrainType.mono.copy(fontSize = 11.sp), color = c.t3)
@@ -163,12 +174,12 @@ internal fun NotesDrawerContent(
 
 /** The sync status as a data dot: aqua = in sync, amber = waiting / offline, rose = error. */
 @Composable
-private fun syncDot(status: SyncStatus?): Pair<Color, String> {
+private fun syncDot(status: SyncStatus?, online: Boolean): Pair<Color, String> {
     val c = BrainTheme.colors
     return when {
         status == null -> c.t3 to stringResource(Res.string.sync_dot_offline)
         status.error != null -> c.rose to stringResource(Res.string.sync_dot_error)
-        status.offline -> c.amber to stringResource(Res.string.sync_dot_offline)
+        !online || status.offline -> c.amber to stringResource(Res.string.sync_dot_offline)
         status.pending > 0 -> c.amber to stringResource(Res.string.sync_dot_pending)
         else -> c.aqua to stringResource(Res.string.sync_dot_ok)
     }
@@ -204,7 +215,7 @@ private fun DrawerRow(
 
 /** The list: top bar (menu), folder title + count line, search pill, notes grouped by period, «New note». */
 @Composable
-internal fun NotesListContent(
+fun NotesListContent(
     state: ListState,
     status: SyncStatus?,
     now: Long,
@@ -215,6 +226,15 @@ internal fun NotesListContent(
     onMenu: () -> Unit,
     /** The gear next to the cloud (Android has it; the drawer has the same entry). Null = no settings page. */
     onSettings: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    /** The family's reachability rule (Android); null = what the last sync saw ([SyncStatus.offline]). */
+    online: Boolean? = null,
+    /** The open note in a two-pane layout (wide screens): its card is drawn selected. */
+    selected: String? = null,
+    /** Content scrolls under the status and navigation bars (Android, edge-to-edge) instead of stopping below the status bar. */
+    scrollUnderBars: Boolean = false,
+    /** Under that many seconds since a note changed its date says «now»; Android passes 0 (it says «0 minutes ago»). */
+    justNowSeconds: Long = 60,
 ) {
     val c = BrainTheme.colors
     val q = state.query
@@ -227,13 +247,19 @@ internal fun NotesListContent(
     val groups = remember(state.notes, now / 3600) { NotePeriods.group(state.notes, now, dates) }
     val thisWeek = stringResource(Res.string.group_this_week)
     val year = remember(now / 86_400) { dates.year(now) }
-    Box(Modifier.fillMaxSize().background(c.bg)) {
-        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 130.dp)) {
+    val offline = !(online ?: (status?.offline != true))
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(modifier.fillMaxSize().background(c.bg)) {
+        LazyColumn(
+            if (scrollUnderBars) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding(),
+            contentPadding = if (scrollUnderBars) PaddingValues(top = top, bottom = bottom + 110.dp) else PaddingValues(bottom = 130.dp),
+        ) {
             item {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(Res.string.menu), tint = c.t1, modifier = Modifier.size(23.dp)) }
                     Spacer(Modifier.weight(1f))
-                    if ((status?.pending ?: 0) > 0 || status?.offline == true) {
+                    if ((status?.pending ?: 0) > 0 || offline) {
                         Icon(Icons.Rounded.CloudOff, stringResource(Res.string.badge_unsynced), tint = c.t3, modifier = Modifier.padding(end = if (onSettings != null) 6.dp else 14.dp).size(20.dp))
                     }
                     if (onSettings != null) IconButton(onClick = onSettings) {
@@ -244,7 +270,7 @@ internal fun NotesListContent(
             item {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = BrainType.screenTitle, color = c.t1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(countLine(state.notes.size, status), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2)
+                    Text(countLine(state.notes.size, status, offline), style = BrainType.bodySmall.copy(fontSize = 13.5.sp), color = c.t2)
                 }
             }
             item {
@@ -257,7 +283,7 @@ internal fun NotesListContent(
                     }
                 }
             }
-            if (status?.offline == true) {
+            if (offline) {
                 item {
                     Text(stringResource(Res.string.offline_hint), style = BrainType.meta, color = c.t3, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp))
                 }
@@ -272,7 +298,7 @@ internal fun NotesListContent(
                     Overline(label, Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp))
                 }
                 items(g.notes, key = { it.localId }) { n ->
-                    NoteCardV2(n, showFolder = q.folder == null, now = now, dates = dates, onClick = { onOpen(n.localId) },
+                    NoteCardV2(n, selected = n.localId == selected, showFolder = q.folder == null, now = now, dates = dates, justNowSeconds = justNowSeconds, onClick = { onOpen(n.localId) },
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
                 }
             }
@@ -282,13 +308,13 @@ internal fun NotesListContent(
 }
 
 @Composable
-private fun countLine(count: Int, status: SyncStatus?): String {
+private fun countLine(count: Int, status: SyncStatus?, offline: Boolean): String {
     val notes = pluralStringResource(Res.plurals.notes_count, count, count)
     val sync = when {
         status == null -> return notes
         status.running -> stringResource(Res.string.count_syncing)
         status.error != null -> stringResource(Res.string.count_error)
-        status.offline -> stringResource(Res.string.count_offline)
+        offline -> stringResource(Res.string.count_offline)
         status.pending > 0 -> stringResource(Res.string.count_pending, status.pending)
         else -> stringResource(Res.string.count_synced)
     }
@@ -324,7 +350,7 @@ private fun NewNoteFab(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 /** Note card: radius 20, `line` border; title (+ amber star), 2-line preview, date · folder chip · checklist chip. */
 @Composable
-private fun NoteCardV2(n: LocalNote, showFolder: Boolean, now: Long, dates: NoteDates, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun NoteCardV2(n: LocalNote, selected: Boolean, showFolder: Boolean, now: Long, dates: NoteDates, justNowSeconds: Long, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = BrainTheme.colors
     val scale = LocalNoteScale.current
     val untitled = stringResource(Res.string.untitled)
@@ -332,7 +358,8 @@ private fun NoteCardV2(n: LocalNote, showFolder: Boolean, now: Long, dates: Note
     val progress = remember(n.content) { Checklists.progress(n.content) }
     val shape = RoundedCornerShape(20.dp)
     Column(
-        modifier.fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape)
+        modifier.fillMaxWidth().clip(shape).background(if (selected) c.s2 else c.s1)
+            .border(1.dp, if (selected) c.line2 else c.line, shape)
             .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -346,7 +373,7 @@ private fun NoteCardV2(n: LocalNote, showFolder: Boolean, now: Long, dates: Note
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(NotePeriods.cardDate(n.modified, now, dates, stringResource(Res.string.age_now)), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
+            Text(NotePeriods.cardDate(n.modified, now, dates, stringResource(Res.string.age_now), justNowSeconds), style = BrainType.mono.copy(fontSize = 11.5.sp), color = c.t3, maxLines = 1)
             if (showFolder && n.category.isNotEmpty()) MiniChip(n.category.substringAfterLast('/'), Icons.Rounded.Folder, mono = false)
             progress?.let { (d, t) -> MiniChip("$d/$t", Icons.Rounded.CheckBox, mono = true) }
             Spacer(Modifier.weight(1f))

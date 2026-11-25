@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.enricof64.eri.notes.sync.SyncScheduler
 import io.github.enricof64.eri.notes.ui.LocalNoteScale
+import io.github.enricof64.eri.notes.ui.NoteTextSize
 import io.github.enricof64.eri.notes.ui.NotesHome
 import io.github.enricof64.eri.profileshare.ImportSharedProfile
 import io.github.enricof64.eri.profileshare.ProfileSharePlatform
@@ -57,7 +58,7 @@ class MainActivity : ComponentActivity() {
             BrainAppTheme {
                 // «Dimensione testo» (Settings): the notes' own text, cards and editor
                 val size by NotesPrefs.textSize(this).collectAsStateWithLifecycle()
-                CompositionLocalProvider(LocalNoteScale provides (size ?: TextSize.NORMAL).scale) {
+                CompositionLocalProvider(LocalNoteScale provides (size ?: NoteTextSize.NORMAL).scale) {
                     Surface(color = BrainTheme.colors.bg) {
                         NotesApp(notesContainer, shareRequests) { shareRequests.value = null }
                     }

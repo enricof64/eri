@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,9 +63,9 @@ import io.github.enricof64.eri.ui.theme.ThemeMode
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** The «Trash» folder: Nextcloud's trash bin, notes only. Online only. Same layout as Android's. */
+/** The «Trash» folder: Nextcloud's trash bin, notes only. Online only. Android and iOS both show this one. */
 @Composable
-internal fun TrashScreen(vm: NotesTrashViewModel, now: Long, onBack: () -> Unit) {
+fun TrashScreen(vm: NotesTrashViewModel, now: Long, onBack: () -> Unit) {
     val s by vm.state.collectAsState()
     LaunchedEffect(Unit) { vm.load() }
     var purging by remember { mutableStateOf<TrashedNote?>(null) }
@@ -121,7 +122,7 @@ private fun ConfirmDialog(title: String, text: String, onDismiss: () -> Unit, on
     )
 }
 
-/** Settings: one card with Sync, Theme and Text size (a row opens its controls in place), as on Android. */
+/** Settings on iOS: [NoteSettingsContent] on the phone's [NoteSettings]. */
 @Composable
 internal fun NoteSettingsScreen(
     status: SyncStatus?,
@@ -137,11 +138,50 @@ internal fun NoteSettingsScreen(
     problem: String? = null,
     /** The account card (who, server, change token, log out, other profiles); null = the platform has none. */
     account: (@Composable () -> Unit)? = null,
+) = NoteSettingsContent(
+    status = status, online = status?.offline != true, problem = problem, now = now, dates = dates,
+    theme = settings.theme, textSize = settings.textSize, eriReads = settings.eriReads, showEri = showEri,
+    onBack = onBack, onSyncNow = onSyncNow, onTheme = settings::chooseTheme, onTextSize = settings::chooseTextSize,
+    onEri = settings::chooseEriReads, initiallyOpen = initiallyOpen, account = account,
+)
+
+/**
+ * Settings (SPEC §504): one card with Sync, Theme and Text size (a row opens its controls in place) and ERI, then the optional
+ * notification section and the account. State-free, so Android (SharedPreferences + the server's settings) and iOS
+ * ([NoteSettings]) draw the same screen.
+ */
+@Composable
+fun NoteSettingsContent(
+    status: SyncStatus?,
+    /** «Can we reach the server?» (Android: the family's reachability rule; iOS: what the last sync saw). */
+    online: Boolean,
+    /** Why the sync does not work, when it does not (shown under «Sync» once it is not running). */
+    problem: String?,
+    now: Long,
+    dates: NoteDates,
+    theme: ThemeMode,
+    textSize: NoteTextSize,
+    eriReads: Boolean,
+    onBack: () -> Unit,
+    onSyncNow: () -> Unit,
+    onTheme: (ThemeMode) -> Unit,
+    onTextSize: (NoteTextSize) -> Unit,
+    onEri: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    initiallyOpen: String? = null,
+    /** The ERI row: only when the platform wires an ERI backend. */
+    showEri: Boolean = true,
+    /** Under that many seconds since the last sync the line says «now» instead of «0 minutes ago»; Android passes 0 (it never did). */
+    justNowSeconds: Long = 60,
+    /** The notification section (Android: the app's own push and the person's channels); null = none. */
+    notifications: (@Composable () -> Unit)? = null,
+    /** The account card (who, server, change token, log out, other profiles); null = the platform has none. */
+    account: (@Composable () -> Unit)? = null,
 ) {
     val c = BrainTheme.colors
-    var open by remember { mutableStateOf(initiallyOpen) }
+    var open by rememberSaveable { mutableStateOf(initiallyOpen) }
     fun toggle(k: String) { open = if (open == k) null else k }
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+    Column(modifier.fillMaxSize().background(c.bg).statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         Row(Modifier.height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(Res.string.back), tint = c.t1, modifier = Modifier.size(22.dp)) }
         }
@@ -150,19 +190,19 @@ internal fun NoteSettingsScreen(
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(c.s1).border(1.dp, c.line, shape).padding(horizontal = 16.dp, vertical = 4.dp)) {
             val last = status?.lastSyncAt
             val syncSub = when {
-                problem != null -> problem
                 status == null -> stringResource(Res.string.never_synced)
                 status.running -> stringResource(Res.string.syncing)
+                problem != null -> problem
                 status.error != null -> stringResource(Res.string.sync_error, status.error.orEmpty())
-                status.offline -> stringResource(Res.string.sync_sub_offline)
-                last != null -> stringResource(Res.string.sync_sub, if (now - last < 60) stringResource(Res.string.age_now) else dates.relative(last, now))
+                !online -> stringResource(Res.string.sync_sub_offline)
+                last != null -> stringResource(Res.string.sync_sub, if (now - last < justNowSeconds) stringResource(Res.string.age_now) else dates.relative(last, now))
                 else -> stringResource(Res.string.never_synced)
             }
             SettingRow(Icons.Rounded.CloudSync, stringResource(Res.string.sync), syncSub, divider = true, onClick = { toggle("sync") }, expanded = open == "sync") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(Res.string.pending_count, status?.pending ?: 0), style = BrainType.bodySmall, color = c.t2)
                     if ((status?.conflicts ?: 0) > 0) Text(stringResource(Res.string.sync_conflicts, status?.conflicts ?: 0), style = BrainType.bodySmall, color = c.rose)
-                    if (status?.offline == true) Text(stringResource(Res.string.offline_hint), style = BrainType.meta, color = c.t3)
+                    if (!online) Text(stringResource(Res.string.offline_hint), style = BrainType.meta, color = c.t3)
                     Text(stringResource(Res.string.sync_model), style = BrainType.meta, color = c.t3)
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BrainButton(stringResource(Res.string.sync_now), onClick = onSyncNow, icon = Icons.Rounded.Sync, enabled = status?.running != true)
@@ -172,19 +212,20 @@ internal fun NoteSettingsScreen(
             }
             val themes = listOf(stringResource(Res.string.theme_system), stringResource(Res.string.theme_light), stringResource(Res.string.theme_dark))
             SettingRow(Icons.Rounded.Palette, stringResource(Res.string.theme),
-                if (settings.theme == ThemeMode.SYSTEM) stringResource(Res.string.theme_sub_system) else themes[settings.theme.ordinal],
+                if (theme == ThemeMode.SYSTEM) stringResource(Res.string.theme_sub_system) else themes[theme.ordinal],
                 divider = true, onClick = { toggle("theme") }, expanded = open == "theme") {
-                BrainSegmented(themes, settings.theme.ordinal, onSelect = { settings.chooseTheme(ThemeMode.entries[it]) })
+                BrainSegmented(themes, theme.ordinal, onSelect = { onTheme(ThemeMode.entries[it]) })
             }
             val sizes = listOf(stringResource(Res.string.text_small), stringResource(Res.string.text_normal), stringResource(Res.string.text_large))
-            SettingRow(Icons.Rounded.TextFields, stringResource(Res.string.text_size), sizes[settings.textSize.ordinal],
+            SettingRow(Icons.Rounded.TextFields, stringResource(Res.string.text_size), sizes[textSize.ordinal],
                 divider = showEri, onClick = { toggle("size") }, expanded = open == "size") {
-                BrainSegmented(sizes, settings.textSize.ordinal, onSelect = { settings.chooseTextSize(NoteTextSize.entries[it]) })
+                BrainSegmented(sizes, textSize.ordinal, onSelect = { onTextSize(NoteTextSize.entries[it]) })
             }
             if (showEri) SettingRow(Icons.Rounded.Psychology, stringResource(Res.string.eri_setting),
-                stringResource(if (settings.eriReads) Res.string.eri_setting_on else Res.string.eri_setting_off), divider = false,
-                onClick = { settings.chooseEriReads(!settings.eriReads) }, trailing = { BrainSwitch(settings.eriReads, onCheckedChange = settings::chooseEriReads) })
+                stringResource(if (eriReads) Res.string.eri_setting_on else Res.string.eri_setting_off), divider = false,
+                onClick = { onEri(!eriReads) }, trailing = { BrainSwitch(eriReads, onCheckedChange = onEri) })
         }
+        notifications?.let { n -> Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { n() } }
         account?.let { a -> Box(Modifier.padding(16.dp)) { a() } }
     }
 }

@@ -20,6 +20,8 @@ interface NoteDates {
     fun shortDate(epoch: Long, withYear: Boolean): String
     /** «2 hours ago» for the last days, localized. */
     fun relative(modified: Long, now: Long): String
+    /** [s] in capitals as the language wants them (Turkish dotted İ): the month headings of the list. */
+    fun upper(s: String): String = s.uppercase()
 }
 
 /** UTC and English: tests and the case where the platform gives nothing. */
@@ -71,7 +73,7 @@ internal object Math2 {
 }
 
 /** The list grouped by period (as on Android): «THIS WEEK», then one group per month (+ year when not this year). */
-internal object NotePeriods {
+object NotePeriods {
     sealed interface Period {
         data object ThisWeek : Period
         data class Month(val year: Int, val month: Int) : Period
@@ -93,15 +95,15 @@ internal object NotePeriods {
     /** «OCTOBER», or «DECEMBER 2025» when not this year. */
     fun monthLabel(p: Period.Month, currentYear: Int, dates: NoteDates): String {
         val name = dates.monthName(p.month)
-        return (if (p.year == currentYear) name else "$name ${p.year}").uppercase()
+        return dates.upper(if (p.year == currentYear) name else "$name ${p.year}")
     }
 
     /**
      * The card's date: [justNow] («now») for the first minute (also a modified time slightly in the future: clocks differ,
      * and the platform formatter would say «in 0 seconds»), relative for the last week, else «6 Oct» (+ year when not this year).
      */
-    fun cardDate(modified: Long, now: Long, dates: NoteDates, justNow: String): String {
-        if (now - modified < 60) return justNow
+    fun cardDate(modified: Long, now: Long, dates: NoteDates, justNow: String, justNowSeconds: Long = 60): String {
+        if (now - modified < justNowSeconds) return justNow
         val days = dates.daysAgo(modified, now)
         if (days in 0..6) return dates.relative(modified, now)
         return dates.shortDate(modified, withYear = dates.year(modified) != dates.year(now))

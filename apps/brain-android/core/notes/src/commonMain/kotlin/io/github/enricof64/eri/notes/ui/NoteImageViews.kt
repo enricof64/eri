@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,7 +43,7 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.stringResource
 
-/** Images of the notes: decoded once per process (a small LRU), loaded from the server on demand (the common twin of Android's `NoteImages`). */
+/** Images of the notes: decoded once per process (a small LRU), loaded from the server on demand. Android and iOS share it. */
 object NoteImagesCache {
     private val cache = LinkedHashMap<String, ImageBitmap>()
     private const val MAX = 24
@@ -81,13 +83,15 @@ fun NoteImageView(
     onRemove: (() -> Unit)?,
     onOpen: (() -> Unit)? = null,
     editLabel: String? = null,
+    /** Bytes to bitmap: the platform may downsample (Android does, so a 48 MP photo is never decoded whole). */
+    decode: (ByteArray) -> ImageBitmap? = { it.decodeToImageBitmap() },
 ) {
     val c = BrainTheme.colors
     val shape = RoundedCornerShape(16.dp)
     val bmp by produceState(cacheKey?.let { NoteImagesCache.cached(it) }, cacheKey) {
         if (value != null || cacheKey == null || load == null) return@produceState
         value = try {
-            withContext(Dispatchers.Default) { load()?.decodeToImageBitmap() }?.also { NoteImagesCache.put(cacheKey, it) }
+            withContext(Dispatchers.Default) { load()?.let(decode) }?.also { NoteImagesCache.put(cacheKey, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -102,7 +106,7 @@ fun NoteImageView(
                 contentScale = ContentScale.FillWidth,
                 // a drawing is shown whole (its own shape); a photo is capped at 420 dp
                 modifier = Modifier.fillMaxWidth()
-                    .then(if (onOpen != null) Modifier else Modifier.heightIn(max = 420.dp))
+                    .then(if (onOpen != null) Modifier.aspectRatio(b.width.toFloat() / b.height.coerceAtLeast(1)) else Modifier.heightIn(max = 420.dp))
                     .clip(shape).border(1.dp, c.line, shape)
                     .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier),
             )
@@ -123,7 +127,10 @@ fun NoteImageView(
                     .clickable(role = Role.Button, onClick = onOpen).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) { Text(editLabel, style = BrainType.meta, color = c.t1) }
+            ) {
+                Icon(Icons.Rounded.Draw, null, tint = c.t1, modifier = Modifier.size(15.dp))
+                Text(editLabel, style = BrainType.meta, color = c.t1)
+            }
         }
         if (onRemove != null) {
             Box(
