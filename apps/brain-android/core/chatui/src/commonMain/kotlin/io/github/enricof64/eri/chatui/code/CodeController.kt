@@ -34,6 +34,7 @@ import io.github.enricof64.eri.shared.history.CodeFileEntry
 import io.github.enricof64.eri.shared.history.CodeFileSource
 import io.github.enricof64.eri.shared.history.CodeFiles
 import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.CodePlanDocs
 import io.github.enricof64.eri.shared.history.CodeProject
 import io.github.enricof64.eri.shared.model.ApprovalDecision
 import io.github.enricof64.eri.shared.history.CodeSession
@@ -95,6 +96,10 @@ data class OpenCode(
     val pendingFinishKey: String = CodeApprovals.PR,
     /** A switch to Full-auto waits for its approval on the phone. */
     val modePending: Boolean = false,
+    /** Server access waits for its approval: its card shows here (key [CodeApprovals.HOST_ACCESS]). */
+    val hostPending: Boolean = false,
+    /** The plan's Markdown documents (proposal, design, tasks, specs), read only; null = not asked yet. */
+    val planDocs: PlanDocsState? = null,
     /** The project has no OpenSpec: the mode [modeConsent] asks before creating `openspec/`. */
     val modeConsent: String? = null,
 ) {
@@ -150,6 +155,7 @@ data class OpenCode(
         live.pending.forEach { add(it.requestId) }
         if (prPending) add(pendingFinishKey)
         if (modePending && codeMode != CodeMode.FULL_AUTO) add(CodeApprovals.FULL_AUTO)
+        if (hostPending && session.hostAccess?.state != "on" && session.hostAccess?.state != "always") add(CodeApprovals.HOST_ACCESS)
     }
 
     /** A message can be written: the session is open and runs (or can). */
@@ -219,6 +225,13 @@ data class NewCode(
     /** The clone can start: a known connection, a valid owner and repository, nothing in flight. */
     val canClone: Boolean get() = clone?.let { !creating && CodeRules.cloneValid(it, connections) && (!work || it.workProject != null) } == true
 }
+
+/** The plan documents of the open session: loading, what the server sent, or why it could not. */
+data class PlanDocsState(
+    val loading: Boolean = true,
+    val docs: CodePlanDocs? = null,
+    val error: String? = null,
+)
 
 /** The tabs of an open session. */
 enum class CodeTab { ACTIVITY, CHANGES, FILES }
@@ -679,7 +692,8 @@ class CodeController(
         try {
             withTimeout(OPEN_TIMEOUT_MS) {
                 val s = backend.session(id)
-                update(id) { it.copy(session = s) }
+                // server access asked earlier and not decided yet: its card again
+                update(id) { it.copy(session = s, hostPending = CodeApprovals.HOST_ACCESS in s.approvals) }
                 // a direct session waits for the phone: nothing runs (and streams) until it is approved
                 if (s.status != CodeStatus.PENDING_APPROVAL && s.status != CodeStatus.DENIED) {
                     val snap = backend.snapshot(id, 0)
@@ -802,6 +816,8 @@ class CodeController(
             "finished" -> { update(id) { it.copy(prPending = false) }; scope.launch { refreshSession(id) } }
             "mode", "model", "pr_status", "merged", "extended", "host_access", "net_access" ->
                 scope.launch { refreshSession(id) }
+            // the plan changed: its documents too, once they were asked for
+            "plan" -> if (_view.value?.takeIf { it.session.id == id }?.planDocs != null) loadPlanDocs()
         }
     }
 
@@ -828,7 +844,9 @@ class CodeController(
                         CodeApprovals.state(aid, null, forbidden = true, nowMillis = nowMillis())
                     }
                 }
-                update(id) { it.copy(approvals = out) }
+                // a decided server access leaves no card: the session says the outcome
+                val hostDone = out[CodeApprovals.HOST_ACCESS] is CodeApprovalUi.Decided
+                update(id) { it.copy(approvals = out.filterKeys { k -> !(k == CodeApprovals.HOST_ACCESS && hostDone) }, hostPending = it.hostPending && !hostDone) }
                 if (out.values.none { it is CodeApprovalUi.Preparing }) return@launch
                 delay(if (attempt < 4) 500L else 1_500L)
             }
@@ -1070,9 +1088,42 @@ class CodeController(
             backend.decide(id, key, if (approve) ApprovalDecision.APPROVE else ApprovalDecision.DENY, ui.nonce, remember && approve)
             _notices.tryEmit(if (approve) CodeNotice.Approved else CodeNotice.Denied)
             update(id) { it.copy(approvals = it.approvals + (key to CodeApprovalUi.Decided(if (approve) "approved" else "denied")),
-                modePending = it.modePending && !(key == CodeApprovals.FULL_AUTO && !approve)) }
+                modePending = it.modePending && !(key == CodeApprovals.FULL_AUTO && !approve),
+                hostPending = it.hostPending && !(key == CodeApprovals.HOST_ACCESS && !approve)) }
             if (key == CodeApprovals.START) pollUntilStarted(id)
         }
+    }
+
+    // ── the plan's documents and «Revoke internet» (SPEC §25.16, §138.2) ──
+
+    /** The plan and its Markdown documents; 404 `code.plan_none` = no plan yet (not an error). Read only. */
+    fun loadPlanDocs() {
+        val o = _view.value ?: return
+        val id = o.session.id
+        update(id) { it.copy(planDocs = (it.planDocs ?: PlanDocsState()).copy(loading = true, error = null)) }
+        scope.launch {
+            try {
+                val r = backend.plan(id)
+                update(id) { cur ->
+                    cur.copy(
+                        planDocs = PlanDocsState(false, r.docs),
+                        // the stream is newer than this answer once it has told a plan
+                        live = if (cur.live.plan == null && r.plan != null) cur.live.copy(plan = r.plan) else cur.live,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val none = e is BrainApiException && (e.code == "code.plan_none" || e.status == 404)
+                update(id) { it.copy(planDocs = PlanDocsState(false, null, if (none) null else e.message?.takeIf { m -> m.isNotBlank() } ?: "error")) }
+            }
+        }
+    }
+
+    /** «Revoke internet»: no approval, it only takes power away. The session is read again, so its access line follows. */
+    fun revokeNet() {
+        val id = _view.value?.session?.id ?: return
+        act(id, "net_access") { backend.revokeNet(id); refreshSession(id) }
     }
 
     private fun loadCapabilities(id: String) {

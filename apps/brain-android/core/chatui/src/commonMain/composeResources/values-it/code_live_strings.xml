@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ERI Code on iOS: the live activity bar, budget and cost, the plan documents, access and «Revoke internet» (SPEC 500); Android's words. -->
+    <string name="codeui_live_plan_doc_proposal">Proposta</string>
+    <string name="codeui_live_plan_doc_design">Design</string>
+    <string name="codeui_live_plan_doc_tasks">Compiti</string>
+    <string name="codeui_live_plan_doc_specs">Specifiche</string>
+    <string name="codeui_live_plan_docs">Documenti</string>
+    <string name="codeui_live_host_access_help">Chiede la tua approvazione. Le letture poi sono libere; scritture e comandi chiedono sempre.</string>
+    <string name="codeui_live_approval_host_access">Attivare l\'accesso al server?</string>
+    <string name="codeui_live_banner_access">accesso</string>
+    <string name="codeui_live_banner_access_full">completo (internet, GitHub, MCP)</string>
+    <string name="codeui_live_banner_access_sandbox">sandbox (solo il modello)</string>
+    <string name="codeui_live_banner_access_server">+ server</string>
+    <string name="codeui_live_activity_details">Dettagli</string>
+    <string name="codeui_live_activity_queued">In coda</string>
+    <string name="codeui_live_activity_queued_pos">In coda · %1$d di %2$d</string>
+    <string name="codeui_live_activity_starting">Avvio la sandbox</string>
+    <string name="codeui_live_activity_requesting">Aspetto il modello</string>
+    <string name="codeui_live_activity_waiting_turn">Il modello risponde prima a una chat</string>
+    <string name="codeui_live_activity_loading">Carico il modello %1$s</string>
+    <string name="codeui_live_activity_model_busy">Il modello è occupato da altre richieste</string>
+    <string name="codeui_live_activity_prefill">Leggo il prompt</string>
+    <string name="codeui_live_activity_thinking">Ragiono</string>
+    <string name="codeui_live_activity_generating">Scrivo</string>
+    <string name="codeui_live_activity_processing">Proseguo</string>
+    <string name="codeui_live_activity_tool">Eseguo %1$s</string>
+    <string name="codeui_live_activity_approval">Aspetto la tua approvazione</string>
+    <string name="codeui_live_activity_retrying">Riprovo (%1$d/%2$d)</string>
+    <string name="codeui_live_activity_retry_in">tra %1$s</string>
+    <string name="codeui_live_activity_model_error">Il modello ha risposto con un errore</string>
+    <string name="codeui_live_activity_compacting">Condenso il contesto</string>
+    <string name="codeui_live_activity_slots">slot occupati %1$d/%2$d</string>
+    <string name="codeui_live_activity_ahead_first">davanti: %1$s</string>
+    <string name="codeui_live_activity_other_session">un\'altra sessione</string>
+    <string name="codeui_live_activity_running">in corso</string>
+    <string name="codeui_live_activity_waiting">in attesa</string>
+    <string name="codeui_live_activity_model">modello</string>
+    <string name="codeui_live_activity_last_call">ultima</string>
+    <string name="codeui_live_activity_session">sessione</string>
+    <string name="codeui_live_activity_ahead">davanti</string>
+    <string name="codeui_live_activity_error">errore</string>
+    <string name="codeui_live_banner_net_on">· internet consentito per questa sessione</string>
+    <string name="codeui_live_banner_net_guarded">· internet su approvazione (letti dati privati)</string>
+    <plurals name="codeui_live_activity_calls">
+        <item quantity="one">%1$d chiamata</item>
+        <item quantity="other">%1$d chiamate</item>
+    </plurals>
+    <plurals name="codeui_live_activity_turns">
+        <item quantity="one">%1$d turno di chat in corso</item>
+        <item quantity="other">%1$d turni di chat in corso</item>
+    </plurals>
+    <string name="codeui_live_cost">Costo ≈ %1$s</string>
+    <string name="codeui_live_cost_estimated">Costo ≈ %1$s (stima)</string>
+    <string name="codeui_live_budget_calls">LLM %1$d/%2$d</string>
+    <string name="codeui_live_budget_time">%1$s / %2$s</string>
+    <string name="codeui_live_budget_tokens">%1$s token</string>
+    <string name="codeui_live_context">Contesto: %1$s</string>
+    <string name="codeui_live_context_graph">grafo</string>
+    <string name="codeui_live_context_doc">doc del progetto</string>
+    <string name="codeui_live_parked">Spazio di lavoro archiviato: verrà ripristinato al prossimo messaggio.</string>
+    <string name="codeui_live_net_revoke">Revoca internet</string>
+    <string name="codeui_live_net_help">Va su internet dopo che la sessione ha letto dati privati. «Consenti internet per questa sessione» toglie il controllo finché non lo revochi o la sessione finisce.</string>
+    <plurals name="codeui_live_context_sessions">
+        <item quantity="one">%1$d sessione</item>
+        <item quantity="many">%1$d sessioni</item>
+        <item quantity="other">%1$d sessioni</item>
+    </plurals>
+    <plurals name="codeui_live_context_lessons">
+        <item quantity="one">%1$d lezione</item>
+        <item quantity="many">%1$d lezioni</item>
+        <item quantity="other">%1$d lezioni</item>
+    </plurals>
+    <string name="codeui_live_decimal_comma">true</string>
+</resources>

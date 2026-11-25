@@ -3,35 +3,46 @@ package io.github.enricof64.eri.chatui.code
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import io.github.enricof64.eri.chat.code.CodePlans
 import io.github.enricof64.eri.chatui.resources.*
 import io.github.enricof64.eri.ui.components.BrainButton
+import io.github.enricof64.eri.ui.components.ChatMarkdown
+import io.github.enricof64.eri.ui.components.ChatMarkdownLabels
 import io.github.enricof64.eri.ui.theme.BrainTheme
 import io.github.enricof64.eri.ui.theme.BrainType
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * The plan of a Plan-mode session (SPEC 25.16, same words as Android): its state, the change and revision, the progress and the
- * tasks; when it is proposed, «Approve», «Request changes» (with what to change) and «Reject» (after a confirmation).
- * The full OpenSpec documents (proposal, design, specs) stay on Android and the web.
+ * tasks; when it is proposed, «Approve», «Request changes» (with what to change) and «Reject» (after a confirmation). Under the tasks
+ * the change's documents (proposal, design, tasks, specs: Markdown, read only, SPEC 500), read when the card shows and again when the plan changes.
  */
 @Composable
 internal fun PlanCard(controller: CodeController, o: OpenCode) {
@@ -59,6 +70,7 @@ internal fun PlanCard(controller: CodeController, o: OpenCode) {
             Text(stringResource(Res.string.codeui_plan_tasks), style = BrainType.label, color = c.t2)
             tasks.forEach { t -> Text((if (t.done) "✓ " else "▸ ") + t.text, style = BrainType.bodySmall, color = if (t.done) c.t3 else c.t1) }
         }
+        PlanDocsView(controller, o)
         if (o.canReview) {
             Text(stringResource(Res.string.codeui_plan_review_hint), style = BrainType.bodySmall, color = c.t2)
             if (revising) {
@@ -99,4 +111,49 @@ private fun planStateRes(state: String?) = when (state) {
     CodePlans.FAILED -> Res.string.codeui_plan_state_failed
     CodePlans.REJECTED -> Res.string.codeui_plan_state_rejected
     else -> Res.string.codeui_plan_state_none
+}
+
+/** The documents of the change, each folded (the proposal opens first); nothing is shown when the server has none. */
+@Composable
+private fun PlanDocsView(controller: CodeController, o: OpenCode) {
+    val c = BrainTheme.colors
+    LaunchedEffect(o.session.id) { if (o.planDocs == null) controller.loadPlanDocs() }
+    val st = o.planDocs ?: return
+    val d = st.docs
+    st.error?.let { Text(it, style = BrainType.bodySmall, color = c.rose) }
+    if (d == null) return
+    val labels = ChatMarkdownLabels(
+        copyCode = stringResource(Res.string.chat_copy_code),
+        copied = stringResource(Res.string.chat_copied),
+        code = stringResource(Res.string.chat_code),
+    )
+    val proposal = d.proposal?.takeIf { it.isNotBlank() }
+    val design = d.design?.takeIf { it.isNotBlank() }
+    val tasks = d.tasks?.takeIf { it.isNotBlank() }
+    if (proposal == null && design == null && tasks == null && d.specs.isEmpty()) return
+    Text(stringResource(Res.string.codeui_live_plan_docs), style = BrainType.label, color = c.t2)
+    proposal?.let { DocSection(o.session.id + "proposal", stringResource(Res.string.codeui_live_plan_doc_proposal), it, labels, startOpen = true) }
+    design?.let { DocSection(o.session.id + "design", stringResource(Res.string.codeui_live_plan_doc_design), it, labels) }
+    tasks?.let { DocSection(o.session.id + "tasks", stringResource(Res.string.codeui_live_plan_doc_tasks), it, labels) }
+    if (d.specs.isNotEmpty()) {
+        val md = d.specs.joinToString("\n\n") { sp -> "#### `${sp.path}`\n\n${sp.text}" }
+        DocSection(o.session.id + "specs", stringResource(Res.string.codeui_live_plan_doc_specs) + " (${d.specs.size})", md, labels)
+    }
+}
+
+@Composable
+private fun DocSection(key: String, title: String, md: String, labels: ChatMarkdownLabels, startOpen: Boolean = false) {
+    val c = BrainTheme.colors
+    var open by remember(key) { mutableStateOf(startOpen) }
+    val shape = RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).border(BorderStroke(1.dp, c.line), shape)) {
+        Row(
+            Modifier.fillMaxWidth().background(c.s2).clickable { open = !open }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(if (open) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = c.t3)
+            Text(title, style = BrainType.label, color = c.t1)
+        }
+        if (open) Box(Modifier.fillMaxWidth().padding(12.dp)) { ChatMarkdown(md, labels) }
+    }
 }

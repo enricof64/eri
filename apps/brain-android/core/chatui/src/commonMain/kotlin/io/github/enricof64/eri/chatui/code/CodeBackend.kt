@@ -18,6 +18,7 @@ import io.github.enricof64.eri.shared.history.CodeModeResult
 import io.github.enricof64.eri.shared.history.CodeFileSource
 import io.github.enricof64.eri.shared.history.CodeModelChangeRequest
 import io.github.enricof64.eri.shared.history.CodeModelInfo
+import io.github.enricof64.eri.shared.history.CodePlanResponse
 import io.github.enricof64.eri.shared.history.CodeSession
 import io.github.enricof64.eri.shared.model.ApprovalRequest
 import kotlinx.coroutines.flow.Flow
@@ -109,6 +110,12 @@ interface CodeBackend {
     /** Reviews the proposed plan: `approve` | `revise` (with feedback) | `reject` (`POST /v1/code/sessions/{id}/plan/review`); the answer carries the new `plan`. */
     suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject = throw UnsupportedOperationException()
 
+    /** The plan and its Markdown documents (`GET /v1/code/sessions/{id}/plan`): 404 `code.plan_none` = no plan yet. */
+    suspend fun plan(id: String): CodePlanResponse = CodePlanResponse()
+
+    /** «Revoke internet» (`POST /v1/code/sessions/{id}/net-access`, SPEC §138.2): it only takes power away, no approval. */
+    suspend fun revokeNet(id: String) { throw UnsupportedOperationException() }
+
     /** Stops the run in flight. */
     suspend fun abort(id: String)
 
@@ -180,6 +187,10 @@ class RepositoryCodeBackend(private val repository: BrainRepository) : CodeBacke
         repository.code().setCodeMode(id, codeMode, planTasks = null, openspecInit = openspecInit, confirmed = confirmed)
 
     override suspend fun reviewPlan(id: String, action: String, feedback: String): JsonObject = repository.code().reviewPlan(id, action, feedback)
+
+    override suspend fun plan(id: String): CodePlanResponse = repository.code().plan(id)
+
+    override suspend fun revokeNet(id: String) { repository.code().revokeNet(id) }
 
     override suspend fun abort(id: String) { repository.code().abort(id) }
 

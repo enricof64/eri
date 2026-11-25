@@ -97,6 +97,7 @@ private fun SessionBody(controller: CodeController, v: OpenCode) {
         )
         if (!v.connected && CodeRules.isLive(v.status)) Text(stringResource(Res.string.codeui_reconnecting), style = BrainType.meta, color = c.t3)
     }
+    CodeSessionInfo(controller, v)
     CodeTabs(controller, v)
     if (v.tab == CodeTab.CHANGES) { Box(Modifier.weight(1f).fillMaxWidth()) { ChangesPane(controller, v) }; return@Column }
     if (v.tab == CodeTab.FILES) { Box(Modifier.weight(1f).fillMaxWidth()) { FilesPane(controller, v) }; return@Column }
@@ -113,6 +114,8 @@ private fun SessionBody(controller: CodeController, v: OpenCode) {
             items(rows, key = { it.first }) { (_, t) -> TurnView(t, labels, active = t.outcome == null && v.live.running, activity = v.live.activity) }
         }
     }
+    // SPEC §90: what the agent does right now, above the composer (only while it works)
+    v.live.activity?.takeIf { v.active }?.let { CodeActivityBar(it, v.live.usage ?: v.session.usage) }
     CodeNoticeLine(controller)
     if (v.canResume) TextButton(onClick = controller::resume, enabled = v.busy == null, modifier = Modifier.padding(horizontal = 12.dp)) {
         Text(stringResource(Res.string.codeui_resume), color = c.t1)

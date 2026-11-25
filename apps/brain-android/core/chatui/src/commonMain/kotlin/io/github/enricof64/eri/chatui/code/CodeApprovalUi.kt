@@ -45,6 +45,7 @@ internal fun ApprovalCard(controller: CodeController, o: OpenCode, key: String) 
         CodeApprovals.START -> stringResource(Res.string.codeui_approval_start, o.session.path ?: "")
         CodeApprovals.PR, CodeApprovals.PUBLISH -> stringResource(Res.string.codeui_approval_pr, o.session.branch ?: "")
         CodeApprovals.FULL_AUTO -> stringResource(Res.string.codeui_mode_confirm_title, stringResource(Res.string.codeui_mode_full_auto))
+        CodeApprovals.HOST_ACCESS -> stringResource(Res.string.codeui_live_approval_host_access)
         else -> stringResource(Res.string.codeui_approval_tool, p?.reason?.ifBlank { null } ?: p?.tool ?: "?")
     }
     val unlock = stringResource(Res.string.codeui_unlock_title, title)
@@ -59,6 +60,7 @@ internal fun ApprovalCard(controller: CodeController, o: OpenCode, key: String) 
         }
         if (key == CodeApprovals.START) Text(stringResource(Res.string.codeui_approval_start_why), style = BrainType.bodySmall, color = c.t2)
         if (key == CodeApprovals.FULL_AUTO) Text(stringResource(Res.string.codeui_mode_full_auto_help), style = BrainType.bodySmall, color = c.t2)
+        if (key == CodeApprovals.HOST_ACCESS) Text(stringResource(Res.string.codeui_live_host_access_help), style = BrainType.bodySmall, color = c.t2)
         if (p?.netSession == true) Text(stringResource(Res.string.codeui_net_session), style = BrainType.bodySmall, color = c.t2)
         when (ui) {
             CodeApprovalUi.Preparing -> Text(stringResource(Res.string.codeui_approval_preparing), style = BrainType.bodySmall, color = c.t2)
